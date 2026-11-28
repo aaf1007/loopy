@@ -750,6 +750,8 @@ function startMetro(config: ShowcaseConfig): NodeChildProcess.ChildProcess {
       env: {
         ...MOBILE_BUILD_ENV,
         EXPO_PUBLIC_SHOWCASE: "1",
+        // Fingerprinting on every manifest request outlasts the dev client's 10 s manifest timeout.
+        MOBILE_VERSION_POLICY: "appVersion",
       },
     },
   );
@@ -930,6 +932,8 @@ async function normalizeIosSimulator(appearance: ShowcaseAppearance, udid: strin
     "3",
     "--cellularBars",
     "4",
+    "--operatorName",
+    "",
   ]);
 }
 
