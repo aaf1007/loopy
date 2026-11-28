@@ -42,18 +42,20 @@ it.each([
   expect(config.scheme).toBe(scheme);
 });
 
-it("leaves out T3's Expo project, Apple team and domains until Loopy configures its own", async () => {
+it("builds with Loopy's own Expo project and Apple team by default", async () => {
   const config = await loadConfig("production");
-  expect(config.owner).toBeUndefined();
-  expect(config.extra?.eas?.projectId).toBeUndefined();
-  expect(config.updates?.enabled).toBe(false);
-  expect(config.updates?.url).toBeUndefined();
-  expect(config.ios?.appleTeamId).toBeUndefined();
+  expect(config.owner).toBe("ant1007");
+  expect(config.extra?.eas?.projectId).toBe("51f6256e-d485-494b-bf19-f0eaa2262685");
+  expect(config.updates).toMatchObject({
+    enabled: true,
+    url: "https://u.expo.dev/51f6256e-d485-494b-bf19-f0eaa2262685",
+  });
+  expect(config.ios?.appleTeamId).toBe("F2MNUMQCAY");
   expect(config.ios?.associatedDomains).toBeUndefined();
   expect(config.android?.intentFilters).toBeUndefined();
 });
 
-it("serves updates from the configured Expo project", async () => {
+it("serves updates from an Expo project set in the environment", async () => {
   const config = await loadConfig("production", { T3CODE_EAS_PROJECT_ID: "project-1" });
   expect(config.extra?.eas?.projectId).toBe("project-1");
   expect(config.updates).toMatchObject({ enabled: true, url: "https://u.expo.dev/project-1" });

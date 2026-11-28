@@ -123,9 +123,13 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
-const appleTeamId = repoEnv.T3CODE_APPLE_TEAM_ID?.trim() || undefined;
-const easProjectId = repoEnv.T3CODE_EAS_PROJECT_ID?.trim() || undefined;
-const easOwner = repoEnv.T3CODE_EAS_OWNER?.trim() || undefined;
+// Loopy's own Expo project and Apple team; forks override them through the environment.
+const appleTeamId = isIosPersonalTeamBuild
+  ? undefined
+  : repoEnv.T3CODE_APPLE_TEAM_ID?.trim() || "F2MNUMQCAY";
+const easProjectId =
+  repoEnv.T3CODE_EAS_PROJECT_ID?.trim() || "51f6256e-d485-494b-bf19-f0eaa2262685";
+const easOwner = repoEnv.T3CODE_EAS_OWNER?.trim() || "ant1007";
 const clerkFrontendApiHost = readClerkFrontendApiHost(repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY);
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
@@ -244,7 +248,7 @@ const config: ExpoConfig = {
   slug: "loopy",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.3.0",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "1.0.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -263,7 +267,6 @@ const config: ExpoConfig = {
     supportsTablet: true,
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
-    // A paid team signs App Groups, Apple sign-in and push; unset leaves the choice to Xcode.
     ...(appleTeamId ? { appleTeamId } : {}),
     ...(clerkFrontendApiHost
       ? {
