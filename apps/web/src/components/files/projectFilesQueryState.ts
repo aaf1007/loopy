@@ -6,7 +6,8 @@ import {
   type ProjectListEntriesResult,
   ProjectReadFileError,
   type ProjectReadFileResult,
-  T3_PROJECT_FILE_NAME,
+  LEGACY_PROJECT_FILE_NAME,
+  LOOPY_PROJECT_FILE_NAME,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -78,7 +79,9 @@ export function getProjectFileQueryAtom(
     input: {
       cwd,
       relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
-      ...(relativePath === T3_PROJECT_FILE_NAME ? { allowMissing: true } : {}),
+      ...(relativePath === LOOPY_PROJECT_FILE_NAME || relativePath === LEGACY_PROJECT_FILE_NAME
+        ? { allowMissing: true }
+        : {}),
     },
   });
 }
@@ -152,6 +155,19 @@ export function confirmProjectFileQueryData(
   releaseUnsavedFile(atom);
   appAtomRegistry.refresh(queryAtom);
   return true;
+}
+
+/**
+ * The checked-in project file: loopy.json, or the legacy t3.json when loopy.json is absent.
+ * `read` returns undefined while a name is still loading, so the legacy name is never picked early.
+ */
+export function pickProjectFileData(
+  read: (relativePath: string) => ProjectReadFileResult | null | undefined,
+): ProjectReadFileResult | null | undefined {
+  const loopy = read(LOOPY_PROJECT_FILE_NAME);
+  if (loopy === undefined) return undefined;
+  if (loopy !== null && loopy.exists !== false) return loopy;
+  return read(LEGACY_PROJECT_FILE_NAME);
 }
 
 export function resolveProjectFileQueryData(

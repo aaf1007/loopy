@@ -928,7 +928,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Submodules"),
     to: "/settings/worktrees",
     scope: "project-defaults",
-    searchTerms: [msg("git submodule init recursive top-level none worktree t3.json")],
+    searchTerms: [
+      msg("git submodule init recursive top-level none worktree project file loopy.json t3.json"),
+    ],
   },
   {
     id: "start-from-origin",
@@ -1044,7 +1046,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     agentFeedbackOnly: true,
     searchTerms: [
-      msg("report bug problem t3 team send feedback agents tools automatic when i ask"),
+      msg("report bug problem loopy t3 team send feedback agents tools automatic when i ask"),
     ],
   },
   {
@@ -1375,7 +1377,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "project-actions",
     title: msg("Actions"),
     to: "/settings/projects",
-    searchTerms: [msg("commands scripts setup run dev server checkout worktree t3.json import")],
+    searchTerms: [
+      msg(
+        "commands scripts setup run dev server checkout worktree project file loopy.json t3.json import",
+      ),
+    ],
   },
   {
     id: "project-repositories",

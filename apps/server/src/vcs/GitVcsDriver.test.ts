@@ -270,7 +270,9 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
       );
       yield* git(["config", "filter.barrier.clean", `"${process.execPath}" "${filter}"`]);
       yield* git(["config", "filter.barrier.required", "true"]);
-      yield* fs.writeFileString(path.join(cwd, ".gitattributes"), "z-gate filter=barrier\n");
+      // Repo-local attributes avoid staging a dotfile before a-media.bin, which hits Git's
+      // batch-fsync + bulk-checkin rename bug on macOS.
+      yield* fs.writeFileString(path.join(cwd, ".git/info/attributes"), "z-gate filter=barrier\n");
       yield* fs.writeFileString(path.join(cwd, "z-gate"), "gate\n");
       const sharedPack = path.join(cwd, ".git/objects/pack/tmp_pack_other_operation");
       yield* fs.writeFileString(sharedPack, "owned by another Git operation");

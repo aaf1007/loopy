@@ -79,20 +79,25 @@ const CATALOG_APPS: ReadonlyArray<{ dir: string; generate: readonly [string, ...
 
 // Not inside a path, such as "/Applications/T3 Code.app": folders keep their names.
 const FULL_NAME = /(?<![/\\])T3(?:\s+|%20)Code\b/g;
-// "T3" alone used as the product name. "T3 team" stays: it names the people reports go to.
+// "T3" alone used as the product name.
 const BARE_NAME =
-  /\bT3(?= (?:[Ss]erver|home|threads?|desktop|process|system footprint|operations|tool|requests)\b)/g;
+  /\bT3(?= (?:[Ss]erver|home|threads?|desktop|process|system footprint|operations|tool|requests|team|[Aa]ccount)\b)/g;
 // The CLI is installed as `loopy`. `t3@version` (the npm package), `t3.json` and `t3.chat` stay.
 const COMMAND =
-  /\bt3(?= (?:pair\b|auth\b|connect(?: link\b| status\b|`)|or t3\/ produces\b))|(?<=or )t3(?=\/ produces)|\bt3(?=\/add-search\b)|(?<=\b(?:restart|Stop|installed) )t3(?= (?:with|on|command)\b)/g;
+  /\bt3(?= (?:pair\b|auth\b|connect(?: link\b| status\b|`)|or t3\/ produces\b))|(?<=or )t3(?=\/ produces)|\bt3(?=\/add-search\b)|(?<=\b(?:restart|Stop|installed) )t3(?= (?:with|on|command)\b)|(?<=--transport http )t3\b/g;
 // Bare `t3` left in a translation once the English no longer has it.
 const LOCALE_COMMAND = /\bt3\b(?![@.\w])/g;
 // Characters of a test string on each side of the name that must match app copy.
 const CONTEXT = 12;
-const rebrand = (text: string) =>
-  text.replace(FULL_NAME, NAME).replace(BARE_NAME, NAME).replace(COMMAND, "loopy");
+// The server CLI binary itself is still `t3`; only UI copy refers to the desktop `loopy` shim.
+const SERVER_CLI_PATHS = /^apps\/server\/src\/(?:cli|cloud)\//;
+const rebrand = (text: string, includeCommand = true) => {
+  const named = text.replace(FULL_NAME, NAME).replace(BARE_NAME, NAME);
+  return includeCommand ? named.replace(COMMAND, "loopy") : named;
+};
 // The `t3` inside a `<code>` element is a catalog text node of its own.
-const rebrandCatalogText = (text: string) => (text === "t3" ? "loopy" : rebrand(text));
+const rebrandCatalogText = (text: string, includeCommand = true) =>
+  includeCommand && text === "t3" ? "loopy" : rebrand(text, includeCommand);
 const hasBareCommand = (text: string) => /\bt3\b(?![@.\w-])/.test(text);
 const hasProductT3 = (text: string) => /\bT3\b(?![\s-](?:Connect|Chat))/.test(text);
 
@@ -161,6 +166,7 @@ function rebrandTokens(
   text: string,
   ranges: ReadonlyArray<readonly [number, number]>,
   keep?: (context: string, match: string) => boolean,
+  includeCommand = true,
 ) {
   let result = "";
   let cursor = 0;
@@ -175,7 +181,8 @@ function rebrandTokens(
           match,
         ),
     );
-    result += text.slice(cursor, start) + (kept ? token : rebrandCatalogText(token));
+    result +=
+      text.slice(cursor, start) + (kept ? token : rebrandCatalogText(token, includeCommand));
     cursor = end;
   }
   return result + text.slice(cursor);
@@ -274,14 +281,22 @@ for (const file of keptSources.filter((source) => !isTest(source))) {
 for (const file of sources.filter((source) => !isTest(source))) {
   const text = read(file);
   if (/T3\b|T3%20Code|\bt3\b/.test(text))
-    write(file, text, rebrandTokens(text, copyTokens(file, text)));
+    write(
+      file,
+      text,
+      rebrandTokens(text, copyTokens(file, text), undefined, !SERVER_CLI_PATHS.test(file)),
+    );
 }
 for (const file of sources.filter(isTest)) {
   const text = read(file);
   if (!/T3\b/.test(text)) continue;
   const keep = (context: string, match: string) =>
     context.trim() !== match && keptText.some((kept) => kept.includes(squash(context)));
-  write(file, text, rebrandTokens(text, copyTokens(file, text), keep));
+  write(
+    file,
+    text,
+    rebrandTokens(text, copyTokens(file, text), keep, !SERVER_CLI_PATHS.test(file)),
+  );
 }
 for (const file of TEXT_FILES) {
   const text = read(file);
