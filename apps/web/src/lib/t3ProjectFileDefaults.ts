@@ -60,7 +60,7 @@ export function peekT3ProjectFile(
       environmentId,
       workspaceRoot,
       relativePath,
-      AsyncResult.isSuccess(result) ? result.value : null,
+      AsyncResult.isSuccess(result) && !result.waiting ? result.value : null,
     );
     if (resolved !== null) return classifyProjectFileRead(resolved, false);
     if (result._tag === "Failure") return { status: "failed" };
