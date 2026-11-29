@@ -1,4 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  DEFAULT_SIDEBAR_THREAD_SORT_ORDER,
+  type SidebarThreadSortOrder,
+} from "@t3tools/contracts/settings";
 import { AsyncResult } from "effect/reactivity";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -15,6 +19,9 @@ export function useThreadListV2ShelfPreferences() {
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
+  const threadSortOrder: SidebarThreadSortOrder = loaded
+    ? (preferencesResult.value.sidebarThreadSortOrder ?? DEFAULT_SIDEBAR_THREAD_SORT_ORDER)
+    : DEFAULT_SIDEBAR_THREAD_SORT_ORDER;
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -48,6 +55,7 @@ export function useThreadListV2ShelfPreferences() {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    threadSortOrder,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,

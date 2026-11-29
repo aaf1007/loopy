@@ -383,6 +383,7 @@ export function planSidebarThreadDrop(input: {
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
   readonly activeReorderableKeys?: ReadonlySet<string>;
   readonly activeTimeOrdered?: boolean;
+  readonly activeAutoOrdered?: boolean;
 }): SidebarThreadDropPlan {
   const {
     activeKey,
@@ -438,7 +439,7 @@ export function planSidebarThreadDrop(input: {
   };
   switch (target.section) {
     case "active": {
-      if (input.activeTimeOrdered) {
+      if (input.activeTimeOrdered || (input.activeAutoOrdered && activeSection !== "active")) {
         return activeSection === "active"
           ? { kind: "none" }
           : {
@@ -458,7 +459,14 @@ export function planSidebarThreadDrop(input: {
       ) {
         return { kind: "none" };
       }
-      const assignments = arrange(order, activeKeysById, activeReorderableKeys);
+      let keysForArrange = activeKeysById;
+      if (input.activeAutoOrdered) {
+        const orderedSet = new Set(order);
+        keysForArrange = new Map(
+          [...activeKeysById].map(([id, key]) => [id, orderedSet.has(id) ? null : key] as const),
+        );
+      }
+      const assignments = arrange(order, keysForArrange, activeReorderableKeys);
       if (assignments === null) return { kind: "none" };
       return {
         kind: "move-active",
@@ -1097,7 +1105,7 @@ export function firstValidTimestampMs(
   return 0;
 }
 
-export { sortActiveThreadsByOrderKey as sortThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
+export { sortActiveThreads as sortThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
 export {
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,

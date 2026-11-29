@@ -537,6 +537,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sort projects sidebar manual created recent")],
   },
   {
+    id: "thread-order",
+    title: msg("Thread order"),
+    to: "/settings/general",
+    searchTerms: [msg("sort threads sidebar manual created recent activity")],
+  },
+  {
     id: "snooze-options",
     title: msg("Snooze options"),
     to: "/settings/threads",
