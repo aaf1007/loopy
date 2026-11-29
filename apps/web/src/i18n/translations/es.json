@@ -9702,7 +9702,7 @@
   "cdacfb87d557007b": "No se pudo copiar la URL de MCP al portapapeles.",
   "a9f514109c355d42": "No se pudo copiar el ID de traza",
   "7ae6db00431a85fe": "URL de MCP copiada",
-  "7dbd34fd1ad11598": "Añádela a un agente, p. ej., claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "Añádela a un agente, p. ej., {command}",
   "69f1a5115bd716c8": "No se pudo copiar la URL de MCP",
   "4112c1a7b3c1d029": "Reiniciando",
   "543ef9fcaf8aa96f": "Apagado",

@@ -5707,17 +5707,53 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
-  // Reads the project file at a ref: loopy.json, or the legacy t3.json when that is absent.
+  // Reads the project file at a ref: loopy.json, or the legacy t3.json when loopy.json is absent
+  // from the tree (so a blob-fetch failure on an existing loopy.json never falls back to t3.json).
   const showProjectFileAtRef = Effect.fn("showProjectFileAtRef")(function* (
     cwd: string,
     ref: string,
   ) {
-    const show = (name: string) =>
-      executeGit("GitVcsDriver.createWorktree.readProjectFile", cwd, ["show", `${ref}:${name}`], {
-        allowNonZeroExit: true,
-      });
-    const loopy = yield* show(LOOPY_PROJECT_FILE_NAME);
-    return loopy.exitCode === 0 ? loopy : yield* show(LEGACY_PROJECT_FILE_NAME);
+    const tree = yield* executeGit(
+      "GitVcsDriver.createWorktree.readProjectFile",
+      cwd,
+      [
+        "ls-tree",
+        "--full-tree",
+        "--name-only",
+        ref,
+        "--",
+        LOOPY_PROJECT_FILE_NAME,
+        LEGACY_PROJECT_FILE_NAME,
+      ],
+      { allowNonZeroExit: true },
+    );
+    if (tree.exitCode !== 0) return tree;
+    const entries = new Set(
+      tree.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0),
+    );
+    const name = entries.has(LOOPY_PROJECT_FILE_NAME)
+      ? LOOPY_PROJECT_FILE_NAME
+      : entries.has(LEGACY_PROJECT_FILE_NAME)
+        ? LEGACY_PROJECT_FILE_NAME
+        : null;
+    if (name === null) {
+      return {
+        exitCode: 1,
+        stdout: "",
+        stderr: "",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+      };
+    }
+    return yield* executeGit(
+      "GitVcsDriver.createWorktree.readProjectFile",
+      cwd,
+      ["show", `${ref}:${name}`],
+      { allowNonZeroExit: true },
+    );
   });
 
   // A new worktree has no files yet, so the project file and its pattern file come from the ref itself.

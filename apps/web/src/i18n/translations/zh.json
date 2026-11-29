@@ -9721,7 +9721,7 @@
   "cdacfb87d557007b": "无法将 MCP URL 复制到剪贴板。",
   "a9f514109c355d42": "无法复制追踪 ID",
   "7ae6db00431a85fe": "已复制 MCP URL",
-  "7dbd34fd1ad11598": "将其添加到智能体，例如 claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "将其添加到智能体，例如 {command}",
   "69f1a5115bd716c8": "无法复制 MCP URL",
   "4112c1a7b3c1d029": "正在重启",
   "543ef9fcaf8aa96f": "已停用",

@@ -10,6 +10,7 @@ import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 
 import {
+  classifyProjectFileRead,
   getProjectFileQueryAtom,
   pickProjectFileData,
   resolveProjectFileQueryData,
@@ -31,17 +32,19 @@ export async function readT3ProjectFile(
       getProjectFileQueryAtom(environmentId, workspaceRoot, relativePath),
       { reportDefect: false, reportFailure: false },
     );
-    return resolveProjectFileQueryData(
+    const data = resolveProjectFileQueryData(
       environmentId,
       workspaceRoot,
       relativePath,
       result._tag === "Success" ? result.value : null,
     );
+    return classifyProjectFileRead(data, result._tag !== "Success");
   };
   const loopy = await read(LOOPY_PROJECT_FILE_NAME);
-  return toT3ProjectFile(
-    loopy !== null && loopy.exists !== false ? loopy : await read(LEGACY_PROJECT_FILE_NAME),
-  );
+  if (loopy.status === "present") return toT3ProjectFile(loopy.data);
+  if (loopy.status === "failed") return null;
+  const legacy = await read(LEGACY_PROJECT_FILE_NAME);
+  return legacy.status === "present" ? toT3ProjectFile(legacy.data) : null;
 }
 
 /** The project file from an earlier read, or `undefined` when none has loaded yet. */
@@ -53,9 +56,15 @@ export function peekT3ProjectFile(
     const result = appAtomRegistry.get(
       getProjectFileQueryAtom(environmentId, workspaceRoot, relativePath),
     );
-    return AsyncResult.isSuccess(result)
-      ? resolveProjectFileQueryData(environmentId, workspaceRoot, relativePath, result.value)
-      : undefined;
+    const resolved = resolveProjectFileQueryData(
+      environmentId,
+      workspaceRoot,
+      relativePath,
+      AsyncResult.isSuccess(result) ? result.value : null,
+    );
+    if (resolved !== null) return classifyProjectFileRead(resolved, false);
+    if (result._tag === "Failure") return { status: "failed" };
+    return { status: "pending" };
   });
   return data === undefined ? undefined : toT3ProjectFile(data);
 }

@@ -1,12 +1,13 @@
 import { type EnvironmentId, type T3ProjectFile } from "@t3tools/contracts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext } from "react";
 
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import {
+  classifyProjectFileRead,
   getProjectFileQueryAtom,
   optimisticFileAtom,
   pickProjectFileData,
@@ -34,11 +35,14 @@ const memberProjectFilesAtom = Atom.family((membersKey: string) => {
     for (const [environmentId, workspaceRoot, physicalProjectKey] of members) {
       const data = pickProjectFileData((relativePath) => {
         const result = get(getProjectFileQueryAtom(environmentId, workspaceRoot, relativePath));
-        if (result.waiting) return undefined;
-        return (
-          get(optimisticFileAtom(environmentId, workspaceRoot, relativePath))?.data ??
-          AsyncResult.getOrElse(result, () => null)
-        );
+        if (result.waiting) return { status: "pending" };
+        const optimistic = get(
+          optimisticFileAtom(environmentId, workspaceRoot, relativePath),
+        )?.data;
+        if (optimistic) return classifyProjectFileRead(optimistic, false);
+        if (result._tag === "Failure") return { status: "failed" };
+        if (result._tag === "Initial") return { status: "pending" };
+        return classifyProjectFileRead(result.value, false);
       });
       if (data === undefined) continue;
       files.set(

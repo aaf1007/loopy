@@ -9706,7 +9706,7 @@
   "cdacfb87d557007b": "Die MCP-URL konnte nicht in die Zwischenablage kopiert werden.",
   "a9f514109c355d42": "Trace-ID konnte nicht kopiert werden",
   "7ae6db00431a85fe": "MCP-URL kopiert",
-  "7dbd34fd1ad11598": "Füge sie zu einem Agenten hinzu, z. B. claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "Füge sie zu einem Agenten hinzu, z. B. {command}",
   "69f1a5115bd716c8": "MCP-URL konnte nicht kopiert werden",
   "4112c1a7b3c1d029": "Wird neu gestartet",
   "543ef9fcaf8aa96f": "Ausgeschaltet",

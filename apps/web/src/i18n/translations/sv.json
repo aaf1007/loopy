@@ -9712,7 +9712,7 @@
   "cdacfb87d557007b": "Kunde inte kopiera MCP-URL:en till urklipp.",
   "a9f514109c355d42": "Kunde inte kopiera spårnings-id",
   "7ae6db00431a85fe": "MCP-URL kopierad",
-  "7dbd34fd1ad11598": "Lägg till den i en agent, t.ex. claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "Lägg till den i en agent, t.ex. {command}",
   "69f1a5115bd716c8": "Kunde inte kopiera MCP-URL",
   "4112c1a7b3c1d029": "Startar om",
   "543ef9fcaf8aa96f": "Avstängd",

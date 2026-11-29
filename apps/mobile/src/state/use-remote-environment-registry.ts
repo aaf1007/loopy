@@ -25,17 +25,27 @@ import { serverEnvironment } from "./server";
 import { relayEnvironmentDiscovery } from "./relay";
 import { connectPairingUrl as connectPairingUrlCommand } from "../connection/onboarding";
 
-const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string> = {
-  registered: msg(
-    "It stays on your {connect} account and keeps its host space. Deregister it under {account} → {connect} to free it.",
-    { connect: "T3 Connect", account: "Loopy Account" },
-  ),
-  unregistered: msg("It's no longer on your {connect} account.", { connect: "T3 Connect" }),
-  unknown: msg(
-    "This doesn't change your {connect} account. To deregister it there, use {account} → {connect}.",
-    { connect: "T3 Connect", account: "Loopy Account" },
-  ),
-};
+function relayRemovalAccountNote(registration: Discovery.RelayEnvironmentRegistration): string {
+  const account = m(msg("Loopy Account"));
+  switch (registration) {
+    case "registered":
+      return m(
+        msg(
+          "It stays on your {connect} account and keeps its host space. Deregister it under {account} → {connect} to free it.",
+          { connect: "T3 Connect", account },
+        ),
+      );
+    case "unregistered":
+      return m(msg("It's no longer on your {connect} account.", { connect: "T3 Connect" }));
+    case "unknown":
+      return m(
+        msg(
+          "This doesn't change your {connect} account. To deregister it there, use {account} → {connect}.",
+          { connect: "T3 Connect", account },
+        ),
+      );
+  }
+}
 
 const connectionPairingUrlAtom = Atom.make("").pipe(
   Atom.keepAlive,
@@ -202,7 +212,7 @@ export function useRemoteConnections() {
         environmentId,
       );
       const openAccount = {
-        text: m(msg("Open {account}", { account: "Loopy Account" })),
+        text: m(msg("Open {account}", { account: m(msg("Loopy Account")) })),
         onPress: () => navigation.navigate("SettingsAuth"),
       };
       const cancel = { text: m(msg("Cancel")), style: "cancel" } as const;
@@ -212,7 +222,7 @@ export function useRemoteConnections() {
           msg("Forget {name} and its cached threads on this device.", {
             name: environment.environmentLabel,
           }),
-        )}\n\n${m(RELAY_REMOVAL_ACCOUNT_NOTE[registration])}`,
+        )}\n\n${relayRemovalAccountNote(registration)}`,
         registration === "unregistered" || !hasCloudPublicConfig()
           ? [cancel, remove]
           : [cancel, openAccount, remove],

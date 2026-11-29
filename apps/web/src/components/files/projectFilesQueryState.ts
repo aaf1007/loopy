@@ -54,6 +54,7 @@ interface ProjectQueryState<A> {
 
 interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult> {
   readonly readError: ProjectReadFileError | null;
+  readonly isMissing: boolean;
   readonly isNotFile: boolean;
   readonly isFile: boolean;
 }
@@ -157,17 +158,36 @@ export function confirmProjectFileQueryData(
   return true;
 }
 
+type ProjectFileProbe =
+  | { readonly status: "pending" }
+  | { readonly status: "missing" }
+  | { readonly status: "failed" }
+  | { readonly status: "present"; readonly data: ProjectReadFileResult };
+
+export function classifyProjectFileRead(
+  data: ProjectReadFileResult | null,
+  failed: boolean,
+): Exclude<ProjectFileProbe, { readonly status: "pending" }> {
+  if (data !== null) {
+    return data.exists === false ? { status: "missing" } : { status: "present", data };
+  }
+  return failed ? { status: "failed" } : { status: "missing" };
+}
+
 /**
- * The checked-in project file: loopy.json, or the legacy t3.json when loopy.json is absent.
- * `read` returns undefined while a name is still loading, so the legacy name is never picked early.
+ * The checked-in project file: loopy.json, or the legacy t3.json when loopy.json is confirmed
+ * absent. Read failures on loopy.json do not fall back to t3.json.
  */
 export function pickProjectFileData(
-  read: (relativePath: string) => ProjectReadFileResult | null | undefined,
+  read: (relativePath: string) => ProjectFileProbe,
 ): ProjectReadFileResult | null | undefined {
   const loopy = read(LOOPY_PROJECT_FILE_NAME);
-  if (loopy === undefined) return undefined;
-  if (loopy !== null && loopy.exists !== false) return loopy;
-  return read(LEGACY_PROJECT_FILE_NAME);
+  if (loopy.status === "pending") return undefined;
+  if (loopy.status === "present") return loopy.data;
+  if (loopy.status === "failed") return null;
+  const legacy = read(LEGACY_PROJECT_FILE_NAME);
+  if (legacy.status === "pending") return undefined;
+  return legacy.status === "present" ? legacy.data : null;
 }
 
 export function resolveProjectFileQueryData(
@@ -300,6 +320,7 @@ export function useProjectFileQuery(
           : (fileAccess.error ?? resolve(msg("This connection cannot read host files."))),
     isPending: isQueryEnabled && (fileAccess.isPending || result.waiting),
     readError,
+    isMissing: isQueryEnabled && canReadFiles && !optimisticFile && isMissing,
     isNotFile,
     // A folder error overrides cached contents retained across failed refreshes.
     isFile: !isNotFile && (data !== null || readError?.failure === "binary_file"),

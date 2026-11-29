@@ -9704,7 +9704,7 @@
   "cdacfb87d557007b": "Falha ao copiar a URL do MCP para a área de transferência.",
   "a9f514109c355d42": "Não foi possível copiar o ID do trace",
   "7ae6db00431a85fe": "URL do MCP copiada",
-  "7dbd34fd1ad11598": "Adicione-a a um agente, ex.: claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "Adicione-a a um agente, ex.: {command}",
   "69f1a5115bd716c8": "Não foi possível copiar a URL do MCP",
   "4112c1a7b3c1d029": "Reiniciando",
   "543ef9fcaf8aa96f": "Desligado",

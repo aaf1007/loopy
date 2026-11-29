@@ -9662,7 +9662,7 @@
   "cdacfb87d557007b": "MCP の URL をクリップボードにコピーできませんでした。",
   "a9f514109c355d42": "トレース ID をコピーできませんでした",
   "7ae6db00431a85fe": "MCP URL をコピーしました",
-  "7dbd34fd1ad11598": "エージェントに追加してください。例: claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "エージェントに追加してください。例: {command}",
   "69f1a5115bd716c8": "MCP URL をコピーできませんでした",
   "4112c1a7b3c1d029": "再起動中",
   "543ef9fcaf8aa96f": "オフ",

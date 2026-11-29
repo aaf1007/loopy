@@ -9714,7 +9714,7 @@
   "cdacfb87d557007b": "Failed to copy MCP URL to the clipboard.",
   "a9f514109c355d42": "Could not copy trace ID",
   "7ae6db00431a85fe": "MCP URL copied",
-  "7dbd34fd1ad11598": "Add it to an agent, e.g. claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "Add it to an agent, e.g. {command}",
   "69f1a5115bd716c8": "Could not copy MCP URL",
   "4112c1a7b3c1d029": "Restarting",
   "543ef9fcaf8aa96f": "Switched off",

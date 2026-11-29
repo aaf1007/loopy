@@ -27,14 +27,15 @@ export function useT3ProjectFileState(
     LOOPY_PROJECT_FILE_NAME,
     cwd !== null,
   );
-  // The legacy t3.json is read only once loopy.json is known to be absent.
+  const loopyMissing = cwd !== null && !loopy.isPending && loopy.isMissing;
+  // The legacy t3.json is read only once loopy.json is confirmed absent.
   const legacy = useProjectFileQuery(
     environmentId,
     cwd ?? "",
     LEGACY_PROJECT_FILE_NAME,
-    cwd !== null && !loopy.isPending && loopy.data === null,
+    loopyMissing,
   );
-  const projectFileData = loopy.data ?? legacy.data;
+  const projectFileData = loopy.data ?? (loopyMissing ? legacy.data : null);
   const contents = projectFileData && !projectFileData.truncated ? projectFileData.contents : null;
   const isPending = loopy.isPending || legacy.isPending;
   if (contents === null) {

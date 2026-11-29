@@ -52,13 +52,13 @@ export function useNewTaskProjectDefaults(project: EnvironmentProject | null) {
       : null;
   const loopyQuery = useEnvironmentQuery(projectFileRead(LOOPY_PROJECT_FILE_NAME));
   const loopyFile = loopyQuery.data as ProjectReadFileResult | null;
-  // The legacy t3.json is read only once loopy.json is known to be absent.
+  const loopyMissing =
+    !loopyQuery.isPending && loopyQuery.failure === null && loopyFile?.exists === false;
+  // The legacy t3.json is read only once loopy.json is confirmed absent.
   const legacyQuery = useEnvironmentQuery(
-    !loopyQuery.isPending && (loopyFile === null || loopyFile.exists === false)
-      ? projectFileRead(LEGACY_PROJECT_FILE_NAME)
-      : null,
+    loopyMissing ? projectFileRead(LEGACY_PROJECT_FILE_NAME) : null,
   );
-  const legacyFile = legacyQuery.data as ProjectReadFileResult | null;
+  const legacyFile = loopyMissing ? (legacyQuery.data as ProjectReadFileResult | null) : null;
   const projectFileData =
     loopyFile && loopyFile.exists !== false ? loopyFile : (legacyFile ?? null);
   const t3ProjectFile =

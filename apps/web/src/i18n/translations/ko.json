@@ -9663,7 +9663,7 @@
   "cdacfb87d557007b": "MCP URL을 클립보드에 복사하지 못했습니다.",
   "a9f514109c355d42": "추적 ID를 복사할 수 없습니다",
   "7ae6db00431a85fe": "MCP URL을 복사했습니다",
-  "7dbd34fd1ad11598": "에이전트에 추가하세요. 예: claude mcp add --transport http loopy {url}",
+  "b82c3ad2c614f4da": "에이전트에 추가하세요. 예: {command}",
   "69f1a5115bd716c8": "MCP URL을 복사할 수 없습니다",
   "4112c1a7b3c1d029": "다시 시작 중",
   "543ef9fcaf8aa96f": "꺼짐",
