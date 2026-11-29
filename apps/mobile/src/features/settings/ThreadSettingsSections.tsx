@@ -16,6 +16,10 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
+import {
+  DEFAULT_SIDEBAR_THREAD_SORT_ORDER,
+  type SidebarThreadSortOrder,
+} from "@t3tools/contracts/settings";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useEnvironments } from "../../state/environments";
@@ -212,12 +216,26 @@ export function AutoSettleSettingsRows(props: {
   );
 }
 
+const THREAD_ORDER_OPTIONS: ReadonlyArray<{
+  readonly order: SidebarThreadSortOrder;
+  readonly label: string;
+}> = [
+  { order: "updated_at", label: msg("Last user message") },
+  { order: "created_at", label: msg("Created at") },
+  { order: "manual", label: msg("Manual") },
+];
+
 export function WorkingSectionSettings() {
   const gt = useGT();
+  const m = useMessages();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
+  const preferencesReady = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const workingShelfEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
+  const threadSortOrder: SidebarThreadSortOrder = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.sidebarThreadSortOrder ?? DEFAULT_SIDEBAR_THREAD_SORT_ORDER)
+    : DEFAULT_SIDEBAR_THREAD_SORT_ORDER;
 
   return (
     <View className="gap-3">
@@ -237,6 +255,23 @@ export function WorkingSectionSettings() {
           list when they need you. While this is on, active threads are ordered by time and cannot
           be moved.
         </T>
+      </Text>
+      <SettingsSection title={gt("Thread order")}>
+        {THREAD_ORDER_OPTIONS.map((option, index) => (
+          <SettingsChoiceRow
+            key={option.order}
+            label={m(option.label)}
+            selected={threadSortOrder === option.order}
+            separated={index > 0}
+            disabled={!preferencesReady}
+            onPress={() => {
+              void savePreferences({ sidebarThreadSortOrder: option.order });
+            }}
+          />
+        ))}
+      </SettingsSection>
+      <Text className="px-2 text-sm text-foreground-muted">
+        <T>Order of active threads when the Working section is off.</T>
       </Text>
     </View>
   );

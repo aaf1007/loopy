@@ -6,6 +6,7 @@ import {
   pinOrderKeyBetween,
   planPinnedReorder,
   resolveSettledThreadTimestamp,
+  sortActiveThreads,
   sortActiveThreadsByOrderKey,
   sortSettledThreads,
   sortThreads,
@@ -320,5 +321,112 @@ describe("sortActiveThreadsByOrderKey", () => {
     const keys = new Map(assignments.map((assignment) => [assignment.id, assignment.orderKey]));
     const updated = threads.map((thread) => ({ ...thread, activeOrderKey: keys.get(thread.id) }));
     expect(sortActiveThreadsByOrderKey(updated).map((thread) => thread.id)).toEqual(orderedIds);
+  });
+});
+
+describe("sortActiveThreads", () => {
+  it("floats threads to the top on user activity in updated_at mode, ignoring streaming updatedAt bumps", () => {
+    const sorted = sortActiveThreads(
+      [
+        makeThread({
+          id: "older-but-active",
+          createdAt: "2026-03-09T09:00:00.000Z",
+          updatedAt: "2026-03-09T10:30:00.000Z",
+          latestUserAuthoredMessageAt: "2026-03-09T10:30:00.000Z",
+          activeOrderKey: "z",
+        }),
+        makeThread({
+          id: "streaming-older-message",
+          createdAt: "2026-03-09T10:00:00.000Z",
+          updatedAt: "2026-03-09T12:00:00.000Z",
+          latestUserAuthoredMessageAt: "2026-03-09T10:15:00.000Z",
+          activeOrderKey: "a",
+        }),
+        makeThread({
+          id: "fresh-no-messages",
+          createdAt: "2026-03-09T10:20:00.000Z",
+          updatedAt: "2026-03-09T11:50:00.000Z",
+          latestUserAuthoredMessageAt: null,
+          activeOrderKey: null,
+        }),
+      ],
+      "updated_at",
+    );
+
+    expect(sorted.map((thread) => thread.id)).toEqual([
+      "older-but-active",
+      "fresh-no-messages",
+      "streaming-older-message",
+    ]);
+  });
+
+  it("surfaces recently un-settled threads in updated_at mode and ignores agent-authored messages", () => {
+    const sorted = sortActiveThreads(
+      [
+        makeThread({
+          id: "agent-posted",
+          createdAt: "2026-03-09T10:00:00.000Z",
+          latestUserAuthoredMessageAt: "2026-03-09T10:00:00.000Z",
+          latestUserMessageAt: "2026-03-09T11:30:00.000Z",
+        }),
+        makeThread({
+          id: "unsettled-old",
+          createdAt: "2026-03-01T09:00:00.000Z",
+          latestUserAuthoredMessageAt: "2026-03-01T09:00:00.000Z",
+          unsettledAt: "2026-03-09T11:00:00.000Z",
+        }),
+        makeThread({
+          id: "recent-user",
+          createdAt: "2026-03-09T09:00:00.000Z",
+          latestUserAuthoredMessageAt: "2026-03-09T10:30:00.000Z",
+        }),
+      ],
+      "updated_at",
+    );
+
+    expect(sorted.map((thread) => thread.id)).toEqual([
+      "unsettled-old",
+      "recent-user",
+      "agent-posted",
+    ]);
+  });
+
+  it("sorts by creation time in created_at mode and by order keys in manual mode", () => {
+    const threads = [
+      makeThread({
+        id: "oldest-but-active",
+        createdAt: "2026-03-09T09:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-03-09T12:00:00.000Z",
+        activeOrderKey: "z",
+      }),
+      makeThread({
+        id: "newest-created",
+        createdAt: "2026-03-09T11:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-03-09T11:00:00.000Z",
+        activeOrderKey: "m",
+      }),
+      makeThread({
+        id: "arranged-first",
+        createdAt: "2026-03-09T10:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-03-09T10:00:00.000Z",
+        activeOrderKey: "a",
+      }),
+    ];
+
+    expect(sortActiveThreads(threads, "created_at").map((thread) => thread.id)).toEqual([
+      "newest-created",
+      "arranged-first",
+      "oldest-but-active",
+    ]);
+    expect(sortActiveThreads(threads, "manual").map((thread) => thread.id)).toEqual([
+      "arranged-first",
+      "newest-created",
+      "oldest-but-active",
+    ]);
+    expect(sortThreads(threads, "manual").map((thread) => thread.id)).toEqual([
+      "arranged-first",
+      "newest-created",
+      "oldest-but-active",
+    ]);
   });
 });

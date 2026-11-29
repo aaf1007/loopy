@@ -502,6 +502,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("animate animation drift move")],
   },
   {
+    id: "dither-speed",
+    title: msg("Dither speed"),
+    to: "/settings/appearance",
+    searchTerms: [msg("animation drift motion fast slow")],
+  },
+  {
     id: "word-wrap",
     title: msg("Word wrap"),
     to: "/settings/appearance",
@@ -529,6 +535,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Project order"),
     to: "/settings/general",
     searchTerms: [msg("sort projects sidebar manual created recent")],
+  },
+  {
+    id: "thread-order",
+    title: msg("Thread order"),
+    to: "/settings/general",
+    searchTerms: [msg("sort threads sidebar manual created recent activity")],
   },
   {
     id: "snooze-options",
@@ -1017,6 +1029,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/about",
     searchTerms: [msg("cli terminal shell path install command line")],
     desktopOnly: true,
+  },
+  {
+    id: "workspace-tour",
+    title: msg("Take the tour"),
+    to: "/settings/about",
+    searchTerms: [msg("guided tour getting started walkthrough")],
   },
   {
     id: "welcome-page",

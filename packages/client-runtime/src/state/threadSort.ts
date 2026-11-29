@@ -8,6 +8,9 @@ export { generateSpreadPinOrderKeys, pinOrderKeyBetween } from "@t3tools/shared/
 export interface ThreadSortInput {
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly unsettledAt?: string | null | undefined;
+  readonly activeOrderKey?: string | null | undefined;
+  readonly environmentId?: string | undefined;
   readonly latestUserMessageAt?: string | null;
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly messages?: ReadonlyArray<{
@@ -124,7 +127,7 @@ function getLatestUserMessageTimestamp(thread: ThreadSortInput): number {
 
 export function getThreadSortTimestamp(
   thread: ThreadSortInput,
-  sortOrder: SidebarThreadSortOrder | Exclude<SidebarProjectSortOrder, "manual">,
+  sortOrder: Exclude<SidebarThreadSortOrder, "manual"> | Exclude<SidebarProjectSortOrder, "manual">,
 ): number {
   if (sortOrder === "created_at") {
     return (
@@ -148,6 +151,9 @@ export function sortThreads<T extends { readonly id: string } & ThreadSortInput>
   threads: readonly T[],
   sortOrder: SidebarThreadSortOrder,
 ): T[] {
+  if (sortOrder === "manual") {
+    return sortActiveThreadsByOrderKey(threads);
+  }
   if (threads.length < 2) return [...threads];
   return threads
     .map((thread) => ({ thread, timestamp: getThreadSortTimestamp(thread, sortOrder) }))
@@ -166,6 +172,13 @@ export function getLatestThreadForProject<
     readonly archivedAt: string | null;
   } & ThreadSortInput,
 >(threads: readonly T[], projectId: ProjectId, sortOrder: SidebarThreadSortOrder): T | null {
+  if (sortOrder === "manual") {
+    return (
+      sortActiveThreadsByOrderKey(
+        threads.filter((thread) => thread.projectId === projectId && thread.archivedAt === null),
+      )[0] ?? null
+    );
+  }
   let latest: T | null = null;
   let latestTimestamp = Number.NEGATIVE_INFINITY;
   for (const thread of threads) {
@@ -280,6 +293,36 @@ export function sortActiveThreadsByOrderKey<
     }
     return (
       order ||
+      left.id.localeCompare(right.id) ||
+      (left.environmentId ?? "").localeCompare(right.environmentId ?? "")
+    );
+  });
+}
+
+export function sortActiveThreads<T extends { readonly id: string } & ThreadSortInput>(
+  threads: readonly T[],
+  sortOrder: SidebarThreadSortOrder = "updated_at",
+): T[] {
+  if (sortOrder === "manual") {
+    return sortActiveThreadsByOrderKey(threads);
+  }
+  if (threads.length < 2) return [...threads];
+  const timestamps = new Map<T, number>();
+  for (const thread of threads) {
+    const base = getThreadSortTimestamp(thread, sortOrder);
+    const unsettled =
+      sortOrder === "updated_at"
+        ? (toSortableTimestamp(thread.unsettledAt ?? undefined) ?? Number.NEGATIVE_INFINITY)
+        : Number.NEGATIVE_INFINITY;
+    timestamps.set(thread, Math.max(base, unsettled));
+  }
+  return [...threads].sort((left, right) => {
+    const leftTimestamp = timestamps.get(left)!;
+    const rightTimestamp = timestamps.get(right)!;
+    const byTimestamp =
+      rightTimestamp === leftTimestamp ? 0 : rightTimestamp > leftTimestamp ? 1 : -1;
+    return (
+      byTimestamp ||
       left.id.localeCompare(right.id) ||
       (left.environmentId ?? "").localeCompare(right.environmentId ?? "")
     );

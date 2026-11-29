@@ -130,9 +130,8 @@ The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin.
 
 ## EAS Builds
 
-Loopy has no Expo project or Apple team built in. Set `T3CODE_EAS_OWNER` and
-`T3CODE_EAS_PROJECT_ID` (from `eas init`) to build with EAS and receive OTA updates, and
-`T3CODE_APPLE_TEAM_ID` to sign for a paid Apple team. Without a project ID, OTA updates are off.
+Builds use Loopy's Expo project (`@ant1007/loopy`) and Apple team by default. A fork sets
+`T3CODE_EAS_OWNER`, `T3CODE_EAS_PROJECT_ID`, and `T3CODE_APPLE_TEAM_ID` to build under its own.
 
 Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches. CI uses the `preview:dev` profile to reuse a compatible native build when possible.
 

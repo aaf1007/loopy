@@ -113,9 +113,11 @@ On web and desktop, the list also animates section changes made with thread acti
 preference. While dragging, rows follow the insertion gap without replaying a second transition
 after the drop.
 
-New threads appear above the active threads you have arranged. Settling clears a thread's active
-position, so using **Un-settle** returns it to the top. Pinning and snoozing preserve its active
-position until you move it again. Thread activity does not change the order. The settled shelf
+By default, active threads move to the top on your latest message (or when created or un-settled).
+Change **Settings → General → Thread order** to sort by creation time or **Manual** instead. In
+**Manual** order, new threads appear above the active threads you have arranged, settling clears a
+thread's active position so **Un-settle** returns it to the top, pinning and snoozing preserve its
+active position until you move it again, and activity does not change the order. The settled shelf
 continues to use settlement time.
 
 If dragging is unavailable for one environment, update the T3 Code server running in that
@@ -172,8 +174,9 @@ project shows last while it still has active threads. A project that lives only 
 shows that machine's name.
 
 Drag a project to reorder projects; this switches the project sort to **Manual**. Drag a thread to
-reorder it within its project, or to the top to pin it. A thread cannot move to another project.
-`mod+1` through `mod+9` and the next and previous thread shortcuts follow the order you see.
+reorder it within its project (which switches **Thread order** to **Manual**), or to the top to pin
+it. A thread cannot move to another project. `mod+1` through `mod+9` and the next and previous
+thread shortcuts follow the order you see.
 
 A thread running subagents shows a line under it, such as "2 working · 1 done". Click it to open
 the subagent beside the thread. Hover the **Projects** heading to filter projects or add one, and

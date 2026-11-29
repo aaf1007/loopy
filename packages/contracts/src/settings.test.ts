@@ -328,6 +328,16 @@ describe("ClientSettings sidebar layout", () => {
     expect(decodeClientSettings({}).boringSidebarEnabled).toBe(true);
     expect(decodeClientSettings({ boringSidebarEnabled: false }).boringSidebarEnabled).toBe(false);
   });
+
+  it("defaults sidebarThreadSortOrder to updated_at and supports created_at and manual", () => {
+    expect(decodeClientSettings({}).sidebarThreadSortOrder).toBe("updated_at");
+    expect(
+      decodeClientSettings({ sidebarThreadSortOrder: "created_at" }).sidebarThreadSortOrder,
+    ).toBe("created_at");
+    expect(decodeClientSettings({ sidebarThreadSortOrder: "manual" }).sidebarThreadSortOrder).toBe(
+      "manual",
+    );
+  });
 });
 
 describe("ClientSettings notifications", () => {
