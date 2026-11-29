@@ -4,6 +4,7 @@ import { m } from "../i18n/messages";
 import { jumpToThreadNeedingYou } from "../attentionJump";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
+import type { SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   dropThreadContext,
@@ -396,6 +397,7 @@ interface SidebarThreadPartitionInput {
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
+  readonly threadSortOrder: SidebarThreadSortOrder;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
   // on the clock, so the minute tick, the precise snooze-wake tick and the inbox
   // tracker's expiry version are inputs: a new key repartitions.
@@ -417,17 +419,24 @@ const NO_DRAGGED_ORDERS: {
 } = { settledOrder: NO_DRAGGED_ORDER, activeOrder: undefined };
 
 function resolveDraggedOrders(input: {
-  readonly drag: { readonly activeKey: string; readonly occurredAt: string };
+  readonly drag: {
+    readonly activeKey: string;
+    readonly activeSection: SidebarSection;
+    readonly occurredAt: string;
+  };
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly settledThreads: readonly EnvironmentThreadShell[];
   readonly activeThreads: readonly EnvironmentThreadShell[];
   readonly workingShelfEnabled: boolean;
+  readonly threadSortOrder: SidebarThreadSortOrder;
 }): typeof NO_DRAGGED_ORDERS {
-  const { drag, threadByKey, settledThreads, activeThreads, workingShelfEnabled } = input;
+  const { drag, threadByKey, settledThreads, activeThreads, workingShelfEnabled, threadSortOrder } =
+    input;
   const thread = threadByKey.get(drag.activeKey);
   if (thread === undefined) return NO_DRAGGED_ORDERS;
   const others = (list: readonly EnvironmentThreadShell[]) =>
     list.filter((candidate) => threadShellKey(candidate) !== drag.activeKey);
+  const droppedActive = applySidebarThreadDrop(thread, "active", drag.occurredAt);
   return {
     settledOrder: sortSettledThreads([
       ...others(settledThreads),
@@ -435,10 +444,14 @@ function resolveDraggedOrders(input: {
     ]).map(threadShellKey),
     activeOrder: workingShelfEnabled
       ? sortInboxThreadsByReturn(
-          [...others(activeThreads), applySidebarThreadDrop(thread, "active", drag.occurredAt)],
+          [...others(activeThreads), droppedActive],
           inboxReturns.returnedAt,
         ).map(threadShellKey)
-      : undefined,
+      : threadSortOrder !== "manual" && drag.activeSection !== "active"
+        ? sortThreadsForSidebar([...others(activeThreads), droppedActive], threadSortOrder).map(
+            threadShellKey,
+          )
+        : undefined,
   };
 }
 
@@ -487,6 +500,7 @@ function useSidebarThreads(input: {
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
     useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+  const threadSortOrder = useClientSettings((s) => s.sidebarThreadSortOrder);
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -530,6 +544,7 @@ function useSidebarThreads(input: {
     connectedEnvironmentIds,
     optimisticDrop,
     workingShelfEnabled,
+    threadSortOrder,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -625,6 +640,7 @@ function useSidebarThreads(input: {
     ...partition,
     threads,
     workingShelfEnabled,
+    threadSortOrder,
     searchableThreads: [
       ...pinnedThreads,
       ...activeThreads,
@@ -679,6 +695,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     optimisticDrop,
     workingShelfEnabled,
+    threadSortOrder,
   } = input;
   const preciseNow = new Date().toISOString();
   const visible = filterSidebarV2VisibleThreads(threads, scopedProjectKeys, delegatedUnderParent);
@@ -738,7 +755,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const sortedPinned = sortPinnedThreadsForSidebar(pinned);
   const sortedActive = workingShelfEnabled
     ? sortInboxThreadsByReturn(active, inboxObservation.returnedAt)
-    : sortThreadsForSidebar(active);
+    : sortThreadsForSidebar(active, threadSortOrder);
   return {
     pinnedThreads:
       optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
@@ -1400,6 +1417,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const projectDrag = useProjectGroupDrag(dropProjectGroup);
   const {
     workingShelfEnabled,
+    threadSortOrder,
     pinnedThreads,
     draggableThreadKeys,
     activeReorderableThreadKeys,
@@ -2323,6 +2341,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeOrder: projectOrder,
       activeKeysById,
       activeReorderableKeys: activeReorderableThreadKeys,
+      activeAutoOrdered: threadSortOrder !== "manual",
     });
     return { target, plan };
   });
@@ -2350,6 +2369,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           settledThreads,
           activeThreads,
           workingShelfEnabled,
+          threadSortOrder,
         });
   const sidebarSortingStrategy =
     projectsLayoutItems !== null
@@ -2413,6 +2433,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             activeKeysById,
             activeReorderableKeys: activeReorderableThreadKeys,
             activeTimeOrdered: workingShelfEnabled,
+            activeAutoOrdered: !workingShelfEnabled && threadSortOrder !== "manual",
           }).kind !== "none"
         );
       },
@@ -2452,6 +2473,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         activeKeysById,
         activeReorderableKeys: activeReorderableThreadKeys,
         activeTimeOrdered: workingShelfEnabled,
+        activeAutoOrdered: !workingShelfEnabled && threadSortOrder !== "manual",
       });
     if (plan.kind === "none") return;
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
@@ -2496,6 +2518,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       keysAtDrop: target.section === "active" ? activeKeysById : pinnedKeysById,
       assignedKeys: new Map(assignments.map(({ id, orderKey }) => [id, orderKey])),
     };
+    const switchedToManual =
+      plan.kind === "move-active" && plan.assignments.length > 0 && threadSortOrder !== "manual";
+    const previousThreadSortOrder = threadSortOrder;
+    if (switchedToManual) {
+      void updateClientSettings({ sidebarThreadSortOrder: "manual" });
+    }
     setOptimisticDrop(drop);
     void (async () => {
       const run = async (
@@ -2505,6 +2533,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const result = await operation;
         if (result._tag === "Success") return true;
         setOptimisticDrop((current) => (current === drop ? null : current));
+        if (switchedToManual) {
+          void updateClientSettings({ sidebarThreadSortOrder: previousThreadSortOrder });
+        }
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
           toastManager.add(

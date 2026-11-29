@@ -1541,6 +1541,52 @@ describe("Working shelf (beta)", () => {
         unsnooze: false,
       });
     });
+
+    it("unpins without switching order and materializes fresh keys when dragging within an auto-ordered list", () => {
+      const base = {
+        pinnedOrder: ["p1"],
+        pinnedKeysById: new Map([["p1", "m"]]),
+        activeOrder: ["a1", "a2", "a3"],
+        // Stale keys from a prior manual arrangement that do not match the auto-sorted display order.
+        activeKeysById: new Map([
+          ["a1", "a"],
+          ["a2", "z"],
+          ["a3", "c"],
+          ["hidden-other-project", "m"],
+        ]),
+        activeAutoOrdered: true,
+      };
+      expect(
+        planSidebarThreadDrop({
+          ...base,
+          activeKey: "p1",
+          activeSection: "pinned",
+          target: { section: "active", pinnedOrder: [], activeOrder: ["p1", "a1", "a2", "a3"] },
+        }),
+      ).toEqual({
+        kind: "move-active",
+        order: null,
+        assignments: [],
+        unpin: true,
+        unsettle: false,
+        unsnooze: false,
+      });
+
+      const reorderPlan = planSidebarThreadDrop({
+        ...base,
+        activeKey: "a3",
+        activeSection: "active",
+        target: { section: "active", pinnedOrder: ["p1"], activeOrder: ["a1", "a3", "a2"] },
+      });
+      expect(reorderPlan.kind).toBe("move-active");
+      if (reorderPlan.kind === "move-active") {
+        expect(reorderPlan.order).toEqual(["a1", "a3", "a2"]);
+        expect(reorderPlan.assignments.map((entry) => entry.id)).toEqual(["a1", "a3", "a2"]);
+        const keys = reorderPlan.assignments.map((entry) => entry.orderKey);
+        expect(keys).toEqual([...keys].sort());
+        expect(keys).not.toContain("m");
+      }
+    });
   });
 });
 

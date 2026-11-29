@@ -997,6 +997,7 @@ describe("pending mobile thread moves", () => {
     return buildThreadListV2Items({
       threads: rows,
       pendingOrder,
+      threadSortOrder: "manual",
       environmentId: null,
       searchQuery,
       now: NOW,
@@ -1890,5 +1891,91 @@ describe("queued messages keep a settled thread active", () => {
       ["settled", "slim"],
     ]);
     expect(layout.settledCount).toBe(1);
+  });
+});
+
+describe("threadSortOrder in buildThreadListV2Items", () => {
+  const threads = [
+    makeThread({
+      id: ThreadId.make("pinned"),
+      title: "Pinned",
+      createdAt: "2026-06-01T08:00:00.000Z",
+      updatedAt: "2026-06-01T08:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-06-01T08:00:00.000Z",
+      pinnedAt: NOW,
+      pinOrderKey: "a",
+    }),
+    makeThread({
+      id: ThreadId.make("newer-idle"),
+      title: "Newer idle",
+      createdAt: "2026-06-02T10:00:00.000Z",
+      updatedAt: "2026-06-02T12:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-06-02T10:00:00.000Z",
+      activeOrderKey: "z",
+    }),
+    makeThread({
+      id: ThreadId.make("manual-first"),
+      title: "Manual first",
+      createdAt: "2026-06-02T09:30:00.000Z",
+      updatedAt: "2026-06-02T09:30:00.000Z",
+      latestUserAuthoredMessageAt: "2026-06-02T09:30:00.000Z",
+      activeOrderKey: "a",
+    }),
+    makeThread({
+      id: ThreadId.make("older-active"),
+      title: "Older active",
+      createdAt: "2026-06-02T09:00:00.000Z",
+      updatedAt: "2026-06-02T11:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-06-02T11:00:00.000Z",
+      activeOrderKey: "m",
+    }),
+  ];
+
+  it("floats recently active threads by default while keeping pinned threads first and ignoring streaming updatedAt", () => {
+    const layout = buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      workingShelfEnabled: false,
+    });
+    expect(layout.items.map((item) => item.thread.id)).toEqual([
+      "pinned",
+      "older-active",
+      "newer-idle",
+      "manual-first",
+    ]);
+  });
+
+  it("respects created_at and manual sort orders when workingShelfEnabled is off", () => {
+    const byCreated = buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      workingShelfEnabled: false,
+      threadSortOrder: "created_at",
+    });
+    expect(byCreated.items.map((item) => item.thread.id)).toEqual([
+      "pinned",
+      "newer-idle",
+      "manual-first",
+      "older-active",
+    ]);
+
+    const byManual = buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      workingShelfEnabled: false,
+      threadSortOrder: "manual",
+    });
+    expect(byManual.items.map((item) => item.thread.id)).toEqual([
+      "pinned",
+      "manual-first",
+      "older-active",
+      "newer-idle",
+    ]);
   });
 });

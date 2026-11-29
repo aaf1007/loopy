@@ -712,4 +712,121 @@ describe("sidebar projects layout", () => {
     await userEvent.click(screen.getByRole("button", { name: "New thread without a project" }));
     expect(startScratchThread).toHaveBeenCalledExactlyOnceWith(local);
   });
+
+  it("floats recently active threads to the top of their project while keeping pinned threads above", async () => {
+    using stack = new DisposableStack();
+    const initialUiState = useUiStateStore.getState();
+    stack.defer(() => useUiStateStore.setState(initialUiState, true));
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      sidebarThreadSortOrder: "updated_at",
+    });
+    const web = project("web");
+    vi.mocked(useProjects).mockReturnValue([web]);
+    const pinnedThread = {
+      ...threadShell(web.id, 0),
+      title: "Pinned old",
+      createdAt: "2026-03-01T08:00:00.000Z",
+      updatedAt: "2026-03-01T08:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-03-01T08:00:00.000Z",
+      pinnedAt: "2026-03-01T09:00:00.000Z",
+      pinOrderKey: "a",
+    };
+    const newerIdle = {
+      ...threadShell(web.id, 1),
+      title: "Newer idle",
+      createdAt: "2026-03-09T10:00:00.000Z",
+      updatedAt: "2026-03-09T12:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-03-09T10:00:00.000Z",
+      activeOrderKey: "a",
+    };
+    const olderActive = {
+      ...threadShell(web.id, 2),
+      title: "Older active",
+      createdAt: "2026-03-09T09:00:00.000Z",
+      updatedAt: "2026-03-09T11:00:00.000Z",
+      latestUserAuthoredMessageAt: "2026-03-09T11:00:00.000Z",
+      activeOrderKey: "m",
+    };
+    const manualFirst = {
+      ...threadShell(web.id, 3),
+      title: "Manual first",
+      createdAt: "2026-03-09T09:30:00.000Z",
+      updatedAt: "2026-03-09T09:30:00.000Z",
+      latestUserAuthoredMessageAt: "2026-03-09T09:30:00.000Z",
+      activeOrderKey: "a",
+    };
+    const newerIdleWithKeys = { ...newerIdle, activeOrderKey: "z" };
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      pinnedThread,
+      newerIdleWithKeys,
+      olderActive,
+      manualFirst,
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const renderedTitles = () =>
+      [...screen.container.querySelectorAll("[data-thread-item]")].map(
+        (element) => element.textContent ?? "",
+      );
+
+    expect(renderedTitles()).toEqual([
+      expect.stringContaining("Pinned old"),
+      expect.stringContaining("Older active"),
+      expect.stringContaining("Newer idle"),
+      expect.stringContaining("Manual first"),
+    ]);
+
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      sidebarThreadSortOrder: "created_at",
+    });
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    expect(renderedTitles()).toEqual([
+      expect.stringContaining("Pinned old"),
+      expect.stringContaining("Newer idle"),
+      expect.stringContaining("Manual first"),
+      expect.stringContaining("Older active"),
+    ]);
+
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      sidebarThreadSortOrder: "manual",
+    });
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    expect(renderedTitles()).toEqual([
+      expect.stringContaining("Pinned old"),
+      expect.stringContaining("Manual first"),
+      expect.stringContaining("Older active"),
+      expect.stringContaining("Newer idle"),
+    ]);
+  });
 });
