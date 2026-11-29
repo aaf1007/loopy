@@ -178,9 +178,7 @@ export default function ProjectScriptsControl({
       {scripts.length > 0 && <MenuSeparator />}
       <MenuGroup>
         <MenuGroupLabel>
-          <T>
-            From <Var>t3.json</Var>
-          </T>
+          <T>From the project file</T>
         </MenuGroupLabel>
         {importableScripts.map((fileScript) => (
           <MenuItem
@@ -193,7 +191,9 @@ export default function ProjectScriptsControl({
             <MenuShortcut>
               <DownloadIcon
                 className="size-3.5"
-                aria-label={gt("Import", { $context: "verb, import an action from t3.json" })}
+                aria-label={gt("Import", {
+                  $context: "verb, import an action from the project file",
+                })}
               />
             </MenuShortcut>
           </MenuItem>

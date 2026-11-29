@@ -5,7 +5,9 @@ import { ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { ProjectScriptIcon } from "./project.ts";
 import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.ts";
 
-export const T3_PROJECT_FILE_NAME = "t3.json";
+/** Repos checked in before the rename keep `t3.json`; `loopy.json` wins when both exist. */
+export const LOOPY_PROJECT_FILE_NAME = "loopy.json";
+export const LEGACY_PROJECT_FILE_NAME = "t3.json";
 
 const T3_PROJECT_FILE_SCHEMA_URL = "https://t3.codes/schema/t3.json";
 
@@ -50,7 +52,7 @@ export const T3ProjectFileScript = Schema.Struct({
   stopOnSettle: Schema.optionalKey(
     Schema.Boolean.annotate({
       description:
-        "When true, T3 stops this action's terminal and child processes when its thread settles.",
+        "When true, Loopy stops this action's terminal and child processes when its thread settles.",
     }),
   ),
   async: Schema.optionalKey(
@@ -149,13 +151,13 @@ export const T3ProjectFile = Schema.Struct({
       .check(Schema.isMaxLength(T3_PROJECT_FILE_MAX_SCRIPTS)),
   ),
 }).annotate({
-  title: "T3 project file",
+  title: "Loopy project file",
   description:
-    "Checked-in project configuration for Loopy (t3.json at the repository root). See https://t3.codes for documentation.",
+    "Checked-in project configuration for Loopy (loopy.json at the repository root; t3.json still works). See https://t3.codes for documentation.",
 });
 export type T3ProjectFile = typeof T3ProjectFile.Type;
 
-/** Keys must be nullable in ServerSettings so both environment and project overrides can inherit t3.json. */
+/** Keys must be nullable in ServerSettings so both environment and project overrides can inherit the project file. */
 export const PROJECT_FILE_BACKED_SETTINGS = {
   defaultThreadEnvMode: { field: "defaultThreadEnvMode", builtIn: "local" },
   worktreeSubmodules: { field: "worktreeSubmodules", builtIn: "recursive" },

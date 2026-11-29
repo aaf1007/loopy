@@ -151,6 +151,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     error: null,
     isPending: false,
     readError: null,
+    isMissing: false,
     isNotFile: false,
     isFile: true,
     refresh: vi.fn(),

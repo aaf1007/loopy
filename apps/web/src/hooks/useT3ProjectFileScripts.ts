@@ -1,5 +1,6 @@
 import {
-  T3_PROJECT_FILE_NAME,
+  LEGACY_PROJECT_FILE_NAME,
+  LOOPY_PROJECT_FILE_NAME,
   type EnvironmentId,
   type T3ProjectFile,
   type T3ProjectFileScript,
@@ -20,9 +21,23 @@ export function useT3ProjectFileState(
   environmentId: EnvironmentId,
   cwd: string | null,
 ): T3ProjectFileState {
-  const query = useProjectFileQuery(environmentId, cwd ?? "", T3_PROJECT_FILE_NAME, cwd !== null);
-  const contents = query.data && !query.data.truncated ? query.data.contents : null;
-  const isPending = query.isPending;
+  const loopy = useProjectFileQuery(
+    environmentId,
+    cwd ?? "",
+    LOOPY_PROJECT_FILE_NAME,
+    cwd !== null,
+  );
+  const loopyMissing = cwd !== null && !loopy.isPending && loopy.isMissing;
+  // The legacy t3.json is read only once loopy.json is confirmed absent.
+  const legacy = useProjectFileQuery(
+    environmentId,
+    cwd ?? "",
+    LEGACY_PROJECT_FILE_NAME,
+    loopyMissing,
+  );
+  const projectFileData = loopy.data ?? (loopyMissing ? legacy.data : null);
+  const contents = projectFileData && !projectFileData.truncated ? projectFileData.contents : null;
+  const isPending = loopy.isPending || legacy.isPending;
   if (contents === null) {
     return {
       status: isPending ? "loading" : "missing",

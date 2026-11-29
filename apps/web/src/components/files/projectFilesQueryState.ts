@@ -6,7 +6,8 @@ import {
   type ProjectListEntriesResult,
   ProjectReadFileError,
   type ProjectReadFileResult,
-  T3_PROJECT_FILE_NAME,
+  LEGACY_PROJECT_FILE_NAME,
+  LOOPY_PROJECT_FILE_NAME,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -53,6 +54,7 @@ interface ProjectQueryState<A> {
 
 interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult> {
   readonly readError: ProjectReadFileError | null;
+  readonly isMissing: boolean;
   readonly isNotFile: boolean;
   readonly isFile: boolean;
 }
@@ -78,7 +80,9 @@ export function getProjectFileQueryAtom(
     input: {
       cwd,
       relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
-      ...(relativePath === T3_PROJECT_FILE_NAME ? { allowMissing: true } : {}),
+      ...(relativePath === LOOPY_PROJECT_FILE_NAME || relativePath === LEGACY_PROJECT_FILE_NAME
+        ? { allowMissing: true }
+        : {}),
     },
   });
 }
@@ -152,6 +156,38 @@ export function confirmProjectFileQueryData(
   releaseUnsavedFile(atom);
   appAtomRegistry.refresh(queryAtom);
   return true;
+}
+
+type ProjectFileProbe =
+  | { readonly status: "pending" }
+  | { readonly status: "missing" }
+  | { readonly status: "failed" }
+  | { readonly status: "present"; readonly data: ProjectReadFileResult };
+
+export function classifyProjectFileRead(
+  data: ProjectReadFileResult | null,
+  failed: boolean,
+): Exclude<ProjectFileProbe, { readonly status: "pending" }> {
+  if (data !== null) {
+    return data.exists === false ? { status: "missing" } : { status: "present", data };
+  }
+  return failed ? { status: "failed" } : { status: "missing" };
+}
+
+/**
+ * The checked-in project file: loopy.json, or the legacy t3.json when loopy.json is confirmed
+ * absent. Read failures on loopy.json do not fall back to t3.json.
+ */
+export function pickProjectFileData(
+  read: (relativePath: string) => ProjectFileProbe,
+): ProjectReadFileResult | null | undefined {
+  const loopy = read(LOOPY_PROJECT_FILE_NAME);
+  if (loopy.status === "pending") return undefined;
+  if (loopy.status === "present") return loopy.data;
+  if (loopy.status === "failed") return null;
+  const legacy = read(LEGACY_PROJECT_FILE_NAME);
+  if (legacy.status === "pending") return undefined;
+  return legacy.status === "present" ? legacy.data : null;
 }
 
 export function resolveProjectFileQueryData(
@@ -284,6 +320,7 @@ export function useProjectFileQuery(
           : (fileAccess.error ?? resolve(msg("This connection cannot read host files."))),
     isPending: isQueryEnabled && (fileAccess.isPending || result.waiting),
     readError,
+    isMissing: isQueryEnabled && canReadFiles && !optimisticFile && isMissing,
     isNotFile,
     // A folder error overrides cached contents retained across failed refreshes.
     isFile: !isNotFile && (data !== null || readError?.failure === "binary_file"),
