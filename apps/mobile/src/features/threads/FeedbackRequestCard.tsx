@@ -118,10 +118,13 @@ function PendingFeedbackRequest(props: {
     <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
       <View className="gap-1">
         <Text className="font-t3-bold text-base text-foreground">
-          <T>Send this report to the Loopy team?</T>
+          <T>Send this report to the server's configured PostHog destination?</T>
         </Text>
         <Text className="font-sans text-xs text-foreground-muted">
-          <T>This is everything that leaves your machine. Nothing is sent unless you tap Send.</T>
+          <T>
+            This report is sent to the PostHog destination configured on the server when product
+            telemetry is enabled. Nothing is sent unless you tap Send.
+          </T>
         </Text>
       </View>
       {props.item.conversationTrace !== undefined ? (
