@@ -104,6 +104,51 @@ const started = {
   modelConfigId: "model",
 } satisfies AcpSessionRuntime.AcpSessionRuntimeStartResult;
 
+// Shaped like agy 1.5: levels appear only in the unordered legacy model IDs (`<model>-<level>`).
+const levelsModelConfig = (currentValue: string) =>
+  ({
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue,
+    options: ["alpha", "beta", "plain", "router", "router-neon", "missing"].map((value) => ({
+      value,
+      name: value,
+    })),
+  }) satisfies EffectAcpSchema.SessionConfigOption;
+
+const levelsThinkingConfig = {
+  id: "thought_level",
+  name: "Thinking",
+  category: "thought_level",
+  type: "select",
+  currentValue: "high",
+  options: [
+    { value: "low", name: "Low" },
+    { value: "high", name: "High" },
+    { value: "xhigh", name: "Extra" },
+  ],
+} satisfies EffectAcpSchema.SessionConfigOption;
+
+const levelsSetup = {
+  sessionId: "session-levels",
+  models: {
+    currentModelId: "alpha-high",
+    availableModels: [
+      "alpha-high",
+      "alpha-xhigh",
+      "alpha-low",
+      "beta-high",
+      "beta-low",
+      "plain",
+      "router",
+      "router-neon",
+    ].map((modelId) => ({ modelId, name: modelId })),
+  },
+  configOptions: [levelsModelConfig("alpha"), levelsThinkingConfig],
+} satisfies EffectAcpSchema.NewSessionResponse;
+
 const commands = [
   { name: "plan", description: "Create a plan", input: { type: "text", hint: "What to plan" } },
   { name: "logout", description: "Sign out of Google" },
@@ -284,10 +329,12 @@ describe("Antigravity model catalog", () => {
           thinking("high"),
         ],
       },
-      new Map([
-        ["claude", thinking("low")],
-        ["plain", null],
-      ]),
+      {
+        observed: new Map([
+          ["claude", thinking("low")],
+          ["plain", null],
+        ]),
+      },
     );
     const thinkingOf = (slug: string) =>
       models.find((model) => model.slug === slug)?.capabilities?.optionDescriptors?.[0];
@@ -295,8 +342,42 @@ describe("Antigravity model catalog", () => {
     expect(thinkingOf("gemini")).toMatchObject({ id: "thinking_level", currentValue: "high" });
     expect(thinkingOf("claude")).toMatchObject({ id: "thinking_level", currentValue: "low" });
     expect(thinkingOf("plain")).toBeUndefined();
-    expect(thinkingOf("unseen")).toMatchObject({ id: "thinking_level" });
-    expect(thinkingOf("unseen")).not.toHaveProperty("currentValue");
+    // Without a model list naming its levels, another model's levels are not this one's.
+    expect(thinkingOf("unseen")).toBeUndefined();
+  });
+
+  it("takes each model's thinking levels from the session's model list", () => {
+    const levels = buildAntigravityModelsFromSession(levelsSetup);
+    const levelsOf = (models: typeof levels, slug: string) => {
+      const descriptor = models.find((model) => model.slug === slug)?.capabilities
+        ?.optionDescriptors?.[0];
+      return descriptor?.type === "select"
+        ? {
+            options: descriptor.options.map((option) => `${option.id}=${option.label}`),
+            ...(descriptor.currentValue ? { currentValue: descriptor.currentValue } : {}),
+          }
+        : undefined;
+    };
+
+    expect(levelsOf(levels, "alpha")).toEqual({
+      options: ["low=Low", "high=High", "xhigh=Extra"],
+      currentValue: "high",
+    });
+    expect(levelsOf(levels, "beta")).toEqual({ options: ["low=Low", "high=High"] });
+    for (const slug of ["plain", "router", "router-neon", "missing"]) {
+      expect(levelsOf(levels, slug)).toBeUndefined();
+    }
+
+    // While a model without levels is current, labels come from an option seen earlier.
+    const fromPlain = buildAntigravityModelsFromSession(
+      { ...levelsSetup, configOptions: [levelsModelConfig("plain")] },
+      { template: levelsThinkingConfig },
+    );
+    expect(levelsOf(fromPlain, "beta")).toEqual({ options: ["low=Low", "high=High"] });
+    expect(levelsOf(fromPlain, "alpha")).toEqual({
+      options: ["low=Low", "high=High", "xhigh=Extra"],
+    });
+    expect(levelsOf(fromPlain, "plain")).toBeUndefined();
   });
 });
 
@@ -408,6 +489,56 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect(yield* restarted.provider.snapshot.getSnapshot).toMatchObject({
         supportedRuntimeModes: withAuto,
       });
+    }),
+  );
+
+  it.effect("keeps reported thinking levels across model switches and resumes, not accounts", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      yield* harness.initialize;
+      const levelsOf = (slug: string) =>
+        harness.provider.snapshot.getSnapshot.pipe(
+          Effect.map((snapshot) => {
+            const descriptor = snapshot.models.find((model) => model.slug === slug)?.capabilities
+              ?.optionDescriptors?.[0];
+            return descriptor?.type === "select"
+              ? descriptor.options.map((option) => `${option.id}=${option.label}`)
+              : undefined;
+          }),
+        );
+      const startedWith = (sessionSetupResult: EffectAcpSchema.NewSessionResponse) => ({
+        ...started,
+        sessionId: sessionSetupResult.sessionId,
+        sessionSetupResult,
+      });
+      const plainCurrent = [levelsModelConfig("plain")];
+
+      yield* harness.provider.onSessionStarted(startedWith(levelsSetup));
+      // agy drops the thinking option while a model without levels is current.
+      yield* harness.provider.onConfigOptionsUpdated(plainCurrent);
+      expect(yield* levelsOf("beta")).toEqual(["low=Low", "high=High"]);
+      expect(yield* levelsOf("alpha")).toEqual(["low=Low", "high=High", "xhigh=Extra"]);
+      expect(yield* levelsOf("plain")).toBeUndefined();
+
+      // A resume without a model list keeps the levels the last list reported.
+      yield* harness.provider.onSessionStarted(
+        startedWith({ sessionId: "session-resumed", configOptions: plainCurrent }),
+      );
+      expect(yield* levelsOf("beta")).toEqual(["low=Low", "high=High"]);
+
+      // Another account's session inherits neither the levels nor their labels.
+      yield* harness.provider.onSignedOut;
+      yield* harness.provider.onSessionStarted(
+        startedWith({ sessionId: "session-other", configOptions: levelsSetup.configOptions }),
+      );
+      expect(yield* levelsOf("alpha")).toEqual(["low=Low", "high=High", "xhigh=Extra"]);
+      expect(yield* levelsOf("beta")).toBeUndefined();
+      yield* harness.provider.onSignedOut;
+      yield* harness.provider.onSessionStarted(
+        startedWith({ ...levelsSetup, sessionId: "session-other", configOptions: plainCurrent }),
+      );
+      expect((yield* harness.provider.snapshot.getSnapshot).models).toHaveLength(6);
+      expect(yield* levelsOf("beta")).toBeUndefined();
     }),
   );
 

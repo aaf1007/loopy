@@ -26,7 +26,10 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { parseSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
-import { acpProviderOptionDescriptors } from "@t3tools/provider-acp/server/sessionConfig";
+import {
+  acpProviderOptionDescriptors,
+  flattenSelectChoices,
+} from "@t3tools/provider-acp/server/sessionConfig";
 import {
   DeferringFailedCheck,
   makeManagedServerProvider,
@@ -62,8 +65,14 @@ type SessionSetupResult = Pick<
 
 type ThinkingConfig = NonNullable<ReturnType<typeof antigravityThinkingConfig>>;
 
-/** Thinking options each model reported when selected; `null` means it has none. */
-export type AntigravityThinkingLevels = ReadonlyMap<string, ThinkingConfig | null>;
+interface AntigravityThinking {
+  /** Thinking options each model reported when selected; `null` means it has none. */
+  readonly observed?: ReadonlyMap<string, ThinkingConfig | null>;
+  /** Levels each model's legacy IDs reported; defaults to the setup's own model list. */
+  readonly reported?: ReadonlyMap<string, ReadonlyArray<string>>;
+  /** A thinking option seen earlier, for sessions whose current model has none. */
+  readonly template?: ThinkingConfig | undefined;
+}
 
 function thinkingCapabilities(config: ThinkingConfig | null | undefined, observed: boolean) {
   const descriptor = config
@@ -75,10 +84,24 @@ function thinkingCapabilities(config: ThinkingConfig | null | undefined, observe
   return createModelCapabilities({ optionDescriptors: [observed ? descriptor : unobserved] });
 }
 
-export function buildAntigravityModelsFromSession(
-  setup: SessionSetupResult,
-  thinkingLevels: AntigravityThinkingLevels = new Map(),
-): ReadonlyArray<ServerProviderModel> {
+/** Keeps labels from earlier options, so a level the current model lacks keeps its name. */
+function mergeAntigravityThinkingTemplate(
+  previous: ThinkingConfig | undefined,
+  next: ThinkingConfig | undefined,
+): ThinkingConfig | undefined {
+  if (!previous || !next) return next ?? previous;
+  const nextChoices = flattenSelectChoices(next.options);
+  const known = new Set(nextChoices.map((choice) => choice.value));
+  return {
+    ...next,
+    options: [
+      ...nextChoices,
+      ...flattenSelectChoices(previous.options).filter((choice) => !known.has(choice.value)),
+    ],
+  };
+}
+
+function modelEntries(setup: SessionSetupResult) {
   const config = setup.configOptions?.find(
     (option) => option.id === "model" || option.category === "model",
   );
@@ -86,14 +109,60 @@ export function buildAntigravityModelsFromSession(
     config?.type === "select" ? config.currentValue : setup.models?.currentModelId;
   const entries =
     config?.type === "select"
-      ? config.options.flatMap((entry) => ("value" in entry ? [entry] : entry.options))
+      ? flattenSelectChoices(config.options)
       : config === undefined
         ? (setup.models?.availableModels.map((model) => ({
             value: model.modelId,
             name: model.name,
           })) ?? [])
         : [];
+  return { currentValue, entries };
+}
+
+/**
+ * agy lists each model's thinking levels only as legacy model IDs (`<model>-<level>`), so
+ * models that were never selected get their levels here. A model listed bare has none.
+ */
+function antigravityReportedThinkingLevels(
+  setup: SessionSetupResult,
+): ReadonlyMap<string, ReadonlyArray<string>> {
+  const values = new Set(modelEntries(setup).entries.map((entry) => entry.value));
+  const legacy = setup.models?.availableModels ?? [];
+  const reported = new Map<string, ReadonlyArray<string>>();
+  for (const value of values) {
+    const prefix = `${value}-`;
+    const levels = legacy.flatMap(({ modelId }) => {
+      const level = modelId.startsWith(prefix) ? modelId.slice(prefix.length) : "";
+      // `gemini-pro-orchestrator-neon` is another model, not a level of the orchestrator.
+      return level && !level.includes("-") && !values.has(modelId) ? [level] : [];
+    });
+    if (levels.length > 0) reported.set(value, levels);
+  }
+  return reported;
+}
+
+function reportedThinkingConfig(
+  template: ThinkingConfig | undefined,
+  levels: ReadonlyArray<string> | undefined,
+): ThinkingConfig | undefined {
+  if (!template || !levels?.length) return undefined;
+  const choices = flattenSelectChoices(template.options);
+  const known = choices.filter((choice) => levels.includes(choice.value));
+  // The model list is unordered (`-high`, `-xhigh`, `-medium`, `-low`); the option is ordered.
+  const unknown = levels
+    .filter((level) => !choices.some((choice) => choice.value === level))
+    .map((value) => ({ value, name: value }));
+  return { ...template, currentValue: levels[0]!, options: [...known, ...unknown] };
+}
+
+export function buildAntigravityModelsFromSession(
+  setup: SessionSetupResult,
+  thinking: AntigravityThinking = {},
+): ReadonlyArray<ServerProviderModel> {
+  const { currentValue, entries } = modelEntries(setup);
   const currentThinking = antigravityThinkingConfig(setup.configOptions);
+  const template = mergeAntigravityThinkingTemplate(thinking.template, currentThinking);
+  const reported = thinking.reported ?? antigravityReportedThinkingLevels(setup);
   const seen = new Set<string>();
   // The agent can list two IDs under one name; label the later ones so the picker tells them apart.
   const names = new Set<string>();
@@ -104,7 +173,9 @@ export function buildAntigravityModelsFromSession(
     const name = names.has(baseName) ? `${baseName} (${entry.value})` : baseName;
     names.add(baseName);
     const observed =
-      entry.value === currentValue ? (currentThinking ?? null) : thinkingLevels.get(entry.value);
+      entry.value === currentValue
+        ? (currentThinking ?? null)
+        : thinking.observed?.get(entry.value);
     return [
       {
         slug: entry.value,
@@ -115,7 +186,10 @@ export function buildAntigravityModelsFromSession(
           : {}),
         capabilities:
           observed === undefined
-            ? thinkingCapabilities(currentThinking, false)
+            ? thinkingCapabilities(
+                reportedThinkingConfig(template, reported.get(entry.value)),
+                false,
+              )
             : thinkingCapabilities(observed, true),
       },
     ];
@@ -239,15 +313,26 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   // Preserve disk-discovered skills when callbacks replace workspace commands; the registry will not rescan them.
   const discoveredSkills = new Map<string, ServerProvider["skills"]>();
   const thinkingLevels = new Map<string, ThinkingConfig | null>();
-  const observeThinkingLevels = (
-    configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
-  ) => {
-    const model = configOptions?.find(
+  let reportedThinkingLevels: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
+  let thinkingTemplate: ThinkingConfig | undefined;
+  const observeThinkingLevels = (setup: SessionSetupResult) => {
+    const model = setup.configOptions?.find(
       (option) => option.id === "model" || option.category === "model",
     );
+    const current = antigravityThinkingConfig(setup.configOptions);
     if (model?.type === "select" && model.currentValue) {
-      thinkingLevels.set(model.currentValue, antigravityThinkingConfig(configOptions) ?? null);
+      thinkingLevels.set(model.currentValue, current ?? null);
     }
+    thinkingTemplate = mergeAntigravityThinkingTemplate(thinkingTemplate, current);
+    // A resumed session or a config update may omit the model list; keep the last one's levels.
+    if (setup.models?.availableModels.length) {
+      reportedThinkingLevels = antigravityReportedThinkingLevels(setup);
+    }
+    return buildAntigravityModelsFromSession(setup, {
+      observed: thinkingLevels,
+      reported: reportedThinkingLevels,
+      template: thinkingTemplate,
+    });
   };
   const rememberRuntimeModes = Effect.fn("AntigravityProvider.rememberRuntimeModes")(function* (
     previous: ReadonlyArray<RuntimeMode> | undefined,
@@ -407,7 +492,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     cwd?: string,
   ) {
     if (!settings.enabled) return;
-    observeThinkingLevels(started.sessionSetupResult.configOptions);
+    const models = observeThinkingLevels(started.sessionSetupResult);
     const before = yield* SubscriptionRef.get(metadata);
     const supportsTextGeneration = yield* options.supportsTextGeneration;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
@@ -435,7 +520,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             label: options.auth?.label ?? "Google account",
           },
           checkedAt: updatedAt,
-          models: buildAntigravityModelsFromSession(started.sessionSetupResult, thinkingLevels),
+          models,
           supportedRuntimeModes,
           supportsTextGeneration,
           ...(cwd
@@ -462,8 +547,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const onConfigOptionsUpdated = Effect.fn("AntigravityProvider.onConfigOptionsUpdated")(function* (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
   ) {
-    observeThinkingLevels(configOptions);
-    const models = buildAntigravityModelsFromSession({ configOptions }, thinkingLevels);
+    const models = observeThinkingLevels({ configOptions });
     yield* SubscriptionRef.update(metadata, (state) => {
       if (state.draft.auth.status !== "authenticated") return state;
       return { ...state, draft: { ...state.draft, models } };
@@ -535,6 +619,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     yield* rememberRuntimeModes(previousModes, RUNTIME_MODES_WITHOUT_AUTO);
     discoveredSkills.clear();
     thinkingLevels.clear();
+    reportedThinkingLevels = new Map();
+    thinkingTemplate = undefined;
   });
 
   const snapshotForCwd = Effect.fn("AntigravityProvider.snapshotForCwd")(function* (
