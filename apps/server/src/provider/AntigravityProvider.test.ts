@@ -378,6 +378,17 @@ describe("Antigravity model catalog", () => {
       options: ["low=Low", "high=High", "xhigh=Extra"],
     });
     expect(levelsOf(fromPlain, "plain")).toBeUndefined();
+
+    // A first session on a model without levels still offers the others' reported levels.
+    const coldPlain = buildAntigravityModelsFromSession({
+      ...levelsSetup,
+      configOptions: [levelsModelConfig("plain")],
+    });
+    expect(levelsOf(coldPlain, "alpha")).toEqual({
+      options: ["low=Low", "high=High", "xhigh=Extra"],
+    });
+    expect(levelsOf(coldPlain, "beta")).toEqual({ options: ["low=Low", "high=High"] });
+    expect(levelsOf(coldPlain, "plain")).toBeUndefined();
   });
 });
 
@@ -526,7 +537,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       );
       expect(yield* levelsOf("beta")).toEqual(["low=Low", "high=High"]);
 
-      // Another account's session inherits neither the levels nor their labels.
+      // Another account's session does not inherit the levels.
       yield* harness.provider.onSignedOut;
       yield* harness.provider.onSessionStarted(
         startedWith({ sessionId: "session-other", configOptions: levelsSetup.configOptions }),
@@ -538,7 +549,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         startedWith({ ...levelsSetup, sessionId: "session-other", configOptions: plainCurrent }),
       );
       expect((yield* harness.provider.snapshot.getSnapshot).models).toHaveLength(6);
-      expect(yield* levelsOf("beta")).toBeUndefined();
+      expect(yield* levelsOf("beta")).toEqual(["low=Low", "high=High"]);
+      expect(yield* levelsOf("plain")).toBeUndefined();
     }),
   );
 

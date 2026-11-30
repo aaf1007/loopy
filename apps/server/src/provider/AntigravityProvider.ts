@@ -65,6 +65,21 @@ type SessionSetupResult = Pick<
 
 type ThinkingConfig = NonNullable<ReturnType<typeof antigravityThinkingConfig>>;
 
+// agy 1.5's option, so reported levels keep their order and labels before a session shows one.
+const AGY_THINKING_OPTION: ThinkingConfig = {
+  id: "thought_level",
+  name: "Thinking Level",
+  category: "thought_level",
+  type: "select",
+  currentValue: "high",
+  options: [
+    { value: "low", name: "Low" },
+    { value: "medium", name: "Medium" },
+    { value: "high", name: "High" },
+    { value: "xhigh", name: "Extra" },
+  ],
+};
+
 interface AntigravityThinking {
   /** Thinking options each model reported when selected; `null` means it has none. */
   readonly observed?: ReadonlyMap<string, ThinkingConfig | null>;
@@ -142,10 +157,10 @@ function antigravityReportedThinkingLevels(
 }
 
 function reportedThinkingConfig(
-  template: ThinkingConfig | undefined,
+  template: ThinkingConfig,
   levels: ReadonlyArray<string> | undefined,
 ): ThinkingConfig | undefined {
-  if (!template || !levels?.length) return undefined;
+  if (!levels?.length) return undefined;
   const choices = flattenSelectChoices(template.options);
   const known = choices.filter((choice) => levels.includes(choice.value));
   // The model list is unordered (`-high`, `-xhigh`, `-medium`, `-low`); the option is ordered.
@@ -161,7 +176,10 @@ export function buildAntigravityModelsFromSession(
 ): ReadonlyArray<ServerProviderModel> {
   const { currentValue, entries } = modelEntries(setup);
   const currentThinking = antigravityThinkingConfig(setup.configOptions);
-  const template = mergeAntigravityThinkingTemplate(thinking.template, currentThinking);
+  const template = mergeAntigravityThinkingTemplate(
+    mergeAntigravityThinkingTemplate(AGY_THINKING_OPTION, thinking.template),
+    currentThinking,
+  )!;
   const reported = thinking.reported ?? antigravityReportedThinkingLevels(setup);
   const seen = new Set<string>();
   // The agent can list two IDs under one name; label the later ones so the picker tells them apart.
