@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderDriverKind,
@@ -531,6 +532,37 @@ describe("mobile model options", () => {
       expect(
         buildModelOptions(config, null, undefined, null)[0]?.selection.options,
       ).toBeUndefined();
+    });
+
+    it("shows a thread on the default model as the model listed under its alias", () => {
+      const defaultSelection = {
+        instanceId: selection.instanceId,
+        model: ANTIGRAVITY_DEFAULT_MODEL,
+        options: [{ id: "native-option", value: "current/default" }],
+      };
+      const aliasedConfig = {
+        ...config,
+        providers: config.providers.map((provider) => ({
+          ...provider,
+          models: [
+            { ...model, aliases: [ANTIGRAVITY_DEFAULT_MODEL] },
+            { ...model, slug: "gemini-3.1-pro-low", name: "Gemini 3.1 Pro Low", isDefault: false },
+          ],
+        })),
+      } as unknown as ServerConfig;
+
+      expect(isModelSelectionUnavailable(aliasedConfig, defaultSelection, null)).toBe(false);
+      const options = buildModelOptions(aliasedConfig, defaultSelection, undefined, null);
+      expect(options.map((option) => option.key)).toEqual([
+        `google_work:${model.slug}`,
+        "google_work:gemini-3.1-pro-low",
+      ]);
+      const current = options.find(
+        (option) => option.selection.model === ANTIGRAVITY_DEFAULT_MODEL,
+      );
+      expect(current).toMatchObject({ label: model.name, capabilities: model.capabilities });
+      expect(current?.isUnavailable).not.toBe(true);
+      expect(current?.selection).toBe(defaultSelection);
     });
 
     it("uses configured instance metadata when provider status is missing", () => {

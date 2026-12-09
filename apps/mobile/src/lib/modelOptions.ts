@@ -210,7 +210,19 @@ export function isModelSelectionUnavailable(
       !provider.installed ||
       provider.auth.status === "unauthenticated" ||
       provider.availability === "unavailable" ||
-      !provider.models.some((model) => model.slug === selection.model))
+      !findSelectedModel(provider, selection))
+  );
+}
+
+/** A thread on `antigravity-default` runs the model Antigravity lists under that alias. */
+function findSelectedModel(
+  provider: T3ServerConfig["providers"][number] | undefined,
+  selection: ModelSelection,
+) {
+  return provider?.models.find(
+    (model) =>
+      model.slug === selection.model ||
+      (provider.driver === "antigravity" && model.aliases?.includes(selection.model) === true),
   );
 }
 
@@ -459,7 +471,11 @@ export function buildModelOptions(
         .find((provider) => provider.instanceId === fallbackModelSelection.instanceId)
         ?.models.find((model) => model.slug === fallbackModelSelection.model)?.isCustom)
   ) {
-    const key = `${fallbackModelSelection.instanceId}:${fallbackModelSelection.model}`;
+    const provider = config?.providers.find(
+      (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
+    );
+    const model = findSelectedModel(provider, fallbackModelSelection);
+    const key = `${fallbackModelSelection.instanceId}:${model?.slug ?? fallbackModelSelection.model}`;
     const existing = options.get(key);
     if (existing) {
       options.set(key, {
@@ -470,13 +486,7 @@ export function buildModelOptions(
             : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
       });
     } else {
-      const provider = config?.providers.find(
-        (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
-      );
       const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
-      const model = provider?.models.find(
-        (candidate) => candidate.slug === fallbackModelSelection.model,
-      );
       const providerDriver =
         provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
       const providerLabel = providerDisplayLabel({
