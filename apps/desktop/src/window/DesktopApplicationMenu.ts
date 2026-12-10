@@ -8,6 +8,7 @@ import type { DesktopUpdateChannel } from "@t3tools/contracts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
+import * as DesktopAssets from "../app/DesktopAssets.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
@@ -34,8 +35,13 @@ export class DesktopApplicationMenu extends Context.Service<
   DesktopApplicationMenu,
   {
     readonly configure: Effect.Effect<void>;
+    /** macOS only: shows or removes the menu bar icon. */
+    readonly setMenuBarIconEnabled: (enabled: boolean) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/window/DesktopApplicationMenu") {}
+
+// The @2x sibling loads automatically; the Template suffix marks it for macOS menu bar tinting.
+const MENU_BAR_ICON_FILE = "menu-bar/loopyTemplate.png";
 
 type DesktopApplicationMenuRuntimeServices =
   | DesktopUpdates.DesktopUpdates
@@ -54,6 +60,11 @@ const dispatchMenuAction = Effect.fn("desktop.menu.dispatchMenuAction")(function
     reveal: action !== "paste-as-text",
   });
 });
+
+const activateMainWindow = Effect.gen(function* () {
+  const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  yield* desktopWindow.activate;
+}).pipe(Effect.withSpan("desktop.menu.activateMainWindow"));
 
 const zoomMainWindow = Effect.fn("desktop.menu.zoomMainWindow")(function* (
   direction: DesktopWindow.MainWindowZoomDirection,
@@ -186,6 +197,7 @@ export const make = Effect.gen(function* () {
   const electronMenu = yield* ElectronMenu.ElectronMenu;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const electronApp = yield* ElectronApp.ElectronApp;
+  const assets = yield* DesktopAssets.DesktopAssets;
   const clientSettings = yield* Effect.serviceOption(DesktopClientSettings.DesktopClientSettings);
   const context = yield* Effect.context<DesktopApplicationMenuRuntimeServices>();
   const runPromise = Effect.runPromiseWith(context);
@@ -208,13 +220,53 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  const checkForUpdatesClick = () => {
+    runMenuEffect("check-for-updates", handleCheckForUpdatesMenuClick);
+  };
+  const settingsClick = () => {
+    runMenuEffect("open-settings", dispatchMenuAction("open-settings"));
+  };
+
+  let menuBarIconEnabled = true;
+  const syncMenuBar = Effect.gen(function* () {
+    if (environment.platform !== "darwin") return;
+    if (!menuBarIconEnabled) {
+      yield* electronMenu.setMenuBarMenu(Option.none());
+      return;
+    }
+    const iconPath = yield* assets.resolveResourcePath(MENU_BAR_ICON_FILE);
+    if (Option.isNone(iconPath)) {
+      yield* logMenuError("menu bar icon asset is missing", { fileName: MENU_BAR_ICON_FILE });
+      return;
+    }
+    const appName = environment.displayName;
+    yield* electronMenu.setMenuBarMenu(
+      Option.some({
+        iconPath: iconPath.value,
+        tooltip: appName,
+        template: [
+          {
+            label: m(msg("Open {appName}"), { appName }),
+            click: () => runMenuEffect("open-window", activateMainWindow),
+          },
+          { type: "separator" },
+          { label: m(msg("Settings...")), click: settingsClick },
+          { label: m(msg("Check for Updates...")), click: checkForUpdatesClick },
+          { type: "separator" },
+          // No role: its ⌘Q hint would be wrong while the quit shortcut requires a hold.
+          {
+            label: m(msg("Quit {appName}"), { appName }),
+            click: () => runMenuEffect("quit", electronApp.quit),
+          },
+        ],
+      }),
+    );
+  }).pipe(
+    Effect.catchCause((cause) => logMenuError("menu bar icon update failed", { cause })),
+    Effect.withSpan("desktop.menu.syncMenuBar"),
+  );
+
   const configure = Effect.gen(function* () {
-    const checkForUpdatesClick = () => {
-      runMenuEffect("check-for-updates", handleCheckForUpdatesMenuClick);
-    };
-    const settingsClick = () => {
-      runMenuEffect("open-settings", dispatchMenuAction("open-settings"));
-    };
     const pasteAsTextClick = (
       _item: Electron.MenuItem,
       _window: Electron.BaseWindow | undefined,
@@ -429,13 +481,15 @@ export const make = Effect.gen(function* () {
     );
 
     yield* electronMenu.setApplicationMenu(template);
+    yield* syncMenuBar;
   }).pipe(Effect.withSpan("desktop.menu.configure"));
 
-  // Load the saved language before the first build so the menu never starts in English.
-  const applySavedLanguage = Effect.gen(function* () {
+  // Load saved settings before the first build so the menu never starts in English.
+  const applySavedSettings = Effect.gen(function* () {
     if (Option.isNone(clientSettings)) return;
     const saved = yield* clientSettings.value.get.pipe(Effect.orElseSucceed(() => Option.none()));
     if (Option.isSome(saved)) {
+      menuBarIconEnabled = saved.value.menuBarIconEnabled;
       yield* applyLanguage(saved.value.language).pipe(
         Effect.provideService(ElectronApp.ElectronApp, electronApp),
       );
@@ -444,7 +498,7 @@ export const make = Effect.gen(function* () {
 
   let rebuildsOnLocaleChange = false;
   return DesktopApplicationMenu.of({
-    configure: applySavedLanguage.pipe(
+    configure: applySavedSettings.pipe(
       Effect.andThen(configure),
       Effect.tap(() =>
         Effect.sync(() => {
@@ -454,6 +508,11 @@ export const make = Effect.gen(function* () {
         }),
       ),
     ),
+    setMenuBarIconEnabled: Effect.fn("desktop.menu.setMenuBarIconEnabled")(function* (enabled) {
+      if (enabled === menuBarIconEnabled) return;
+      menuBarIconEnabled = enabled;
+      yield* syncMenuBar;
+    }),
   });
 });
 

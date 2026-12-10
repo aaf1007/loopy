@@ -1272,6 +1272,21 @@ export function GeneralSettingsPanel() {
             </Select>
           }
         />
+        {isElectron && isMacPlatform(navigator.platform) ? (
+          <SettingsRow
+            {...setting("menu-bar-icon")}
+            description={<T>Open Loopy, check for updates, or quit from the menu bar.</T>}
+            control={
+              <Switch
+                checked={settings.menuBarIconEnabled}
+                onCheckedChange={(checked) =>
+                  updateSettings({ menuBarIconEnabled: Boolean(checked) })
+                }
+                aria-label={gt("Show menu bar icon")}
+              />
+            }
+          />
+        ) : null}
       </SettingsSection>
     </SettingsPageContainer>
   );
