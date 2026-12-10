@@ -465,21 +465,20 @@ export function buildModelOptions(
 
   if (
     fallbackModelSelection &&
-    (providerInstanceId === undefined ||
-      fallbackModelSelection.instanceId === providerInstanceId) &&
-    (!config?.settings?.providerModelPreferences?.[
-      fallbackModelSelection.instanceId
-    ]?.hiddenModels.includes(fallbackModelSelection.model) ||
-      config?.providers
-        .find((provider) => provider.instanceId === fallbackModelSelection.instanceId)
-        ?.models.find((model) => model.slug === fallbackModelSelection.model)?.isCustom)
+    (providerInstanceId === undefined || fallbackModelSelection.instanceId === providerInstanceId)
   ) {
     const provider = config?.providers.find(
       (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
     );
     const model = findSelectedModel(provider, fallbackModelSelection);
-    const key = `${fallbackModelSelection.instanceId}:${model?.slug ?? fallbackModelSelection.model}`;
+    const slug = model?.slug ?? fallbackModelSelection.model;
+    const key = `${fallbackModelSelection.instanceId}:${slug}`;
     const existing = options.get(key);
+    const isHidden =
+      model?.isCustom !== true &&
+      config?.settings?.providerModelPreferences?.[
+        fallbackModelSelection.instanceId
+      ]?.hiddenModels.includes(slug) === true;
     if (existing) {
       options.set(key, {
         ...existing,
@@ -488,7 +487,7 @@ export function buildModelOptions(
             ? fallbackModelSelection
             : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
       });
-    } else {
+    } else if (!isHidden) {
       const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
       const providerDriver =
         provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
@@ -517,7 +516,7 @@ export function buildModelOptions(
           ? { isUnavailable: true }
           : {}),
         capabilities: model?.capabilities ?? null,
-        slug: model?.slug ?? fallbackModelSelection.model,
+        slug,
         selection: fallbackModelSelection,
       });
     }

@@ -569,6 +569,39 @@ describe("mobile model options", () => {
       expect(current?.selection).toBe(defaultSelection);
     });
 
+    it("hides the model listed under the default alias, keeping it for management", () => {
+      const defaultSelection = {
+        instanceId: selection.instanceId,
+        model: ANTIGRAVITY_DEFAULT_MODEL,
+      };
+      const hiddenConfig = {
+        ...config,
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: {
+            [selection.instanceId]: {
+              driver: ProviderDriverKind.make("antigravity"),
+              enabled: true,
+            },
+          },
+          providerModelPreferences: {
+            [selection.instanceId]: { hiddenModels: [model.slug], modelOrder: [] },
+          },
+        },
+        providers: config.providers.map((provider) => ({
+          ...provider,
+          models: [{ ...model, aliases: [ANTIGRAVITY_DEFAULT_MODEL] }],
+        })),
+      } as unknown as ServerConfig;
+
+      expect(buildModelOptions(hiddenConfig, defaultSelection, undefined, null)).toEqual([]);
+      expect(
+        buildModelOptions(hiddenConfig, defaultSelection, undefined, null, true),
+      ).toMatchObject([
+        { key: `google_work:${model.slug}`, isHidden: true, selection: defaultSelection },
+      ]);
+    });
+
     it("uses configured instance metadata when provider status is missing", () => {
       const missingStatusConfig = {
         providers: [],
