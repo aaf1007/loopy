@@ -57,6 +57,8 @@ export type ModelOption = {
   readonly isHidden?: boolean;
   readonly canHide?: boolean;
   readonly capabilities: ModelCapabilities | null;
+  /** The catalog slug; differs from `selection.model` when the thread selects an Antigravity alias. */
+  readonly slug: string;
   readonly selection: ModelSelection;
   readonly providerUpdateRequired?: ProviderUpdateRequired;
   readonly providerSubProviders?: T3ServerConfig["providers"][number]["subProviders"];
@@ -449,6 +451,7 @@ export function buildModelOptions(
         ...(updateRequired ? { providerUpdateRequired: updateRequired } : {}),
         ...(provider.subProviders?.length ? { providerSubProviders: provider.subProviders } : {}),
         capabilities: model.capabilities,
+        slug: model.slug,
         selection: normalizeSelectionOptions(
           {
             instanceId: provider.instanceId,
@@ -514,6 +517,7 @@ export function buildModelOptions(
           ? { isUnavailable: true }
           : {}),
         capabilities: model?.capabilities ?? null,
+        slug: model?.slug ?? fallbackModelSelection.model,
         selection: fallbackModelSelection,
       });
     }

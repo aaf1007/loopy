@@ -560,7 +560,11 @@ describe("mobile model options", () => {
       const current = options.find(
         (option) => option.selection.model === ANTIGRAVITY_DEFAULT_MODEL,
       );
-      expect(current).toMatchObject({ label: model.name, capabilities: model.capabilities });
+      expect(current).toMatchObject({
+        label: model.name,
+        capabilities: model.capabilities,
+        slug: model.slug,
+      });
       expect(current?.isUnavailable).not.toBe(true);
       expect(current?.selection).toBe(defaultSelection);
     });

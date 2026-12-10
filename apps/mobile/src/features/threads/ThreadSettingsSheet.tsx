@@ -426,19 +426,14 @@ function ThreadSettingsSessionProvider(
     const favorites = resolveModelPreferences(currentSettings, {
       favorites: legacyFavorites,
     }).favorites;
-    const key = JSON.stringify([
-      environmentId,
-      option.selection.instanceId,
-      option.selection.model,
-    ]);
+    const key = JSON.stringify([environmentId, option.selection.instanceId, option.slug]);
     const previous = pendingFavorites.current.get(key);
     const previousFavorite =
       previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)
         ? previous.favorite
         : favorites.some(
             (favorite) =>
-              favorite.provider === option.selection.instanceId &&
-              favorite.model === option.selection.model,
+              favorite.provider === option.selection.instanceId && favorite.model === option.slug,
           );
     const pending = { favorite: !previousFavorite, settings: currentSettings, pending: true };
     pendingFavorites.current.set(key, pending);
@@ -450,7 +445,7 @@ function ThreadSettingsSessionProvider(
           setModelFavorites: [
             {
               provider: option.selection.instanceId,
-              model: option.selection.model,
+              model: option.slug,
               favorite: pending.favorite,
             },
           ],
@@ -496,7 +491,7 @@ function ThreadSettingsSessionProvider(
           setModelsHidden: [
             {
               provider: option.selection.instanceId,
-              model: option.selection.model,
+              model: option.slug,
               hidden: !option.isHidden,
             },
           ],
