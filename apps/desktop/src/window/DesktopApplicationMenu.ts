@@ -239,6 +239,8 @@ export const make = Effect.gen(function* () {
       yield* logMenuError("menu bar icon asset is missing", { fileName: MENU_BAR_ICON_FILE });
       return;
     }
+    // A disable that landed during the async lookup already removed the icon.
+    if (!menuBarIconEnabled) return;
     const appName = environment.displayName;
     yield* electronMenu.setMenuBarMenu(
       Option.some({
