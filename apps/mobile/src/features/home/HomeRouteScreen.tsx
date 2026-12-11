@@ -147,8 +147,16 @@ export function HomeRouteScreen() {
       })),
     [projectScopes, threads],
   );
-  const selectedProjectKey =
-    resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
+  const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, projects, listOptions);
+  const selectedProjectKey = selectedProjectScope?.key ?? null;
+  const openWork =
+    selectedProjectScope === null
+      ? undefined
+      : () =>
+          navigation.navigate("ProjectWork", {
+            environmentId: selectedProjectScope.representative.environmentId,
+            projectId: selectedProjectScope.representative.id,
+          });
 
   if (layout.usesSplitView && !nativePrimaryColumn) {
     return (
@@ -182,6 +190,7 @@ export function HomeRouteScreen() {
                 selectedProjectKey,
                 onEnvironmentChange: setSelectedEnvironmentId,
                 onProjectChange: setSelectedProjectKey,
+                onOpenWork: openWork,
               },
               m,
             ),
@@ -206,6 +215,7 @@ export function HomeRouteScreen() {
           onRegenerateThreadTitle={regenerateThreadTitle}
           onEnvironmentChange={setSelectedEnvironmentId}
           onProjectChange={setSelectedProjectKey}
+          onOpenWork={openWork}
           onOpenSettings={() => selectTab("settings")}
           onSearchQueryChange={setSearchQuery}
           onSelectThread={handleSelectThread}

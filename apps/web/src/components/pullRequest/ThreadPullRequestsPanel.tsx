@@ -55,9 +55,9 @@ import {
   PullRequestRowLines,
 } from "./PullRequestListRow";
 import {
+  PullRequestChecksGlyph,
   PullRequestDiffStat,
   PullRequestReviewDecisionGlyph,
-  pullRequestChecksStatePresentation,
 } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
 import { pullRequestQuickActions } from "./pullRequestList.logic";
@@ -72,27 +72,6 @@ const SOURCE_LABELS: Record<ThreadPullRequestLink["source"], string> = {
   stack: msg("Found in the stack"),
   "stack-dismissed": msg("Dismissed", { $context: "pull request link source" }),
 };
-
-function ChecksGlyph({
-  state,
-}: {
-  state: NonNullable<ThreadPullRequestLink["snapshot"]>["checksState"] & string;
-}) {
-  const resolve = useMessages();
-  const presentation = pullRequestChecksStatePresentation(state, resolve);
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex shrink-0" />}>
-        <presentation.Icon
-          role="img"
-          aria-label={presentation.label}
-          className={cn("size-3.5", presentation.toneClassName)}
-        />
-      </TooltipTrigger>
-      <TooltipPopup>{presentation.label}</TooltipPopup>
-    </Tooltip>
-  );
-}
 
 function LinkRowImpl({
   line,
@@ -227,7 +206,9 @@ function LinkRowImpl({
                     </TooltipPopup>
                   </Tooltip>
                 ) : null}
-                {snapshot?.checksState ? <ChecksGlyph state={snapshot.checksState} /> : null}
+                {snapshot?.checksState ? (
+                  <PullRequestChecksGlyph state={snapshot.checksState} />
+                ) : null}
                 {snapshot?.reviewDecision ? (
                   <PullRequestReviewDecisionGlyph decision={snapshot.reviewDecision} />
                 ) : null}

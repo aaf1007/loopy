@@ -1334,6 +1334,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = entry?.targetProject ?? group;
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
+  const openProjectWork = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    const ref = group.memberProjectRefs[0];
+    void router.navigate({
+      to: "/work",
+      search: ref === undefined ? {} : { env: ref.environmentId, project: ref.projectId },
+    });
+  });
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1347,6 +1355,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt("New thread") },
+              { id: "open-work", label: gt("Open Work") },
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -1365,6 +1374,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         switch (clicked.value) {
           case "new-thread":
             startThreadInProjectFolder(group);
+            return;
+          case "open-work":
+            openProjectWork(group);
             return;
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
@@ -4033,6 +4045,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 lifted={projectDrag.drag?.key === folder.group.projectKey}
                                 onToggle={toggleProjectFolder}
                                 onNewThread={startThreadInProjectFolder}
+                                onOpenWork={openProjectWork}
                                 onDragStart={startProjectDrag}
                                 consumeDragClick={projectDrag.consumeDragClick}
                                 onContextMenu={handleProjectFolderContextMenu}

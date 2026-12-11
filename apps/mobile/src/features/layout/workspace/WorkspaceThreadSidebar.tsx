@@ -80,6 +80,12 @@ export function WorkspaceThreadSidebar() {
           },
         })
       }
+      onOpenProjectWork={(project) =>
+        navigation.navigate("ProjectWork", {
+          environmentId: project.environmentId,
+          projectId: project.id,
+        })
+      }
       onOpenPendingTask={openPendingTask}
       onSelectThread={(thread) =>
         selectThreadRoute({

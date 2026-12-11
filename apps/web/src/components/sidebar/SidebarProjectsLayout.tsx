@@ -4,7 +4,7 @@ import type { ContextMenuSource } from "@t3tools/contracts";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { T, useGT, Var } from "gt-react";
-import { ChevronRightIcon, PlusIcon, SquarePenIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon, SquareKanbanIcon, SquarePenIcon } from "lucide-react";
 import {
   memo,
   useRef,
@@ -165,6 +165,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
   lifted: boolean;
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
+  onOpenWork: (group: SidebarProjectSnapshot) => void;
   onDragStart: (group: SidebarProjectSnapshot, event: ReactPointerEvent) => void;
   /** True once when the click ends a project drag, which must not also toggle it. */
   consumeDragClick: () => boolean;
@@ -242,7 +243,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
         {/* Keeps the chevron clear of the New thread button on long names. */}
         <span className="min-w-4 flex-1" />
         {needsYou > 0 ? (
-          <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-warning/15 px-1 text-2xs font-medium tabular-nums text-warning-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:me-6.5">
+          <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-warning/15 px-1 text-2xs font-medium tabular-nums text-warning-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:me-13">
             {needsYou}{" "}
             <span className="sr-only">
               {gt("{count, plural, one {thread needs you} other {threads need you}}", {
@@ -254,6 +255,27 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
       </button>
       {/* Sits over the count, which hides on hover or focus; touch screens move the count left of it. */}
       <span className="absolute inset-y-0 right-1 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                data-sidebar-action-for={rowId}
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt("Open Work for {project}", { project: group.displayName })}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => props.onOpenWork(group)}
+              />
+            }
+          >
+            <SquareKanbanIcon aria-hidden />
+          </TooltipTrigger>
+          <TooltipPopup>
+            <T>
+              Open Work for <Var>{group.displayName}</Var>
+            </T>
+          </TooltipPopup>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={

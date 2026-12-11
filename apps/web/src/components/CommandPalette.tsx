@@ -86,6 +86,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  SquareKanbanIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -1837,6 +1838,24 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:work",
+    searchTerms: ["work", "board", "kanban", "status", "needs you", "running", "ready", "merge"],
+    title: gt("Open Work"),
+    icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "work.open",
+    run: async () => {
+      if (!activeThread && pathname === "/work") return;
+      await navigate({
+        to: "/work",
+        search: activeThread
+          ? { env: activeThread.environmentId, project: activeThread.projectId }
+          : {},
+      });
     },
   });
 

@@ -98,6 +98,23 @@ function reviewDecisionPresentation(decision: PullRequestReviewDecision) {
   }
 }
 
+export function PullRequestChecksGlyph({ state }: { state: PullRequestChecksState }) {
+  const resolve = useMessages();
+  const presentation = pullRequestChecksStatePresentation(state, resolve);
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="inline-flex shrink-0" />}>
+        <presentation.Icon
+          role="img"
+          aria-label={presentation.label}
+          className={cn("size-3.5", presentation.toneClassName)}
+        />
+      </TooltipTrigger>
+      <TooltipPopup>{presentation.label}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 export function PullRequestReviewDecisionGlyph({
   decision,
 }: {

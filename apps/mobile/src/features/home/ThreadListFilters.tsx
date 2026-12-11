@@ -15,6 +15,8 @@ export function ThreadListFilters(props: {
   readonly selectedProjectKey: string | null;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
+  /** Opens the selected project's Work page; undefined while no project is selected. */
+  readonly onOpenWork?: (() => void) | undefined;
   /** List padding the scroller bleeds through so pills start where row content does. */
   readonly gutter: number;
 }) {
@@ -76,9 +78,26 @@ export function ThreadListFilters(props: {
             title: project.label,
             state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
           })),
+          ...(props.onOpenWork
+            ? [
+                {
+                  id: "work-section",
+                  title: "",
+                  displayInline: true,
+                  subactions: [
+                    {
+                      id: "work",
+                      title: gt("Open Work", { $context: "opens the page of a project's threads" }),
+                      image: "square.grid.2x2",
+                    },
+                  ],
+                },
+              ]
+            : []),
         ]}
         onSelect={(id) => {
           if (id === "all") props.onProjectChange(null);
+          else if (id === "work") props.onOpenWork?.();
           else {
             const project = props.projects.find(
               (candidate) => JSON.stringify(candidate.key) === id,
