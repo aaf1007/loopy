@@ -824,6 +824,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("timestamp clock locale system browser os 12 hour 24 hour")],
   },
   {
+    id: "menu-bar-icon",
+    title: msg("Menu bar icon"),
+    to: "/settings/general",
+    searchTerms: [msg("tray status item top bar macos open quit background")],
+    desktopOnly: true,
+    macOnly: true,
+  },
+  {
     id: "response-streaming",
     title: msg("Response streaming"),
     to: "/settings/threads",

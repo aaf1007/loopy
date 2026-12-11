@@ -3,6 +3,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
@@ -18,6 +19,7 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
 import * as DesktopApplicationMenu from "./DesktopApplicationMenu.ts";
+import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
@@ -63,7 +65,19 @@ const layerElectronApp = Layer.succeed(ElectronApp.ElectronApp, {
 interface MenuServices {
   readonly checkResult?: DesktopUpdateCheckResult;
   readonly shownMessageBox?: Deferred.Deferred<Electron.MessageBoxOptions>;
+  readonly menuBarMenus?: Array<Option.Option<ElectronMenu.ElectronMenuBarMenuInput>>;
+  readonly beforeResourceLookup?: () => Effect.Effect<void>;
+  readonly afterConfigure?: (
+    menu: DesktopApplicationMenu.DesktopApplicationMenu["Service"],
+  ) => Effect.Effect<void>;
 }
+
+const layerDesktopAssets = ({ beforeResourceLookup = () => Effect.void }: MenuServices) =>
+  Layer.succeed(DesktopAssets.DesktopAssets, {
+    iconPaths: Effect.die("unexpected iconPaths"),
+    resolveResourcePath: (fileName) =>
+      beforeResourceLookup().pipe(Effect.andThen(Effect.succeedSome(`/resources/${fileName}`))),
+  } satisfies DesktopAssets.DesktopAssets["Service"]);
 
 const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
   Layer.succeed(ElectronDialog.ElectronDialog, {
@@ -97,7 +111,7 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
     createMain: Effect.die("unexpected createMain"),
     ensureMain: Effect.die("unexpected ensureMain"),
     revealOrCreateMain: Effect.die("unexpected revealOrCreateMain"),
-    activate: Effect.void,
+    activate: Deferred.succeed(selectedAction, "activate").pipe(Effect.asVoid),
     createMainIfBackendReady: Effect.void,
     showConnectingSplash: Effect.void,
     handleBackendReady: () => Effect.void,
@@ -117,6 +131,7 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
 const layerElectronMenu = (
   applicationMenuTemplate: Deferred.Deferred<readonly Electron.MenuItemConstructorOptions[]>,
   platform: NodeJS.Platform,
+  menuBarMenus: Array<Option.Option<ElectronMenu.ElectronMenuBarMenuInput>> = [],
 ) =>
   Layer.effect(
     ElectronMenu.ElectronMenu,
@@ -125,6 +140,10 @@ const layerElectronMenu = (
         ...menu,
         setApplicationMenu: (template: readonly Electron.MenuItemConstructorOptions[]) =>
           Deferred.succeed(applicationMenuTemplate, template).pipe(Effect.asVoid),
+        setMenuBarMenu: (input: Option.Option<ElectronMenu.ElectronMenuBarMenuInput>) =>
+          Effect.sync(() => {
+            menuBarMenus.push(input);
+          }),
       })),
     ),
   ).pipe(Layer.provide(Layer.succeed(HostProcess.Platform, platform)));
@@ -138,6 +157,7 @@ const configureMenu = (
   Effect.gen(function* () {
     const menu = yield* DesktopApplicationMenu.DesktopApplicationMenu;
     yield* menu.configure;
+    if (services.afterConfigure) yield* services.afterConfigure(menu);
   }).pipe(
     Effect.provide(
       DesktopApplicationMenu.layer.pipe(
@@ -145,8 +165,10 @@ const configureMenu = (
           layerElectronMenu(
             applicationMenuTemplate,
             environment.platform ?? environmentInput.platform,
+            services.menuBarMenus,
           ),
         ),
+        Layer.provideMerge(layerDesktopAssets(services)),
         Layer.provideMerge(layerDesktopWindow(selectedAction)),
         Layer.provideMerge(layerDesktopUpdates(services)),
         Layer.provideMerge(layerElectronDialog(services)),
@@ -439,6 +461,82 @@ describe("DesktopApplicationMenu", () => {
         };
         collect(yield* Deferred.await(applicationMenuTemplate));
         assert.deepStrictEqual(unlabeled, [], platform);
+      }
+    }),
+  );
+  it.effect("removes and restores the menu bar icon when the setting changes", () =>
+    Effect.gen(function* () {
+      const menuBarMenus: Array<Option.Option<ElectronMenu.ElectronMenuBarMenuInput>> = [];
+      const states: boolean[] = [];
+      yield* configureMenu(
+        yield* Deferred.make<string>(),
+        yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>(),
+        { platform: "darwin" },
+        {
+          menuBarMenus,
+          afterConfigure: (menu) =>
+            Effect.gen(function* () {
+              yield* menu.setMenuBarIconEnabled(false);
+              states.push(menuBarMenus.at(-1)?.pipe(Option.isSome) ?? false);
+              yield* menu.setMenuBarIconEnabled(true);
+              states.push(menuBarMenus.at(-1)?.pipe(Option.isSome) ?? false);
+            }),
+        },
+      );
+      assert.deepEqual(states, [false, true]);
+    }),
+  );
+
+  it.effect("keeps the menu bar icon off when disabled during a pending enable", () =>
+    Effect.gen(function* () {
+      const menuBarMenus: Array<Option.Option<ElectronMenu.ElectronMenuBarMenuInput>> = [];
+      const lookupStarted = yield* Deferred.make<void>();
+      const releaseLookup = yield* Deferred.make<void>();
+      let holdLookup = false;
+      yield* configureMenu(
+        yield* Deferred.make<string>(),
+        yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>(),
+        { platform: "darwin" },
+        {
+          menuBarMenus,
+          beforeResourceLookup: () =>
+            holdLookup
+              ? Deferred.succeed(lookupStarted, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseLookup)),
+                )
+              : Effect.void,
+          afterConfigure: (menu) =>
+            Effect.gen(function* () {
+              yield* menu.setMenuBarIconEnabled(false);
+              holdLookup = true;
+              const enabling = yield* menu
+                .setMenuBarIconEnabled(true)
+                .pipe(Effect.forkChild({ startImmediately: true }));
+              yield* Deferred.await(lookupStarted);
+              yield* menu.setMenuBarIconEnabled(false);
+              yield* Deferred.succeed(releaseLookup, undefined);
+              yield* Fiber.join(enabling);
+            }),
+        },
+      );
+      assert.isTrue(menuBarMenus.at(-1)?.pipe(Option.isNone));
+    }),
+  );
+
+  it.effect("shows no menu bar icon off macOS", () =>
+    Effect.gen(function* () {
+      for (const platform of ["linux", "win32"] as const) {
+        const menuBarMenus: Array<Option.Option<ElectronMenu.ElectronMenuBarMenuInput>> = [];
+        yield* configureMenu(
+          yield* Deferred.make<string>(),
+          yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>(),
+          { platform },
+          {
+            menuBarMenus,
+            afterConfigure: (menu) => menu.setMenuBarIconEnabled(false),
+          },
+        );
+        assert.lengthOf(menuBarMenus, 0, platform);
       }
     }),
   );

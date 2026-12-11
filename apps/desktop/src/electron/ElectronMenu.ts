@@ -26,8 +26,15 @@ export interface ElectronMenuTemplateInput {
   readonly frame?: Electron.WebFrameMain;
 }
 
+export interface ElectronMenuBarMenuInput {
+  readonly iconPath: string;
+  readonly tooltip: string;
+  readonly template: readonly Electron.MenuItemConstructorOptions[];
+}
+
 const ElectronMenuOperation = Schema.Literals([
   "set-application-menu",
+  "set-menu-bar-menu",
   "popup-template",
   "show-context-menu",
 ]);
@@ -54,6 +61,10 @@ export class ElectronMenu extends Context.Service<
     readonly setApplicationMenu: (
       template: readonly Electron.MenuItemConstructorOptions[],
     ) => Effect.Effect<void>;
+    /** Shows the menu bar (tray) icon with this menu, or removes it for `None`. */
+    readonly setMenuBarMenu: (
+      input: Option.Option<ElectronMenuBarMenuInput>,
+    ) => Effect.Effect<void, ElectronMenuOperationError>;
     readonly pasteAndMatchStyle: Effect.Effect<void>;
     readonly showContextMenu: (
       input: ElectronMenuContextInput,
@@ -118,6 +129,7 @@ const normalizePosition = (
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   let destructiveMenuIconCache: Option.Option<Electron.NativeImage> | undefined;
+  let menuBarTray: Electron.Tray | undefined;
 
   const getDestructiveMenuIcon = (): Option.Option<Electron.NativeImage> => {
     if (platform !== "darwin") {
@@ -215,6 +227,37 @@ export const make = Effect.gen(function* () {
             cause,
           }),
       }).pipe(Effect.orDie);
+    }),
+    setMenuBarMenu: Effect.fn("ElectronMenu.setMenuBarMenu")(function (input) {
+      return Effect.try({
+        try: () => {
+          if (Option.isNone(input)) {
+            menuBarTray?.destroy();
+            menuBarTray = undefined;
+            return;
+          }
+          const { iconPath, tooltip, template } = input.value;
+          if (menuBarTray === undefined || menuBarTray.isDestroyed()) {
+            const icon = Electron.nativeImage.createFromPath(iconPath);
+            if (icon.isEmpty()) throw new Error(`Menu bar icon is empty: ${iconPath}`);
+            icon.setTemplateImage(true);
+            menuBarTray = new Electron.Tray(icon);
+          }
+          menuBarTray.setToolTip(tooltip);
+          menuBarTray.setContextMenu(Electron.Menu.buildFromTemplate([...template]));
+        },
+        catch: (cause) =>
+          new ElectronMenuOperationError({
+            operation: "set-menu-bar-menu",
+            platform,
+            windowId: null,
+            itemCount: Option.match(input, {
+              onNone: () => 0,
+              onSome: ({ template }) => template.length,
+            }),
+            cause,
+          }),
+      });
     }),
     popupTemplate: Effect.fn("ElectronMenu.popupTemplate")(function (input) {
       return input.template.length === 0
