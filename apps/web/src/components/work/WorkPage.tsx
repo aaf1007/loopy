@@ -86,7 +86,12 @@ export function WorkPage() {
       !hiddenThreadKeys.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
   );
   const grouped = groupWorkThreads(projectThreads);
-  const titles = new Map(projectThreads.map((thread) => [thread.id as string, thread.title]));
+  const titles = new Map(
+    projectThreads.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      thread.title,
+    ]),
+  );
   const actions: WorkActions = {
     canSettle: (thread) => serverConfigs.has(thread.environmentId),
     settle: (thread) => void settleThread(scopeThreadRef(thread.environmentId, thread.id)),
@@ -250,7 +255,7 @@ function parentTitle(
 ): string | null {
   const parentId = thread.lineage.parentThreadId;
   if (parentId === null || thread.lineage.relationshipToParent !== "subagent") return null;
-  return titles.get(parentId) ?? null;
+  return titles.get(scopedThreadKey(scopeThreadRef(thread.environmentId, parentId))) ?? null;
 }
 
 function WorkEmpty({ title, description }: { title: string; description: string }) {

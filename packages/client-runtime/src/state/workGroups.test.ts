@@ -80,6 +80,7 @@ function thread(overrides: Partial<Thread> = {}): Thread {
       assistantMessageId: null,
     },
     runtime: runtime("completed"),
+    pendingBackgroundTasks: [],
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: ThreadId.make("t") },
     settledOverride: null,
     pullRequests: [],
@@ -123,7 +124,25 @@ const cases: ReadonlyArray<readonly [string, Partial<Thread>, WorkGroup]> = [
   ],
   ["a running thread", { runtime: runtime("running") }, "working"],
   ["a queued thread", { runtime: runtime("queued") }, "working"],
-  ["background work holding the thread", { runtime: runtime("idle") }, "working"],
+  [
+    "background work holding the thread",
+    {
+      runtime: runtime("idle"),
+      pendingBackgroundTasks: [{ taskId: "review", kind: "subagent" }],
+    },
+    "working",
+  ],
+  ["a finished run left idle", { runtime: runtime("idle") }, "done"],
+  [
+    "a dev server it does not wait on",
+    { runtime: runtime("idle"), pendingBackgroundTasks: [{ taskId: "dev", kind: "command" }] },
+    "done",
+  ],
+  [
+    "a settled thread left idle",
+    { runtime: runtime("idle"), settledOverride: "settled", pullRequests: [pullRequest({})] },
+    "done",
+  ],
   ["a failed run", { runtime: runtime("failed"), latestRun: failedRun }, "failed"],
   [
     "a settled failure",

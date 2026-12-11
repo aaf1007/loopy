@@ -12,14 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { memo, useMemo, useRef, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ColorValue,
-} from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View, type ColorValue } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useResolveClassNames } from "uniwind";
@@ -392,7 +385,7 @@ export function ProjectWorkRouteScreen({ route }: StaticScreenProps<ProjectWorkP
         keyExtractor={(item) => item.key}
         getItemType={(item) => item.type}
         estimatedItemSize={64}
-        renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
+        renderScrollComponent={NativeScrollView}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         onScrollBeginDrag={() => openSwipeableRef.current?.close()}

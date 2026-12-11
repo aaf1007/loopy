@@ -1,4 +1,5 @@
 import { isListedThreadLineage } from "@t3tools/contracts";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import { resolveThreadCurrentPullRequestLink } from "../threadPullRequests.ts";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
@@ -27,6 +28,7 @@ type WorkThreadInput = Pick<
   | "hasActionableProposedPlan"
   | "latestRun"
   | "runtime"
+  | "pendingBackgroundTasks"
   | "lineage"
   | "settledOverride"
   | "pullRequests"
@@ -73,8 +75,11 @@ export function resolveThreadWorkGroup(thread: WorkThreadInput): WorkGroup {
   ) {
     return "needs-you";
   }
-  // An idle runtime is parked on background work the agent still waits on.
-  if (threadRuntimeIsActive(thread.runtime) || thread.runtime?.status === "idle") {
+  // A finished run can also report idle, so only background work the agent awaits counts.
+  const parked =
+    thread.runtime?.status === "idle" &&
+    backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks);
+  if (threadRuntimeIsActive(thread.runtime) || parked) {
     return "working";
   }
   if (thread.settledOverride === "settled") return "done";

@@ -1849,6 +1849,7 @@ function OpenCommandPaletteDialog(props: {
     icon: <SquareKanbanIcon className={ITEM_ICON_CLASS} />,
     shortcutCommand: "work.open",
     run: async () => {
+      if (!activeThread && pathname === "/work") return;
       await navigate({
         to: "/work",
         search: activeThread

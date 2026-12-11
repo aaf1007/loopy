@@ -1,6 +1,6 @@
 # Work
 
-**Work** shows every thread and subagent in a project, grouped by what it needs from you:
+**Work** shows a project's threads and subagents, grouped by what each needs from you:
 **Needs you**, **Working**, **Failed**, **Ready to merge**, **Ready for review**, and **Done**.
 It includes copies of the project on your other connected machines.
 
@@ -29,7 +29,8 @@ On web and desktop, switch projects with the picker at the top, and choose **Lis
 - **Ready for review**: any other open pull request, such as a draft, one waiting on review,
   or one with checks still running.
 - **Done**: settled threads, merged or closed pull requests, and finished threads without one.
-  Work shows the most recent ones first; choose **Show more** for older ones.
+  Work shows the most recent ones first; choose **Show more** to see more of them. Older
+  settled threads aren't on Work; find them in the **Settled** section of the thread list.
 
 Pull request status comes from the last sync, which can be a few minutes old.
 
