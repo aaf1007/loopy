@@ -54,6 +54,7 @@ function modelOption(
         },
       ],
     },
+    slug: model,
     selection: {
       instanceId: ProviderInstanceId.make("codex"),
       model,
