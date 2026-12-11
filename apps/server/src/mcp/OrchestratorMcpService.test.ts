@@ -2399,7 +2399,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       },
     ];
 
-    const capabilitiesWith = (search?: string) =>
+    const capabilitiesWith = (search?: string, providers = catalog) =>
       Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         return yield* service.capabilities(scope, search === undefined ? {} : { search });
@@ -2425,8 +2425,8 @@ describe("OrchestratorMcpService provider resolution", () => {
                     [opencodeInstanceId]: { hiddenModels: ["oc/m02"], modelOrder: ["oc/m12"] },
                   },
                 }),
-                providerRegistryLayer(catalog),
-                adapterRegistryLayer([codexInstanceId, opencodeInstanceId]),
+                providerRegistryLayer(providers),
+                adapterRegistryLayer(providers.map((provider) => provider.instanceId)),
                 Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
                 Layer.mock(SecretRequests.SecretRequests)({}),
                 Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -2469,6 +2469,22 @@ describe("OrchestratorMcpService provider resolution", () => {
             },
           ]);
         }),
+    );
+
+    it.effect("lists every current Antigravity model", () =>
+      Effect.gen(function* () {
+        const slugs = Array.from({ length: 11 }, (_, index) => `ag-model-${index + 1}`);
+        const antigravity = {
+          ...providerSnapshot({
+            instanceId: antigravityInstanceId,
+            driver: ProviderDriverKind.make("antigravity"),
+          }),
+          models: slugs.map((slug) => model(slug)),
+        };
+        assert.deepEqual(listing(yield* capabilitiesWith(undefined, [antigravity])), [
+          { id: antigravityInstanceId, models: slugs, omitted: 0 },
+        ]);
+      }),
     );
 
     it.effect("search matches every word and caps each provider's matches", () =>

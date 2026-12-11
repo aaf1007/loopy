@@ -126,6 +126,7 @@ let currentModeId = antigravityProfile
 let currentModelId = antigravityProfile ? "gemini-test-low" : "default";
 let parameterizedModelPicker = false;
 let currentReasoning = "medium";
+let currentThoughtLevel = "low";
 let currentContext = "272k";
 let currentFast = false;
 let currentAgent = "";
@@ -177,6 +178,21 @@ function configOptions(): ReadonlyArray<AcpSchema.SessionConfigOption> {
         currentValue: currentModeId,
         options: availableModes.map((mode) => ({ value: mode.id, name: mode.name })),
       },
+      ...(currentModelId === "claude-test"
+        ? [
+            {
+              configId: "thought_level",
+              name: "Thinking",
+              category: "thought_level",
+              type: "select" as const,
+              currentValue: currentThoughtLevel,
+              options: [
+                { value: "low", name: "Low" },
+                { value: "high", name: "High" },
+              ],
+            },
+          ]
+        : []),
     ];
   }
   if (parameterizedModelPicker) {
@@ -369,6 +385,10 @@ function availableModels(): ReadonlyArray<{
 const antigravityModels = [
   { modelId: "gemini-test-low", name: "Gemini Test Low" },
   { modelId: "gemini-test-high", name: "Gemini Test High" },
+  // Like agy's Claude models: another vendor's model with its own thinking levels.
+  ...(process.env.T3_ACP_ANTIGRAVITY_CLAUDE === "1"
+    ? [{ modelId: "claude-test", name: "Claude Test" }]
+    : []),
 ] satisfies ReadonlyArray<AcpCompat.ModelInfo>;
 
 const availableModes: ReadonlyArray<AcpCompat.SessionMode> = antigravityProfile
@@ -896,6 +916,9 @@ const program = Effect.gen(function* () {
       }
       if (request.configId === "reasoning" && typeof request.value === "string") {
         currentReasoning = request.value;
+      }
+      if (request.configId === "thought_level" && typeof request.value === "string") {
+        currentThoughtLevel = request.value;
       }
       if (request.configId === "context" && typeof request.value === "string") {
         currentContext = request.value;

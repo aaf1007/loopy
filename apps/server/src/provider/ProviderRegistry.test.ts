@@ -2180,6 +2180,36 @@ it.layer(
         );
       });
 
+      it("drops thinking options a session no longer reports for a model", () => {
+        const thinking = createModelCapabilities({
+          optionDescriptors: [
+            selectDescriptor("thought_level", "Thinking", [
+              { id: "low", label: "Low" },
+              { id: "high", label: "High" },
+            ]),
+          ],
+        });
+        const withLevels = {
+          ...signedIn,
+          models: [{ ...signedIn.models[0], capabilities: thinking }],
+        } satisfies ServerProvider;
+        const withoutLevels = {
+          ...signedIn,
+          checkedAt: "2026-09-05T00:01:00.000Z",
+          models: [
+            {
+              ...signedIn.models[0],
+              capabilities: createModelCapabilities({ optionDescriptors: [] }),
+            },
+          ],
+        } satisfies ServerProvider;
+
+        assert.deepStrictEqual(
+          ProviderRegistry.mergeProviderSnapshot(withLevels, withoutLevels).models,
+          withoutLevels.models,
+        );
+      });
+
       it("keeps scanned folders through health checks until Antigravity cannot run", () => {
         const scanned = ["/project", "/plain"].reduce<ServerProvider>(
           (provider, cwd) =>

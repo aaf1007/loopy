@@ -137,6 +137,7 @@ describe("mobile model mentions", () => {
       isDefault: false,
       isLegacy: false,
       capabilities: null,
+      slug: model,
       selection: { instanceId: ProviderInstanceId.make(instanceId), model },
       ...overrides,
     };

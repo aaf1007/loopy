@@ -28,6 +28,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -2823,6 +2824,121 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
         Stream.runHead,
       );
       assert.equal((yield* runtime!.getModeState)?.currentModeId, "default");
+    }).pipe(Effect.provide(layerSession), Effect.scoped),
+  );
+});
+
+describe("AntigravityAdapterV2 model switching", () => {
+  it.effect("runs a Claude turn, then a Gemini turn in the same thread", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const crypto = yield* SecureRandom.SecureRandom;
+      const mockAgentPath = yield* path.fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const logs = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-antigravity-log-" });
+      const requestLog = path.join(logs, "requests.ndjson");
+      const instanceId = ProviderInstanceId.make("antigravity-switch-test");
+      const adapter = yield* makeAntigravityAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        makeRuntime: (input) =>
+          makeAntigravityAcpRuntime({
+            ...input,
+            childProcessSpawner,
+            spawn: {
+              command: process.execPath,
+              args: [mockAgentPath],
+              cwd: input.cwd,
+              env: {
+                T3_ACP_ANTIGRAVITY: "1",
+                T3_ACP_ANTIGRAVITY_CLAUDE: "1",
+                T3_ACP_REQUEST_LOG_PATH: requestLog,
+              },
+            },
+          }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto)),
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+      });
+      const threadId = ThreadId.make("thread-antigravity-switch");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const claude = {
+        instanceId,
+        model: "claude-test",
+        options: [{ id: "thought_level", value: "high" }],
+      } as const;
+      // The level stored from another model, which this one does not offer.
+      const gemini = {
+        instanceId,
+        model: "gemini-test-low",
+        options: [{ id: "thought_level", value: "xhigh" }],
+      } as const;
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-antigravity-switch"),
+        modelSelection: claude,
+        runtimePolicy,
+      });
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      yield* session.events.pipe(
+        Stream.runForEach((event) => Queue.offer(events, event)),
+        Effect.forkScoped,
+      );
+      const providerThread = yield* session.ensureThread({
+        threadId,
+        modelSelection: claude,
+        runtimePolicy,
+      });
+      const runTurn = (modelSelection: typeof claude | typeof gemini) =>
+        Effect.gen(function* () {
+          yield* session.startTurn(
+            makeTurnInput({
+              threadId,
+              providerThread,
+              instanceId,
+              runtimePolicy,
+              modelSelection,
+              now: yield* DateTime.now,
+            }),
+          );
+          const terminal = yield* Stream.fromQueue(events).pipe(
+            Stream.filter((event) => event.type === "turn.terminal"),
+            Stream.runHead,
+          );
+          return Option.getOrUndefined(terminal);
+        });
+
+      const claudeTurn = yield* runTurn(claude);
+      const geminiTurn = yield* runTurn(gemini);
+
+      assert.equal(claudeTurn?.type === "turn.terminal" && claudeTurn.status, "completed");
+      assert.equal(geminiTurn?.type === "turn.terminal" && geminiTurn.status, "completed");
+      const configChanges = (yield* fileSystem.readFileString(requestLog))
+        .trim()
+        .split("\n")
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              method?: string;
+              params?: { configId?: string; value?: unknown };
+            },
+        )
+        .flatMap((request) =>
+          request.method === "session/set_config_option" && request.params?.configId !== "mode"
+            ? [`${request.params?.configId}=${String(request.params?.value)}`]
+            : [],
+        );
+      assert.deepEqual(configChanges, [
+        "model=claude-test",
+        "thought_level=high",
+        "model=gemini-test-low",
+      ]);
     }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
 });
