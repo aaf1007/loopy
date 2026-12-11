@@ -1,4 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { resolveThreadWorkGroup } from "@t3tools/client-runtime/state/work-groups";
 import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -67,6 +68,22 @@ describe("countThreadsNeedingYou", () => {
         thread("done"),
       ]),
     ).toBe(2);
+  });
+
+  it("only counts threads that Work shows under Needs you or Failed", () => {
+    const threads = [
+      thread("approval", { hasPendingApprovals: true }),
+      thread("input", { hasPendingUserInput: true }),
+      thread("guest", { pendingGuestMessageCount: 1 }),
+      thread("failed", { runtime: runtime("failed") }),
+      thread("limited", { runtime: { ...runtime("failed"), lastErrorClass: "usage_limit" } }),
+      thread("working", { runtime: runtime("running") }),
+      thread("done"),
+    ];
+    for (const entry of threads) {
+      if (countThreadsNeedingYou([entry]) === 0) continue;
+      expect(["needs-you", "failed"]).toContain(resolveThreadWorkGroup(entry));
+    }
   });
 });
 

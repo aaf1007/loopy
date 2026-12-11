@@ -72,6 +72,11 @@ export function HomeListOptionsProvider({
   return createElement(HomeListOptionsContext, { value }, children);
 }
 
+/** How the thread list groups projects, for pages that resolve the same project scopes. */
+export function useProjectGroupingMode(): SidebarProjectGroupingMode {
+  return useContext(HomeListOptionsContext)?.projectGroupingMode ?? "repository";
+}
+
 export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const shared = useContext(HomeListOptionsContext);
   const [localOptions, setLocalOptions] = useState<HomeListOptions>(defaultHomeListOptions);

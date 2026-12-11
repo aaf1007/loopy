@@ -141,6 +141,7 @@ import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { WorkflowRunRouteScreen } from "./features/workflows/WorkflowRunRouteScreen";
 import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
+import { ProjectWorkRouteScreen, WORK_PAGE_TITLE } from "./features/work/ProjectWorkRouteScreen";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsNotificationsRouteScreen } from "./features/settings/SettingsNotificationsRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
@@ -213,6 +214,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   AddProject: msg("Add project"),
   ThreadFiles: msg("Files"),
   WorkflowRun: msg("Run", { $context: "noun, page title for one workflow run" }),
+  ProjectWork: WORK_PAGE_TITLE,
   SettingsLegal: msg("Legal"),
   ConnectOnboarding: msg("Set up {product}", { product: "T3 Connect" }),
   Connections: msg("Environments"),
@@ -637,6 +639,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: IssueRouteScreen,
       linking: "issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
       options: pageRoute({ duoMinimize: "never" }),
+    }),
+    ProjectWork: createNativeStackScreen({
+      screen: ProjectWorkRouteScreen,
+      linking: "work/:environmentId/:projectId",
+      options: pageRoute(),
     }),
     IssueEdit: createNativeStackScreen({
       screen: IssueEditScreen,

@@ -16,6 +16,7 @@ import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
+import { workSearchForThread } from "../components/work/workSearch";
 
 function consume(event: KeyboardEvent): void {
   event.preventDefault();
@@ -98,6 +99,14 @@ export function installCommandPaletteCommands(
         consume(event);
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({ to: "/usage" });
+      },
+      "work.open": (event) => {
+        consume(event);
+        dispatchCommandPalette({ _tag: "SetOpen", open: false });
+        const threadRef = readRouteThreadRef();
+        // Already on Work with no thread to pick a project from, the page keeps its own.
+        if (threadRef === null && router.state.location.pathname === "/work") return;
+        void router.navigate({ to: "/work", search: workSearchForThread(threadRef) });
       },
       "commandPalette.toggle": toggleOverlay("commandPalette.toggle"),
       "filePicker.toggle": toggleOverlay("filePicker.toggle"),

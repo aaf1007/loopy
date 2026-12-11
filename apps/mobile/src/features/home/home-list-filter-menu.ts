@@ -39,6 +39,8 @@ export function buildHomeListFilterMenuItems(
     readonly selectedProjectKey: string | null;
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
     readonly onProjectChange: (projectKey: string | null) => void;
+    /** Opens the selected project's Work page; left out while no project is selected. */
+    readonly onOpenWork?: (() => void) | undefined;
   },
   resolve: MessageResolver = m,
 ): AppBarMenuItem[] {
@@ -83,6 +85,16 @@ export function buildHomeListFilterMenuItems(
           onPress: () => props.onProjectChange(project.key),
         })),
       ],
+    });
+  }
+
+  if (props.onOpenWork) {
+    items.push({
+      id: "work",
+      title: resolve(msg("Open Work", { $context: "opens the page of a project's threads" })),
+      subtitle: props.projects.find((project) => project.key === props.selectedProjectKey)?.label,
+      icon: "square.grid.2x2",
+      onPress: props.onOpenWork,
     });
   }
 
