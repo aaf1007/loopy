@@ -62,6 +62,29 @@ describe("file save sessions", () => {
     expect(h.onPendingChange).toHaveBeenLastCalledWith("file.txt", false);
   });
 
+  it("uses the acknowledged revision for subsequent edits and discards a rejected write on reload", async () => {
+    using h = setup();
+    const first = { ...target, revision: "first" };
+    const release = h.sessions.acquire(first, h.onPendingChange);
+    h.persist.mockResolvedValueOnce(
+      AsyncResult.success({ relativePath: target.relativePath, revision: "second" }),
+    );
+    h.sessions.change(first, "a");
+    await vi.runAllTimersAsync();
+    h.persist.mockResolvedValueOnce(AsyncResult.failure(Cause.fail("conflict")));
+    h.sessions.change(first, "b");
+    h.sessions.flush(first);
+    await vi.runAllTimersAsync();
+    h.sessions.resolveFailure(first, "external", null);
+    release();
+    await vi.runAllTimersAsync();
+    expect(h.writes()).toEqual([
+      [first, "a"],
+      [{ ...target, revision: "second" }, "b"],
+    ]);
+    expect(h.onPendingChange).toHaveBeenLastCalledWith("file.txt", false);
+  });
+
   it("flushes on the last release and drops edits from retired editors", async () => {
     using h = setup();
     const releaseFirst = h.sessions.acquire(target, h.onPendingChange);

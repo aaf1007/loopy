@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
+  AuthFilesystemWriteScope,
   CHECKPOINT_DIFF_TRUNCATED_MARKER,
   type ReviewBranchCommitsResult,
   type ScopedThreadRef,
@@ -18,9 +19,11 @@ import {
   CheckIcon,
   ChevronDownIcon,
   Columns2Icon,
+  FileSearchIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
   PilcrowIcon,
+  PencilIcon,
   Rows3Icon,
   TextWrapIcon,
   ChevronRightIcon,
@@ -28,14 +31,16 @@ import {
   ChevronsUpDownIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, type MouseEvent, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
 import { type DraftId } from "../composerDraftStore";
-import { openDiffFilePrimaryAction } from "../diffFileActions";
+import { useEnvironmentScope } from "../state/session";
+import type { loadDiffEditor } from "./diffs/DiffEditor";
+import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "../diffFileActions";
 import { toolCallDiff } from "../lib/toolCallDiff";
 import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import { revisionedQuery } from "~/state/revisionedQuery";
@@ -78,6 +83,8 @@ import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./Dif
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
+import { WorkspaceFilePicker } from "./files/ProjectFilePicker";
+import { CommandDialog, CommandDialogPopup } from "./ui/command";
 import { FileExplorerPane } from "./files/FileExplorerPane";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction } from "./diffs/diffHeaderClick";
@@ -129,6 +136,9 @@ import {
   type TurnDiffSection,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
+
+const importDiffEditor = () => import("./diffs/DiffEditor");
+const DiffEditor = lazy(importDiffEditor);
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
@@ -267,6 +277,10 @@ export default function DiffPanel({
   const activeThread = useQuietThreadShell(routeThreadRef);
   const fileAccess = useFilesystemReadAccess(activeThread?.environmentId ?? null, messages);
   const { canReadFiles } = fileAccess;
+  const canWriteFiles = useEnvironmentScope(
+    activeThread?.environmentId ?? null,
+    AuthFilesystemWriteScope,
+  );
   const activeProjectId = activeThread?.projectId ?? null;
   const activeProject = useProject(
     activeThread && activeProjectId
@@ -889,6 +903,72 @@ export default function DiffPanel({
       },
     });
   };
+  const editScope = JSON.stringify([codeViewMountKey, gitCwd, rememberedBaseRef]);
+  const [editing, setEditing] = useState<{
+    scope: string;
+    path: string;
+    line: number | undefined;
+    load: ReturnType<typeof loadDiffEditor>;
+  } | null>(null);
+  if (editing && editing.scope !== editScope) setEditing(null);
+  const editorOpen = editing !== null && canWriteFiles;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const workspace =
+    canWriteFiles &&
+    currentLoadDiffFiles &&
+    gitCwd &&
+    activeThread &&
+    selectedGitSource?.kind !== "commit"
+      ? {
+          environmentId: activeThread.environmentId,
+          cwd: gitCwd,
+          projectName: gitRepository?.name ?? threadFolderName,
+        }
+      : null;
+  const workspacePath = (file: FileDiffMetadata) =>
+    resolveDiffPathForWorkspace({
+      filePath: resolveFileDiffPath(file),
+      workspaceRoot: gitCwd,
+      repositoryRoot: gitRepository ? gitCwd : diffPathRepositoryRoot,
+    });
+  const canEditDiff = (file: FileDiffMetadata) => {
+    if (!workspace || file.type === "deleted" || file.cacheKey?.endsWith(":pending")) return false;
+    const state = fileStates.get(resolveFileDiffPath(file));
+    return !state?.error && !state?.truncated && workspacePath(file) !== null;
+  };
+  const openEditor = (
+    relativePath: string,
+    mode: "file" | "diff",
+    file?: FileDiffMetadata,
+    line?: number,
+  ) => {
+    if (!workspace || !currentLoadDiffFiles) return;
+    const target = { environmentId: workspace.environmentId, cwd: workspace.cwd, relativePath };
+    setEditing({
+      scope: editScope,
+      path: file ? resolveFileDiffPath(file) : relativePath,
+      line,
+      load: importDiffEditor().then(({ loadDiffEditor }) =>
+        loadDiffEditor(target, mode, file ? { file, load: currentLoadDiffFiles } : undefined),
+      ),
+    });
+  };
+  const startEditing = (file: FileDiffMetadata, line?: number) => {
+    const path = workspacePath(file);
+    if (path && canEditDiff(file)) openEditor(path, "diff", file, line);
+  };
+  const openWorkspaceFile = (path: string) => {
+    setPickerOpen(false);
+    const file = renderableFiles.find(
+      (entry) => entry.type !== "deleted" && workspacePath(entry) === path,
+    );
+    openEditor(path, "file", file);
+  };
+  const finishEditing = () => {
+    setEditing((current) => (current === editing ? null : current));
+    refreshDiffFromUserAction();
+  };
+
   const toggleDiffFileCollapsed = useStableCallback((fileKey: string) => {
     const file = renderableFileEntries.find((file) => file.fileKey === fileKey);
     if (lazySource && file) requestFile(resolveFileDiffPath(file.fileDiff));
@@ -1402,7 +1482,8 @@ export default function DiffPanel({
           headerCommitSha !== null && "gap-0",
         )}
       >
-        {codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length) ? (
+        {!editorOpen &&
+        (codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length)) ? (
           <span className={cn("contents", narrowHeaderHidden)}>
             <DiffStatLabel
               additions={diffLineStat.additions}
@@ -1412,7 +1493,24 @@ export default function DiffPanel({
             />
           </span>
         ) : null}
-        {canRefreshGitDiff && (
+        {!editorOpen && workspace && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={gt("Open file")}
+                  onClick={() => setPickerOpen(true)}
+                />
+              }
+            >
+              <FileSearchIcon className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipPopup>{gt("Open file")}</TooltipPopup>
+          </Tooltip>
+        )}
+        {!editorOpen && canRefreshGitDiff && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -1432,7 +1530,7 @@ export default function DiffPanel({
             </TooltipPopup>
           </Tooltip>
         )}
-        {diffFileKeys.length > 0 && (
+        {!editorOpen && diffFileKeys.length > 0 && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -1501,30 +1599,32 @@ export default function DiffPanel({
             {wordWrap ? gt("Disable line wrapping") : gt("Enable line wrapping")}
           </TooltipPopup>
         </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Toggle
-                aria-label={
-                  diffIgnoreWhitespace
-                    ? gt("Show whitespace changes")
-                    : gt("Hide whitespace changes")
-                }
-                variant="ghost"
-                size="sm"
-                pressed={diffIgnoreWhitespace}
-                onPressedChange={(pressed) => {
-                  useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
-                }}
-              />
-            }
-          >
-            <PilcrowIcon className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipPopup side="top">
-            {diffIgnoreWhitespace ? gt("Show whitespace changes") : gt("Hide whitespace changes")}
-          </TooltipPopup>
-        </Tooltip>
+        {!editorOpen && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Toggle
+                  aria-label={
+                    diffIgnoreWhitespace
+                      ? gt("Show whitespace changes")
+                      : gt("Hide whitespace changes")
+                  }
+                  variant="ghost"
+                  size="sm"
+                  pressed={diffIgnoreWhitespace}
+                  onPressedChange={(pressed) => {
+                    useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
+                  }}
+                />
+              }
+            >
+              <PilcrowIcon className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">
+              {diffIgnoreWhitespace ? gt("Show whitespace changes") : gt("Hide whitespace changes")}
+            </TooltipPopup>
+          </Tooltip>
+        )}
         {testFileCount > 0 && (
           <Tooltip>
             <TooltipTrigger
@@ -1574,6 +1674,25 @@ export default function DiffPanel({
     </>
   );
 
+  const fileTree = fileTreeOpen ? (
+    <FileExplorerPane
+      resizable
+      storageKey="t3code:diff-file-tree-width"
+      defaultWidthFraction={0.4}
+      resizeLabel={gt("Resize Changes files")}
+    >
+      <DiffFileTree
+        ariaLabel={gt("{section} files", { section: reviewSectionTitle })}
+        entries={fileTreeEntries}
+        selectedPath={editing?.path ?? selectedFilePath}
+        revealRequestId={selectedFileRevealRequestId}
+        onSelectFile={(path) => {
+          if (editing) finishEditing();
+          revealDiffFile(path);
+        }}
+      />
+    </FileExplorerPane>
+  ) : null;
   return (
     <DiffPanelShell mode={mode} header={headerRow}>
       {!activeThread ? (
@@ -1598,7 +1717,34 @@ export default function DiffPanel({
         )
       ) : (
         <>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+          {workspace && pickerOpen && (
+            <CommandDialog open onOpenChange={setPickerOpen}>
+              <CommandDialogPopup aria-label={gt("File picker")} finalFocus={false}>
+                <WorkspaceFilePicker target={workspace} onSelect={openWorkspaceFile} />
+              </CommandDialogPopup>
+            </CommandDialog>
+          )}
+          {editorOpen && (
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              <Suspense fallback={<DiffPanelLoadingState label={gt("Loading file…")} />}>
+                <DiffEditor
+                  load={editing.load}
+                  split={diffLayout === "split"}
+                  wrap={wordWrap}
+                  line={editing.line}
+                  onDone={finishEditing}
+                />
+              </Suspense>
+              {fileTree}
+            </div>
+          )}
+          <div
+            className={
+              editorOpen
+                ? "hidden"
+                : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
+            }
+          >
             {preview?.incomplete && (
               <p className="shrink-0 border-b border-border/70 bg-muted/40 px-3 py-1.5 text-2xs text-muted-foreground">
                 {selectedPatchError
@@ -1668,18 +1814,45 @@ export default function DiffPanel({
                   }
                 />
               ) : (
-                <div className="flex h-full items-center justify-center px-3 py-2 text-xs text-muted-foreground/70">
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-3 py-2 text-xs text-muted-foreground/70">
                   <p>
                     {hasNoNetChanges
                       ? gt("No net changes in this selection.")
                       : gt("No patch available for this selection.")}
                   </p>
+                  {workspace && (
+                    <Button size="sm" variant="outline" onClick={() => setPickerOpen(true)}>
+                      <FileSearchIcon className="size-3.5" />
+                      {gt("Open file")}
+                    </Button>
+                  )}
                 </div>
               )
             ) : lazySource || renderablePatch?.kind === "files" ? (
               <div className="flex min-h-0 flex-1 overflow-hidden">
                 <div
                   className="min-h-0 min-w-0 flex-1"
+                  onDoubleClickCapture={(event) => {
+                    const row = event.nativeEvent
+                      .composedPath()
+                      .find(
+                        (node): node is HTMLElement =>
+                          node instanceof HTMLElement && node.hasAttribute("data-line"),
+                      );
+                    if (
+                      !row ||
+                      row.closest("[data-deletions]") ||
+                      row.dataset.lineType === "change-deletion"
+                    )
+                      return;
+                    const root = row.getRootNode();
+                    if (!(root instanceof ShadowRoot)) return;
+                    const key =
+                      root.host.querySelector<HTMLElement>("[data-diff-file-key]")?.dataset
+                        .diffFileKey;
+                    const entry = codeViewFiles.find((file) => file.fileKey === key);
+                    if (entry) startEditing(entry.fileDiff, Number(row.dataset.line));
+                  }}
                   onClickCapture={(event) => {
                     const action = getDiffHeaderClickAction(event.nativeEvent);
                     if (action?.type === "open") openDiffFile(action.filePath);
@@ -1730,14 +1903,33 @@ export default function DiffPanel({
                       const path = resolveFileDiffPath(fileDiff);
                       const state = fileStates.get(path);
                       return (
-                        <DiffFileHeaderSuffix
-                          filePath={path}
-                          workspaceRoot={activeCwd}
-                          hasStat={fileStats.has(path)}
-                          error={state?.error ?? false}
-                          truncated={state?.truncated ?? false}
-                          onRetry={retry}
-                        />
+                        <>
+                          {canEditDiff(fileDiff) && (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <Button
+                                    variant="ghost-muted"
+                                    size="icon-micro"
+                                    aria-label={gt("Edit {path}", { path })}
+                                    onClick={() => startEditing(fileDiff)}
+                                  />
+                                }
+                              >
+                                <PencilIcon />
+                              </TooltipTrigger>
+                              <TooltipPopup>{gt("Edit {path}", { path })}</TooltipPopup>
+                            </Tooltip>
+                          )}
+                          <DiffFileHeaderSuffix
+                            filePath={path}
+                            workspaceRoot={activeCwd}
+                            hasStat={fileStats.has(path)}
+                            error={state?.error ?? false}
+                            truncated={state?.truncated ?? false}
+                            onRetry={retry}
+                          />
+                        </>
                       );
                     }}
                     {...(lazySource
@@ -1785,22 +1977,7 @@ export default function DiffPanel({
                     }}
                   />
                 </div>
-                {fileTreeOpen ? (
-                  <FileExplorerPane
-                    resizable
-                    storageKey="t3code:diff-file-tree-width"
-                    defaultWidthFraction={0.4}
-                    resizeLabel={gt("Resize Changes files")}
-                  >
-                    <DiffFileTree
-                      ariaLabel={gt("{section} files", { section: reviewSectionTitle })}
-                      entries={fileTreeEntries}
-                      selectedPath={selectedFilePath}
-                      revealRequestId={selectedFileRevealRequestId}
-                      onSelectFile={revealDiffFile}
-                    />
-                  </FileExplorerPane>
-                ) : null}
+                {!editorOpen ? fileTree : null}
               </div>
             ) : (
               <div className="min-h-0 flex-1 overflow-auto p-2">

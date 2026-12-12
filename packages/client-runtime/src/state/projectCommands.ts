@@ -42,7 +42,7 @@ export type {
 export type OptimisticProjectFile = {
   readonly data: ProjectReadFileResult;
 } & (
-  | { readonly saved: false }
+  | { readonly saved: false; readonly saveFailure?: "conflict" | "error" }
   | {
       readonly saved: true;
       /** Only this query's next successful answer can replace the saved contents. */
@@ -171,6 +171,10 @@ export function createProjectEnvironmentAtoms<R, E>(
       staleTimeMs: 15_000,
     }),
     readFile,
+    readFileForEdit: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:read-file-for-edit",
+      tag: WS_METHODS.projectsReadFile,
+    }),
     optimisticFile: (target: OptimisticProjectFileTarget) =>
       optimisticFileFamily(optimisticProjectFileKey(target)),
     create: createEnvironmentCommand(runtime, {

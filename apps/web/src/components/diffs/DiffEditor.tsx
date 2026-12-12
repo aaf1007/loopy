@@ -1,0 +1,389 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  parseDiffFromFile,
+  type FileContents,
+  type FileDiffContentsLoader,
+  type FileDiffMetadata,
+} from "@pierre/diffs";
+import {
+  Editor,
+  type EditorFactory,
+  type EditorInitialState,
+  type EditorType,
+  type EditorViewState,
+  type TextDocument,
+} from "@pierre/diffs/edit";
+import { EditProvider, File, FileDiff, Virtualizer } from "@pierre/diffs/react";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { T, useGT } from "gt-react";
+import { use, useRef, useState } from "react";
+
+import { useRenderedAppearance } from "~/hooks/useTheme";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { DIFF_SURFACE_THEME_UNSAFE_CSS, resolveDiffThemeName } from "~/lib/diffRendering";
+import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { projectEnvironment } from "~/state/projects";
+import { useDebouncedValue } from "~/state/queries";
+import {
+  changeFileSaveSession,
+  flushFileSaveSession,
+  resolveFileSaveFailure,
+  useFileSaveSession,
+  type FileSaveTarget,
+} from "../files/fileSaveSessions";
+import {
+  getUnsavedProjectFileQueryData,
+  optimisticFileAtom,
+  setProjectFileQueryData,
+} from "../files/projectFilesQueryState";
+import { Button } from "../ui/button";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+
+async function readWorkingFile({ environmentId, cwd, relativePath }: FileSaveTarget) {
+  const result = await runAtomCommand(appAtomRegistry, projectEnvironment.readFileForEdit, {
+    environmentId,
+    input: { cwd, relativePath, forEdit: true },
+  });
+  if (result._tag !== "Success" || result.value.truncated || !result.value.revision) return null;
+  return { contents: result.value.contents, revision: result.value.revision };
+}
+
+export async function loadDiffEditor(
+  target: FileSaveTarget,
+  mode: "file" | "diff",
+  comparison?: { file: FileDiffMetadata; load: FileDiffContentsLoader },
+) {
+  const [disk, pair] = await Promise.all([
+    readWorkingFile(target),
+    comparison?.load(comparison.file).catch(() => null),
+  ]);
+  if (!disk || pair === null) return null;
+  const file = comparison?.file;
+  const name = file?.name ?? target.relativePath;
+  const draft = getUnsavedProjectFileQueryData(
+    target.environmentId,
+    target.cwd,
+    target.relativePath,
+  );
+  // A review patch can omit context or use Git's filtered contents. Only edit a complete workspace read.
+  const original =
+    file?.type === "new"
+      ? null
+      : (pair?.oldFile ?? {
+          name: file?.prevName ?? name,
+          contents: pair?.newFile.contents ?? disk.contents,
+        });
+  return {
+    mode,
+    target: { ...target, revision: draft?.revision ?? disk.revision },
+    original,
+    file: { name, contents: draft?.contents ?? disk.contents },
+  };
+}
+
+type LoadedFile = NonNullable<Awaited<ReturnType<typeof loadDiffEditor>>>;
+interface EditorProps {
+  readonly split: boolean;
+  readonly wrap: boolean;
+  readonly line: number | undefined;
+  readonly onDone: () => void;
+}
+
+export default function DiffEditor({
+  load,
+  ...props
+}: EditorProps & { load: ReturnType<typeof loadDiffEditor> }) {
+  const source = use(load);
+  if (!source)
+    return (
+      <div className="flex flex-1 items-center justify-center gap-2 p-3 text-xs text-muted-foreground">
+        <T>Could not open this file for editing. Refresh the diff and try again.</T>
+        <Button size="xs" variant="outline" onClick={props.onDone}>
+          <T>Done</T>
+        </Button>
+      </div>
+    );
+  return <WorkingFileEditor {...props} source={source} />;
+}
+
+const editorCss =
+  DIFF_SURFACE_THEME_UNSAFE_CSS +
+  `
+[data-column-number][data-change="added"] { box-shadow: inset 3px 0 var(--color-emerald-500); }
+[data-column-number][data-change="modified"] { box-shadow: inset 3px 0 var(--color-blue-500); }
+[data-column-number][data-change="removed"] { box-shadow: inset 3px -2px var(--color-red-500); }
+`;
+
+function changeMarkers(original: FileContents | null, file: FileContents) {
+  const markers = new Map<number, string>();
+  const diff = parseDiffFromFile(original, file);
+  for (const hunk of diff.hunks) {
+    for (const block of hunk.hunkContent) {
+      if (block.type !== "change") continue;
+      if (!block.additions) markers.set(Math.max(1, block.additionLineIndex), "removed");
+      for (let index = 0; index < block.additions; index++) {
+        markers.set(block.additionLineIndex + index + 1, block.deletions ? "modified" : "added");
+      }
+    }
+  }
+  return markers;
+}
+
+function WorkingFileEditor({
+  source,
+  line,
+  split,
+  wrap,
+  onDone,
+}: EditorProps & { source: LoadedFile }) {
+  const gt = useGT();
+  const theme = useRenderedAppearance();
+  const { target, original } = source;
+  const { environmentId, cwd, relativePath } = target;
+  const [view, setView] = useState({ mode: source.mode, file: source.file });
+  const [comparison, setComparison] = useState<Awaited<ReturnType<typeof readWorkingFile>>>(null);
+  const [compareFailed, setCompareFailed] = useState(false);
+  const [pending, setPending] = useState(false);
+  const closing = useRef(false);
+  const overlay = useAtomValue(optimisticFileAtom(environmentId, cwd, relativePath));
+  const failure = overlay && !overlay.saved ? overlay.saveFailure : undefined;
+  const onPending = useStableCallback((_path: string, saving: boolean) => {
+    setPending(saving);
+    if (!saving && closing.current) onDone();
+  });
+  useFileSaveSession(target, onPending);
+
+  const attached = useRef<Pick<
+    Editor<EditorType>,
+    "getEditState" | "getViewState" | "getText"
+  > | null>(null);
+  const transfer = useRef<{
+    document: TextDocument<EditorType, undefined>;
+    state: EditorViewState;
+  } | null>(null);
+  const createEditor: EditorFactory<undefined, undefined> = (type, options) => {
+    const previous = transfer.current;
+    // Both surfaces use the same document with no line annotations. Only the diff layout is view-specific.
+    const initialState = previous
+      ? ({ type, document: previous.document } as EditorInitialState<typeof type, undefined>)
+      : undefined;
+    return new Editor(type, {
+      ...options,
+      ...(initialState ? { initialState } : {}),
+      onAttach: (editor, instance) => {
+        options.onAttach?.(editor, instance);
+        attached.current = editor;
+        if (previous?.state.selections?.length) {
+          editor.setSelections(
+            previous.state.selections.map((selection) => ({
+              ...selection,
+              direction:
+                selection.direction < 0 ? "backward" : selection.direction > 0 ? "forward" : "none",
+            })),
+          );
+          editor.focus();
+        } else {
+          editor.focus({ lineNumber: line ?? "first-visible" });
+        }
+      },
+    });
+  };
+  const changeView = (mode: string) => {
+    if ((mode !== "diff" && mode !== "file") || mode === view.mode) return;
+    const editor = attached.current;
+    const document = editor?.getEditState()?.document;
+    if (!editor || !document) return;
+    transfer.current = { document, state: editor.getViewState() };
+    setView({ mode, file: { name: source.file.name, contents: editor.getText() } });
+  };
+  const [latest, setLatest] = useState(source.file.contents);
+  // The Files tab can edit the same draft while this panel is in the background.
+  if (overlay && overlay.data.contents !== latest) {
+    setLatest(overlay.data.contents);
+    setView({ mode: view.mode, file: { name: source.file.name, contents: overlay.data.contents } });
+  }
+  const edit = ({ file }: { file: FileContents }) => {
+    if (file.contents === latest) return;
+    setLatest(file.contents);
+    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents, target.revision);
+    changeFileSaveSession(target, file.contents);
+  };
+  const options = {
+    disableFileHeader: true,
+    useTokenTransformer: true,
+    overflow: wrap ? ("wrap" as const) : ("scroll" as const),
+    theme: resolveDiffThemeName(theme),
+    themeType: theme,
+    preferredHighlighter: PREFERRED_HIGHLIGHTER,
+    unsafeCSS: editorCss,
+  };
+  // A clean file has no diff rows for Pierre to attach an editor to.
+  const diff =
+    view.mode === "diff" && view.file.contents !== (original?.contents ?? "")
+      ? parseDiffFromFile(original, view.file)
+      : null;
+  const markedContents = useDebouncedValue(diff ? null : latest, 300);
+  const markers =
+    markedContents === null
+      ? null
+      : changeMarkers(original, { name: view.file.name, contents: markedContents });
+  const markGutter = (node: HTMLElement) => {
+    for (const cell of node.shadowRoot?.querySelectorAll<HTMLElement>("[data-column-number]") ??
+      []) {
+      const kind = markers?.get(Number(cell.dataset.columnNumber));
+      if (kind) cell.dataset.change = kind;
+      else delete cell.dataset.change;
+    }
+  };
+  const compare = async () => {
+    closing.current = false;
+    const disk = await readWorkingFile(target);
+    setCompareFailed(!disk);
+    setComparison(disk);
+  };
+  const close = () => {
+    if (comparison) setComparison(null);
+    else if (pending && !failure) {
+      closing.current = true;
+      flushFileSaveSession(target);
+    } else onDone();
+  };
+
+  return (
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
+          return;
+        // Pierre consumes Escape for selection cleanup. Leave it to the find panel when open.
+        if (
+          event.nativeEvent
+            .composedPath()
+            .some(
+              (node) =>
+                node instanceof HTMLElement && node.matches("input, textarea, [data-search-panel]"),
+            )
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <div className="flex min-h-10 flex-wrap items-center gap-2 border-b border-border/60 px-2 py-1">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">{source.file.name}</span>
+        <span role="status" className="text-2xs text-muted-foreground">
+          {failure ? gt("Not saved") : pending ? gt("Saving…") : gt("Saved")}
+        </span>
+        {!comparison && (
+          <ToggleGroup value={[view.mode]} onValueChange={(values) => changeView(values[0] ?? "")}>
+            <Toggle value="diff">
+              <T>Diff</T>
+            </Toggle>
+            <Toggle value="file">
+              <T>File</T>
+            </Toggle>
+          </ToggleGroup>
+        )}
+        <Button size="xs" variant="outline" onClick={close}>
+          {comparison ? gt("Back") : gt("Done")}
+        </Button>
+      </div>
+      {failure && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs"
+        >
+          {failure === "conflict" ? (
+            <>
+              <span className="flex-1">
+                {compareFailed
+                  ? gt("Could not read the file.")
+                  : comparison
+                    ? gt("Disk vs. your draft")
+                    : gt("File changed on disk. Autosave paused.")}
+              </span>
+              {comparison ? (
+                <>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      resolveFileSaveFailure(target, "reload", comparison.revision);
+                      onDone();
+                    }}
+                  >
+                    <T>Reload from disk</T>
+                  </Button>
+                  <Button
+                    size="xs"
+                    onClick={() => {
+                      resolveFileSaveFailure(target, "retry", comparison.revision);
+                      setComparison(null);
+                    }}
+                  >
+                    <T>Keep mine</T>
+                  </Button>
+                </>
+              ) : (
+                <Button size="xs" variant="outline" onClick={compare}>
+                  <T>Compare changes</T>
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <T>Could not save file.</T>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => resolveFileSaveFailure(target, "retry")}
+              >
+                <T>Retry</T>
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      {comparison && (
+        <Virtualizer className="file-preview-virtualizer min-h-0 flex-1 overflow-auto">
+          <FileDiff
+            fileDiff={parseDiffFromFile(
+              { name: view.file.name, contents: comparison.contents },
+              { name: view.file.name, contents: latest },
+            )}
+            options={{ ...options, diffStyle: split ? "split" : "unified" }}
+          />
+        </Virtualizer>
+      )}
+      <div className={comparison ? "hidden" : "flex min-h-0 flex-1"}>
+        <EditProvider createEditor={createEditor}>
+          <Virtualizer
+            key={view.mode}
+            className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
+          >
+            {diff ? (
+              <FileDiff
+                edit
+                fileDiff={diff}
+                options={{
+                  ...options,
+                  diffStyle: split ? "split" : "unified",
+                }}
+                onEditChange={edit}
+              />
+            ) : (
+              <File
+                edit
+                file={view.file}
+                options={{ ...options, onPostRender: markGutter }}
+                onEditChange={edit}
+              />
+            )}
+          </Virtualizer>
+        </EditProvider>
+      </div>
+    </div>
+  );
+}

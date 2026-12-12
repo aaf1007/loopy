@@ -80,7 +80,10 @@ function EmptyProjectFilePicker() {
   );
 }
 
-function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveProjectTarget }) {
+export function WorkspaceFilePicker(props: {
+  readonly target: Pick<ActiveProjectTarget, "environmentId" | "cwd" | "projectName">;
+  readonly onSelect: (path: string) => void;
+}) {
   const { target } = props;
   const gt = useGT();
   const messages = useMessages();
@@ -118,7 +121,7 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     ),
     icon: <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />,
     run: async () => {
-      useRightPanelStore.getState().openFile(target.threadRef, match.path);
+      props.onSelect(match.path);
     },
   }));
 
@@ -152,7 +155,6 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
         keybindings={keybindings}
         onExecuteItem={(item) => {
           if (item.kind !== "action") return;
-          props.setOpen(false);
           void item.run();
         }}
         emptyStateMessage={emptyStateMessage}
@@ -168,5 +170,13 @@ export function ProjectFilePicker(props: ProjectFilePickerProps) {
     return <EmptyProjectFilePicker />;
   }
 
-  return <OpenProjectFilePicker setOpen={props.setOpen} target={target} />;
+  return (
+    <WorkspaceFilePicker
+      target={target}
+      onSelect={(path) => {
+        props.setOpen(false);
+        useRightPanelStore.getState().openFile(target.threadRef, path);
+      }}
+    />
+  );
 }

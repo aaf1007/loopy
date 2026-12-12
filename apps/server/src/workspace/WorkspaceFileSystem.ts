@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 
@@ -20,6 +21,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as RcMap from "effect/RcMap";
+import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
@@ -102,11 +105,24 @@ export class WorkspaceBinaryFileError extends Schema.TaggedError<WorkspaceBinary
   }
 }
 
+export class WorkspaceFileChangedError extends Schema.TaggedError<WorkspaceFileChangedError>()(
+  "WorkspaceFileChangedError",
+  { relativePath: Schema.String },
+) {
+  override get message() {
+    return "The workspace file changed since it was opened.";
+  }
+}
+
+const fileRevision = (contents: Uint8Array | string) =>
+  NodeCrypto.createHash("sha256").update(contents).digest("hex");
+
 export const WorkspaceFileSystemError = Schema.Union([
   WorkspaceFileSystemOperationError,
   WorkspaceFilePathEscapeError,
   WorkspacePathNotFileError,
   WorkspaceBinaryFileError,
+  WorkspaceFileChangedError,
 ]);
 export type WorkspaceFileSystemError = typeof WorkspaceFileSystemError.Type;
 
@@ -482,7 +498,23 @@ export const make = Effect.gen(function* () {
               new TextDecoder("utf-8", { fatal: true }).decode(fileBytes, { stream: truncated }),
             catch: binaryFileError,
           });
-          return { relativePath: target.relativePath, contents, byteLength: stat.size, truncated };
+          const result = {
+            relativePath: target.relativePath,
+            contents,
+            byteLength: stat.size,
+            truncated,
+          };
+          if (!input.forEdit || truncated || offset !== stat.size) return result;
+          const writable = yield* resolveWriteTarget(input).pipe(Effect.option);
+          if (writable._tag === "None" || writable.value.realTargetPath !== realTargetPath)
+            return result;
+          const accessible = yield* Effect.promise(() =>
+            NodeFSP.access(realTargetPath, NodeFS.constants.W_OK).then(
+              () => true,
+              () => false,
+            ),
+          );
+          return accessible ? { ...result, revision: fileRevision(fileBytes) } : result;
         }),
       (handle) =>
         handle === null
@@ -504,7 +536,7 @@ export const make = Effect.gen(function* () {
 
   // Resolve existing ancestors and reject dangling links so creation cannot follow symlinks outside root.
   const resolveWriteTarget = Effect.fn("WorkspaceFileSystem.resolveWriteTarget")(function* (
-    input: ProjectWriteFileInput,
+    input: Pick<ProjectWriteFileInput, "cwd" | "relativePath">,
   ) {
     const target = yield* workspacePaths.resolveRelativePathWithinRoot({
       workspaceRoot: input.cwd,
@@ -584,12 +616,60 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath, realTargetPath };
   });
 
-  const writeFile: WorkspaceFileSystem["Service"]["writeFile"] = Effect.fn(
-    "WorkspaceFileSystem.writeFile",
-  )(function* (input) {
-    yield* knownWorkspaces.assertContains(input.cwd);
-    const target = yield* resolveWriteTarget(input);
+  const writeResolvedFile = Effect.fn("WorkspaceFileSystem.writeResolvedFile")(function* (
+    input: ProjectWriteFileInput,
+    target: { relativePath: string; realTargetPath: string },
+  ) {
     const realTargetPath = target.realTargetPath;
+    if (input.expectedRevision !== undefined) {
+      const revision = yield* Effect.tryPromise({
+        try: async () => {
+          // Check and update the same open file. A removed path must never be recreated.
+          const handle = await NodeFSP.open(
+            realTargetPath,
+            NodeFS.constants.O_RDWR |
+              (NodeFS.constants.O_NOFOLLOW ?? 0) |
+              (NodeFS.constants.O_NONBLOCK ?? 0),
+          );
+          try {
+            const stat = await handle.stat();
+            if (!stat.isFile() || stat.size > PROJECT_READ_FILE_MAX_BYTES) return null;
+            const bytes = Buffer.alloc(stat.size);
+            const { bytesRead } = await handle.read(bytes, 0, stat.size, 0);
+            if (bytesRead !== stat.size) return null;
+            const contents =
+              bytes.subarray(0, 3).equals(Buffer.from(UTF8_BOM)) &&
+              !input.contents.startsWith(UTF8_BOM)
+                ? UTF8_BOM + input.contents
+                : input.contents;
+            const next = fileRevision(contents);
+            const current = fileRevision(bytes);
+            if (current === next) return next;
+            if (current !== input.expectedRevision) return null;
+            if (Buffer.byteLength(contents) > PROJECT_READ_FILE_MAX_BYTES) {
+              throw new RangeError("The file exceeds the editor size limit.");
+            }
+            await handle.writeFile(contents);
+            await handle.truncate(Buffer.byteLength(contents));
+            return next;
+          } finally {
+            await handle.close();
+          }
+        },
+        catch: (cause) =>
+          new WorkspaceFileSystemOperationError({
+            workspaceRoot: input.cwd,
+            relativePath: input.relativePath,
+            resolvedPath: realTargetPath,
+            operationPath: realTargetPath,
+            operation: "write-file",
+            cause,
+          }),
+      });
+      if (revision === null)
+        return yield* new WorkspaceFileChangedError({ relativePath: target.relativePath });
+      return { relativePath: target.relativePath, revision };
+    }
     const replacesFile = yield* fileSystem
       .exists(realTargetPath)
       .pipe(Effect.orElseSucceed(() => false));
@@ -641,6 +721,17 @@ export const make = Effect.gen(function* () {
     }
     return { relativePath: target.relativePath };
   });
+
+  // Share one lock across clients and aliases while a write to this file is in flight.
+  const writes = yield* RcMap.make({ lookup: (_path: string) => Semaphore.make(1) });
+  const writeFile: WorkspaceFileSystem["Service"]["writeFile"] = Effect.fn(
+    "WorkspaceFileSystem.writeFile",
+  )(function* (input) {
+    yield* knownWorkspaces.assertContains(input.cwd);
+    const target = yield* resolveWriteTarget(input);
+    const lock = yield* RcMap.get(writes, target.realTargetPath);
+    return yield* lock.withPermits(1)(writeResolvedFile(input, target));
+  }, Effect.scoped);
 
   return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
 });
