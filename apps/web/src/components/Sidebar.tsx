@@ -141,6 +141,7 @@ import {
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { useRemoveProjectMembers } from "../hooks/useRemoveProjectMembers";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
@@ -1342,6 +1343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       search: ref === undefined ? {} : { env: ref.environmentId, project: ref.projectId },
     });
   });
+  const removeProjectMembers = useRemoveProjectMembers();
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1365,6 +1367,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ]
                 : []),
               { id: "project-settings", label: gt("Project settings"), icon: "settings" },
+              {
+                id: "remove",
+                label: gt("Remove project"),
+                icon: "trash",
+                destructive: true,
+                separatorBefore: true,
+                disabled: !group.memberProjects.every((member) =>
+                  readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope),
+                ),
+              },
             ],
             position,
             source,
@@ -1387,6 +1399,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "project-settings":
             openProjectSettings(group);
+            return;
+          case "remove":
+            void removeProjectMembers({
+              members: group.memberProjects,
+              allMembers: group.memberProjects,
+              groupMemberCount: group.memberProjects.length,
+              hasOtherMembers: false,
+              displayName: group.displayName,
+            });
             return;
         }
       })();

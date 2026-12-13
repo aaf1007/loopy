@@ -89,6 +89,7 @@ import {
   SquareKanbanIcon,
   SquarePenIcon,
   TextSearchIcon,
+  Trash2Icon,
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -133,7 +134,11 @@ import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -145,6 +150,7 @@ import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { useRemoveProjectMembers } from "../hooks/useRemoveProjectMembers";
 import {
   useEnvironmentProviders,
   useEnvironments,
@@ -639,6 +645,8 @@ function OpenCommandPaletteDialog(props: {
     ]),
   );
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
+  const removeProjectMembers = useRemoveProjectMembers();
+  const operableEnvironmentIds = useEnvironmentsWithScope(projects, AuthOrchestrationOperateScope);
   // A row's target record can change when another machine's copy loads, so the kept
   // order follows the project group instead.
   const rowOrderKey = (prefix: string) => (item: CommandPaletteActionItem) =>
@@ -1910,6 +1918,31 @@ function OpenCommandPaletteDialog(props: {
         <PinIcon className={ITEM_ICON_CLASS} />
       ),
       run: async () => toggleProjectGroupPin(currentProjectGroup),
+    });
+  }
+  if (
+    currentProjectGroup &&
+    !currentProjectGroup.isScratch &&
+    currentProjectGroup.memberProjects.every((member) =>
+      operableEnvironmentIds.has(member.environmentId),
+    )
+  ) {
+    actionItems.push({
+      kind: "action",
+      value: "action:project-remove",
+      searchTerms: ["remove", "delete", "project"],
+      title: gt("Remove project"),
+      description: currentProjectGroup.displayName,
+      icon: <Trash2Icon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await removeProjectMembers({
+          members: currentProjectGroup.memberProjects,
+          allMembers: currentProjectGroup.memberProjects,
+          groupMemberCount: currentProjectGroup.memberProjects.length,
+          hasOtherMembers: false,
+          displayName: currentProjectGroup.displayName,
+        });
+      },
     });
   }
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;
