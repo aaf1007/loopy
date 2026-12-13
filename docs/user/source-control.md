@@ -34,6 +34,22 @@ commit links follow your **Open links in** setting; on web, when that opens a ne
 shows an **Open link** button. Command/Ctrl+Click always opens the link in your browser. Commit links follow the **Open pull requests in T3 Code**
 setting in **Settings → Diffs**.
 
+## Edit a change
+
+On web and desktop, open **Uncommitted** or a branch comparison in the Diff pane. Double-click a
+line in the working copy or select the pencil beside a file name. In split view, edit on the right.
+To edit a file that hasn’t changed yet, choose **Open file** in the Diff toolbar and search for
+its name. It opens in **File** view and appears in Changes after your first saved edit.
+
+Switch between **Diff** and **File** to see more context without losing your selection or undo
+history. Choose **Done** or press Escape to return to review.
+
+Changes save automatically to the working copy. If another editor or agent changes the file before
+a save, autosave pauses. Choose **Compare changes** to see the version on disk alongside your
+draft. **Reload from disk** discards your draft. **Keep mine** replaces the version you compared.
+
+Turn and commit diffs are snapshots. Open the current file to edit it.
+
 ## Connect an account
 
 Install Git and configure authentication on the machine running your T3 Code server. For a remote

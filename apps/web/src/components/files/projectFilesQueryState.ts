@@ -92,20 +92,38 @@ export function setProjectFileQueryData(
   cwd: string,
   relativePath: string,
   contents: string,
+  baseRevision?: string,
 ): void {
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
+  const previous = appAtomRegistry.get(atom);
+  const revision = previous?.data.revision ?? baseRevision;
   if (!unsavedFileMounts.has(atom)) {
     unsavedFileMounts.set(atom, appAtomRegistry.mount(atom));
   }
   appAtomRegistry.set(atom, {
     saved: false,
+    ...(!previous?.saved && previous?.saveFailure === "conflict"
+      ? { saveFailure: "conflict" as const }
+      : {}),
     data: {
+      ...(revision ? { revision } : {}),
       relativePath,
       contents,
       byteLength: new TextEncoder().encode(contents).byteLength,
       truncated: false,
     },
   });
+}
+
+export function discardProjectFileDraft(
+  environmentId: EnvironmentId,
+  cwd: string,
+  relativePath: string,
+) {
+  const atom = optimisticFileAtom(environmentId, cwd, relativePath);
+  appAtomRegistry.set(atom, null);
+  releaseUnsavedFile(atom);
+  appAtomRegistry.refresh(getProjectFileQueryAtom(environmentId, cwd, relativePath));
 }
 
 export function getOptimisticProjectFileQueryData(

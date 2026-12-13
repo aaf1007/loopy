@@ -638,6 +638,41 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
       }),
     );
 
+    it.effect("only one editor can replace a revision, and a retry preserves the BOM", () =>
+      Effect.gen(function* () {
+        const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const cwd = yield* makeTempDir;
+        const target = { cwd, relativePath: "note.ts" };
+        yield* writeTextFile(cwd, target.relativePath, "\uFEFForiginal text\r\n");
+        const initial = yield* files.readFile({ ...target, forEdit: true });
+        if (!initial.revision) throw new Error("Missing revision");
+        const input = { ...target, expectedRevision: initial.revision };
+        const results = yield* Effect.forEach(
+          ["one", "two"],
+          (contents) => files.writeFile({ ...input, contents }).pipe(Effect.result),
+          { concurrency: 2 },
+        );
+        expect(results.filter((result) => result._tag === "Success")).toHaveLength(1);
+        const current = yield* files.readFile({ ...target, forEdit: true });
+        expect(["one", "two"]).toContain(current.contents);
+        const retry = yield* files.writeFile({ ...input, contents: current.contents });
+        expect(retry.revision).toBe(current.revision);
+        const fs = yield* FileSystem.FileSystem;
+        expect([...(yield* fs.readFile(cwd + "/note.ts"))]).toEqual([
+          ...Buffer.from("\uFEFF" + current.contents),
+        ]);
+        yield* writeTextFile(cwd, target.relativePath, "agent");
+        const error = yield* files
+          .writeFile({ ...input, expectedRevision: retry.revision!, contents: "local" })
+          .pipe(Effect.flip);
+        expect(error).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFileChangedError);
+        expect((yield* files.readFile(target)).contents).toBe("agent");
+        yield* fs.remove(cwd + "/note.ts");
+        yield* files.writeFile({ ...input, contents: "local" }).pipe(Effect.flip);
+        expect(yield* fs.exists(cwd + "/note.ts")).toBe(false);
+      }),
+    );
+
     it.effect("rejects writes by absolute path", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
