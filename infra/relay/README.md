@@ -76,6 +76,43 @@ dependencies represented at their boundary rather than mocking internal behavior
 
 ## Deployment
 
+### Loopy with external PostgreSQL
+
+Use [alchemy.loopy.ts](./alchemy.loopy.ts) for Loopy. It deploys the Worker and its Cloudflare resources, including queues, DNS and tunnel permissions. It uses an existing Hyperdrive connection, skips PlanetScale and Axiom provisioning, discards mobile telemetry, and leaves client configuration untouched. Push is off by default. T3 Chat linking is disabled.
+
+Run these commands from `infra/relay`. Use a dedicated PostgreSQL database per stage and deploy `prod` first because it owns the Cloudflare zones. Choose a database near the Worker's configured region (`aws:us-west-2`).
+
+1. In the ignored file `.env.migrate`, set `RELAY_MIGRATION_URL` to the direct PostgreSQL connection URL for a migration role. The connection requires TLS. Apply the checked-in migrations before each deployment.
+
+   ```sh
+   vp run migrate:loopy
+   ```
+
+2. Create a Cloudflare Hyperdrive configuration named `loopy-relay-prod` (or `loopy-relay-<stage>`). Point it at the same database with a separate role that can read and write the relay tables. Disable query caching so authorization changes take effect immediately. The stack looks up this configuration by name and does not own the database or its credentials.
+3. Create `.env.loopy` here with the following values. Both zone names can be the same Cloudflare zone. Use the Clerk instance and token audience from [Connect setup](../../docs/operations/02_connect-setup.md). Keep both files out of the repository root and client builds.
+
+   ```dotenv
+   CLOUDFLARE_ACCOUNT_ID=<account ID>
+   CLOUDFLARE_API_TOKEN=<deployment token>
+   RELAY_API_ZONE_NAME=example.com
+   RELAY_TUNNEL_ZONE_NAME=example.com
+   CLERK_PUBLISHABLE_KEY=<publishable key>
+   CLERK_SECRET_KEY=<secret key>
+   CLERK_JWT_AUDIENCE=t3-code-relay
+   RELAY_TUNNEL_CLEANUP_MODE=dry-run
+   ```
+
+4. Review the deployment plan before applying it. The default `deploy` script targets the upstream stack, so specify the Loopy entry point explicitly.
+
+   ```sh
+   ./node_modules/.bin/alchemy deploy alchemy.loopy.ts --stage prod --env-file .env.loopy --dry-run
+   ./node_modules/.bin/alchemy deploy alchemy.loopy.ts --stage prod --env-file .env.loopy
+   ```
+
+5. Check `https://relay.example.com/health` on your domain, set the public client values in the [setup guide](../../docs/operations/02_connect-setup.md), and verify linking and unlinking on a real device. After checking the cleanup logs, switch `RELAY_TUNNEL_CLEANUP_MODE` to `enabled` and redeploy to reclaim idle tunnels.
+
+### Upstream managed deployment
+
 The relay deploys with the Alchemy CLI (`vp run --filter t3code-relay deploy` is `alchemy deploy`
 in this directory):
 

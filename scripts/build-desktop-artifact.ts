@@ -1253,13 +1253,14 @@ function normalizePasskeyRpDomain(value: string): string {
   return parsed.hostname;
 }
 
-/** Without Clerk there is nothing to entitle, so a signed build is plain Developer ID. */
+/** Clerk sign-in alone does not require the Associated Domains entitlement. */
 export function resolveMacPasskeySigningConfiguration(
   env: Readonly<Record<string, string | undefined>>,
 ): MacPasskeySigningConfiguration | undefined {
   const configuredRpDomains = env.T3CODE_CLERK_PASSKEY_RP_DOMAINS?.trim();
   const publishableKey = env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim();
-  if (!configuredRpDomains && !publishableKey) {
+  const provisioningProfilePath = env.T3CODE_MACOS_PROVISIONING_PROFILE?.trim() ?? "";
+  if (!configuredRpDomains && (!publishableKey || !provisioningProfilePath)) {
     return undefined;
   }
 
@@ -1268,7 +1269,6 @@ export function resolveMacPasskeySigningConfiguration(
     throw new InvalidAppleTeamIdError({ teamId });
   }
 
-  const provisioningProfilePath = env.T3CODE_MACOS_PROVISIONING_PROFILE?.trim() ?? "";
   if (provisioningProfilePath.length === 0) {
     throw new MissingMacPasskeyProvisioningProfileError();
   }
@@ -3947,7 +3947,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     );
   } else if (macEntitlementsPath) {
     yield* Effect.log(
-      "[desktop-artifact] Clerk is not configured; signing with Developer ID only (no passkey entitlements or provisioning profile).",
+      "[desktop-artifact] Signing with Developer ID only (no passkey entitlements or provisioning profile).",
     );
     yield* fs.writeFileString(macEntitlementsPath, renderMacDeveloperIdEntitlements());
   }

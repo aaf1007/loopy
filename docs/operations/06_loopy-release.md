@@ -10,7 +10,7 @@ Only needed for `LOOPY_SIGNED_RELEASES`. In the Apple Developer site, as the tea
 2. **Notarization key.** In App Store Connect → Users and Access → Integrations → App Store Connect API, create a team key with the Developer role. Download the `.p8` (Apple offers it once) and note its Key ID and the Issuer ID.
 3. **Team ID.** Shown under Membership details.
 
-Loopy needs no App ID, provisioning profile, or Associated Domains. Those are only for Clerk passkeys; without Clerk the build signs with Developer ID alone.
+Ordinary Developer ID signing supports Clerk sign-in. Native [desktop passkeys](./02_connect-setup.md#desktop-passkeys) additionally require an App ID, a provisioning profile, and Associated Domains.
 
 In GitHub → Settings → Secrets and variables → Actions:
 
@@ -25,7 +25,7 @@ In GitHub → Settings → Secrets and variables → Actions:
 
 With `LOOPY_SIGNED_RELEASES` set, a tag build stops in Preflight and names whatever is missing. The workflow also checks that the app is signed by `APPLE_TEAM_ID`, so a wrong certificate fails the build.
 
-Do not set Clerk or relay values (`T3CODE_CLERK_*`, `T3CODE_RELAY_URL`). Loopy has no T3 Connect, and the build fails if the bundle contains the T3 values from `.env.example`.
+The release workflow currently leaves Connect disabled. Keep Loopy development credentials in local configuration. The build rejects bundles containing T3’s Clerk or relay identifiers from `.env.example`.
 
 ## Dry run
 
