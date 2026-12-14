@@ -4,6 +4,9 @@ A workflow is a TypeScript script that chains agents, plain code, schedules, web
 
 For one prompt on a timer or webhook, use a scheduled task. Use a workflow when work has stages — such as triage, a fix, your approval, and a release.
 
+To sketch a process visually, open [Studio](./studio.md). Studio drafts stay in the current window
+and cannot start a workflow run.
+
 ## Turn on workflows
 
 Workflows are a Labs feature, off by default. Turn on **Settings → Labs → Workflows** for the server that runs them. On a server without a desktop, set `"workflowsEnabled": true` in `userdata/settings.json` in its T3 home (`~/.loopy` by default). While off, nothing in the workflows folder runs and `t3 workflow` says how to turn it on; runs are kept and continue once it is on again.
