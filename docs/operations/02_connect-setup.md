@@ -1,10 +1,10 @@
-# T3 Connect setup
+# Loopy Connect setup
 
-Deployment and client configuration for T3 Connect. See [T3 Connect](../internals/06_t3-connect.md) for trust boundaries and [infra/relay/README.md](../../infra/relay/README.md#deployment) for relay provisioning.
+Loopy uses the existing T3 Connect protocol. See [T3 Connect](../internals/06_t3-connect.md) for trust boundaries and [infra/relay/README.md](../../infra/relay/README.md#loopy-with-external-postgresql) for relay provisioning.
 
 ## Public application configuration
 
-T3 Connect is disabled in a fresh clone. Copy `.env.example` to `.env` for production, or set these public identifiers in `.env` / `.env.local` (process env > `.env.local` > `.env`):
+Connect is disabled in a fresh clone. The root `.env.example` points to T3’s production services. Leave it in place for the release checks. For a Loopy development build, create a root `.env.local` with public values from your own Clerk application and relay. Process variables override `.env.local`, which overrides `.env`.
 
 ```dotenv
 T3CODE_CLERK_PUBLISHABLE_KEY=<publishable key>
@@ -14,6 +14,12 @@ T3CODE_RELAY_URL=https://relay.example.com
 ```
 
 `CLERK_SECRET_KEY` belongs only in relay secrets, never in client config. Client and bundled-server builds embed these values at build time; EAS preview/production environments need the publishable key, JWT template, and relay URL.
+
+For the first Mac and phone test, use the same Clerk instance and relay on both devices. Leave passkeys disabled in Clerk until the Mac has a provisioning profile. The relay can run with `APNS_ENABLED=false` and no `FCM_SERVICE_ACCOUNT` while testing remote access without push notifications.
+
+Rebuild both clients. Sign in on the Mac, enable sharing in Settings → Sharing & access, then sign in on the phone over cellular. Confirm that the Mac appears without manual pairing and can run a Replay turn. Unlink the Mac and verify the phone loses remote access. Remove the public configuration and rebuild to return to local-only mode.
+
+Before testing CLI browser login, set `T3CODE_HOSTED_APP_URL` in the server process environment to a Loopy hosted web deployment serving `/connect`. The upstream default opens T3’s site.
 
 ## Clerk setup
 
@@ -59,15 +65,15 @@ The relay sends Android push notifications directly via FCM HTTP v1 (no Expo Pus
 
 ## Desktop passkeys
 
-For a signed macOS build (`com.t3tools.t3code`):
+The build accepts a Clerk publishable key with ordinary Developer ID signing. To enable native passkeys in a signed Loopy build (`io.github.aaf1007.loopy`), follow these steps.
 
 1. Create an explicit macOS App ID with **Associated Domains** and a matching distribution provisioning profile.
-2. In Clerk Native API settings, add an iOS app with the same Apple Team ID and bundle ID, and verify `https://<frontend-api>/.well-known/apple-app-site-association` includes `<TEAM_ID>.com.t3tools.t3code`.
+2. In Clerk Native API settings, add an iOS app with the same Apple Team ID and bundle ID, and verify `https://<frontend-api>/.well-known/apple-app-site-association` includes `<TEAM_ID>.io.github.aaf1007.loopy`.
 3. Configure signing per [Apple signing and notarization](./03_release.md#apple-signing-and-notarization-macos). Local signed builds use `T3CODE_APPLE_TEAM_ID`, `T3CODE_MACOS_PROVISIONING_PROFILE`, and optionally `T3CODE_CLERK_PASSKEY_RP_DOMAINS`. Bump the build version after changing Associated Domains so macOS refreshes cached Shared Web Credentials.
 
 Unsigned `dev:desktop` cannot exercise passkeys. For renderer HMR with passkeys, launch an installed signed build against `vp run dev:web`:
 
 ```sh
 VITE_DEV_SERVER_URL=http://127.0.0.1:5733 T3CODE_PORT=13773 \
-  "/Applications/T3 Code (Alpha).app/Contents/MacOS/T3 Code (Alpha)"
+  "/Applications/Loopy.app/Contents/MacOS/Loopy"
 ```

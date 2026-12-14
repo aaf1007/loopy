@@ -1624,7 +1624,13 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     assert.notInclude(entitlements, "com.apple.developer.web-browser.public-key-credential");
   });
 
-  it("signs with Developer ID only when Clerk is not configured", () => {
+  it("signs with Developer ID alone unless macOS passkeys are configured", () => {
+    assert.isUndefined(
+      resolveMacPasskeySigningConfiguration({
+        T3CODE_CLERK_PUBLISHABLE_KEY: `pk_test_${btoa("example.clerk.accounts.dev$")}`,
+        T3CODE_MACOS_PROVISIONING_PROFILE: " ",
+      }),
+    );
     assert.isUndefined(resolveMacPasskeySigningConfiguration({}));
     assert.isUndefined(
       resolveMacPasskeySigningConfiguration({
