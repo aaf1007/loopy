@@ -72,6 +72,13 @@ vi.mock("./sidebar/SidebarChrome", () => ({
   SidebarChromeFooter: () => null,
 }));
 
+function emptyDrafts(): Disposable {
+  // Drafts persisted by other browser files would take the first numbered sidebar rows.
+  const previous = useComposerDraftStore.getState();
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  return { [Symbol.dispose]: () => useComposerDraftStore.setState(previous, true) };
+}
+
 function project(id: string): Project {
   return {
     id: ProjectId.make(id),
@@ -199,9 +206,9 @@ describe("sidebar project folder new thread", () => {
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
 describe("sidebar numbered jumps", () => {
   it("numbers the unsent draft at the top before the threads below it", async () => {
+    using _drafts = emptyDrafts();
     const initial = useComposerDraftStore.getState();
     using stack = new DisposableStack();
-    stack.defer(() => useComposerDraftStore.setState(initial, true));
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: false });
@@ -270,6 +277,7 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
+    using _drafts = emptyDrafts();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
@@ -676,6 +684,7 @@ describe("sidebar projects layout", () => {
   });
 
   it("keeps the Threads button when there are no projects or threads yet", async () => {
+    using _drafts = emptyDrafts();
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));

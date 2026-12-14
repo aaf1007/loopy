@@ -10,6 +10,7 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
 import { getRouter } from "~/router";
+import { useUiStateStore } from "~/uiStateStore";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
@@ -50,6 +51,10 @@ it("opens finished worktree children from a trimmed shell without streaming sibl
     isolatedChild: { parent: parent.id, branch: "feat/" + name },
   }));
   using _environment = installFakeEnvironment([initial, parent, ...children]);
+  // A collapsed project only shows the active thread, hiding the coordinator.
+  const { projectExpandedById } = useUiStateStore.getState();
+  using _expansion = { [Symbol.dispose]: () => useUiStateStore.setState({ projectExpandedById }) };
+  useUiStateStore.setState({ projectExpandedById: {} });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     boringSidebarEnabled: true,
