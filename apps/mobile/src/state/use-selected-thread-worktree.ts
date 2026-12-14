@@ -13,6 +13,8 @@ export function useSelectedThreadWorktree() {
 
   return {
     selectedThreadWorktreePath,
-    selectedThreadCwd: selectedThreadWorktreePath ?? selectedThreadProject?.workspaceRoot ?? null,
+    selectedThreadCwd: selectedThread?.source.worktreeSetupPending
+      ? null
+      : (selectedThreadWorktreePath ?? selectedThreadProject?.workspaceRoot ?? null),
   };
 }

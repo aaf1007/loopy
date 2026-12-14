@@ -283,7 +283,7 @@ export default function DiffPanel({
   );
   const activeProjectId = activeThread?.projectId ?? null;
   const activeProject = useProject(
-    activeThread && activeProjectId
+    activeThread && !activeThread.source.worktreeSetupPending && activeProjectId
       ? {
           environmentId: activeThread.environmentId,
           projectId: activeProjectId,

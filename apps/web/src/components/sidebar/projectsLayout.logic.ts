@@ -1,6 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ThreadId } from "@t3tools/contracts";
 
 import {
   resolveSidebarRowStatus,
@@ -50,75 +49,62 @@ export function countThreadsNeedingYou(
   return count;
 }
 
-export interface SubagentSummary {
-  readonly needsYou: number;
-  readonly working: number;
-  readonly failed: number;
-  readonly done: number;
-  /** The subagent a click opens: the first that needs you, else the first still working. */
-  readonly openThreadId: ThreadId;
+export function subagentState(thread: EnvironmentThreadShell) {
+  switch (resolveSidebarThreadStatus(thread)) {
+    case "approval":
+    case "request":
+    case "input":
+      return "needsYou";
+    case "preparing":
+      return "preparing";
+    case "working":
+    case "waiting":
+      return "working";
+    case "failed":
+    case "limited":
+      return "failed";
+    case "ready":
+      return thread.latestRun?.status === "interrupted" || thread.latestRun?.status === "cancelled"
+        ? "stopped"
+        : "done";
+  }
 }
 
-/**
- * Subagent counts per parent thread key, for parents with a subagent still running or
- * waiting on the user. A subagent's questions go to its coordinator, so only approvals
- * and guest requests count as needing you.
- */
-export function summarizeSubagentsByParent(
-  threads: ReadonlyArray<EnvironmentThreadShell>,
-): ReadonlyMap<string, SubagentSummary> {
-  const byParent = new Map<
-    string,
-    { needsYou: ThreadId[]; working: ThreadId[]; failed: number; done: number }
-  >();
+export interface SubagentSummary {
+  needsYou: number;
+  working: number;
+  failed: number;
+  done: number;
+  stopped: number;
+  children: EnvironmentThreadShell[];
+}
+
+export function summarizeSubagentsByParent(threads: ReadonlyArray<EnvironmentThreadShell>) {
+  const byParent = new Map<string, SubagentSummary>();
   for (const thread of threads) {
     const parentId = thread.lineage.parentThreadId;
     if (
       parentId === null ||
       thread.lineage.relationshipToParent !== "subagent" ||
       thread.archivedAt !== null
-    ) {
+    )
       continue;
-    }
     const key = scopedThreadKey(scopeThreadRef(thread.environmentId, parentId));
     let entry = byParent.get(key);
-    if (entry === undefined) {
-      entry = { needsYou: [], working: [], failed: 0, done: 0 };
+    if (!entry) {
+      entry = { needsYou: 0, working: 0, failed: 0, done: 0, stopped: 0, children: [] };
       byParent.set(key, entry);
     }
-    switch (resolveSidebarThreadStatus(thread)) {
-      case "approval":
-      case "request":
-        entry.needsYou.push(thread.id);
-        break;
-      case "input":
-      case "working":
-      case "preparing":
-      case "waiting":
-        entry.working.push(thread.id);
-        break;
-      case "failed":
-      case "limited":
-        entry.failed += 1;
-        break;
-      case "ready":
-        entry.done += 1;
-        break;
-    }
+    entry.children.push(thread);
+    const state = subagentState(thread);
+    entry[state === "preparing" ? "working" : state]++;
   }
-  const summaries = new Map<string, SubagentSummary>();
-  for (const [key, entry] of byParent) {
-    const openThreadId = entry.needsYou[0] ?? entry.working[0];
-    if (openThreadId === undefined) continue;
-    summaries.set(key, {
-      needsYou: entry.needsYou.length,
-      working: entry.working.length,
-      failed: entry.failed,
-      done: entry.done,
-      openThreadId,
-    });
+  for (const entry of byParent.values()) {
+    entry.children.sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    );
   }
-  return summaries;
+  return byParent;
 }
 
 /** The machine a project lives on, named only when none of its copies are on this one. */

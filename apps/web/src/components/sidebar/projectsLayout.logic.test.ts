@@ -90,7 +90,7 @@ describe("countThreadsNeedingYou", () => {
 describe("summarizeSubagentsByParent", () => {
   const key = scopedThreadKey(scopeThreadRef(environmentId, parentId));
 
-  it("counts a parent's subagents and opens the one that needs you first", () => {
+  it("groups each parent's subagents in stable creation order", () => {
     const summaries = summarizeSubagentsByParent([
       subagent("working", { runtime: runtime("running") }),
       subagent("approval", { hasPendingApprovals: true }),
@@ -104,11 +104,27 @@ describe("summarizeSubagentsByParent", () => {
       working: 1,
       failed: 1,
       done: 1,
-      openThreadId: ThreadId.make("approval"),
+      stopped: 0,
+      children: ["approval", "done", "failed", "working"].map((id) =>
+        expect.objectContaining({ id }),
+      ),
     });
   });
 
-  it("drops a parent once no subagent is running or waiting on you", () => {
+  it("keeps matching parent IDs on different environments separate", () => {
+    const remote = EnvironmentId.make("other");
+    const summaries = summarizeSubagentsByParent([
+      subagent("same", { environmentId: remote, runtime: runtime("running") }),
+      subagent("same"),
+    ]);
+    expect(summaries.get(key)).toMatchObject({ done: 1, working: 0 });
+    expect(summaries.get(scopedThreadKey(scopeThreadRef(remote, parentId)))).toMatchObject({
+      done: 0,
+      working: 1,
+    });
+  });
+
+  it("keeps finished children accessible and excludes archived siblings", () => {
     expect(
       summarizeSubagentsByParent([
         subagent("done"),
@@ -117,8 +133,13 @@ describe("summarizeSubagentsByParent", () => {
           runtime: runtime("running"),
           archivedAt: "2026-03-09T10:00:00.000Z",
         }),
-      ]).size,
-    ).toBe(0);
+      ]).get(key),
+    ).toMatchObject({
+      done: 1,
+      failed: 1,
+      working: 0,
+      children: [expect.anything(), expect.anything()],
+    });
   });
 });
 

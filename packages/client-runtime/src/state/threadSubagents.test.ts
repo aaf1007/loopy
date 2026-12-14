@@ -22,7 +22,7 @@ function subagent(
     threadId: ThreadId.make("thread-1"),
     runId: RunId.make("run-1"),
     parentNodeId: NodeId.make("node-1"),
-    origin: "app_owned",
+    origin: "provider_native",
     createdBy: "agent",
     driver: ProviderDriverKind.make("codex"),
     providerInstanceId: ProviderInstanceId.make("codex"),
@@ -216,7 +216,19 @@ describe("deriveThreadTurnSubagents", () => {
     expect(resolveSubagentPillSegment(turn)?.label).toBe("2 done");
   });
 
-  it("drops finished agents from the pill once a later turn ran without any", () => {
+  it("keeps interactive children accessible after a coordinator wake and a later delegation", () => {
+    const child = subagent({ id: "interactive", origin: "app_owned", status: "completed" });
+    const runs = [finishedRun, run("run-2", "completed")];
+    const turn = deriveThreadTurnSubagents({ runs, subagents: [child] });
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1 done");
+    const later = deriveThreadTurnSubagents({
+      runs,
+      subagents: [child, subagent({ id: "another", runId: RunId.make("run-2") })],
+    });
+    expect(later?.subagents).toContain(child);
+  });
+
+  it("drops finished native agents from the pill once a later turn ran without any", () => {
     const turn = deriveThreadTurnSubagents({
       runs: [finishedRun, run("run-2", "completed")],
       subagents: [subagent({ id: "a", status: "completed" })],

@@ -140,7 +140,7 @@ const makeServerConfig = (
 let baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
 // A server only leaves threads out of the shell when it serves their families.
 const serverConfig = (): ServerConfig =>
-  threads.some((thread) => thread.olderSettled)
+  threads.some((thread) => thread.olderSettled || thread.isolatedChild)
     ? { ...baseServerConfig, shellThreadFamilies: true }
     : baseServerConfig;
 
@@ -234,6 +234,7 @@ export interface FakeThread {
   readonly sideChatOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
+  readonly isolatedChild?: { readonly parent: ThreadId; readonly branch: string };
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
   readonly olderSettled?: true;
   readonly id: ThreadId;
@@ -316,7 +317,8 @@ export function threadWithQuestion(name: string, question: string): FakeThread {
   };
 }
 
-const parentOf = (thread: FakeThread) => thread.sideChatOf ?? thread.providerSubagentOf;
+const parentOf = (thread: FakeThread) =>
+  thread.sideChatOf ?? thread.providerSubagentOf ?? thread.isolatedChild?.parent;
 
 function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   const latest = thread.runs.at(-1);
@@ -329,14 +331,17 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
-    branch: "main",
-    worktreePath: null,
+    branch: thread.isolatedChild?.branch ?? "main",
+    worktreePath: thread.isolatedChild ? "/worktrees/" + thread.id : null,
+    subagentThreadCount: threads.filter(
+      (candidate) => candidate.isolatedChild?.parent === thread.id,
+    ).length,
     activeProviderThreadId: thread.providerThreads?.[0]?.id ?? null,
     ...(thread.issues === undefined ? {} : { issues: thread.issues }),
     lineage: {
       rootThreadId: parentOf(thread) ?? thread.id,
       parentThreadId: parentOf(thread) ?? null,
-      relationshipToParent: thread.providerSubagentOf ? "subagent" : null,
+      relationshipToParent: thread.providerSubagentOf || thread.isolatedChild ? "subagent" : null,
       ...(thread.sideChatOf ? { sideChat: true } : {}),
     },
     forkedFrom: null,
@@ -502,7 +507,9 @@ const handlers: Record<string, (input: never) => unknown> = {
             schemaVersion: 1,
             snapshotSequence: sequence,
             projects,
-            threads: threads.filter((thread) => !thread.olderSettled).map(shellOf),
+            threads: threads
+              .filter((thread) => !thread.olderSettled && !thread.isolatedChild)
+              .map(shellOf),
             archivedThreads: [],
           },
         },

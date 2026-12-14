@@ -58,7 +58,9 @@ import {
   UnplugIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useRef, useState, type ReactNode } from "react";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { threadFamilies } from "../../state/threads";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
@@ -484,6 +486,14 @@ export function ThreadRelationshipsPanel(props: {
   const providersByEnvironment = useEnvironmentProviders();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const relationshipShells = useThreadRelationshipShells(ref);
+  const showChildren =
+    props.showLineage &&
+    (projection?.subagents.some((agent) => agent.childThreadId !== null) ?? false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep omitted child metadata available while viewing lineage in the details panel
+  useEffect(() => {
+    if (showChildren)
+      return threadFamilies.mount(appAtomRegistry, props.environmentId, props.threadId);
+  }, [showChildren, props.environmentId, props.threadId]);
   const hiddenKeys = useHiddenThreadKeys();
   const hidingAnywhere = useAnyEnvironmentHiding();
   const allProjects = useProjects();

@@ -2859,6 +2859,15 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
+      if (
+        (input.baseRef !== undefined || input.startFromOrigin !== undefined) &&
+        input.isolation !== "worktree"
+      ) {
+        return yield* failure("invalid_request", "A delegated base requires worktree isolation.");
+      }
+      if (input.startFromOrigin && input.baseRef === undefined) {
+        return yield* failure("invalid_request", "Specify baseRef when fetching a delegated base.");
+      }
       const environmentId =
         input.target === undefined
           ? undefined
@@ -2925,16 +2934,29 @@ const make = Effect.gen(function* () {
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
-        const base = yield* gitDriver
-          .resolveCommit({
-            cwd: parent.thread.worktreePath ?? project.workspaceRoot,
-            revision: "HEAD",
-          })
-          .pipe(
-            Effect.mapError(() =>
-              failure("invalid_request", "Unable to resolve the parent checkout commit."),
-            ),
-          );
+        const cwd = parent.thread.worktreePath ?? project.workspaceRoot;
+        const revision = input.baseRef ?? "HEAD";
+        const fetched = input.startFromOrigin
+          ? yield* gitDriver
+              .fetchWorktreeBaseCommit({ cwd, refName: revision })
+              .pipe(
+                Effect.mapError(() =>
+                  failure("invalid_request", `Unable to fetch delegated base '${revision}'.`),
+                ),
+              )
+          : null;
+        if (input.startFromOrigin && !fetched) {
+          return yield* failure("invalid_request", `No remote base found for '${revision}'.`);
+        }
+        const base =
+          fetched ??
+          (yield* gitDriver
+            .resolveCommit({ cwd, revision })
+            .pipe(
+              Effect.mapError(() =>
+                failure("invalid_request", `Unable to resolve delegated base '${revision}'.`),
+              ),
+            ));
         // Launch preparation creates the worktree from the project root, so a
         // parent checkout in another repository (such as a Git folder inside
         // Scratch) would hand it a commit it cannot find.
@@ -2945,7 +2967,7 @@ const make = Effect.gen(function* () {
               Effect.mapError(() =>
                 failure(
                   "invalid_request",
-                  `Isolation "worktree" creates the child checkout in project "${project.title}" (${project.workspaceRoot}), which does not contain the parent checkout's commit. Use isolation "shared" to work in the parent's checkout.`,
+                  `Isolation "worktree" creates the child checkout in project "${project.title}" (${project.workspaceRoot}), which does not contain the requested commit. Choose a base available in this project or cancel.`,
                 ),
               ),
             );

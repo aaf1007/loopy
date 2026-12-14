@@ -1327,12 +1327,19 @@ export default function ChatView(props: ChatViewProps) {
     : (primaryEnvironment?.serverConfig ?? null);
   const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
-  const gitCwd = activeProject
-    ? projectScriptCwd({
-        project: { cwd: activeProject.workspaceRoot },
-        worktreePath: activeThread?.worktreePath ?? null,
-      })
-    : null;
+  const checkoutPending =
+    serverThreadShell?.source.worktreeSetupPending === true ||
+    orchestrationV2WorktreePending(
+      activeThread?.worktreePath ?? null,
+      serverProjection?.runs ?? [],
+    );
+  const gitCwd =
+    activeProject && !checkoutPending
+      ? projectScriptCwd({
+          project: { cwd: activeProject.workspaceRoot },
+          worktreePath: activeThread?.worktreePath ?? null,
+        })
+      : null;
   const providerStatuses = resolveProvidersForCwd(
     (providerEnvironmentId === undefined
       ? undefined
@@ -1840,7 +1847,7 @@ export default function ChatView(props: ChatViewProps) {
     ? activeProviderStatus
     : null;
   const hasTimelineTopBanner = Boolean(timelineThreadError) || visibleProviderStatus !== null;
-  const activeProjectCwd = activeProject?.workspaceRoot ?? null;
+  const activeProjectCwd = checkoutPending ? null : (activeProject?.workspaceRoot ?? null);
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
   const activeTerminalLaunchContext =
@@ -2998,7 +3005,10 @@ export default function ChatView(props: ChatViewProps) {
   });
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =
-    embedded && (activeThread?.worktreePath ?? null) !== (panelHostShell?.worktreePath ?? null);
+    embedded &&
+    (checkoutPending ||
+      panelHostShell?.source.worktreeSetupPending === true ||
+      (activeThread?.worktreePath ?? null) !== (panelHostShell?.worktreePath ?? null));
   // A maximized panel covers the terminal drawer the command runs in.
   const runSideChatShellCommandStable = useStableCallback((command: string) => {
     if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
@@ -4164,7 +4174,7 @@ export default function ChatView(props: ChatViewProps) {
                   threadKey={activeThreadKey}
                   environmentId={activeThread.environmentId}
                   threadId={activeThread.id}
-                  cwd={activeProject?.workspaceRoot ?? null}
+                  cwd={gitCwd}
                   onPrepared={handlePreparedPullRequestThreadStable}
                 />
               </>

@@ -294,7 +294,7 @@ const make = Effect.gen(function* () {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
-            'A task in a linked environment runs in that project\'s checkout; isolation "worktree" is not supported there. Omit isolation, or use t3_thread_launch with environmentId and a worktree workspaceStrategy.',
+            "Linked environments do not support delegated worktree isolation. No task started. Keep the requested isolation and report this limitation to the user.",
         });
       }
       // The provider and model inherit as they do for a task here. Another

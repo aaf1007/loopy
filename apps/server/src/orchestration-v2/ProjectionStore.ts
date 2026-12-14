@@ -1256,6 +1256,8 @@ export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
   >;
 
 type ShellThreadRow = {
+  readonly subagent_thread_count: number;
+  readonly worktree_setup_pending: number;
   readonly thread_id: string;
   readonly payload_json: string;
   readonly forked_from_run_source_thread_id: string | null;
@@ -2104,6 +2106,8 @@ function isActivityRunForShell(
 }
 
 type ShellThreadState = {
+  readonly subagentThreadCount: number;
+  readonly worktreeSetupPending: boolean;
   readonly thread: OrchestrationV2ThreadProjection["thread"];
   readonly latestRunId: RunId | null;
   readonly latestRunStatus: OrchestrationV2ShellThreadStatus;
@@ -2243,6 +2247,10 @@ function shellFromState(input: {
   readonly visibleItemCount: number;
 }): OrchestrationV2ThreadShell {
   return {
+    ...(input.state.subagentThreadCount > 0
+      ? { subagentThreadCount: input.state.subagentThreadCount }
+      : {}),
+    ...(input.state.worktreeSetupPending ? { worktreeSetupPending: true } : {}),
     createdBy: input.state.thread.createdBy,
     creationSource: input.state.thread.creationSource,
     id: input.state.thread.id,
@@ -8424,6 +8432,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 ELSE NULL
               END AS forked_from_run_source_thread_id,
               json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
+              (
+                SELECT COUNT(DISTINCT task.child_thread_id)
+                FROM orchestration_v2_projection_subagents task
+                JOIN orchestration_v2_projection_threads child ON child.thread_id = task.child_thread_id
+                WHERE task.thread_id = t.thread_id
+                  AND child.deleted_at IS NULL AND child.archived_at IS NULL
+              ) AS subagent_thread_count,
+              CASE WHEN json_extract(t.payload_json, '$.worktreePath') IS NULL
+                AND json_extract(presented.payload_json, '$.workspacePreparation.type') = 'worktree'
+                AND json_extract(presented.payload_json, '$.startedAt') IS NULL
+                THEN 1 ELSE 0 END AS worktree_setup_pending,
               presented.run_id AS latest_run_id,
               presented.status AS latest_run_status,
               presented.requested_at AS latest_run_requested_at,
@@ -9198,6 +9217,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         ];
         return {
           thread,
+          subagentThreadCount: row.subagent_thread_count,
+          worktreeSetupPending: row.worktree_setup_pending === 1,
           latestRunId,
           latestRunStatus,
           latestRunRequestedAt,

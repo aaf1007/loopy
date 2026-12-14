@@ -26,6 +26,12 @@ export interface SubagentPillSegment {
   readonly accessibilityLabel: string;
 }
 
+function keepsAgentAccessible(agent: Subagent) {
+  return (
+    agent.workflow !== undefined || (agent.origin === "app_owned" && agent.childThreadId !== null)
+  );
+}
+
 function orderKey(subagent: Subagent): number {
   return DateTime.toEpochMillis(subagent.startedAt ?? subagent.updatedAt);
 }
@@ -70,7 +76,7 @@ export function deriveThreadTurnSubagents(
       (subagent) =>
         subagent.runId === runId ||
         isActiveSubagentStatus(subagent.status) ||
-        subagent.workflow !== undefined,
+        keepsAgentAccessible(subagent),
     ),
     (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
   );
@@ -97,12 +103,12 @@ export function resolveSubagentPillSegment(
   resolve: MFunctionType = mFallback,
 ): SubagentPillSegment | null {
   if (turn === null) return null;
-  // Finished agents stay reachable until a later turn replaces them; workflows always stay reachable.
+  // Interactive children remain navigable across turns, including coordinator completion wakes.
   if (
     !turn.turnActive &&
     !turn.latestTurn &&
     turn.liveCount === 0 &&
-    !turn.subagents.some((subagent) => subagent.workflow !== undefined)
+    !turn.subagents.some(keepsAgentAccessible)
   ) {
     return null;
   }
