@@ -1,0 +1,99 @@
+{
+  "name": "loopy-vscode",
+  "displayName": "Loopy",
+  "version": "0.0.3",
+  "private": true,
+  "description": "Open Loopy in the sidebar of a local VS Code workspace.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aaf1007/loopy.git",
+    "directory": "apps/vscode"
+  },
+  "publisher": "aaf1007",
+  "files": [
+    "dist/extension.cjs",
+    "dist/ui/sidebar.js",
+    "dist/ui/sidebar.css",
+    "dist/ui/app-icon-light.svg",
+    "dist/ui/app-icon-dark.svg",
+    "dist/ribbon-l.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "build:host": "esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.cjs && esbuild ../../assets/loopy/ribbon-l.svg --loader:.svg=copy --outfile=dist/ribbon-l.svg",
+    "build:ui": "esbuild src/ui/sidebar.tsx --bundle --minify --loader:.svg=file --asset-names=[name] --outfile=dist/ui/sidebar.js",
+    "build": "vp run build:host && vp run build:ui",
+    "fixture": "vp run build:host && esbuild src/ui/fixture.tsx --bundle --minify --loader:.svg=file --asset-names=[name] --outfile=dist/fixture/sidebar.js",
+    "package": "vp run build && vsce package --no-dependencies --out dist/loopy.vsix",
+    "test": "vp test run --config ../../vite.config.ts --dir .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@pierre/highlights": "catalog:",
+    "@t3tools/client-runtime": "workspace:*",
+    "@t3tools/contracts": "workspace:*",
+    "@t3tools/shared": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "4.1.1",
+    "effect": "catalog:",
+    "esbuild": "0.28.2",
+    "hast-util-to-jsx-runtime": "2.3.6",
+    "lucide-react": "0.564.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "remark-breaks": "catalog:",
+    "remark-gfm": "catalog:",
+    "remark-parse": "catalog:",
+    "remark-rehype": "catalog:",
+    "unified": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "loopy.open",
+        "title": "Open Loopy"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "loopy",
+          "title": "Loopy",
+          "icon": "dist/ribbon-l.svg"
+        }
+      ]
+    },
+    "views": {
+      "loopy": [
+        {
+          "id": "loopy.sidebar",
+          "name": "Loopy",
+          "type": "webview"
+        }
+      ]
+    }
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Open a local folder to use Loopy."
+    }
+  }
+}
