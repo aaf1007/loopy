@@ -512,15 +512,16 @@ function ThreadTerminal(props: {
     canRead: canReadTerminal,
     canOperate: canOperateTerminal,
     hasLoadedSessions: knownSessions !== null,
-    location: selectedThreadProject?.workspaceRoot
-      ? {
-          terminalLocation: activeKnownSession?.state.summary ?? null,
-          activeSessionLocation: activeKnownSession?.state.summary ?? null,
-          workspaceRoot: selectedThreadProject.workspaceRoot,
-          threadShellWorktreePath: selectedThread.worktreePath ?? null,
-          threadDetailWorktreePath: selectedThreadDetailWorktreePath,
-        }
-      : null,
+    location:
+      !selectedThread.source.worktreeSetupPending && selectedThreadProject?.workspaceRoot
+        ? {
+            terminalLocation: activeKnownSession?.state.summary ?? null,
+            activeSessionLocation: activeKnownSession?.state.summary ?? null,
+            workspaceRoot: selectedThreadProject.workspaceRoot,
+            threadShellWorktreePath: selectedThread.worktreePath ?? null,
+            threadDetailWorktreePath: selectedThreadDetailWorktreePath,
+          }
+        : null,
   });
   const terminalAttachInput = useMemo(
     () =>

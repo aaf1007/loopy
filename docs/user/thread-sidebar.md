@@ -178,8 +178,16 @@ reorder it within its project (which switches **Thread order** to **Manual**), o
 it. A thread cannot move to another project. `mod+1` through `mod+9` and the next and previous
 thread shortcuts follow the order you see.
 
-A thread running subagents shows a line under it, such as "2 working · 1 done". Click it to open
-the subagent beside the thread. Hover the **Projects** heading to filter projects or add one, and
+Expand the agent count below a thread to see each agent’s name, branch and status. Choose a
+row to open the conversation or use **Open beside this thread** to keep the parent in view.
+Opening a conversation leaves your Git checkout alone. Finished agents stay in the group.
+You can send another message to a managed agent. A lock marks a view-only session.
+
+Ask Loopy to “work on a worktree” to continue the current conversation in a separate checkout.
+For parallel work, ask for an agent per task, each in its own worktree. Each starts from the
+parent’s committed revision unless you name a base. Uncommitted edits stay in the original checkout.
+
+Hover the **Projects** heading to filter projects or add one, and
 use the pen button on a project, or right-click it, to start a thread there.
 
 ## Settle finished work

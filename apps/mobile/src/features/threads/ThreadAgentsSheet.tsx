@@ -17,13 +17,14 @@ import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { AppText as Text } from "../../components/ui/AppText";
-import { environmentThreadDetails } from "../../state/threads";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { threadFamilies, environmentThreadDetails } from "../../state/threads";
 import { SubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { SubagentStopButton } from "./SubagentStopButton";
@@ -51,6 +52,11 @@ export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnS
 
 export function ThreadAgentsSheet({ route }: StaticScreenProps<AgentsTarget>) {
   const target = route.params;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retain omitted child shells for branch metadata while the inspector is open
+  useEffect(
+    () => threadFamilies.mount(appAtomRegistry, target.environmentId, target.threadId),
+    [target.environmentId, target.threadId],
+  );
   const navigation = useNavigation();
   const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();

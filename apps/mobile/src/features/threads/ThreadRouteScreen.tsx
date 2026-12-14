@@ -731,6 +731,7 @@ function ThreadRouteContent(
   const handleOpenTerminal = (nextTerminalId?: string | null) => {
     if (
       !selectedThread ||
+      selectedThreadCwd === null ||
       !selectedThreadProject?.workspaceRoot ||
       (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope) &&
         !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope))
@@ -748,6 +749,7 @@ function ThreadRouteContent(
   const handleOpenNewTerminal = () => {
     if (
       !selectedThread ||
+      selectedThreadCwd === null ||
       !selectedThreadProject?.workspaceRoot ||
       !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
     ) {
@@ -771,6 +773,7 @@ function ThreadRouteContent(
   const handleRunProjectScript = async (script: ProjectScript) => {
     if (
       !selectedThread ||
+      selectedThreadCwd === null ||
       !selectedThreadProject?.workspaceRoot ||
       !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
     ) {
@@ -833,16 +836,16 @@ function ThreadRouteContent(
     tracksRepositories: (selectedThreadProject?.trackedFolders?.length ?? 0) > 0,
     gitStatus: gitStatus.data,
     gitOperationLabel: gitState.gitOperationLabel,
-    canOpenTerminal:
-      Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal),
+    canOpenTerminal: selectedThreadCwd !== null && (canReadTerminal || canOperateTerminal),
     canOperateTerminal,
-    canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot),
-    projectScripts: selectedThreadProject
-      ? resolveProjectScripts(
-          routeEnvironmentRuntime?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
-          selectedThreadProject,
-        )
-      : [],
+    canOpenFiles: selectedThreadCwd !== null,
+    projectScripts:
+      selectedThreadProject && selectedThreadCwd !== null
+        ? resolveProjectScripts(
+            routeEnvironmentRuntime?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
+            selectedThreadProject,
+          )
+        : [],
     terminalSessions: terminalMenuSessions,
     onOpenTerminal: handleOpenTerminal,
     onOpenNewTerminal: handleOpenNewTerminal,

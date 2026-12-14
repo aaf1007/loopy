@@ -2394,6 +2394,9 @@ export type OrchestrationV2LatestVisibleMessageSummary =
   typeof OrchestrationV2LatestVisibleMessageSummary.Type;
 
 export const OrchestrationV2ThreadShell = Schema.Struct({
+  /** Includes idle children omitted from the navigation snapshot. */
+  subagentThreadCount: Schema.optionalKey(NonNegativeInt),
+  worktreeSetupPending: Schema.optionalKey(Schema.Boolean),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
   projectId: ProjectId,

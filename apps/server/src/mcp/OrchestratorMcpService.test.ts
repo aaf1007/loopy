@@ -2792,6 +2792,60 @@ describe("OrchestratorMcpService provider resolution", () => {
     }),
   );
 
+  it.effect(
+    "never launches on a stale or shared checkout when the requested remote base is missing",
+    () =>
+      Effect.gen(function* () {
+        const workspaceRoot = "/repo";
+        const dependencies = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          ServerSettings.layerTest(),
+          providerRegistryLayer([
+            providerSnapshot({
+              instanceId: codexInstanceId,
+              driver: ProviderDriverKind.make("codex"),
+              model: "gpt-5.4",
+            }),
+          ]),
+          adapterRegistryLayer([codexInstanceId]),
+          Layer.mock(ProjectService.ProjectService)({
+            getById: () => Effect.succeedSome({ id: projectId, workspaceRoot } as never),
+          }),
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            hasReceipt: () => Effect.succeed(false),
+            getThreadRecords: () => Effect.succeed(parentProjection([])),
+          }),
+          Layer.mock(GitVcsDriver.GitVcsDriver)({
+            fetchWorktreeBaseCommit: ({ cwd, refName }) => {
+              assert.equal(cwd, workspaceRoot);
+              assert.equal(refName, "origin/release");
+              return Effect.succeed(null);
+            },
+          }),
+          Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        );
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))),
+        );
+        const request = {
+          task: "Review the release.",
+          baseRef: "origin/release",
+          startFromOrigin: true,
+        };
+        const shared = yield* service.delegateTask(scope, request).pipe(Effect.flip);
+        assert.equal(shared.code, "invalid_request");
+        const isolated = yield* service
+          .delegateTask(scope, { ...request, isolation: "worktree" })
+          .pipe(Effect.flip);
+        assert.equal(isolated.code, "invalid_request");
+        assert.match(isolated.message, /No remote base found for 'origin\/release'/);
+      }),
+  );
+
   it.effect("reports the dispatch cause instead of the generic wrapper when delegating fails", () =>
     Effect.gen(function* () {
       const layerDependencies = Layer.mergeAll(

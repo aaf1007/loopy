@@ -1617,7 +1617,7 @@ function OpenCommandPaletteDialog(props: {
           description: gt("Your next message starts a fresh session."),
         });
         const project = projectByKey.get(`${environmentId}:${thread.projectId}`);
-        if (!project) return;
+        if (!project || thread.source.worktreeSetupPending) return;
         const refreshed = await refreshProviders({
           environmentId,
           input: {

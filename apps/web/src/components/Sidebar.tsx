@@ -1689,15 +1689,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       params: buildThreadRouteParams(threadRef),
     });
   };
-  // A subagent summary opens the subagent beside its parent, or in its place, as a click in
-  // the parent's Agents list does.
   const subagentSummaries = projectFolders === null ? null : summarizeSubagentsByParent(threads);
   const openSubagentBeside = useStableCallback(
     (parentRef: ScopedThreadRef, subagentId: ThreadId) => {
       const place = openSideThread({
         threadRef: scopeThreadRef(parentRef.environmentId, subagentId),
         panelRef: parentRef,
-        intent: "primary",
+        intent: "panel",
         navigate: (threadRef) => void navigateToThread(threadRef),
       });
       if (place === "panel") void navigateToThread(parentRef);
@@ -3888,8 +3886,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : isCard
                               ? "card"
                               : "slim";
-                        const subagents =
-                          section === "active" ? subagentSummaries?.get(threadKey) : undefined;
+                        const subagents = subagentSummaries?.get(threadKey);
                         return (
                           <SortableThreadRow
                             key={threadKey}
@@ -3903,17 +3900,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             thread={thread}
                             variant={rowVariant}
                             below={
-                              subagents === undefined ? undefined : (
+                              subagentSummaries &&
+                              (subagents || thread.source.subagentThreadCount) ? (
                                 <SidebarSubagentSummary
+                                  parent={thread}
                                   summary={subagents}
-                                  onOpen={() =>
-                                    openSubagentBeside(
-                                      scopeThreadRef(thread.environmentId, thread.id),
-                                      subagents.openThreadId,
-                                    )
+                                  activeKey={
+                                    routeThreadRef ? scopedThreadKey(routeThreadRef) : null
                                   }
+                                  providerEntries={
+                                    providerEntriesByEnvironment.get(thread.environmentId) ??
+                                    EMPTY_PROVIDER_ENTRIES
+                                  }
+                                  onOpen={navigateToThread}
+                                  onOpenBeside={openSubagentBeside}
                                 />
-                              )
+                              ) : undefined
                             }
                             navigationParent={
                               folderRow ??
@@ -3955,7 +3957,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 : null
                             }
                             wokeAt={threadWokeAt(thread, { now: snoozeNow })}
-                            isActive={routeRowThreadKey === threadKey}
+                            isActive={
+                              routeRowThreadKey === threadKey &&
+                              !subagents?.children.some(
+                                (child) => child.id === routeThreadRef?.threadId,
+                              )
+                            }
                             revealRef={
                               routeRowThreadKey === threadKey ? revealActiveRow : undefined
                             }

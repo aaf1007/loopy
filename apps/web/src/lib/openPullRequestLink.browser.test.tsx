@@ -18,7 +18,7 @@ vi.mock("../state/entities", async (original) => ({
   readProjects: () => [project],
   useProjects: () => [project],
   readProject: () => project,
-  readThreadShell: () => ({ projectId: "project", worktreePath: null }),
+  readThreadShell: () => ({ projectId: "project", worktreePath: null, source: {} }),
 }));
 vi.mock("../state/server", async (original) => {
   const { Atom } = await import("effect/reactivity");

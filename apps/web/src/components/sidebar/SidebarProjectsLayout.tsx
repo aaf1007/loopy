@@ -1,11 +1,32 @@
+import { useAtomValue } from "@effect/atom-react";
+import { threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import {
+  isProviderNativeSubagentThread,
+  type ScopedThreadRef,
+  type ThreadId,
+  type ContextMenuSource,
+} from "@t3tools/contracts";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { T, useGT, Var } from "gt-react";
-import { ChevronRightIcon, PlusIcon, SquareKanbanIcon, SquarePenIcon } from "lucide-react";
 import {
+  CheckIcon,
+  CircleIcon,
+  CircleAlertIcon,
+  CircleHelpIcon,
+  ClockIcon,
+  LockIcon,
+  SquareIcon,
+  PanelRightIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  SquareKanbanIcon,
+  SquarePenIcon,
+} from "lucide-react";
+import {
+  useEffect,
   memo,
   useRef,
   useState,
@@ -16,7 +37,9 @@ import {
 
 import { cn } from "~/lib/utils";
 import { contextMenuSourceOf } from "../../contextMenuSource";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+import { threadFamilies } from "../../state/threads";
 import { useUiStateStore } from "../../uiStateStore";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { animateSidebarLayoutChanges, resolveThreadLastVisitedAt } from "../Sidebar.logic";
@@ -27,9 +50,14 @@ import {
   moveProjectKey,
   projectsLayoutMarkerId,
   remoteOnlyMachineLabel,
+  subagentState,
   type SubagentSummary,
 } from "./projectsLayout.logic";
-import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
+import {
+  SidebarProviderStack,
+  type SidebarProviderEntry,
+  SIDEBAR_SORTABLE_DRAG_DISABLED,
+} from "./SidebarThreadRow";
 
 export const PROJECTS_HEADING_ID = projectsLayoutMarkerId("projects");
 export const THREADS_HEADING_ID = projectsLayoutMarkerId("threads");
@@ -302,66 +330,194 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
   );
 });
 
-/**
- * The line under a thread that runs subagents, joined to it by a connector: "1 needs you ·
- * 2 working · 1 done". Clicking it opens the subagent that needs you, or one still working.
- */
-export function SidebarSubagentSummary(props: { summary: SubagentSummary; onOpen: () => void }) {
+export function SidebarSubagentSummary(props: {
+  parent: EnvironmentThreadShell;
+  summary: SubagentSummary | undefined;
+  activeKey: string | null;
+  providerEntries: ReadonlyMap<string, SidebarProviderEntry>;
+  onOpen: (ref: ScopedThreadRef) => void;
+  onOpenBeside: (parent: ScopedThreadRef, id: ThreadId) => void;
+}) {
   const gt = useGT();
-  const { summary } = props;
+  const { parent, summary, activeKey } = props;
+  const parentRef = scopeThreadRef(parent.environmentId, parent.id);
+  const key = scopedThreadKey(parentRef);
+  const groupKey = "agents:" + key;
+  const children = summary?.children ?? [];
+  const selected = children.some(
+    (child) => scopedThreadKey(scopeThreadRef(child.environmentId, child.id)) === activeKey,
+  )
+    ? activeKey
+    : null;
+  const [expanded, setExpanded] = useState(selected !== null);
+  const [lastSelected, setLastSelected] = useState(selected);
+  if (lastSelected !== selected) {
+    setLastSelected(selected);
+    if (selected !== null) setExpanded(true);
+  }
+  const retainFamily = expanded || selected !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the selected child's shell mounted across collapse so it doesn't disappear and reveal itself again
+  useEffect(() => {
+    if (retainFamily) return threadFamilies.mount(appAtomRegistry, parent.environmentId, parent.id);
+  }, [retainFamily, parent.environmentId, parent.id]);
+  const count = parent.source.subagentThreadCount ?? 0;
   const parts = [
-    summary.needsYou > 0
-      ? {
-          key: "needs",
-          text: gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-            count: summary.needsYou,
-          }),
-          className: "text-warning-foreground",
-        }
+    summary?.needsYou
+      ? gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
+          count: summary.needsYou,
+        })
       : null,
-    summary.working > 0
-      ? { key: "working", text: gt("{count} working", { count: summary.working }), className: "" }
-      : null,
-    summary.failed > 0
-      ? {
-          key: "failed",
-          text: gt("{count} failed", { count: summary.failed }),
-          className: "text-error-foreground",
-        }
-      : null,
-    summary.done > 0
-      ? { key: "done", text: gt("{count} done", { count: summary.done }), className: "" }
-      : null,
-  ].filter((part) => part !== null);
-  const label = gt("Subagents: {summary}. Open beside this thread", {
-    summary: parts.map((part) => part.text).join(", "),
-  });
+    summary?.working ? gt("{count} working", { count: summary.working }) : null,
+    summary?.failed ? gt("{count} failed", { count: summary.failed }) : null,
+    summary?.stopped ? gt("{count} stopped", { count: summary.stopped }) : null,
+    count > children.length
+      ? gt("{count, plural, one {{count} agent} other {{count} agents}}", { count })
+      : summary?.done
+        ? gt("{count} done", { count: summary.done })
+        : null,
+  ].filter(Boolean);
+  const label = parts.join(" · ");
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            aria-label={label}
-            onClick={props.onOpen}
-            onPointerDown={(event) => event.stopPropagation()}
-            className="relative -mt-0.5 mb-0.5 flex h-5 w-full cursor-pointer items-center gap-1 ps-6.5 text-left text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          />
-        }
+    <div
+      className="@container ms-2.5 mb-0.5 border-s border-sidebar-border ps-1"
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        data-sidebar-row={groupKey}
+        data-sidebar-parent={key}
+        aria-expanded={expanded}
+        aria-current={selected && !expanded ? "page" : undefined}
+        onClick={() => setExpanded(!expanded)}
+        className="flex h-5 w-full cursor-pointer items-center gap-1 rounded-sm px-1 text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
+        <ChevronRightIcon className={cn("size-3 shrink-0", expanded && "rotate-90")} />
         <span
-          aria-hidden
-          className="pointer-events-none absolute top-0 left-2.5 h-2.5 w-2.5 rounded-bl-md border-b border-l border-sidebar-border"
-        />
-        {parts.map((part, index) => (
-          <span key={part.key} className="flex items-center gap-1">
-            {index > 0 ? <span aria-hidden>·</span> : null}
-            <span className={part.className}>{part.text}</span>
-          </span>
-        ))}
-      </TooltipTrigger>
-      <TooltipPopup side="right">{gt("Open beside this thread")}</TooltipPopup>
-    </Tooltip>
+          className={cn(
+            "truncate",
+            summary?.needsYou && "text-warning-foreground",
+            selected && !expanded && "font-medium text-sidebar-foreground",
+          )}
+        >
+          {label}
+        </span>
+      </button>
+      {expanded && (
+        <>
+          {children.map((child) => {
+            const ref = scopeThreadRef(child.environmentId, child.id);
+            const childKey = scopedThreadKey(ref);
+            const state = subagentState(child);
+            const status = {
+              preparing: gt("Preparing"),
+              working: gt("Working"),
+              needsYou: gt("Needs input"),
+              done: gt("Done"),
+              stopped: gt("Stopped"),
+              failed: gt("Failed"),
+            }[state];
+            const Icon = {
+              preparing: ClockIcon,
+              working: CircleIcon,
+              needsYou: CircleHelpIcon,
+              done: CheckIcon,
+              stopped: SquareIcon,
+              failed: CircleAlertIcon,
+            }[state];
+            const readOnly = isProviderNativeSubagentThread(child.source);
+            const description = [
+              child.title,
+              child.modelSelection.model,
+              child.branch,
+              status,
+              readOnly ? gt("View only") : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <div
+                key={childKey}
+                className={cn(
+                  "group/agent relative flex min-h-7 items-center rounded-(--control-radius)",
+                  childKey === activeKey
+                    ? "bg-sidebar-row-active text-sidebar-foreground"
+                    : "hover:bg-sidebar-row-hover",
+                )}
+              >
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<button type="button" />}
+                    data-sidebar-row={childKey}
+                    data-sidebar-parent={groupKey}
+                    aria-current={childKey === activeKey ? "page" : undefined}
+                    aria-label={description}
+                    onClick={() => props.onOpen(ref)}
+                    className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 pe-6 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <SidebarProviderStack
+                      thread={child}
+                      providerEntryByInstanceId={props.providerEntries}
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col @[17rem]:flex-row @[17rem]:items-baseline @[17rem]:gap-2">
+                      <span className="flex-1 truncate">{child.title}</span>
+                      {child.branch && (
+                        <span className="truncate font-mono text-2xs leading-3.5 text-sidebar-muted-foreground @[17rem]:max-w-[42%]">
+                          {child.branch}
+                        </span>
+                      )}
+                    </span>
+                    {readOnly && (
+                      <LockIcon className="size-3 shrink-0 text-sidebar-muted-foreground" />
+                    )}
+                    <Icon
+                      aria-hidden
+                      className={cn(
+                        "absolute end-1.5 size-3 text-sidebar-muted-foreground pointer-fine:group-focus-within/agent:invisible pointer-fine:group-hover/agent:invisible pointer-coarse:static pointer-coarse:shrink-0",
+                        state === "working" && "size-2 fill-current text-primary",
+                        state === "needsYou" && "text-warning-foreground",
+                        state === "failed" && "text-error-foreground",
+                      )}
+                    />
+                  </TooltipTrigger>
+                  <TooltipPopup side="right">{description}</TooltipPopup>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<button type="button" />}
+                    aria-label={gt("Open beside this thread")}
+                    data-sidebar-action-for={childKey}
+                    className="absolute end-0 flex size-6 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground hover:text-sidebar-foreground pointer-fine:opacity-0 pointer-fine:group-focus-within/agent:opacity-100 pointer-fine:group-hover/agent:opacity-100"
+                    onClick={() => props.onOpenBeside(parentRef, child.id)}
+                  >
+                    <PanelRightIcon className="size-3.5" />
+                  </TooltipTrigger>
+                  <TooltipPopup side="right">{gt("Open beside this thread")}</TooltipPopup>
+                </Tooltip>
+              </div>
+            );
+          })}
+          {count > children.length && <FamilyReadStatus parent={parent} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function FamilyReadStatus({ parent }: { parent: EnvironmentThreadShell }) {
+  const gt = useGT();
+  const result = useAtomValue(threadFamilies.familyAtom(parent.environmentId, parent.id));
+  const status = threadFamilyRead(result);
+  if (status === "settled") return null;
+  return status === "failed" ? (
+    <button
+      type="button"
+      className="px-2 text-xs text-error-foreground"
+      onClick={() => threadFamilies.refresh(appAtomRegistry, parent.environmentId, parent.id)}
+    >
+      {gt("Retry")}
+    </button>
+  ) : (
+    <span className="px-2 text-xs text-sidebar-muted-foreground">{gt("Loading…")}</span>
   );
 }
 

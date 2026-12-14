@@ -332,6 +332,78 @@ const seedParentWithTerminalTask = (input: {
   });
 
 it.layer(layerTest)("delegated completion delivery repairs", (it) => {
+  it.effect("retains four linked worktree children and deduplicates a repeated launch", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("isolated-parent");
+      const projectId = ProjectId.make("isolated-project");
+      yield* (yield* ProjectService.ProjectService).create({
+        commandId: CommandId.make("create-isolated-project"),
+        projectId,
+        title: "Test",
+        workspaceRoot: "/workspace/isolated",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("create-isolated-parent"),
+        threadId,
+        projectId,
+        title: "Parent",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: "main",
+        worktreePath: null,
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("start-isolated-parent"),
+        threadId,
+        messageId: MessageId.make("isolated-parent-message"),
+        text: "Coordinate",
+        attachments: [],
+        modelSelection,
+        dispatchMode: { type: "start_immediately" },
+      });
+      const parent = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+      const runId = parent.id;
+      const rootNodeId = parent.rootNodeId!;
+      const launch = (index: number) =>
+        orchestrator.dispatch({
+          type: "delegated_task.request",
+          createdBy: "agent",
+          creationSource: "mcp",
+          commandId: CommandId.make(`isolated-child-${index}`),
+          parentThreadId: threadId,
+          parentRunId: runId,
+          parentNodeId: rootNodeId,
+          task: `Implement feature ${index}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          completionWake: "always",
+          workspaceStrategy: { type: "worktree", baseRef: "main", startFromOrigin: false },
+        });
+      yield* Effect.forEach([0, 1, 2, 3], launch, { concurrency: 4 });
+      yield* launch(2);
+      const shells = (yield* orchestrator.getShellSnapshot()).threads;
+      const children = shells.filter((shell) => shell.lineage.parentThreadId === threadId);
+      assert.equal(shells.find((shell) => shell.id === threadId)?.subagentThreadCount, 4);
+      assert.equal(children.length, 4);
+      for (const child of children) {
+        assert.equal(child.lineage.relationshipToParent, "subagent");
+        assert.equal(child.status, "preparing");
+        assert.equal(child.worktreeSetupPending, true);
+        assert.isNull(child.worktreePath);
+        assert.isNull(child.branch);
+      }
+    }),
+  );
+
   it.effect(
     "interrupting a completion wake disposes both cohorts without reviving them on late results",
     () =>
