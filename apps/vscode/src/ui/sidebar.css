@@ -1,0 +1,65 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  font: var(--vscode-font-size)/1.5 var(--vscode-font-family);
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  background: var(--vscode-sideBar-background);
+  overflow-wrap: anywhere;
+}
+header,
+.brand,
+.workspace {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+header {
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--vscode-contrastBorder, var(--vscode-panel-border));
+}
+.brand,
+h1 {
+  font-size: 1.08em;
+  font-weight: 600;
+}
+.ribbon {
+  width: 25px;
+  height: 25px;
+  background: url("../../../../assets/loopy/illustrated/app-icon-dark.svg") center/contain no-repeat;
+}
+:is(.vscode-light, .vscode-high-contrast-light) .ribbon {
+  background-image: url("../../../../assets/loopy/illustrated/app-icon-light.svg");
+}
+.workspace {
+  min-width: 0;
+}
+.workspace bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+svg {
+  flex-shrink: 0;
+}
+section {
+  padding: 16px;
+}
+h1 {
+  margin: 0;
+}
+p {
+  margin: 7px 0 12px;
+}
+summary {
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground);
+}
+:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: 2px;
+}

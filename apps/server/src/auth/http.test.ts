@@ -173,6 +173,57 @@ it.effect("sets the selected browser session cookies through the HTTP route", ()
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
+it.live("signs out only the calling bearer without requiring client management access", () =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const context = Context.make(SecureRandom.SecureRandom, random).pipe(
+      Context.add(
+        ServerSecretStore.ServerSecretStore,
+        ServerSecretStore.ServerSecretStore.of({
+          get: () => Effect.succeedNone,
+          set: () => Effect.void,
+          create: () => Effect.void,
+          getOrCreateRandom: () => Effect.die("Unused"),
+          remove: () => Effect.void,
+        }),
+      ),
+    );
+    return yield* Effect.acquireUseRelease(
+      Effect.sync(() => HttpRouter.toWebHandler(layerRoutes, { disableLogger: true })),
+      (env) =>
+        Effect.promise(async () => {
+          const bearer = async () => {
+            const response = await env.handler(
+              new Request("http://127.0.0.1/oauth/token", {
+                method: "POST",
+                body: new URLSearchParams({
+                  grant_type: AuthTokenExchangeGrantType,
+                  subject_token: DEV_TOKEN,
+                  subject_token_type: AuthEnvironmentBootstrapTokenType,
+                  requested_token_type: AuthAccessTokenType,
+                  scope: "orchestration:read",
+                }),
+              }),
+              context,
+            );
+            expect(response.status).toBe(200);
+            const token = (await response.json()) as { access_token: string };
+            return { authorization: `Bearer ${token.access_token}` };
+          };
+          const first = await bearer();
+          const other = await bearer();
+          const signOut = (headers: Record<string, string>) =>
+            env.handler(postJson("/api/auth/session/sign-out", {}, headers), context);
+          expect((await signOut({})).status).toBe(401);
+          expect(await (await signOut(first)).json()).toEqual({ revoked: true });
+          expect((await signOut(first)).status).toBe(401);
+          expect(await (await signOut(other)).json()).toEqual({ revoked: true });
+        }),
+      (env) => Effect.promise(() => env.dispose()),
+    );
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
 it.effect.each(["DPoP", "dpop"])("challenges a refused %s request with DPoP", (scheme) =>
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;

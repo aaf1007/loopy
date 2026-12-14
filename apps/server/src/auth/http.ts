@@ -541,6 +541,25 @@ export const layer = HttpApiBuilder.group(
         ),
       )
       .handle(
+        "signOutBearer",
+        Effect.fn("environment.auth.signOutBearer")(
+          function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.name);
+            const session = yield* EnvironmentAuthenticatedPrincipal;
+            if (
+              session.method !== "bearer-access-token" ||
+              !/^Bearer /i.test(args.headers.authorization ?? "")
+            ) {
+              return { revoked: false };
+            }
+            return { revoked: yield* serverAuth.revokeSession(session.sessionId) };
+          },
+          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, () =>
+            failEnvironmentInternal("client_session_revoke_failed"),
+          ),
+        ),
+      )
+      .handle(
         "revokeClient",
         Effect.fn("environment.auth.revokeClient")(
           function* (args) {

@@ -1,0 +1,141 @@
+main .new-thread,
+.composer,
+.permission {
+  margin: auto 12px 8px;
+  width: auto;
+  flex-shrink: 0;
+}
+main .new-thread {
+  padding: 8px;
+}
+.request .secondary:hover,
+.composer .stop:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+.composer {
+  padding-top: 6px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.compose-head,
+.compose-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.compose-head button,
+.composer .stop {
+  width: auto;
+}
+.compose-input,
+.request {
+  border-radius: 10px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  padding: 8px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+.compose-input:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+.composer textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  resize: none;
+  field-sizing: content;
+  min-height: 3em;
+  max-height: 18vh;
+  padding: 2px 3px;
+}
+.compose-input textarea:focus-visible {
+  outline: none;
+}
+.composer select {
+  min-width: 0;
+  flex: 1;
+  font-size: 0.93em;
+  margin: 0;
+  padding: 4px;
+  border-radius: 5px;
+}
+.composer .send {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  padding: 0;
+  flex-shrink: 0;
+}
+.composer button:disabled,
+.composer select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.compose-hint,
+.permission {
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+.compose-hint {
+  margin: 5px 2px 0;
+}
+.composer [role="alert"] {
+  color: var(--vscode-errorForeground);
+  margin-bottom: 6px;
+}
+.composer .stop,
+.request .secondary {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  justify-content: center;
+}
+.composer .stop {
+  font-size: 0.9em;
+  gap: 4px;
+  margin-left: auto;
+}
+.request button,
+.request + .stop {
+  margin-top: 6px;
+}
+.request pre {
+  white-space: pre-wrap;
+  font-family: var(--vscode-editor-font-family);
+  max-height: 16vh;
+  overflow: auto;
+}
+.request fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 3px;
+  margin: 0;
+}
+.request legend {
+  font-weight: 600;
+}
+.request label {
+  margin: 4px 0;
+  cursor: pointer;
+  padding: 5px;
+  align-items: baseline;
+}
+.request label:has(input:checked) {
+  border-color: var(--vscode-focusBorder);
+}
+.request input {
+  width: auto;
+  flex-shrink: 0;
+}
+.request small {
+  white-space: normal;
+  display: block;
+}
+.request textarea {
+  border: 1px solid var(--vscode-panel-border);
+}
+#root main:has(.composer, .new-thread, .permission) footer {
+  margin-top: 0;
+}

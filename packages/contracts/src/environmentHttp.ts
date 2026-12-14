@@ -647,6 +647,13 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
+    HttpApiEndpoint.post("signOutBearer", "/api/auth/session/sign-out", {
+      headers: OptionalBearerHeaders,
+      success: AuthClientSessionRevokeResult,
+      error: [EnvironmentInternalError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
     HttpApiEndpoint.post("revokeClient", "/api/auth/clients/revoke", {
       headers: OptionalBearerHeaders,
       payload: AuthRevokeClientSessionInput,
