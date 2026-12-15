@@ -114,6 +114,30 @@ it("cancels the topmost control, confirms redirects and undoes a reset", async (
   await expect.element(next).toHaveTextContent("3 · Verify");
 });
 
+it("fits the full revision route when opening a workflow beside its timeline", async () => {
+  const guide = createNode("instructions", "Guidance", { x: -245, y: 0 });
+  const author = createNode("agent", "Draft", { x: 60, y: 0 });
+  const gate = createNode("approval", "Review", { x: 60, y: 200 });
+  const graph: Graph = {
+    nodes: [guide, author, gate],
+    links: [
+      { from: guide.id, port: "guidance", to: author.id },
+      { from: author.id, port: "next", to: gate.id },
+      { from: gate.id, port: "second", to: author.id },
+    ],
+  };
+  await using screen = await render(<Harness width={550} graph={graph} />);
+  const canvas = screen.container.querySelector(".react-flow")!;
+  await expect.element(screen.getByRole("group", { name: "3 · Review" })).toBeVisible();
+  const revision = screen
+    .getByTestId(`rf__edge-${gate.id}/second/${author.id}`)
+    .getByText("Revise");
+  await expect.element(revision).toBeInTheDocument();
+  await expect
+    .poll(() => revision.element().getBoundingClientRect().right)
+    .toBeLessThanOrEqual(canvas.getBoundingClientRect().right);
+});
+
 it("fits 50 steps with a return route and moves a focused step by keyboard", async () => {
   const nodes = Array.from({ length: 50 }, (_, i) =>
     createNode("agent", "Task " + (i + 1), { x: (i % 10) * 260, y: Math.floor(i / 10) * 150 }),

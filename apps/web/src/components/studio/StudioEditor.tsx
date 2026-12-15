@@ -511,11 +511,7 @@ function Canvas({
             edges={edges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            fitView
-            fitViewOptions={{ maxZoom: 1, padding: 0.22 }}
-            onInit={() => {
-              if (graph.nodes.length) fit();
-            }}
+            onInit={fit}
             minZoom={0.1}
             deleteKeyCode={null}
             multiSelectionKeyCode={null}

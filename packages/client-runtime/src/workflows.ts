@@ -692,7 +692,7 @@ function factValue(value: unknown): string | null {
 
 /**
  * What an agent step has to say for itself: its words, and the short facts of its result. With no
- * closing words kept, the longest piece of prose in the result stands in for them.
+ * closing words kept, use its summary or the longest piece of prose in the result.
  */
 export function workflowAgentSummary(beat: Pick<WorkflowBeat, "result" | "said">): {
   readonly said: string | null;
@@ -707,8 +707,12 @@ export function workflowAgentSummary(beat: Pick<WorkflowBeat, "result" | "said">
     return { said: kept === "" ? null : kept, facts: [] };
   }
   const entries = Object.entries(result);
+  const summary =
+    kept === "" && "summary" in result && typeof result.summary === "string"
+      ? result.summary.trim()
+      : "";
   const prose =
-    kept !== ""
+    kept !== "" || summary !== ""
       ? null
       : (entries
           .filter(
@@ -718,9 +722,10 @@ export function workflowAgentSummary(beat: Pick<WorkflowBeat, "result" | "said">
           .slice()
           .sort((left, right) => right[1].length - left[1].length)[0] ?? null);
   return {
-    said: kept !== "" ? kept : (prose?.[1].trim() ?? null),
+    said: kept || summary || prose?.[1].trim() || null,
     facts: entries
       .flatMap(([key, value]) => {
+        if (summary && key === "summary") return [];
         const text = factValue(value);
         return text === null ? [] : [{ label: words(key), value: text }];
       })

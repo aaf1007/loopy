@@ -4,6 +4,7 @@ import { ProjectId, StudioBundle, WS_METHODS } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import { waitForStudioDialog } from "./studio-dialog.ts";
 import { T3_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -41,6 +42,7 @@ test(
       await library.tap();
       const template = dialog.getByText("Plan and deliver", { exact: true });
       await template.waitFor();
+      await waitForStudioDialog(browser);
       await app.screenshot("templates");
       await template.tap();
       await expect(workflowName).toHaveValue("Plan and deliver");
@@ -53,6 +55,7 @@ test(
       await button("Set as project default").tap();
       const confirm = dialog.getByRole("button", "Set as project default");
       await confirm.waitFor();
+      await waitForStudioDialog(browser);
       await app.screenshot("default");
       await confirm.tap();
       await button("Clear project default").waitFor();

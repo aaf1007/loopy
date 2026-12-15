@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { waitForStudioDialog } from "./studio-dialog.ts";
 import { T3_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -174,6 +175,7 @@ test(
       await button("Run workflow").tap();
       const dialog = screen.getByRole("dialog");
       await dialog.getByRole("textbox").fill("Add a saved search to mobile");
+      await waitForStudioDialog(browser);
       await app.screenshot("start");
       await dialog.getByRole("button", "Run workflow", { exact: true }).tap();
       await button("Revise").waitFor();

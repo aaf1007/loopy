@@ -330,6 +330,18 @@ describe("workflowAgentSummary", () => {
     });
   });
 
+  it("uses an explicit validation summary even when it is too short for a paragraph", () => {
+    for (const summary of [
+      "All checks passed.",
+      "The release note mentions saved searches and offline use.",
+    ]) {
+      expect(workflowAgentSummary({ said: null, result: { passed: true, summary } })).toEqual({
+        said: summary,
+        facts: [{ label: "passed", value: "yes" }],
+      });
+    }
+  });
+
   it("lets the longest prose of a result speak when no closing words were kept", () => {
     const summary =
       "The draft is stored per thread id, and a reload before the thread exists drops it for good.";

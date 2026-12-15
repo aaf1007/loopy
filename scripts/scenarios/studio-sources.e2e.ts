@@ -69,7 +69,8 @@ test(
     await expect.poll(focused).toBe(true);
     await browser.keyboard.type("Always ");
     await button("Cancel").tap();
-    await button("Confirm").waitFor();
+    const discard = screen.getByRole("alertdialog", "Leave without saving?");
+    await expect(discard.getByRole("button", "Cancel")).toBeFocused();
     await browser.keyboard.press("Escape");
     await button("Confirm").waitFor({ state: "hidden" });
     await button("Review changes").tap();

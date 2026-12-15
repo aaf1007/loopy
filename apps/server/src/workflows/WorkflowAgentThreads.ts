@@ -319,10 +319,14 @@ const make = Effect.gen(function* () {
         const records = yield* threads
           .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"])
           .pipe(Effect.mapError(failed("Could not read the turn's reply")));
+        const report = subagentResultForRun(records, run);
+        // A submitted result can be the entire reply. Keep the delegated-task fallback out of the transcript.
+        const outputOnly =
+          run.output !== undefined && report.messageId === null && report.turnItemId === null;
         return {
           ending: "completed" as const,
           detail: "",
-          reply: subagentResultForRun(records, run).text,
+          reply: outputOnly ? "" : report.text,
           ...(run.output === undefined ? {} : { output: run.output.value }),
         };
       }
