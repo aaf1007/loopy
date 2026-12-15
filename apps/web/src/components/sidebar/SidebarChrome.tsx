@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import loopyIconDark from "../../../../../assets/loopy/illustrated/app-icon-dark.svg";
 import loopyIconLight from "../../../../../assets/loopy/illustrated/app-icon-light.svg";
+import mascot from "../../../../../assets/loopy/illustrated/mascot.webp";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
@@ -23,6 +24,8 @@ import {
   resolveSidebarStageBackdropVariant,
   SidebarStageBackdrop,
   useEnvironmentStageLabel,
+  useSidebarStageBackdropVariant,
+  type SidebarStageBackdropVariant,
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -79,7 +82,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
         <div className="flex shrink-0 items-center gap-1">
-          <SidebarBrand onBackdrop={backdropVariant !== null} />
+          <SidebarBrand variant={backdropVariant} />
           {isElectron ? (
             <div className="hidden items-center md:flex">
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
@@ -106,6 +109,7 @@ export function SidebarBrandWidthProbe({
   isElectron: boolean;
   onWidthChange: (width: number) => void;
 }) {
+  const variant = useSidebarStageBackdropVariant(useEnvironmentIdentificationMode());
   const observeWidth = (probe: HTMLDivElement) => {
     return observeResize(probe, ([entry]) => {
       if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
@@ -119,7 +123,7 @@ export function SidebarBrandWidthProbe({
       ref={observeWidth}
     >
       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
-        <SidebarBrandMark onBackdrop={false} />
+        <SidebarBrandMark variant={variant} />
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
     </div>
@@ -169,31 +173,37 @@ function HistoryNavigationButton({
   );
 }
 
-function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+function SidebarBrand({ variant }: { variant: SidebarStageBackdropVariant | null }) {
   const gt = useGT();
   return (
     <Link
       aria-label={gt("{appName} home", { appName: APP_BASE_NAME })}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
-        onBackdrop ? "text-white" : "text-foreground",
+        variant ? "text-white" : "text-foreground",
       )}
       to="/"
     >
-      <SidebarBrandMark onBackdrop={onBackdrop} />
+      <SidebarBrandMark variant={variant} />
     </Link>
   );
 }
 
-function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVariant | null }) {
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <img alt="" className="size-6 shrink-0 dark:hidden" src={loopyIconLight} />
-      <img alt="" className="hidden size-6 shrink-0 dark:block" src={loopyIconDark} />
+      {variant === "preview" ? (
+        <img alt="" width={480} height={330} className="h-7 w-auto shrink-0" src={mascot} />
+      ) : (
+        <>
+          <img alt="" className="size-6 shrink-0 dark:hidden" src={loopyIconLight} />
+          <img alt="" className="hidden size-6 shrink-0 dark:block" src={loopyIconDark} />
+        </>
+      )}
       <span
         className={cn(
           "min-w-0 truncate text-sm font-semibold tracking-tight [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-white" : "text-foreground",
+          variant ? "text-white" : "text-foreground",
         )}
       >
         {APP_BASE_NAME}

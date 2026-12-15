@@ -53,6 +53,15 @@ const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, s
 function environmentIdentificationOptions(
   stageVariant: SidebarStageBackdropVariant | null,
 ): ReadonlyArray<readonly [EnvironmentIdentificationMode, string]> {
+  if (stageVariant === "preview") {
+    return [
+      ["artwork", msg("Preview artwork")],
+      ["nightly-artwork", msg("Nightly artwork")],
+      ["dev-artwork", msg("Dev artwork")],
+      ["pill", msg("Version pill")],
+      ["none", msg("None")],
+    ];
+  }
   if (stageVariant === "dev") {
     return [
       ["artwork", msg("Dev artwork")],
@@ -126,7 +135,7 @@ export function AppearanceSettingsPanel() {
       ? gt("Only built-in themes show artwork, so this theme shows the version pill.")
       : gt("Only built-in themes show artwork.")
     : environmentStageVariant
-      ? gt("Choose how Dev and Nightly environments are identified.")
+      ? gt("Choose how to identify this build in the sidebar.")
       : gt("Show Dev or Nightly artwork in the sidebar header.");
   const ditherSearchFallbacks = useDitherSearchFallbacks();
   const glassOpacityRatio =

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="96" viewBox="0 0 288 96" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="ink" x2="1" y2=".3">
+      <stop stop-color="#103a51"/>
+      <stop offset=".5" stop-color="#071b2a"/>
+      <stop offset="1" stop-color="#103445"/>
+    </linearGradient>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="60">
+      <stop stop-color="#2469b0"/>
+      <stop offset=".43" stop-color="#122f55"/>
+      <stop offset=".65" stop-color="#0a263e"/>
+      <stop offset="1" stop-color="#125e76"/>
+    </linearGradient>
+    <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" x2="288">
+      <stop stop-color="#0e78ad"/>
+      <stop offset=".18" stop-color="#39e4c7"/>
+      <stop offset=".3" stop-color="#0b8395"/>
+      <stop offset=".4" stop-color="#65ffdf"/>
+      <stop offset=".57" stop-color="#176bad"/>
+      <stop offset=".78" stop-color="#1298a5"/>
+      <stop offset=".96" stop-color="#44e3c3"/>
+      <stop offset="1" stop-color="#00a7b9"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop stop-color="#021425" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#021425" stop-opacity=".44"/>
+      <stop offset=".58" stop-color="#021425" stop-opacity="0"/>
+    </linearGradient>
+    <path id="ribbon" d="M-24 20Q36 84 94 26L116 4Q174-54 232 4L259 31Q285 57 314 28"/>
+    <path id="return" d="M-30 38Q28-40 94 26L109 41Q152 84 195 41L235 1Q266-30 306 10"/>
+  </defs>
+  <path fill="url(#ink)" d="M0 0h288v96H0z"/>
+  <use href="#return" stroke="url(#back)" stroke-width="18"/>
+  <use href="#return" transform="translate(0 10)" stroke="#85cfff" stroke-opacity=".35"/>
+  <use href="#ribbon" transform="translate(0 16)" stroke="#62f8e5" stroke-opacity=".52"/>
+  <use href="#ribbon" stroke="url(#face)" stroke-width="15"/>
+  <use href="#ribbon" transform="translate(0 -7)" stroke="#b6fff0" stroke-opacity=".65"/>
+  <path fill="url(#shade)" d="M0 0h288v96H0z"/>
+</svg>

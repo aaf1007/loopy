@@ -2,11 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
 import { useId } from "react";
 
+import previewLoop from "../../../../assets/loopy/illustrated/preview-loop.svg";
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
 
-export type SidebarStageBackdropVariant = "nightly" | "dev";
+export type SidebarStageBackdropVariant = "preview" | "nightly" | "dev";
 export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly" | "Preview";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
@@ -19,7 +20,8 @@ export function resolveSidebarStageBackdropVariant(
   if (mode === "dev-artwork") return "dev";
   if (mode !== "artwork") return null;
   const normalized = stageLabel.trim().toLowerCase();
-  if (normalized === "nightly" || normalized === "preview") return "nightly";
+  if (normalized === "preview") return "preview";
+  if (normalized === "nightly") return "nightly";
   if (normalized === "dev") return "dev";
   return null;
 }
@@ -65,10 +67,14 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "preview") return <img alt="" className="h-full w-full" src={previewLoop} />;
   return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "preview") {
+    return <img alt="" className="h-full w-full object-cover object-left" src={previewLoop} />;
+  }
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
 }
 
