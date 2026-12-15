@@ -13,7 +13,9 @@ test(
   "Studio templates, project defaults and portable copies",
   WEB,
   async ({ app, browser, t3, screen }) => {
-    const project = await t3.project("Studio library");
+    const project = await t3.project("Studio library", {
+      "invalid.loopy.json": '{"format":"loopy-studio/v1","workflows":[]}',
+    });
     const thread = await t3.thread({ project, title: "Publish notes", messages: ["first"] });
     const rpc = () => rpcClient(T3_HOME, app.baseUrl ?? "");
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
@@ -37,8 +39,10 @@ test(
       await screen.getByText("Open Studio", { exact: true }).tap();
       await button("Add node").waitFor();
       await library.tap();
+      const template = dialog.getByText("Plan and deliver", { exact: true });
+      await template.waitFor();
       await app.screenshot("templates");
-      await dialog.getByText("Plan and deliver", { exact: true }).tap();
+      await template.tap();
       await expect(workflowName).toHaveValue("Plan and deliver");
       await button("Create workflow").tap();
       await button("Run workflow").waitFor();
@@ -47,8 +51,10 @@ test(
       const first = url.searchParams.get("workflow")!;
       expect(first).toBeTruthy();
       await button("Set as project default").tap();
+      const confirm = dialog.getByRole("button", "Set as project default");
+      await confirm.waitFor();
       await app.screenshot("default");
-      await dialog.getByRole("button", "Set as project default").tap();
+      await confirm.tap();
       await button("Clear project default").waitFor();
       await app.screenshot("library");
       await library.tap();
@@ -65,9 +71,12 @@ test(
       expect(bundle.workflows[0]?.graph.nodes.length).toBe(4);
       expect(file).not.toContain(projectId);
       await library.tap();
-      await browser
-        .locator('input[type="file"][accept*="json"]')
-        .setInputFiles(download.absolutePath);
+      const upload = browser.locator('input[type="file"][accept*="json"]');
+      await upload.setInputFiles(project + "/invalid.loopy.json");
+      await expect(dialog.getByRole("alert")).toContainText(
+        "Choose a valid Loopy Studio JSON file.",
+      );
+      await upload.setInputFiles(download.absolutePath);
       await expect(workflowName).toHaveValue("Plan and deliver");
       await button("Create workflow").tap();
       await dialog.getByRole("alert").waitFor();

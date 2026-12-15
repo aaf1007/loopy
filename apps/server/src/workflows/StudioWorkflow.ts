@@ -4,6 +4,7 @@ import {
   type StudioDocument,
   type StudioStep,
 } from "@t3tools/contracts";
+import { limitSection } from "@t3tools/provider-core/server/textGenerationUtils";
 import {
   analyzeStudioGraph,
   matchesStudioRule,
@@ -212,7 +213,7 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
               yield* perform(
                 node,
                 [node.text, item].filter(Boolean).join("\n"),
-                item.slice(0, 128),
+                item.slice(0, 128).toWellFormed(),
               );
           }
           break;
@@ -226,7 +227,7 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
             title: node.text.trim() || node.name,
             choices,
             data: {
-              body: [values.result || values.request, ...notes].join("\n\n").slice(0, 4000),
+              body: limitSection([values.result || values.request, ...notes].join("\n\n"), 4_000),
             },
           });
           if (Option.isNone(answer)) return yield* stop("Approval unavailable.");
@@ -279,5 +280,5 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
     yield* fire("finish");
   });
   yield* run(documents[0]!, ref.threadId ? "chat" : "manual", "", []);
-  return [closing, values.result].filter(Boolean).join("\n\n").slice(0, 16_000);
+  return limitSection([closing, values.result].filter(Boolean).join("\n\n"), 16_000);
 });

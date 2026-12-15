@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { StudioGraph, StudioProposal, studioNodeKinds } from "./studio.ts";
 
-const decodeGraph = Schema.decodeSync(StudioGraph);
+const decodeGraph = Schema.decodeUnknownSync(StudioGraph);
 const valid = Schema.is(StudioGraph);
 it("round trips a partial graph with a loop, two outcomes and shared guidance, rejecting malformed connections", () => {
   const nodes = studioNodeKinds.map((kind) => ({

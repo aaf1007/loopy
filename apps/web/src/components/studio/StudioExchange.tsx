@@ -78,18 +78,17 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
     setError("");
   }
   async function load(file: File) {
+    if (file.size > 2 * 1024 * 1024) {
+      setError(gt("Shared workflows must fit in 2 MiB."));
+      return;
+    }
     setBusy(true);
     try {
-      if (file.size > 2 * 1024 * 1024) {
-        setError(gt("Shared workflows must fit in 2 MiB."));
-        return;
-      }
       preview(decode(await file.text()), "import");
     } catch {
       setError(gt("Choose a valid Loopy Studio JSON file."));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   async function loadSaved() {
     if (!summary || disabled || busy) return;

@@ -72,7 +72,10 @@ test(
     const choice = button("Choose workflow");
     const choose = async (name: string) => {
       await choice.tap();
-      await screen.getByRole("menuitem", name, { exact: true }).tap();
+      const entry = screen.getByRole("menuitem", name, { exact: true });
+      await entry.waitFor();
+      if (name === "Another review") await app.screenshot("choices");
+      await entry.tap();
     };
     const send = async (request: string) => {
       const composer = screen.getByRole("textbox");
@@ -160,6 +163,7 @@ test(
       await expect(choice).toContainText("No workflow");
       await t3.open(thread);
       await expect(choice).toContainText("No workflow");
+      await app.screenshot("opt-out");
       await send("A normal conversation");
       await expect
         .poll(async () => (await projection(thread.threadId)).runs.length)

@@ -434,6 +434,120 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect(
+  "runs each process instruction in order and forwards matching agent hook results once",
+  () =>
+    Effect.gen(function* () {
+      const doc = document("root", [
+        node("process", "release", { detail: "Collect changes\n\nDraft notes" }),
+        node("hook", "review", {
+          settings: {
+            kind: "hook",
+            on: "afterAgent",
+            action: "agent",
+            rule: { field: "result", operator: "contains", value: "changes" },
+          },
+        }),
+      ]);
+      const { boot, calls } = yield* harness([doc], (_call, index) =>
+        done(["two changes", "list both fixes", "draft ready"][index - 1]!),
+      );
+      yield* boot(
+        Effect.gen(function* () {
+          const engine = yield* Workflows;
+          const { runId } = yield* engine.start(studioWorkflowName, ref, options);
+          const completed = yield* engine.waitFor(runId, (run) => run.endedAt !== null);
+          assert.equal(completed.result, "draft ready");
+          assert.lengthOf(calls, 3);
+          assert.include(calls[0]!.prompt, "Do release\nCollect changes");
+          assert.notInclude(calls[0]!.prompt, "Draft notes");
+          assert.isUndefined(calls[1]!.thread);
+          assert.include(calls[1]!.prompt, "Related step · Collect changes");
+          assert.include(calls[1]!.prompt, "two changes");
+          assert.equal(calls[2]!.thread, "agent-1");
+          assert.include(calls[2]!.prompt, "Do release\nDraft notes");
+          assert.include(calls[2]!.prompt, "Previous result\ntwo changes");
+          assert.include(calls[2]!.prompt, "Hook result\nlist both fixes");
+          const { steps } = yield* engine.get(runId);
+          assert.equal(steps.at(-1)?.result, "Skipped · rule did not match");
+        }),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "requires a structured verdict before an agent validation can release the next step",
+  () =>
+    Effect.gen(function* () {
+      const doc = document(
+        "root",
+        [node("agent", "draft"), node("validation", "proof"), node("agent", "publish")],
+        [link("draft", "proof"), link("proof", "publish")],
+      );
+      for (const passed of [false, true]) {
+        const summary = passed ? "all checks passed" : "missing tests";
+        const { boot, calls } = yield* harness([doc], (call) =>
+          call.outputSchema ? { ...done("checked"), output: { passed, summary } } : done("ready"),
+        );
+        yield* boot(
+          Effect.gen(function* () {
+            const engine = yield* Workflows;
+            const { runId } = yield* engine.start(studioWorkflowName, ref, options);
+            const ended = yield* engine.waitFor(runId, (run) => run.endedAt !== null);
+            assert.equal(ended.status, passed ? "completed" : "stopped");
+            assert.lengthOf(calls, passed ? 3 : 2);
+            assert.isUndefined(calls[1]!.thread);
+            assert.include(calls[1]!.prompt, "Previous result\nready");
+            if (passed) {
+              assert.equal(calls[2]!.thread, "agent-1");
+              assert.include(calls[2]!.prompt, summary);
+            } else assert.include(ended.detail, summary);
+          }),
+        );
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "marks truncated approval previews without splitting an emoji or changing the next step",
+  () =>
+    Effect.gen(function* () {
+      const doc = document(
+        "root",
+        [
+          node("agent", "draft"),
+          node("approval", "gate"),
+          node("agent", "publish"),
+          node("stop", "end"),
+        ],
+        [link("draft", "gate"), link("gate", "publish", "first"), link("gate", "end", "second")],
+      );
+      const prefix = "a".repeat(3999);
+      const full = prefix + "🚀 evidence";
+      const { boot, calls } = yield* harness([doc], () => done(full));
+      yield* boot(
+        Effect.gen(function* () {
+          const engine = yield* Workflows;
+          const { runId } = yield* engine.start(studioWorkflowName, ref, options);
+          yield* engine.waitFor(
+            runId,
+            (run) => run.status === "waiting" && !!run.detail?.includes("gate"),
+          );
+          const [question] = yield* engine.questions;
+          assert.deepStrictEqual(question!.request, {
+            title: "Do gate",
+            choices: ["Approve", "Revise"],
+            data: { body: prefix + "\n\n[truncated]" },
+          });
+          yield* engine.answer(runId, question!.name, { choice: "Approve" });
+          const ended = yield* engine.waitFor(runId, (run) => run.endedAt !== null);
+          assert.equal(ended.result, full);
+          assert.include(calls[1]!.prompt, full);
+        }),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect("retries a failed step without repeating earlier work and can cancel a waiting run", () =>
   Effect.gen(function* () {
     const doc = document(
