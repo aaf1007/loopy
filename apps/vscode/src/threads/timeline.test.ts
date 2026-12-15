@@ -1,4 +1,11 @@
-import { RunId, ThreadId } from "@t3tools/contracts";
+import {
+  CheckpointId,
+  CheckpointScopeId,
+  CheckpointRef,
+  NodeId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   EMPTY_THREAD_HISTORY_META,
   mergeOlderHistoryIntoProjection,
@@ -20,6 +27,7 @@ import {
   makeRun,
   makeRuntimeRequest,
   makeThreadProjection,
+  makeTurnItemBase,
   makeUserInputRequestItem,
   makeUserMessageItem,
 } from "./testFixtures.ts";
@@ -27,6 +35,55 @@ import {
 describe("createReadOnlyTimelineProjector and incremental patches", () => {
   const threadId = ThreadId.make("thread-live");
   const runId = RunId.make("run-1");
+
+  it("keeps the full file count but only offers the matching checkpoint’s listed paths", () => {
+    const base = makeTurnItemBase({ id: "changes", threadId, runId, ordinal: 1 });
+    const id = CheckpointId.make("checkpoint");
+    const scopeId = CheckpointScopeId.make("scope");
+    const files = [{ path: "a.ts", kind: "modified", additions: 4, deletions: 1 }];
+    const projection = makeThreadProjection({
+      threadId,
+      projectId: "proj-1",
+      items: [
+        {
+          ...base,
+          type: "checkpoint",
+          checkpointId: id,
+          scopeId,
+          files: [],
+          filesOmitted: true,
+        },
+      ],
+    });
+    const checkpoint = {
+      id,
+      scopeId,
+      threadId,
+      runId,
+      nodeId: NodeId.make("node"),
+      ordinalWithinScope: 2,
+      parentCheckpointId: null,
+      appRunOrdinal: 1,
+      ref: CheckpointRef.make("refs/t3/orchestration-v2/checkpoints/test/ordinal/2"),
+      status: "ready" as const,
+      files,
+      filesTotal: { count: 5, additions: 9, deletions: 2 },
+      capturedAt: base.updatedAt,
+    };
+    const project = (scope: typeof scopeId) =>
+      createReadOnlyTimelineProjector().project({
+        environmentId: FIXTURE_ENV_LOCAL,
+        projection: { ...projection, checkpoints: [{ ...checkpoint, scopeId: scope }] },
+        sequence: 1,
+        history: EMPTY_THREAD_HISTORY_META,
+        environmentLabel: "Local",
+      }).items[0];
+    expect(project(scopeId)).toMatchObject({
+      checkpoint: { files, count: 5, ordinal: 2 },
+      detail: expect.stringContaining("1 of 5"),
+    });
+    expect(project(CheckpointScopeId.make("other"))).not.toHaveProperty("checkpoint");
+  });
 
   it("projects messages, streamed text, tool summaries, pending approvals, and resolved questions read-only", () => {
     const projector = createReadOnlyTimelineProjector();

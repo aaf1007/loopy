@@ -17,10 +17,12 @@ main {
   padding: 4px clamp(12px, 3.2vw, 24px) 20px;
 }
 .title {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--vscode-panel-border);
+  padding: 7px 10px 0;
+  gap: 3px;
 }
 .title h1 {
+  min-width: 0;
+  margin-right: auto;
   font-size: 1em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -47,7 +49,7 @@ select {
 }
 article {
   line-height: 1.58;
-  margin: 16px 0;
+  margin: 10px 0 14px;
 }
 .tool,
 footer {
@@ -68,16 +70,18 @@ aside {
   background: var(--vscode-textBlockQuote-background);
 }
 footer {
-  padding: 6px 12px;
+  padding: 4px 12px 9px;
+  border: 0;
   flex-wrap: wrap;
+  font-size: 0.89em;
 }
 footer button {
+  padding: 4px;
   width: auto;
-  margin-left: auto;
 }
 footer i {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
@@ -99,11 +103,12 @@ footer .online {
   margin-bottom: 10px;
 }
 .prompt {
-  margin: 18px 0 16px auto;
+  margin: 8px 0 16px auto;
   background: var(--vscode-chat-requestBubbleBackground, var(--vscode-textBlockQuote-background));
   border-color: var(--vscode-chat-requestBorder, var(--vscode-panel-border));
   width: fit-content;
-  max-width: 93%;
+  max-width: 91%;
+  border-radius: 13px 13px 3px 13px;
 }
 .prompt article {
   margin: 0;
@@ -311,4 +316,78 @@ summary.tool:hover {
 }
 .tool-detail .failed {
   color: var(--vscode-errorForeground);
+}
+
+.title button {
+  padding: 5px;
+  max-width: 100%;
+  gap: 5px;
+}
+.title h1:has(:focus-visible) {
+  overflow: visible;
+}
+.access-mode {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+}
+.changes {
+  margin: 12px 0;
+  border-radius: 9px;
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-panel-border));
+}
+.changes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 3px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border-radius: 8px;
+}
+.changes button {
+  font-size: 0.94em;
+  gap: 6px;
+}
+.changes-head button {
+  width: auto;
+  padding: 6px;
+}
+.toggle-files {
+  font-weight: 600;
+}
+.toggle-files[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.changes .review {
+  color: var(--vscode-textLink-foreground);
+}
+.change-file bdi {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.changes .change-file {
+  border-top: 1px solid var(--vscode-panel-border);
+  border-radius: 0;
+  padding: 10px;
+}
+.change-file .added {
+  color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green));
+  margin-left: auto;
+}
+.change-file .removed {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-charts-red));
+}
+.change-file span {
+  font-family: var(--vscode-editor-font-family);
+  flex: none;
+}
+.change-file svg {
+  color: var(--vscode-descriptionForeground);
+}
+.changes .partial {
+  font-size: 0.92em;
+  color: var(--vscode-descriptionForeground);
+  padding: 7px;
 }

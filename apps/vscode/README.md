@@ -9,7 +9,7 @@ Start and follow conversations on the local Loopy server in a trusted VS Code de
 
 ## Chat
 
-Choose **New thread**, select a provider and model, then type your message. Enter sends it and Shift+Enter adds a line. New threads require approval. Replies keep the existing thread’s access and interaction modes. Use **Stop** to interrupt an active turn. Approvals and questions update in both clients, so you can respond in either one.
+Choose **New thread**, choose a model grouped by provider, then type your message. Enter sends it and Shift+Enter adds a line. New threads require approval. Replies keep the existing thread’s access and interaction modes. Use **Stop** to interrupt an active turn. Approvals and questions update in both clients, so you can respond in either one.
 
 If you see **Enable chat**, disconnect and pair again with both permissions. An existing read-only session stays read-only.
 
@@ -21,7 +21,7 @@ Select text in a local file, right-click and choose **Send to Loopy**. You can a
 
 Loopy captures the text at the time you attach it, including unsaved changes. It does not save the file. Reattach it to include later edits. The captured text becomes part of the conversation when you send. Save untitled documents first. For large files, select a smaller section.
 
-Expand a **Checkpoint** and choose a file to review that turn in VS Code’s read-only diff editor. Loopy needs Git and both local checkpoints. The diff uses the recorded versions, even if you have edited the file since. Loopy flags incomplete file lists and skips missing, binary or non-UTF-8 snapshots and files over 2 MiB.
+Select **Review changes** under a reply. A single file opens directly in VS Code’s read-only diff editor. For several files, choose a file from the list. Each row shows lines added and removed for that turn. Loopy needs Git and both local checkpoints. The diff uses the recorded versions, even if you have edited the file since. Loopy flags incomplete file lists and skips missing, binary or non-UTF-8 snapshots and files over 2 MiB.
 
 Expand a command summary to inspect the commands, exit status and available output previews. Code blocks include a copy button. Select a file reference to open it in the editor at the indicated line. Files must be inside the selected checkout and an open workspace folder. Remote images are not fetched.
 

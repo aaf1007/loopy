@@ -301,7 +301,7 @@ export function activate(context: vscode.ExtensionContext) {
                   item?.kind !== "tool-summary" ||
                   item.itemType !== "checkpoint" ||
                   !item.checkpoint ||
-                  !item.changedFiles.includes(message.path)
+                  !item.checkpoint.files.some((file) => file.path === message.path)
                 )
                   return;
                 const current = syncToken;

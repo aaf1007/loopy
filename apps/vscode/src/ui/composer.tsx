@@ -1,5 +1,5 @@
-import { Paperclip, FileText, ArrowUp, Plus, Square, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, Boxes, Paperclip, FileText, ArrowUp, Plus, Square, X } from "lucide-react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import {
   buildPendingUserInputAnswers,
   togglePendingUserInputOptionSelection,
@@ -11,6 +11,27 @@ import type { ChatAccess } from "../connection/chat";
 import type { ReadOnlyPendingRequest, ReadOnlyTimelineSnapshot } from "../threads/timeline";
 
 type Respond = (action: ChatAction) => void;
+
+const ModelOptions = memo(function ModelOptions({
+  provider,
+}: {
+  provider: ChatAccess["providers"][number];
+}) {
+  return (
+    <optgroup label={provider.name}>
+      {provider.models.map((model) => (
+        <option
+          key={model.id}
+          data-provider={provider.id}
+          data-model={model.id}
+          value={JSON.stringify([provider.id, model.id])}
+        >
+          {model.name}
+        </option>
+      ))}
+    </optgroup>
+  );
+});
 
 function Request({
   request,
@@ -118,6 +139,7 @@ function Request({
 
 export function Composer({
   access,
+  startNew,
   editor,
   timeline,
   live,
@@ -126,6 +148,7 @@ export function Composer({
   respond,
 }: {
   access: ChatAccess;
+  startNew: boolean;
   editor: EditorState;
   timeline: ReadOnlyTimelineSnapshot | null;
   live: boolean;
@@ -133,15 +156,17 @@ export function Composer({
   request: ReadOnlyPendingRequest | undefined;
   respond: Respond;
 }) {
-  const [expanded, expand] = useState(Boolean(editor.draft));
+  const [expanded, expand] = useState(startNew || Boolean(editor.draft));
   const [local, setLocal] = useState<Draft | null>(editor.draft);
   const message = useRef<HTMLTextAreaElement>(null);
+  const focusNew = useRef(startNew);
   useLayoutEffect(() => {
     const input = message.current;
-    if (!editor.focusMessage || !input) return;
+    if (!input || (!editor.focusMessage && !(expanded && focusNew.current))) return;
+    focusNew.current = false;
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
-  }, [editor]);
+  }, [editor, expanded]);
   const controls = timeline?.controls;
   const draft = local ?? {
     text: "",
@@ -168,7 +193,10 @@ export function Composer({
       <button
         className="new-thread primary"
         aria-label="Create new thread"
-        onClick={() => expand(true)}
+        onClick={() => {
+          focusNew.current = true;
+          expand(true);
+        }}
       >
         <Plus size={15} /> New thread
       </button>
@@ -212,24 +240,26 @@ export function Composer({
             </div>
           )}
           <div className="compose-input">
-            {editor.attachments.map((file) => (
-              <div key={file.id} className="editor-file">
-                <FileText size={14} />
-                <span>{file.label}</span>
-                {file.dirty && <small>Unsaved</small>}
-                <button
-                  disabled={editor.pending}
-                  aria-label={"Remove " + file.label}
-                  onClick={() => respond({ kind: "remove-context", id: file.id })}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
+            <div className="attachments">
+              {editor.attachments.map((file) => (
+                <div key={file.id} className="editor-file">
+                  <FileText size={14} />
+                  <bdi>{file.label}</bdi>
+                  {file.dirty && <small>Unsaved</small>}
+                  <button
+                    disabled={editor.pending}
+                    aria-label={"Remove " + file.label}
+                    onClick={() => respond({ kind: "remove-context", id: file.id })}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
             <textarea
               ref={message}
-              rows={3}
-              placeholder={timeline ? "Message this thread" : "What should the agent do?"}
+              rows={2}
+              placeholder={timeline ? "Message Loopy…" : "What should the agent do?"}
               aria-label="Message"
               value={draft.text}
               disabled={editor.pending}
@@ -250,46 +280,33 @@ export function Composer({
               >
                 <Paperclip size={15} />
               </button>
-              <select
-                aria-label="Provider"
-                disabled={disabled || timeline?.isWorking}
-                value={provider?.id ?? ""}
-                onChange={(e) => {
-                  const p = providers.find((p) => p.id === e.target.value);
-                  if (p)
-                    update({
-                      provider: p.id,
-                      model: (p.models.find((m) => m.preferred) ?? p.models[0])?.id ?? "",
-                    });
-                }}
-              >
-                <option disabled value="">
-                  Provider
-                </option>
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+              <div className="model-picker">
+                <Boxes size={15} aria-hidden />
+                <span>
+                  {provider && model ? provider.name + " · " + model.name : "Choose model"}
+                </span>
+                <ChevronDown size={13} aria-hidden />
+                <select
+                  aria-label="Provider and model"
+                  disabled={disabled || timeline?.isWorking || !providers.length}
+                  value={provider && model ? JSON.stringify([provider.id, model.id]) : ""}
+                  onChange={(event) => {
+                    const option = event.currentTarget.selectedOptions[0];
+                    if (option?.dataset.provider && option.dataset.model)
+                      update({ provider: option.dataset.provider, model: option.dataset.model });
+                  }}
+                >
+                  <option disabled value="">
+                    Choose model
                   </option>
-                ))}
-              </select>
-              <select
-                aria-label="Model"
-                disabled={disabled || !provider || timeline?.isWorking}
-                value={model?.id ?? ""}
-                onChange={(e) => update({ model: e.target.value })}
-              >
-                <option disabled value="">
-                  Model
-                </option>
-                {provider?.models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+                  {providers.map((p) => (
+                    <ModelOptions key={p.id} provider={p} />
+                  ))}
+                </select>
+              </div>
               {stop || (
                 <button
-                  className="primary send"
+                  className="send"
                   disabled={!canSend}
                   aria-label="Send message"
                   onClick={submit}
@@ -306,13 +323,7 @@ export function Composer({
                 ? "Choose an available provider and model."
                 : editor.pending
                   ? "Sending…"
-                  : (controls?.interactionMode === "plan" ? "Plan · " : "") +
-                    {
-                      "approval-required": "Approval required",
-                      "auto-accept-edits": "Auto-accept edits",
-                      "full-access": "Full access",
-                      auto: "Auto",
-                    }[mode]}
+                  : null}
           </div>
         </>
       )}
