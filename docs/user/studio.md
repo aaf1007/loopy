@@ -3,15 +3,19 @@
 Studio gives you a blank canvas for deciding how work should move between agents, where you want
 to review it, and which instructions each step needs. You choose the steps and their order.
 
-**Drafts disappear when you reload or close the window.** You can switch threads, visit another
-project, and return to your draft in the same window. Each project on each connected machine has
-its own draft, even when two projects share a name. Signing out also clears the drafts.
+**Choose Save and give your workflow a name to keep it.** Until then, it stays in this window.
+You can switch threads or projects and come back to your draft. Closing or reloading the window
+or signing out clears unsaved work.
 
 ## Open your project's canvas
 
 On web or desktop, right-click the project in the sidebar and choose **Open Studio**. From a
 thread, choose **Open Studio** in the command palette to open that thread's project. If Loopy asks
-you to choose, check the machine and folder. Use the project name at the top to switch drafts.
+you to choose, check the machine and folder. Use the project name at the top to switch projects.
+
+A new project opens a blank canvas. If you already have workflows, choose one from the library.
+Studio remembers the last one you opened for each project in this window. Use the workflow name
+beside the project to switch workflows or choose **New**.
 
 ## Sketch a review loop
 
@@ -46,9 +50,35 @@ the layout. To change the order, edit the connections.
 Select a connection and choose **Disconnect** to keep both nodes. **Undo** restores a removed
 node with its connections. You can also undo **Reset draft** while the window stays open.
 
+## Save and reopen a workflow
+
+Choose **Save**, check the project and machine, and enter a unique name. You can save an
+unfinished graph. The project's Loopy server stores it outside your Git checkout. Other clients
+with access to that environment can open it, so keep credentials out of the graph.
+
+After the first save, Studio saves edits automatically. Wait for **Saved** before closing the
+window. A link to a saved workflow opens that workflow even if you last viewed a different one.
+On an older server that says **Session draft**, you can only keep the draft in the open window.
+
+Use **Workflow actions** beside the name to **Rename**, **Duplicate** or **Archive**. Renaming
+keeps the same link. A duplicate starts with its own undo history. To bring back a workflow,
+open the picker, choose **Archived**, then **Restore**. If another workflow has taken the name,
+enter a different one.
+
+## Recover an edit
+
+If you see **Not saved**, keep the window open. Restore the connection and choose **Retry**.
+If another client saved first, Studio pauses autosave so you can decide which edits to keep.
+
+- **Save as copy** keeps your edits in a new workflow and leaves the other client's version alone.
+- **Load latest** asks before replacing your edits and undo history with the server's version.
+
+If someone archived the workflow, save your edits as a copy or discard them and return to the
+library. Restoring an archived workflow is a separate action.
+
 ## What happens when I send a message?
 
-Chat works as usual. Studio drafts never change your prompts, launch agents, install skills,
+Chat works as usual. Saved and unsaved workflows in Studio never change your prompts, launch agents, install skills,
 register hooks, or run commands. A review step on the canvas describes where you want approval.
 It cannot block an agent in a chat.
 

@@ -1973,6 +1973,18 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.workflowsCancel,
       concurrency: workflowRunConcurrency,
     }),
+    studioList: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:list",
+      tag: WS_METHODS.studioList,
+    }),
+    studioGet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:get",
+      tag: WS_METHODS.studioGet,
+    }),
+    studioWrite: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:write",
+      tag: WS_METHODS.studioWrite,
+    }),
     // Saves and deletes of one file go one after another: each carries its own text.
     saveWorkflowDefinition: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:save-definition",

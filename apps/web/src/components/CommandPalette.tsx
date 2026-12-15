@@ -1945,6 +1945,24 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+  actionItems.push({
+    kind: "action",
+    value: "action:studio",
+    searchTerms: ["studio", "workflow", "canvas", "graph"],
+    title: gt("Open Studio"),
+    icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      const ref =
+        activeThread ??
+        (currentProjectGroup?.memberProjectRefs.length === 1
+          ? currentProjectGroup.memberProjectRefs[0]
+          : undefined);
+      await navigate({
+        to: "/studio",
+        search: ref ? { env: ref.environmentId, project: ref.projectId } : {},
+      });
+    },
+  });
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;
   if (contextualProjectGroup) {
     actionItems.push({

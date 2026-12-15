@@ -88,6 +88,19 @@ describe("main app return location", () => {
     });
   });
 
+  it("returns to the scoped Studio draft from Settings and to the original thread from Studio", async () => {
+    await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
+    const router = screen.router!;
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
+    const studio = "/studio?env=local&project=draft";
+    await settled(router, router.navigate({ href: studio }));
+    await settled(router, router.navigate({ href: "/settings/general" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await vi.waitFor(() => expect(router.state.resolvedLocation?.href).toBe(studio));
+    await userEvent.click(screen.getByRole("button", { name: "Back to app" }));
+    await vi.waitFor(() => expect(router.state.resolvedLocation?.href).toBe(THREAD_PATH));
+  });
+
   it("leaves no stop on Settings for history back after it closes", async () => {
     const otherThreadPath = "/environment-one/thread-two";
     await using screen = await render(<ReturnControls />, { router: THREAD_PATH });

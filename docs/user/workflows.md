@@ -4,8 +4,8 @@ A workflow is a TypeScript script that chains agents, plain code, schedules, web
 
 For one prompt on a timer or webhook, use a scheduled task. Use a workflow when work has stages — such as triage, a fix, your approval, and a release.
 
-To sketch a process visually, open [Studio](./studio.md). Studio drafts stay in the current window
-and cannot start a workflow run.
+Use [Studio](./studio.md) to design and save a visual workflow for a project. Studio works with
+this Labs setting off. Saving a graph cannot start a run.
 
 ## Turn on workflows
 

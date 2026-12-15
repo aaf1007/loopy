@@ -1,0 +1,216 @@
+import {
+  Handle,
+  Position,
+  type NodeProps,
+  type Node,
+  BaseEdge,
+  type EdgeProps,
+  getSmoothStepPath,
+} from "@xyflow/react";
+import { msg, useMessages } from "gt-react";
+import {
+  BotIcon,
+  BoxIcon,
+  GitBranchIcon,
+  FileTextIcon,
+  WorkflowIcon,
+  ShieldCheckIcon,
+  WebhookIcon,
+  SquareTerminalIcon,
+  OctagonXIcon,
+  ZapIcon,
+} from "lucide-react";
+import { cn } from "~/lib/utils";
+import type { MessageResolver } from "~/i18n/messages";
+import { accepts, isResource, outputs, type Kind, type Port, type Step } from "./studio.logic";
+
+export const kinds = {
+  trigger: {
+    label: msg("Trigger"),
+    icon: ZapIcon,
+    color: "text-success-foreground",
+    body: msg("Start description"),
+  },
+  agent: {
+    label: msg("Agent"),
+    icon: BotIcon,
+    color: "text-info-foreground",
+    body: msg("Instructions"),
+  },
+  approval: {
+    label: msg("Approval"),
+    icon: ShieldCheckIcon,
+    color: "text-warning-foreground",
+    body: msg("Question"),
+  },
+  condition: {
+    label: msg("Condition"),
+    icon: GitBranchIcon,
+    color: "text-warning-foreground",
+    body: msg("Condition"),
+  },
+  process: {
+    label: msg("Process"),
+    icon: WorkflowIcon,
+    color: "text-guest-foreground",
+    body: msg("Purpose"),
+  },
+  skill: {
+    label: msg("Skill"),
+    icon: BoxIcon,
+    color: "text-success-foreground",
+    body: msg("Draft text"),
+  },
+  instructions: {
+    label: msg("Instructions"),
+    icon: FileTextIcon,
+    color: "text-info-foreground",
+    body: msg("Draft text"),
+  },
+  validation: {
+    label: msg("Validation"),
+    icon: SquareTerminalIcon,
+    color: "text-success-foreground",
+    body: msg("Check or command"),
+  },
+  hook: {
+    label: msg("Hook"),
+    icon: WebhookIcon,
+    color: "text-guest-foreground",
+    body: msg("Intended action"),
+  },
+  stop: {
+    label: msg("Stop"),
+    icon: OctagonXIcon,
+    color: "text-muted-foreground",
+    body: msg("Closing message"),
+  },
+};
+
+export function outcomeLabels(step: Step, m: MessageResolver) {
+  return {
+    first: step.first.trim() || m(step.kind === "approval" ? msg("Approve") : msg("Yes")),
+    second: step.second.trim() || m(step.kind === "approval" ? msg("Revise") : msg("No")),
+  };
+}
+export function portLabel(step: Step, port: Port, m: MessageResolver) {
+  switch (port) {
+    case "next":
+      return m(msg("Next step"));
+    case "guidance":
+      return m(msg("Guidance"));
+    case "first":
+    case "second": {
+      const labels = outcomeLabels(step, m);
+      return labels.first === labels.second
+        ? `${port === "first" ? 1 : 2} · ${labels[port]}`
+        : labels[port];
+    }
+  }
+}
+export function NodeIcon({ kind }: { kind: Kind }) {
+  const { icon: Icon, color } = kinds[kind];
+  return (
+    <span
+      className={cn(
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-current/10",
+        color,
+      )}
+    >
+      <Icon className="size-4.5" />
+    </span>
+  );
+}
+export type FlowNode = Node<Step, "step">;
+export const nodeWidth = 208;
+export const nodeHeight = 88;
+
+const portClass =
+  "size-3! rounded-full border-2 bg-background! border-muted-foreground hover:bg-primary! after:absolute after:-inset-1.5 after:content-['']";
+function StudioNode({ data, selected }: NodeProps<FlowNode>) {
+  const m = useMessages();
+  const k = data.kind;
+  const ports = outputs(k);
+  return (
+    <div
+      className={cn(
+        "relative flex h-full flex-col rounded-xl border bg-popover text-popover-foreground shadow-md",
+        selected ? "border-primary ring-3 ring-primary/20" : "border-foreground/20",
+      )}
+    >
+      {accepts(k, "next") && (
+        <Handle type="target" id="in" className={portClass} position={Position.Top} />
+      )}
+      {accepts(k, "guidance") && (
+        <Handle
+          type="target"
+          id="asset"
+          position={Position.Left}
+          className={cn(portClass, "border-success-foreground")}
+        />
+      )}
+      <div className="flex min-h-0 flex-1 items-center gap-2.5 px-3">
+        <NodeIcon kind={k} />
+        <div className="min-w-0">
+          <div className={cn("truncate text-2xs font-medium", kinds[k].color)}>
+            {m(kinds[k].label)}
+          </div>
+          <div className="truncate text-sm font-semibold">{data.name || m(kinds[k].label)}</div>
+        </div>
+      </div>
+      <div className="flex h-7 items-center justify-between gap-2 border-t px-3 text-xs text-muted-foreground">
+        {ports.length === 2 ? (
+          ports.map((port) => (
+            <span key={port} className="flex-1 truncate text-center">
+              {portLabel(data, port, m)}
+            </span>
+          ))
+        ) : (
+          <span className="truncate">{data.text || m(kinds[k].body)}</span>
+        )}
+      </div>
+      {ports.map((port) => (
+        <Handle
+          type="source"
+          key={port}
+          id={port}
+          title={portLabel(data, port, m)}
+          position={isResource(k) ? Position.Right : Position.Bottom}
+          className={cn(
+            portClass,
+            port === "first" && "left-1/4! border-success-foreground",
+            port === "second" && "left-3/4! border-warning-foreground",
+            port === "guidance" && "border-success-foreground",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
+function StudioLink(props: EdgeProps) {
+  const { sourceX: x, sourceY: y, targetX: tx, targetY: ty } = props;
+  const back = props.sourceHandleId !== "guidance" && ty < y;
+  const outside = Math.max(x, tx) + nodeWidth;
+  const [path, lx, ly] = getSmoothStepPath({ ...props, borderRadius: 12, offset: 24 });
+  return (
+    <BaseEdge
+      id={props.id}
+      style={props.style}
+      {...(props.markerEnd ? { markerEnd: props.markerEnd } : {})}
+      label={props.label}
+      path={
+        back
+          ? `M ${x} ${y} v 16 q 0 12 12 12 H ${outside - 12} q 12 0 12 -12 V ${ty - 16} q 0 -12 -12 -12 H ${tx + 12} q -12 0 -12 12 V ${ty}`
+          : path
+      }
+      labelX={back ? outside : lx}
+      labelY={back ? (ty + y) / 2 : ly}
+      labelStyle={{ fill: "var(--foreground)", fontSize: 11 }}
+      labelBgStyle={{ fill: "var(--popover)" }}
+      labelBgBorderRadius={5}
+    />
+  );
+}
+export const nodeTypes = { step: StudioNode };
+export const edgeTypes = { studio: StudioLink };

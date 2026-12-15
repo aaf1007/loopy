@@ -7,9 +7,9 @@ message today never reads a Studio draft.
 ```mermaid
 flowchart TB
     accTitle: Studio drafts and server workflows
-    accDescr: Studio edits a local draft. The server runs TypeScript workflows. Saving a version and choosing it from chat would connect these systems.
+    accDescr: The server stores Studio graphs separately from executable TypeScript workflows. Choosing a graph in chat is a proposed integration.
     canvas["Studio canvas"] --> draft["Draft in this window"]
-    draft -. "Save" .-> saved["Saved workflow version"]
+    draft -->|Name and save| saved[("Project graph in SQLite")]
     chat["New chat request"] -->|Today| plain["Ordinary chat turn"]
     chat -.-> choice{"Thread choice"}
     choice -. "No workflow" .-> plain
@@ -22,19 +22,51 @@ flowchart TB
 
     classDef existing fill:#eef4ff,stroke:#6793db,color:#193c71
     classDef proposed fill:#f5efff,stroke:#9167ca,color:#54238a,stroke-dasharray:5 3
-    class canvas,draft,plain,engine,definition,thread,question,chat existing
-    class choice,saved,check proposed
+    class canvas,draft,saved,plain,engine,definition,thread,question,chat existing
+    class choice,check proposed
 ```
 
 ## Draft ownership
 
-The authenticated shell owns the draft history.
+The authenticated shell owns each workflow’s local edit and undo history.
 A project ID is local to an environment. Keying a draft by thread, display name, path, or sidebar
 group could split one project across threads or mix projects on different machines. The window
 keeps a draft across navigation and temporary disconnects. Only a live project list can confirm
 removal. Reloading or leaving the authenticated shell discards the in-memory state.
 
-In the graph, a route uses stable node IDs and an output key.
+The [window library](../../apps/web/src/components/studio/studioLibrary.ts) binds a document to
+its environment, project and workflow ID. Acknowledging an earlier edit advances that document’s
+base revision even if the user has switched projects. Marking the visible canvas saved instead
+could lose an edit in either project.
+
+```mermaid
+sequenceDiagram
+    accTitle: Editing a saved graph from two clients
+    accDescr: The server accepts the first edit at a revision. A stale writer keeps its draft and can create a copy or load the latest graph.
+    participant A as Window A
+    participant S as Project server
+    participant B as Window B
+    A->>S: Save graph at revision 3
+    S-->>A: Committed revision 4
+    B->>S: Save different graph at revision 3
+    S-->>B: Conflict
+    Note over B: Keep edits and pause autosave
+    alt Save as copy
+        B->>S: Create with fresh ID
+        S-->>B: Committed revision 1
+    else Confirm discard
+        B->>S: Read original
+        S-->>B: Latest graph and revision
+    end
+```
+
+[Storage](../../apps/server/src/project/StudioStorage.ts) checks project membership, active names
+and the expected revision in the same transaction. Retrying after a lost reply reuses the ID and
+submitted snapshot. The server can acknowledge an identical committed result without applying
+the change twice. Archive and restore use the same revision guard. The revision protects writes
+to the current row. It cannot reproduce a past run.
+
+In the [graph format](../../packages/contracts/src/studio.ts), a route uses stable node IDs and an output key.
 Renaming an outcome or moving a node must preserve its destination.
 A guidance link supplies context and never advances a run. An unfinished graph is a valid draft,
 so accepting an edit cannot authorize execution.
