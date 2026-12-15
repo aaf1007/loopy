@@ -1,5 +1,5 @@
-import { ArrowUp, Plus, Square, X } from "lucide-react";
-import { useState } from "react";
+import { Paperclip, FileText, ArrowUp, Plus, Square, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   buildPendingUserInputAnswers,
   togglePendingUserInputOptionSelection,
@@ -121,6 +121,7 @@ export function Composer({
   editor,
   timeline,
   live,
+  attach,
   request,
   respond,
 }: {
@@ -128,11 +129,19 @@ export function Composer({
   editor: EditorState;
   timeline: ReadOnlyTimelineSnapshot | null;
   live: boolean;
+  attach: () => void;
   request: ReadOnlyPendingRequest | undefined;
   respond: Respond;
 }) {
   const [expanded, expand] = useState(Boolean(editor.draft));
   const [local, setLocal] = useState<Draft | null>(editor.draft);
+  const message = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const input = message.current;
+    if (!editor.focusMessage || !input) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }, [editor]);
   const controls = timeline?.controls;
   const draft = local ?? {
     text: "",
@@ -151,10 +160,10 @@ export function Composer({
     respond({ kind: "draft", draft: next });
   }
   function submit() {
-    if (canSend) respond({ kind: "send", draft });
+    if (canSend) respond({ kind: "send", draft, contextIds: editor.attachments.map((f) => f.id) });
   }
   if (controls?.archived) return <aside>Reopen this thread in Loopy to send messages.</aside>;
-  if (!timeline && !expanded)
+  if (!timeline && !expanded && !editor.attachments.length)
     return (
       <button
         className="new-thread primary"
@@ -195,13 +204,30 @@ export function Composer({
           {!timeline && (
             <div className="compose-head">
               <strong>New thread</strong>
-              <button aria-label="Close composer" onClick={() => expand(false)}>
-                <X size={14} />
-              </button>
+              {!editor.attachments.length && (
+                <button aria-label="Close composer" onClick={() => expand(false)}>
+                  <X size={14} />
+                </button>
+              )}
             </div>
           )}
           <div className="compose-input">
+            {editor.attachments.map((file) => (
+              <div key={file.id} className="editor-file">
+                <FileText size={14} />
+                <span>{file.label}</span>
+                {file.dirty && <small>Unsaved</small>}
+                <button
+                  disabled={editor.pending}
+                  aria-label={"Remove " + file.label}
+                  onClick={() => respond({ kind: "remove-context", id: file.id })}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ))}
             <textarea
+              ref={message}
               rows={3}
               placeholder={timeline ? "Message this thread" : "What should the agent do?"}
               aria-label="Message"
@@ -216,6 +242,14 @@ export function Composer({
               }}
             />
             <div className="compose-actions">
+              <button
+                className="attach"
+                disabled={disabled}
+                onClick={attach}
+                aria-label="Attach active file"
+              >
+                <Paperclip size={15} />
+              </button>
               <select
                 aria-label="Provider"
                 disabled={disabled || timeline?.isWorking}

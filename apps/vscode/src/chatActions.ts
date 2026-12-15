@@ -1,6 +1,7 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
-import { MessageId, ThreadId } from "@t3tools/contracts";
+import { withEditorContext, type EditorAttachment } from "./editorContext";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS, MessageId, ThreadId } from "@t3tools/contracts";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ChatAccess, ChatCommand } from "./connection/chat";
@@ -120,11 +121,23 @@ export function prepareChatCommand(
 }
 
 export class ChatEditors {
+  private attachments = new Map<string, EditorAttachment[]>();
+  attach(scope: string, file: Omit<EditorAttachment, "id">) {
+    if (this.pending.has(scope)) return "Wait for the current action to finish.";
+    const files = this.attachments.get(scope) ?? [];
+    const next = [...files, { ...file, id: SecureRandom.uuidV4Unsafe() }];
+    if (withEditorContext("", next).length >= PROVIDER_SEND_TURN_MAX_INPUT_CHARS)
+      return "The attachments are too large. Remove one or select less text.";
+    this.attachments.set(scope, next);
+    this.errors.delete(scope);
+    return null;
+  }
   private drafts = new Map<string, Draft>();
   private errors = new Map<string, string>();
   private pending = new Map<string, ChatCommand>();
   private resolved = new Set<string>();
   clear() {
+    this.attachments.clear();
     this.drafts.clear();
     this.errors.clear();
     this.pending.clear();
@@ -134,6 +147,11 @@ export class ChatEditors {
     return {
       scope,
       draft: this.drafts.get(scope) ?? null,
+      attachments: (this.attachments.get(scope) ?? []).map(({ id, label, dirty }) => ({
+        id,
+        label,
+        dirty,
+      })),
       pending: this.pending.has(scope),
       error: this.errors.get(scope) ?? null,
     };
@@ -147,11 +165,39 @@ export class ChatEditors {
   ) {
     const { scope, action } = message;
     if (currentScope(state) !== scope || this.pending.has(scope)) return;
+    const files = this.attachments.get(scope) ?? [];
+    if (action.kind === "remove-context") {
+      this.attachments.set(
+        scope,
+        files.filter((f) => f.id !== action.id),
+      );
+      this.errors.delete(scope);
+      publish();
+      return;
+    }
     if (action.kind === "draft" || action.kind === "send") {
       this.drafts.set(scope, action.draft);
       if (action.kind === "draft") return;
     }
-    const command = prepareChatCommand(state, access, message);
+    let command = prepareChatCommand(state, access, message);
+    if (command?.type === "send" && action.kind === "send") {
+      const ids = action.contextIds ?? [];
+      if (files.length !== ids.length || files.some((f, i) => f.id !== ids[i])) {
+        this.errors.set(scope, "Attachments changed. Review them before sending.");
+        publish();
+        return;
+      }
+      const text = withEditorContext(command.input.message.text, files);
+      if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
+        this.errors.set(scope, "The message is too large. Shorten it or remove an attachment.");
+        publish();
+        return;
+      }
+      command = {
+        type: "send",
+        input: { ...command.input, message: { ...command.input.message, text } },
+      };
+    }
     const key =
       command && "requestId" in command.input
         ? JSON.stringify([scope, command.input.requestId])
@@ -169,7 +215,10 @@ export class ChatEditors {
     this.pending.delete(scope);
     if (ok) {
       if (key) this.resolved.add(key);
-      if (command.type === "send") this.drafts.delete(scope);
+      if (command.type === "send") {
+        this.drafts.delete(scope);
+        this.attachments.delete(scope);
+      }
     } else {
       this.errors.set(
         scope,

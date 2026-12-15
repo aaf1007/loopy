@@ -1,7 +1,7 @@
 {
   "name": "loopy-vscode",
   "displayName": "Loopy",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Open Loopy in the sidebar of a local VS Code workspace.",
   "license": "MIT",
@@ -60,6 +60,16 @@
       {
         "command": "loopy.open",
         "title": "Open Loopy"
+      },
+      {
+        "command": "loopy.sendSelection",
+        "title": "Send to Loopy",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file && editorHasSelection"
+      },
+      {
+        "command": "loopy.attachFile",
+        "title": "Loopy: Attach Active File",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file"
       }
     ],
     "viewsContainers": {
@@ -77,6 +87,20 @@
           "id": "loopy.sidebar",
           "name": "Loopy",
           "type": "webview"
+        }
+      ]
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "loopy.sendSelection",
+          "when": "isWorkspaceTrusted && resourceScheme == file && editorHasSelection",
+          "group": "loopy@0"
+        },
+        {
+          "command": "loopy.attachFile",
+          "when": "isWorkspaceTrusted && resourceScheme == file",
+          "group": "loopy@1"
         }
       ]
     }

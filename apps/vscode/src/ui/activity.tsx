@@ -1,7 +1,17 @@
-import { Check, ChevronRight, CircleAlert, CircleDot, Terminal, Wrench } from "lucide-react";
-import { memo, useState } from "react";
+import {
+  FileDiff,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleDot,
+  Terminal,
+  Wrench,
+} from "lucide-react";
+import { createContext, useContext, memo, useState } from "react";
 import type { ReadOnlyTimelineItem, ReadOnlyToolSummaryItem } from "../threads/timeline";
 import { CodeBlock, FileLink } from "./markdown";
+
+export const OpenDiff = createContext<(itemId: string, path: string) => void>(() => {});
 
 export function groupActivity(items: readonly ReadOnlyTimelineItem[]) {
   const rows: (ReadOnlyTimelineItem | ReadOnlyToolSummaryItem[])[] = [];
@@ -31,20 +41,38 @@ function failed(item: ReadOnlyToolSummaryItem) {
 }
 
 const ToolDetail = memo(function ToolDetail({ item }: { item: ReadOnlyToolSummaryItem }) {
+  const compare = useContext(OpenDiff);
   return (
     <div className="tool-detail">
       {item.itemType === "command_execution" ? (
         <CodeBlock code={item.title} language="bash" />
-      ) : (
+      ) : item.itemType !== "checkpoint" ? (
         <div>{item.title}</div>
+      ) : null}
+      {(item.itemType !== "checkpoint" || item.detail || failed(item)) && (
+        <div className={failed(item) ? "failed" : undefined}>
+          {item.status}
+          {item.detail && item.detail !== item.title ? " · " + item.detail : null}
+        </div>
       )}
-      <div className={failed(item) ? "failed" : undefined}>
-        {item.status}
-        {item.detail && item.detail !== item.title ? " · " + item.detail : null}
-      </div>
       {Array.from(new Set(item.changedFiles)).map((path) => (
         <div key={path}>
-          <FileLink href={path}>{path}</FileLink>
+          {item.itemType === "checkpoint" ? (
+            item.checkpoint ? (
+              <button
+                className="file-link"
+                aria-label={"Review changes to " + path}
+                onClick={() => compare(item.id, path)}
+              >
+                <FileDiff size={13} />
+                {path}
+              </button>
+            ) : (
+              path
+            )
+          ) : (
+            <FileLink href={path}>{path}</FileLink>
+          )}
         </div>
       ))}
       {item.outputPreview && <pre>{item.outputPreview}</pre>}

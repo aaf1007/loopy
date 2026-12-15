@@ -15,6 +15,14 @@ If you see **Enable chat**, disconnect and pair again with both permissions. An 
 
 Unsent prompts stay in memory for each checkout and thread until you disconnect or reload the window. Reconnecting never sends a prompt automatically. If a send is unconfirmed, check the conversation before retrying.
 
+## Editor context and review
+
+Select text in a local file, right-click and choose **Send to Loopy**. You can assign a shortcut to **Send to Loopy** in VS Code’s **Keyboard Shortcuts** editor. To attach the whole file, use the paperclip in the composer or run **Loopy: Attach Active File**. The draft shows the file and selection lines. Remove an attachment with **×**. Nothing is sent until you send the message.
+
+Loopy captures the text at the time you attach it, including unsaved changes. It does not save the file. Reattach it to include later edits. The captured text becomes part of the conversation when you send. Save untitled documents first. For large files, select a smaller section.
+
+Expand a **Checkpoint** and choose a file to review that turn in VS Code’s read-only diff editor. Loopy needs Git and both local checkpoints. The diff uses the recorded versions, even if you have edited the file since. Loopy flags incomplete file lists and skips missing, binary or non-UTF-8 snapshots and files over 2 MiB.
+
 Expand a command summary to inspect the commands, exit status and available output previews. Code blocks include a copy button. Select a file reference to open it in the editor at the indicated line. Files must be inside the selected checkout and an open workspace folder. Remote images are not fetched.
 
 The extension stores its session in VS Code SecretStorage. Select **Disconnect** to clear local access and request revocation. If the server is offline or too old to confirm sign-out, remove the VS Code session in **Sharing & access**. Remote windows, virtual folders and Restricted Mode are unsupported.

@@ -99,6 +99,7 @@ export interface ReadOnlyToolSummaryItem extends ReadOnlyTimelineItemBase {
   readonly status: OrchestrationV2TurnItemStatus;
   readonly isActive: boolean;
   readonly detail: string | null;
+  readonly checkpoint?: import("../checkpointDiff").CheckpointRange;
   readonly changedFiles: ReadonlyArray<string>;
   readonly outputPreview: string | null;
   readonly isOutputOmitted: boolean;
@@ -342,6 +343,7 @@ function projectTurnItem(
     RuntimeRequestId,
     OrchestrationV2ThreadProjection["runtimeRequests"][number]
   >,
+  checkpoints: ReadonlyMap<string, OrchestrationV2ThreadProjection["checkpoints"][number]>,
   environmentLabel?: string | null,
 ): ReadOnlyTimelineItem {
   const { item } = row;
@@ -526,7 +528,14 @@ function projectTurnItem(
       };
 
     case "checkpoint": {
-      const fileCount = item.filesTotal?.count ?? item.files.length;
+      const checkpoint = checkpoints.get(item.checkpointId);
+      const files = checkpoint?.files ?? item.files;
+      const fileCount = checkpoint?.filesTotal?.count ?? item.filesTotal?.count ?? files.length;
+      const ready =
+        checkpoint?.status === "ready" &&
+        checkpoint.scopeId === item.scopeId &&
+        checkpoint.threadId === row.sourceThreadId &&
+        checkpoint.appRunOrdinal !== null;
       return {
         ...base,
         kind: "tool-summary",
@@ -537,8 +546,15 @@ function projectTurnItem(
             : "Checkpoint",
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
-        detail: null,
-        changedFiles: item.files.map((file) => file.path),
+        ...(ready
+          ? { checkpoint: { ref: checkpoint.ref, ordinal: checkpoint.ordinalWithinScope } }
+          : {}),
+        detail: !ready
+          ? "Exact snapshots unavailable."
+          : fileCount > files.length
+            ? "Showing " + files.length + " of " + fileCount + " files. The list is truncated."
+            : null,
+        changedFiles: files.map((file) => file.path),
         outputPreview: null,
         isOutputOmitted: false,
       };
@@ -771,8 +787,13 @@ export function createReadOnlyTimelineProjector(): ReadOnlyTimelineProjector {
         projection.runtimeRequests.map((request) => [request.id, request] as const),
       );
 
+      const checkpoints = new Map(
+        projection.checkpoints
+          .filter((c) => c.threadId === projection.thread.id)
+          .map((c) => [c.id, c]),
+      );
       const items = visibleItems.map((row) =>
-        projectTurnItem(row, runtimeRequestsById, environmentLabel),
+        projectTurnItem(row, runtimeRequestsById, checkpoints, environmentLabel),
       );
       const pending = derivePendingThreadRequests(projection);
       const pendingRequests: ReadOnlyPendingRequest[] = [
