@@ -1,0 +1,345 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { assert, it } from "@effect/vitest";
+import {
+  ProjectId,
+  studioWorkflowName,
+  type StudioStep,
+  type StudioDocument,
+  type StudioGraph,
+  type StudioStartInput,
+} from "@t3tools/contracts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
+import WorkflowsMigration from "../persistence/Migrations/110_Workflows.ts";
+import StudioMigration from "../persistence/Migrations/113_StudioRuns.ts";
+import { encodeSnapshot, resolveStudioGraph, unavailable } from "../project/StudioSnapshot.ts";
+import { makeStudioWorkflow } from "./StudioWorkflow.ts";
+import { WorkflowAgents, type AgentResult } from "./WorkflowAgents.ts";
+import { WorkflowForge, unavailable as noForge } from "./WorkflowForge.ts";
+import * as WorkflowEngine from "./WorkflowEngine.ts";
+import { Workflows } from "./Workflows.ts";
+
+const projectId = ProjectId.make("studio");
+const input: StudioStartInput = {
+  projectId,
+  id: "root",
+  revision: 4,
+  request: "Add a search filter",
+  requestId: "run1",
+};
+const ref = {
+  projectId,
+  workflowId: input.id,
+  revision: input.revision,
+  snapshotId: input.requestId,
+};
+const options = { idempotencyKey: input.requestId, studio: true } as const;
+function node(kind: StudioStep["kind"], id: string, patch: Partial<StudioStep> = {}): StudioStep {
+  return {
+    kind,
+    id,
+    name: id,
+    text: "Do " + id,
+    detail: "",
+    first: "",
+    second: "",
+    position: { x: 0, y: 0 },
+    ...patch,
+  };
+}
+const link = (from: string, to: string, port: StudioGraph["links"][number]["port"] = "next") => ({
+  from,
+  to,
+  port,
+});
+function document(
+  id: string,
+  nodes: StudioGraph["nodes"],
+  links: StudioGraph["links"] = [],
+): StudioDocument {
+  return {
+    id,
+    name: id,
+    archived: false,
+    revision: 4,
+    updatedAt: 1000,
+    format: 2,
+    graph: { nodes, links },
+  };
+}
+const nested = node("process", "ship", { settings: { kind: "process", workflowId: "child" } });
+const child = document(
+  "child",
+  [
+    node("agent", "build", { settings: { kind: "agent", fresh: true } }),
+    node("condition", "route", {
+      settings: {
+        kind: "condition",
+        rule: { field: "result", operator: "equals", value: "built" },
+      },
+    }),
+    node("stop", "success"),
+    node("stop", "wrong"),
+  ],
+  [link("build", "route"), link("route", "success", "first"), link("route", "wrong", "second")],
+);
+const root = document(
+  "root",
+  [
+    node("trigger", "init"),
+    node("agent", "draft", { detail: "list risks" }),
+    node("approval", "decision", { first: "Ship", second: "Revise" }),
+    node("agent", "revise"),
+    nested,
+    node("hook", "note", {
+      text: "reviewed",
+      settings: {
+        kind: "hook",
+        on: "answered",
+        action: "note",
+        rule: { field: "decision", operator: "equals", value: "Ship" },
+      },
+    }),
+    node("instructions", "guide", { sourcePath: "AGENTS.md" }),
+  ],
+  [
+    link("init", "draft"),
+    link("draft", "decision"),
+    link("decision", "revise", "second"),
+    link("revise", "decision"),
+    link("decision", "ship", "first"),
+    link("guide", "ship", "guidance"),
+  ],
+);
+
+function resolver(documents: StudioDocument[]) {
+  return {
+    get: (id: string) => Effect.succeed(documents.find((doc) => doc.id === id) ?? null),
+    read: (path: string) =>
+      path === "AGENTS.md"
+        ? Effect.succeed("Pin this guidance")
+        : Effect.fail(unavailable("Missing")),
+  };
+}
+it.effect("checks dependencies, workspace sources, event type and revision before any launch", () =>
+  Effect.gen(function* () {
+    const resolve = (docs: StudioDocument[], args = input) =>
+      resolveStudioGraph(args, resolver(docs));
+    const loop = document("child", [
+      node("process", "back", { settings: { kind: "process", workflowId: "root" } }),
+    ]);
+    const chat = document(
+      "child",
+      [
+        node("trigger", "chat", { settings: { kind: "trigger", on: "chat" } }),
+        node("agent", "first"),
+      ],
+      [link("chat", "first")],
+    );
+    for (const [candidate, reason] of [
+      [loop, "circular"],
+      [chat, "trigger"],
+      [{ ...child, archived: true }, "archived"],
+    ] as const) {
+      assert.include((yield* resolve([root, candidate]).pipe(Effect.flip)).message, reason);
+    }
+    assert.include(
+      (yield* resolve([root, child], { ...input, revision: 2 }).pipe(Effect.flip)).message,
+      "changed",
+    );
+    const bad = yield* resolveStudioGraph(input, {
+      ...resolver([root, child]),
+      read: () => Effect.fail(unavailable("No access")),
+    }).pipe(Effect.flip);
+    assert.equal(bad.message, "No access");
+  }),
+);
+
+type Call = Parameters<WorkflowAgents["Service"]["start"]>[0];
+const harness = Effect.fnUntraced(function* (
+  docs: StudioDocument[],
+  reply: (call: Call, index: number) => AgentResult,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const filename = yield* fileSystem.makeTempFileScoped();
+  const database = NodeSqliteClient.layer({ filename });
+  const sql = Context.get(yield* Layer.build(database), SqlClient.SqlClient);
+  const calls: Call[] = [];
+  const agents = WorkflowAgents.of({
+    start: (call) =>
+      Effect.sync(() => {
+        calls.push(call);
+        return { threadId: call.thread ?? "agent-" + calls.length, turnId: String(calls.length) };
+      }),
+    result: (turn) => Effect.succeed(reply(calls[Number(turn.turnId) - 1]!, Number(turn.turnId))),
+    interrupt: () => Effect.succeed("stopped"),
+  });
+  const snapshot = yield* resolveStudioGraph(input, resolver(docs));
+  const encoded = yield* encodeSnapshot({
+    ...snapshot,
+    launch: {
+      interactionMode: "default",
+      runtimeMode: "approval-required",
+      worktreePath: "/project/wt",
+    },
+  });
+  yield* Effect.gen(function* () {
+    yield* WorkflowsMigration;
+    yield* StudioMigration;
+    const db = yield* SqlClient.SqlClient;
+    yield* db`INSERT INTO studio_run_inputs(snapshot_id,project_id,workflow_id,revision,snapshot_json) VALUES ('run1','studio','root',4,${encoded})`;
+  }).pipe(Effect.provide(database));
+  const boot = <A, E>(use: Effect.Effect<A, E, Workflows>) =>
+    Effect.raceFirst(
+      Effect.scoped(
+        use.pipe(
+          Effect.provide(
+            WorkflowEngine.layer([makeStudioWorkflow(sql)]).pipe(
+              Layer.provide(Layer.succeed(WorkflowAgents, agents)),
+              Layer.provide(Layer.succeed(WorkflowForge, noForge)),
+              Layer.provide(database),
+              Layer.provide(NodeCrypto.layer),
+            ),
+          ),
+        ),
+      ),
+      Effect.forever(TestClock.adjust("1 second")),
+    );
+  return { calls, boot };
+});
+const done = (reply: string): AgentResult => ({ ending: "completed", reply, detail: "" });
+
+it.effect(
+  "restarts at a human review, ignores a stale approval and executes only the approved revision",
+  () =>
+    Effect.gen(function* () {
+      const { boot, calls } = yield* harness([root, child], (_call, index) =>
+        done(["plan", "revised plan", "built"][index - 1]!),
+      );
+      const { runId, first } = yield* boot(
+        Effect.gen(function* () {
+          const engine = yield* Workflows;
+          assert.equal(
+            (yield* engine
+              .start(studioWorkflowName, ref, { idempotencyKey: "spoof" })
+              .pipe(Effect.flip))._tag,
+            "WorkflowInputError",
+          );
+          const { runId } = yield* engine.start(studioWorkflowName, ref, options);
+          assert.equal((yield* engine.start(studioWorkflowName, ref, options)).runId, runId);
+          const waiting = yield* engine.waitFor(
+            runId,
+            (run) => run.status === "waiting" && !!run.detail?.includes("decision"),
+          );
+          assert.deepStrictEqual(waiting.studio, ref);
+          assert.lengthOf(calls, 1);
+          assert.include(calls[0]!.prompt, input.request);
+          assert.include(calls[0]!.prompt, "list risks");
+          const [first] = yield* engine.questions;
+          assert.isDefined(first);
+          return { runId, first: first! };
+        }),
+      );
+      yield* boot(
+        Effect.gen(function* () {
+          const engine = yield* Workflows;
+          assert.equal((yield* engine.questions)[0]?.name, first.name);
+          assert.equal(
+            (yield* engine
+              .signal({ runId, wait: first.name }, { choice: "Ship" }, { id: "early" })
+              .pipe(Effect.flip))._tag,
+            "WorkflowInputError",
+          );
+          assert.equal(
+            (yield* engine.answer(runId, first.name, { choice: "Other" }).pipe(Effect.flip))._tag,
+            "WorkflowInputError",
+          );
+          yield* engine.answer(runId, first.name, { choice: "Revise", reason: "Include mobile" });
+          yield* engine.waitFor(
+            runId,
+            (run) =>
+              run.status === "waiting" &&
+              !!run.detail?.includes("decision") &&
+              run.detail !== first.name,
+          );
+          const [second] = yield* engine.questions;
+          assert.notEqual(first.name, second!.name);
+          yield* engine.answer(runId, first.name, { choice: "Ship" });
+          assert.lengthOf(calls, 2);
+          assert.equal(calls[1]!.thread, "agent-1");
+          assert.include(calls[1]!.prompt, "Include mobile");
+          assert.include(calls[1]!.prompt, "plan");
+          assert.equal((yield* engine.questions)[0]?.name, second!.name);
+          yield* engine.answer(runId, second!.name, { choice: "Ship" });
+          const completed = yield* engine.waitFor(runId, (run) => run.endedAt !== null);
+          assert.equal(completed.status, "completed");
+          assert.equal(completed.result, "Do success\n\nbuilt");
+          assert.lengthOf(calls, 3);
+          assert.include(calls[2]!.prompt, "revised plan");
+          assert.include(calls[2]!.prompt, "Pin this guidance");
+          assert.equal(calls[2]!.thread, undefined);
+          assert.deepStrictEqual(calls[2]!.launch?.workspace, {
+            type: "existing_worktree",
+            worktreePath: "/project/wt",
+          });
+          const { steps } = yield* engine.get(runId);
+          assert.deepStrictEqual(
+            steps.filter((s) => s.name.includes("note")).map((s) => s.result),
+            ["Skipped · rule did not match", "reviewed"],
+          );
+          assert.equal(
+            steps.some((s) => s.name.includes("wrong")),
+            false,
+          );
+        }),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("retries a failed step without repeating earlier work and can cancel a waiting run", () =>
+  Effect.gen(function* () {
+    const doc = document(
+      "root",
+      [
+        node("agent", "before"),
+        node("agent", "failure"),
+        node("approval", "gate"),
+        node("stop", "end"),
+      ],
+      [
+        link("before", "failure"),
+        link("failure", "gate"),
+        link("gate", "end", "first"),
+        link("gate", "end", "second"),
+      ],
+    );
+    const { boot, calls } = yield* harness([doc], (_call, i) =>
+      i === 2 ? { ending: "stopped", detail: "interrupted", reply: "" } : done("ok"),
+    );
+    yield* boot(
+      Effect.gen(function* () {
+        const engine = yield* Workflows;
+        const { runId } = yield* engine.start(studioWorkflowName, ref, options);
+        const paused = yield* engine.waitFor(runId, (run) => run.status === "paused");
+        assert.isNull(paused.resumesAt);
+        assert.lengthOf(calls, 2);
+        yield* engine.resume(runId);
+        yield* engine.waitFor(
+          runId,
+          (run) => run.status === "waiting" && !!run.detail?.includes("gate"),
+        );
+        assert.lengthOf(calls, 3);
+        assert.equal(calls[1]!.origin.step, calls[2]!.origin.step);
+        yield* engine.cancel(runId, "Changed my mind");
+        assert.equal((yield* engine.get(runId)).run.status, "cancelled");
+        assert.isEmpty(yield* engine.questions);
+      }),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

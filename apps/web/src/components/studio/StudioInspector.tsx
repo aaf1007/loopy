@@ -27,12 +27,13 @@ import {
   type Step,
 } from "./studio.logic";
 import { StudioSource, type StudioSourceTarget } from "./StudioSource";
-import { kinds, NodeIcon, outcomeLabels, portLabel } from "./StudioNode";
+import { type StepProgress, kinds, NodeIcon, outcomeLabels, portLabel } from "./StudioNode";
 
 export function stepLabel(graph: Graph, node: Step) {
   return `${graph.nodes.indexOf(node) + 1} · ${node.name}`;
 }
 type Props = {
+  progress?: StepProgress | undefined;
   processes?: StudioProcesses | undefined;
   ask?: (() => void) | undefined;
   source?: StudioSourceTarget | undefined;
@@ -47,6 +48,7 @@ type Props = {
   duplicate: () => void;
 };
 export function StudioInspector({
+  progress,
   processes,
   ask,
   source,
@@ -168,6 +170,16 @@ export function StudioInspector({
             <BotIcon />
             {gt("Ask about this node")}
           </Button>
+        )}
+        {progress && (
+          <div className="rounded-lg border bg-muted/30 p-3 text-xs">
+            <strong>{progress.label}</strong>
+            {progress.output && (
+              <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+                {progress.output}
+              </p>
+            )}
+          </div>
         )}
         {field("name", gt("Name"))}
         {source && isResource(step.kind) && (

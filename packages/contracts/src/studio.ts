@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, PositiveInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  NonNegativeInt,
+  PositiveInt,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 export const studioNodeKinds = [
   "trigger",
@@ -185,5 +191,35 @@ export const StudioProposal = Schema.Struct({
 });
 export type StudioProposal = typeof StudioProposal.Type;
 export class StudioAgentError extends Schema.TaggedError<StudioAgentError>()("StudioAgentError", {
+  message: Schema.String,
+}) {}
+
+export const studioWorkflowName = "Loopy Studio";
+export const StudioRunRef = Schema.Struct({
+  projectId: ProjectId,
+  workflowId: Id,
+  revision: PositiveInt,
+  threadId: Schema.optionalKey(ThreadId),
+  snapshotId: Id,
+});
+export type StudioRunRef = typeof StudioRunRef.Type;
+export const StudioStartInput = Schema.Struct({
+  ...StudioGetInput.fields,
+  revision: PositiveInt,
+  requestId: Id,
+  request: TrimmedNonEmptyString.check(Schema.isMaxLength(32000)),
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type StudioStartInput = typeof StudioStartInput.Type;
+export const StudioInspectInput = Schema.Struct({
+  projectId: ProjectId,
+  runId: TrimmedNonEmptyString,
+});
+export const StudioRunView = Schema.Struct({
+  documents: Schema.Array(StudioDocument).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+  request: Schema.String,
+});
+export type StudioRunView = typeof StudioRunView.Type;
+export class StudioRunError extends Schema.TaggedError<StudioRunError>()("StudioRunError", {
   message: Schema.String,
 }) {}

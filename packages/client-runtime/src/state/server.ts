@@ -1973,6 +1973,14 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.workflowsCancel,
       concurrency: workflowRunConcurrency,
     }),
+    studioStart: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:start",
+      tag: WS_METHODS.studioStart,
+    }),
+    studioInspect: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:studio:inspect",
+      tag: WS_METHODS.studioInspect,
+    }),
     studioList: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:list",
       tag: WS_METHODS.studioList,

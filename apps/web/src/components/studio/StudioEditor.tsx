@@ -52,6 +52,7 @@ import {
   nodeWidth,
   portLabel,
   type FlowNode,
+  type StepProgress,
 } from "./StudioNode";
 import { StudioReadiness, type StudioProcesses } from "./StudioRules";
 import { StudioInspector, stepLabel } from "./StudioInspector";
@@ -59,6 +60,7 @@ import { StudioAgentPanel, useStudioAgent, type AskStudio } from "./StudioAgent"
 import type { StudioSourceTarget } from "./StudioSource";
 
 type Props = {
+  execution?: { activity: ReadonlyMap<string, StepProgress>; label: ReactNode };
   processes?: StudioProcesses | undefined;
   ask?: AskStudio | undefined;
   source?: StudioSourceTarget | undefined;
@@ -75,6 +77,7 @@ export function StudioEditor(props: Props) {
   );
 }
 function Canvas({
+  execution,
   processes,
   ask,
   source,
@@ -222,12 +225,14 @@ function Canvas({
   const baseNodes: FlowNode[] = graph.nodes.map((n, index) => ({
     type: "step",
     id: n.id,
-    data: n,
+    data: execution ? { ...n, progress: execution.activity.get(n.id) } : n,
     position: n.position,
     width: nodeWidth,
     height: nodeHeight,
     selected: chatting ? chat.focus === n.id : step === n,
-    ariaLabel: `${index + 1} · ${n.name}`,
+    ariaLabel:
+      `${index + 1} · ${n.name}` +
+      (execution?.activity.get(n.id) ? ` · ${execution.activity.get(n.id)?.label}` : ""),
   }));
   const byId = new Map(baseNodes.map((node) => [node.id, node]));
   const fit = useStableCallback(() => {
@@ -383,56 +388,62 @@ function Canvas({
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" onKeyDownCapture={handleKeys}>
       <div className="flex flex-wrap items-center gap-1 border-b px-3 py-2">
-        <Button
-          ref={addButton}
-          disabled={readOnly}
-          size="sm"
-          onClick={() => {
-            focusNewNode.current = false;
-            showLibrary(true);
-          }}
-        >
-          <PlusIcon />
-          {gt("Add node")}
-        </Button>
-        {ask && (
-          <Button
-            ref={askButton}
-            variant="outline"
-            size="sm"
-            aria-pressed={chatting}
-            disabled={locked || (!source?.live && !chatting)}
-            onClick={() => {
-              if (chatting) closeChat();
-              else {
-                select(null);
-                expand(false);
-                chat.show();
-              }
-            }}
-          >
-            <BotIcon />
-            {gt("Ask Agent")}
-          </Button>
+        {execution ? (
+          execution.label
+        ) : (
+          <>
+            <Button
+              ref={addButton}
+              disabled={readOnly}
+              size="sm"
+              onClick={() => {
+                focusNewNode.current = false;
+                showLibrary(true);
+              }}
+            >
+              <PlusIcon />
+              {gt("Add node")}
+            </Button>
+            {ask && (
+              <Button
+                ref={askButton}
+                variant="outline"
+                size="sm"
+                aria-pressed={chatting}
+                disabled={locked || (!source?.live && !chatting)}
+                onClick={() => {
+                  if (chatting) closeChat();
+                  else {
+                    select(null);
+                    expand(false);
+                    chat.show();
+                  }
+                }}
+              >
+                <BotIcon />
+                {gt("Ask Agent")}
+              </Button>
+            )}
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={gt("Undo")}
+              disabled={readOnly || !history.past.length}
+              onClick={() => send({ type: "undo" })}
+            >
+              <Undo2Icon />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={gt("Redo")}
+              disabled={readOnly || !history.future.length}
+              onClick={() => send({ type: "redo" })}
+            >
+              <Redo2Icon />
+            </Button>
+          </>
         )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={gt("Undo")}
-          disabled={readOnly || !history.past.length}
-          onClick={() => send({ type: "undo" })}
-        >
-          <Undo2Icon />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={gt("Redo")}
-          disabled={readOnly || !history.future.length}
-          onClick={() => send({ type: "redo" })}
-        >
-          <Redo2Icon />
-        </Button>
         <div className="ml-auto flex items-center gap-1">
           <Button
             size="icon-sm"
@@ -461,17 +472,19 @@ function Canvas({
           >
             <ScanIcon />
           </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={gt("Reset draft")}
-            disabled={readOnly || !nodes.length}
-            onClick={reset}
-          >
-            <RotateCcwIcon />
-          </Button>
+          {!execution && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={gt("Reset draft")}
+              disabled={readOnly || !nodes.length}
+              onClick={reset}
+            >
+              <RotateCcwIcon />
+            </Button>
+          )}
         </div>
-        {processes && !chatting && (
+        {processes && !execution && !chatting && (
           <StudioReadiness graph={graph} processes={processes} inspect={select} />
         )}
         {!chatting && status}
@@ -561,6 +574,7 @@ function Canvas({
           {step && !chatting && (
             <StudioInspector
               key={step.id}
+              progress={execution?.activity.get(step.id)}
               processes={processes}
               ask={
                 ask && source?.live

@@ -45,6 +45,8 @@ describe("RPC authorization scopes", () => {
   });
 
   it("lets readers inspect Studio and restricts graph changes to operators", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.studioStart)).toBe(AuthOrchestrationOperateScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.studioInspect)).toBe(AuthOrchestrationReadScope);
     expect(requiredScopeForRpcMethod(WS_METHODS.studioList)).toBe(AuthOrchestrationReadScope);
     expect(requiredScopeForRpcMethod(WS_METHODS.studioGet)).toBe(AuthOrchestrationReadScope);
     expect(requiredScopeForRpcMethod(WS_METHODS.studioAsk)).toBe(AuthOrchestrationOperateScope);

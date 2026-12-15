@@ -422,6 +422,10 @@ import {
 } from "./settings.ts";
 import {
   StudioListInput,
+  StudioStartInput,
+  StudioInspectInput,
+  StudioRunView,
+  StudioRunError,
   StudioGetInput,
   StudioSummary,
   StudioDocument,
@@ -645,6 +649,8 @@ export const WS_METHODS = {
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
+  studioStart: "studio.start",
+  studioInspect: "studio.inspect",
   studioList: "studio.list",
   studioGet: "studio.get",
   studioAsk: "studio.ask",
@@ -2329,6 +2335,16 @@ const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecyc
 });
 
 const StudioError = Schema.Union([EnvironmentAuthorizationError, StudioStorageError]);
+const WsStudioStartRpc = Rpc.make(WS_METHODS.studioStart, {
+  payload: StudioStartInput,
+  success: Schema.Struct({ runId: Schema.String }),
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioInspectRpc = Rpc.make(WS_METHODS.studioInspect, {
+  payload: StudioInspectInput,
+  success: StudioRunView,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
 const WsStudioListRpc = Rpc.make(WS_METHODS.studioList, {
   payload: StudioListInput,
   success: Schema.Array(StudioSummary),
@@ -2578,6 +2594,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
+  WsStudioStartRpc,
+  WsStudioInspectRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
   WsStudioAskRpc,

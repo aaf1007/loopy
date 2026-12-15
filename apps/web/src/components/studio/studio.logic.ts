@@ -16,6 +16,7 @@ export type StudioSearch = {
   env?: string | undefined;
   project?: string | undefined;
   choose?: boolean | undefined;
+  run?: string | undefined;
 };
 export function resolveTarget<T extends { environmentId: string; id: string }>(
   projects: readonly T[],

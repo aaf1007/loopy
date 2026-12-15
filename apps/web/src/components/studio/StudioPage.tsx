@@ -10,6 +10,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
+import { StudioRunPage } from "./StudioRun";
 import { StudioWorkspace } from "./StudioWorkspace";
 import { resolveTarget } from "./studio.logic";
 
@@ -64,7 +65,14 @@ export function StudioPage() {
   );
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden">
-      {ref && project ? (
+      {ref && project && search.run ? (
+        <StudioRunPage
+          key={JSON.stringify([scopedProjectKey(ref), search.run])}
+          project={ref}
+          runId={search.run}
+          header={header}
+        />
+      ) : ref && project ? (
         <StudioWorkspace
           key={JSON.stringify([scopedProjectKey(ref), search.workflow])}
           project={ref}

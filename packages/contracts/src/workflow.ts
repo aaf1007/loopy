@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { StudioRunRef } from "./studio.ts";
 import { IssueRef } from "./issue.ts";
 import { PullRequestRef } from "./pullRequest.ts";
 
@@ -16,6 +17,7 @@ export const WorkflowRunStatus = Schema.Literals([
 export type WorkflowRunStatus = typeof WorkflowRunStatus.Type;
 
 export const WorkflowRun = Schema.Struct({
+  studio: Schema.optionalKey(StudioRunRef),
   runId: Schema.String,
   workflow: Schema.String,
   version: Schema.Number,

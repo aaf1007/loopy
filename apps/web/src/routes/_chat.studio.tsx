@@ -4,6 +4,7 @@ import type { StudioSearch } from "../components/studio/studio.logic";
 
 export const Route = createFileRoute("/_chat/studio")({
   validateSearch: (raw: Record<string, unknown>): StudioSearch => ({
+    run: typeof raw.run === "string" && raw.run ? raw.run.slice(0, 200) : undefined,
     workflow:
       raw.workflow === undefined
         ? undefined

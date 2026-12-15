@@ -23,6 +23,7 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { useStudioSession } from "./StudioSession";
+import { StudioRunActions } from "./StudioRun";
 import { StudioEditor } from "./StudioEditor";
 import { StudioLibrary, dirty } from "./studioLibrary";
 
@@ -302,12 +303,20 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
             <span className="sr-only sm:not-sr-only">{gt("Saved")}</span>
           </span>
         )}
+        {summary && config?.environment.capabilities.studioRuns && (
+          <StudioRunActions
+            project={project}
+            summary={summary}
+            disabled={changed || !live || busy}
+            enabled={config.settings.workflowsEnabled}
+          />
+        )}
         {summary && writable && (
           <Menu>
             <MenuTrigger
               render={
                 <Button
-                  className="ml-auto"
+                  className={config?.environment.capabilities.studioRuns ? undefined : "ml-auto"}
                   size="icon-sm"
                   variant="ghost"
                   aria-label={gt("Workflow actions")}

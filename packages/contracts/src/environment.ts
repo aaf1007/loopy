@@ -152,6 +152,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadPullRequestWatch: Schema.optionalKey(Schema.Boolean),
   pullRequestStackActions: Schema.optionalKey(Schema.Boolean),
   serverSelfUpdate: Schema.optionalKey(ServerSelfUpdateCapability),
+  studioRuns: Schema.optionalKey(Schema.Boolean),
   studioRules: Schema.optionalKey(Schema.Boolean),
   studioStorage: Schema.optionalKey(Schema.Boolean),
   studioAgent: Schema.optionalKey(Schema.Boolean),

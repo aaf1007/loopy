@@ -40,13 +40,13 @@ export function studioEvent(step: StudioStep): StudioEvent | undefined {
     ? step.settings.on
     : undefined;
 }
-function studioOutcomes(step: StudioStep): readonly [string, string] {
+export function studioOutcomes(step: StudioStep): readonly [string, string] {
   return [
     step.first.trim() || (step.kind === "approval" ? "Approve" : "Yes"),
     step.second.trim() || (step.kind === "approval" ? "Revise" : "No"),
   ];
 }
-function processSteps(step: StudioStep): string[] {
+export function processSteps(step: StudioStep): string[] {
   return step.detail
     .split("\n")
     .map((line) => line.trim())

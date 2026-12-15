@@ -105,6 +105,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverRefreshUsageRates]: "server",
   [WS_METHODS.serverSignalProcess]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
+  [WS_METHODS.studioStart]: "studio",
+  [WS_METHODS.studioInspect]: "studio",
   [WS_METHODS.studioList]: "studio",
   [WS_METHODS.studioGet]: "studio",
   [WS_METHODS.studioAsk]: "studio",

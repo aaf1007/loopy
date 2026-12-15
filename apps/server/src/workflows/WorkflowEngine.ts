@@ -1,5 +1,6 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
+import { StudioRunRef, studioWorkflowName } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import {
   ClusterWorkflowEngine,
@@ -64,6 +65,7 @@ import {
 } from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
 
+const decodeStudioRef = Schema.decodeSync(Schema.fromJsonString(StudioRunRef));
 const SWEEP_EVERY = Duration.seconds(15);
 const LOOK_EVERY = Duration.minutes(1);
 const LOOK_AT_MOST = 100;
@@ -157,6 +159,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     resumes: string | null,
   ): WorkflowStore.WorkflowRun => ({
     runId: row.run_id,
+    ...(row.workflow === studioWorkflowName && row.input_json
+      ? { studio: decodeStudioRef(row.input_json) }
+      : {}),
     workflow: row.workflow,
     version: Number(row.version),
     title: row.title,
@@ -195,6 +200,10 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
 
   const start: Workflows["Service"]["start"] = Effect.fn("Workflows.start")(
     function* (name, input, options) {
+      if (name === studioWorkflowName && !options.studio)
+        return yield* new WorkflowInputError({
+          problem: "Start a saved workflow from Studio or chat.",
+        });
       // A parent written against one version of a child must not get another one's payload.
       const found =
         options.version === undefined
@@ -751,6 +760,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   };
   const summaries = [...new Set(registered.map(([definition]) => definition.name))].flatMap(
     (name) => {
+      if (name === studioWorkflowName) return [];
       const found = latest(name);
       return found === undefined
         ? []
@@ -793,6 +803,10 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
 
   const signal: Workflows["Service"]["signal"] = Effect.fn("Workflows.signal")(
     function* (address, value, options) {
+      if ("runId" in address && (yield* store.run(address.runId))?.workflow === studioWorkflowName)
+        return yield* new WorkflowInputError({
+          problem: "Use the approval prompt to answer a Studio review.",
+        });
       // A sender's retry of a signal that already woke a wait is not a second signal.
       if (yield* store.signalSeen(options.id)) return "delivered" as const;
       const valueJson = WorkflowStore.jsonText(value);
@@ -845,6 +859,18 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       const wait = yield* store.waitAt({ runId, wait: name });
       // Answered already, or never asked: kept, it would answer whatever asks there next.
       if (wait === undefined || wait.request_json === null) return;
+      if ((yield* store.run(runId))?.workflow === studioWorkflowName) {
+        const schema = WorkflowStore.jsonValue(wait.schema_json) as Record<string, Schema.Json>;
+        const checked = yield* checkOutput(schema, WorkflowStore.jsonText(value));
+        if (Result.isFailure(checked))
+          return yield* new WorkflowInputError({
+            problem: "Choose one of the offered review outcomes.",
+          });
+        const woke = { expired: false, value };
+        if (yield* store.waitSignalled(runId, name, woke, `answer:${wait.token}`))
+          yield* wake(wait, woke);
+        return;
+      }
       // Named by this asking of the question, so every answer to it is one signal.
       yield* signal({ runId, wait: name }, value, { id: `answer:${wait.token}` });
     },
