@@ -3,6 +3,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type OrchestrationV2PlanStep,
+  type OrchestrationV2CheckpointFileSummary,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
@@ -99,7 +100,10 @@ export interface ReadOnlyToolSummaryItem extends ReadOnlyTimelineItemBase {
   readonly status: OrchestrationV2TurnItemStatus;
   readonly isActive: boolean;
   readonly detail: string | null;
-  readonly checkpoint?: import("../checkpointDiff").CheckpointRange;
+  readonly checkpoint?: import("../checkpointDiff").CheckpointRange & {
+    readonly files: ReadonlyArray<OrchestrationV2CheckpointFileSummary>;
+    readonly count: number;
+  };
   readonly changedFiles: ReadonlyArray<string>;
   readonly outputPreview: string | null;
   readonly isOutputOmitted: boolean;
@@ -547,14 +551,21 @@ function projectTurnItem(
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         ...(ready
-          ? { checkpoint: { ref: checkpoint.ref, ordinal: checkpoint.ordinalWithinScope } }
+          ? {
+              checkpoint: {
+                ref: checkpoint.ref,
+                ordinal: checkpoint.ordinalWithinScope,
+                files,
+                count: fileCount,
+              },
+            }
           : {}),
         detail: !ready
           ? "Exact snapshots unavailable."
           : fileCount > files.length
             ? "Showing " + files.length + " of " + fileCount + " files. The list is truncated."
             : null,
-        changedFiles: files.map((file) => file.path),
+        changedFiles: ready ? [] : files.map((file) => file.path),
         outputPreview: null,
         isOutputOmitted: false,
       };

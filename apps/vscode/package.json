@@ -1,7 +1,7 @@
 {
   "name": "loopy-vscode",
   "displayName": "Loopy",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "description": "Open Loopy in the sidebar of a local VS Code workspace.",
   "license": "MIT",

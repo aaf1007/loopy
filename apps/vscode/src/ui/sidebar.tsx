@@ -1,7 +1,17 @@
 import { Composer } from "./composer";
 import { draftScope, type EditorState } from "../chatMessages";
 import type { ChatAccess } from "../connection/chat";
-import { ArrowLeft, ArrowDown, Search, Unplug, MessageSquare, CircleDot } from "lucide-react";
+import {
+  ChevronDown,
+  History,
+  SquarePen,
+  ShieldCheck,
+  ArrowDown,
+  Search,
+  Unplug,
+  MessageSquare,
+  CircleDot,
+} from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SidebarState, SidebarMessage } from "../bridge";
 import type {
@@ -317,10 +327,16 @@ function Sidebar() {
     subscribe,
     () => current,
   );
+  const [startNew, setStartNew] = useState(false);
   if (!state) return <section>Opening Loopy…</section>;
   const { status, actions } = state.connection;
   const connected = status.phase === "connected";
   const writable = access.mode === "write";
+  function threads(newThread: boolean) {
+    setStartNew(newThread);
+    send({ type: "back" });
+  }
+  const mode = timeline?.controls.runtimeMode ?? "approval-required";
   const pinned =
     writable && !timeline?.controls.archived
       ? timeline?.pendingRequests.find((r) => r.responseCapability !== "not_resumable")
@@ -355,14 +371,24 @@ function Sidebar() {
         (state.threadId ? (
           <>
             <div className="title">
-              <button aria-label="Back to threads" onClick={() => send({ type: "back" })}>
-                <ArrowLeft size={16} />
-              </button>
               <h1>
-                {timeline?.title ??
-                  state.threads.find((row) => row.threadId === state.threadId)?.title ??
-                  "Conversation"}
+                <button onClick={() => threads(false)}>
+                  <span>
+                    {timeline?.title ??
+                      state.threads.find((row) => row.threadId === state.threadId)?.title ??
+                      "Conversation"}
+                  </span>
+                  <ChevronDown size={14} aria-hidden />
+                </button>
               </h1>
+              <button aria-label="Back to threads" onClick={() => threads(false)}>
+                <History size={16} />
+              </button>
+              {writable && connected && state.live && (
+                <button aria-label="New thread" onClick={() => threads(true)}>
+                  <SquarePen size={16} />
+                </button>
+              )}
             </div>
             {timeline ? (
               <Conversation
@@ -394,6 +420,7 @@ function Sidebar() {
           <Composer
             key={editor.scope + ":" + reset}
             access={access}
+            startNew={startNew && !state.threadId}
             editor={editor}
             attach={() => send({ type: "attach-file", scope: editor.scope })}
             request={pinned}
@@ -414,6 +441,20 @@ function Sidebar() {
       )}
       {actions.includes("disconnect") && (
         <footer>
+          {writable && editor && (!state.threadId || timeline) && (
+            <span className="access-mode">
+              <ShieldCheck size={13} aria-hidden />
+              {timeline?.controls.interactionMode === "plan" && "Plan · "}
+              {
+                {
+                  "approval-required": "Approval required",
+                  "auto-accept-edits": "Auto-accept edits",
+                  "full-access": "Full access",
+                  auto: "Auto",
+                }[mode]
+              }
+            </span>
+          )}
           <i className={connected && !state.stale ? "online" : ""} />
           {state.failed
             ? "Sync failed"
@@ -422,13 +463,12 @@ function Sidebar() {
               : state.stale
                 ? "Syncing…"
                 : writable
-                  ? "Live"
+                  ? "Connected"
                   : access.mode === "checking"
                     ? "Checking access…"
                     : "Live · Read-only"}
           <button aria-label="Disconnect" onClick={() => send({ type: "disconnect" })}>
             <Unplug size={14} />
-            Disconnect
           </button>
         </footer>
       )}

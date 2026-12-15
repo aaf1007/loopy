@@ -1,7 +1,7 @@
 main .new-thread,
 .composer,
 .permission {
-  margin: auto 12px 8px;
+  margin: auto 12px 2px;
   width: auto;
   flex-shrink: 0;
 }
@@ -30,11 +30,15 @@ main .new-thread {
 }
 .compose-input,
 .request {
-  border-radius: 10px;
-  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
-  padding: 8px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
+  border-radius: 13px;
+  border: 1px solid
+    var(
+      --vscode-contrastBorder,
+      var(--vscode-input-border, color-mix(in srgb, currentColor 23%, transparent))
+    );
+  padding: 9px;
+  background: color-mix(in srgb, var(--vscode-sideBar-background) 90%, var(--vscode-foreground));
+  color: var(--vscode-foreground);
 }
 .compose-input:focus-within {
   border-color: var(--vscode-focusBorder);
@@ -49,28 +53,69 @@ main .new-thread {
   field-sizing: content;
   min-height: 3em;
   max-height: 18vh;
-  padding: 2px 3px;
+  padding: 5px 3px;
 }
 .compose-input textarea:focus-visible {
   outline: none;
 }
-.composer select {
+.compose-actions {
+  justify-content: flex-start;
+  gap: 3px;
+}
+.model-picker {
   min-width: 0;
-  flex: 1;
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: center;
   font-size: 0.93em;
-  margin: 0;
-  padding: 4px;
+  padding: 5px;
   border-radius: 5px;
 }
+.model-picker span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.model-picker select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.model-picker:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.model-picker:has(:focus-visible) {
+  outline: 2px solid var(--vscode-focusBorder);
+}
+.model-picker:has(select:disabled) {
+  opacity: 0.6;
+}
+.compose-head {
+  margin-bottom: 5px;
+}
+.compose-hint:empty {
+  display: none;
+}
+.composer .send:not(:disabled):hover {
+  background: var(--vscode-button-hoverBackground);
+  color: var(--vscode-button-foreground);
+}
 .composer .send {
+  margin-left: auto;
+  justify-content: center;
+  color: var(--vscode-sideBar-background);
+  background: var(--vscode-foreground);
   width: 28px;
   height: 28px;
   border-radius: 50%;
   padding: 0;
   flex-shrink: 0;
 }
-.composer button:disabled,
-.composer select:disabled {
+.composer button:disabled {
   opacity: 0.55;
   cursor: default;
 }
@@ -95,6 +140,7 @@ main .new-thread {
 .composer .stop {
   font-size: 0.9em;
   gap: 4px;
+  flex-shrink: 0;
   margin-left: auto;
 }
 .request button,
@@ -139,29 +185,48 @@ main .new-thread {
 #root main:has(.composer, .new-thread, .permission) footer {
   margin-top: 0;
 }
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 13vh;
+  overflow: auto;
+}
+.attachments:not(:empty) {
+  margin-bottom: 4px;
+}
 .editor-file {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-bottom: 5px;
-  padding: 3px 5px;
-  background: var(--vscode-badge-background);
-  color: var(--vscode-badge-foreground);
-  border-radius: 5px;
+  max-width: 100%;
+  padding: 1px 3px 1px 7px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, currentColor 14%, transparent));
+  border-radius: 6px;
   font-size: 0.92em;
 }
-.editor-file span {
-  flex: 1;
-  min-width: 0;
+.editor-file bdi {
+  text-align: left;
   overflow-wrap: anywhere;
 }
 .editor-file small {
-  color: inherit;
+  color: var(--vscode-descriptionForeground);
   font-weight: 600;
 }
 .composer .editor-file button,
 .composer .attach {
   width: auto;
+  flex: none;
   padding: 4px;
   color: inherit;
+}
+.editor-file button:focus-visible {
+  outline-offset: -2px;
+}
+.editor-file > svg {
+  color: var(--vscode-textLink-foreground);
+}
+.composer .editor-file button {
+  padding: 2px;
 }
