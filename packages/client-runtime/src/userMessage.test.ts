@@ -9,6 +9,24 @@ import {
   resolveUserMessagePresentation,
 } from "./userMessage.ts";
 
+it("identifies Studio prompts only when sent by the server on behalf of the workflow", () => {
+  const request = { role: "user", text: "Full instructions", context: { studioStep: "Draft" } };
+  expect(
+    resolveUserMessagePresentation({
+      ...request,
+      createdBy: "system",
+      creationSource: "server",
+    }),
+  ).toMatchObject({ attribution: "agent", studioStep: "Draft", text: "Full instructions" });
+  expect(
+    resolveUserMessagePresentation({
+      ...request,
+      createdBy: "user",
+      creationSource: "web",
+    }),
+  ).toEqual({ attribution: null, scheduledTaskId: undefined, text: "Full instructions" });
+});
+
 describe("resolveUserMessageGrouping", () => {
   const own = { role: "user", text: "hello" };
 

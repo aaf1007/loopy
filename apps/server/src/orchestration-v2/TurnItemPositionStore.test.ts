@@ -57,6 +57,37 @@ it.effect("reuses an item's position without attempting another allocation inser
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("keeps requests without a provider run between the surrounding turns", () =>
+  Effect.gen(function* () {
+    const positions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
+    const threadId = ThreadId.make("studio");
+    const previous = yield* positions.allocate({
+      threadId,
+      turnItemId: TurnItemId.make("reply"),
+      runId: RunId.make("turn"),
+      runOrdinal: 1,
+    });
+    const input = {
+      threadId,
+      turnItemId: TurnItemId.make("gate"),
+      runId: null,
+      placement: "thread_end" as const,
+    };
+    const request = yield* positions.allocate(input);
+    const second = yield* positions.allocate({ ...input, turnItemId: TurnItemId.make("another") });
+    const next = yield* positions.allocate({
+      threadId,
+      turnItemId: TurnItemId.make("step"),
+      runId: RunId.make("next"),
+      runOrdinal: 2,
+    });
+    assert.equal(request, previous + 1);
+    assert.equal(second, request + 1);
+    assert.isBelow(second, next);
+    assert.equal(yield* positions.allocate(input), request);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("places a run-start item ahead of the run's items, then appends once taken", () =>
   Effect.gen(function* () {
     const positions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;

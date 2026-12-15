@@ -161,6 +161,26 @@ it.effect("checks dependencies, workspace sources, event type and revision befor
   }),
 );
 
+it.effect("enforces the nesting limit even if another branch visited a deep process first", () =>
+  Effect.gen(function* () {
+    const process = (workflowId: string) =>
+      node("process", workflowId, { settings: { kind: "process", workflowId } });
+    const entry = document("root", [process("leaf"), process("one")], [link("leaf", "one")]);
+    const shared = document("leaf", [process("end")]);
+    const end = document("end", [node("agent", "work")]);
+    const chain = ["one", "two", "three", "four", "five", "six"];
+    const links = chain.map((id, index) => document(id, [process(chain[index + 1] ?? "leaf")]));
+    const docs = [entry, shared, end, ...links];
+    assert.include(
+      (yield* resolveStudioGraph(input, resolver(docs)).pipe(Effect.flip)).message,
+      "eight levels",
+    );
+    const shorter = [...links.slice(0, 4), document("five", [process("leaf")])];
+    const result = yield* resolveStudioGraph(input, resolver([entry, shared, end, ...shorter]));
+    assert.lengthOf(result.documents, 8);
+  }),
+);
+
 type Call = Parameters<WorkflowAgents["Service"]["start"]>[0];
 const harness = Effect.fnUntraced(function* (
   docs: StudioDocument[],

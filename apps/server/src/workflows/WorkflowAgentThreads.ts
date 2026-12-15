@@ -7,6 +7,7 @@ import {
   ProviderInstanceId,
   type RunId,
   ThreadId,
+  studioWorkflowName,
 } from "@t3tools/contracts";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -146,6 +147,23 @@ const make = Effect.gen(function* () {
       if (environment !== undefined) return yield* linked.start(input, environment, id, here);
       const commandId = CommandId.make(id);
       const messageId = MessageId.make(id);
+      const message = {
+        text: input.prompt,
+        attachments: input.studioMessage?.attachments ?? [],
+        ...(input.origin.workflow === studioWorkflowName
+          ? {
+              context: {
+                version: 1 as const,
+                records: [],
+                ...input.studioMessage?.context,
+                studioStep: input.origin.step
+                  .replace(/^\d+ · /, "")
+                  .replace(/ \[[\d./]+\]$/, "")
+                  .slice(0, 400),
+              },
+            }
+          : {}),
+      };
       const outputSchema =
         input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema };
 
@@ -166,8 +184,11 @@ const make = Effect.gen(function* () {
             commandId,
             threadId,
             messageId,
-            text: input.prompt,
-            attachments: [],
+            ...message,
+            ...(input.studioMessage?.modelSelection
+              ? { modelSelection: input.studioMessage.modelSelection }
+              : {}),
+            ...(input.studioMessage?.freshContext ? { freshContext: true } : {}),
             mode: "queue",
             ...outputSchema,
             createdBy: "system",
@@ -215,7 +236,7 @@ const make = Effect.gen(function* () {
           runtimeMode: input.launch?.runtimeMode ?? defaults.defaultRuntimeMode,
           interactionMode: input.launch?.interactionMode ?? "default",
           workspaceStrategy: input.launch?.workspace ?? { type: "root" },
-          initialMessage: { messageId, text: input.prompt, attachments: [], ...outputSchema },
+          initialMessage: { messageId, ...message, ...outputSchema },
           createdBy: "system",
           creationSource: "server",
           workflowRun: { environmentId: here, ...input.origin },

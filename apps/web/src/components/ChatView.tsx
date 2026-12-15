@@ -1,6 +1,7 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
+import { StudioThreadChoice } from "./studio/StudioThreadChoice";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -1520,6 +1521,9 @@ export default function ChatView(props: ChatViewProps) {
     providers: providerStatuses,
     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
   });
+  const latestUserMessage = serverProjection?.messages.findLast(
+    (message) => message.role === "user",
+  );
   const {
     beginLocalDispatch,
     resetLocalDispatch,
@@ -1531,8 +1535,8 @@ export default function ChatView(props: ChatViewProps) {
     environmentId,
     activeThread,
     activeLatestRun,
-    latestUserMessageId:
-      serverProjection?.messages.findLast((message) => message.role === "user")?.id ?? null,
+    latestUserMessageId: latestUserMessage?.id ?? null,
+    recordedWithoutRun: latestUserMessage?.runId === null,
     phase,
     activePendingApproval: activePendingApproval?.requestId ?? null,
     activePendingUserInput: activePendingUserInput?.requestId ?? null,
@@ -3795,6 +3799,17 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                    {serverConfig?.environment.capabilities.studioChoices &&
+                      activeProjectRef &&
+                      composerMounted &&
+                      !showProviderSubagentBar && (
+                        <StudioThreadChoice
+                          key={activeThread.id}
+                          enabled={serverConfig.settings.workflowsEnabled}
+                          project={activeProjectRef}
+                          threadId={activeThread.id}
+                        />
+                      )}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host

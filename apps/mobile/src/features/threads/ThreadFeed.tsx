@@ -2445,12 +2445,18 @@ function renderFeedEntry(
                 <AgentMessageFoldHeader
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
-                  {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
+                  {...(presentation.studioStep
+                    ? { senderTitle: m(msg("Studio")) }
+                    : message.linkedSender
+                      ? { senderTitle: message.linkedSender.title }
+                      : {})}
                   summary={
+                    presentation.studioStep ??
                     replaceComposerContextReferences(presentation.text, (ref) => ref.label)
                       .split(/\r?\n/)
                       .find((line) => line.trim().length > 0)
-                      ?.trim() ?? ""
+                      ?.trim() ??
+                    ""
                   }
                   expanded={foldExpanded}
                   onToggle={() => props.onToggleWorkRow(foldRowId, entry.id)}

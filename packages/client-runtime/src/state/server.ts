@@ -1981,6 +1981,22 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:studio:inspect",
       tag: WS_METHODS.studioInspect,
     }),
+    studioPreferences: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:studio:preferences",
+      tag: WS_METHODS.studioPreferences,
+    }),
+    studioChoose: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:choose",
+      tag: WS_METHODS.studioChoose,
+    }),
+    studioExport: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:export",
+      tag: WS_METHODS.studioExport,
+    }),
+    studioImport: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:import",
+      tag: WS_METHODS.studioImport,
+    }),
     studioList: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:list",
       tag: WS_METHODS.studioList,

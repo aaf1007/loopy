@@ -2,6 +2,9 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import {
   type IssueRef,
+  type ProjectId,
+  type ThreadId,
+  type StudioSummary,
   type PullRequestRef,
   WorkflowIssueAddress,
   WorkflowPullRequestAddress,
@@ -16,6 +19,37 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
+
+export async function listStudioChoices(
+  read: (after: string | undefined) => Promise<readonly StudioSummary[] | null>,
+): Promise<readonly StudioSummary[] | null> {
+  const choices: StudioSummary[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await read(after);
+    if (!page) return null;
+    choices.push(...page.filter((item) => !item.archived));
+    if (page.length < 100) return choices.sort((a, b) => a.name.localeCompare(b.name));
+    after = page.at(-1)!.id;
+  }
+}
+
+export function studioThreadRun(
+  snapshot: WorkflowRunsSnapshot | null,
+  target: { projectId: ProjectId; threadId: ThreadId },
+): WorkflowRunNode | undefined {
+  const run = snapshot?.runs.find(
+    (candidate) =>
+      candidate.studio?.projectId === target.projectId &&
+      candidate.studio.threadId === target.threadId,
+  );
+  if (!run || !snapshot) return undefined;
+  return {
+    run,
+    children: [],
+    questions: snapshot.questions.filter((question) => question.runId === run.runId),
+  };
+}
 
 export interface WorkflowQuestionView {
   readonly title: string;

@@ -223,3 +223,50 @@ export type StudioRunView = typeof StudioRunView.Type;
 export class StudioRunError extends Schema.TaggedError<StudioRunError>()("StudioRunError", {
   message: Schema.String,
 }) {}
+
+export const StudioChoice = Schema.Union([
+  Schema.Struct({ type: Schema.Literals(["default", "none"]) }),
+  Schema.Struct({ type: Schema.Literal("workflow"), id: Id }),
+]);
+export type StudioChoice = typeof StudioChoice.Type;
+export const StudioPreferencesInput = Schema.Struct({
+  projectId: ProjectId,
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type StudioPreferencesInput = typeof StudioPreferencesInput.Type;
+export const StudioChooseInput = Schema.Struct({
+  ...StudioPreferencesInput.fields,
+  choice: StudioChoice,
+});
+export type StudioChooseInput = typeof StudioChooseInput.Type;
+export const StudioPreferences = Schema.Struct({
+  projectDefault: Schema.NullOr(Id),
+  choice: StudioChoice,
+  effective: Schema.NullOr(StudioSummary),
+  hasWorkflows: Schema.Boolean,
+  hasRuns: Schema.Boolean,
+});
+export type StudioPreferences = typeof StudioPreferences.Type;
+export function selectedStudioId(prefs: Pick<StudioPreferences, "choice" | "projectDefault">) {
+  return prefs.choice.type === "default"
+    ? prefs.projectDefault
+    : prefs.choice.type === "workflow"
+      ? prefs.choice.id
+      : null;
+}
+
+export const StudioBundle = Schema.Struct({
+  format: Schema.Literal("loopy-studio/v1"),
+  workflows: Schema.Array(Schema.Struct({ id: Id, name: Name, graph: StudioGraph })).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(32),
+  ),
+});
+export type StudioBundle = typeof StudioBundle.Type;
+export const StudioImportInput = Schema.Struct({
+  projectId: ProjectId,
+  requestId: Id.check(Schema.isMaxLength(100)),
+  name: Name,
+  bundle: StudioBundle,
+});
+export type StudioImportInput = typeof StudioImportInput.Type;

@@ -426,6 +426,11 @@ import {
   StudioInspectInput,
   StudioRunView,
   StudioRunError,
+  StudioPreferences,
+  StudioPreferencesInput,
+  StudioChooseInput,
+  StudioBundle,
+  StudioImportInput,
   StudioGetInput,
   StudioSummary,
   StudioDocument,
@@ -651,6 +656,10 @@ export const WS_METHODS = {
 
   studioStart: "studio.start",
   studioInspect: "studio.inspect",
+  studioPreferences: "studio.preferences",
+  studioChoose: "studio.choose",
+  studioExport: "studio.export",
+  studioImport: "studio.import",
   studioList: "studio.list",
   studioGet: "studio.get",
   studioAsk: "studio.ask",
@@ -2345,6 +2354,27 @@ const WsStudioInspectRpc = Rpc.make(WS_METHODS.studioInspect, {
   success: StudioRunView,
   error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
 });
+const WsStudioPreferencesRpc = Rpc.make(WS_METHODS.studioPreferences, {
+  payload: StudioPreferencesInput,
+  success: StudioPreferences,
+  stream: true,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioChooseRpc = Rpc.make(WS_METHODS.studioChoose, {
+  payload: StudioChooseInput,
+  success: StudioPreferences,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioExportRpc = Rpc.make(WS_METHODS.studioExport, {
+  payload: StudioGetInput,
+  success: StudioBundle,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioImportRpc = Rpc.make(WS_METHODS.studioImport, {
+  payload: StudioImportInput,
+  success: StudioSummary,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
 const WsStudioListRpc = Rpc.make(WS_METHODS.studioList, {
   payload: StudioListInput,
   success: Schema.Array(StudioSummary),
@@ -2596,6 +2626,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerSignalProcessRpc,
   WsStudioStartRpc,
   WsStudioInspectRpc,
+  WsStudioPreferencesRpc,
+  WsStudioChooseRpc,
+  WsStudioExportRpc,
+  WsStudioImportRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
   WsStudioAskRpc,

@@ -3629,6 +3629,8 @@ export const OrchestrationV2Command = Schema.Union([
       }),
     ),
     dispatchMode: Schema.Union([
+      /** The server records a Studio request. Only a reached agent step may start a turn. */
+      Schema.Struct({ type: Schema.Literal("studio_request") }),
       Schema.Struct({
         type: Schema.Literal("defer_start"),
         workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),

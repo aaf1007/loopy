@@ -21,6 +21,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 import { readStudioSnapshot, type StudioSnapshot } from "../project/StudioSnapshot.ts";
 import { type InRun, step, stop, title, workflow, type WorkflowStop } from "./workflow.ts";
+import { WorkflowAgents } from "./WorkflowAgents.ts";
 import { agent, ask, type AgentThread } from "./workflowAgent.ts";
 
 const Verification = Schema.Struct({ passed: Schema.Boolean, summary: Schema.String });
@@ -72,6 +73,25 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
   const plans = documents.map((doc) => analyzeStudioGraph(doc.graph));
   const values: StudioValues = { request, result: "", feedback: "", decision: "" };
   let conversation: AgentThread | undefined = ref.threadId ? { threadId: ref.threadId } : undefined;
+  let firstTurn = true;
+  const withRequest = (thread?: AgentThread) =>
+    Effect.updateService(WorkflowAgents, (agents) => {
+      const chat = launch.chat;
+      if (!chat || (thread && !firstTurn)) return agents;
+      if (thread) firstTurn = false;
+      return {
+        ...agents,
+        start: (input) =>
+          agents.start({
+            ...input,
+            studioMessage: {
+              ...chat,
+              modelSelection: launch.model,
+              freshContext: !!thread && chat.freshContext,
+            },
+          }),
+      };
+    });
   let sequence = 0;
   let closing: string | undefined;
   const notes: string[] = [];
@@ -128,7 +148,9 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
         guidance: subject ? [...inherited, "Related step · " + subject] : inherited,
         notes: [],
       });
-      const answer = yield* agent(yield* claim(node), { ...newThread(node.name), brief });
+      const answer = yield* agent(yield* claim(node), { ...newThread(node.name), brief }).pipe(
+        withRequest(),
+      );
       notes.push(answer.value);
     });
     const fire = Effect.fnUntraced(function* (event: StudioEvent, subject?: string) {
@@ -150,7 +172,9 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
       });
       const separate = node.settings?.kind === "agent" && node.settings.fresh;
       const target = conversation && !separate ? { thread: conversation } : newThread(label);
-      const answer = yield* agent(yield* claim(node, label), { ...target, brief });
+      const answer = yield* agent(yield* claim(node, label), { ...target, brief }).pipe(
+        withRequest(separate ? undefined : conversation),
+      );
       if (!separate) conversation = answer.thread;
       values.result = answer.value;
       yield* fire("afterAgent", label);
@@ -201,9 +225,7 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
             title: node.text.trim() || node.name,
             choices,
             data: {
-              request: values.request,
-              result: values.result,
-              ...(notes.length ? { notes: [...notes] } : {}),
+              body: [values.result || values.request, ...notes].join("\n\n").slice(0, 4000),
             },
           });
           if (Option.isNone(answer)) return yield* stop("Approval unavailable.");
@@ -238,7 +260,7 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
               ...newThread(node.name),
               brief,
               returns: Verification,
-            });
+            }).pipe(withRequest());
             if (!answer.value.passed) return yield* stop(node.name + " · " + answer.value.summary);
             notes.push(answer.value.summary);
           }

@@ -1798,7 +1798,7 @@ function WorkflowPauseCard({
   );
 }
 
-function WorkflowQuestionCard({
+export function WorkflowQuestionCard({
   environmentId,
   question,
   onOpenThread,

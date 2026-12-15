@@ -1,3 +1,4 @@
+import { ProjectId, ThreadId, type StudioSummary } from "@t3tools/contracts";
 import type {
   WorkflowQuestion,
   WorkflowRun,
@@ -7,6 +8,8 @@ import type {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  listStudioChoices,
+  studioThreadRun,
   allWorkflowRunNodes,
   buildWorkflowFeed,
   buildWorkflowTimeline,
@@ -83,6 +86,52 @@ const question = (runId: string, request: unknown = { title: "Ship?" }): Workflo
   request: request as never,
   askedAt: at(1),
   thread: null,
+});
+
+describe("Studio in a conversation", () => {
+  it("uses the unfiltered cursor even when the entire first page is archived", async () => {
+    const entry = (id: string, archived = false): StudioSummary => ({
+      id,
+      name: id,
+      archived,
+      revision: 1,
+      updatedAt: 1,
+    });
+    const archived = Array.from({ length: 100 }, (_, i) => entry("archived-" + i, true));
+    const choices = await listStudioChoices(async (after) => {
+      if (after === undefined) return archived;
+      expect(after).toBe("archived-99");
+      return [entry("review"), entry("plan")];
+    });
+    expect(choices?.map((item) => item.id)).toEqual(["plan", "review"]);
+    expect(
+      await listStudioChoices(async (after) => (after === undefined ? archived : null)),
+    ).toBeNull();
+  });
+
+  it("shows the latest matching run and only its own approvals", () => {
+    const target = { projectId: ProjectId.make("local"), threadId: ThreadId.make("thread") };
+    const studio = { ...target, workflowId: "draft", revision: 1, snapshotId: "request" };
+    const latest = run("new", { studio });
+    const open = question("new");
+    const snapshot = {
+      workflows: [],
+      runs: [
+        run("different-project", { studio: { ...studio, projectId: ProjectId.make("other") } }),
+        run("different-chat", { studio: { ...studio, threadId: ThreadId.make("other") } }),
+        run("direct"),
+        latest,
+        run("previous", { studio, endedAt: at(3), status: "completed" }),
+      ],
+      questions: [question("different-chat"), open, question("direct")],
+    };
+    expect(studioThreadRun(snapshot, target)).toEqual({
+      run: latest,
+      questions: [open],
+      children: [],
+    });
+    expect(studioThreadRun(null, target)).toBeUndefined();
+  });
 });
 
 describe("groupWorkflowRuns", () => {

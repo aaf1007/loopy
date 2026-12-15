@@ -24,6 +24,7 @@ import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { useStudioSession } from "./StudioSession";
 import { StudioRunActions } from "./StudioRun";
+import { StudioExchange } from "./StudioExchange";
 import { StudioEditor } from "./StudioEditor";
 import { StudioLibrary, dirty } from "./studioLibrary";
 
@@ -297,11 +298,20 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
         {acknowledged && (
           <span
             role="status"
-            className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+            className="sr-only shrink-0 items-center gap-1 text-xs text-muted-foreground sm:not-sr-only sm:flex"
           >
             <CheckIcon className="size-3.5 text-success-foreground" />
             <span className="sr-only sm:not-sr-only">{gt("Saved")}</span>
           </span>
+        )}
+        {config?.environment.capabilities.studioChoices && live && (
+          <StudioExchange
+            project={project}
+            summary={summary}
+            disabled={changed || busy || !!doc?.busy}
+            enabled={config.settings.workflowsEnabled}
+            open={open}
+          />
         )}
         {summary && config?.environment.capabilities.studioRuns && (
           <StudioRunActions
@@ -463,7 +473,16 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
           <DialogHeader>
             <DialogTitle>{library}</DialogTitle>
           </DialogHeader>
-          <DialogPanel>{list}</DialogPanel>
+          <DialogPanel>
+            {list}
+            <Button
+              className="mt-2 sm:hidden"
+              variant="ghost"
+              onClick={() => void navigate({ to: "/studio", search: { choose: true } })}
+            >
+              {gt("Switch project")}
+            </Button>
+          </DialogPanel>
         </DialogPopup>
       </Dialog>
       <Dialog

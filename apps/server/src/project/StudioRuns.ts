@@ -1,4 +1,6 @@
 import {
+  type ModelSelection,
+  type OrchestrationV2ConversationMessage,
   type StudioRunError,
   studioWorkflowName,
   type StudioInspectInput,
@@ -30,7 +32,18 @@ import {
   unavailable,
 } from "./StudioSnapshot.ts";
 
-type Permissions = { canReadFiles: boolean };
+type Permissions = {
+  canReadFiles: boolean;
+  chat?: {
+    model?: ModelSelection;
+    freshContext?: boolean;
+    prepareThread?: () => Effect.Effect<void, StudioRunError>;
+    accept: () => Effect.Effect<
+      Pick<OrchestrationV2ConversationMessage, "attachments" | "context">,
+      StudioRunError
+    >;
+  };
+};
 export class StudioRuns extends Context.Service<
   StudioRuns,
   {
@@ -79,17 +92,6 @@ const make = Effect.gen(function* () {
     if (Option.isNone(project)) return yield* unavailable("Project unavailable.");
     const config = yield* settings.getSettings;
     if (!config.workflowsEnabled) return yield* unavailable(Workflows.OFF);
-    const source = threadId ? yield* threads.getThreadShell(threadId) : null;
-    if (
-      threadId &&
-      (!source ||
-        source.projectId !== projectId ||
-        source.deletedAt !== null ||
-        source.archivedAt !== null)
-    )
-      return yield* unavailable("The conversation is unavailable in this project.");
-    if (source?.activeRunId)
-      return yield* unavailable("Wait for the active turn to finish before starting a workflow.");
     const defaults = resolveProjectSettings(config, projectId, project.value).settings;
     const graph = yield* resolveStudioGraph(input, {
       get: (id) =>
@@ -107,6 +109,18 @@ const make = Effect.gen(function* () {
         return file.contents;
       }),
     });
+    if (permissions.chat?.prepareThread) yield* permissions.chat.prepareThread();
+    const source = threadId ? yield* threads.getThreadShell(threadId) : null;
+    if (
+      threadId &&
+      (!source ||
+        source.projectId !== projectId ||
+        source.deletedAt !== null ||
+        source.archivedAt !== null)
+    )
+      return yield* unavailable("The conversation is unavailable in this project.");
+    if (source?.activeRunId)
+      return yield* unavailable("Wait for the active turn to finish before starting a workflow.");
     const needsAgent = graph.documents.some((doc) =>
       doc.graph.nodes.some(
         (node) =>
@@ -118,6 +132,7 @@ const make = Effect.gen(function* () {
       ),
     );
     const model =
+      permissions.chat?.model ??
       source?.modelSelection ??
       (needsAgent
         ? resolveNewThreadModelSelection({
@@ -131,7 +146,7 @@ const make = Effect.gen(function* () {
         : undefined);
     if (needsAgent && !model)
       return yield* unavailable("Choose an available model in this project before starting.");
-    const snapshot = yield* encodeSnapshot({
+    return {
       ...graph,
       launch: {
         ...(model ? { model } : {}),
@@ -139,12 +154,13 @@ const make = Effect.gen(function* () {
         interactionMode: source?.interactionMode ?? "default",
         ...(source?.worktreePath ? { worktreePath: source.worktreePath } : {}),
       },
-    });
-    return snapshot;
+    };
   });
   const start = Effect.fn("StudioRuns.start")(
     function* (input: StudioStartInput, permissions: Permissions) {
       const { projectId, id, revision, requestId, threadId } = input;
+      if (requestId.startsWith("chat_") !== !!permissions.chat)
+        return yield* unavailable("Invalid workflow request identifier.");
       const ref: StudioRunRef = {
         snapshotId: requestId,
         projectId,
@@ -172,10 +188,10 @@ const make = Effect.gen(function* () {
           return yield* unavailable("Start request already used.");
         return true;
       });
-      const snapshot = (yield* existing) ? undefined : yield* prepare(input, permissions);
+      const prepared = (yield* existing) ? undefined : yield* prepare(input, permissions);
       return yield* starts.withPermits(1)(
         Effect.gen(function* () {
-          if (snapshot && !(yield* existing)) {
+          if (prepared && !(yield* existing)) {
             if (threadId) {
               const [active] = yield* sql`
             SELECT 1 FROM studio_run_inputs s JOIN workflow_runs r ON r.idempotency_key=s.snapshot_id
@@ -187,6 +203,18 @@ const make = Effect.gen(function* () {
                   "Finish or cancel the current workflow in this conversation first.",
                 );
             }
+            const chat = permissions.chat;
+            const snapshot = yield* encodeSnapshot(
+              chat
+                ? {
+                    ...prepared,
+                    launch: {
+                      ...prepared.launch,
+                      chat: { ...(yield* chat.accept()), freshContext: chat.freshContext },
+                    },
+                  }
+                : prepared,
+            );
             yield* sql`INSERT INTO studio_run_inputs(snapshot_id,project_id,workflow_id,revision,thread_id,snapshot_json)
           VALUES(${requestId},${projectId},${id},${revision},${threadId ?? null},${snapshot})`;
           }

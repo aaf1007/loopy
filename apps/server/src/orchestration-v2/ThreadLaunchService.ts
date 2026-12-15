@@ -111,6 +111,8 @@ export interface ThreadLaunchInput {
   readonly interactionMode: ProviderInteractionMode;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
+  /** Studio creates an empty conversation and needs its workspace before the first agent step. */
+  readonly awaitWorkspacePreparation?: boolean;
   readonly importedNativeThread?: {
     readonly ref: {
       readonly driver: ProviderDriverKind;
@@ -1609,11 +1611,14 @@ const make = Effect.gen(function* () {
                       branch: workspaceStrategy.branch,
                     }
                   : workspaceStrategy;
-            yield* schedulePreparation(
-              { ...input, workspaceStrategy: preparationStrategy },
-              threadId,
-              runId,
-            );
+            const preparation = { ...input, workspaceStrategy: preparationStrategy };
+            if (input.awaitWorkspacePreparation && runId === null) {
+              yield* prepareInBackground(preparation, threadId, null).pipe(
+                Effect.ensuring(releasePreparation(input.commandId)),
+              );
+            } else {
+              yield* schedulePreparation(preparation, threadId, runId);
+            }
           }).pipe(Effect.onError(() => releasePreparation(input.commandId)));
         }
         const projection = yield* threads

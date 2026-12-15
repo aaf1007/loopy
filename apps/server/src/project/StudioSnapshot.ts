@@ -1,5 +1,7 @@
 import {
   StudioGraph,
+  OrchestrationMessageContext,
+  ChatAttachment,
   ModelSelection,
   ProviderInteractionMode,
   RuntimeMode,
@@ -18,6 +20,13 @@ const StudioSnapshot = Schema.Struct({
   sources: Schema.Array(Schema.Struct({ path: Schema.String, contents: Schema.String })),
   launch: Schema.Struct({
     model: Schema.optionalKey(ModelSelection),
+    chat: Schema.optionalKey(
+      Schema.Struct({
+        attachments: Schema.Array(ChatAttachment),
+        context: Schema.optional(OrchestrationMessageContext),
+        freshContext: Schema.optional(Schema.Boolean),
+      }),
+    ),
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     worktreePath: Schema.optionalKey(Schema.String),
@@ -66,16 +75,18 @@ export const resolveStudioGraph = Effect.fn("StudioSnapshot.resolve")(function* 
   const documents: StudioDocument[] = [];
   const sources = new Map<string, string>();
   const active = new Set<string>();
+  const heights = new Map<string, number>();
   let total = 0;
   const visit = Effect.fn("StudioSnapshot.visit")(function* (
     id: string,
     entry: StudioEntry,
-  ): Effect.fn.Return<void, StudioRunError> {
+  ): Effect.fn.Return<number, StudioRunError> {
     if (active.has(id))
       return yield* unavailable("A process links back to itself. Remove the circular link.");
-    if (documents.some((doc) => doc.id === id)) return;
-    if (active.size >= 8 || documents.length >= 32)
+    const cached = heights.get(id);
+    if (active.size + (cached ?? 1) > 8 || (cached === undefined && documents.length >= 32))
       return yield* unavailable("Use at most eight levels and 32 workflows in a run.");
+    if (cached !== undefined) return cached;
     const doc = yield* resolver.get(id);
     if (!doc || doc.archived)
       return yield* unavailable(
@@ -100,8 +111,12 @@ export const resolveStudioGraph = Effect.fn("StudioSnapshot.resolve")(function* 
       return yield* unavailable("The combined workflow is too large to run.");
     documents.push(doc);
     active.add(id);
+    let height = 1;
     for (const node of doc.graph.nodes) {
-      if (node.settings?.kind === "process") yield* visit(node.settings.workflowId, "process");
+      if (node.settings?.kind === "process") {
+        const childHeight = yield* visit(node.settings.workflowId, "process");
+        height = Math.max(height, childHeight + 1);
+      }
       if (node.sourcePath && !sources.has(node.sourcePath)) {
         const contents = yield* resolver.read(node.sourcePath);
         if (!contents.trim())
@@ -113,6 +128,8 @@ export const resolveStudioGraph = Effect.fn("StudioSnapshot.resolve")(function* 
       }
     }
     active.delete(id);
+    heights.set(id, height);
+    return height;
   });
   yield* visit(input.id, input.threadId ? "chat" : "manual");
   return {

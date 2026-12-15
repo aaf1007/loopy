@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RelativeTime } from "../../components/RelativeTime";
 import { AppBar } from "../../components/ui/AppBar";
-import { AppText as Text } from "../../components/ui/AppText";
+import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -57,6 +57,7 @@ function QuestionCard(props: {
   const view = readWorkflowQuestion(question);
   const gt = useGT();
   const [busy, setBusy] = useState<string | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
   const answer = useAtomCommand(serverEnvironment.answerWorkflowQuestion, {
     label: "workflow answer",
     reportFailure: false,
@@ -66,7 +67,12 @@ function QuestionCard(props: {
     setBusy(choice);
     const result = await answer({
       environmentId: props.environmentId,
-      input: { runId: question.runId, name: question.name, choice },
+      input: {
+        runId: question.runId,
+        name: question.name,
+        choice,
+        ...(reason?.trim() ? { reason: reason.trim() } : {}),
+      },
     });
     setBusy(null);
     reportFailure(gt("Could not send the answer"), result);
@@ -94,6 +100,16 @@ function QuestionCard(props: {
         <Text className="text-sm text-foreground-secondary">{plain(view.body)}</Text>
       )}
       <View className="gap-2 pt-1">
+        {props.canAnswer && reason !== null ? (
+          <AppTextInput
+            accessibilityLabel={gt("Reason")}
+            placeholder={gt("Reason")}
+            value={reason}
+            onChangeText={setReason}
+            editable={busy === null}
+            multiline
+          />
+        ) : null}
         {view.choices.map((choice, index) => (
           <Button
             key={choice}
@@ -105,6 +121,14 @@ function QuestionCard(props: {
             onPress={() => void choose(choice)}
           />
         ))}
+        {props.canAnswer && reason === null ? (
+          <Button
+            tone="text"
+            label={gt("Add a reason")}
+            disabled={busy !== null}
+            onPress={() => setReason("")}
+          />
+        ) : null}
         {thread === null || props.onOpenThread === null ? null : (
           <Button
             tone="text"

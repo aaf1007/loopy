@@ -279,10 +279,20 @@ function Canvas({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reposition the external viewport when the floating editor changes its footprint.
   useLayoutEffect(() => {
     const el = panel.current;
-    if (!el || !step?.id || expanded) return;
-    reveal();
-    return observeResize(el, reveal);
-  }, [reveal, step?.id, expanded]);
+    if (!el || expanded || chatting) return;
+    if (step?.id) {
+      reveal();
+      return observeResize(el, reveal);
+    }
+    let width = el.clientWidth;
+    let height = el.clientHeight;
+    return observeResize(el, () => {
+      if (width === el.clientWidth && height === el.clientHeight) return;
+      width = el.clientWidth;
+      height = el.clientHeight;
+      fit();
+    });
+  }, [reveal, step?.id, expanded, chatting, fit]);
   const wasChatting = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fit the external flow viewport to the proposal and the space left by the panel.
   useLayoutEffect(() => {

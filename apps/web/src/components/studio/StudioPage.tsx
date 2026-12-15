@@ -47,7 +47,7 @@ export function StudioPage() {
         {gt("Studio")}
       </h1>
       {project && (
-        <div className="min-w-0 max-w-1/3">
+        <div className="hidden min-w-0 max-w-1/3 sm:block">
           <Button
             size="sm"
             variant="ghost"
