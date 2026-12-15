@@ -1,6 +1,7 @@
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
 import * as NodeTimers from "node:timers";
 import * as NodeURL from "node:url";
 import * as NodeVM from "node:vm";
@@ -90,6 +91,7 @@ const createSandboxModules = (exposedGlobals) => {
 const executeBundle = (source, sandboxModules) => {
   const sandboxProcess = {
     contextIsolated: true,
+    getSystemVersion: NodeOS.release,
     // oxlint-disable-next-line t3code/no-global-process-runtime -- This standalone CI verifier supplies the preload's host platform without loading Effect.
     platform: process.platform,
     versions: { electron: electronVersion },
