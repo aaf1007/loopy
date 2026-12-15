@@ -1,6 +1,8 @@
 import "@xyflow/react/dist/base.css";
 import {
   Background,
+  getNodesBounds,
+  getViewportForBounds,
   MarkerType,
   ReactFlow,
   ReactFlowProvider,
@@ -15,6 +17,7 @@ import {
   Redo2Icon,
   RotateCcwIcon,
   ScanIcon,
+  BotIcon,
   Undo2Icon,
   UnlinkIcon,
   WorkflowIcon,
@@ -51,9 +54,11 @@ import {
   type FlowNode,
 } from "./StudioNode";
 import { StudioInspector, stepLabel } from "./StudioInspector";
+import { StudioAgentPanel, useStudioAgent, type AskStudio } from "./StudioAgent";
 import type { StudioSourceTarget } from "./StudioSource";
 
 type Props = {
+  ask?: AskStudio | undefined;
   source?: StudioSourceTarget | undefined;
   status?: ReactNode;
   readOnly?: boolean;
@@ -67,11 +72,26 @@ export function StudioEditor(props: Props) {
     </ReactFlowProvider>
   );
 }
-function Canvas({ source, history = emptyHistory, write, status, readOnly = false }: Props) {
+function Canvas({
+  ask,
+  source,
+  history = emptyHistory,
+  write,
+  status,
+  readOnly: locked = false,
+}: Props) {
   const gt = useGT();
   const m = useMessages();
   const flow = useReactFlow<FlowNode>();
-  const graph = history.present;
+  const chat = useStudioAgent(history.present);
+  const chatting = !!ask && chat.open;
+  const graph = chatting && chat.preview ? chat.preview : history.present;
+  const readOnly = locked || chatting;
+  const askButton = useRef<HTMLButtonElement>(null);
+  function closeChat() {
+    chat.close();
+    askButton.current?.focus();
+  }
   const [selection, select] = useState<string | null>(null);
   const [expanded, expand] = useState(false);
   const [library, showLibrary] = useState(false);
@@ -100,7 +120,7 @@ function Canvas({ source, history = emptyHistory, write, status, readOnly = fals
     },
   );
   const send = useStableCallback((action: Edit) => {
-    if (readOnly) return;
+    if (locked || (chatting && action.type !== "proposal")) return;
     const result = edit(history, action);
     if (result.occupied && action.type === "connect") {
       const current = graph.nodes.find((n) => n.id === result.occupied?.to);
@@ -203,28 +223,34 @@ function Canvas({ source, history = emptyHistory, write, status, readOnly = fals
     position: n.position,
     width: nodeWidth,
     height: nodeHeight,
-    selected: step === n,
+    selected: chatting ? chat.focus === n.id : step === n,
     ariaLabel: `${index + 1} · ${n.name}`,
   }));
   const byId = new Map(baseNodes.map((node) => [node.id, node]));
   const fit = useStableCallback(() => {
     const el = panel.current;
     if (!el || !graph.nodes.length) return;
-    const bounds = flow.getNodesBounds(graph.nodes.map((n) => n.id));
+    const bounds = getNodesBounds(baseNodes);
     const back = graph.links.some((l) => {
       const a = byId.get(l.from),
         b = byId.get(l.to);
       return a && b && l.port !== "guidance" && a.position.y + nodeHeight >= b.position.y;
     });
-    void flow.fitBounds(
-      {
-        ...bounds,
-        x: bounds.x - 18,
-        y: bounds.y - 42,
-        width: bounds.width + (back ? nodeWidth : 0) + 36,
-        height: bounds.height + 84,
-      },
-      { padding: 0.08 },
+    void flow.setViewport(
+      getViewportForBounds(
+        {
+          ...bounds,
+          x: bounds.x - 18,
+          y: bounds.y - 42,
+          width: bounds.width + (back ? nodeWidth : 0) + 36,
+          height: bounds.height + 84,
+        },
+        el.clientWidth,
+        el.clientHeight,
+        0.1,
+        1,
+        0.08,
+      ),
     );
   });
   const reveal = useStableCallback(() => {
@@ -249,7 +275,24 @@ function Canvas({ source, history = emptyHistory, write, status, readOnly = fals
     reveal();
     return observeResize(el, reveal);
   }, [reveal, step?.id, expanded]);
+  const wasChatting = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fit the external flow viewport to the proposal and the space left by the panel.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const refit = chatting || wasChatting.current;
+    wasChatting.current = chatting;
+    if (!el || !refit || !graph.nodes.length) return;
+    fit();
+    if (chatting) return observeResize(el, fit);
+  }, [chatting, graph, fit]);
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (chatting) {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        closeChat();
+      }
+      return;
+    }
     const target = event.target;
     if (
       library ||
@@ -335,7 +378,7 @@ function Canvas({ source, history = emptyHistory, write, status, readOnly = fals
     };
   });
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={handleKeys}>
+    <div className="@container flex min-h-0 flex-1 flex-col" onKeyDownCapture={handleKeys}>
       <div className="flex flex-wrap items-center gap-1 border-b px-3 py-2">
         <Button
           ref={addButton}
@@ -349,6 +392,26 @@ function Canvas({ source, history = emptyHistory, write, status, readOnly = fals
           <PlusIcon />
           {gt("Add node")}
         </Button>
+        {ask && (
+          <Button
+            ref={askButton}
+            variant="outline"
+            size="sm"
+            aria-pressed={chatting}
+            disabled={locked || (!source?.live && !chatting)}
+            onClick={() => {
+              if (chatting) closeChat();
+              else {
+                select(null);
+                expand(false);
+                chat.show();
+              }
+            }}
+          >
+            <BotIcon />
+            {gt("Ask Agent")}
+          </Button>
+        )}
         <Button
           size="icon-sm"
           variant="ghost"
@@ -405,99 +468,144 @@ function Canvas({ source, history = emptyHistory, write, status, readOnly = fals
             <RotateCcwIcon />
           </Button>
         </div>
-        {status}
+        {!chatting && status}
       </div>
-      <div ref={panel} className="@container relative min-h-0 flex-1 overflow-hidden bg-background">
-        <ReactFlow<FlowNode>
-          nodes={nodes}
-          nodesDraggable={!readOnly}
-          nodesConnectable={!readOnly}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          fitView
-          fitViewOptions={{ maxZoom: 1, padding: 0.22 }}
-          onInit={() => {
-            if (graph.nodes.length) fit();
-          }}
-          minZoom={0.1}
-          deleteKeyCode={null}
-          multiSelectionKeyCode={null}
-          selectionKeyCode={null}
-          onNodeClick={(_, node) => {
-            report("");
-            select(node.id);
-            expand(false);
-          }}
-          onNodeDoubleClick={(_, node) => {
-            select(node.id);
-            expand(true);
-          }}
-          onNodeDragStart={(_, node) => {
-            dragging.current = node.id;
-          }}
-          onNodeDrag={(_, node) => {
-            if (dragging.current === node.id) move({ id: node.id, position: node.position });
-          }}
-          onNodeDragStop={(_, node) => {
-            if (dragging.current === node.id)
-              send({ type: "move", id: node.id, position: node.position });
-            dragging.current = null;
-            move(null);
-          }}
-          onConnect={connect}
-          onPaneClick={close}
-          onEdgeClick={(_, edge) => {
-            select(edge.id);
-            expand(false);
-          }}
-          onConnectStart={() => report("")}
-          zoomOnDoubleClick={false}
-          attributionPosition="bottom-left"
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col @min-[720px]:flex-row">
+        <div
+          ref={panel}
+          className="@container relative min-h-0 flex-1 overflow-hidden bg-background"
         >
-          <Background color="var(--border)" gap={20} size={1.5} />
-        </ReactFlow>
-        {!nodes.length && !readOnly && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-            <span className="rounded-xl border bg-card p-3 text-muted-foreground shadow-sm">
-              <WorkflowIcon className="size-6" />
-            </span>
-            <h2 className="font-medium">{gt("Build your workflow")}</h2>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              {gt("Add a node, then drag between ports or choose a connection in the inspector.")}
-            </p>
-          </div>
-        )}
-        {step && (
-          <StudioInspector
-            key={step.id}
-            source={source}
-            inspect={select}
-            readOnly={readOnly}
-            graph={graph}
-            step={step}
-            expanded={expanded}
-            close={close}
-            toggle={() => expand(!expanded)}
-            send={send}
-            duplicate={() => add(step.kind, step)}
-          />
-        )}
-        {link && !readOnly && (
-          <div className="absolute inset-x-0 bottom-4 flex justify-center">
-            <Button size="sm" variant="outline" onClick={() => send({ type: "disconnect", link })}>
-              <UnlinkIcon />
-              {gt("Disconnect")}
-            </Button>
-          </div>
-        )}
-        {problem && (
-          <div
-            role="alert"
-            className="absolute inset-x-2 top-2 z-20 mx-auto w-fit rounded-lg border bg-popover p-2 text-sm shadow"
+          <ReactFlow<FlowNode>
+            nodes={nodes}
+            nodesDraggable={!readOnly}
+            nodesConnectable={!readOnly}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            fitView
+            fitViewOptions={{ maxZoom: 1, padding: 0.22 }}
+            onInit={() => {
+              if (graph.nodes.length) fit();
+            }}
+            minZoom={0.1}
+            deleteKeyCode={null}
+            multiSelectionKeyCode={null}
+            selectionKeyCode={null}
+            onNodeClick={(_, node) => {
+              if (chatting) {
+                chat.focusNode(node.id);
+                return;
+              }
+              report("");
+              select(node.id);
+              expand(false);
+            }}
+            onNodeDoubleClick={(_, node) => {
+              if (chatting) return;
+              select(node.id);
+              expand(true);
+            }}
+            onNodeDragStart={(_, node) => {
+              dragging.current = node.id;
+            }}
+            onNodeDrag={(_, node) => {
+              if (dragging.current === node.id) move({ id: node.id, position: node.position });
+            }}
+            onNodeDragStop={(_, node) => {
+              if (dragging.current === node.id)
+                send({ type: "move", id: node.id, position: node.position });
+              dragging.current = null;
+              move(null);
+            }}
+            onConnect={connect}
+            onPaneClick={() => {
+              if (!chatting) close();
+            }}
+            onEdgeClick={(_, edge) => {
+              if (chatting) return;
+              select(edge.id);
+              expand(false);
+            }}
+            onConnectStart={() => report("")}
+            zoomOnDoubleClick={false}
+            attributionPosition="bottom-left"
           >
-            {problem}
-          </div>
+            <Background color="var(--border)" gap={20} size={1.5} />
+          </ReactFlow>
+          {!nodes.length && !locked && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+              <span className="rounded-xl border bg-card p-3 text-muted-foreground shadow-sm">
+                <WorkflowIcon className="size-6" />
+              </span>
+              <h2 className="font-medium">{gt("Build your workflow")}</h2>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                {chatting
+                  ? gt("Describe a change or ask a question…")
+                  : gt(
+                      "Add a node, then drag between ports or choose a connection in the inspector.",
+                    )}
+              </p>
+            </div>
+          )}
+          {chatting && chat.preview && (
+            <span className="pointer-events-none absolute top-3 left-3 rounded-full border bg-popover px-3 py-1 text-xs font-medium shadow-sm">
+              {gt("Preview")}
+            </span>
+          )}
+          {step && !chatting && (
+            <StudioInspector
+              key={step.id}
+              ask={
+                ask && source?.live
+                  ? () => {
+                      select(null);
+                      expand(false);
+                      chat.show(step);
+                    }
+                  : undefined
+              }
+              source={source}
+              inspect={select}
+              readOnly={readOnly}
+              graph={graph}
+              step={step}
+              expanded={expanded}
+              close={close}
+              toggle={() => expand(!expanded)}
+              send={send}
+              duplicate={() => add(step.kind, step)}
+            />
+          )}
+          {link && !readOnly && (
+            <div className="absolute inset-x-0 bottom-4 flex justify-center">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => send({ type: "disconnect", link })}
+              >
+                <UnlinkIcon />
+                {gt("Disconnect")}
+              </Button>
+            </div>
+          )}
+          {problem && (
+            <div
+              role="alert"
+              className="absolute inset-x-2 top-2 z-20 mx-auto w-fit rounded-lg border bg-popover p-2 text-sm shadow"
+            >
+              {problem}
+            </div>
+          )}
+        </div>
+        {ask && (
+          <StudioAgentPanel
+            chat={chat}
+            ask={ask}
+            base={history.present}
+            apply={send}
+            close={closeChat}
+            disabled={locked || !source?.live}
+          />
         )}
       </div>
       <Dialog open={library} onOpenChange={showLibrary}>

@@ -1981,6 +1981,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:studio:get",
       tag: WS_METHODS.studioGet,
     }),
+    studioAsk: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:ask",
+      tag: WS_METHODS.studioAsk,
+    }),
     studioWrite: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:write",
       tag: WS_METHODS.studioWrite,

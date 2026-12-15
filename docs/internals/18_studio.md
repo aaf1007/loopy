@@ -1,14 +1,17 @@
 # Studio and the workflow engine
 
 [Studio](../user/studio.md) and [Workflows](../user/workflows.md) have separate owners. The
-solid paths below exist today. **Dashed paths show a proposed integration.** Sending a chat
-message today never reads a Studio draft.
+solid paths below exist today. **Dashed paths show a proposed integration.** An ordinary chat
+turn never reads a Studio draft. Ask Agent is a separate action inside Studio.
 
 ```mermaid
 flowchart TB
     accTitle: Studio drafts and server workflows
-    accDescr: The server stores Studio graphs separately from executable TypeScript workflows. Choosing a graph in chat is a proposed integration.
+    accDescr: The server stores Studio graphs separately from executable TypeScript workflows. Ask Agent returns edits for review. Choosing a graph in ordinary chat is a proposed integration.
     canvas["Studio canvas"] --> draft["Draft in this window"]
+    draft -->|Ask Agent| model["Project text generation model"]
+    model -->|Structured edits| review["Preview in this editor"]
+    review -->|Apply if draft unchanged| draft
     draft -->|Name and save| saved[("Project graph in SQLite")]
     draft -->|Link relative path| resource["Skill or instructions node"]
     resource -->|Open file| editor["File editor"]
@@ -25,7 +28,7 @@ flowchart TB
 
     classDef existing fill:#eef4ff,stroke:#6793db,color:#193c71
     classDef proposed fill:#f5efff,stroke:#9167ca,color:#54238a,stroke-dasharray:5 3
-    class canvas,draft,saved,plain,engine,definition,thread,question,chat existing
+    class canvas,draft,model,review,saved,plain,engine,definition,thread,question,chat existing
     class choice,check proposed
 ```
 
@@ -85,6 +88,19 @@ file. The editor keeps unreviewed changes outside the Files autosave queue and s
 file with the revision from a fresh edit read. On a conflict, even **Keep mine** must check the
 revision of the newly displayed comparison. A future run that needs reproducible guidance must
 pin its resolved contents separately from the graph.
+
+## Ask Agent
+
+The [authoring service](../../apps/server/src/project/StudioAgent.ts) resolves the project
+and its text generation settings in the owning environment. It returns data through a guarded
+RPC. The model cannot set source paths or positions. Linked files stay behind the separate file
+review boundary. The request includes the graph because it may never have been saved.
+
+A follow-up uses the preview as input, but the editor compares the cumulative result to the
+original draft. Only that exact draft can accept the proposal. Checking the stored revision
+alone would miss unsaved manual edits. A single history entry then follows the usual save
+and conflict rules. Conversation and preview are transient. There is no provider thread, run
+or background tool that can accept a proposal on behalf of the user.
 
 ## Proposed handoff from chat
 

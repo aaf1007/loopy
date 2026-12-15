@@ -133,6 +133,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
+import * as StudioAgent from "./project/StudioAgent.ts";
 import * as StudioStorage from "./project/StudioStorage.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -1501,6 +1502,7 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
+      const studioAgent = yield* StudioAgent.StudioAgent;
       const studio = yield* StudioStorage.StudioStorage;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -2377,6 +2379,7 @@ export const layerWsRpc = (
           providerSessionManager.subscribePromptSuggestion(input.threadId),
         [WS_METHODS.studioList]: (input) => studio.list(input),
         [WS_METHODS.studioGet]: (input) => studio.get(input),
+        [WS_METHODS.studioAsk]: (input) => studioAgent.ask(input),
         [WS_METHODS.studioWrite]: (input) => studio.write(input),
         [WS_METHODS.workflowsSubscribe]: (_input) => workflows.watch,
         [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
@@ -3724,7 +3727,7 @@ export const layerWsRpc = (
         yield* OtherWsRpcGroup.toHandlers(otherHandlers),
       );
     }),
-  ).pipe(Layer.provide(StudioStorage.layer));
+  ).pipe(Layer.provide([StudioStorage.layer, StudioAgent.layer]));
 
 // Default socket-level Defect frames end every pending client request.
 export const WS_RPC_SERVER_OPTIONS = {

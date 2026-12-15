@@ -17,6 +17,29 @@ A new project opens a blank canvas. If you already have workflows, choose one fr
 Studio remembers the last one you opened for each project in this window. Use the workflow name
 beside the project to switch workflows or choose **New**.
 
+## Build with Ask Agent
+
+Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**.
+Describe your process in your own words. For example, try this on a blank canvas.
+
+> Draft a specification. Ask for my approval before implementation. Send revisions back to
+> the author, then run tests after implementation.
+
+Studio previews the proposed workflow. Expand an entry under **Proposed changes** to read
+the edits. **View original** shows the current canvas. You can ask for another change before
+accepting, such as “Add a test plan to the specification.” Select a node in the preview to
+focus the next question. The agent can still suggest changes elsewhere in the workflow.
+
+- **Apply changes** adds the proposal to the canvas as one edit. **Undo** reverses it.
+  As with manual edits, named workflows autosave. Give a new workflow a name to keep it.
+- **Discard** drops the proposal. Closing the panel keeps the conversation while this editor
+  stays open. If you change the canvas, ask again before applying an older suggestion.
+
+Ask Agent uses the project's text generation settings. Studio sends the workflow, including draft
+text and linked paths, the selected node and recent messages. It does not attach the contents of
+linked files. Use **Open file** to edit those separately. Chat history is not saved with the workflow.
+Ask Agent requires a connected server that supports it and permission to edit workflows.
+
 ## Sketch a review loop
 
 Suppose you want to review a plan before an agent implements it. This is one example you can
@@ -106,7 +129,7 @@ If another client saved first, Studio pauses autosave so you can decide which ed
 If someone archived the workflow, save your edits as a copy or discard them and return to the
 library. Restoring an archived workflow is a separate action.
 
-## What happens when I send a message?
+## Does Studio change ordinary chat?
 
 Chat works as usual. Saved and unsaved workflows in Studio never change your prompts, launch agents, install skills,
 register hooks, or run commands. A review step on the canvas describes where you want approval.

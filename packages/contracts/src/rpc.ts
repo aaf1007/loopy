@@ -425,6 +425,9 @@ import {
   StudioGetInput,
   StudioSummary,
   StudioDocument,
+  StudioAskInput,
+  StudioAgentError,
+  StudioProposal,
   StudioWriteInput,
   StudioWriteResult,
   StudioStorageError,
@@ -644,6 +647,7 @@ export const WS_METHODS = {
 
   studioList: "studio.list",
   studioGet: "studio.get",
+  studioAsk: "studio.ask",
   studioWrite: "studio.write",
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -2335,6 +2339,11 @@ const WsStudioGetRpc = Rpc.make(WS_METHODS.studioGet, {
   success: Schema.NullOr(StudioDocument),
   error: StudioError,
 });
+const WsStudioAskRpc = Rpc.make(WS_METHODS.studioAsk, {
+  payload: StudioAskInput,
+  success: StudioProposal,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioAgentError]),
+});
 const WsStudioWriteRpc = Rpc.make(WS_METHODS.studioWrite, {
   payload: StudioWriteInput,
   success: StudioWriteResult,
@@ -2571,6 +2580,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerSignalProcessRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
+  WsStudioAskRpc,
   WsStudioWriteRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,

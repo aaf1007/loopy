@@ -127,3 +127,32 @@ export class StudioStorageError extends Schema.TaggedError<StudioStorageError>()
     message: Schema.String,
   },
 ) {}
+
+export const studioContextLimit = 48_000;
+const Message = Schema.String.check(Schema.isMaxLength(4000));
+export const StudioAskInput = Schema.Struct({
+  projectId: ProjectId,
+  graph: StudioGraph,
+  focus: Schema.NullOr(Id),
+  history: Schema.Array(Schema.Struct({ question: Message, answer: Message })).check(
+    Schema.isMaxLength(6),
+  ),
+  question: Message.check(Schema.isMinLength(1)),
+});
+export type StudioAskInput = typeof StudioAskInput.Type;
+
+// Positions and source links are owned by the editor, never by model output.
+const { id, kind, name, text, detail, first, second } = Node.fields;
+export const StudioProposal = Schema.Struct({
+  message: Message,
+  upsert: Schema.Array(Schema.Struct({ id, kind, name, text, detail, first, second })).check(
+    Schema.isMaxLength(100),
+  ),
+  remove: Schema.Array(Id).check(Schema.isMaxLength(100)),
+  connect: Schema.Array(Link).check(Schema.isMaxLength(400)),
+  disconnect: Schema.Array(Link).check(Schema.isMaxLength(400)),
+});
+export type StudioProposal = typeof StudioProposal.Type;
+export class StudioAgentError extends Schema.TaggedError<StudioAgentError>()("StudioAgentError", {
+  message: Schema.String,
+}) {}

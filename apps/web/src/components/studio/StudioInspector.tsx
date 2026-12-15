@@ -1,5 +1,13 @@
 import { useGT, useMessages } from "gt-react";
-import { CopyIcon, ExpandIcon, Minimize2Icon, Trash2Icon, UnlinkIcon, XIcon } from "lucide-react";
+import {
+  BotIcon,
+  CopyIcon,
+  ExpandIcon,
+  Minimize2Icon,
+  Trash2Icon,
+  UnlinkIcon,
+  XIcon,
+} from "lucide-react";
 import { useRef } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -23,6 +31,7 @@ export function stepLabel(graph: Graph, node: Step) {
   return `${graph.nodes.indexOf(node) + 1} · ${node.name}`;
 }
 type Props = {
+  ask?: (() => void) | undefined;
   source?: StudioSourceTarget | undefined;
   readOnly: boolean;
   graph: Graph;
@@ -35,6 +44,7 @@ type Props = {
   duplicate: () => void;
 };
 export function StudioInspector({
+  ask,
   source,
   graph,
   inspect,
@@ -148,6 +158,12 @@ export function StudioInspector({
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+        {ask && !readOnly && (
+          <Button variant="outline" size="sm" onClick={ask}>
+            <BotIcon />
+            {gt("Ask about this node")}
+          </Button>
+        )}
         {field("name", gt("Name"))}
         {source && isResource(step.kind) && (
           <StudioSource

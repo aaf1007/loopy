@@ -1,7 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { type ChatAttachment, type ModelSelection, TextGenerationError } from "@t3tools/contracts";
+import {
+  StudioProposal,
+  type ChatAttachment,
+  type ModelSelection,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 import { extractJsonObject } from "@t3tools/shared/schemaJson";
 
@@ -195,6 +200,14 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
   });
 
   return {
+    generateStudioProposal: (input) =>
+      run({
+        operation: "generateStudioProposal",
+        cwd: input.cwd,
+        modelSelection: input.modelSelection,
+        prompt: input.prompt,
+        outputSchema: StudioProposal,
+      }),
     generateCommitMessage,
     generatePrContent,
     generateBranchName,

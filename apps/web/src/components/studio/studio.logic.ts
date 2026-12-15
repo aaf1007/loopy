@@ -41,6 +41,7 @@ export function createNode(kind: Kind, name: string, position: Point): Step {
   return { kind, id: randomUUID(), position, name, text: "", detail: "", first: "", second: "" };
 }
 export type Edit =
+  | { type: "proposal"; base: Graph; graph: Graph }
   | { type: "add"; node: Step }
   | { type: "update"; id: string; fields: Partial<Fields>; token?: symbol }
   | { type: "source"; id: string; path: string | null; name: string }
@@ -76,6 +77,10 @@ export function edit(history: History, action: Edit): Result {
         ? { history: { past: [...past, present], present: next, future: future.slice(1) } }
         : { history };
     }
+    case "proposal":
+      return action.base === present && action.graph !== present
+        ? commit(action.graph)
+        : { history };
     case "reset":
       return nodes.length ? commit(emptyHistory.present) : { history };
     case "add":

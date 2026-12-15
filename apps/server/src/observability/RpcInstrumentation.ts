@@ -107,6 +107,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverReportClientActivity]: "server",
   [WS_METHODS.studioList]: "studio",
   [WS_METHODS.studioGet]: "studio",
+  [WS_METHODS.studioAsk]: "studio",
   [WS_METHODS.studioWrite]: "studio",
   [WS_METHODS.workflowsSubscribe]: "workflows",
   [WS_METHODS.workflowsCounts]: "workflows",
