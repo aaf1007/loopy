@@ -8,6 +8,7 @@ name: Loopy Release
 # LOOPY_SIGNED_RELEASES repository variable is `true`, which makes them signed
 # and notarized. Linux and Windows builds are unsigned. A manual run is an
 # unsigned dry run whose output stays in workflow artifacts.
+# Green pushes to main also build signed, artifact-only macOS Previews.
 # Runbook: docs/operations/06_loopy-release.md.
 
 on:
@@ -15,39 +16,82 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Fork CI"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: loopy-release-${{ github.ref }}
+  group: loopy-release-${{ github.event.workflow_run.head_sha || github.ref }}
   cancel-in-progress: false
 
 jobs:
   preflight:
     name: Preflight
+    # A workflow_run has access to signing secrets even when the triggering run did not.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       vars.LOOPY_PREVIEW_DISABLED != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      targets: ${{ steps.targets.outputs.matrix }}
       release: ${{ steps.version.outputs.release }}
       signed: ${{ steps.version.outputs.signed }}
     steps:
+      - name: Batch nearby merges and skip superseded commits
+        id: candidate
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          sleep 120
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$CANDIDATE" == "$head" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping $CANDIDATE because main has moved to $head."
+          fi
+
       - name: Checkout
+        if: github.event_name != 'workflow_run' || steps.candidate.outputs.current == 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
           sparse-checkout: apps/desktop/package.json
           sparse-checkout-cone-mode: false
 
       - id: version
         name: Resolve version
+        if: github.event_name != 'workflow_run' || steps.candidate.outputs.current == 'true'
         shell: bash
         env:
           SIGNED_RELEASES: ${{ vars.LOOPY_SIGNED_RELEASES }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            if [[ "$SIGNED_RELEASES" != "true" ]]; then
+              echo "::error::Preview requires LOOPY_SIGNED_RELEASES=true."
+              exit 1
+            fi
+            base="$(jq -r .version apps/desktop/package.json)"
+            [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid Preview base $base"; exit 1; }
+            version="$base-preview.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Loopy Preview $version selected commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             version="${GITHUB_REF_NAME#v}"
             if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
               echo "::error::Tag $GITHUB_REF_NAME is not v<major>.<minor>.<patch>[-<prerelease>]."
@@ -83,7 +127,24 @@ jobs:
             exit 1
           fi
 
+      - name: Select build targets
+        id: targets
+        if: steps.version.outputs.version != ''
+        env:
+          TARGETS: |
+            [
+              {"label": "macOS arm64", "runner": "macos-26", "platform": "mac", "target": "dmg", "arch": "arm64", "rust_target": "aarch64-apple-darwin"},
+              {"label": "macOS x64", "runner": "macos-26", "platform": "mac", "target": "dmg", "arch": "x64", "rust_target": "x86_64-apple-darwin"},
+              {"label": "Linux x64", "runner": "ubuntu-24.04", "platform": "linux", "target": "AppImage", "arch": "x64", "rust_target": "x86_64-unknown-linux-gnu"},
+              {"label": "Linux arm64", "runner": "ubuntu-24.04-arm", "platform": "linux", "target": "AppImage", "arch": "arm64", "rust_target": "aarch64-unknown-linux-gnu"},
+              {"label": "Windows x64", "runner": "windows-2025", "platform": "win", "target": "nsis", "arch": "x64", "rust_target": "x86_64-pc-windows-msvc"}
+            ]
+        run: |
+          matrix="$(jq -c 'map(select(env.GITHUB_EVENT_NAME != "workflow_run" or .platform == "mac"))' <<< "$TARGETS")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   build:
+    if: needs.preflight.outputs.version != ''
     name: Build ${{ matrix.label }}
     needs: preflight
     # Both Mac architectures build on Apple Silicon; x64 is cross-built, as
@@ -94,37 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: macOS arm64
-            runner: macos-26
-            platform: mac
-            target: dmg
-            arch: arm64
-            rust_target: aarch64-apple-darwin
-          - label: macOS x64
-            runner: macos-26
-            platform: mac
-            target: dmg
-            arch: x64
-            rust_target: x86_64-apple-darwin
-          - label: Linux x64
-            runner: ubuntu-24.04
-            platform: linux
-            target: AppImage
-            arch: x64
-            rust_target: x86_64-unknown-linux-gnu
-          - label: Linux arm64
-            runner: ubuntu-24.04-arm
-            platform: linux
-            target: AppImage
-            arch: arm64
-            rust_target: aarch64-unknown-linux-gnu
-          - label: Windows x64
-            runner: windows-2025
-            platform: win
-            target: nsis
-            arch: x64
-            rust_target: x86_64-pc-windows-msvc
+        include: ${{ fromJSON(needs.preflight.outputs.targets) }}
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       SIGNED: ${{ needs.preflight.outputs.signed }}
@@ -132,6 +163,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
           sparse-checkout: |
             /*
@@ -225,6 +257,13 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$(ls release/*.dmg)"
           trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
           app="$(ls -d "$mount"/*.app)"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            [[ "$(basename "$app")" == "Loopy (Preview).app" ]]
+            [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == io.github.aaf1007.loopy.preview ]]
+            [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]]
+            [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" == loopy-preview ]]
+            [[ ! -f "$app/Contents/Resources/app-update.yml" ]]
+          fi
           codesign --verify --deep --strict --verbose=2 "$app"
           team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
           if [[ "$team" != "$APPLE_TEAM_ID" ]]; then
@@ -240,6 +279,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            mkdir -p release-publish
+            cp release/*.dmg release-publish/
+            git rev-parse HEAD > release-publish/commit.txt
+            exit 0
+          fi
           shopt -s nullglob
           mkdir -p release-publish
           for file in release/*.dmg release/*.zip release/*.AppImage release/*.deb release/*.exe release/*.blockmap release/*.yml; do
@@ -256,13 +301,15 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          name: ${{ github.event_name == 'workflow_run' && 'loopy-preview' || 'desktop' }}-${{ matrix.platform }}-${{ matrix.arch }}
+          retention-days: ${{ github.event_name == 'workflow_run' && 7 || 0 }}
           path: release-publish/*
           if-no-files-found: error
           # Installers, zips and blockmaps are already compressed.
           compression-level: 0
 
   release:
+    if: github.event_name != 'workflow_run'
     name: Release
     needs: [preflight, build]
     runs-on: ubuntu-latest
@@ -273,6 +320,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
           sparse-checkout: |
             /*

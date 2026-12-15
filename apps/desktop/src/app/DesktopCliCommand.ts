@@ -79,6 +79,24 @@ export class DesktopCliCommand extends Context.Service<
 
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  if (environment.isPreview) {
+    // The PATH link is shared by all profiles. Preview still has its own private launcher.
+    const unavailable = Effect.fail(
+      new DesktopCliCommandError({ message: "Preview uses its own local launcher." }),
+    );
+    return DesktopCliCommand.of({
+      state: Effect.succeed({
+        supported: false,
+        installedPath: null,
+        onPath: false,
+        launcherPath: null,
+      }),
+      install: unavailable,
+      uninstall: unavailable,
+      addToPath: unavailable,
+      installOnFirstLaunch: Effect.void,
+    });
+  }
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // Read the live env: shell discovery patches PATH after startup, and Windows variable

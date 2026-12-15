@@ -27,6 +27,18 @@ With `LOOPY_SIGNED_RELEASES` set, a tag build stops in Preflight and names whate
 
 The release workflow currently leaves Connect disabled. Keep Loopy development credentials in local configuration. The build rejects bundles containing T3’s Clerk or relay identifiers from `.env.example`.
 
+## Test a merge in Loopy Preview
+
+After **Fork CI** passes on a push to `main`, **Loopy Release** waits two minutes and checks that the tested commit is still the tip of `main`. A newer push supersedes it, even when the newer CI run is still pending. Already-started packages finish independently. Pull requests, failed checks and manual CI runs cannot start a signed Preview. Set the repository variable `LOOPY_PREVIEW_DISABLED` to `true` to pause automatic builds. Remove the variable to resume on the next green push.
+
+Preview requires the signing setup above. Each run produces two signed, notarized macOS disk images, retained for seven days as Actions artifacts. Anyone with read access to the repository who can download Actions artifacts can access them. This workflow never tags a commit or publishes a Preview on GitHub Releases.
+
+1. In **Actions → Loopy Release**, open the completed run and check the source commit in the summary. Download `loopy-preview-mac-arm64` for Apple Silicon or `loopy-preview-mac-x64` for Intel. The archive contains a DMG and `commit.txt` with the full source SHA.
+2. Install **Loopy (Preview)** alongside **Loopy (Beta)**. Confirm the version and short commit in About. To update, quit Preview and replace only the Preview app with a newer build. Automatic builds do not install themselves. Preview ignores Stable and Nightly update feeds.
+3. Use a disposable project or an independent checkout. Preview stores its database, settings, launcher and managed worktrees in `~/.loopy-preview` and its Electron profile in `~/Library/Application Support/loopy-preview`. Use `~/.loopy-preview/bin/loopy` for its CLI. Preview accepts `loopy-preview://` pairing and prompt links. Existing Git checkouts, provider CLI logins and remote servers can still be shared if you use them in both apps.
+4. Check parallel worktrees, messages, restart recovery and any changed features. Reopen Stable and confirm its history and settings are intact. For a rollback, keep the last working installer and back up Preview data with Preview closed before upgrading. An older build may require its matching data backup.
+5. To promote, verify the SHA from `commit.txt` against the checked commit and tag **that SHA** with the next stable version after approval. Smoke-test the resulting Stable draft separately. Its app identity and updater differ from Preview.
+
 ## Dry run
 
 Actions → **Loopy Release** → Run workflow. It builds both architectures unsigned as `<package version>-dryrun.<run number>`, merges the updater manifest, and uploads the `desktop-mac-arm64`, `desktop-mac-x64` and `updater-manifest` artifacts. It creates no tag or release. Unsigned apps open only with right-click → Open.
@@ -34,7 +46,7 @@ Actions → **Loopy Release** → Run workflow. It builds both architectures uns
 ## Cut a release
 
 1. Choose a version higher than every published Loopy release; installed apps only update to a higher version. The tag sets the version, whatever the repository's `package.json` files say.
-2. Tag and push: `git tag v0.2.0 origin/main && git push origin v0.2.0`.
+2. Set `TESTED_SHA` to the full verified commit and tag it with the approved version, for example `git tag v0.2.0 "${TESTED_SHA:?}" && git push origin v0.2.0`.
 3. The workflow creates the draft **Loopy v0.2.0** with both DMGs and ZIPs, their blockmaps, and one `latest-mac.yml` that lists both architectures. A tag with a suffix (`v0.2.0-beta.1`) makes a prerelease, which installed apps never update to.
 
 ## Test the draft, then publish

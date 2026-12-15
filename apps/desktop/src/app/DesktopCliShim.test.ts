@@ -182,6 +182,25 @@ describe("renderCliShim", () => {
     expect(relative.stdout).toContain(`cli=${shim}`);
   });
 
+  it("keeps the Preview launcher on its own server inside a Stable terminal", () => {
+    const root = tempRoot();
+    const executable = NodePath.join(root, "app");
+    const shimPath = NodePath.join(root, "bin", "loopy");
+    writeExecutable(executable, REPORTER);
+    writeExecutable(
+      shimPath,
+      renderCliShim({
+        target: { kind: "direct", executable, entry: "/bin.mjs" },
+        shimPath,
+        t3Home: `${root}/.loopy-preview`,
+        isPreview: true,
+      }),
+    );
+    expect(run(shimPath, [], { T3CODE_HOME: `${root}/.loopy` }).stdout).toContain(
+      `home=${root}/.loopy-preview`,
+    );
+  });
+
   it("runs an installed app's server directly", () => {
     const root = tempRoot();
     const executable = NodePath.join(root, "opt", "Loopy", "t3code");

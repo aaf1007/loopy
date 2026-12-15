@@ -3,7 +3,7 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
 import { useReplayWorkspaceTour } from "../workspaceTour/workspaceTourState";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -37,7 +37,13 @@ import { createModelSelection, pickModelSelection } from "@t3tools/shared/model"
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
+import {
+  APP_DISPLAY_NAME,
+  APP_STAGE_LABEL,
+  APP_VERSION,
+  HOSTED_APP_CHANNEL,
+  HOSTED_APP_CHANNEL_LABEL,
+} from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import {
@@ -2617,7 +2623,32 @@ export function AboutSettingsPanel() {
             }
           />
         ) : null}
-        {isElectron || HOSTED_APP_CHANNEL ? (
+        {isElectron && APP_STAGE_LABEL === "Preview" ? (
+          <>
+            <SettingsRow
+              id={setting("app-version").id}
+              title={<AboutVersionTitle />}
+              description={gt("Automatic updates are not available in this build.")}
+              control={
+                <Button
+                  render={
+                    <a
+                      href="https://github.com/aaf1007/loopy/actions/workflows/loopy-release.yml?query=event%3Aworkflow_run+is%3Asuccess"
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    />
+                  }
+                  size="sm"
+                  variant="outline"
+                >
+                  {gt("Download")}
+                  <ExternalLinkIcon aria-hidden className="size-3" />
+                </Button>
+              }
+            />
+            <SettingsRow {...setting("update-track")} control={APP_DISPLAY_NAME} />
+          </>
+        ) : isElectron || HOSTED_APP_CHANNEL ? (
           <AboutVersionSection />
         ) : (
           <>
