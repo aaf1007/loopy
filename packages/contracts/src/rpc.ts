@@ -421,6 +421,15 @@ import {
   TextGeneratorError,
 } from "./settings.ts";
 import {
+  StudioListInput,
+  StudioGetInput,
+  StudioSummary,
+  StudioDocument,
+  StudioWriteInput,
+  StudioWriteResult,
+  StudioStorageError,
+} from "./studio.ts";
+import {
   WorkflowAnswerInput,
   WorkflowRequestError,
   WorkflowDefinitionChangeResult,
@@ -633,6 +642,9 @@ export const WS_METHODS = {
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
+  studioList: "studio.list",
+  studioGet: "studio.get",
+  studioWrite: "studio.write",
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
   workflowsGet: "workflows.get",
@@ -2312,6 +2324,23 @@ const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecyc
   stream: true,
 });
 
+const StudioError = Schema.Union([EnvironmentAuthorizationError, StudioStorageError]);
+const WsStudioListRpc = Rpc.make(WS_METHODS.studioList, {
+  payload: StudioListInput,
+  success: Schema.Array(StudioSummary),
+  error: StudioError,
+});
+const WsStudioGetRpc = Rpc.make(WS_METHODS.studioGet, {
+  payload: StudioGetInput,
+  success: Schema.NullOr(StudioDocument),
+  error: StudioError,
+});
+const WsStudioWriteRpc = Rpc.make(WS_METHODS.studioWrite, {
+  payload: StudioWriteInput,
+  success: StudioWriteResult,
+  error: StudioError,
+});
+
 const WsWorkflowsSubscribeRpc = Rpc.make(WS_METHODS.workflowsSubscribe, {
   payload: WorkflowRunsSubscribeInput,
   success: WorkflowRunsSnapshot,
@@ -2540,6 +2569,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
+  WsStudioListRpc,
+  WsStudioGetRpc,
+  WsStudioWriteRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
   WsWorkflowsGetRpc,

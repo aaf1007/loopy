@@ -1,0 +1,86 @@
+# Design a workflow in Studio
+
+Studio gives you a blank canvas for deciding how work should move between agents, where you want
+to review it, and which instructions each step needs. You choose the steps and their order.
+
+**Choose Save and give your workflow a name to keep it.** Until then, it stays in this window.
+You can switch threads or projects and come back to your draft. Closing or reloading the window
+or signing out clears unsaved work.
+
+## Open your project's canvas
+
+On web or desktop, right-click the project in the sidebar and choose **Open Studio**. From a
+thread, choose **Open Studio** in the command palette to open that thread's project. If Loopy asks
+you to choose, check the machine and folder. Use the project name at the top to switch projects.
+
+A new project opens a blank canvas. If you already have workflows, choose one from the library.
+Studio remembers the last one you opened for each project in this window. Use the workflow name
+beside the project to switch workflows or choose **New**.
+
+## Sketch a review loop
+
+Suppose you want to review a plan before an agent implements it. This is one example you can
+build from scratch.
+
+```mermaid
+flowchart TB
+    accTitle: A plan with a review loop
+    accDescr: Approval leads to implementation. Revisions return for review. The testing skill guides implementation.
+    draft["Draft plan"] --> review{"Review plan"}
+    review -->|Approve| build["Implement"]
+    review -->|Revise| revise["Revise plan"]
+    revise --> review
+    tests["Skill · Testing"] -. Guidance .-> build
+```
+
+1. Choose **Add node → Agent**. Name it **Draft plan** and describe what the plan should cover.
+2. Add an **Approval** named **Review plan** and two more agents named **Implement** and
+   **Revise plan**.
+3. Select **Draft plan**. Under **Connections**, set **Next step** to **Review plan**. You can
+   also drag from the bottom of one step to the top of another.
+4. Select **Review plan**. Route **Approve** to **Implement** and **Revise** to **Revise plan**.
+   Connect **Revise plan** back to **Review plan** so you can review the changes again.
+5. Add a **Skill** named **Testing**, write the testing guidance, and choose **Implement** as
+   its target. This attaches the guidance to the implementation step.
+
+A **solid arrow** shows a possible next step. A **dashed arrow** supplies guidance to an agent
+or process. You can attach the same skill or instructions to several steps. Moving a node changes
+the layout. To change the order, edit the connections.
+
+Select a connection and choose **Disconnect** to keep both nodes. **Undo** restores a removed
+node with its connections. You can also undo **Reset draft** while the window stays open.
+
+## Save and reopen a workflow
+
+Choose **Save**, check the project and machine, and enter a unique name. You can save an
+unfinished graph. The project's Loopy server stores it outside your Git checkout. Other clients
+with access to that environment can open it, so keep credentials out of the graph.
+
+After the first save, Studio saves edits automatically. Wait for **Saved** before closing the
+window. A link to a saved workflow opens that workflow even if you last viewed a different one.
+On an older server that says **Session draft**, you can only keep the draft in the open window.
+
+Use **Workflow actions** beside the name to **Rename**, **Duplicate** or **Archive**. Renaming
+keeps the same link. A duplicate starts with its own undo history. To bring back a workflow,
+open the picker, choose **Archived**, then **Restore**. If another workflow has taken the name,
+enter a different one.
+
+## Recover an edit
+
+If you see **Not saved**, keep the window open. Restore the connection and choose **Retry**.
+If another client saved first, Studio pauses autosave so you can decide which edits to keep.
+
+- **Save as copy** keeps your edits in a new workflow and leaves the other client's version alone.
+- **Load latest** asks before replacing your edits and undo history with the server's version.
+
+If someone archived the workflow, save your edits as a copy or discard them and return to the
+library. Restoring an archived workflow is a separate action.
+
+## What happens when I send a message?
+
+Chat works as usual. Saved and unsaved workflows in Studio never change your prompts, launch agents, install skills,
+register hooks, or run commands. A review step on the canvas describes where you want approval.
+It cannot block an agent in a chat.
+
+You can use Studio with the Workflows setting turned off. To run a TypeScript workflow on a
+server, see [Workflows](./workflows.md).

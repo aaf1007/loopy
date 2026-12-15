@@ -27,6 +27,13 @@ their owning server. An unavailable settings target must never fall back to anot
 **All environments** is an explicit bulk edit of currently connected servers, not a durable global
 default or sync promise.
 
+## Studio drafts and workflow runs
+
+[Studio](../user/studio.md) keeps untitled drafts in the authenticated window. The project's
+server stores named graphs as data. Saving or editing a graph never starts a workflow or
+modifies a provider prompt. See [Studio and the workflow engine](./18_studio.md) for the ownership boundary
+and proposed handoff from chat.
+
 ## Durable intent and side effects
 
 Orchestration state is decided as events, and persisted projections are the source of truth once

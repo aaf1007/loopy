@@ -44,6 +44,12 @@ describe("RPC authorization scopes", () => {
     expect(new Set(Object.keys(RPC_REQUIRED_SCOPES))).toEqual(new Set(WsRpcGroup.requests.keys()));
   });
 
+  it("lets readers inspect Studio and restricts graph changes to operators", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.studioList)).toBe(AuthOrchestrationReadScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.studioGet)).toBe(AuthOrchestrationReadScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.studioWrite)).toBe(AuthOrchestrationOperateScope);
+  });
+
   it("keeps webhook delivery logs, which hold request bodies, behind operate scope", () => {
     for (const method of [
       WS_METHODS.scheduledTasksListWebhookDeliveries,
@@ -165,6 +171,54 @@ describe("RPC scope middleware", () => {
     }),
   );
 });
+
+it.effect("rejects Studio access before a handler sees a guessed ID or a read-only write", () =>
+  Effect.gen(function* () {
+    const tested = [WS_METHODS.studioGet, WS_METHODS.studioWrite] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as readonly string[]).includes(tag),
+      ),
+    );
+    const calls: string[] = [];
+    const handlers = Layer.merge(
+      group.toLayerHandler(WS_METHODS.studioGet, ({ id }) =>
+        Effect.sync(() => {
+          calls.push(id);
+          return null;
+        }),
+      ),
+      group.toLayerHandler(WS_METHODS.studioWrite, () =>
+        Effect.sync(() => {
+          calls.push("write");
+          return { status: "invalid" } as const;
+        }),
+      ),
+    );
+    const key = { projectId: ProjectId.make("one"), id: "guessed" };
+    const denied = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([]))),
+    );
+    expect(yield* denied[WS_METHODS.studioGet](key).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: AuthOrchestrationReadScope,
+    });
+    expect(calls).toEqual([]);
+    const reader = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([AuthOrchestrationReadScope]))),
+    );
+    expect(yield* reader[WS_METHODS.studioGet](key)).toBeNull();
+    expect(
+      yield* reader[WS_METHODS.studioWrite]({
+        ...key,
+        revision: 1,
+        name: "Review",
+        change: { type: "archive" },
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+    expect(calls).toEqual(["guessed"]);
+  }),
+);
 
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {

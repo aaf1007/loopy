@@ -6,6 +6,8 @@
 - [Messages and context](./user/composer.md)
 - [Working with threads](./user/thread-sidebar.md)
 - [See a project's work](./user/work.md)
+- [Design a workflow in Studio](./user/studio.md)
+- [Run a TypeScript workflow](./user/workflows.md)
 - [Permission modes](./user/permission-modes.md)
 - [Terminal history](./user/terminal.md)
 - [Source control](./user/source-control.md)
@@ -64,6 +66,7 @@ anything.
 - [15 · Testing](./internals/15_testing.md)
 - [16 · Performance regression checks](./internals/16_performance-regressions.md)
 - [17 · Scripts](./internals/17_scripts.md)
+- [18 · Studio and the workflow engine](./internals/18_studio.md)
 
 ### Runbooks
 
