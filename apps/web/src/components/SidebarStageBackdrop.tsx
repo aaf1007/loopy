@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
 import { useId } from "react";
 
-import previewLoop from "../../../../assets/loopy/illustrated/preview-loop.svg";
+import previewGoldenHour from "../../../../assets/loopy/illustrated/preview-golden-hour.svg";
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
@@ -67,13 +67,17 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  if (variant === "preview") return <img alt="" className="h-full w-full" src={previewLoop} />;
+  if (variant === "preview") {
+    return <img alt="" className="h-[66px] w-full" src={previewGoldenHour} />;
+  }
   return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
   if (variant === "preview") {
-    return <img alt="" className="h-full w-full object-cover object-left" src={previewLoop} />;
+    return (
+      <img alt="" className="h-full w-full object-cover object-left" src={previewGoldenHour} />
+    );
   }
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
 }
