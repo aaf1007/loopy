@@ -50,6 +50,36 @@ the layout. To change the order, edit the connections.
 Select a connection and choose **Disconnect** to keep both nodes. **Undo** restores a removed
 node with its connections. You can also undo **Reset draft** while the window stays open.
 
+## Link a project file
+
+Select a **Skill** node and choose **Browse project skills** to find `SKILL.md` files. On an
+**Instructions** node, choose **Browse instruction files** for files such as `AGENTS.md` and
+`CLAUDE.md`. Search by file or folder to find another Markdown file. The picker searches the
+project on the selected machine. It uses the project file index, so ignored files and personal
+skills outside the project may be absent.
+
+Check the path and preview the file, then choose **Link file**. The node stores the relative
+path. Each time you choose **Open file**, Studio reads the file from the project folder, even
+if you opened Studio from a thread with a separate worktree. To get there from an agent or
+process, select its guidance connection in the inspector.
+
+**Unlink** brings back the node’s draft text and source label. Linking, unlinking, undoing a
+canvas change, and duplicating a workflow all leave the file alone. Two nodes linked to the same
+path share one file.
+
+### Change the file
+
+1. Choose **Open file → Edit file**. Check the project, machine and path before editing.
+2. Choose **Review changes** to see a diff. Go back to revise it or choose **Save file** to
+   write to the project. This changes the file for everyone using that checkout, including
+   other workflows. Workflow autosave and undo only affect the graph.
+3. If the file changed elsewhere, compare your draft with the newer version. **Reload from disk**
+   discards your edits. **Keep mine** replaces the version shown in the diff with your draft.
+   A further change prompts another review.
+
+If you can only read the file, you can still inspect it. Finish any pending save in Files before
+editing the same file in Studio.
+
 ## Save and reopen a workflow
 
 Choose **Save**, check the project and machine, and enter a unique name. You can save an
@@ -80,7 +110,8 @@ library. Restoring an archived workflow is a separate action.
 
 Chat works as usual. Saved and unsaved workflows in Studio never change your prompts, launch agents, install skills,
 register hooks, or run commands. A review step on the canvas describes where you want approval.
-It cannot block an agent in a chat.
+It cannot block an agent in a chat. If you edit an actual instruction or skill file, each provider
+decides when to read it. Linking a file does not tell you whether an agent has used it.
 
 You can use Studio with the Workflows setting turned off. To run a TypeScript workflow on a
 server, see [Workflows](./workflows.md).

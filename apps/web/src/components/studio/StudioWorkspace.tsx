@@ -28,6 +28,7 @@ import { StudioLibrary, dirty } from "./studioLibrary";
 
 type Props = {
   project: ScopedProjectRef;
+  cwd: string;
   destination: string;
   live: boolean;
   workflow: string | undefined;
@@ -64,7 +65,7 @@ function useLibrary(project: ScopedProjectRef) {
       }),
   );
 }
-export function StudioWorkspace({ project, destination, live, workflow, header }: Props) {
+export function StudioWorkspace({ project, cwd, destination, live, workflow, header }: Props) {
   const gt = useGT();
   const navigate = useNavigate();
   const { environmentId, projectId } = project;
@@ -169,6 +170,7 @@ export function StudioWorkspace({ project, destination, live, workflow, header }
     else void book.flush(id);
   }
   const shortcut = useStableCallback((event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s" && !action && !picker) {
       event.preventDefault();
       saveNow();
@@ -386,6 +388,13 @@ export function StudioWorkspace({ project, destination, live, workflow, header }
           <StudioEditor
             key={id}
             history={doc.history}
+            source={{
+              environmentId,
+              cwd,
+              destination,
+              live,
+              supported: config?.environment.capabilities.studioSources === true,
+            }}
             write={(history) => book.edit(id, history)}
             readOnly={busy || (live && !writable) || (!!id && legacy)}
             status={

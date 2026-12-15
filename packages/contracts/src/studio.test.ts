@@ -39,3 +39,43 @@ it("round trips a partial graph with a loop, two outcomes and shared guidance, r
   ])
     expect(valid(broken)).toBe(false);
 });
+
+it("keeps project-relative Markdown sources only on matching resource nodes", () => {
+  const graph = (kind: string, sourcePath: string) => ({
+    nodes: [
+      {
+        id: "n",
+        kind,
+        sourcePath,
+        name: "Guide",
+        text: "",
+        detail: "",
+        first: "",
+        second: "",
+        position: { x: 0, y: 0 },
+      },
+    ],
+    links: [],
+  });
+  const codec = Schema.fromJsonString(StudioGraph);
+  for (const linked of [
+    graph("skill", ".agents/skills/review/SKILL.md"),
+    graph("instructions", "apps/web/AGENTS.md"),
+  ]) {
+    expect(Schema.decodeSync(codec)(JSON.stringify(linked))).toEqual(linked);
+  }
+  for (const path of [
+    "../AGENTS.md",
+    "/etc/guide.md",
+    "C:/guide.md",
+    "a/../guide.md",
+    "a\\guide.md",
+    "a//guide.md",
+    "file.txt",
+    "SKILL.md",
+  ]) {
+    expect(valid(graph("instructions", path))).toBe(false);
+  }
+  expect(valid(graph("agent", "AGENTS.md"))).toBe(false);
+  expect(valid(graph("skill", "AGENTS.md"))).toBe(false);
+});

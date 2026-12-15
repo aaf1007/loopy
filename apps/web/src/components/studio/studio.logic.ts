@@ -1,4 +1,5 @@
 import {
+  isStudioSourcePath,
   studioResource as isResource,
   studioAccepts as accepts,
   studioOutputs as outputs,
@@ -42,6 +43,7 @@ export function createNode(kind: Kind, name: string, position: Point): Step {
 export type Edit =
   | { type: "add"; node: Step }
   | { type: "update"; id: string; fields: Partial<Fields>; token?: symbol }
+  | { type: "source"; id: string; path: string | null; name: string }
   | { type: "move"; id: string; position: Point }
   | { type: "remove"; id: string }
   | { type: "connect"; link: Link; replace?: boolean }
@@ -78,6 +80,20 @@ export function edit(history: History, action: Edit): Result {
       return nodes.length ? commit(emptyHistory.present) : { history };
     case "add":
       return commit({ nodes: [...nodes, action.node], links });
+    case "source": {
+      const step = nodes.find((node) => node.id === action.id);
+      if (
+        !step ||
+        !isResource(step.kind) ||
+        (action.path !== null && !isStudioSourcePath(step.kind, action.path))
+      )
+        return { history, issue: "invalid" };
+      const { sourcePath, ...draft } = step;
+      if ((sourcePath ?? null) === action.path) return { history };
+      const next =
+        action.path === null ? draft : { ...draft, name: action.name, sourcePath: action.path };
+      return commit({ nodes: nodes.map((node) => (node === step ? next : node)), links });
+    }
     case "move":
     case "update": {
       const current = nodes.find((n) => n.id === action.id);
@@ -125,4 +141,10 @@ export function edit(history: History, action: Edit): Result {
       return commit({ nodes, links: [...links.filter((l) => l !== occupied), link] });
     }
   }
+}
+
+export function sourceName(path: string) {
+  const parts = path.split("/");
+  const file = parts.at(-1)!;
+  return file.toLowerCase() === "skill.md" ? (parts.at(-2) ?? file) : file;
 }

@@ -7,11 +7,20 @@ import { StudioSession } from "./StudioSession";
 import { StudioWorkspace } from "./StudioWorkspace";
 import { createNode } from "./studio.logic";
 
-const rpc = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), write: vi.fn() }));
+const rpc = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  write: vi.fn(),
+}));
+vi.mock("~/state/filesystem", () => ({ useFilesystemReadAccess: () => ({ canReadFiles: true }) }));
+vi.mock("~/state/queries", () => ({ useProjectPathSearch: vi.fn() }));
+vi.mock("~/state/projects", () => ({ projectEnvironment: {} }));
 vi.mock("~/state/server", async () => {
   const { Atom } = await import("effect/reactivity");
   const old = Atom.make({ environment: { capabilities: {} } });
-  const current = Atom.make({ environment: { capabilities: { studioStorage: true } } });
+  const current = Atom.make({
+    environment: { capabilities: { studioStorage: true, studioSources: true } },
+  });
   const reader = Atom.make(false);
   const writer = Atom.make(true);
   return {
@@ -43,6 +52,7 @@ function view(environmentId: string, workflow?: string, live = true) {
       <div style={{ height: 650, width: 960 }} className="flex flex-col">
         <StudioWorkspace
           project={project}
+          cwd="/example"
           destination={environmentId}
           live={live}
           workflow={workflow}

@@ -12,6 +12,7 @@ import {
   BotIcon,
   BoxIcon,
   GitBranchIcon,
+  LinkIcon,
   FileTextIcon,
   WorkflowIcon,
   ShieldCheckIcon,
@@ -165,6 +166,11 @@ function StudioNode({ data, selected }: NodeProps<FlowNode>) {
               {portLabel(data, port, m)}
             </span>
           ))
+        ) : data.sourcePath ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <LinkIcon className="size-3 shrink-0" />
+            <span className="truncate">{data.sourcePath}</span>
+          </span>
         ) : (
           <span className="truncate">{data.text || m(kinds[k].body)}</span>
         )}

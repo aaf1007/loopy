@@ -23,6 +23,7 @@ const graph: StudioGraph = {
     id: kind,
     name: kind,
     text: "Draft",
+    ...(kind === "skill" ? { sourcePath: ".agents/skills/review/SKILL.md" } : {}),
     detail: "Details",
     first: "Ready",
     second: "Revise",

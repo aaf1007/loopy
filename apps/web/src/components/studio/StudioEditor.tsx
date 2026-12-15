@@ -51,8 +51,10 @@ import {
   type FlowNode,
 } from "./StudioNode";
 import { StudioInspector, stepLabel } from "./StudioInspector";
+import type { StudioSourceTarget } from "./StudioSource";
 
 type Props = {
+  source?: StudioSourceTarget | undefined;
   status?: ReactNode;
   readOnly?: boolean;
   history: History | undefined;
@@ -65,7 +67,7 @@ export function StudioEditor(props: Props) {
     </ReactFlowProvider>
   );
 }
-function Canvas({ history = emptyHistory, write, status, readOnly = false }: Props) {
+function Canvas({ source, history = emptyHistory, write, status, readOnly = false }: Props) {
   const gt = useGT();
   const m = useMessages();
   const flow = useReactFlow<FlowNode>();
@@ -469,6 +471,8 @@ function Canvas({ history = emptyHistory, write, status, readOnly = false }: Pro
         {step && (
           <StudioInspector
             key={step.id}
+            source={source}
+            inspect={select}
             readOnly={readOnly}
             graph={graph}
             step={step}

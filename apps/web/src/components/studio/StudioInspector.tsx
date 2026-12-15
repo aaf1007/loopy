@@ -16,14 +16,17 @@ import {
   type Link,
   type Step,
 } from "./studio.logic";
+import { StudioSource, type StudioSourceTarget } from "./StudioSource";
 import { kinds, NodeIcon, outcomeLabels, portLabel } from "./StudioNode";
 
 export function stepLabel(graph: Graph, node: Step) {
   return `${graph.nodes.indexOf(node) + 1} · ${node.name}`;
 }
 type Props = {
+  source?: StudioSourceTarget | undefined;
   readOnly: boolean;
   graph: Graph;
+  inspect: (id: string) => void;
   step: Step;
   expanded: boolean;
   send: (edit: Edit) => void;
@@ -32,7 +35,9 @@ type Props = {
   duplicate: () => void;
 };
 export function StudioInspector({
+  source,
   graph,
+  inspect,
   step,
   expanded,
   send,
@@ -88,15 +93,23 @@ export function StudioInspector({
     const to = graph.nodes.find((n) => n.id === link.to);
     if (!source || !to) return null;
     const label = `${stepLabel(graph, source)} → ${stepLabel(graph, to)}`;
+    const other = source === step ? to : source;
     return (
       <div
         key={`${link.from}-${link.port}-${link.to}`}
         className="flex items-center gap-1 rounded-lg border p-2 text-xs"
       >
-        <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-left hover:underline"
+          onClick={() => inspect(other.id)}
+        >
           <span className="block truncate font-medium">{portLabel(source, link.port, m)}</span>
-          <div className="wrap-anywhere text-muted-foreground">{label}</div>
-        </div>
+          <span className="block wrap-anywhere text-muted-foreground">{label}</span>
+          {other.sourcePath && (
+            <span className="mt-1 block font-mono text-2xs wrap-anywhere">{other.sourcePath}</span>
+          )}
+        </button>
         <Button
           size="icon-sm"
           variant="ghost"
@@ -136,8 +149,17 @@ export function StudioInspector({
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
         {field("name", gt("Name"))}
-        {field("text", m(kinds[step.kind].body), true)}
-        {extra && field("detail", extra, step.kind === "process")}
+        {source && isResource(step.kind) && (
+          <StudioSource
+            key={source.cwd}
+            target={source}
+            step={step}
+            send={send}
+            readOnly={readOnly}
+          />
+        )}
+        {!step.sourcePath && field("text", m(kinds[step.kind].body), true)}
+        {!step.sourcePath && extra && field("detail", extra, step.kind === "process")}
         {ports.length === 2 && (
           <>
             {field("first", gt("First outcome"), false, first)}

@@ -30,6 +30,17 @@ export function studioAccepts(k: Kind, port: Port) {
     : k !== "trigger" && !studioResource(k);
 }
 
+export function isStudioSourcePath(kind: Kind, path: string): boolean {
+  if (!studioResource(kind) || path.length > 512 || /[\\:\p{Cc}]/u.test(path)) return false;
+  const parts = path.split("/");
+  if (parts.some((part) => !part || part === "." || part === ".." || part.trim() !== part))
+    return false;
+  const file = parts.at(-1)?.toLowerCase();
+  return kind === "skill"
+    ? file === "skill.md"
+    : file !== "skill.md" && path.toLowerCase().endsWith(".md");
+}
+
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/));
 const Text = Schema.String.check(Schema.isMaxLength(100_000));
 const Node = Schema.Struct({
@@ -41,7 +52,12 @@ const Node = Schema.Struct({
   detail: Text,
   first: Text,
   second: Text,
-});
+  sourcePath: Schema.optionalKey(Schema.String),
+}).check(
+  Schema.makeFilter(
+    ({ kind, sourcePath }) => sourcePath === undefined || isStudioSourcePath(kind, sourcePath),
+  ),
+);
 const Link = Schema.Struct({ from: Id, to: Id, port: Port });
 export const StudioGraph = Schema.Struct({
   nodes: Schema.Array(Node).check(Schema.isMaxLength(2000)),
