@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="66">
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#472937"/>
+      <stop offset=".65" stop-color="#b35327"/>
+      <stop offset="1" stop-color="#ffd28b"/>
+    </linearGradient>
+    <path id="pine" d="M0 -31L-6 -17L-3 -18L-9 -9L-5 -10L-12 1H12L5 -10L9 -9L3 -18L6 -17Z"/>
+  </defs>
+  <rect fill="url(#dusk)" width="100%" height="100%"/>
+  <circle cx="121" cy="29" r="10" fill="#ffcb77"/>
+  <svg width="100%" height="100%" viewBox="0 0 320 66" preserveAspectRatio="none">
+    <path fill="#873e2b" d="M0 19L20 27L37 30L49 36L95 32L110 34L160 38L217 25L260 33L300 14L320 9V66H0"/>
+    <path fill="#48242a" d="M0 12Q29 29 85 39L152 44L211 35L250 35L320 15V66H0"/>
+    <g fill="#221923">
+      <use href="#pine" transform="translate(-4 32) scale(0.54)"/>
+      <use href="#pine" transform="translate(3 33) scale(0.76)"/>
+      <use href="#pine" transform="translate(10 35) scale(0.9)"/>
+      <use href="#pine" transform="translate(17 36) scale(0.47)"/>
+      <use href="#pine" transform="translate(24 37) scale(0.58)"/>
+      <use href="#pine" transform="translate(31 38) scale(0.28)"/>
+      <use href="#pine" transform="translate(38 39) scale(0.37)"/>
+      <use href="#pine" transform="translate(45 40) scale(0.43)"/>
+      <use href="#pine" transform="translate(52 41) scale(0.23)"/>
+      <use href="#pine" transform="translate(59 41) scale(0.29)"/>
+      <use href="#pine" transform="translate(66 42) scale(0.15)"/>
+      <use href="#pine" transform="translate(73 42) scale(0.2)"/>
+      <use href="#pine" transform="translate(80 43) scale(0.09)"/>
+      <use href="#pine" transform="translate(87 43) scale(0.14)"/>
+      <use href="#pine" transform="translate(94 43) scale(0.18)"/>
+      <use href="#pine" transform="translate(101 43) scale(0.11)"/>
+      <use href="#pine" transform="translate(108 44) scale(0.15)"/>
+      <use href="#pine" transform="translate(115 44) scale(0.08)"/>
+      <use href="#pine" transform="translate(122 44) scale(0.12)"/>
+      <use href="#pine" transform="translate(129 44) scale(0.17)"/>
+      <use href="#pine" transform="translate(136 44) scale(0.11)"/>
+      <use href="#pine" transform="translate(143 44) scale(0.15)"/>
+      <use href="#pine" transform="translate(150 44) scale(0.09)"/>
+      <use href="#pine" transform="translate(157 44) scale(0.13)"/>
+      <use href="#pine" transform="translate(164 44) scale(0.07)"/>
+      <use href="#pine" transform="translate(171 44) scale(0.11)"/>
+      <use href="#pine" transform="translate(178 44) scale(0.16)"/>
+      <use href="#pine" transform="translate(185 44) scale(0.1)"/>
+      <use href="#pine" transform="translate(192 44) scale(0.14)"/>
+      <use href="#pine" transform="translate(199 44) scale(0.08)"/>
+      <use href="#pine" transform="translate(206 44) scale(0.13)"/>
+      <use href="#pine" transform="translate(213 43) scale(0.18)"/>
+      <use href="#pine" transform="translate(220 43) scale(0.12)"/>
+      <use href="#pine" transform="translate(227 43) scale(0.18)"/>
+      <use href="#pine" transform="translate(234 43) scale(0.12)"/>
+      <use href="#pine" transform="translate(241 42) scale(0.2)"/>
+      <use href="#pine" transform="translate(248 42) scale(0.12)"/>
+      <use href="#pine" transform="translate(255 41) scale(0.22)"/>
+      <use href="#pine" transform="translate(262 41) scale(0.35)"/>
+      <use href="#pine" transform="translate(269 40) scale(0.25)"/>
+      <use href="#pine" transform="translate(276 39) scale(0.42)"/>
+      <use href="#pine" transform="translate(283 38) scale(0.28)"/>
+      <use href="#pine" transform="translate(290 37) scale(0.51)"/>
+      <use href="#pine" transform="translate(297 36) scale(0.81)"/>
+      <use href="#pine" transform="translate(304 35) scale(0.6)"/>
+      <use href="#pine" transform="translate(311 33) scale(0.99)"/>
+      <use href="#pine" transform="translate(318 32) scale(0.68)"/>
+    </g>
+    <path fill="#231720" d="M0 43H320V66H0z"/>
+  </svg>
+</svg>

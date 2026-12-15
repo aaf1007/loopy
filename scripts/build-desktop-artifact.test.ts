@@ -30,6 +30,7 @@ import {
   parseWslRuntimeArchiveMembers,
   readWorkspaceConfig,
   createBuildConfig,
+  resolveDesktopBuildIconAssets,
   DESKTOP_FILE_EXCLUSIONS,
   InvalidMacPasskeyRpDomainError,
   InvalidMacPasskeyPublishableKeyError,
@@ -538,6 +539,17 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
+      assert.equal(previewChannel.appId, "io.github.aaf1007.loopy.preview");
+      assert.equal(previewChannel.productName, "Loopy (Preview)");
+      assert.deepNestedPropertyVal(previewChannel, "mac.protocols", [
+        { name: "Loopy Preview", schemes: ["loopy-preview"] },
+      ]);
+      assert.notEqual(
+        resolveDesktopBuildIconAssets("0.0.41-preview.20260912.1589").macIconPng,
+        resolveDesktopBuildIconAssets("0.0.41").macIconPng,
+      );
+      assert.equal(release.appId, "io.github.aaf1007.loopy");
+      assert.equal(release.productName, "Loopy (Beta)");
       assert.deepStrictEqual(release.publish, [
         {
           provider: "github",

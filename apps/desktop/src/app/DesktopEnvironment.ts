@@ -15,7 +15,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
 import { resolveLinuxDesktopEntryName } from "./DesktopEarlyElectronStartup.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
-import { isNightlyDesktopVersion } from "../updates/updateChannels.ts";
+import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import type { OtlpProtocol } from "@t3tools/shared/observability";
 
 export interface MakeDesktopEnvironmentInput {
@@ -39,6 +39,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly processArch: string;
     readonly isPackaged: boolean;
     readonly isDevelopment: boolean;
+    readonly isPreview: boolean;
     readonly appVersion: string;
     readonly appPath: string;
     readonly resourcesPath: string;
@@ -95,7 +96,9 @@ function resolveDesktopAppStageLabel(input: {
     return "Dev";
   }
 
-  return isNightlyDesktopVersion(input.appVersion) ? "Nightly" : "Beta";
+  const channel = cliReleaseChannelOf(input.appVersion);
+  if (channel === "preview") return "Preview";
+  return channel === "nightly" ? "Nightly" : "Beta";
 }
 
 export function resolveDesktopAppBranding(input: {
@@ -146,7 +149,8 @@ const make = Effect.fn("desktop.environment.make")(function* (
   const path = yield* Path.Path;
   const config = yield* DesktopConfig.DesktopConfig;
   const homeDirectory = input.homeDirectory;
-  const devServerUrl = config.devServerUrl;
+  const preview = input.isPackaged && cliReleaseChannelOf(input.appVersion) === "preview";
+  const devServerUrl = preview ? Option.none<URL>() : config.devServerUrl;
   const isDevelopment = Option.isSome(devServerUrl);
   const appDataDirectory =
     input.platform === "win32"
@@ -156,11 +160,14 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : input.platform === "darwin"
         ? path.join(homeDirectory, "Library", "Application Support")
         : Option.getOrElse(config.xdgConfigHome, () => path.join(homeDirectory, ".config"));
-  const baseDir = resolveDesktopBaseDir({
-    homeDirectory,
-    joinPath: path.join,
-    t3Home: config.t3Home,
-  });
+  // Preview can be launched from a production terminal with T3CODE_HOME already set.
+  const baseDir = preview
+    ? path.join(homeDirectory, ".loopy-preview")
+    : resolveDesktopBaseDir({
+        homeDirectory,
+        joinPath: path.join,
+        t3Home: config.t3Home,
+      });
   const rootDir = path.resolve(input.dirname, "../../..");
   const appRoot = input.isPackaged ? input.appPath : rootDir;
   const serverRoot =
@@ -191,6 +198,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     processArch: input.processArch,
     isPackaged: input.isPackaged,
     isDevelopment,
+    isPreview: preview,
     appVersion: input.appVersion,
     appPath: input.appPath,
     resourcesPath,
@@ -217,8 +225,8 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : path.join(input.appPath, "dev-app-update.yml"),
     devServerUrl,
     devRemoteT3ServerEntryPath: config.devRemoteT3ServerEntryPath,
-    configuredBackendPort: config.configuredBackendPort,
-    commitHashOverride: config.commitHashOverride,
+    configuredBackendPort: preview ? Option.none() : config.configuredBackendPort,
+    commitHashOverride: preview ? Option.none() : config.commitHashOverride,
     otlpTracesUrl: config.otlpTracesUrl,
     otlpMetricsUrl: config.otlpMetricsUrl,
     otlpLogsUrl: config.otlpLogsUrl,
@@ -227,9 +235,11 @@ const make = Effect.fn("desktop.environment.make")(function* (
     otlpProtocol: config.otlpProtocol,
     branding,
     displayName,
-    appUserModelId: Option.getOrElse(config.appUserModelIdOverride, () =>
-      isDevelopment ? "io.github.aaf1007.loopy.dev" : "io.github.aaf1007.loopy",
-    ),
+    appUserModelId: preview
+      ? "io.github.aaf1007.loopy.preview"
+      : Option.getOrElse(config.appUserModelIdOverride, () =>
+          isDevelopment ? "io.github.aaf1007.loopy.dev" : "io.github.aaf1007.loopy",
+        ),
     linuxDesktopEntryName: resolveLinuxDesktopEntryName(isDevelopment),
     linuxApplicationsDir,
     desktopLauncherPath: config.desktopLauncherPath,

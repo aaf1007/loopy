@@ -478,7 +478,11 @@ export const make = Effect.gen(function* () {
     ),
   );
 
+  const previewUpdateMessage = "Install the next Loopy Preview build from GitHub Actions.";
   const resolveDisabledReason = Effect.gen(function* () {
+    if (environment.isPreview) {
+      return Option.some(previewUpdateMessage);
+    }
     const hasFeedConfig = yield* hasUpdateFeedConfig;
     return Option.fromNullishOr(
       getAutoUpdateDisabledReason({
@@ -1370,10 +1374,12 @@ export const make = Effect.gen(function* () {
       options?: { readonly minimumVersion?: string | undefined },
     ) {
       yield* Effect.annotateCurrentSpan({ channel: nextChannel });
-      if (Option.isSome(channelBlockedReason(nextChannel))) {
+      if (environment.isPreview || Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: policy.message ?? "Your administrator manages Loopy updates.",
+          policyMessage: environment.isPreview
+            ? previewUpdateMessage
+            : (policy.message ?? "Your administrator manages Loopy updates."),
         });
       }
       // A background check holds the updater only briefly, so wait it out instead of refusing.

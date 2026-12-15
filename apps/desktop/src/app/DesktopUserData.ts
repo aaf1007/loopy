@@ -3,9 +3,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPath")(
-  function* (input: { readonly appDataDirectory: string; readonly isDevelopment: boolean }) {
+  function* (input: {
+    readonly appDataDirectory: string;
+    readonly isDevelopment: boolean;
+    readonly isPreview: boolean;
+  }) {
     const path = yield* Path.Path;
     // Never adopt or copy T3 Code's profiles: they belong to another app that may be running.
+    if (input.isPreview) return path.join(input.appDataDirectory, "loopy-preview");
     return path.join(input.appDataDirectory, input.isDevelopment ? "loopy-dev" : "loopy");
   },
 );

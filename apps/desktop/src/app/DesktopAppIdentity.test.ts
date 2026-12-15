@@ -152,6 +152,11 @@ describe("DesktopAppIdentity", () => {
   it.effect.each([
     { build: "packaged", environment: {}, profile: "loopy" },
     {
+      build: "preview",
+      environment: { appVersion: "0.1.11-preview.20261214.43" },
+      profile: "loopy-preview",
+    },
+    {
       build: "development",
       environment: { env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
       profile: "loopy-dev",
@@ -176,6 +181,7 @@ describe("DesktopAppIdentity", () => {
 
   it.effect.each([
     { stage: "Beta", environment: {} },
+    { stage: "Preview", environment: { appVersion: "0.1.11-preview.20261214.43" } },
     {
       stage: "Nightly",
       environment: { appVersion: "0.0.43-nightly.20260929.2428" },

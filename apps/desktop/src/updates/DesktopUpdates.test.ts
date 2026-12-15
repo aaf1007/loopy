@@ -1398,6 +1398,24 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("keeps Preview off Stable and Nightly even with a configured mirror", () => {
+    const harness = makeHarness({
+      appVersion: "0.1.11-preview.20261214.43",
+      policy: managed({ feedUrl: "https://updates.example.com/loopy" }),
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.equal((yield* updates.getState).status, "disabled");
+        assert.isFalse((yield* updates.check("menu")).checked);
+        assert.isTrue(yield* Effect.isFailure(updates.setChannel("nightly")));
+        assert.isTrue(yield* Effect.isFailure(updates.setChannel("latest")));
+        assert.equal(harness.checkCount(), 0);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("updates from the administrator's feed", () => {
     const harness = makeHarness({
       // Any user can set the mock flag; it must not redirect a managed feed.

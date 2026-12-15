@@ -15,6 +15,7 @@ import {
   type DirectoryRecord,
 } from "@electron/asar";
 
+import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
@@ -2760,11 +2761,11 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
 });
 
 export function resolveDesktopUpdateChannel(version: string): "latest" | "nightly" {
-  return /-nightly\.\d{8}\.\d+$/.test(version) ? "nightly" : "latest";
+  return desktopUpdateChannelOf(version);
 }
 
 export function isDesktopPreviewVersion(version: string): boolean {
-  return /-pr\./.test(version) || /-preview\.\d{8}\.\d+$/.test(version);
+  return /-pr\./.test(version) || cliReleaseChannelOf(version) === "preview";
 }
 
 export function resolveDesktopWebAssetBrand(version: string): WebAssetBrand {
@@ -2781,7 +2782,10 @@ export function resolveDesktopBuildIconAssets(version: string): DesktopBuildIcon
   }
 
   return {
-    macIconPng: LOOPY_DESKTOP_ICON_PNG,
+    macIconPng:
+      cliReleaseChannelOf(version) === "preview"
+        ? BRAND_ASSET_PATHS.nightlyMacIconPng
+        : LOOPY_DESKTOP_ICON_PNG,
     linuxIconPng: LOOPY_DESKTOP_ICON_PNG,
     windowsIconIco: LOOPY_DESKTOP_ICON_ICO,
   };
@@ -2803,6 +2807,7 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
 }
 
 export function resolveDesktopProductName(version: string): string {
+  if (cliReleaseChannelOf(version) === "preview") return "Loopy (Preview)";
   return resolveDesktopUpdateChannel(version) === "nightly"
     ? "Loopy (Nightly)"
     : (desktopPackageJson.productName ?? "Loopy");
@@ -2824,6 +2829,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
 ) {
+  const preview = cliReleaseChannelOf(version) === "preview";
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(
       yield* RepoRoot,
@@ -2831,7 +2837,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         ? "scripts/loopy-unsigned-mac-after-pack.cjs"
         : "scripts/prepare-server-compile-cache.cjs",
     ),
-    appId: DESKTOP_APP_ID,
+    appId: preview ? `${DESKTOP_APP_ID}.preview` : DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
     artifactName: "Loopy-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
@@ -2914,17 +2920,19 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           },
         ],
       },
-      protocols: [
-        {
-          name: "Loopy",
-          schemes: ["loopy", "loopy-dev"],
-        },
-        {
-          name: "Web site URL",
-          schemes: ["http", "https"],
-          role: "Viewer",
-        },
-      ],
+      protocols: preview
+        ? [{ name: "Loopy Preview", schemes: ["loopy-preview"] }]
+        : [
+            {
+              name: "Loopy",
+              schemes: ["loopy", "loopy-dev"],
+            },
+            {
+              name: "Web site URL",
+              schemes: ["http", "https"],
+              role: "Viewer",
+            },
+          ],
       ...(signed ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") } : {}),
       ...(macSigning ? { entitlements: macSigning.entitlementsPath } : {}),
       ...(macSigning?.provisioningProfilePath

@@ -2,12 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
 import { useId } from "react";
 
+import previewGoldenHour from "../../../../assets/loopy/illustrated/preview-golden-hour.svg";
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
 
-export type SidebarStageBackdropVariant = "nightly" | "dev";
-export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
+export type SidebarStageBackdropVariant = "preview" | "nightly" | "dev";
+export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly" | "Preview";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
 
@@ -19,6 +20,7 @@ export function resolveSidebarStageBackdropVariant(
   if (mode === "dev-artwork") return "dev";
   if (mode !== "artwork") return null;
   const normalized = stageLabel.trim().toLowerCase();
+  if (normalized === "preview") return "preview";
   if (normalized === "nightly") return "nightly";
   if (normalized === "dev") return "dev";
   return null;
@@ -32,6 +34,8 @@ export function resolveEnvironmentIdentificationPillLabel(
   if (normalized === "dev") return "Dev";
   // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
   if (normalized === "nightly") return "Nightly";
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel name
+  if (normalized === "preview") return "Preview";
   return null;
 }
 
@@ -63,10 +67,18 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "preview") {
+    return <img alt="" className="h-[66px] w-full" src={previewGoldenHour} />;
+  }
   return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "preview") {
+    return (
+      <img alt="" className="h-full w-full object-cover object-left" src={previewGoldenHour} />
+    );
+  }
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
 }
 

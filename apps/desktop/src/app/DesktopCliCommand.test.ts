@@ -15,12 +15,19 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 const environmentFor = (
   path: Path.Path,
-  input: { home: string; baseDir: string; platform?: NodeJS.Platform; isPackaged?: boolean },
+  input: {
+    home: string;
+    baseDir: string;
+    platform?: NodeJS.Platform;
+    isPackaged?: boolean;
+    isPreview?: boolean;
+  },
 ) =>
   DesktopEnvironment.DesktopEnvironment.of({
     path,
     platform: input.platform ?? "linux",
     isPackaged: input.isPackaged ?? true,
+    isPreview: input.isPreview ?? false,
     homeDirectory: input.home,
     baseDir: input.baseDir,
     stateDir: path.join(input.baseDir, "userdata"),
@@ -35,6 +42,7 @@ const commandIn = (
     baseDir?: string;
     platform?: NodeJS.Platform;
     isPackaged?: boolean;
+    isPreview?: boolean;
     env?: NodeJS.ProcessEnv;
   },
   spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -94,6 +102,27 @@ const fakePowerShell = (initial: string, inherited: Record<string, string> = {})
 };
 
 it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
+  it.effect("leaves the global command with Stable when Preview starts", () =>
+    Effect.gen(function* () {
+      const home = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const stable = yield* commandIn({ home });
+      yield* stable.installOnFirstLaunch;
+      const before = yield* stable.state;
+      expect(before.installedPath).not.toBeNull();
+      const preview = yield* commandIn({
+        home,
+        baseDir: `${home}/.loopy-preview`,
+        isPreview: true,
+      });
+      yield* preview.installOnFirstLaunch;
+      expect((yield* preview.state).supported).toBe(false);
+      for (const operation of [preview.install, preview.uninstall, preview.addToPath]) {
+        expect(yield* Effect.isFailure(operation)).toBe(true);
+      }
+      expect(yield* stable.state).toEqual(before);
+    }),
+  );
+
   it.effect("links the launcher onto PATH and removes only that link", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };
