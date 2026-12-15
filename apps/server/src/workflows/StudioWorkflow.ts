@@ -76,18 +76,19 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
   let firstTurn = true;
   const withRequest = (thread?: AgentThread) =>
     Effect.updateService(WorkflowAgents, (agents) => {
-      const chat = launch.chat;
-      if (!chat || (thread && !firstTurn)) return agents;
+      const chat = thread && !firstTurn ? undefined : launch.chat;
       if (thread) firstTurn = false;
+      if (!chat && !(thread && launch.model)) return agents;
       return {
         ...agents,
         start: (input) =>
           agents.start({
             ...input,
             studioMessage: {
-              ...chat,
+              attachments: chat?.attachments ?? [],
+              context: chat?.context,
               modelSelection: launch.model,
-              freshContext: !!thread && chat.freshContext,
+              freshContext: !!thread && chat?.freshContext,
             },
           }),
       };

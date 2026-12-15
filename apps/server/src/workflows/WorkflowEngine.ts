@@ -731,19 +731,21 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     );
   }
 
-  const questions = Effect.flatMap(store.requests, (waits) =>
-    Effect.forEach(
-      waits.filter((wait) => wait.request_json !== null),
-      (wait) =>
-        Effect.map(store.latestThread(wait.run_id), (thread) => ({
-          runId: wait.run_id,
-          name: wait.name,
-          request: WorkflowStore.jsonValue(wait.request_json ?? "null"),
-          askedAt: wait.opened_at,
-          thread,
-        })),
-    ),
-  );
+  const openQuestions = (runId?: string) =>
+    Effect.flatMap(store.requests(runId), (waits) =>
+      Effect.forEach(
+        waits.filter((wait) => wait.request_json !== null),
+        (wait) =>
+          Effect.map(store.latestThread(wait.run_id), (thread) => ({
+            runId: wait.run_id,
+            name: wait.name,
+            request: WorkflowStore.jsonValue(wait.request_json ?? "null"),
+            askedAt: wait.opened_at,
+            thread,
+          })),
+      ),
+    );
+  const questions = openQuestions();
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const triggerText = (trigger: WorkflowDefinition["triggers"][number]) => {
     if (trigger.kind === "webhook") return `webhook ${trigger.name}`;
@@ -772,20 +774,33 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     runs: Effect.map(store.runs(undefined), (rows) => rows.map(toRun)),
     questions,
   });
-  const watch: Workflows["Service"]["watch"] = Stream.unwrap(
-    Effect.gen(function* () {
-      // Subscribed before the first look, so a change in between is not missed.
-      const changes = yield* PubSub.subscribe(store.changes);
-      return Stream.concat(
-        Stream.fromEffect(snapshot),
-        // A run writes several rows per step; one list answers a burst of them.
-        Stream.fromSubscription(changes).pipe(
-          Stream.debounce(WATCH_SETTLE),
-          Stream.mapEffect(() => snapshot),
-        ),
-      );
-    }),
-  );
+  const observe = <A>(snapshot: Effect.Effect<A>) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribed before the first look, so a change in between is not missed.
+        const changes = yield* PubSub.subscribe(store.changes);
+        return Stream.concat(
+          Stream.fromEffect(snapshot),
+          // A run writes several rows per step; one list answers a burst of them.
+          Stream.fromSubscription(changes).pipe(
+            Stream.debounce(WATCH_SETTLE),
+            Stream.mapEffect(() => snapshot),
+          ),
+        );
+      }),
+    );
+
+  const watchStudioThread: Workflows["Service"]["watchStudioThread"] = (target) =>
+    observe(
+      Effect.gen(function* () {
+        const row = yield* store.latestStudioRun(target);
+        return {
+          workflows: [],
+          runs: row ? [toRun(row)] : [],
+          questions: row && row.ended_at === null ? yield* openQuestions(row.run_id) : [],
+        };
+      }),
+    ).pipe(Stream.changesWith((left, right) => JSON.stringify(left) === JSON.stringify(right)));
 
   const counts: Workflows["Service"]["counts"] = Stream.unwrap(
     Effect.gen(function* () {
@@ -1045,7 +1060,8 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     storeDelete: Effect.fn("Workflows.storeDelete")(function* (key) {
       yield* keyValues.delete(key);
     }),
-    watch,
+    watch: observe(snapshot),
+    watchStudioThread,
     sweep,
   });
 });

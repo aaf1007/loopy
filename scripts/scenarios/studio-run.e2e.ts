@@ -37,7 +37,7 @@ const link = (from: string, to: string, port: StudioGraph["links"][number]["port
 });
 const root: StudioGraph = {
   nodes: [
-    node("trigger", "begin", "New request", 0, 0, { settings: { kind: "trigger", on: "manual" } }),
+    node("trigger", "begin", "New request", 0, 0),
     node("agent", "draft", "Draft a plan", 0, 165, {
       text: "Describe the changes and a test plan.",
     }),
@@ -46,13 +46,10 @@ const root: StudioGraph = {
       first: "Approve",
       second: "Revise",
     }),
-    node("process", "build", "Implementation", -110, 520, {
-      settings: { kind: "process", workflowId: "implementation" },
-    }),
+    node("process", "build", "Implementation", -110, 520),
     node("instructions", "guide", "Project rules", -315, 165, { sourcePath: "AGENTS.md" }),
     node("hook", "audit", "Record decisions", -315, 0, {
       text: "Reviewed",
-      settings: { kind: "hook", on: "answered", action: "note" },
     }),
   ],
   links: [
@@ -65,12 +62,7 @@ const root: StudioGraph = {
 };
 const child: StudioGraph = {
   nodes: [
-    node("condition", "platform", "Mobile requested?", 0, 0, {
-      settings: {
-        kind: "condition",
-        rule: { field: "request", operator: "contains", value: "mobile" },
-      },
-    }),
+    node("condition", "platform", "Mobile requested?", 0, 0, { text: "mobile" }),
     node("agent", "mobile", "Build for mobile", -150, 180, {
       settings: { kind: "agent", fresh: true },
     }),
@@ -141,6 +133,44 @@ test(
       );
       url.searchParams.set("workflow", "release");
       await app.open(url.pathname + url.search);
+      const select = async (label: string, option: string) => {
+        await screen.getByRole("combobox", label, { exact: true }).tap();
+        await screen.getByRole("option", option, { exact: true }).tap();
+        await expect(screen.getByRole("combobox", label, { exact: true })).toContainText(option);
+      };
+      const inspect = async (ordinal: number, title: string) => {
+        await screen.getByRole("group", ordinal + " · " + title, { exact: true }).tap();
+        await expect(screen.getByRole("textbox", "Name", { exact: true })).toHaveValue(title);
+      };
+      const saved = screen.getByText("Saved", { exact: true });
+      const read = (id: string) =>
+        runPromise(
+          Effect.gen(function* () {
+            const rpc = yield* client();
+            return yield* rpc[WS_METHODS.studioGet]({ projectId, id });
+          }).pipe(Effect.scoped),
+        );
+      await inspect(1, "New request");
+      await select("Start when", "Run from Studio");
+      await inspect(6, "Record decisions");
+      await select("When to run", "After a decision");
+      await select("Action", "Record a note");
+      await saved.waitFor();
+      await app.screenshot("hook");
+      await inspect(4, "Implementation");
+      await select("Run process", "Implement");
+      await saved.waitFor();
+      await app.screenshot("process");
+      await button("Open linked workflow").tap();
+      await inspect(1, "Mobile requested?");
+      await select("Compare", "Original request");
+      await saved.waitFor();
+      await app.screenshot("condition");
+      const childRevision = (await read("implementation"))!.revision;
+      const rootRevision = (await read("release"))!.revision;
+      expect(childRevision).toBeGreaterThan(1);
+      expect(rootRevision).toBeGreaterThan(1);
+      await app.open(url.pathname + url.search);
       await button("Run workflow").tap();
       const dialog = screen.getByRole("dialog");
       await dialog.getByRole("textbox").fill("Add a saved search to mobile");
@@ -164,13 +194,14 @@ test(
           const rpc = yield* client();
           const fs = yield* FileSystem.FileSystem;
           yield* fs.writeFileString(project + "/AGENTS.md", "New instructions");
-          yield* rpc[WS_METHODS.studioWrite]({
+          const archived = yield* rpc[WS_METHODS.studioWrite]({
             projectId,
             id: "implementation",
             name: "Changed elsewhere",
-            revision: 1,
+            revision: childRevision,
             change: { type: "archive" },
           });
+          expect(archived.status).toBe("saved");
         }).pipe(Effect.scoped),
       );
       await button("Add a reason").tap();
@@ -192,12 +223,12 @@ test(
       expect(final.steps.some((s) => s.name.includes("Build for mobile"))).toBe(true);
       expect(final.steps.some((s) => s.name.includes("Build for web"))).toBe(false);
       await screen.getByRole("combobox", "Workflow version").tap();
-      await screen.getByRole("option", "Implement · v1").tap();
+      await screen.getByRole("option", "Implement · v" + childRevision).tap();
       await screen.getByText("Verify the result", { exact: true }).waitFor();
       await app.screenshot("nested");
       await button("Back to editor").tap();
       await button("Run history").tap();
-      await screen.getByRole("link", "Plan and deliver · v1", { exact: false }).tap();
+      await screen.getByRole("link", "Plan and deliver · v" + rootRevision, { exact: false }).tap();
       await button("Back to editor").waitFor();
       expect(new URL(await browser.url()).searchParams.get("run")).toBe(runId);
     } finally {

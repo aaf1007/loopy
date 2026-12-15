@@ -17,6 +17,7 @@ const base: Graph = {
 const empty: StudioProposal = {
   message: "Ok",
   upsert: [],
+  configure: [],
   remove: [],
   connect: [],
   disconnect: [],
@@ -67,5 +68,60 @@ it("rejects invalid edits atomically and exposes implicit route deletions", () =
 
 it("prevents a follow-up from reusing a removed file node ID and silently losing the link", () => {
   const without = proposeGraph(base, { ...empty, remove: ["rules"] })!;
-  expect(proposeGraph(without, { ...empty, upsert: [{ ...plan, id: "rules" }] }, base)).toBeNull();
+  expect(
+    proposeGraph(without, { ...empty, upsert: [{ ...plan, id: "rules" }] }, { original: base }),
+  ).toBeNull();
+});
+
+it("previews settings-only edits, persists settings on text edits, and allows an explicit reset", () => {
+  const agent = { kind: "agent", fresh: true } as const;
+  const graph = proposeGraph(base, { ...empty, configure: [{ id: plan.id, settings: agent }] })!;
+  expect(graph.nodes[0]?.settings).toEqual(agent);
+  expect(graphChanges(base, graph).updated).toEqual([graph.nodes[0]]);
+  const changed = proposeGraph(graph, { ...empty, upsert: [{ ...plan, text: "Revised" }] })!;
+  expect(changed.nodes[0]?.settings).toEqual(agent);
+  expect(proposeGraph(graph, { ...empty, configure: [{ id: plan.id, settings: null }] })).toEqual(
+    base,
+  );
+  expect(
+    proposeGraph(base, {
+      ...empty,
+      configure: [{ id: plan.id, settings: { kind: "trigger", on: "chat" } }],
+    }),
+  ).toBeNull();
+});
+
+it("requires a hook action and resolves linked processes by exact active name in this project", () => {
+  const hook = { ...plan, id: "note", kind: "hook" as const, text: "Checkpoint" };
+  const process = { ...plan, id: "process", kind: "process" as const };
+  const saved = { id: "mobile", name: "Mobile QA", archived: false, revision: 2, updatedAt: 42 };
+  const proposal: StudioProposal = {
+    ...empty,
+    upsert: [hook, process],
+    configure: [
+      { id: hook.id, settings: { kind: "hook", on: "afterAgent", action: "note", rule: null } },
+      { id: process.id, settings: { kind: "process", workflowName: "Mobile QA" } },
+    ],
+  };
+  const processes = { current: "current", items: [saved] };
+  const applied = proposeGraph(base, proposal, { processes });
+  expect(applied?.nodes.find((item) => item.id === hook.id)?.settings).toEqual({
+    kind: "hook",
+    on: "afterAgent",
+    action: "note",
+  });
+  expect(applied?.nodes.find((item) => item.id === process.id)?.settings).toEqual({
+    kind: "process",
+    workflowId: "mobile",
+  });
+  expect(proposeGraph(base, { ...empty, upsert: [hook] })).toBeNull();
+  expect(proposeGraph(base, proposal)).toBeNull();
+  expect(
+    proposeGraph(base, proposal, { processes: { ...processes, current: "mobile" } }),
+  ).toBeNull();
+  expect(
+    proposeGraph(base, proposal, {
+      processes: { ...processes, items: [{ ...saved, archived: true }] },
+    }),
+  ).toBeNull();
 });

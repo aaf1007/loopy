@@ -310,6 +310,44 @@ test(
       expect(after.messages.filter((m) => m.text === command.text)).toHaveLength(1);
       await expect(details).toContainText("Cancelled");
       await expect(button("Proceed")).not.toBeVisible();
+      await expect.poll(async () => (await projection(threadId)).runs[0]?.status).toBe("completed");
+      const composer = screen.getByRole("textbox");
+      await composer.fill("Summarize the attached notes");
+      await browser.locator('input[type="file"][multiple]').setInputFiles(project + "/notes.txt");
+      await screen.getByText("notes.txt", { exact: false }).waitFor();
+      await composer.press("Enter");
+      await button("Proceed").waitFor();
+      const waiting = await projection(threadId);
+      expect(waiting.runs).toHaveLength(1);
+      const request = waiting.messages.find((m) => m.text.includes("Summarize the attached notes"));
+      expect(request?.attachments).toHaveLength(1);
+      await app.screenshot("attachments");
+      await button("Proceed").tap();
+      await expect(details).toContainText("Done");
+      const completed = await projection(threadId);
+      const prompt = completed.messages.find((m) => m.context?.studioStep === "Write a summary");
+      expect(prompt?.attachments).toEqual(request?.attachments);
+      expect(prompt?.context?.records).toEqual(request?.context?.records ?? []);
+      expect(completed.runs).toHaveLength(2);
+      await use((rpc) =>
+        rpc[WS_METHODS.studioWrite]({
+          projectId,
+          id,
+          name: "Review on this branch",
+          revision: 2,
+          change: { type: "archive" },
+        }),
+      );
+      await expect(button("Choose workflow")).toContainText("Workflow unavailable");
+      const refused = await use((rpc) =>
+        rpc[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
+          ...command,
+          commandId: CommandId.make("studio-archived"),
+          messageId: MessageId.make("studio-archived"),
+        }).pipe(Effect.flip),
+      );
+      expect(refused.message).toContain("unavailable");
+      expect((await projection(threadId)).runs).toHaveLength(2);
     } finally {
       await use((rpc) =>
         rpc["server.updateSettings"]({ patch: { workflowsEnabled: original.workflowsEnabled } }),

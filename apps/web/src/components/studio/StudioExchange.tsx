@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { NodeIcon, kinds } from "./StudioNode";
+import { StudioSettingsPreview } from "./StudioRules";
 import { studioTemplates } from "./studioTemplates";
 import { useStudioChoice } from "./useStudioChoice";
 
@@ -324,9 +325,12 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
                                     .filter(Boolean)
                                     .join("\n")}
                                 {node.settings && (
-                                  <pre className="font-mono whitespace-pre-wrap">
-                                    {JSON.stringify(node.settings, null, 2)}
-                                  </pre>
+                                  <p className="mt-1 font-medium text-foreground">
+                                    <StudioSettingsPreview
+                                      settings={node.settings}
+                                      workflows={bundle.workflows}
+                                    />
+                                  </p>
                                 )}
                               </div>
                             </details>

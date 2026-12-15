@@ -3,6 +3,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   ProjectId,
+  ThreadId,
+  ProviderInstanceId,
   studioWorkflowName,
   type StudioStep,
   type StudioDocument,
@@ -12,13 +14,20 @@ import {
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import WorkflowsMigration from "../persistence/Migrations/110_Workflows.ts";
 import StudioMigration from "../persistence/Migrations/113_StudioRuns.ts";
-import { encodeSnapshot, resolveStudioGraph, unavailable } from "../project/StudioSnapshot.ts";
+import {
+  encodeSnapshot,
+  resolveStudioGraph,
+  unavailable,
+  type StudioSnapshot,
+} from "../project/StudioSnapshot.ts";
 import { makeStudioWorkflow } from "./StudioWorkflow.ts";
 import { WorkflowAgents, type AgentResult } from "./WorkflowAgents.ts";
 import { WorkflowForge, unavailable as noForge } from "./WorkflowForge.ts";
@@ -185,6 +194,7 @@ type Call = Parameters<WorkflowAgents["Service"]["start"]>[0];
 const harness = Effect.fnUntraced(function* (
   docs: StudioDocument[],
   reply: (call: Call, index: number) => AgentResult,
+  launch?: Pick<StudioSnapshot["launch"], "model" | "chat"> & { threadId: ThreadId },
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const filename = yield* fileSystem.makeTempFileScoped();
@@ -200,20 +210,25 @@ const harness = Effect.fnUntraced(function* (
     result: (turn) => Effect.succeed(reply(calls[Number(turn.turnId) - 1]!, Number(turn.turnId))),
     interrupt: () => Effect.succeed("stopped"),
   });
-  const snapshot = yield* resolveStudioGraph(input, resolver(docs));
+  const snapshot = yield* resolveStudioGraph(
+    { ...input, ...(launch && { threadId: launch.threadId }) },
+    resolver(docs),
+  );
   const encoded = yield* encodeSnapshot({
     ...snapshot,
     launch: {
       interactionMode: "default",
       runtimeMode: "approval-required",
       worktreePath: "/project/wt",
+      ...(launch?.model ? { model: launch.model } : {}),
+      ...(launch?.chat ? { chat: launch.chat } : {}),
     },
   });
   yield* Effect.gen(function* () {
     yield* WorkflowsMigration;
     yield* StudioMigration;
     const db = yield* SqlClient.SqlClient;
-    yield* db`INSERT INTO studio_run_inputs(snapshot_id,project_id,workflow_id,revision,snapshot_json) VALUES ('run1','studio','root',4,${encoded})`;
+    yield* db`INSERT INTO studio_run_inputs(snapshot_id,project_id,workflow_id,revision,thread_id,snapshot_json) VALUES ('run1','studio','root',4,${launch?.threadId ?? null},${encoded})`;
   }).pipe(Effect.provide(database));
   const boot = <A, E>(use: Effect.Effect<A, E, Workflows>) =>
     Effect.raceFirst(
@@ -234,6 +249,103 @@ const harness = Effect.fnUntraced(function* (
   return { calls, boot };
 });
 const done = (reply: string): AgentResult => ({ ending: "completed", reply, detail: "" });
+
+it.effect("only streams the current thread's run and review to its composer", () =>
+  Effect.gen(function* () {
+    const threadId = ThreadId.make("review");
+    const doc = document(
+      "root",
+      [node("approval", "gate"), node("stop", "yes"), node("stop", "no")],
+      [link("gate", "yes", "first"), link("gate", "no", "second")],
+    );
+    const { boot } = yield* harness([doc], () => done("unused"), {
+      threadId,
+      chat: { attachments: [] },
+    });
+    yield* boot(
+      Effect.gen(function* () {
+        const engine = yield* Workflows;
+        const read = (target = { projectId, threadId }) =>
+          engine.watchStudioThread(target).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+        const none = { workflows: [], runs: [], questions: [] };
+        assert.deepStrictEqual(yield* read(), none);
+        const { runId } = yield* engine.start(studioWorkflowName, { ...ref, threadId }, options);
+        yield* engine.waitFor(runId, (run) => run.status === "waiting");
+        const visible = yield* read();
+        assert.deepStrictEqual(
+          visible.runs.map((r) => r.runId),
+          [runId],
+        );
+        assert.deepStrictEqual(
+          visible.questions.map((q) => q.runId),
+          [runId],
+        );
+        assert.deepStrictEqual(yield* read({ projectId, threadId: ThreadId.make("other") }), none);
+        assert.deepStrictEqual(yield* read({ projectId: ProjectId.make("other"), threadId }), none);
+        yield* engine.cancel(runId, "Done");
+        const cancelled = yield* read();
+        assert.isEmpty(cancelled.questions);
+        assert.equal(cancelled.runs[0]?.status, "cancelled");
+      }),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "pins the model and sends attachments once per conversation, with fresh context only on the first turn",
+  () =>
+    Effect.gen(function* () {
+      const model = { instanceId: ProviderInstanceId.make("devReplay"), model: "multi-turn" };
+      const attachments = [
+        {
+          type: "file",
+          id: "release-notes",
+          name: "notes.txt",
+          sizeBytes: 6,
+          mimeType: "text/plain",
+        },
+      ] as const;
+      const threadId = ThreadId.make("original");
+      const doc = document(
+        "root",
+        [
+          node("agent", "plan"),
+          node("agent", "review", { settings: { kind: "agent", fresh: true } }),
+          node("agent", "finish"),
+        ],
+        [link("plan", "review"), link("review", "finish")],
+      );
+      const { boot, calls } = yield* harness([doc], () => done("next"), {
+        threadId,
+        model,
+        chat: { attachments, freshContext: true },
+      });
+      yield* boot(
+        Effect.gen(function* () {
+          const engine = yield* Workflows;
+          const { runId } = yield* engine.start(studioWorkflowName, { ...ref, threadId }, options);
+          const completed = yield* engine.waitFor(runId, (run) => run.endedAt !== null);
+          assert.equal(completed.status, "completed");
+          assert.deepStrictEqual(
+            calls.map((item) => item.thread),
+            [threadId, undefined, threadId],
+          );
+          assert.deepStrictEqual(
+            calls.map((item) => item.studioMessage?.modelSelection),
+            [model, model, model],
+          );
+          assert.deepStrictEqual(
+            calls.map((item) => item.studioMessage?.attachments),
+            [attachments, attachments, []],
+          );
+          assert.deepStrictEqual(
+            calls.map((item) => !!item.studioMessage?.freshContext),
+            [true, false, false],
+          );
+        }),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 it.effect(
   "restarts at a human review, ignores a stale approval and executes only the approved revision",

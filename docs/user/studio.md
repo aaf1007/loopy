@@ -44,6 +44,10 @@ the edits. **View original** shows the current canvas. You can ask for another c
 accepting, such as “Add a test plan to the specification.” Select a node in the preview to
 focus the next question. The agent can still suggest changes elsewhere in the workflow.
 
+You can ask for rules, such as “After each decision, record a note” or “Use a separate thread for
+the reviewer.” To reuse a saved workflow, include its exact name in the request. Studio checks
+the name against this project's active workflows before offering the change.
+
 - **Apply changes** adds the proposal to the canvas as one edit. **Undo** reverses it.
   As with manual edits, named workflows autosave. Give a new workflow a name to keep it.
 - **Discard** drops the proposal. Closing the panel keeps the conversation while this editor

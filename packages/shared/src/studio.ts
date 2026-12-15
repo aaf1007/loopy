@@ -10,6 +10,12 @@ export type StudioEvent = Exclude<Extract<StudioSettings, { kind: "hook" }>["on"
 export type StudioEntry = "manual" | "chat" | "process";
 export type StudioValues = Record<StudioRule["field"], string>;
 
+export function studioStepLocation(name: string) {
+  const match = /^(\d+ · (.+)) \[([\d./]+)\]$/s.exec(name);
+  if (!match) return undefined;
+  return { title: match[1]!, label: match[2]!, trail: match[3]!.split("/") };
+}
+
 export function matchesStudioRule(rule: StudioRule, values: StudioValues): boolean {
   const source = values[rule.field].trim().toLocaleLowerCase("en-US");
   const expected = rule.value.trim().toLocaleLowerCase("en-US");

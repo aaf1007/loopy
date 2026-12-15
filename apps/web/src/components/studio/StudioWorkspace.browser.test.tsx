@@ -157,6 +157,7 @@ it("keeps a node proposal separate from the live canvas and invalidates it after
     value: {
       message: "A clearer title.",
       upsert: [{ ...step, name: "Draft a plan" }],
+      configure: [{ id: step.id, settings: { kind: "agent", fresh: true } }],
       connect: [],
       remove: [],
       disconnect: [],
@@ -169,6 +170,7 @@ it("keeps a node proposal separate from the live canvas and invalidates it after
   await screen.getByRole("textbox", { name: "Message" }).fill("Rename this step");
   await button("Send").click();
   await expect.element(button("Apply changes")).toBeEnabled();
+  await expect.element(screen.getByText("Separate agent thread")).toBeVisible();
   expect(rpc.ask.mock.calls[0]?.[0]).toMatchObject({
     environmentId: "remote",
     input: { projectId: "same", focus: step.id },

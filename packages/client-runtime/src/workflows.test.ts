@@ -432,6 +432,28 @@ describe("buildWorkflowTimeline", () => {
     );
   });
 
+  it("shows Studio titles without changing how repeated questions and nested steps are addressed", () => {
+    const studio = {
+      projectId: ProjectId.make("project"),
+      workflowId: "review",
+      revision: 1,
+      snapshotId: "input",
+    };
+    const steps = [
+      step("1 · Record [1.2/2.3]", "step", at(0), at(0)),
+      step("2 · Review [1.2/2.4]", "ask", at(1), at(2)),
+      step("3 · Review [1.2/2.4]", "ask", at(3), null),
+    ];
+    const timeline = (record: WorkflowRun) =>
+      buildWorkflowTimeline({ run: record, nowMs: Date.parse(at(4)), children: [], steps });
+    expect(timeline(run("studio", { studio })).rows).toMatchObject([
+      { kind: "quick", steps: [{ name: steps[0]!.name, displayName: "1 · Record" }] },
+      { kind: "ask", name: steps[1]!.name, displayName: "2 · Review" },
+      { kind: "ask", name: steps[2]!.name, displayName: "3 · Review" },
+    ]);
+    expect(timeline(run("ordinary")).rows[1]).not.toHaveProperty("displayName");
+  });
+
   it("measures a step that is under way up to now", () => {
     const timeline = buildWorkflowTimeline({
       run: run("r", { startedAt: at(0) }),

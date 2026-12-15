@@ -15,7 +15,8 @@ import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { stepLabel } from "./StudioInspector";
 import { kinds, portLabel, NodeIcon } from "./StudioNode";
-import { graphChanges, proposeGraph } from "./studioProposal.logic";
+import { StudioSettingsPreview, type StudioProcesses } from "./StudioRules";
+import { graphChanges, proposeGraph, sameSettings } from "./studioProposal.logic";
 import type { Graph, Step, Edit, Link } from "./studio.logic";
 
 export type AskStudio = (
@@ -57,6 +58,7 @@ export function useStudioAgent(base: Graph) {
 
 export function StudioAgentPanel({
   chat,
+  processes,
   ask,
   base,
   apply,
@@ -64,6 +66,7 @@ export function StudioAgentPanel({
   disabled,
 }: {
   chat: ReturnType<typeof useStudioAgent>;
+  processes: StudioProcesses | undefined;
   ask: AskStudio;
   base: Graph;
   apply: (action: Edit) => void;
@@ -126,7 +129,7 @@ export function StudioAgentPanel({
       );
       return;
     }
-    const next = proposeGraph(graph, reply, base);
+    const next = proposeGraph(graph, reply, { original: base, processes });
     if (!next) {
       setError(
         gt("The proposed changes don’t form a valid workflow. Try rephrasing your request."),
@@ -238,7 +241,7 @@ export function StudioAgentPanel({
             </>
           )}
         </div>
-        {pending && !stale && !request && <ChangeList {...pending} />}
+        {pending && !stale && !request && <ChangeList {...pending} processes={processes} />}
         {stale && (
           <p role="alert" className="text-xs text-warning-foreground">
             {gt("The canvas changed. Ask again to use the current version.")}
@@ -334,7 +337,11 @@ export function StudioAgentPanel({
   );
 }
 
-function ChangeList({ base, graph }: Pending) {
+function ChangeList({
+  base,
+  graph,
+  processes,
+}: Pending & { processes: StudioProcesses | undefined }) {
   const gt = useGT();
   const m = useMessages();
   const { added, removed, updated, connected, disconnected } = graphChanges(base, graph);
@@ -361,6 +368,22 @@ function ChangeList({ base, graph }: Pending) {
         </summary>
         <div className="grid gap-1 px-1 pt-2 whitespace-pre-wrap">
           {step.sourcePath}
+          {!sameSettings(previous?.settings, step.settings) && (
+            <div>
+              <div className="text-2xs text-muted-foreground">{gt("Settings")}</div>
+              {previous?.settings && (
+                <del className="block text-destructive">
+                  <StudioSettingsPreview
+                    settings={previous.settings}
+                    workflows={processes?.items}
+                  />
+                </del>
+              )}
+              <span className="block">
+                <StudioSettingsPreview settings={step.settings} workflows={processes?.items} />
+              </span>
+            </div>
+          )}
           {fields.map((field) => (
             <div key={field}>
               <div className="text-2xs text-muted-foreground">

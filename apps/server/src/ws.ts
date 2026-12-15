@@ -2417,7 +2417,8 @@ export const layerWsRpc = (
         [WS_METHODS.studioAsk]: (input) => studioAgent.ask(input),
         [WS_METHODS.studioWrite]: (input) =>
           updates.mutation([input.projectId], studio.write(input)),
-        [WS_METHODS.workflowsSubscribe]: (_input) => workflows.watch,
+        [WS_METHODS.workflowsSubscribe]: ({ studioThread }) =>
+          studioThread ? workflows.watchStudioThread(studioThread) : workflows.watch,
         [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
         [WS_METHODS.workflowsGet]: (input) =>
           workflows.get(input.runId).pipe(Effect.mapError(toWorkflowRequestError)),

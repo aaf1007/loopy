@@ -6,7 +6,14 @@ import * as Effect from "effect/Effect";
 import { T3_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
-const empty: StudioProposal = { message: "", upsert: [], connect: [], remove: [], disconnect: [] };
+const empty: StudioProposal = {
+  message: "",
+  upsert: [],
+  configure: [],
+  connect: [],
+  remove: [],
+  disconnect: [],
+};
 const spec = {
   id: "spec",
   kind: "agent",
@@ -37,6 +44,7 @@ const answers: StudioProposal[] = [
     message:
       "Review the spec before implementation. Requesting changes sends it back to the author.",
     upsert: [spec, review, build],
+    configure: [{ id: "build", settings: { kind: "agent", fresh: true } }],
     connect: [
       { from: "spec", to: "review", port: "next" },
       { from: "review", to: "spec", port: "second" },
@@ -128,7 +136,7 @@ test(
       await screen.getByText("Open Studio", { exact: true }).tap();
       await button("Ask Agent").tap();
       await app.screenshot("ask");
-      await send("Draft a spec, ask for my approval, then implement.");
+      await send("Draft a spec, ask for my approval, then implement in a separate thread.");
       await button("View original").waitFor();
       await app.screenshot("proposal");
       await button("View original").tap();
@@ -138,6 +146,7 @@ test(
         .getByText("I added a final check after implementation.", { exact: true })
         .waitFor();
       expect(requests[1]).toContain("Ready to implement?");
+      expect(requests[1]).toContain('\\\"fresh\\\":true');
       expect(requests[1]).toContain("ask for my approval");
       await button("Apply changes").tap();
       await screen.getByText("Run tests", { exact: true }).waitFor();

@@ -10,6 +10,7 @@ import {
   studioWorkflowName,
 } from "@t3tools/contracts";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
+import { studioStepLocation } from "@t3tools/shared/studio";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Digest from "effect/crypto/Digest";
@@ -156,10 +157,9 @@ const make = Effect.gen(function* () {
                 version: 1 as const,
                 records: [],
                 ...input.studioMessage?.context,
-                studioStep: input.origin.step
-                  .replace(/^\d+ · /, "")
-                  .replace(/ \[[\d./]+\]$/, "")
-                  .slice(0, 400),
+                studioStep: (
+                  studioStepLocation(input.origin.step)?.label ?? input.origin.step
+                ).slice(0, 400),
               },
             }
           : {}),

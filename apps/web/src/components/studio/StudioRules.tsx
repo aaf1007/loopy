@@ -58,6 +58,85 @@ function Choice<T extends string>({
   );
 }
 
+function useRuleLabels() {
+  const gt = useGT();
+  return {
+    conversation: { continue: gt("Continue the conversation"), fresh: gt("Separate agent thread") },
+    trigger: {
+      any: gt("Any start"),
+      manual: gt("Run from Studio"),
+      chat: gt("Send from chat"),
+      process: gt("Called by a process"),
+    },
+    event: {
+      inline: gt("When reached"),
+      start: gt("Workflow starts"),
+      beforeAgent: gt("Before each agent"),
+      afterAgent: gt("After each agent"),
+      answered: gt("After a decision"),
+      finish: gt("Workflow finishes"),
+    },
+    action: { agent: gt("Ask an agent"), note: gt("Record a note") },
+    field: {
+      request: gt("Original request"),
+      result: gt("Last result"),
+      decision: gt("Last decision"),
+      feedback: gt("Review feedback"),
+    },
+    operator: {
+      contains: gt("Contains"),
+      excludes: gt("Does not contain"),
+      equals: gt("Equals"),
+      startsWith: gt("Starts with"),
+      empty: gt("Is empty"),
+      present: gt("Is not empty"),
+    },
+  };
+}
+
+export function StudioSettingsPreview({
+  settings,
+  workflows,
+}: {
+  settings: StudioSettings | undefined;
+  workflows: readonly Pick<StudioSummary, "id" | "name">[] | undefined;
+}) {
+  const gt = useGT();
+  const labels = useRuleLabels();
+  function describe(rule: StudioRule) {
+    return [
+      labels.field[rule.field],
+      labels.operator[rule.operator],
+      rule.operator === "empty" || rule.operator === "present" ? null : rule.value,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if (!settings) return gt("Reset to default");
+  switch (settings.kind) {
+    case "agent":
+      return labels.conversation[settings.fresh ? "fresh" : "continue"];
+    case "trigger":
+      return labels.trigger[settings.on];
+    case "hook":
+      return [
+        labels.event[settings.on],
+        labels.action[settings.action],
+        settings.rule && describe(settings.rule),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    case "process":
+      return (
+        workflows?.find((item) => item.id === settings.workflowId)?.name ??
+        gt("Unavailable workflow")
+      );
+    case "condition":
+    case "validation":
+      return describe(settings.rule);
+  }
+}
+
 export function StudioRules({
   step,
   send,
@@ -72,6 +151,7 @@ export function StudioRules({
   connected: boolean;
 }) {
   const gt = useGT();
+  const labels = useRuleLabels();
   const token = useRef(Symbol());
   const { settings, kind } = step;
   function configure(next: StudioSettings | null, typing = false) {
@@ -126,7 +206,7 @@ export function StudioRules({
         label={gt("Conversation")}
         value={settings?.kind === "agent" && settings.fresh ? "fresh" : "continue"}
         disabled={readOnly}
-        options={{ continue: gt("Continue the conversation"), fresh: gt("Separate agent thread") }}
+        options={labels.conversation}
         change={(value) => configure({ kind, fresh: value === "fresh" })}
       />
     );
@@ -136,12 +216,7 @@ export function StudioRules({
         label={gt("Start when")}
         value={settings?.kind === "trigger" ? settings.on : "any"}
         disabled={readOnly}
-        options={{
-          any: gt("Any start"),
-          manual: gt("Run from Studio"),
-          chat: gt("Send from chat"),
-          process: gt("Called by a process"),
-        }}
+        options={labels.trigger}
         change={(on) => configure({ kind, on })}
       />
     );
@@ -172,14 +247,7 @@ export function StudioRules({
             label={gt("When to run")}
             value={hook.on}
             disabled={readOnly || connected}
-            options={{
-              inline: gt("When reached"),
-              start: gt("Workflow starts"),
-              beforeAgent: gt("Before each agent"),
-              afterAgent: gt("After each agent"),
-              answered: gt("After a decision"),
-              finish: gt("Workflow finishes"),
-            }}
+            options={labels.event}
             change={(on) => configure({ ...hook, on })}
           />
           <p className="text-xs text-muted-foreground">
@@ -193,7 +261,7 @@ export function StudioRules({
             label={gt("Action")}
             value={hook.action}
             disabled={readOnly}
-            options={{ agent: gt("Ask an agent"), note: gt("Record a note") }}
+            options={labels.action}
             change={(action) => configure({ ...hook, action })}
           />
         </>
@@ -220,26 +288,14 @@ export function StudioRules({
             label={gt("Compare")}
             value={rule.field}
             disabled={readOnly}
-            options={{
-              request: gt("Original request"),
-              result: gt("Last result"),
-              decision: gt("Last decision"),
-              feedback: gt("Review feedback"),
-            }}
+            options={labels.field}
             change={(field) => changeRule({ ...rule, field })}
           />
           <Choice
             label={gt("Operator")}
             value={rule.operator}
             disabled={readOnly}
-            options={{
-              contains: gt("Contains"),
-              excludes: gt("Does not contain"),
-              equals: gt("Equals"),
-              startsWith: gt("Starts with"),
-              empty: gt("Is empty"),
-              present: gt("Is not empty"),
-            }}
+            options={labels.operator}
             change={(operator) => changeRule({ ...rule, operator })}
           />
           {rule.operator !== "empty" && rule.operator !== "present" && (

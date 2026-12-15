@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { studioStepLocation } from "@t3tools/shared/studio";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 
 export async function listStudioChoices(
@@ -425,7 +426,11 @@ export function workflowResultLines(
 // A step this short is bookkeeping between the parts of a run that take time.
 const QUICK_STEP_MS = 1_000;
 
-export interface WorkflowBeat {
+interface StepPresentation {
+  readonly displayName?: string;
+}
+
+export interface WorkflowBeat extends StepPresentation {
   readonly kind: WorkflowStep["kind"] | "run";
   readonly name: string;
   readonly status: WorkflowStep["status"];
@@ -448,7 +453,7 @@ export interface WorkflowBeat {
 
 export interface WorkflowQuickSteps {
   readonly kind: "quick";
-  readonly steps: ReadonlyArray<WorkflowStep>;
+  readonly steps: ReadonlyArray<WorkflowStep & StepPresentation>;
   readonly startMs: number;
   readonly endMs: number;
 }
@@ -467,7 +472,7 @@ export interface WorkflowTimeline {
  * is. An invoked run takes the place of the two steps that started and awaited it.
  */
 export function buildWorkflowTimeline(input: {
-  readonly run: Pick<WorkflowRun, "runId" | "startedAt" | "endedAt">;
+  readonly run: Pick<WorkflowRun, "runId" | "startedAt" | "endedAt" | "studio">;
   readonly steps: ReadonlyArray<WorkflowStep>;
   readonly children: ReadonlyArray<WorkflowRun>;
   readonly nowMs: number;
@@ -487,7 +492,7 @@ export function buildWorkflowTimeline(input: {
   const endMs = input.run.endedAt === null ? nowMs : Date.parse(input.run.endedAt);
   const rows: WorkflowTimelineRow[] = [];
   const beats: WorkflowBeat[] = [];
-  let quick: WorkflowStep[] = [];
+  let quick: (WorkflowStep & StepPresentation)[] = [];
   const flush = () => {
     if (quick.length === 0) return;
     rows.push({
@@ -511,14 +516,16 @@ export function buildWorkflowTimeline(input: {
       step.status !== "completed" ||
       step.attempts > 1 ||
       stepEnd - stepStart >= QUICK_STEP_MS;
+    const displayName = input.run.studio && studioStepLocation(step.name)?.title;
     if (!isBeat) {
-      quick.push(step);
+      quick.push(displayName ? { ...step, displayName } : step);
       continue;
     }
     flush();
     const beat: WorkflowBeat = {
       kind: childRun === null ? step.kind : "run",
       name: step.name,
+      ...(displayName ? { displayName } : {}),
       status: step.status,
       attempts: step.attempts,
       detail: step.detail,

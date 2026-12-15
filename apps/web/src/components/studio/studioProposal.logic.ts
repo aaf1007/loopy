@@ -1,8 +1,15 @@
-import { StudioGraph, type StudioProposal } from "@t3tools/contracts";
+import {
+  StudioGraph,
+  StudioSettings,
+  type StudioProposal,
+  type StudioSummary,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { isResource, type Graph, type Link, type Step, type Point } from "./studio.logic";
 
 const validGraph = Schema.is(StudioGraph);
+export const sameSettings = Schema.toEquivalence(Schema.UndefinedOr(StudioSettings));
+type ProcessLibrary = { items: readonly StudioSummary[]; current: string };
 const key = (link: Link) => `${link.from}/${link.port}/${link.to}`;
 const sameFields = (a: Step, b: StudioProposal["upsert"][number]) =>
   a.name === b.name &&
@@ -20,7 +27,7 @@ export function graphChanges(before: Graph, after: Graph) {
     added: after.nodes.filter((node) => !previous.has(node.id)),
     updated: after.nodes.filter((node) => {
       const old = previous.get(node.id);
-      return old && !sameFields(old, node);
+      return old && (!sameFields(old, node) || !sameSettings(old.settings, node.settings));
     }),
     removed: before.nodes.filter((node) => !current.has(node.id)),
     connected: after.links.filter((link) => !oldLinks.has(key(link))),
@@ -88,7 +95,7 @@ function placeNodes(
 export function proposeGraph(
   base: Graph,
   proposal: StudioProposal,
-  original: Graph = base,
+  { original = base, processes }: { original?: Graph; processes?: ProcessLibrary | undefined } = {},
 ): Graph | null {
   const changes = new Map(proposal.upsert.map((node) => [node.id, node]));
   const removed = new Set(proposal.remove);
@@ -123,6 +130,37 @@ export function proposeGraph(
   if (disconnected.size) return null;
   links.push(...proposal.connect);
   nodes.push(...placeNodes(nodes, [...changes.values()], links));
+  const configured = new Set<string>();
+  for (const { id, settings } of proposal.configure) {
+    const index = nodes.findIndex((node) => node.id === id);
+    const node = nodes[index];
+    if (!node || node.sourcePath || configured.has(id) || (settings && settings.kind !== node.kind))
+      return null;
+    configured.add(id);
+    if (!settings) {
+      const { settings: _previous, ...plain } = node;
+      nodes[index] = plain;
+    } else if (settings.kind === "process") {
+      const match = processes?.items.find(
+        (item) =>
+          item.name === settings.workflowName && !item.archived && item.id !== processes.current,
+      );
+      if (!match) return null;
+      nodes[index] = { ...node, settings: { kind: "process", workflowId: match.id } };
+    } else if (settings.kind === "hook") {
+      const { rule, ...hook } = settings;
+      nodes[index] = { ...node, settings: rule ? { ...hook, rule } : hook };
+    } else {
+      nodes[index] = { ...node, settings };
+    }
+  }
+  // An unconfigured hook would send a prompt to an agent even for a requested note.
+  if (
+    [...changes.values()].some(
+      (node) => node.kind === "hook" && !nodes.find((item) => item.id === node.id)?.settings,
+    )
+  )
+    return null;
   const graph = { nodes, links };
   if (!validGraph(graph)) return null;
   return Object.values(graphChanges(base, graph)).some((items) => items.length) ? graph : base;

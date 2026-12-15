@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   NonNegativeInt,
@@ -56,22 +57,28 @@ const StudioRule = Schema.Struct({
 });
 export type StudioRule = typeof StudioRule.Type;
 
-const Settings = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("trigger"),
-    on: Schema.Literals(["any", "manual", "chat", "process"]),
-  }),
-  Schema.Struct({ kind: Schema.Literal("agent"), fresh: Schema.Boolean }),
+const TriggerSettings = Schema.Struct({
+  kind: Schema.Literal("trigger"),
+  on: Schema.Literals(["any", "manual", "chat", "process"]),
+});
+const AgentSettings = Schema.Struct({ kind: Schema.Literal("agent"), fresh: Schema.Boolean });
+const HookFields = {
+  kind: Schema.Literal("hook"),
+  on: Schema.Literals(["inline", "start", "beforeAgent", "afterAgent", "answered", "finish"]),
+  action: Schema.Literals(["agent", "note"]),
+};
+const RuleSettings = Schema.Struct({
+  kind: Schema.Literals(["condition", "validation"]),
+  rule: StudioRule,
+});
+export const StudioSettings = Schema.Union([
+  TriggerSettings,
+  AgentSettings,
   Schema.Struct({ kind: Schema.Literal("process"), workflowId: Id }),
-  Schema.Struct({
-    kind: Schema.Literal("hook"),
-    on: Schema.Literals(["inline", "start", "beforeAgent", "afterAgent", "answered", "finish"]),
-    action: Schema.Literals(["agent", "note"]),
-    rule: Schema.optionalKey(StudioRule),
-  }),
-  Schema.Struct({ kind: Schema.Literals(["condition", "validation"]), rule: StudioRule }),
+  Schema.Struct({ ...HookFields, rule: Schema.optionalKey(StudioRule) }),
+  RuleSettings,
 ]);
-export type StudioSettings = typeof Settings.Type;
+export type StudioSettings = typeof StudioSettings.Type;
 
 const Node = Schema.Struct({
   id: Id,
@@ -83,7 +90,7 @@ const Node = Schema.Struct({
   first: Text,
   second: Text,
   sourcePath: Schema.optionalKey(Schema.String),
-  settings: Schema.optionalKey(Settings),
+  settings: Schema.optionalKey(StudioSettings),
 }).check(
   Schema.makeFilter(
     ({ kind, sourcePath, settings }) =>
@@ -180,11 +187,23 @@ export type StudioAskInput = typeof StudioAskInput.Type;
 
 // Positions and source links are owned by the editor, never by model output.
 const { id, kind, name, text, detail, first, second } = Node.fields;
+// Strict structured output requires every field. A null rule means an unconditional hook.
+// A process name is resolved against the editor's own project library after generation.
+const ProposedSettings = Schema.Union([
+  TriggerSettings,
+  AgentSettings,
+  Schema.Struct({ kind: Schema.Literal("process"), workflowName: Name }),
+  Schema.Struct({ ...HookFields, rule: Schema.NullOr(StudioRule) }),
+  RuleSettings,
+]);
 export const StudioProposal = Schema.Struct({
   message: Message,
   upsert: Schema.Array(Schema.Struct({ id, kind, name, text, detail, first, second })).check(
     Schema.isMaxLength(100),
   ),
+  configure: Schema.Array(Schema.Struct({ id, settings: Schema.NullOr(ProposedSettings) }))
+    .check(Schema.isMaxLength(100))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   remove: Schema.Array(Id).check(Schema.isMaxLength(100)),
   connect: Schema.Array(Link).check(Schema.isMaxLength(400)),
   disconnect: Schema.Array(Link).check(Schema.isMaxLength(400)),

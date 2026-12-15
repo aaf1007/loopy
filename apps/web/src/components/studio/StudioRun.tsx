@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { studioStepLocation } from "@t3tools/shared/studio";
 import { workflowResultLines } from "@t3tools/client-runtime/workflows";
 import type {
   ScopedProjectRef,
@@ -248,7 +249,7 @@ function useProgress(
   if (!doc || !detail) return progress;
   const { run, steps } = detail;
   for (const step of steps) {
-    const trail = /\[([0-9./]+)\]$/.exec(step.name)?.[1]?.split("/") ?? [];
+    const trail = studioStepLocation(step.name)?.trail ?? [];
     const address = trail.find((value) => value.startsWith(number + "."));
     if (!address) continue;
     const node = doc.graph.nodes[Number(address.split(".")[1]) - 1];

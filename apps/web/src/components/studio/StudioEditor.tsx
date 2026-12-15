@@ -630,6 +630,7 @@ function Canvas({
         </div>
         {ask && (
           <StudioAgentPanel
+            processes={processes}
             chat={chat}
             ask={ask}
             base={history.present}

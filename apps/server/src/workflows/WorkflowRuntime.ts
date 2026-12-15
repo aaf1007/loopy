@@ -672,6 +672,8 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     watch: followed((live) => live.watch).pipe(
       Stream.map(([snapshot, at]) => ({ ...snapshot, definition: at })),
     ),
+    watchStudioThread: (target) =>
+      followed((live) => live.watchStudioThread(target)).pipe(Stream.map(([snapshot]) => snapshot)),
     counts: followed((live) => live.counts).pipe(Stream.map(([counts]) => counts)),
     sweep: Effect.flatMap(current, (live) => live.sweep),
   });
@@ -930,6 +932,7 @@ export const gate = Effect.fn("WorkflowRuntime.gate")(function* <E, R>(
       return yield* (yield* current).storeDelete(...input);
     }),
     watch: followed((service) => service.watch),
+    watchStudioThread: (target) => followed((service) => service.watchStudioThread(target)),
     counts: followed((service) => service.counts),
     sweep: Effect.flatMap(current, (service) => service.sweep),
   });

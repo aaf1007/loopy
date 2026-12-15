@@ -63,7 +63,7 @@ export function StudioThreadControl({
     (prefs.hasWorkflows || !!selected || prefs.hasRuns || prefs.choice.type !== "default");
   const live = useEnvironmentQuery(
     visible && enabled && (selected || prefs?.hasRuns)
-      ? serverEnvironment.workflowsLive({ environmentId, input: {} })
+      ? serverEnvironment.workflowsLive({ environmentId, input: { studioThread: input } })
       : null,
   );
   if (!visible) return null;

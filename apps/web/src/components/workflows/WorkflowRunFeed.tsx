@@ -983,7 +983,7 @@ function WorkflowTimeline({
       const key = `quick:${row.steps[0]?.name}`;
       // Keyed by its first step, as that step's own row was, so regrouping does not remount it.
       const itemKey = row.steps[0]?.name ?? key;
-      const names = row.steps.map((step) => step.name);
+      const names = row.steps.map((step) => step.displayName ?? step.name);
       items.push({
         key: itemKey,
         body: (
@@ -1111,7 +1111,7 @@ function WorkflowTimeline({
             tone="input"
             enters={Date.parse(asked.askedAt) > openedAtMs}
             draw={false}
-            name={asked.name}
+            name={node.run.studio ? readWorkflowQuestion(asked).title : asked.name}
             verb={gt("Asks you", { $context: "a workflow step waits on a person's answer" })}
             verbTone="input"
             selected={focus === `question:${asked.name}`}
@@ -1319,7 +1319,7 @@ function WorkflowBeatRow({
           <WorkflowChip name={beat.childRun?.workflow ?? beat.name} />
         ) : undefined
       }
-      name={beat.childRun?.title ?? beat.name}
+      name={beat.childRun?.title ?? beat.displayName ?? beat.name}
       note={beat.kind === "agent" && (under || said === null) ? model : null}
       verb={verb}
       verbTone={
@@ -1459,7 +1459,7 @@ function WorkflowQuickStepsCard({ row }: { readonly row: WorkflowQuickSteps }) {
       <ul className="space-y-1.5 text-sm">
         {row.steps.map((step) => (
           <li key={step.name} className="break-words">
-            <span className="font-semibold">{step.name}</span>
+            <span className="font-semibold">{step.displayName ?? step.name}</span>
             <ResultLines lines={workflowResultLines(step.result)} />
           </li>
         ))}
@@ -1487,6 +1487,7 @@ function WorkflowBeatCard({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const label = beat.displayName ?? beat.name;
   const under = beat.status === "running";
   const length = formatDuration(elapsedOf(beat));
   const tries = beat.attempts > 1 ? ` · ${nthTry(beat.attempts, m)}` : "";
@@ -1503,10 +1504,10 @@ function WorkflowBeatCard({
     case "ask": {
       const answer = workflowAnswer(beat.result);
       if (answer === null)
-        return <Note label={beat.name}>{`${gt("nobody answered")} · ${length}`}</Note>;
+        return <Note label={label}>{`${gt("nobody answered")} · ${length}`}</Note>;
       return (
-        <FeedCard label={beat.name}>
-          <CardHead mark={null} name={beat.name} sub={length} />
+        <FeedCard label={label}>
+          <CardHead mark={null} name={label} sub={length} />
           <p className="mt-3 text-sm">
             {answer.reason === null ? (
               <T>
@@ -1530,13 +1531,13 @@ function WorkflowBeatCard({
       );
     }
     case "sleep": {
-      if (!under) return <Note label={beat.name}>{`${gt("slept")} · ${length}`}</Note>;
+      if (!under) return <Note label={label}>{`${gt("slept")} · ${length}`}</Note>;
       const wakes = beat.detail === null ? Number.NaN : Date.parse(beat.detail);
       return (
-        <FeedCard tone="quiet" label={beat.name}>
+        <FeedCard tone="quiet" label={label}>
           <CardHead
             mark={<MoonIcon className="size-3.5 text-muted-foreground" />}
-            name={beat.name}
+            name={label}
             sub={
               Number.isFinite(wakes) && wakes > nowMs
                 ? gt("wakes in {duration}", {
@@ -1549,22 +1550,22 @@ function WorkflowBeatCard({
       );
     }
     case "wait":
-      if (!under) return <Note label={beat.name}>{`${gt("waited")} · ${length}`}</Note>;
+      if (!under) return <Note label={label}>{`${gt("waited")} · ${length}`}</Note>;
       return (
-        <FeedCard tone="quiet" label={beat.name}>
+        <FeedCard tone="quiet" label={label}>
           <CardHead
             mark={<HourglassIcon className="size-3.5 text-muted-foreground" />}
-            name={beat.name}
+            name={label}
             sub={gt("{duration} so far", { duration: length })}
           />
         </FeedCard>
       );
     case "run": {
-      const title = beat.childRun?.title ?? beat.name;
+      const title = beat.childRun?.title ?? label;
       return (
         <FeedCard label={title}>
           <CardHead
-            mark={<WorkflowChip name={beat.childRun?.workflow ?? beat.name} />}
+            mark={<WorkflowChip name={beat.childRun?.workflow ?? label} />}
             name={title}
             sub={
               child === null
@@ -1590,10 +1591,10 @@ function WorkflowBeatCard({
     case "step": {
       if (under) {
         return (
-          <FeedCard tone="quiet" label={beat.name}>
+          <FeedCard tone="quiet" label={label}>
             <CardHead
               mark={<span aria-hidden className="size-1.5 rounded-full bg-info" />}
-              name={beat.name}
+              name={label}
               sub={`${gt("running for {duration}", { duration: length })}${tries}`}
             />
           </FeedCard>
@@ -1601,7 +1602,7 @@ function WorkflowBeatCard({
       }
       const lines = workflowResultLines(beat.result);
       return (
-        <Note label={beat.name} detail={<ResultLines lines={lines} />}>
+        <Note label={label} detail={<ResultLines lines={lines} />}>
           {beat.status === "failed" ? `${gt("failed")} · ${length}` : length}
           {tries}
         </Note>
@@ -1664,7 +1665,7 @@ function WorkflowAgentCard({
     .filter((part) => part !== null)
     .join(" · ");
   return (
-    <FeedCard label={beat.name}>
+    <FeedCard label={beat.displayName ?? beat.name}>
       <CardHead
         mark={
           provider === undefined ? (
@@ -1681,7 +1682,7 @@ function WorkflowAgentCard({
             />
           )
         }
-        name={beat.name}
+        name={beat.displayName ?? beat.name}
         sub={sub}
         action={
           beat.thread === null ? null : threadEnvironment === null ? (
