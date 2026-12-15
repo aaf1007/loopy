@@ -45,9 +45,9 @@ Open **Changes** beside the conversation. Select the pencil to edit the working 
 
 [Review a single turn or compare the whole branch](./docs/user/source-control.md), then commit, push and open a pull request from Loopy.
 
-## On the main branch
+## Currently Developing
 
-The following features landed after [v0.3.0](https://github.com/aaf1007/loopy/releases/tag/v0.3.0). [Run from source](#run-from-source) to try them.
+The following features will land on the next deployment. Will be available to use on the Preview version.
 
 ### Design a review loop in Studio
 
