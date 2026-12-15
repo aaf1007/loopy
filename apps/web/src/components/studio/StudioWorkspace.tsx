@@ -389,6 +389,11 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
         >
           <StudioEditor
             key={id}
+            processes={
+              config?.environment.capabilities.studioRules
+                ? { items: state.items ?? [], current: id, open }
+                : undefined
+            }
             history={doc.history}
             ask={
               canAsk && config?.environment.capabilities.studioAgent

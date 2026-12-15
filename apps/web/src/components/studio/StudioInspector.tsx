@@ -1,3 +1,5 @@
+import { studioEvent } from "@t3tools/shared/studio";
+import { StudioRules, type StudioProcesses } from "./StudioRules";
 import { useGT, useMessages } from "gt-react";
 import {
   BotIcon,
@@ -31,6 +33,7 @@ export function stepLabel(graph: Graph, node: Step) {
   return `${graph.nodes.indexOf(node) + 1} · ${node.name}`;
 }
 type Props = {
+  processes?: StudioProcesses | undefined;
   ask?: (() => void) | undefined;
   source?: StudioSourceTarget | undefined;
   readOnly: boolean;
@@ -44,6 +47,7 @@ type Props = {
   duplicate: () => void;
 };
 export function StudioInspector({
+  processes,
   ask,
   source,
   graph,
@@ -59,7 +63,8 @@ export function StudioInspector({
   const gt = useGT();
   const m = useMessages();
   const token = useRef(Symbol());
-  const ports = outputs(step.kind);
+  const connected = graph.links.some((l) => l.from === step.id || l.to === step.id);
+  const ports = studioEvent(step) && !connected ? [] : outputs(step.kind);
   function field(key: keyof Fields, label: string, area = false, placeholder?: string) {
     const props = {
       "aria-label": label,
@@ -174,8 +179,22 @@ export function StudioInspector({
             readOnly={readOnly}
           />
         )}
-        {!step.sourcePath && field("text", m(kinds[step.kind].body), true)}
-        {!step.sourcePath && extra && field("detail", extra, step.kind === "process")}
+        {processes && (
+          <StudioRules
+            step={step}
+            processes={processes}
+            send={send}
+            readOnly={readOnly}
+            connected={connected}
+          />
+        )}
+        {!step.sourcePath &&
+          !(processes && (step.kind === "condition" || step.settings?.kind === "validation")) &&
+          field("text", m(kinds[step.kind].body), true)}
+        {!step.sourcePath &&
+          step.settings?.kind !== "process" &&
+          extra &&
+          field("detail", extra, step.kind === "process")}
         {ports.length === 2 && (
           <>
             {field("first", gt("First outcome"), false, first)}
@@ -194,6 +213,7 @@ export function StudioInspector({
           const targets = graph.nodes.filter(
             (n) =>
               n !== step &&
+              !studioEvent(n) &&
               accepts(n.kind, port) &&
               !(
                 port === "guidance" && graph.links.some((l) => l.from === step.id && l.to === n.id)

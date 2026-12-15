@@ -284,6 +284,7 @@ export const make = Effect.gen(function* () {
       oneTimeSchedules: true,
       freshContext: true,
       scheduledTaskThreadModes: true,
+      studioRules: true,
       studioStorage: true,
       studioAgent: true,
       studioSources: true,

@@ -53,11 +53,13 @@ import {
   portLabel,
   type FlowNode,
 } from "./StudioNode";
+import { StudioReadiness, type StudioProcesses } from "./StudioRules";
 import { StudioInspector, stepLabel } from "./StudioInspector";
 import { StudioAgentPanel, useStudioAgent, type AskStudio } from "./StudioAgent";
 import type { StudioSourceTarget } from "./StudioSource";
 
 type Props = {
+  processes?: StudioProcesses | undefined;
   ask?: AskStudio | undefined;
   source?: StudioSourceTarget | undefined;
   status?: ReactNode;
@@ -73,6 +75,7 @@ export function StudioEditor(props: Props) {
   );
 }
 function Canvas({
+  processes,
   ask,
   source,
   history = emptyHistory,
@@ -468,6 +471,9 @@ function Canvas({
             <RotateCcwIcon />
           </Button>
         </div>
+        {processes && !chatting && (
+          <StudioReadiness graph={graph} processes={processes} inspect={select} />
+        )}
         {!chatting && status}
       </div>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col @min-[720px]:flex-row">
@@ -555,6 +561,7 @@ function Canvas({
           {step && !chatting && (
             <StudioInspector
               key={step.id}
+              processes={processes}
               ask={
                 ask && source?.live
                   ? () => {

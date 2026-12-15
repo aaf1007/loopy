@@ -43,6 +43,30 @@ export function isStudioSourcePath(kind: Kind, path: string): boolean {
 
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/));
 const Text = Schema.String.check(Schema.isMaxLength(100_000));
+const StudioRule = Schema.Struct({
+  field: Schema.Literals(["request", "result", "decision", "feedback"]),
+  operator: Schema.Literals(["contains", "excludes", "equals", "startsWith", "empty", "present"]),
+  value: Schema.String.check(Schema.isMaxLength(4000)),
+});
+export type StudioRule = typeof StudioRule.Type;
+
+const Settings = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("trigger"),
+    on: Schema.Literals(["any", "manual", "chat", "process"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("agent"), fresh: Schema.Boolean }),
+  Schema.Struct({ kind: Schema.Literal("process"), workflowId: Id }),
+  Schema.Struct({
+    kind: Schema.Literal("hook"),
+    on: Schema.Literals(["inline", "start", "beforeAgent", "afterAgent", "answered", "finish"]),
+    action: Schema.Literals(["agent", "note"]),
+    rule: Schema.optionalKey(StudioRule),
+  }),
+  Schema.Struct({ kind: Schema.Literals(["condition", "validation"]), rule: StudioRule }),
+]);
+export type StudioSettings = typeof Settings.Type;
+
 const Node = Schema.Struct({
   id: Id,
   kind: Schema.Literals(studioNodeKinds),
@@ -53,9 +77,12 @@ const Node = Schema.Struct({
   first: Text,
   second: Text,
   sourcePath: Schema.optionalKey(Schema.String),
+  settings: Schema.optionalKey(Settings),
 }).check(
   Schema.makeFilter(
-    ({ kind, sourcePath }) => sourcePath === undefined || isStudioSourcePath(kind, sourcePath),
+    ({ kind, sourcePath, settings }) =>
+      (!settings || kind === settings.kind) &&
+      (sourcePath === undefined || isStudioSourcePath(kind, sourcePath)),
   ),
 );
 const Link = Schema.Struct({ from: Id, to: Id, port: Port });
@@ -86,6 +113,10 @@ export const StudioGraph = Schema.Struct({
   }),
 );
 export type StudioGraph = typeof StudioGraph.Type;
+export type StudioStep = StudioGraph["nodes"][number];
+export const studioFormat = (graph: StudioGraph) =>
+  graph.nodes.some((node) => node.settings) ? (2 as const) : (1 as const);
+const Format = Schema.Literals([1, 2]);
 const Name = TrimmedNonEmptyString.check(Schema.isMaxLength(120));
 export const StudioSummary = Schema.Struct({
   id: Id,
@@ -97,7 +128,7 @@ export const StudioSummary = Schema.Struct({
 export type StudioSummary = typeof StudioSummary.Type;
 export const StudioDocument = Schema.Struct({
   ...StudioSummary.fields,
-  format: Schema.Literal(1),
+  format: Format,
   graph: StudioGraph,
 });
 export type StudioDocument = typeof StudioDocument.Type;
@@ -111,7 +142,7 @@ export const StudioWriteInput = Schema.Struct({
   revision: NonNegativeInt,
   name: Name,
   change: Schema.Union([
-    Schema.Struct({ type: Schema.Literal("save"), format: Schema.Literal(1), graph: StudioGraph }),
+    Schema.Struct({ type: Schema.Literal("save"), format: Format, graph: StudioGraph }),
     Schema.Struct({ type: Schema.Literals(["archive", "restore"]) }),
   ]),
 });

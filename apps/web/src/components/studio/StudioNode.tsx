@@ -7,6 +7,7 @@ import {
   type EdgeProps,
   getSmoothStepPath,
 } from "@xyflow/react";
+import { studioEvent } from "@t3tools/shared/studio";
 import { msg, useMessages } from "gt-react";
 import {
   BotIcon,
@@ -131,7 +132,8 @@ const portClass =
 function StudioNode({ data, selected }: NodeProps<FlowNode>) {
   const m = useMessages();
   const k = data.kind;
-  const ports = outputs(k);
+  const event = studioEvent(data);
+  const ports = event ? [] : outputs(k);
   return (
     <div
       className={cn(
@@ -139,7 +141,7 @@ function StudioNode({ data, selected }: NodeProps<FlowNode>) {
         selected ? "border-primary ring-3 ring-primary/20" : "border-foreground/20",
       )}
     >
-      {accepts(k, "next") && (
+      {!event && accepts(k, "next") && (
         <Handle type="target" id="in" className={portClass} position={Position.Top} />
       )}
       {accepts(k, "guidance") && (
@@ -166,6 +168,23 @@ function StudioNode({ data, selected }: NodeProps<FlowNode>) {
               {portLabel(data, port, m)}
             </span>
           ))
+        ) : event ? (
+          <span className="truncate">
+            {m(
+              {
+                start: msg("Workflow starts"),
+                finish: msg("Workflow finishes"),
+                beforeAgent: msg("Before each agent"),
+                afterAgent: msg("After each agent"),
+                answered: msg("After a decision"),
+              }[event],
+            )}
+          </span>
+        ) : data.settings?.kind === "process" ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <LinkIcon className="size-3 shrink-0" />
+            <span className="truncate">{m(msg("Linked workflow"))}</span>
+          </span>
         ) : data.sourcePath ? (
           <span className="flex min-w-0 items-center gap-1.5">
             <LinkIcon className="size-3 shrink-0" />

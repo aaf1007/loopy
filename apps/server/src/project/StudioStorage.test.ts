@@ -99,7 +99,30 @@ it.effect(
         assert.strictEqual((yield* store.write({ ...restore, name: "Restored" })).status, "saved");
         assert.strictEqual((yield* store.get(key))?.revision, 4);
         const sql = yield* SqlClient.SqlClient;
-        yield* sql`UPDATE studio_workflows SET format=2 WHERE project_id='one' AND id='one'`;
+        const nested: StudioGraph = {
+          ...graph,
+          nodes: graph.nodes.map((node) =>
+            node.kind === "process"
+              ? { ...node, settings: { kind: "process", workflowId: "new" } }
+              : node,
+          ),
+        };
+        const upgraded = {
+          ...first,
+          name: "Restored",
+          revision: 4,
+          change: { type: "save", format: 2, graph: nested },
+        } as const;
+        assert.strictEqual((yield* store.write(upgraded)).status, "saved");
+        assert.deepStrictEqual((yield* store.get(key))?.graph, nested);
+        assert.strictEqual((yield* store.write({ ...first, revision: 5 })).status, "invalid");
+        assert.strictEqual(
+          (yield* store.write({ ...upgraded, revision: 5, change: { ...upgraded.change, graph } }))
+            .status,
+          "saved",
+        );
+        assert.strictEqual((yield* store.get(key))?.format, 1);
+        yield* sql`UPDATE studio_workflows SET format=3 WHERE project_id='one' AND id='one'`;
         assert.strictEqual((yield* store.write({ ...first, revision: 4 })).status, "invalid");
         assert.strictEqual((yield* store.get(key).pipe(Effect.flip))._tag, "StudioStorageError");
         yield* sql`UPDATE projection_projects SET deleted_at='now' WHERE project_id='one'`;

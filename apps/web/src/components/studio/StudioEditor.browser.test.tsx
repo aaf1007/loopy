@@ -203,3 +203,62 @@ it("follows a guidance link to the owning project's file while keeping file writ
   await page.getByRole("button", { name: "Done" }).click();
   expect(rpc.writeFile).not.toHaveBeenCalled();
 });
+
+it("routes a condition, registers a hook and opens a reusable process from the inspector", async () => {
+  const open = vi.fn();
+  function Rules() {
+    const [history, write] = useState({
+      ...emptyHistory,
+      present: {
+        ...emptyHistory.present,
+        nodes: [
+          createNode("condition", "Route", { x: 0, y: 0 }),
+          createNode("hook", "Audit", { x: 0, y: 200 }),
+          createNode("process", "Ship", { x: 0, y: 400 }),
+        ],
+      } as Graph,
+    });
+    return (
+      <div style={{ width: 1000, height: 720 }} className="flex flex-col">
+        <StudioEditor
+          history={history}
+          write={write}
+          processes={{
+            current: "parent",
+            open,
+            items: ["parent", "child", "archive"].map((id) => ({
+              id,
+              name: id,
+              updatedAt: 0,
+              revision: 1,
+              archived: id === "archive",
+            })),
+          }}
+        />
+      </div>
+    );
+  }
+  await using screen = await render(<Rules />);
+  const select = async (name: string, option: string) => {
+    await screen.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await screen.getByRole("group", { name: /Route/ }).click();
+  await select("Compare", "Original request");
+  await screen.getByRole("textbox", { name: "Value" }).fill("urgent");
+  await screen.getByRole("button", { name: "Check workflow" }).click();
+  await page.getByRole("button", { name: /Connect both outcomes/ }).click();
+  await expect.element(screen.getByRole("textbox", { name: "Value" })).toHaveValue("urgent");
+  await screen.getByRole("group", { name: /Audit/ }).click();
+  await select("When to run", "After a decision");
+  await select("Action", "Record a note");
+  await expect.element(screen.getByRole("combobox", { name: "Next step" })).not.toBeInTheDocument();
+  await screen.getByRole("group", { name: /Ship/ }).click();
+  await select("Run process", "child");
+  await screen.getByRole("button", { name: "Open linked workflow" }).click();
+  expect(open).toHaveBeenCalledWith("child");
+  await screen.getByRole("button", { name: "Undo" }).click();
+  await expect
+    .element(screen.getByRole("combobox", { name: "Run process" }))
+    .toHaveTextContent("Steps on this node");
+});

@@ -1,0 +1,382 @@
+import type { StudioRule, StudioSettings, StudioSummary } from "@t3tools/contracts";
+import {
+  analyzeStudioGraph,
+  studioEvent,
+  studioRule,
+  type StudioIssue,
+} from "@t3tools/shared/studio";
+import { useGT } from "gt-react";
+import { ArrowUpRightIcon, ListChecksIcon, TriangleAlertIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { Button } from "../ui/button";
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { Input } from "../ui/input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import type { Edit, Graph, Step } from "./studio.logic";
+
+export type StudioProcesses = {
+  items: readonly StudioSummary[];
+  current: string;
+  open: (workflowId: string) => void;
+};
+
+function Choice<T extends string>({
+  label,
+  options,
+  value,
+  disabled,
+  change,
+}: {
+  label: string;
+  options: Record<T, string>;
+  value: T;
+  disabled: boolean;
+  change: (value: T) => void;
+}) {
+  return (
+    <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
+      <span>{label}</span>
+      <Select
+        value={value}
+        disabled={disabled}
+        onValueChange={(next) => {
+          if (next !== null) change(next);
+        }}
+      >
+        <SelectTrigger aria-label={label}>
+          <SelectValue>{options[value]}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup>
+          {(Object.keys(options) as T[]).map((key) => (
+            <SelectItem key={key} value={key}>
+              {options[key]}
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+    </div>
+  );
+}
+
+export function StudioRules({
+  step,
+  send,
+  readOnly,
+  processes,
+  connected,
+}: {
+  step: Step;
+  send: (edit: Edit) => void;
+  readOnly: boolean;
+  processes: StudioProcesses;
+  connected: boolean;
+}) {
+  const gt = useGT();
+  const token = useRef(Symbol());
+  const { settings, kind } = step;
+  function configure(next: StudioSettings | null, typing = false) {
+    send({
+      type: "configure",
+      id: step.id,
+      settings: next,
+      ...(typing ? { token: token.current } : {}),
+    });
+  }
+  if (kind === "process") {
+    const id = settings?.kind === "process" ? settings.workflowId : "";
+    const choices = processes.items.filter(
+      (item) => !item.archived && item.id !== processes.current,
+    );
+    const selected = choices.find((item) => item.id === id);
+    return (
+      <>
+        <Choice<string>
+          label={gt("Run process")}
+          value={id}
+          disabled={readOnly}
+          options={Object.fromEntries([
+            ["", gt("Steps on this node")],
+            ...(id && !selected ? [[id, gt("Unavailable workflow")]] : []),
+            ...choices.map((item) => [item.id, item.name]),
+          ])}
+          change={(workflowId) => configure(workflowId ? { kind, workflowId } : null)}
+        />
+        {selected && (
+          <Button size="sm" variant="outline" onClick={() => processes.open(id)}>
+            <ArrowUpRightIcon />
+            {gt("Open linked workflow")}
+          </Button>
+        )}
+        {id && !selected && (
+          <p role="alert" className="text-xs text-destructive">
+            {gt("Choose an active workflow in this project.")}
+          </p>
+        )}
+        {!choices.length && !id && (
+          <p className="text-xs text-muted-foreground">
+            {gt("Save another workflow in this project to reuse it here.")}
+          </p>
+        )}
+      </>
+    );
+  }
+  if (kind === "agent")
+    return (
+      <Choice
+        label={gt("Conversation")}
+        value={settings?.kind === "agent" && settings.fresh ? "fresh" : "continue"}
+        disabled={readOnly}
+        options={{ continue: gt("Continue the conversation"), fresh: gt("Separate agent thread") }}
+        change={(value) => configure({ kind, fresh: value === "fresh" })}
+      />
+    );
+  if (kind === "trigger")
+    return (
+      <Choice
+        label={gt("Start when")}
+        value={settings?.kind === "trigger" ? settings.on : "any"}
+        disabled={readOnly}
+        options={{
+          any: gt("Any start"),
+          manual: gt("Run from Studio"),
+          chat: gt("Send from chat"),
+          process: gt("Called by a process"),
+        }}
+        change={(on) => configure({ kind, on })}
+      />
+    );
+  if (kind === "approval")
+    return (
+      <p className="text-xs text-muted-foreground">
+        {gt("Each visit waits for a new human decision. Connect both outcomes.")}
+      </p>
+    );
+  if (kind !== "hook" && kind !== "validation" && kind !== "condition") return null;
+  const rule = studioRule(step);
+  const hook =
+    settings?.kind === "hook"
+      ? settings
+      : ({ kind: "hook", on: "inline", action: "agent" } as const);
+  function changeRule(next: StudioRule | undefined, typing = false) {
+    if (kind === "hook") {
+      const { kind, on, action } = hook;
+      configure({ kind, on, action, ...(next ? { rule: next } : {}) }, typing);
+    } else if (kind === "validation" || kind === "condition")
+      configure(next ? { kind, rule: next } : null, typing);
+  }
+  return (
+    <>
+      {kind === "hook" && (
+        <>
+          <Choice
+            label={gt("When to run")}
+            value={hook.on}
+            disabled={readOnly || connected}
+            options={{
+              inline: gt("When reached"),
+              start: gt("Workflow starts"),
+              beforeAgent: gt("Before each agent"),
+              afterAgent: gt("After each agent"),
+              answered: gt("After a decision"),
+              finish: gt("Workflow finishes"),
+            }}
+            change={(on) => configure({ ...hook, on })}
+          />
+          <p className="text-xs text-muted-foreground">
+            {connected
+              ? gt("Disconnect this hook to register it for an event.")
+              : studioEvent(step)
+                ? gt("Runs only inside this workflow. No connections needed.")
+                : gt("Connect this hook in the flow or choose an event.")}
+          </p>
+          <Choice
+            label={gt("Action")}
+            value={hook.action}
+            disabled={readOnly}
+            options={{ agent: gt("Ask an agent"), note: gt("Record a note") }}
+            change={(action) => configure({ ...hook, action })}
+          />
+        </>
+      )}
+      {kind !== "condition" && (
+        <Choice
+          label={kind === "hook" ? gt("Run if") : gt("Check with")}
+          value={rule ? "rule" : "default"}
+          disabled={readOnly}
+          options={{
+            default: kind === "hook" ? gt("Always") : gt("Agent verification"),
+            rule: gt("Text rule"),
+          }}
+          change={(value) =>
+            changeRule(
+              value === "rule" ? { field: "result", operator: "contains", value: "" } : undefined,
+            )
+          }
+        />
+      )}
+      {rule && (
+        <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+          <Choice
+            label={gt("Compare")}
+            value={rule.field}
+            disabled={readOnly}
+            options={{
+              request: gt("Original request"),
+              result: gt("Last result"),
+              decision: gt("Last decision"),
+              feedback: gt("Review feedback"),
+            }}
+            change={(field) => changeRule({ ...rule, field })}
+          />
+          <Choice
+            label={gt("Operator")}
+            value={rule.operator}
+            disabled={readOnly}
+            options={{
+              contains: gt("Contains"),
+              excludes: gt("Does not contain"),
+              equals: gt("Equals"),
+              startsWith: gt("Starts with"),
+              empty: gt("Is empty"),
+              present: gt("Is not empty"),
+            }}
+            change={(operator) => changeRule({ ...rule, operator })}
+          />
+          {rule.operator !== "empty" && rule.operator !== "present" && (
+            <label className="grid gap-1.5 text-xs text-muted-foreground">
+              {gt("Value")}
+              <Input
+                aria-label={gt("Value")}
+                value={rule.value}
+                maxLength={4000}
+                readOnly={readOnly}
+                onFocus={() => {
+                  token.current = Symbol();
+                }}
+                onChange={(event) => changeRule({ ...rule, value: event.target.value }, true)}
+              />
+              <span>{gt("Ignores capitalization and surrounding spaces.")}</span>
+            </label>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function useStudioIssueMessage() {
+  const gt = useGT();
+  return (code: StudioIssue["code"]): string => {
+    switch (code) {
+      case "empty":
+        return gt("Add a step to run.");
+      case "entry":
+        return gt("Choose one starting step or use triggers for different events.");
+      case "trigger":
+        return gt("Connect this trigger to its first step.");
+      case "disconnected":
+        return gt("Connect this step to a starting path.");
+      case "loop":
+        return gt("Add a human approval to each loop.");
+      case "branch":
+        return gt("Connect both outcomes.");
+      case "labels":
+        return gt("Choose distinct labels of up to 120 characters.");
+      case "instruction":
+        return gt("Add instructions or content.");
+      case "rule":
+        return gt("Enter a comparison value.");
+      case "target":
+        return gt("Attach this guidance to an agent or process.");
+      case "hook":
+        return gt("Disconnect this event hook or choose When reached.");
+      case "length":
+        return gt("Enter a name of up to 256 characters.");
+    }
+  };
+}
+
+export function StudioReadiness({
+  graph,
+  processes,
+  inspect,
+}: {
+  graph: Graph;
+  processes: StudioProcesses;
+  inspect: (id: string) => void;
+}) {
+  const gt = useGT();
+  const explain = useStudioIssueMessage();
+  const [open, setOpen] = useState(false);
+  const issues = open ? analyzeStudioGraph(graph).issues : [];
+  const missing = open
+    ? graph.nodes.filter((n) => {
+        const settings = n.settings;
+        return (
+          settings?.kind === "process" &&
+          !processes.items.some(
+            (item) =>
+              item.id === settings.workflowId && !item.archived && item.id !== processes.current,
+          )
+        );
+      })
+    : [];
+  const label = gt("Check workflow");
+  return (
+    <>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <ListChecksIcon />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>{label}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="grid gap-2">
+              {issues.length + missing.length === 0 && (
+                <p className="text-sm">
+                  {gt(
+                    "The routes on this canvas are valid. Linked files and nested workflows are checked before a run.",
+                  )}
+                </p>
+              )}
+              {[
+                ...issues.map(({ node, code }) => ({ node, message: explain(code) })),
+                ...missing.map((node) => ({
+                  node,
+                  message: gt("Choose an active workflow in this project."),
+                })),
+              ].map(({ node, message }) => (
+                <button
+                  type="button"
+                  key={`${node?.id}-${message}`}
+                  disabled={!node}
+                  className="flex items-start gap-2 rounded-lg border p-3 text-left text-sm enabled:hover:bg-accent"
+                  onClick={() => {
+                    if (node) {
+                      setOpen(false);
+                      inspect(node.id);
+                    }
+                  }}
+                >
+                  <TriangleAlertIcon className="size-4 shrink-0 text-warning-foreground" />
+                  <span className="min-w-0 wrap-anywhere">
+                    {node && <strong className="block truncate">{node.name}</strong>}
+                    {message}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
