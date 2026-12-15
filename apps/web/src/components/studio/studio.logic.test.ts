@@ -101,3 +101,22 @@ describe("Studio draft", () => {
     expect(emptyHistory.present.nodes).toHaveLength(0);
   });
 });
+
+it("links and unlinks a file without replacing draft guidance or losing routes", () => {
+  const node = { ...skill, text: "Local notes", detail: "My label" };
+  const links = [{ from: skill.id, port: "guidance" as const, to: build.id }];
+  const draft = { ...emptyHistory, present: { nodes: [node, build], links } };
+  const action = {
+    type: "source" as const,
+    id: skill.id,
+    path: ".agents/skills/verify/SKILL.md",
+    name: skill.name,
+  };
+  const linked = edit(draft, action).history;
+  expect(linked.present.nodes[0]).toEqual({ ...node, sourcePath: action.path });
+  expect(linked.present.links).toEqual(links);
+  const unlinked = edit(linked, { ...action, path: null }).history;
+  expect(unlinked.present).toEqual(draft.present);
+  expect(edit(unlinked, { type: "undo" }).history.present).toEqual(linked.present);
+  expect(edit(linked, { ...action, id: build.id }).history).toBe(linked);
+});

@@ -68,6 +68,7 @@ export function StudioPage() {
         <StudioWorkspace
           key={JSON.stringify([scopedProjectKey(ref), search.workflow])}
           project={ref}
+          cwd={project.workspaceRoot}
           header={header}
           live={status === "live"}
           destination={project.title + " · " + (project.environmentLabel ?? project.environmentId)}

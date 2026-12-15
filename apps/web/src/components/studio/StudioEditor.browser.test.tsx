@@ -1,11 +1,31 @@
 import { useState } from "react";
-import { it, expect } from "vite-plus/test";
+import { EnvironmentId } from "@t3tools/contracts";
+import { it, expect, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { StudioEditor } from "./StudioEditor";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { createNode, emptyHistory, type Graph } from "./studio.logic";
+
+const rpc = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn() }));
+vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
+vi.mock("~/state/filesystem", () => ({
+  useFilesystemReadAccess: () => ({ canReadFiles: true }),
+}));
+vi.mock("~/state/queries", () => ({ useProjectPathSearch: vi.fn() }));
+
+vi.mock("~/state/projects", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const draft = Atom.make(null);
+  return {
+    projectEnvironment: {
+      readFileForEdit: rpc.readFile,
+      writeFile: rpc.writeFile,
+      optimisticFile: () => draft,
+    },
+  };
+});
 
 function Harness({ width = 900, graph = emptyHistory.present }: { width?: number; graph?: Graph }) {
   const [history, write] = useState({ ...emptyHistory, present: graph });
@@ -136,4 +156,50 @@ it("keeps an inspector available to a reader and blocks keyboard and mouse chang
   step.element().focus();
   await userEvent.keyboard("{Delete}{ArrowRight}");
   expect(changes).toHaveLength(0);
+});
+
+it("follows a guidance link to the owning project's file while keeping file writes separately guarded", async () => {
+  vi.clearAllMocks();
+  const agent = createNode("agent", "Review", { x: 0, y: 0 });
+  const guide = {
+    ...createNode("instructions", "Rules", { x: 0, y: 170 }),
+    sourcePath: "apps/AGENTS.md",
+  };
+  rpc.readFile.mockResolvedValue({
+    _tag: "Success",
+    value: { contents: "Original", revision: "v1", truncated: false },
+  });
+  await using screen = await render(
+    <div style={{ width: 900, height: 650 }} className="flex flex-col">
+      <StudioEditor
+        history={{
+          ...emptyHistory,
+          present: {
+            nodes: [agent, guide],
+            links: [{ from: guide.id, to: agent.id, port: "guidance" }],
+          },
+        }}
+        write={vi.fn()}
+        source={{
+          environmentId: EnvironmentId.make("remote"),
+          cwd: "/example",
+          destination: "Project",
+          live: true,
+          supported: true,
+        }}
+      />
+    </div>,
+  );
+  await screen.getByRole("group", { name: "1 · Review", exact: true }).click();
+  await screen.getByRole("button", { name: /Guidance.*apps\/AGENTS.md/ }).click();
+  expect(rpc.readFile).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Open file" }).click();
+  await expect.element(page.getByRole("dialog").getByText("Read only")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Edit file" })).not.toBeInTheDocument();
+  expect(rpc.readFile).toHaveBeenCalledWith({
+    environmentId: "remote",
+    input: { cwd: "/example", relativePath: "apps/AGENTS.md", forEdit: true },
+  });
+  await page.getByRole("button", { name: "Done" }).click();
+  expect(rpc.writeFile).not.toHaveBeenCalled();
 });

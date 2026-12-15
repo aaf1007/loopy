@@ -10,6 +10,9 @@ flowchart TB
     accDescr: The server stores Studio graphs separately from executable TypeScript workflows. Choosing a graph in chat is a proposed integration.
     canvas["Studio canvas"] --> draft["Draft in this window"]
     draft -->|Name and save| saved[("Project graph in SQLite")]
+    draft -->|Link relative path| resource["Skill or instructions node"]
+    resource -->|Open file| editor["File editor"]
+    editor -->|Review and save against file revision| checkout[("Project workspace")]
     chat["New chat request"] -->|Today| plain["Ordinary chat turn"]
     chat -.-> choice{"Thread choice"}
     choice -. "No workflow" .-> plain
@@ -70,6 +73,18 @@ In the [graph format](../../packages/contracts/src/studio.ts), a route uses stab
 Renaming an outcome or moving a node must preserve its destination.
 A guidance link supplies context and never advances a run. An unfinished graph is a valid draft,
 so accepting an edit cannot authorize execution.
+
+## Linked guidance
+
+The graph owns a relative path and any previous node draft. It never snapshots the linked file.
+Opening the source uses the selected project’s workspace root and environment, independent of the
+thread that opened Studio. A node’s free-form source label has no filesystem meaning.
+
+Graph and file revisions guard different objects. A graph save, undo or retry must never write a
+file. The editor keeps unreviewed changes outside the Files autosave queue and submits a complete
+file with the revision from a fresh edit read. On a conflict, even **Keep mine** must check the
+revision of the newly displayed comparison. A future run that needs reproducible guidance must
+pin its resolved contents separately from the graph.
 
 ## Proposed handoff from chat
 
