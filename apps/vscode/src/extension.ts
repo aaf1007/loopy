@@ -1,6 +1,10 @@
+import { captureEditor, resolveSnapshot, type EditorSnapshot } from "./editorContext";
 import { ChatEditors, currentScope } from "./chatActions";
 // @effect-diagnostics nodeBuiltinImport:off - VS Code supplies a Node extension host.
 import * as NodeFSP from "node:fs/promises";
+import * as Effect from "effect/Effect";
+import { registerDiffView } from "./diffView";
+import { checkpointDiff } from "./checkpointDiff";
 import * as NodeOS from "node:os";
 import { createLoopyConnection, type LoopyConnection } from "./connection/connection";
 import { isProcessAlive } from "./connection/localServer";
@@ -44,9 +48,43 @@ export function activate(context: vscode.ExtensionContext) {
   const platform = NodeOS.platform();
   let started = false;
   const editors = new ChatEditors();
+  const showDiff = registerDiffView(context);
   const root = vscode.Uri.joinPath(context.extensionUri, "dist", directory);
 
+  let attachToView: (() => void) | undefined;
+  let waiting: { snapshot: EditorSnapshot; scope?: string; token?: symbol } | undefined;
+  const warn = (text: string) => void vscode.window.showWarningMessage(text);
+  const attachEditor = async (selection: boolean) => {
+    if (!vscode.workspace.isTrusted || vscode.env.remoteName) return;
+    const snapshot = captureEditor(vscode.window.activeTextEditor, selection);
+    if (typeof snapshot === "string") return warn(snapshot);
+    if (waiting) return warn("Loopy is still opening the previous attachment.");
+    const request = { snapshot };
+    waiting = request;
+    try {
+      await vscode.commands.executeCommand("loopy.sidebar.focus");
+    } catch {
+      if (waiting === request) waiting = undefined;
+      return warn("Open Loopy and choose a checkout, then try again.");
+    }
+    if (waiting !== request) return;
+    attachToView?.();
+    if (waiting === request) {
+      Effect.runFork(
+        Effect.delay(
+          Effect.sync(() => {
+            if (waiting !== request) return;
+            waiting = undefined;
+            warn("Connect Loopy and choose a checkout, then try again.");
+          }),
+          "10 seconds",
+        ),
+      );
+    }
+  };
   context.subscriptions.push(
+    vscode.commands.registerCommand("loopy.sendSelection", () => attachEditor(true)),
+    vscode.commands.registerCommand("loopy.attachFile", () => attachEditor(false)),
     vscode.commands.registerCommand("loopy.open", () =>
       vscode.commands.executeCommand("loopy.sidebar.focus"),
     ),
@@ -73,17 +111,90 @@ export function activate(context: vscode.ExtensionContext) {
           },
         });
         let ready = false;
-        let generation = 0;
+
         let last: ReturnType<typeof sidebarState> | undefined;
         let lastAccess: ReturnType<typeof connection.access> | undefined;
         let lastScope: string | null | undefined;
-        const publishEditor = () => {
+        const publishEditor = ({ focusMessage = false } = {}) => {
           if (!ready || !view.visible) return;
           lastScope = currentScope(controller.getState());
-          post({ type: "editor", editor: lastScope ? editors.view(lastScope) : null });
+          post({
+            type: "editor",
+            editor: lastScope ? { ...editors.view(lastScope), focusMessage } : null,
+          });
         };
+        let syncToken = Symbol();
+        const tryAttach = () => {
+          const request = waiting;
+          if (!ready || !view.visible || !request || request.token === syncToken) return;
+          const state = controller.getState();
+          const checkout = state.workspace.activeCheckout;
+          const scope = currentScope(state);
+          const access = connection.access().mode;
+          if (
+            access === "checking" ||
+            state.workspace.kind === "loading" ||
+            state.activeThread.kind === "loading"
+          )
+            return;
+          const reject = (reason: string) => {
+            if (waiting !== request) return;
+            waiting = undefined;
+            warn(reason);
+          };
+          if (access !== "write")
+            return reject(
+              "Pair Loopy with View environment and Operate tasks to attach editor text.",
+            );
+          if (state.workspace.freshness !== "live" || state.activeThread.freshness !== "live")
+            return;
+          if (!checkout || !scope) return reject("Choose the matching checkout in Loopy first.");
+          if (
+            state.activeThread.timeline?.controls.archived ||
+            state.activeThread.timeline?.pendingRequests.length
+          )
+            return reject("Open a writable conversation without pending requests first.");
+          const changed = "The Loopy conversation changed. Attach the file again.";
+          if (request.scope && request.scope !== scope) return reject(changed);
+          request.scope = scope;
+          const token = syncToken;
+          request.token = token;
+          void resolveSnapshot(request.snapshot, checkout)
+            .catch(() => null)
+            .then((file) => {
+              if (waiting !== request || token !== syncToken) return;
+              // A fresh shell subscription can clear a cached checkout during path validation.
+              const latest = controller.getState();
+              if (
+                latest.workspace.kind === "loading" ||
+                latest.activeThread.kind === "loading" ||
+                latest.workspace.freshness !== "live" ||
+                latest.activeThread.freshness !== "live"
+              ) {
+                delete request.token;
+                return;
+              }
+              if (!file)
+                return reject(
+                  "Only files in the selected checkout and open workspace can be attached.",
+                );
+              if (
+                !ready ||
+                !view.visible ||
+                currentScope(latest) !== scope ||
+                connection.access().mode !== "write"
+              )
+                return reject(changed);
+              waiting = undefined;
+              const error = editors.attach(scope, file);
+              if (error) return warn(error);
+              publishEditor({ focusMessage: true });
+            });
+        };
+        attachToView = tryAttach;
         const sendState = () => {
           if (!ready || !view.visible) return;
+          if (waiting) tryAttach();
           const access = connection.access();
           if (lastScope !== currentScope(controller.getState()) || access.mode !== lastAccess?.mode)
             publishEditor();
@@ -97,7 +208,8 @@ export function activate(context: vscode.ExtensionContext) {
           post({ type: "sidebar", state });
         };
         const sync = async () => {
-          const current = ++generation;
+          syncToken = Symbol();
+          const current = syncToken;
           const folders = vscode.workspace.workspaceFolders;
           const workspace = describeWorkspace(
             vscode.workspace.isTrusted,
@@ -116,7 +228,7 @@ export function activate(context: vscode.ExtensionContext) {
               realPath: await NodeFSP.realpath(uri.fsPath).catch(() => null),
             })),
           );
-          if (current !== generation) return;
+          if (current !== syncToken) return;
           controller.setWorkspaceFolders(paths);
           controller.setViewVisible(true);
           ready = true;
@@ -177,28 +289,74 @@ export function activate(context: vscode.ExtensionContext) {
                   controller.openThread(created);
                 return;
               }
+              case "diff": {
+                const state = controller.getState();
+                const checkout = state.workspace.activeCheckout;
+                const item = state.activeThread.timeline?.items.find(
+                  (row) => row.id === message.itemId,
+                );
+                if (
+                  !checkout ||
+                  state.activeThread.kind !== "ready" ||
+                  item?.kind !== "tool-summary" ||
+                  item.itemType !== "checkpoint" ||
+                  !item.checkpoint ||
+                  !item.changedFiles.includes(message.path)
+                )
+                  return;
+                const current = syncToken;
+                const result = await checkpointDiff(checkout, item.checkpoint, message.path);
+                if (
+                  !ready ||
+                  current !== syncToken ||
+                  currentScope(controller.getState()) !== currentScope(state)
+                )
+                  return;
+                if (typeof result === "string") return warn(result);
+                await showDiff(result, item.checkpoint.ordinal);
+                return;
+              }
+              case "attach-file":
+                if (
+                  currentScope(controller.getState()) === message.scope &&
+                  connection.access().mode === "write"
+                )
+                  await attachEditor(false);
+                return;
               case "file": {
                 const { workspace, activeThread } = controller.getState();
                 if (!workspace.activeCheckout || !activeThread.threadId) return;
-                const current = generation;
+                const current = syncToken;
                 const target = await resolveFileLink(message.href, workspace.activeCheckout).catch(
                   () => null,
                 );
                 if (
-                  current !== generation ||
+                  current !== syncToken ||
+                  workspace.activeCheckout.checkoutKey !==
+                    controller.getState().workspace.activeCheckout?.checkoutKey ||
                   activeThread.threadId !== controller.getState().activeThread.threadId
                 )
                   return;
                 if (target) {
-                  const position = new vscode.Position(
-                    (target.line ?? 1) - 1,
-                    (target.column ?? 1) - 1,
-                  );
                   try {
-                    await vscode.window.showTextDocument(
+                    const document = await vscode.workspace.openTextDocument(
                       vscode.Uri.file(target.path),
-                      target.line ? { selection: new vscode.Range(position, position) } : {},
                     );
+                    if (
+                      current !== syncToken ||
+                      activeThread.threadId !== controller.getState().activeThread.threadId
+                    )
+                      return;
+                    const position = document.validatePosition(
+                      new vscode.Position((target.line ?? 1) - 1, (target.column ?? 1) - 1),
+                    );
+                    const end = target.endLine
+                      ? document.lineAt(Math.min(document.lineCount, target.endLine) - 1).range.end
+                      : position;
+                    await vscode.window.showTextDocument(document, {
+                      viewColumn: vscode.ViewColumn.Active,
+                      ...(target.line ? { selection: new vscode.Range(position, end) } : {}),
+                    });
                     return;
                   } catch {
                     // A file can disappear between resolving a link and opening its editor.
@@ -227,6 +385,7 @@ export function activate(context: vscode.ExtensionContext) {
                 if (!connection.view().actions.includes("disconnect")) return;
                 const result = await connection.disconnect();
                 if (result) {
+                  waiting = undefined;
                   editors.clear();
                   controller.backToThreadList();
                   publishEditor();
@@ -240,11 +399,15 @@ export function activate(context: vscode.ExtensionContext) {
             }
           }),
           vscode.workspace.onDidChangeWorkspaceFolders(sync),
-          view.onDidChangeVisibility(sync),
+          view.onDidChangeVisibility(() => {
+            // On reveal, wait for the recreated webview's ready message before consuming a selection.
+            if (!view.visible) void sync();
+          }),
         );
         view.onDidDispose(() => {
-          generation++;
           ready = false;
+          syncToken = Symbol();
+          if (attachToView === tryAttach) attachToView = undefined;
           listeners.dispose();
         });
         webview.html = sidebarHtml(webview, root);

@@ -246,3 +246,57 @@ it("ignores late completion after disconnecting and pairing again", async () => 
   expect(await first).toBeUndefined();
   expect(editors.view(send.scope)).toMatchObject({ draft: next, pending: false, error: null });
 });
+
+it("only sends reviewed snapshots, retaining unsaved text on failure and dropping it on success", async () => {
+  const state = live("new");
+  const editors = new ChatEditors();
+  const { scope } = message(state);
+  const execute = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const action = (a: ChatAction) =>
+    editors.handle(state, access, message(state, a), execute, () => {});
+  const snapshot = {
+    label: "notes.md#L2",
+    href: "./notes.md#L2",
+    text: "```\nprivate draft\n```",
+    dirty: true,
+  };
+  expect(editors.attach(scope, snapshot)).toBeNull();
+  const first = editors.view(scope).attachments[0]!;
+  expect(first).not.toHaveProperty("text");
+  expect(editors.view(message(live("idle")).scope).attachments).toEqual([]);
+  expect(editors.view(message(live("new", "/other")).scope).attachments).toEqual([]);
+  await action({ kind: "send", draft });
+  expect(execute).not.toHaveBeenCalled();
+  const submit = () => action({ kind: "send", draft, contextIds: [first.id] });
+  await submit();
+  expect(editors.view(scope).attachments).toEqual([first]);
+  expect(execute.mock.calls[0]?.[0].input.message.text).toBe(
+    "Hello\n\nEditor snapshot [notes.md#L2](./notes.md#L2) (unsaved changes)\n````\n" +
+      snapshot.text +
+      "\n````",
+  );
+  await submit();
+  expect(editors.view(scope).attachments).toEqual([]);
+});
+
+it("removes attachments and refuses stale IDs or an oversized snapshot", async () => {
+  const state = live("idle");
+  const editors = new ChatEditors();
+  const { scope } = message(state);
+  const file = { label: "a.txt", href: "./a.txt", text: "selected", dirty: false };
+  expect(editors.attach(scope, { ...file, text: "x".repeat(120000) })).toContain("too large");
+  editors.attach(scope, file);
+  const id = editors.view(scope).attachments[0]!.id;
+  const execute = vi.fn(async () => true);
+  const action = (a: ChatAction) =>
+    editors.handle(state, access, message(state, a), execute, () => {});
+  await action({ kind: "remove-context", id });
+  await action({ kind: "send", draft, contextIds: [id] });
+  expect(execute).not.toHaveBeenCalled();
+  await action({ kind: "send", draft });
+  expect(execute).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      input: expect.objectContaining({ message: expect.objectContaining({ text: draft.text }) }),
+    }),
+  );
+});

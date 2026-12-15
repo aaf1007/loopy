@@ -12,7 +12,7 @@ import type {
 } from "../threads/timeline";
 import { applyTimelineUpdatePatch } from "../threads/applyPatch";
 import { createFollowScrollState, reduceFollowScroll } from "../threads/followScroll";
-import { Activity, groupActivity } from "./activity";
+import { Activity, groupActivity, OpenDiff } from "./activity";
 import { Markdown, OpenFile } from "./markdown";
 import { mount } from "./mount";
 import "./fixture.css";
@@ -73,6 +73,7 @@ function receive(message: SidebarMessage) {
   for (const listener of listeners) listener();
 }
 const send = mount(Sidebar, receive);
+const openDiff = (itemId: string, path: string) => send({ type: "diff", itemId, path });
 const openFile = (href: string) => send({ type: "file", href });
 
 function requestResult(item: ReadOnlyInlineRequestItem) {
@@ -197,13 +198,15 @@ function Conversation({
         )}
         {timeline.history.error && <p>Earlier messages could not be loaded.</p>}
         <OpenFile.Provider value={openFile}>
-          {groupActivity(timeline.items).map((row) =>
-            Array.isArray(row) ? (
-              <Activity key={row[0]?.id} items={row} />
-            ) : row.kind === "request" && row.requestId === pinnedId ? null : (
-              <Item item={row} key={row.id} writable={writable} />
-            ),
-          )}
+          <OpenDiff.Provider value={openDiff}>
+            {groupActivity(timeline.items).map((row) =>
+              Array.isArray(row) ? (
+                <Activity key={row[0]?.id} items={row} />
+              ) : row.kind === "request" && row.requestId === pinnedId ? null : (
+                <Item item={row} key={row.id} writable={writable} />
+              ),
+            )}
+          </OpenDiff.Provider>
         </OpenFile.Provider>
         {!writable &&
           timeline.pendingRequests
@@ -392,6 +395,7 @@ function Sidebar() {
             key={editor.scope + ":" + reset}
             access={access}
             editor={editor}
+            attach={() => send({ type: "attach-file", scope: editor.scope })}
             request={pinned}
             timeline={timeline}
             live={connected && state.live}

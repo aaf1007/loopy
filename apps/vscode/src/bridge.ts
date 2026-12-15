@@ -41,6 +41,8 @@ export type Workspace =
 export type ViewMessage =
   | ChatMessage
   | { type: "ready" | "connect" | "retry" | "disconnect" | "back" | "earlier" }
+  | { type: "diff"; itemId: string; path: string }
+  | { type: "attach-file"; scope: string }
   | { type: "file"; href: string }
   | { type: "open" | "checkout"; id: string };
 export type HostMessage = { type: "workspace"; workspace: Workspace };
@@ -58,6 +60,15 @@ export function isViewMessage(value: unknown): value is ViewMessage {
         typeof value.scope === "string" &&
         isChatAction(value.action)
       );
+    case "diff":
+      return (
+        Object.keys(value).length === 3 &&
+        typeof value.itemId === "string" &&
+        typeof value.path === "string" &&
+        value.path.length > 0
+      );
+    case "attach-file":
+      return Object.keys(value).length === 2 && typeof value.scope === "string";
     case "file":
       return (
         Object.keys(value).length === 2 &&

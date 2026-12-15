@@ -77,3 +77,25 @@ it("rejects chat messages that try to supply host-owned fields or malformed answ
     }),
   ).toBe(false);
 });
+
+it("never accepts editor paths, snapshot contents or Git refs supplied by the sidebar", () => {
+  const attach = { type: "attach-file", scope: "draft" };
+  const diff = { type: "diff", itemId: "item", path: "a.ts" };
+  expect(isViewMessage(attach)).toBe(true);
+  expect(isViewMessage({ ...attach, path: "/outside" })).toBe(false);
+  expect(isViewMessage(diff)).toBe(true);
+  expect(isViewMessage({ ...diff, ref: "HEAD" })).toBe(false);
+  const send = {
+    type: "chat",
+    scope: "draft",
+    action: {
+      kind: "send",
+      draft: { provider: "replay", model: "question", text: "hi" },
+      contextIds: ["one"],
+    },
+  };
+  expect(isViewMessage(send)).toBe(true);
+  expect(
+    isViewMessage({ ...send, action: { ...send.action, contextIds: [{ text: "other" }] } }),
+  ).toBe(false);
+});

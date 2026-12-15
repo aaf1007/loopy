@@ -7,14 +7,18 @@ export type Answers = Record<
 >;
 export type Draft = { text: string; provider: string; model: string };
 export type ChatAction =
-  | { kind: "draft" | "send"; draft: Draft }
+  | { kind: "draft"; draft: Draft }
+  | { kind: "send"; draft: Draft; contextIds?: string[] }
+  | { kind: "remove-context"; id: string }
   | { kind: "stop"; runId: string }
   | { kind: "approve"; requestId: string; decision: string }
   | { kind: "answer"; requestId: string; answers: Answers };
 export type ChatMessage = { type: "chat"; scope: string; action: ChatAction };
 export type EditorState = {
   scope: string;
+  focusMessage?: boolean;
   draft: Draft | null;
+  attachments: { id: string; label: string; dirty: boolean }[];
   pending: boolean;
   error: string | null;
 };
@@ -41,11 +45,17 @@ export function isChatAction(value: unknown): value is ChatAction {
   if (!record(value)) return false;
   const size = Object.keys(value).length;
   switch (value.kind) {
+    case "remove-context":
+      return size === 2 && typeof value.id === "string";
     case "draft":
     case "send": {
       const d = value.draft;
       return (
-        size === 2 &&
+        (size === 2 ||
+          (size === 3 &&
+            value.kind === "send" &&
+            Array.isArray(value.contextIds) &&
+            value.contextIds.every((id) => typeof id === "string"))) &&
         record(d) &&
         Object.keys(d).length === 3 &&
         typeof d.text === "string" &&
