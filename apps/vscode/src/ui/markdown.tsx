@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import {
   Suspense,
   lazy,
@@ -49,26 +50,26 @@ export const CodeBlock = memo(function CodeBlock({
   code: string;
   language: string;
 }) {
-  const [label, setLabel] = useState("Copy");
+  const [label, setLabel] = useState(t("Copy"));
   const reset = useRef<number | undefined>(undefined);
   // Clear pending clipboard feedback when the code block leaves the webview.
   useEffect(() => () => clearTimeout(reset.current), []);
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
-      setLabel("Copied");
+      setLabel(t("Copied"));
     } catch {
-      setLabel("Copy failed");
+      setLabel(t("Copy failed"));
     }
     clearTimeout(reset.current);
-    reset.current = window.setTimeout(() => setLabel("Copy"), 1800);
+    reset.current = window.setTimeout(() => setLabel(t("Copy")), 1800);
   }
   return (
     <div className="code-block">
       <div className="code-bar">
         <span>{language || "text"}</span>
-        <button onClick={copy} aria-label="Copy code">
-          {label === "Copied" ? <Check size={13} /> : <Copy size={13} />}
+        <button onClick={copy} aria-label={t("Copy code")}>
+          {label === t("Copied") ? <Check size={13} /> : <Copy size={13} />}
           <span aria-live="polite">{label}</span>
         </button>
       </div>
@@ -111,7 +112,7 @@ const components: Partial<Components> = {
     return <>{children}</>;
   },
   img({ alt }) {
-    return <>{alt || "Image"}</>;
+    return <>{alt || t("Image")}</>;
   },
   code: InlineCode,
   pre({ node }) {

@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import {
   chatAccessChanges,
   checking,
@@ -62,6 +63,7 @@ import {
 
 export interface LoopyConnectionHost extends LocalServerHost {
   readonly secrets: ConnectionPlatform.SecretStore;
+  readonly onExternalSignOut?: () => void;
   /** `vscode.workspace.isTrusted`. */
   readonly isWorkspaceTrusted: () => boolean;
   /** `vscode.env.remoteName`: set in Remote SSH, WSL, containers and Codespaces. */
@@ -147,7 +149,48 @@ type PairingOutcome =
  * The extension host's only connection owner. Webviews observe `view` and send intents; a
  * hidden or reloaded view never creates another runtime.
  */
-export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnection {
+export function createLoopyConnection(input: LoopyConnectionHost): LoopyConnection {
+  let storageFailure: LoopyConnectionStatus | null = null;
+  // SecretStorage notifies every window, including the writer. Compare revisions without retaining a token.
+  const revision = async (value: string | undefined) => {
+    if (value === undefined) return null;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+    return Buffer.from(digest).toString("hex");
+  };
+  let catalogRevision: string | null | undefined;
+  let secretSubscription: { dispose(): void } | undefined;
+  async function useSecrets<A>(operation: () => PromiseLike<A>): Promise<A> {
+    try {
+      return await operation();
+    } catch (error) {
+      storageFailure = {
+        phase: "storage-error",
+        detail: t(
+          "VS Code could not access secure storage. Unlock your system keychain, then retry. Remove any unused VS Code session in Loopy under Sharing & access.",
+        ),
+      };
+      publish();
+      throw error;
+    }
+  }
+  const host: LoopyConnectionHost = {
+    ...input,
+    secrets: {
+      get: async (key) => {
+        const value = await useSecrets(() => input.secrets.get(key));
+        if (catalogRevision === undefined) catalogRevision = await revision(value);
+        return value;
+      },
+      store: async (key, value) => {
+        await useSecrets(() => input.secrets.store(key, value));
+        catalogRevision = await revision(value);
+      },
+      delete: async (key) => {
+        await useSecrets(() => input.secrets.delete(key));
+        catalogRevision = null;
+      },
+    },
+  };
   const listeners = new Set<(view: LoopyConnectionView) => void>();
   let runtime: Runtime | null = null;
   let access: ChatAccess = checking;
@@ -167,7 +210,8 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
   };
 
   const view = (): LoopyConnectionView => {
-    const status = unavailable() ?? override ?? saved?.status ?? discoveryStatus(discovery);
+    const status =
+      unavailable() ?? storageFailure ?? override ?? saved?.status ?? discoveryStatus(discovery);
     return { status, actions: allowedActions(status, saved !== null) };
   };
 
@@ -202,6 +246,7 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
           ),
           Stream.runForEach((next) =>
             Effect.sync(() => {
+              if (runtime !== created || disposed) return;
               const refresh =
                 next?.phase !== saved?.phase || next?.environmentId !== saved?.environmentId;
               saved = next;
@@ -278,7 +323,7 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
     );
     if (Exit.isFailure(descriptorExit)) {
       host.log("Local Loopy server did not identify itself.");
-      return { _tag: "Refused", status: { phase: "no-server", detail: OPEN_LOOPY_DETAIL } };
+      return { _tag: "Refused", status: { phase: "no-server", detail: t(OPEN_LOOPY_DETAIL) } };
     }
     const descriptor = descriptorExit.value;
     const incompatible = orchestrationProtocolCompatibilityError(descriptor);
@@ -295,8 +340,9 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
         _tag: "Refused",
         status: {
           phase: "sign-in-required",
-          detail:
+          detail: t(
             "That pairing link is for a different server. Create a pairing code in Loopy on this computer.",
+          ),
         },
       };
     }
@@ -323,8 +369,9 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
         _tag: "Refused",
         status: {
           phase: "sign-in-required",
-          detail:
+          detail: t(
             "Loopy did not accept that pairing code. Create a new one in Loopy, then connect.",
+          ),
         },
       };
     }
@@ -349,24 +396,55 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
   const exclusive = (task: () => Promise<void>): Promise<void> => {
     if (disposed) return Promise.resolve();
     if (inFlight !== null) return inFlight;
-    const running = task().finally(() => {
-      inFlight = null;
-      publish();
-    });
+    const running = task()
+      .catch((error: unknown) => {
+        if (!storageFailure) throw error;
+      })
+      .finally(() => {
+        inFlight = null;
+        publish();
+      });
     inFlight = running;
     return running;
   };
 
+  const restore = async () => {
+    const found = await discover();
+    if (found._tag === "Found") await followLocalServer(found.httpBaseUrl);
+    // With no server, a saved session still loads so it can be shown and disconnected; the
+    // credential store refuses it until a live record names its address.
+    if (
+      !storageFailure &&
+      (found._tag === "Found" || (await ConnectionPlatform.readSavedProfile(host.secrets)))
+    ) {
+      getRuntime();
+    }
+  };
+
+  const onSecretChange = async ({ key }: { key: string }) => {
+    if (key !== ConnectionPlatform.CONNECTION_CATALOG_SECRET_KEY) return;
+    try {
+      await inFlight;
+      if (disposed || storageFailure || unavailable()) return;
+      const next = await revision(await host.secrets.get(key));
+      if (next === catalogRevision) return;
+      await exclusive(async () => {
+        catalogRevision = next;
+        override = null;
+        if (next === null) host.onExternalSignOut?.();
+        await closeRuntime();
+        await restore();
+      });
+    } catch {
+      host.log("Could not refresh the saved Loopy session.");
+    }
+  };
+
   const start = () =>
     exclusive(async () => {
-      if (unavailable() !== null) return;
-      const found = await discover();
-      if (found._tag === "Found") await followLocalServer(found.httpBaseUrl);
-      // With no server, a saved session still loads so it can be shown and disconnected; the
-      // credential store refuses it until a live record names its address.
-      if (found._tag === "Found" || (await ConnectionPlatform.readSavedProfile(host.secrets))) {
-        getRuntime();
-      }
+      if (unavailable()) return;
+      secretSubscription ??= input.secrets.onDidChange?.(onSecretChange);
+      await restore();
     });
 
   const connect = () =>
@@ -381,8 +459,6 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
           return;
         }
         const current = getRuntime();
-        // Connect is offered with a saved session only once Loopy refuses it, so it is dead.
-        if (saved !== null) await removeSaved(current, saved.environmentId);
         const outcome = await pair(current, found.httpBaseUrl);
         override = outcome._tag === "Refused" ? outcome.status : null;
       } catch {
@@ -394,11 +470,16 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
   const retry = () =>
     exclusive(async () => {
       if (unavailable() !== null) return;
+      if (storageFailure) {
+        await closeRuntime();
+        storageFailure = null;
+      }
       override = null;
       const found = await discover();
       if (found._tag !== "Found") return;
       await followLocalServer(found.httpBaseUrl);
       // A fresh runtime connects saved environments on its own.
+      if (storageFailure) return;
       if (runtime === null) return void getRuntime();
       if (saved === null) return;
       const environmentId = saved.environmentId;
@@ -442,7 +523,7 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
       saved = null;
       override = null;
       host.log("Disconnected from the local Loopy server.");
-      result = { revokeInstructions: revoked ? null : REVOKE_INSTRUCTIONS };
+      result = { revokeInstructions: revoked ? null : t(REVOKE_INSTRUCTIONS) };
     });
     return result;
   };
@@ -468,6 +549,7 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
+    secretSubscription?.dispose();
     listeners.clear();
     await inFlight?.catch(() => undefined);
     await closeRuntime();
@@ -493,6 +575,7 @@ export function createLoopyConnection(host: LoopyConnectionHost): LoopyConnectio
           saved &&
           status.phase !== "sign-in-required" &&
           status.phase !== "incompatible" &&
+          status.phase !== "storage-error" &&
           status.phase !== "unavailable";
         listener({
           environmentId: connected ? (saved?.environmentId ?? null) : null,

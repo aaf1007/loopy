@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import type {
   ConnectionCatalogEntry,
   SupervisorConnectionState,
@@ -8,6 +9,7 @@ import type { LocalServerDiscovery } from "./localServer.ts";
 /** What the webview may show. Never holds a credential. */
 export type LoopyConnectionStatus =
   | { readonly phase: "unavailable"; readonly reason: "untrusted-workspace" | "remote-window" }
+  | { readonly phase: "storage-error"; readonly detail: string }
   | { readonly phase: "no-server"; readonly detail: string }
   | { readonly phase: "not-connected" }
   | { readonly phase: "connecting" }
@@ -34,9 +36,9 @@ export function discoveryStatus(discovery: LocalServerDiscovery | null): LoopyCo
     case "Found":
       return { phase: "not-connected" };
     case "NotRunning":
-      return { phase: "no-server", detail: OPEN_LOOPY_DETAIL };
+      return { phase: "no-server", detail: t(OPEN_LOOPY_DETAIL) };
     case "Rejected":
-      return { phase: "no-server", detail: REJECTED_DETAIL };
+      return { phase: "no-server", detail: t(REJECTED_DETAIL) };
   }
 }
 
@@ -48,8 +50,8 @@ export const incompatibleStatus = (serverUpdateRequired: boolean | undefined) =>
   ({
     phase: "incompatible",
     detail: serverUpdateRequired
-      ? "Update Loopy to connect from VS Code."
-      : "This version of Loopy does not work with this extension. Update the extension.",
+      ? t("Update Loopy to connect from VS Code.")
+      : t("This version of Loopy does not work with this extension. Update the extension."),
   }) satisfies LoopyConnectionStatus;
 
 /**
@@ -74,22 +76,22 @@ export function savedEnvironmentStatus(
     case "offline":
       return failure?._tag === "ConnectionTransientError" &&
         failure.reason === "endpoint-unavailable"
-        ? { phase: "no-server", detail: OPEN_LOOPY_DETAIL }
-        : { phase: "interrupted", detail: INTERRUPTED_DETAIL, retryAt: state.retryAt };
+        ? { phase: "no-server", detail: t(OPEN_LOOPY_DETAIL) }
+        : { phase: "interrupted", detail: t(INTERRUPTED_DETAIL), retryAt: state.retryAt };
     case "blocked": {
       if (failure?._tag !== "ConnectionBlockedError") {
-        return { phase: "interrupted", detail: INTERRUPTED_DETAIL, retryAt: null };
+        return { phase: "interrupted", detail: t(INTERRUPTED_DETAIL), retryAt: null };
       }
       switch (failure.reason) {
         case "authentication":
         case "permission":
-          return { phase: "sign-in-required", detail: SIGN_IN_DETAIL };
+          return { phase: "sign-in-required", detail: t(SIGN_IN_DETAIL) };
         case "unsupported":
           return incompatibleStatus(failure.serverUpdateRequired);
         case "configuration":
           return failure.serverUpdateRequired === true
             ? incompatibleStatus(true)
-            : { phase: "no-server", detail: OTHER_SERVER_DETAIL };
+            : { phase: "no-server", detail: t(OTHER_SERVER_DETAIL) };
       }
     }
   }
@@ -105,6 +107,8 @@ export function allowedActions(
   switch (status.phase) {
     case "unavailable":
       return [];
+    case "storage-error":
+      return ["retry"];
     case "no-server":
     case "interrupted":
     case "incompatible":

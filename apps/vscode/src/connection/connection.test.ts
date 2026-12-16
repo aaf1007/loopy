@@ -102,6 +102,14 @@ async function startFixture(): Promise<Fixture> {
 
 class MemorySecrets {
   readonly values = new Map<string, string>();
+  readonly listeners = new Set<(event: { key: string }) => void>();
+  onDidChange = (listener: (event: { key: string }) => void) => {
+    this.listeners.add(listener);
+    return { dispose: () => this.listeners.delete(listener) };
+  };
+  async notify(key = CONNECTION_CATALOG_SECRET_KEY) {
+    await Promise.all([...this.listeners].map((listener) => listener({ key })));
+  }
   get = async (key: string) => this.values.get(key);
   store = async (key: string, value: string) => void this.values.set(key, value);
   delete = async (key: string) => void this.values.delete(key);
@@ -296,6 +304,54 @@ describe("createLoopyConnection", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps the session saved by another window when pairing is cancelled", async () => {
+    const first = await setup({});
+    const paired = nextView(first.connection, (view) => view.status.phase === "sign-in-required");
+    await first.connection.connect();
+    await paired;
+    const second = await setup({
+      secrets: first.secrets,
+      record: () => liveRecord(first.fixture),
+      input: "",
+    });
+    const blocked = nextView(second.connection, (view) => view.status.phase === "sign-in-required");
+    await second.connection.start();
+    await blocked;
+    const saved = await first.secrets.get(CONNECTION_CATALOG_SECRET_KEY);
+    const replacement = saved?.replace(ACCESS_TOKEN, "other-window");
+    if (!replacement) throw new Error("Pairing did not save a session.");
+    await first.secrets.store(CONNECTION_CATALOG_SECRET_KEY, replacement);
+    await second.connection.connect();
+    expect(await first.secrets.get(CONNECTION_CATALOG_SECRET_KEY)).toBe(replacement);
+  });
+
+  it("follows pairing and sign-out in another window without reconnecting on its own writes", async () => {
+    const first = await setup({});
+    const second = await setup({ secrets: first.secrets, record: () => liveRecord(first.fixture) });
+    await first.connection.start();
+    await second.connection.start();
+    const paired = nextView(first.connection, (view) => view.status.phase === "sign-in-required");
+    await first.connection.connect();
+    await paired;
+    const before = first.views.length;
+    const restored = nextView(
+      second.connection,
+      (view) => view.status.phase === "sign-in-required",
+    );
+    await first.secrets.notify();
+    expect(first.views).toHaveLength(before);
+    await restored;
+    expect(second.prompts).toHaveLength(0);
+    expect(ticketRequests(first.fixture)).toHaveLength(2);
+    await first.connection.disconnect();
+    await first.secrets.notify();
+    expect(second.connection.view().actions).toEqual(["connect"]);
+    expect(second.connection.view().status.phase).toBe("not-connected");
+    await second.connection.dispose();
+    await first.connection.dispose();
+    expect(first.secrets.listeners.size).toBe(0);
+  });
+
   it("keeps a saved session from a stale or missing record", async () => {
     for (const record of [() => null, (fixture: Fixture) => ({ ...liveRecord(fixture), pid: 1 })]) {
       const first = await setup({});
@@ -439,4 +495,37 @@ describe("pairingCredentialFor", () => {
       ),
     ).toBe(null);
   });
+});
+
+it("does not spend a code when secure storage is locked and recovers on retry", async () => {
+  const secrets = new MemorySecrets();
+  const read = secrets.get;
+  secrets.get = async () => {
+    throw new Error(ACCESS_TOKEN);
+  };
+  const { connection, fixture, logs, views, prompts } = await setup({ secrets });
+  await connection.start();
+  expect(connection.view().status.phase).toBe("storage-error");
+  expect(connection.view().actions).toEqual(["retry"]);
+  await connection.handleWebviewMessage({ type: "connect" });
+  expect(prompts).toHaveLength(0);
+  expect(fixture.requests).toHaveLength(0);
+  expectNothingPrivate(views, fixture);
+  expect(logs.join(" ")).not.toContain(ACCESS_TOKEN);
+  secrets.get = read;
+  await connection.retry();
+  expect(connection.view().status.phase).toBe("not-connected");
+});
+
+it("reports failed secure writes separately from a refused pairing code", async () => {
+  const secrets = new MemorySecrets();
+  secrets.store = async () => {
+    throw new Error(ACCESS_TOKEN);
+  };
+  const { connection, fixture, logs, views } = await setup({ secrets });
+  await connection.start();
+  await connection.connect();
+  expect(connection.view().status.phase).toBe("storage-error");
+  expectNothingPrivate(views, fixture);
+  expect(logs.join(" ")).not.toContain(ACCESS_TOKEN);
 });

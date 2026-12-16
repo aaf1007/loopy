@@ -6,18 +6,20 @@ export type Answers = Record<
   Pick<PendingUserInputDraftAnswer, "selectedOptionValues" | "customAnswer">
 >;
 export type Draft = { text: string; provider: string; model: string };
+export type AnswerDraft = { requestId: string; answers: Answers };
 export type ChatAction =
   | { kind: "draft"; draft: Draft }
   | { kind: "send"; draft: Draft; contextIds?: string[] }
   | { kind: "remove-context"; id: string }
   | { kind: "stop"; runId: string }
   | { kind: "approve"; requestId: string; decision: string }
-  | { kind: "answer"; requestId: string; answers: Answers };
+  | ({ kind: "draft-answer" | "answer" } & AnswerDraft);
 export type ChatMessage = { type: "chat"; scope: string; action: ChatAction };
 export type EditorState = {
   scope: string;
   focusMessage?: boolean;
   draft: Draft | null;
+  answerDraft?: AnswerDraft;
   attachments: { id: string; label: string; dirty: boolean }[];
   pending: boolean;
   error: string | null;
@@ -69,6 +71,7 @@ export function isChatAction(value: unknown): value is ChatAction {
       return (
         size === 3 && typeof value.requestId === "string" && typeof value.decision === "string"
       );
+    case "draft-answer":
     case "answer":
       return (
         size === 3 &&

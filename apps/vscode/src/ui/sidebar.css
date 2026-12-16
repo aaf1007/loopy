@@ -35,6 +35,10 @@ h1 {
 :is(.vscode-light, .vscode-high-contrast-light) .ribbon {
   background-image: url("../../../../assets/loopy/illustrated/app-icon-light.svg");
 }
+.brand {
+  flex: none;
+  white-space: nowrap;
+}
 .workspace {
   min-width: 0;
 }

@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - The extension host resolves native editor paths.
+import { t } from "./strings";
 import * as NodePath from "node:path";
 import type { TextEditor } from "vscode";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
@@ -27,18 +28,20 @@ export function captureEditor(
   selection: boolean,
 ): EditorSnapshot | string {
   if (!editor || editor.document.uri.scheme !== "file" || editor.document.isUntitled)
-    return "Open a local file in this workspace first. Save untitled documents before attaching them.";
+    return t(
+      "Open a local file in this workspace first. Save untitled documents before attaching them.",
+    );
   const { document } = editor;
   if (selection && (editor.selection.isEmpty || editor.selections.length !== 1))
-    return "Select a single block of text to send to Loopy.";
+    return t("Select a single block of text to send to Loopy.");
   const range = selection ? editor.selection : undefined;
   const size = range
     ? document.offsetAt(range.end) - document.offsetAt(range.start)
     : document.offsetAt(document.lineAt(document.lineCount - 1).range.end);
   if (size > PROVIDER_SEND_TURN_MAX_INPUT_CHARS)
-    return "This file is too large. Select a smaller section.";
+    return t("This file is too large. Select a smaller section.");
   const text = document.getText(range);
-  if (!text || text.includes("\0")) return "Only non-empty text can be attached.";
+  if (!text || text.includes("\0")) return t("Only non-empty text can be attached.");
   return {
     path: document.uri.fsPath,
     text,

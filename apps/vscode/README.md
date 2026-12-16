@@ -2,10 +2,18 @@
 
 Start and follow conversations on the local Loopy server in a trusted VS Code desktop workspace.
 
+## Install and connect
+
+Use VS Code desktop 1.105.0 or later and a running local Loopy server with pairing support. Install Git for checkpoint comparisons. The extension runs in trusted local folders. Remote SSH, WSL, Dev Containers, Codespaces, virtual workspaces, browser windows and Restricted Mode are unsupported.
+
+To install or upgrade a release candidate, run **Extensions: Install from VSIX…** and select the downloaded file. Save any unsent drafts outside the sidebar before reloading the window. The extension uses your VS Code display language for English and Spanish, with English as the fallback. Conversation text and provider-supplied options keep their original language.
+
 1. Start Loopy desktop on this computer with its default data directory.
 2. Open the project folder or a Loopy worktree in VS Code. Select the Ribbon L in the Activity Bar or run **Open Loopy**.
 3. In Loopy, open **Settings → Sharing & access** and create a pairing code with **View environment**. Add **Operate tasks** to send messages and respond to requests. This allows agents to act on your machine. Select **Enter pairing code** in VS Code and paste the code into the masked prompt. A pairing link must point to the same loopback address as the local server.
 4. Choose the checkout if prompted, then select a conversation. Open the same thread in Loopy to follow updates in both places.
+
+VS Code windows that share the same secure storage use one Loopy session. Pairing in one window updates access in the others. Disconnecting signs those windows out and clears unsent drafts. Save anything you want to keep before disconnecting.
 
 ## Chat
 
@@ -13,7 +21,7 @@ Choose **New thread**, choose a model grouped by provider, then type your messag
 
 If you see **Enable chat**, disconnect and pair again with both permissions. An existing read-only session stays read-only.
 
-Unsent prompts stay in memory for each checkout and thread until you disconnect or reload the window. Reconnecting never sends a prompt automatically. If a send is unconfirmed, check the conversation before retrying.
+Unsent prompts and unfinished answers stay in memory for each checkout and thread until you disconnect or reload the window. If you answer a question on another device, the sidebar shows that answer and discards the unfinished one. Reconnecting never sends a prompt automatically. If a send is unconfirmed, check the conversation before retrying.
 
 ## Editor context and review
 
@@ -25,32 +33,23 @@ Select **Review changes** under a reply. A single file opens directly in VS Code
 
 Expand a command summary to inspect the commands, exit status and available output previews. Code blocks include a copy button. Select a file reference to open it in the editor at the indicated line. Files must be inside the selected checkout and an open workspace folder. Remote images are not fetched.
 
-The extension stores its session in VS Code SecretStorage. Select **Disconnect** to clear local access and request revocation. If the server is offline or too old to confirm sign-out, remove the VS Code session in **Sharing & access**. Remote windows, virtual folders and Restricted Mode are unsupported.
+## Keyboard navigation
 
-## Development fixture
+Use Tab and Shift+Tab to move between controls. Press Enter or Space on a button, and use the arrow keys in the model picker. Focus the conversation to scroll with Page Up and Page Down. **Back to threads** returns focus to the selected conversation.
 
-From the repository root with the pinned Node and Vite+ toolchain installed, run the following in a POSIX shell.
+Loopy leaves existing editor shortcuts alone. In **Keyboard Shortcuts**, use **Show Same Keybindings** to check for conflicts. For example, add the following entry to your keybindings to use ⌘L on macOS only while code is selected. Use a different key if you want to keep an overlapping binding.
 
-```sh
-vp i --frozen-lockfile
-cd apps/vscode
-vp run fixture
-profile=$(mktemp -d)
-code --new-window --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" \
-  --extensionDevelopmentPath="$PWD" "$PWD"
+```json
+{
+  "key": "cmd+l",
+  "command": "loopy.sendSelection",
+  "when": "editorTextFocus && editorHasSelection && isWorkspaceTrusted && resourceScheme == file && !remoteName"
+}
 ```
 
-Trust only a checkout you know. Run **Open Loopy** to try the sample conversations. The development fixture has no connection to the server and stays out of the VSIX.
+## Disconnect and troubleshoot
 
-## Universal VSIX
-
-Run the following from this directory. Install the resulting VSIX in a fresh profile to exercise pairing.
-
-```sh
-vp run typecheck
-vp run test
-vp run package
-profile=$(mktemp -d)
-code --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" --install-extension "$PWD/dist/loopy.vsix"
-code --new-window --user-data-dir "$profile/data" --extensions-dir "$profile/extensions" "$PWD"
-```
+- **Cannot connect** — Start Loopy with its default data directory on the same computer. After restarting Loopy or changing ports, choose **Retry**. If the versions are incompatible, update the client or server indicated in the sidebar.
+- **Pairing rejected** — Create a fresh code in **Sharing & access**. If VS Code cannot access secure storage, unlock the system keychain or credential store and retry. You do not need to reset your keychain to install Loopy. Remove unused VS Code sessions in Loopy before pairing again.
+- **Missing conversations** — Confirm the exact folder or worktree is open in both apps. In multi-root workspaces, choose the matching checkout. If the sidebar is hidden, reopen it to refresh the timeline.
+- **Uninstall** — Choose **Disconnect** in the sidebar first. This clears the session from VS Code SecretStorage and requests revocation of this client. If the server was offline, could not confirm sign-out or you already uninstalled the extension, remove the VS Code session in **Sharing & access**. Uninstall Loopy from the Extensions view. Your projects and conversations remain in Loopy.

@@ -37,6 +37,7 @@ import * as Socket from "effect/socket/Socket";
 
 /** The slice of `vscode.SecretStorage` the connection uses. */
 export interface SecretStore {
+  readonly onDidChange?: (listener: (event: { key: string }) => void) => { dispose(): void };
   readonly get: (key: string) => PromiseLike<string | undefined>;
   readonly store: (key: string, value: string) => PromiseLike<void>;
   readonly delete: (key: string) => PromiseLike<void>;

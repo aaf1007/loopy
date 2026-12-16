@@ -1,0 +1,219 @@
+name: VS Code extension
+
+on:
+  pull_request:
+    paths:
+      - apps/vscode/**
+      - apps/server/scripts/dev-replay-agent.ts
+      - apps/server/scripts/dev-replay/**
+      - apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/**
+      - apps/server/src/orchestration-v2/testkit/fixtures/acp_elicitation/**
+      - assets/loopy/**
+      - packages/client-runtime/**
+      - packages/contracts/**
+      - packages/shared/**
+      - scripts/verify-vscode.ts
+      - pnpm-lock.yaml
+      - .github/actions/setup-ci-deps/**
+      - .github/workflows/vscode.yml
+  workflow_dispatch:
+    inputs:
+      destination:
+        description: Registry to publish to after verification
+        type: choice
+        options: [verify, marketplace, open-vsx]
+        default: verify
+        required: true
+      version:
+        description: For publishing, enter the exact extension version on main
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.inspect.outputs.version }}
+    defaults:
+      run:
+        working-directory: apps/vscode
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Build the universal VSIX
+        run: |
+          vp run typecheck
+          vp run test
+          TZ=UTC SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" vp run package
+      - name: Inspect the packaged files and extension identity
+        id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          vsix=dist/loopy.vsix
+          unzip -tq "$vsix"
+          unzip -Z1 "$vsix" | sort | diff -u - <(sort <<'FILES'
+          [Content_Types].xml
+          extension.vsixmanifest
+          extension/LICENSE.txt
+          extension/dist/extension.cjs
+          extension/dist/icon.png
+          extension/dist/ribbon-l.svg
+          extension/dist/ui/app-icon-dark.svg
+          extension/dist/ui/app-icon-light.svg
+          extension/dist/ui/sidebar.css
+          extension/dist/ui/sidebar.js
+          extension/package.json
+          extension/package.nls.es.json
+          extension/package.nls.json
+          extension/readme.md
+          FILES
+          )
+          unzip -p "$vsix" extension/package.json | jq -e --slurpfile src package.json '
+            .name == "loopy-vscode" and .publisher == "aaf1007" and
+            .version == $src[0].version and .engines.vscode == $src[0].engines.vscode and
+            .main == "./dist/extension.cjs" and .icon == "dist/icon.png" and
+            .capabilities.untrustedWorkspaces.supported == false and .extensionKind == ["ui"]'
+          unzip -p "$vsix" extension.vsixmanifest > "$RUNNER_TEMP/extension.xml"
+          if grep -q 'TargetPlatform=' "$RUNNER_TEMP/extension.xml"; then exit 1; fi
+          for locale in package.nls.json package.nls.es.json; do
+            unzip -p "$vsix" "extension/$locale" | jq -e --slurpfile en package.nls.json '
+              keys == ($en[0] | keys) and all(.[]; type == "string" and length > 0)'
+          done
+          echo "version=$(jq -r '.version' package.json)" >> "$GITHUB_OUTPUT"
+          cd dist
+          sha256sum loopy.vsix > loopy.vsix.sha256
+      - name: Install and remove the VSIX on the minimum supported VS Code
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.version' package.json)
+          test "$(jq -r '.engines.vscode' package.json)" = '^1.105.0'
+          curl --fail --silent --show-error --location --retry 3 \
+            https://update.code.visualstudio.com/1.105.0/linux-x64/stable -o "$RUNNER_TEMP/code.tar.gz"
+          echo "8b5305b6a7d6880b2fc60c9cfcc66539da3f3f2e8f4252668c719e62787282ca  $RUNNER_TEMP/code.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/code.tar.gz" -C "$RUNNER_TEMP"
+          cli=("$RUNNER_TEMP/VSCode-linux-x64/bin/code" --user-data-dir "$RUNNER_TEMP/profile" --extensions-dir "$RUNNER_TEMP/extensions")
+          "${cli[@]}" --install-extension "$PWD/dist/loopy.vsix"
+          "${cli[@]}" --list-extensions --show-versions | grep -Fx "aaf1007.loopy-vscode@$version"
+          "${cli[@]}" --uninstall-extension aaf1007.loopy-vscode
+          installed=$("${cli[@]}" --list-extensions)
+          test -z "$installed"
+      - name: Build Loopy desktop with the bundled server
+        working-directory: .
+        run: |
+          vp run --filter @t3tools/desktop ensure:electron
+          vp run build:desktop:bundle
+      - name: Verify live conversations and native diffs in both clients
+        timeout-minutes: 5
+        working-directory: .
+        run: |
+          electron=$(node -p "require('./apps/desktop/node_modules/electron')")
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1512x960x24" \
+            node scripts/verify-vscode.ts --code-dir "$RUNNER_TEMP/VSCode-linux-x64" --electron "$electron"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loopy-vsix
+          path: |
+            apps/vscode/dist/loopy.vsix
+            apps/vscode/dist/loopy.vsix.sha256
+          if-no-files-found: error
+
+  install:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin-arm64
+            sha256: 203aaea58828b2565becfa3c9e298e4f0a234c9d133b979f81f4eab5343e7542
+          - os: windows-2025
+            platform: win32-x64-archive
+            sha256: f43b941a2a11d696f29eef06746b1db2e7319247b7c92a50cc926257a4114315
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: loopy-vsix
+      - name: Install and remove the Linux-built VSIX on VS Code 1.105.0
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://update.code.visualstudio.com/1.105.0/$PLATFORM/stable" -o code.zip
+          echo "$SHA256  code.zip" > code.sha256
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            shasum -a 256 -c code.sha256 loopy.vsix.sha256
+            ditto -xk code.zip editor
+            launcher=("$PWD/editor/Visual Studio Code.app/Contents/Resources/app/bin/code")
+          else
+            sha256sum -c code.sha256 loopy.vsix.sha256
+            unzip -q code.zip -d editor
+            launcher=(bash "$PWD/editor/bin/code")
+          fi
+          cli=("${launcher[@]}" --user-data-dir "$PWD/profile" --extensions-dir "$PWD/extensions")
+          "${cli[@]}" --install-extension "$PWD/loopy.vsix"
+          "${cli[@]}" --list-extensions --show-versions | tr -d '\r' | grep -Fx "aaf1007.loopy-vscode@$VERSION"
+          "${cli[@]}" --uninstall-extension aaf1007.loopy-vscode
+          installed=$("${cli[@]}" --list-extensions | tr -d '\r')
+          test -z "$installed"
+
+  publish:
+    needs: [verify, install]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.destination == 'marketplace' || inputs.destination == 'open-vsx')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: vscode-${{ inputs.destination }}
+    concurrency: vscode-${{ inputs.destination }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: loopy-vsix
+          path: apps/vscode/dist
+      - name: Confirm the reviewed version and checksum
+        working-directory: apps/vscode/dist
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sha256sum -c loopy.vsix.sha256
+          test -n "$VERSION"
+          test "$VERSION" = "$(unzip -p loopy.vsix extension/package.json | jq -r .version)"
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Install the Open VSX client
+        if: inputs.destination == 'open-vsx'
+        run: npm install --prefix "$RUNNER_TEMP/ovsx" --ignore-scripts --no-fund --no-audit ovsx@1.5.0
+      - name: Publish to Visual Studio Marketplace
+        if: inputs.destination == 'marketplace'
+        working-directory: apps/vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          test -n "$VSCE_PAT"
+          ./node_modules/.bin/vsce publish --packagePath dist/loopy.vsix
+      - name: Publish to Open VSX
+        if: inputs.destination == 'open-vsx'
+        working-directory: apps/vscode
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          test -n "$OVSX_PAT"
+          "$RUNNER_TEMP/ovsx/node_modules/.bin/ovsx" publish dist/loopy.vsix

@@ -1,3 +1,4 @@
+import { t, statusLabel } from "../strings";
 import { Composer } from "./composer";
 import { draftScope, type EditorState } from "../chatMessages";
 import type { ChatAccess } from "../connection/chat";
@@ -89,16 +90,16 @@ const openFile = (href: string) => send({ type: "file", href });
 function requestResult(item: ReadOnlyInlineRequestItem) {
   if (item.decision)
     return {
-      accept: "Approved once",
-      acceptForSession: "Approved for this session",
-      acceptAlways: "Always approved",
-      decline: "Declined",
-      cancel: "Cancelled",
+      accept: t("Approved once"),
+      acceptForSession: t("Approved for this session"),
+      acceptAlways: t("Always approved"),
+      decline: t("Declined"),
+      cancel: t("Cancelled"),
     }[item.decision];
   const answers = Object.values(item.answers ?? {})
     .flat()
     .filter((v) => typeof v === "string");
-  return answers.join(" · ") || item.status;
+  return answers.join(" · ") || statusLabel(item.status);
 }
 
 const Item = memo(function Item({
@@ -123,7 +124,7 @@ const Item = memo(function Item({
     case "reasoning":
       return (
         <details>
-          <summary>Reasoning</summary>
+          <summary>{t("Reasoning")}</summary>
           <Markdown text={item.text} />
         </details>
       );
@@ -148,7 +149,7 @@ const Item = memo(function Item({
         <ul>
           {item.steps.map((step) => (
             <li key={step.id}>
-              {step.text} · {step.status}
+              {step.text} · {statusLabel(step.status)}
             </li>
           ))}
         </ul>
@@ -186,6 +187,9 @@ function Conversation({
     <>
       <div
         className="conversation"
+        role="region"
+        tabIndex={0}
+        aria-label={t("Conversation")}
         ref={scroll}
         onScroll={({ currentTarget: box }) => {
           const isAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 20;
@@ -203,10 +207,10 @@ function Conversation({
             disabled={timeline.history.loading}
             onClick={() => send({ type: "earlier" })}
           >
-            {timeline.history.loading ? "Loading…" : "Load earlier messages"}
+            {timeline.history.loading ? t("Loading…") : t("Load earlier messages")}
           </button>
         )}
-        {timeline.history.error && <p>Earlier messages could not be loaded.</p>}
+        {timeline.history.error && <p>{t("Earlier messages could not be loaded.")}</p>}
         <OpenFile.Provider value={openFile}>
           <OpenDiff.Provider value={openDiff}>
             {groupActivity(timeline.items).map((row) =>
@@ -228,8 +232,8 @@ function Conversation({
             )
             .map((request) => <aside key={request.requestId}>{request.respondHint}</aside>)}
         {timeline.isWorking && !timeline.pendingRequests.length && (
-          <div className="tool">
-            <CircleDot size={14} /> Working…
+          <div className="tool" role="status">
+            <CircleDot size={14} /> {t("Working…")}
           </div>
         )}
       </div>
@@ -238,11 +242,12 @@ function Conversation({
           className="jump"
           onClick={() => {
             follow.current = reduceFollowScroll(follow.current, { type: "jump-to-latest" }).state;
+            scroll.current?.focus({ preventScroll: true });
             if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
             setJump(false);
           }}
         >
-          <ArrowDown size={13} /> Jump to latest
+          <ArrowDown size={13} /> {t("Jump to latest")}
         </button>
       )}
     </>
@@ -250,20 +255,29 @@ function Conversation({
 }
 
 const empty = {
-  disconnected: "Connecting…",
-  loading: "Loading threads…",
-  "subscription-error": "Unable to load threads.",
-  "no-threads": "No threads in this checkout yet.",
-  "empty-workspace": "Open a local project.",
-  "unsupported-workspace": "Open a local project.",
-  "no-matching-project": "Open this folder as a project in Loopy desktop to see its threads here.",
-  "ambiguous-checkout": "Choose a checkout to view its threads.",
-  offline: "Offline",
-  ready: "No matching threads",
+  disconnected: t("Connecting…"),
+  loading: t("Loading threads…"),
+  "subscription-error": t("Unable to load threads."),
+  "no-threads": t("No threads in this checkout yet."),
+  "empty-workspace": t("Open a local project."),
+  "unsupported-workspace": t("Open a local project."),
+  "no-matching-project": t(
+    "Open this folder as a project in Loopy desktop to see its threads here.",
+  ),
+  "ambiguous-checkout": t("Choose a checkout to view its threads."),
+  offline: t("Offline"),
+  ready: t("No matching threads"),
 };
 
-const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-function ThreadList({ state }: { state: SidebarState }) {
+const shortDate = new Intl.DateTimeFormat(document.documentElement.lang, {
+  month: "short",
+  day: "numeric",
+});
+function ThreadList({ state, returnTo }: { state: SidebarState; returnTo: string | null }) {
+  const previousRow = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (returnTo) previousRow.current?.focus();
+  }, [returnTo]);
   const [query, setQuery] = useState("");
   const matching = state.threads.filter((row) =>
     row.title.toLowerCase().includes(query.trim().toLowerCase()),
@@ -273,12 +287,12 @@ function ThreadList({ state }: { state: SidebarState }) {
       {state.choices.length === 1 && <div className="checkout">{state.choices[0]?.detail}</div>}
       {state.choices.length > 1 && (
         <select
-          aria-label="Checkout"
+          aria-label={t("Checkout")}
           value={state.checkout ?? ""}
           onChange={(e) => send({ type: "checkout", id: e.target.value })}
         >
           <option value="" disabled>
-            Choose a checkout
+            {t("Choose a checkout")}
           </option>
           {state.choices.map((choice) => (
             <option key={choice.checkoutKey} value={choice.checkoutKey}>
@@ -293,19 +307,21 @@ function ThreadList({ state }: { state: SidebarState }) {
             <Search size={15} />
             <input
               type="search"
-              placeholder="Search threads"
-              aria-label="Search threads"
+              placeholder={t("Search threads")}
+              aria-label={t("Search threads")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <h1 className="group">Recent threads</h1>
+          <h1 className="group">{t("Recent threads")}</h1>
         </>
       )}
       {matching.map((row) => (
         <button
           key={row.threadId}
+          ref={row.threadId === returnTo ? previousRow : undefined}
           aria-label={row.title}
+          aria-description={statusLabel(row.status)}
           onClick={() => send({ type: "open", id: row.threadId })}
         >
           {row.status === "running" ? <CircleDot size={14} /> : <MessageSquare size={14} />}
@@ -313,11 +329,11 @@ function ThreadList({ state }: { state: SidebarState }) {
           <small>
             {row.status === "completed" || row.status === "idle"
               ? row.activityAt && shortDate.format(Date.parse(row.activityAt))
-              : row.status.replaceAll("-", " ")}
+              : statusLabel(row.status)}
           </small>
         </button>
       ))}
-      {!matching.length && <p>{empty[state.kind]}</p>}
+      {!matching.length && <p role="status">{empty[state.kind]}</p>}
     </section>
   );
 }
@@ -328,11 +344,13 @@ function Sidebar() {
     () => current,
   );
   const [startNew, setStartNew] = useState(false);
-  if (!state) return <section>Opening Loopy…</section>;
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  if (!state) return <section role="status">{t("Opening Loopy…")}</section>;
   const { status, actions } = state.connection;
   const connected = status.phase === "connected";
   const writable = access.mode === "write";
   function threads(newThread: boolean) {
+    setReturnTo(newThread ? null : (state?.threadId ?? null));
     setStartNew(newThread);
     send({ type: "back" });
   }
@@ -346,23 +364,30 @@ function Sidebar() {
   return (
     <>
       {!connected && (
-        <section role="status">
-          <h1>{status.phase === "connecting" ? "Connecting…" : "Connect to Loopy"}</h1>
+        <section aria-live="polite">
+          <h1>{status.phase === "connecting" ? t("Connecting…") : t("Connect to Loopy")}</h1>
           <p>
             {"detail" in status
               ? status.detail
               : status.phase === "not-connected"
-                ? "In Loopy desktop, open Settings → Sharing & access and create a pairing code."
+                ? t("In Loopy desktop, open Settings → Sharing & access and create a pairing code.")
                 : null}
           </p>
+          {status.phase === "not-connected" && (
+            <p>
+              {t(
+                "Choose View environment to read threads. Add Operate tasks to send messages and approve actions on this computer.",
+              )}
+            </p>
+          )}
           {actions.includes("connect") && (
             <button className="primary" onClick={() => send({ type: "connect" })}>
-              Enter pairing code
+              {t("Enter pairing code")}
             </button>
           )}
           {actions.includes("retry") && (
             <button className="primary" onClick={() => send({ type: "retry" })}>
-              Retry
+              {t("Retry")}
             </button>
           )}
         </section>
@@ -376,16 +401,16 @@ function Sidebar() {
                   <span>
                     {timeline?.title ??
                       state.threads.find((row) => row.threadId === state.threadId)?.title ??
-                      "Conversation"}
+                      t("Conversation")}
                   </span>
                   <ChevronDown size={14} aria-hidden />
                 </button>
               </h1>
-              <button aria-label="Back to threads" onClick={() => threads(false)}>
+              <button aria-label={t("Back to threads")} onClick={() => threads(false)}>
                 <History size={16} />
               </button>
               {writable && connected && state.live && (
-                <button aria-label="New thread" onClick={() => threads(true)}>
+                <button aria-label={t("New thread")} onClick={() => threads(true)}>
                   <SquarePen size={16} />
                 </button>
               )}
@@ -399,17 +424,17 @@ function Sidebar() {
                 pinnedId={pinned?.requestId}
               />
             ) : (
-              <section>
+              <section role="status">
                 {state.threadKind === "deleted"
-                  ? "Thread deleted"
+                  ? t("Thread deleted")
                   : state.threadKind === "subscription-error"
-                    ? "Unable to load conversation."
-                    : "Loading conversation…"}
+                    ? t("Unable to load conversation.")
+                    : t("Loading conversation…")}
               </section>
             )}
           </>
         ) : (
-          <ThreadList state={state} />
+          <ThreadList state={state} returnTo={returnTo} />
         ))}
       {show &&
         writable &&
@@ -431,43 +456,46 @@ function Sidebar() {
         )}
       {connected && access.mode === "read-only" && (
         <details className="permission">
-          <summary>Enable chat</summary>Disconnect, then pair again in Loopy under Settings →
-          Sharing &amp; access. Select View environment and Operate tasks. This lets the agent act
-          on your machine.
+          <summary>{t("Enable chat")}</summary>
+          {t(
+            "Disconnect, then pair again in Loopy under Settings → Sharing & access. Select View environment and Operate tasks. This lets the agent act on your machine.",
+          )}
         </details>
       )}
       {connected && access.mode === "unavailable" && (
-        <aside>Unable to verify permissions. Reopen Loopy to try again.</aside>
+        <aside>{t("Unable to verify permissions. Reopen Loopy to try again.")}</aside>
       )}
       {actions.includes("disconnect") && (
         <footer>
           {writable && editor && (!state.threadId || timeline) && (
             <span className="access-mode">
               <ShieldCheck size={13} aria-hidden />
-              {timeline?.controls.interactionMode === "plan" && "Plan · "}
+              {timeline?.controls.interactionMode === "plan" && t("Plan · ")}
               {
                 {
-                  "approval-required": "Approval required",
-                  "auto-accept-edits": "Auto-accept edits",
-                  "full-access": "Full access",
-                  auto: "Auto",
+                  "approval-required": t("Approval required"),
+                  "auto-accept-edits": t("Auto-accept edits"),
+                  "full-access": t("Full access"),
+                  auto: t("Auto"),
                 }[mode]
               }
             </span>
           )}
           <i className={connected && !state.stale ? "online" : ""} />
-          {state.failed
-            ? "Sync failed"
-            : !connected
-              ? "Disconnected"
-              : state.stale
-                ? "Syncing…"
-                : writable
-                  ? "Connected"
-                  : access.mode === "checking"
-                    ? "Checking access…"
-                    : "Live · Read-only"}
-          <button aria-label="Disconnect" onClick={() => send({ type: "disconnect" })}>
+          <span role="status">
+            {state.failed
+              ? t("Sync failed")
+              : !connected
+                ? t("Disconnected")
+                : state.stale
+                  ? t("Syncing…")
+                  : writable
+                    ? t("Connected")
+                    : access.mode === "checking"
+                      ? t("Checking access…")
+                      : t("Live · Read-only")}
+          </span>
+          <button aria-label={t("Disconnect")} onClick={() => send({ type: "disconnect" })}>
             <Unplug size={14} />
           </button>
         </footer>

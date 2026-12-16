@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import { ChevronDown, Boxes, Paperclip, FileText, ArrowUp, Plus, Square, X } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -35,24 +36,30 @@ const ModelOptions = memo(function ModelOptions({
 
 function Request({
   request,
+  saved,
   respond,
   disabled,
 }: {
   request: ReadOnlyPendingRequest;
+  saved: EditorState["answerDraft"];
   respond: Respond;
   disabled: boolean;
 }) {
-  const [answers, setAnswers] = useState<Answers>(() =>
-    request.kind === "user_input"
-      ? Object.fromEntries(
-          request.questions.map((q) => [q.id, { customAnswer: q.initialAnswer ?? "" }]),
-        )
-      : {},
-  );
+  const [answers, setAnswers] = useState<Answers>(() => {
+    if (request.kind !== "user_input") return {};
+    if (saved?.requestId === request.requestId) return saved.answers;
+    return Object.fromEntries(
+      request.questions.map((q) => [q.id, { customAnswer: q.initialAnswer ?? "" }]),
+    );
+  });
+  function updateAnswers(next: Answers) {
+    setAnswers(next);
+    respond({ kind: "draft-answer", requestId: request.requestId, answers: next });
+  }
   if (request.kind === "approval") {
     return (
       <section className="request">
-        <strong>{request.title}</strong>
+        <strong role="status">{request.title}</strong>
         {request.detail && <pre>{request.detail}</pre>}
         {request.reason && <p>{request.reason}</p>}
         {request.options.map((option) => (
@@ -83,7 +90,7 @@ function Request({
         return (
           <fieldset disabled={disabled} key={q.id}>
             <legend>{q.header}</legend>
-            <p>{q.question}</p>
+            <p role="status">{q.question}</p>
             {q.options.map((option) => {
               const value = option.value ?? option.label;
               return (
@@ -93,7 +100,7 @@ function Request({
                     name={q.id}
                     checked={isPendingUserInputOptionSelected(q, answer, value)}
                     onChange={() =>
-                      setAnswers({
+                      updateAnswers({
                         ...answers,
                         [q.id]: togglePendingUserInputOptionSelection(q, answer, value),
                       })
@@ -113,10 +120,10 @@ function Request({
               <textarea
                 rows={2}
                 aria-label={q.question}
-                placeholder="Your answer"
+                placeholder={t("Your answer")}
                 value={answer?.customAnswer ?? ""}
                 onChange={(e) =>
-                  setAnswers({
+                  updateAnswers({
                     ...answers,
                     [q.id]: setPendingUserInputCustomAnswer(q, answer, e.target.value),
                   })
@@ -131,7 +138,7 @@ function Request({
         disabled={disabled || !buildPendingUserInputAnswers(request.questions, answers)}
         onClick={() => respond({ kind: "answer", requestId: request.requestId, answers })}
       >
-        Submit answers
+        {t("Submit answers")}
       </button>
     </section>
   );
@@ -160,7 +167,14 @@ export function Composer({
   const [local, setLocal] = useState<Draft | null>(editor.draft);
   const message = useRef<HTMLTextAreaElement>(null);
   const focusNew = useRef(startNew);
+  const newThread = useRef<HTMLButtonElement>(null);
+  const restoreButton = useRef(false);
   useLayoutEffect(() => {
+    if (restoreButton.current && newThread.current) {
+      restoreButton.current = false;
+      newThread.current.focus();
+      return;
+    }
     const input = message.current;
     if (!input || (!editor.focusMessage && !(expanded && focusNew.current))) return;
     focusNew.current = false;
@@ -187,18 +201,20 @@ export function Composer({
   function submit() {
     if (canSend) respond({ kind: "send", draft, contextIds: editor.attachments.map((f) => f.id) });
   }
-  if (controls?.archived) return <aside>Reopen this thread in Loopy to send messages.</aside>;
+  if (controls?.archived)
+    return <aside>{t("Reopen this thread in Loopy to send messages.")}</aside>;
   if (!timeline && !expanded && !editor.attachments.length)
     return (
       <button
         className="new-thread primary"
-        aria-label="Create new thread"
+        ref={newThread}
+        aria-label={t("Create new thread")}
         onClick={() => {
           focusNew.current = true;
           expand(true);
         }}
       >
-        <Plus size={15} /> New thread
+        <Plus size={15} /> {t("New thread")}
       </button>
     );
   const runId = controls?.runId;
@@ -207,11 +223,11 @@ export function Composer({
       <button
         className="stop"
         disabled={disabled}
-        aria-label="Stop turn"
+        aria-label={t("Stop turn")}
         onClick={() => respond({ kind: "stop", runId })}
       >
         <Square size={12} fill="currentColor" />
-        Stop
+        {t("Stop")}
       </button>
     ) : null;
   return (
@@ -222,6 +238,7 @@ export function Composer({
           <Request
             key={request.requestId}
             request={request}
+            saved={editor.answerDraft}
             respond={respond}
             disabled={disabled}
           />
@@ -231,9 +248,15 @@ export function Composer({
         <>
           {!timeline && (
             <div className="compose-head">
-              <strong>New thread</strong>
+              <strong>{t("New thread")}</strong>
               {!editor.attachments.length && (
-                <button aria-label="Close composer" onClick={() => expand(false)}>
+                <button
+                  aria-label={t("Close composer")}
+                  onClick={() => {
+                    restoreButton.current = true;
+                    expand(false);
+                  }}
+                >
                   <X size={14} />
                 </button>
               )}
@@ -245,10 +268,10 @@ export function Composer({
                 <div key={file.id} className="editor-file">
                   <FileText size={14} />
                   <bdi>{file.label}</bdi>
-                  {file.dirty && <small>Unsaved</small>}
+                  {file.dirty && <small>{t("Unsaved")}</small>}
                   <button
                     disabled={editor.pending}
-                    aria-label={"Remove " + file.label}
+                    aria-label={t("Remove {0}", file.label)}
                     onClick={() => respond({ kind: "remove-context", id: file.id })}
                   >
                     <X size={13} />
@@ -259,8 +282,8 @@ export function Composer({
             <textarea
               ref={message}
               rows={2}
-              placeholder={timeline ? "Message Loopy…" : "What should the agent do?"}
-              aria-label="Message"
+              placeholder={timeline ? t("Message Loopy…") : t("What should the agent do?")}
+              aria-label={t("Message")}
               value={draft.text}
               disabled={editor.pending}
               onChange={(e) => update({ text: e.target.value })}
@@ -276,18 +299,18 @@ export function Composer({
                 className="attach"
                 disabled={disabled}
                 onClick={attach}
-                aria-label="Attach active file"
+                aria-label={t("Attach active file")}
               >
                 <Paperclip size={15} />
               </button>
               <div className="model-picker">
                 <Boxes size={15} aria-hidden />
                 <span>
-                  {provider && model ? provider.name + " · " + model.name : "Choose model"}
+                  {provider && model ? provider.name + " · " + model.name : t("Choose model")}
                 </span>
                 <ChevronDown size={13} aria-hidden />
                 <select
-                  aria-label="Provider and model"
+                  aria-label={t("Provider and model")}
                   disabled={disabled || timeline?.isWorking || !providers.length}
                   value={provider && model ? JSON.stringify([provider.id, model.id]) : ""}
                   onChange={(event) => {
@@ -297,7 +320,7 @@ export function Composer({
                   }}
                 >
                   <option disabled value="">
-                    Choose model
+                    {t("Choose model")}
                   </option>
                   {providers.map((p) => (
                     <ModelOptions key={p.id} provider={p} />
@@ -308,7 +331,7 @@ export function Composer({
                 <button
                   className="send"
                   disabled={!canSend}
-                  aria-label="Send message"
+                  aria-label={t("Send message")}
                   onClick={submit}
                 >
                   <ArrowUp size={16} />
@@ -316,13 +339,13 @@ export function Composer({
               )}
             </div>
           </div>
-          <div className="compose-hint">
+          <div className="compose-hint" role="status">
             {!providers.length
-              ? "No compatible provider available. Check Loopy settings."
+              ? t("No compatible provider available. Check Loopy settings.")
               : draft.provider && !model
-                ? "Choose an available provider and model."
+                ? t("Choose an available provider and model.")
                 : editor.pending
-                  ? "Sending…"
+                  ? t("Sending…")
                   : null}
           </div>
         </>

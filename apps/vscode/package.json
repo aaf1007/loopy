@@ -1,9 +1,24 @@
 {
   "name": "loopy-vscode",
   "displayName": "Loopy",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "private": true,
-  "description": "Open Loopy in the sidebar of a local VS Code workspace.",
+  "description": "%description%",
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "chat",
+    "coding agents",
+    "diff",
+    "loopy",
+    "worktrees"
+  ],
+  "homepage": "https://github.com/aaf1007/loopy/tree/main/apps/vscode",
+  "bugs": {
+    "url": "https://github.com/aaf1007/loopy/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -19,11 +34,14 @@
     "dist/ui/app-icon-dark.svg",
     "dist/ribbon-l.svg",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "dist/icon.png",
+    "package.nls.json",
+    "package.nls.es.json"
   ],
   "main": "./dist/extension.cjs",
   "scripts": {
-    "build:host": "esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.cjs && esbuild ../../assets/loopy/ribbon-l.svg --loader:.svg=copy --outfile=dist/ribbon-l.svg",
+    "build:host": "esbuild src/extension.ts --bundle --platform=node --target=node22 --external:vscode --outfile=dist/extension.cjs && esbuild ../../assets/loopy/ribbon-l.svg --loader:.svg=copy --outfile=dist/ribbon-l.svg && esbuild ../../assets/loopy/illustrated/app-icon-1024.png --loader:.png=copy --outfile=dist/icon.png",
     "build:ui": "esbuild src/ui/sidebar.tsx --bundle --minify --loader:.svg=file --asset-names=[name] --outfile=dist/ui/sidebar.js",
     "build": "vp run build:host && vp run build:ui",
     "fixture": "vp run build:host && esbuild src/ui/fixture.tsx --bundle --minify --loader:.svg=file --asset-names=[name] --outfile=dist/fixture/sidebar.js",
@@ -59,17 +77,17 @@
     "commands": [
       {
         "command": "loopy.open",
-        "title": "Open Loopy"
+        "title": "%loopy.open%"
       },
       {
         "command": "loopy.sendSelection",
-        "title": "Send to Loopy",
-        "enablement": "isWorkspaceTrusted && resourceScheme == file && editorHasSelection"
+        "title": "%loopy.sendSelection%",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file && editorHasSelection && !remoteName"
       },
       {
         "command": "loopy.attachFile",
-        "title": "Loopy: Attach Active File",
-        "enablement": "isWorkspaceTrusted && resourceScheme == file"
+        "title": "%loopy.attachFile%",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file && !remoteName"
       }
     ],
     "viewsContainers": {
@@ -94,12 +112,12 @@
       "editor/context": [
         {
           "command": "loopy.sendSelection",
-          "when": "isWorkspaceTrusted && resourceScheme == file && editorHasSelection",
+          "when": "isWorkspaceTrusted && resourceScheme == file && editorHasSelection && !remoteName",
           "group": "loopy@0"
         },
         {
           "command": "loopy.attachFile",
-          "when": "isWorkspaceTrusted && resourceScheme == file",
+          "when": "isWorkspaceTrusted && resourceScheme == file && !remoteName",
           "group": "loopy@1"
         }
       ]
@@ -108,8 +126,9 @@
   "extensionKind": [
     "ui"
   ],
+  "icon": "dist/icon.png",
   "engines": {
-    "vscode": "^1.100.0"
+    "vscode": "^1.105.0"
   },
   "capabilities": {
     "untrustedWorkspaces": {
@@ -117,7 +136,7 @@
     },
     "virtualWorkspaces": {
       "supported": "limited",
-      "description": "Open a local folder to use Loopy."
+      "description": "%localOnly%"
     }
   }
 }

@@ -432,13 +432,17 @@ export function createReadOnlyThreadsController(
     }
   }
 
+  function dropTimeline(): void {
+    threadSnapshot = null;
+    lastTimelineSnapshot = null;
+    timelineProjector = createReadOnlyTimelineProjector();
+  }
+
   function clearSelectedThread(clearPersisted: boolean): boolean {
     const hadSelection = selectedThread !== null || lastTimelineSnapshot !== null;
     releaseThreadSubscription();
     selectedThread = null;
-    threadSnapshot = null;
-    lastTimelineSnapshot = null;
-    timelineProjector = createReadOnlyTimelineProjector();
+    dropTimeline();
     if (clearPersisted && persistedSelection !== null) {
       persistedSelection = null;
       onPersistedSelectionChange?.(null);
@@ -688,6 +692,7 @@ export function createReadOnlyThreadsController(
       if (!visible) {
         releaseThreadSubscription();
         releaseShellSubscription();
+        dropTimeline();
         emitWorkspaceChanged();
         return;
       }

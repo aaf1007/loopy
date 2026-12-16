@@ -1,3 +1,4 @@
+import { t } from "./strings";
 import * as vscode from "vscode";
 import type { checkpointDiff } from "./checkpointDiff";
 
@@ -24,19 +25,19 @@ export function registerDiffView(context: vscode.ExtensionContext) {
     const right = vscode.Uri.from({ scheme, path: "/" + id + "/after/" + diff.newPath });
     documents.set(left.toString(), diff.left);
     documents.set(right.toString(), diff.right);
-    const change = diff.added ? "Added" : diff.deleted ? "Deleted" : "Changes";
+    const change = diff.added ? t("Added") : diff.deleted ? t("Deleted") : t("Changes");
     try {
       await vscode.commands.executeCommand(
         "vscode.diff",
         left,
         right,
-        change + " · " + diff.newPath + " · Turn " + turn,
+        change + " · " + diff.newPath + " · " + t("Turn {0}", turn),
         { preview: true },
       );
     } catch {
       documents.delete(left.toString());
       documents.delete(right.toString());
-      void vscode.window.showWarningMessage("Loopy could not open the comparison.");
+      void vscode.window.showWarningMessage(t("Loopy could not open the comparison."));
     }
   };
 }

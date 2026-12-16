@@ -1,5 +1,6 @@
 import { ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
+import { isViewMessage } from "./bridge";
 import { ChatEditors, currentScope, prepareChatCommand } from "./chatActions";
 import type { ChatAction, ChatMessage } from "./chatMessages";
 import type { ChatAccess } from "./connection/chat";
@@ -197,6 +198,26 @@ it("requires complete question answers", () => {
       }),
     ),
   ).toMatchObject({ type: "answer", input: { threadId, requestId, answers: { "q-1": "Yes" } } });
+});
+it("restores unfinished answers for the same pending question without submitting them", async () => {
+  const state = live("user_input");
+  const editors = new ChatEditors();
+  const execute = vi.fn(async () => true);
+  const answers = { "q-1": { selectedOptionValues: ["Yes"], customAnswer: "First draft" } };
+  const requestId = "request";
+  const save = message(state, { kind: "draft-answer", requestId, answers });
+  expect(isViewMessage(save)).toBe(true);
+  await editors.handle(state, access, save, execute, () => {});
+  expect(editors.view(save.scope).answerDraft).toEqual({ requestId, answers });
+  expect(editors.view(message(live("user_input", "/other")).scope).answerDraft).toBeUndefined();
+  expect(execute).not.toHaveBeenCalled();
+  editors.discardResolvedAnswers(live("idle"));
+  expect(editors.view(save.scope).answerDraft).toBeUndefined();
+  await editors.handle(live("idle"), access, save, execute, () => {});
+  expect(editors.view(save.scope).answerDraft).toBeUndefined();
+  await editors.handle(state, access, save, execute, () => {});
+  editors.clear();
+  expect(editors.view(save.scope).answerDraft).toBeUndefined();
 });
 it("preserves an unconfirmed draft in its scope and only retries on an explicit send", async () => {
   const state = live("new");

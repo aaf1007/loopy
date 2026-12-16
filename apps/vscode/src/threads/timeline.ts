@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import {
   isOrchestrationV2WorkActive,
   type EnvironmentId,
@@ -266,18 +267,18 @@ function formatRespondHint(
 ): string {
   const destination = environmentLabel?.trim()
     ? `Loopy (${environmentLabel.trim()})`
-    : "Loopy desktop or web";
+    : t("Loopy desktop or web");
   switch (kind) {
     case "approval":
-      return `Approve or decline in ${destination}.`;
+      return t("Approve or decline in {0}.", destination);
     case "user_input":
-      return `Answer this question in ${destination}.`;
+      return t("Answer this question in {0}.", destination);
     case "secret":
-      return `Provide this secret in ${destination}.`;
+      return t("Provide this secret in {0}.", destination);
     case "link":
-      return `Review this environment link request in ${destination}.`;
+      return t("Review this environment link request in {0}.", destination);
     case "feedback":
-      return `Review this feedback request in ${destination}.`;
+      return t("Review this feedback request in {0}.", destination);
   }
 }
 
@@ -291,20 +292,20 @@ function truncateText(value: string | null | undefined, maxLength: number): stri
 function approvalKindTitle(requestKind: ProviderRequestKind): string {
   switch (requestKind) {
     case "command":
-      return "Command approval required";
+      return t("Command approval required");
     case "file-change":
-      return "File change approval required";
+      return t("File change approval required");
     case "file-read":
-      return "File read approval required";
+      return t("File read approval required");
     default:
-      return "Approval required";
+      return t("Approval required");
   }
 }
 
 function summarizeDynamicTool(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>,
 ): { readonly title: string; readonly detail: string | null; readonly changedFiles: string[] } {
-  const toolName = item.toolName ?? "Tool call";
+  const toolName = item.toolName ?? t("Tool call");
   const inputRecord =
     item.input !== null && typeof item.input === "object" && !Array.isArray(item.input)
       ? (item.input as Record<string, unknown>)
@@ -414,8 +415,9 @@ function projectTurnItem(
       };
 
     case "command_execution": {
-      const displayCommand = commandDisplayText(item.input) || item.input.trim() || "Run command";
-      const exitDetail = item.exitCode !== undefined ? `Exit code ${item.exitCode}` : null;
+      const displayCommand =
+        commandDisplayText(item.input) || item.input.trim() || t("Run command");
+      const exitDetail = item.exitCode !== undefined ? t("Exit code {0}", item.exitCode) : null;
       return {
         ...base,
         kind: "tool-summary",
@@ -441,7 +443,7 @@ function projectTurnItem(
         ...base,
         kind: "tool-summary",
         itemType: "file_change",
-        title: `Edited ${item.fileName}`,
+        title: t("Edited {0}", item.fileName),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         detail: stats.length > 0 ? stats.join(" / ") : null,
@@ -455,7 +457,7 @@ function projectTurnItem(
       const count = item.results?.length ?? 0;
       const searchLabel =
         formatSearchToolLabel(item.pattern ? { pattern: item.pattern } : undefined) ??
-        "Searched files";
+        t("Searched files");
       return {
         ...base,
         kind: "tool-summary",
@@ -463,7 +465,7 @@ function projectTurnItem(
         title: searchLabel,
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
-        detail: count > 0 ? `${count} match${count === 1 ? "" : "es"}` : null,
+        detail: count > 0 ? t(count === 1 ? "{0} match" : "{0} matches", count) : null,
         changedFiles: item.results?.map((result) => result.fileName) ?? [],
         outputPreview: truncateText(turnItemOutputText(item), MAX_TOOL_OUTPUT_PREVIEW_CHARS),
         isOutputOmitted: false,
@@ -477,10 +479,10 @@ function projectTurnItem(
         ...base,
         kind: "tool-summary",
         itemType: "web_search",
-        title: query ? `Searched web for ${query}` : "Searched web",
+        title: query ? t("Searched web for {0}", query) : t("Searched web"),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
-        detail: count > 0 ? `${count} result${count === 1 ? "" : "s"}` : null,
+        detail: count > 0 ? t(count === 1 ? "{0} result" : "{0} results", count) : null,
         changedFiles: [],
         outputPreview: truncateText(turnItemOutputText(item), MAX_TOOL_OUTPUT_PREVIEW_CHARS),
         isOutputOmitted: false,
@@ -508,7 +510,7 @@ function projectTurnItem(
         ...base,
         kind: "tool-summary",
         itemType: "subagent",
-        title: truncateText(item.prompt, 96) ?? "Subagent task",
+        title: truncateText(item.prompt, 96) ?? t("Subagent task"),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         detail: item.progress?.trim() || truncateText(item.result, 160),
@@ -546,8 +548,8 @@ function projectTurnItem(
         itemType: "checkpoint",
         title:
           fileCount > 0
-            ? `Checkpoint (${fileCount} file${fileCount === 1 ? "" : "s"})`
-            : "Checkpoint",
+            ? t(fileCount === 1 ? "Checkpoint ({0} file)" : "Checkpoint ({0} files)", fileCount)
+            : t("Checkpoint"),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         ...(ready
@@ -561,9 +563,9 @@ function projectTurnItem(
             }
           : {}),
         detail: !ready
-          ? "Exact snapshots unavailable."
+          ? t("Exact snapshots unavailable.")
           : fileCount > files.length
-            ? "Showing " + files.length + " of " + fileCount + " files. The list is truncated."
+            ? t("Showing {0} of {1} files. The list is truncated.", files.length, fileCount)
             : null,
         changedFiles: ready ? [] : files.map((file) => file.path),
         outputPreview: null,
@@ -576,7 +578,7 @@ function projectTurnItem(
         ...base,
         kind: "tool-summary",
         itemType: "handoff",
-        title: item.toModel ? `Switched model to ${item.toModel}` : "Context handoff",
+        title: item.toModel ? t("Switched model to {0}", item.toModel) : t("Context handoff"),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         detail: truncateText(item.summary, 160),
@@ -590,7 +592,7 @@ function projectTurnItem(
         ...base,
         kind: "tool-summary",
         itemType: "fork",
-        title: "Forked thread",
+        title: t("Forked thread"),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         detail: null,
@@ -604,7 +606,7 @@ function projectTurnItem(
         ...base,
         kind: "tool-summary",
         itemType: "thread_created",
-        title: `Created thread (${item.targetModel})`,
+        title: t("Created thread ({0})", item.targetModel),
         status: item.status,
         isActive: isOrchestrationV2WorkActive(item.status),
         detail: null,
@@ -650,7 +652,7 @@ function projectTurnItem(
         requestId: item.requestId,
         requestKind: null,
         status,
-        title: item.questions[0]?.header || "Input required",
+        title: item.questions[0]?.header || t("Input required"),
         detail: item.questions[0]?.question || null,
         reason: null,
         questions: item.questions.map((question) => ({
@@ -674,7 +676,7 @@ function projectTurnItem(
         requestId: item.id,
         requestKind: null,
         status,
-        title: `Secret requested: ${item.label}`,
+        title: t("Secret requested: {0}", item.label),
         detail: item.reason.trim() || null,
         reason: null,
         questions: [],
@@ -691,7 +693,9 @@ function projectTurnItem(
         requestId: item.id,
         requestKind: null,
         status,
-        title: item.label ? `Link environment: ${item.label}` : "Environment link requested",
+        title: item.label
+          ? t("Link environment: {0}", item.label)
+          : t("Environment link requested"),
         detail: item.reason.trim() || null,
         reason: item.failure?.trim() || null,
         questions: [],
@@ -708,7 +712,7 @@ function projectTurnItem(
         requestId: item.id,
         requestKind: null,
         status,
-        title: item.preview.subject || "Feedback approval requested",
+        title: item.preview.subject || t("Feedback approval requested"),
         detail: truncateText(item.preview.actual || item.preview.expected, 200),
         reason: null,
         questions: [],
@@ -817,8 +821,8 @@ export function createReadOnlyTimelineProjector(): ReadOnlyTimelineProjector {
           detail: approval.detail ?? null,
           reason: approval.reason ?? null,
           options: approval.options ?? [
-            { decision: "decline" as const, label: "Decline" },
-            { decision: "accept" as const, label: "Approve once" },
+            { decision: "decline" as const, label: t("Decline") },
+            { decision: "accept" as const, label: t("Approve once") },
           ],
           responseCapability: approval.responseCapability,
           respondHint: formatRespondHint("approval", environmentLabel),
@@ -827,7 +831,7 @@ export function createReadOnlyTimelineProjector(): ReadOnlyTimelineProjector {
           kind: "user_input" as const,
           requestId: userInput.requestId,
           createdAt: userInput.createdAt,
-          title: userInput.questions[0]?.header || "Input required",
+          title: userInput.questions[0]?.header || t("Input required"),
           questions: userInput.questions,
           responseCapability: userInput.responseCapability,
           respondHint: formatRespondHint("user_input", environmentLabel),
@@ -856,7 +860,7 @@ export function createReadOnlyTimelineProjector(): ReadOnlyTimelineProjector {
         },
         projectId: projection.thread.projectId,
         threadId: projection.thread.id,
-        title: projection.thread.title.trim() || "Untitled thread",
+        title: projection.thread.title.trim() || t("Untitled thread"),
         branch: projection.thread.branch,
         worktreePath: projection.thread.worktreePath,
         sequence,
