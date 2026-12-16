@@ -216,6 +216,7 @@ test(
     await button("New").tap();
     await button("Cancel").tap();
     await button("Cancel").waitFor({ state: "hidden" });
+    await screen.getByRole("dialog", "Studio workflows").waitFor({ state: "hidden" });
     await screen.getByText("One more draft", { exact: true }).waitFor();
     await button("Untitled").tap();
     await button("New").tap();

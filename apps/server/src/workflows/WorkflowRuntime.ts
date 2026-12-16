@@ -33,7 +33,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { engineTag, text, type WorkflowDefinition } from "./workflow.ts";
-import type * as WorkflowEngine from "./WorkflowEngine.ts";
+import { studioWorkflowName } from "@t3tools/contracts";
 import * as WorkflowAgentThreads from "./WorkflowAgentThreads.ts";
 import * as WorkflowForge from "./WorkflowForge.ts";
 import * as Workflows from "./Workflows.ts";
@@ -214,6 +214,12 @@ export const loadDefinitions = Effect.fn("WorkflowRuntime.loadDefinitions")(func
       cause: "Something it exports is not a workflow. Export only what `T3.workflow` returned.",
     });
   }
+  if (definitions.some((definition) => definition.name === studioWorkflowName)) {
+    return yield* new WorkflowDefinitionsLoadError({
+      module,
+      cause: "This workflow name is reserved for Studio.",
+    });
+  }
   return definitions;
 });
 
@@ -256,6 +262,7 @@ const definitionProblems = (
   }
   const waiting = new Map<string, number>();
   for (const run of unfinished) {
+    if (run.workflow === studioWorkflowName) continue;
     const tag = engineTag({ name: run.workflow, version: run.version });
     if (!where.has(tag)) waiting.set(tag, (waiting.get(tag) ?? 0) + 1);
   }
@@ -368,14 +375,14 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   });
 
   const boot = Effect.fn("WorkflowRuntime.boot")(
-    function* (definitions: ReadonlyArray<WorkflowDefinition>) {
+    function* (definitions: ReadonlyArray<WorkflowDefinition>, studioStart = false) {
       const next = Deferred.makeUnsafe<Workflows.Workflows["Service"]>();
       ready = next;
       const previous = running;
       if (engineScope !== undefined) yield* Scope.close(engineScope, Exit.void);
       engineScope = undefined;
       running = [];
-      if (definitions.length === 0 && !imported && !(yield* kept)) {
+      if (!studioStart && definitions.length === 0 && !imported && !(yield* kept)) {
         yield* Deferred.succeed(next, Workflows.disabled);
         return null;
       }
@@ -597,6 +604,20 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     );
   const service = Workflows.Workflows.of({
     start: Effect.fn("Workflows.start")(function* (...input) {
+      if (
+        input[0] === studioWorkflowName &&
+        input[2].studio &&
+        (yield* current) === Workflows.disabled
+      ) {
+        yield* lock.withPermits(1)(
+          Effect.gen(function* () {
+            if ((yield* current) !== Workflows.disabled) return;
+            const error = yield* boot(running, true);
+            yield* report;
+            if (error) return yield* new Workflows.WorkflowInputError({ problem: error });
+          }),
+        );
+      }
       return yield* (yield* current).start(...input);
     }),
     signal: Effect.fn("Workflows.signal")(function* (...input) {
@@ -651,6 +672,8 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     watch: followed((live) => live.watch).pipe(
       Stream.map(([snapshot, at]) => ({ ...snapshot, definition: at })),
     ),
+    watchStudioThread: (target) =>
+      followed((live) => live.watchStudioThread(target)).pipe(Stream.map(([snapshot]) => snapshot)),
     counts: followed((live) => live.counts).pipe(Stream.map(([counts]) => counts)),
     sweep: Effect.flatMap(current, (live) => live.sweep),
   });
@@ -909,6 +932,7 @@ export const gate = Effect.fn("WorkflowRuntime.gate")(function* <E, R>(
       return yield* (yield* current).storeDelete(...input);
     }),
     watch: followed((service) => service.watch),
+    watchStudioThread: (target) => followed((service) => service.watchStudioThread(target)),
     counts: followed((service) => service.counts),
     sweep: Effect.flatMap(current, (service) => service.sweep),
   });
@@ -949,11 +973,14 @@ export const layer = Layer.effectContext(
     const gated = yield* gate(
       make(
         Effect.map(
-          Effect.promise((): Promise<typeof WorkflowEngine> => import("./WorkflowEngine.ts")),
-          (engine) => (definitions) =>
-            engine
-              .layer(definitions)
-              .pipe(Layer.provide(WorkflowAgentThreads.layer), Layer.provide(forge)),
+          Effect.promise(() =>
+            Promise.all([import("./WorkflowEngine.ts"), import("./StudioWorkflow.ts")]),
+          ),
+          ([engine, studio]) =>
+            (definitions) =>
+              engine
+                .layer([...definitions, studio.makeStudioWorkflow(sql)])
+                .pipe(Layer.provide(WorkflowAgentThreads.layer), Layer.provide(forge)),
         ),
         where,
         sql`SELECT 1 FROM workflow_runs LIMIT 1`.pipe(

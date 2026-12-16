@@ -2,6 +2,9 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import {
   type IssueRef,
+  type ProjectId,
+  type ThreadId,
+  type StudioSummary,
   type PullRequestRef,
   WorkflowIssueAddress,
   WorkflowPullRequestAddress,
@@ -15,7 +18,39 @@ import {
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { studioStepLocation } from "@t3tools/shared/studio";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
+
+export async function listStudioChoices(
+  read: (after: string | undefined) => Promise<readonly StudioSummary[] | null>,
+): Promise<readonly StudioSummary[] | null> {
+  const choices: StudioSummary[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await read(after);
+    if (!page) return null;
+    choices.push(...page.filter((item) => !item.archived));
+    if (page.length < 100) return choices.sort((a, b) => a.name.localeCompare(b.name));
+    after = page.at(-1)!.id;
+  }
+}
+
+export function studioThreadRun(
+  snapshot: WorkflowRunsSnapshot | null,
+  target: { projectId: ProjectId; threadId: ThreadId },
+): WorkflowRunNode | undefined {
+  const run = snapshot?.runs.find(
+    (candidate) =>
+      candidate.studio?.projectId === target.projectId &&
+      candidate.studio.threadId === target.threadId,
+  );
+  if (!run || !snapshot) return undefined;
+  return {
+    run,
+    children: [],
+    questions: snapshot.questions.filter((question) => question.runId === run.runId),
+  };
+}
 
 export interface WorkflowQuestionView {
   readonly title: string;
@@ -391,7 +426,11 @@ export function workflowResultLines(
 // A step this short is bookkeeping between the parts of a run that take time.
 const QUICK_STEP_MS = 1_000;
 
-export interface WorkflowBeat {
+interface StepPresentation {
+  readonly displayName?: string;
+}
+
+export interface WorkflowBeat extends StepPresentation {
   readonly kind: WorkflowStep["kind"] | "run";
   readonly name: string;
   readonly status: WorkflowStep["status"];
@@ -414,7 +453,7 @@ export interface WorkflowBeat {
 
 export interface WorkflowQuickSteps {
   readonly kind: "quick";
-  readonly steps: ReadonlyArray<WorkflowStep>;
+  readonly steps: ReadonlyArray<WorkflowStep & StepPresentation>;
   readonly startMs: number;
   readonly endMs: number;
 }
@@ -433,7 +472,7 @@ export interface WorkflowTimeline {
  * is. An invoked run takes the place of the two steps that started and awaited it.
  */
 export function buildWorkflowTimeline(input: {
-  readonly run: Pick<WorkflowRun, "runId" | "startedAt" | "endedAt">;
+  readonly run: Pick<WorkflowRun, "runId" | "startedAt" | "endedAt" | "studio">;
   readonly steps: ReadonlyArray<WorkflowStep>;
   readonly children: ReadonlyArray<WorkflowRun>;
   readonly nowMs: number;
@@ -453,7 +492,7 @@ export function buildWorkflowTimeline(input: {
   const endMs = input.run.endedAt === null ? nowMs : Date.parse(input.run.endedAt);
   const rows: WorkflowTimelineRow[] = [];
   const beats: WorkflowBeat[] = [];
-  let quick: WorkflowStep[] = [];
+  let quick: (WorkflowStep & StepPresentation)[] = [];
   const flush = () => {
     if (quick.length === 0) return;
     rows.push({
@@ -477,14 +516,16 @@ export function buildWorkflowTimeline(input: {
       step.status !== "completed" ||
       step.attempts > 1 ||
       stepEnd - stepStart >= QUICK_STEP_MS;
+    const displayName = input.run.studio && studioStepLocation(step.name)?.title;
     if (!isBeat) {
-      quick.push(step);
+      quick.push(displayName ? { ...step, displayName } : step);
       continue;
     }
     flush();
     const beat: WorkflowBeat = {
       kind: childRun === null ? step.kind : "run",
       name: step.name,
+      ...(displayName ? { displayName } : {}),
       status: step.status,
       attempts: step.attempts,
       detail: step.detail,
@@ -651,7 +692,7 @@ function factValue(value: unknown): string | null {
 
 /**
  * What an agent step has to say for itself: its words, and the short facts of its result. With no
- * closing words kept, the longest piece of prose in the result stands in for them.
+ * closing words kept, use its summary or the longest piece of prose in the result.
  */
 export function workflowAgentSummary(beat: Pick<WorkflowBeat, "result" | "said">): {
   readonly said: string | null;
@@ -666,8 +707,12 @@ export function workflowAgentSummary(beat: Pick<WorkflowBeat, "result" | "said">
     return { said: kept === "" ? null : kept, facts: [] };
   }
   const entries = Object.entries(result);
+  const summary =
+    kept === "" && "summary" in result && typeof result.summary === "string"
+      ? result.summary.trim()
+      : "";
   const prose =
-    kept !== ""
+    kept !== "" || summary !== ""
       ? null
       : (entries
           .filter(
@@ -677,9 +722,10 @@ export function workflowAgentSummary(beat: Pick<WorkflowBeat, "result" | "said">
           .slice()
           .sort((left, right) => right[1].length - left[1].length)[0] ?? null);
   return {
-    said: kept !== "" ? kept : (prose?.[1].trim() ?? null),
+    said: kept || summary || prose?.[1].trim() || null,
     facts: entries
       .flatMap(([key, value]) => {
+        if (summary && key === "summary") return [];
         const text = factValue(value);
         return text === null ? [] : [{ label: words(key), value: text }];
       })

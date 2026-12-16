@@ -8,6 +8,7 @@ import { StudioWorkspace } from "./StudioWorkspace";
 import { createNode } from "./studio.logic";
 
 const rpc = vi.hoisted(() => ({
+  ask: vi.fn(),
   list: vi.fn(),
   get: vi.fn(),
   write: vi.fn(),
@@ -19,13 +20,16 @@ vi.mock("~/state/server", async () => {
   const { Atom } = await import("effect/reactivity");
   const old = Atom.make({ environment: { capabilities: {} } });
   const current = Atom.make({
-    environment: { capabilities: { studioStorage: true, studioSources: true } },
+    environment: { capabilities: { studioAgent: true, studioStorage: true, studioSources: true } },
   });
   const reader = Atom.make(false);
   const writer = Atom.make(true);
   return {
     serverEnvironment: {
       configValueAtom: (id: string) => (id === "old" ? old : current),
+      studioAsk: Object.assign(rpc.ask, {
+        permissionAtom: (id: string) => (id === "reader" ? reader : writer),
+      }),
       studioList: rpc.list,
       studioGet: rpc.get,
       studioWrite: Object.assign(rpc.write, {
@@ -71,6 +75,7 @@ it("keeps a legacy environment session-only without attempting a storage command
   await expect
     .element(screen.getByRole("button", { name: "Save", exact: true }))
     .not.toBeInTheDocument();
+  expect(screen.getByText("Ask Agent").query()).toBeNull();
   expect(rpc.list).not.toHaveBeenCalled();
   expect(rpc.write).not.toHaveBeenCalled();
 });
@@ -87,6 +92,7 @@ it("allows inspection of a reader's linked graph and keeps the environment fixed
     },
   });
   await using screen = await render(view("reader", "a"));
+  expect(screen.getByText("Ask Agent").query()).toBeNull();
   await expect.element(screen.getByText("Read only")).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Add node" })).toBeDisabled();
   expect(rpc.get).toHaveBeenCalledWith({
@@ -131,4 +137,49 @@ it("preserves an unacknowledged edit through a reconnect and retries it on the o
     environmentId: "remote",
     input: { projectId: "same", id: "a", revision: 1 },
   });
+});
+
+it("keeps a node proposal separate from the live canvas and invalidates it after a manual edit", async () => {
+  vi.clearAllMocks();
+  const step = createNode("agent", "Draft spec", { x: 0, y: 0 });
+  const item = { id: "w", name: "Planning", revision: 1, archived: false, updatedAt: 0 };
+  rpc.list.mockResolvedValue({ _tag: "Success", value: [item] });
+  rpc.get.mockResolvedValue({
+    _tag: "Success",
+    value: { ...item, format: 1, graph: { nodes: [step], links: [] } },
+  });
+  rpc.write.mockResolvedValue({
+    _tag: "Success",
+    value: { status: "saved", summary: { ...item, revision: 2 } },
+  });
+  rpc.ask.mockResolvedValue({
+    _tag: "Success",
+    value: {
+      message: "A clearer title.",
+      upsert: [{ ...step, name: "Draft a plan" }],
+      configure: [{ id: step.id, settings: { kind: "agent", fresh: true } }],
+      connect: [],
+      remove: [],
+      disconnect: [],
+    },
+  });
+  await using screen = await render(view("remote", "w"));
+  const button = (name: string) => screen.getByRole("button", { name, exact: true });
+  await screen.getByRole("group", { name: /Draft spec/ }).click();
+  await button("Ask about this node").click();
+  await screen.getByRole("textbox", { name: "Message" }).fill("Rename this step");
+  await button("Send").click();
+  await expect.element(button("Apply changes")).toBeEnabled();
+  await expect.element(screen.getByText("Separate agent thread")).toBeVisible();
+  expect(rpc.ask.mock.calls[0]?.[0]).toMatchObject({
+    environmentId: "remote",
+    input: { projectId: "same", focus: step.id },
+  });
+  expect(rpc.write).not.toHaveBeenCalled();
+  await button("Close chat").click();
+  await screen.getByRole("group", { name: /Draft spec/ }).click();
+  await screen.getByRole("textbox", { name: "Name", exact: true }).fill("Manual change");
+  await button("Ask Agent").click();
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await expect.element(button("Apply changes")).toBeDisabled();
 });

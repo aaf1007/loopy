@@ -1,5 +1,6 @@
 import {
   type WorkflowCounts,
+  type StudioThreadTarget,
   type WorkflowHook,
   WorkflowQuestion,
   type WorkflowRunReference,
@@ -70,6 +71,7 @@ export class Workflows extends Context.Service<
       input: unknown,
       options: {
         readonly idempotencyKey: string;
+        readonly studio?: true;
         /** The run that waits for this one. A run started with a key has one parent or none. */
         readonly parent?: WorkflowStore.RunParent;
         /** The version to run, when the caller holds a definition. Without it, the newest. */
@@ -143,6 +145,7 @@ export class Workflows extends Context.Service<
     readonly storeDelete: (key: string) => Effect.Effect<void, WorkflowInputError>;
     /** Recent runs and open questions, now and again after every change. */
     readonly watch: Stream.Stream<WorkflowRunsSnapshot>;
+    readonly watchStudioThread: (target: StudioThreadTarget) => Stream.Stream<WorkflowRunsSnapshot>;
     /** How much is going on, now and again whenever a count changes. */
     readonly counts: Stream.Stream<WorkflowCounts>;
     /**
@@ -188,6 +191,7 @@ export const disabled = Workflows.of({
   storeSet: refuse,
   storeDelete: refuse,
   watch: Stream.concat(Stream.make({ workflows: [], runs: [], questions: [] }), Stream.never),
+  watchStudioThread: () => disabled.watch,
   counts: Stream.concat(Stream.make({ needsYou: 0, active: 0, total: 0 }), Stream.never),
   sweep: Effect.void,
 });

@@ -23,6 +23,8 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { useStudioSession } from "./StudioSession";
+import { StudioRunActions } from "./StudioRun";
+import { StudioExchange } from "./StudioExchange";
 import { StudioEditor } from "./StudioEditor";
 import { StudioLibrary, dirty } from "./studioLibrary";
 
@@ -72,6 +74,8 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const storage = config?.environment.capabilities.studioStorage === true;
   const writable = useAtomValue(serverEnvironment.studioWrite.permissionAtom(environmentId));
+  const canAsk = useAtomValue(serverEnvironment.studioAsk.permissionAtom(environmentId));
+  const askStudio = useAtomCommand(serverEnvironment.studioAsk, { reportFailure: false });
   const { book, state } = useLibrary(project);
   const [picker, setPicker] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -294,18 +298,35 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
         {acknowledged && (
           <span
             role="status"
-            className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+            className="sr-only shrink-0 items-center gap-1 text-xs text-muted-foreground sm:not-sr-only sm:flex"
           >
             <CheckIcon className="size-3.5 text-success-foreground" />
             <span className="sr-only sm:not-sr-only">{gt("Saved")}</span>
           </span>
+        )}
+        {config?.environment.capabilities.studioChoices && live && (
+          <StudioExchange
+            project={project}
+            summary={summary}
+            disabled={changed || busy || !!doc?.busy}
+            enabled={config.settings.workflowsEnabled}
+            open={open}
+          />
+        )}
+        {summary && config?.environment.capabilities.studioRuns && (
+          <StudioRunActions
+            project={project}
+            summary={summary}
+            disabled={changed || !live || busy}
+            enabled={config.settings.workflowsEnabled}
+          />
         )}
         {summary && writable && (
           <Menu>
             <MenuTrigger
               render={
                 <Button
-                  className="ml-auto"
+                  className={config?.environment.capabilities.studioRuns ? undefined : "ml-auto"}
                   size="icon-sm"
                   variant="ghost"
                   aria-label={gt("Workflow actions")}
@@ -387,7 +408,23 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
         >
           <StudioEditor
             key={id}
+            processes={
+              config?.environment.capabilities.studioRules
+                ? { items: state.items ?? [], current: id, open }
+                : undefined
+            }
             history={doc.history}
+            ask={
+              canAsk && config?.environment.capabilities.studioAgent
+                ? async (input, signal) => {
+                    const result = await askStudio(
+                      { environmentId, input: { ...input, projectId } },
+                      { signal },
+                    );
+                    return result._tag === "Success" ? result.value : null;
+                  }
+                : undefined
+            }
             source={{
               environmentId,
               cwd,
@@ -436,7 +473,16 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
           <DialogHeader>
             <DialogTitle>{library}</DialogTitle>
           </DialogHeader>
-          <DialogPanel>{list}</DialogPanel>
+          <DialogPanel>
+            {list}
+            <Button
+              className="mt-2 sm:hidden"
+              variant="ghost"
+              onClick={() => void navigate({ to: "/studio", search: { choose: true } })}
+            >
+              {gt("Switch project")}
+            </Button>
+          </DialogPanel>
         </DialogPopup>
       </Dialog>
       <Dialog

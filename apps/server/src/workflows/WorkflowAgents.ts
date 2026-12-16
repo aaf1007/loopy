@@ -1,4 +1,6 @@
 import type {
+  ChatAttachment,
+  OrchestrationMessageContext,
   ModelSelection,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProviderInteractionMode,
@@ -82,6 +84,12 @@ export class WorkflowAgents extends Context.Service<
       readonly origin: { readonly runId: string; readonly workflow: string; readonly step: string };
       readonly title: string;
       readonly prompt: string;
+      readonly studioMessage?: {
+        attachments: readonly ChatAttachment[];
+        context?: OrchestrationMessageContext | undefined;
+        modelSelection?: ModelSelection | undefined;
+        freshContext?: boolean | undefined;
+      };
       readonly outputSchema: Readonly<Record<string, Schema.Json>> | undefined;
       readonly model: AgentModel | undefined;
       /** The project a new thread is made in: its id, or its folder. Not needed to continue `thread`. */

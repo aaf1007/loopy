@@ -1,3 +1,4 @@
+import { ProjectId, ThreadId, type StudioSummary } from "@t3tools/contracts";
 import type {
   WorkflowQuestion,
   WorkflowRun,
@@ -7,6 +8,8 @@ import type {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  listStudioChoices,
+  studioThreadRun,
   allWorkflowRunNodes,
   buildWorkflowFeed,
   buildWorkflowTimeline,
@@ -83,6 +86,52 @@ const question = (runId: string, request: unknown = { title: "Ship?" }): Workflo
   request: request as never,
   askedAt: at(1),
   thread: null,
+});
+
+describe("Studio in a conversation", () => {
+  it("uses the unfiltered cursor even when the entire first page is archived", async () => {
+    const entry = (id: string, archived = false): StudioSummary => ({
+      id,
+      name: id,
+      archived,
+      revision: 1,
+      updatedAt: 1,
+    });
+    const archived = Array.from({ length: 100 }, (_, i) => entry("archived-" + i, true));
+    const choices = await listStudioChoices(async (after) => {
+      if (after === undefined) return archived;
+      expect(after).toBe("archived-99");
+      return [entry("review"), entry("plan")];
+    });
+    expect(choices?.map((item) => item.id)).toEqual(["plan", "review"]);
+    expect(
+      await listStudioChoices(async (after) => (after === undefined ? archived : null)),
+    ).toBeNull();
+  });
+
+  it("shows the latest matching run and only its own approvals", () => {
+    const target = { projectId: ProjectId.make("local"), threadId: ThreadId.make("thread") };
+    const studio = { ...target, workflowId: "draft", revision: 1, snapshotId: "request" };
+    const latest = run("new", { studio });
+    const open = question("new");
+    const snapshot = {
+      workflows: [],
+      runs: [
+        run("different-project", { studio: { ...studio, projectId: ProjectId.make("other") } }),
+        run("different-chat", { studio: { ...studio, threadId: ThreadId.make("other") } }),
+        run("direct"),
+        latest,
+        run("previous", { studio, endedAt: at(3), status: "completed" }),
+      ],
+      questions: [question("different-chat"), open, question("direct")],
+    };
+    expect(studioThreadRun(snapshot, target)).toEqual({
+      run: latest,
+      questions: [open],
+      children: [],
+    });
+    expect(studioThreadRun(null, target)).toBeUndefined();
+  });
 });
 
 describe("groupWorkflowRuns", () => {
@@ -281,6 +330,18 @@ describe("workflowAgentSummary", () => {
     });
   });
 
+  it("uses an explicit validation summary even when it is too short for a paragraph", () => {
+    for (const summary of [
+      "All checks passed.",
+      "The release note mentions saved searches and offline use.",
+    ]) {
+      expect(workflowAgentSummary({ said: null, result: { passed: true, summary } })).toEqual({
+        said: summary,
+        facts: [{ label: "passed", value: "yes" }],
+      });
+    }
+  });
+
   it("lets the longest prose of a result speak when no closing words were kept", () => {
     const summary =
       "The draft is stored per thread id, and a reload before the thread exists drops it for good.";
@@ -381,6 +442,28 @@ describe("buildWorkflowTimeline", () => {
     expect(workflowFlowFocus({ rows: caught, status: "paused", ended: false, questions: [] })).toBe(
       "pause",
     );
+  });
+
+  it("shows Studio titles without changing how repeated questions and nested steps are addressed", () => {
+    const studio = {
+      projectId: ProjectId.make("project"),
+      workflowId: "review",
+      revision: 1,
+      snapshotId: "input",
+    };
+    const steps = [
+      step("1 · Record [1.2/2.3]", "step", at(0), at(0)),
+      step("2 · Review [1.2/2.4]", "ask", at(1), at(2)),
+      step("3 · Review [1.2/2.4]", "ask", at(3), null),
+    ];
+    const timeline = (record: WorkflowRun) =>
+      buildWorkflowTimeline({ run: record, nowMs: Date.parse(at(4)), children: [], steps });
+    expect(timeline(run("studio", { studio })).rows).toMatchObject([
+      { kind: "quick", steps: [{ name: steps[0]!.name, displayName: "1 · Record" }] },
+      { kind: "ask", name: steps[1]!.name, displayName: "2 · Review" },
+      { kind: "ask", name: steps[2]!.name, displayName: "3 · Review" },
+    ]);
+    expect(timeline(run("ordinary")).rows[1]).not.toHaveProperty("displayName");
   });
 
   it("measures a step that is under way up to now", () => {

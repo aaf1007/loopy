@@ -1973,6 +1973,30 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.workflowsCancel,
       concurrency: workflowRunConcurrency,
     }),
+    studioStart: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:start",
+      tag: WS_METHODS.studioStart,
+    }),
+    studioInspect: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:studio:inspect",
+      tag: WS_METHODS.studioInspect,
+    }),
+    studioPreferences: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:studio:preferences",
+      tag: WS_METHODS.studioPreferences,
+    }),
+    studioChoose: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:choose",
+      tag: WS_METHODS.studioChoose,
+    }),
+    studioExport: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:export",
+      tag: WS_METHODS.studioExport,
+    }),
+    studioImport: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:import",
+      tag: WS_METHODS.studioImport,
+    }),
     studioList: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:list",
       tag: WS_METHODS.studioList,
@@ -1980,6 +2004,10 @@ export function createServerEnvironmentAtoms<R, E>(
     studioGet: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:get",
       tag: WS_METHODS.studioGet,
+    }),
+    studioAsk: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:ask",
+      tag: WS_METHODS.studioAsk,
     }),
     studioWrite: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:write",

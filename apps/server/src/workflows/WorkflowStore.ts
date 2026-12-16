@@ -1,5 +1,7 @@
 import {
   type MilestoneEvent,
+  type StudioThreadTarget,
+  studioWorkflowName,
   MilestoneId,
   type WorkflowCounts,
   WorkflowRun,
@@ -300,7 +302,8 @@ export class WorkflowStore extends Context.Service<
       workflow: string | undefined,
     ) => Effect.Effect<ReadonlyArray<WaitRow>>;
     readonly waitsPastDeadline: Effect.Effect<ReadonlyArray<WaitRow>>;
-    readonly requests: Effect.Effect<ReadonlyArray<WaitRow>>;
+    readonly requests: (runId?: string) => Effect.Effect<ReadonlyArray<WaitRow>>;
+    readonly latestStudioRun: (target: StudioThreadTarget) => Effect.Effect<RunRow | undefined>;
     /** Open waits the engine ends by looking at something. */
     readonly watches: Effect.Effect<ReadonlyArray<WaitRow>>;
     /** The thread of the run's latest agent step, if it has had one. */
@@ -929,10 +932,26 @@ export const make = Effect.gen(function* () {
         sql`UPDATE workflow_steps SET detail = ${detail} WHERE run_id = ${runId} AND name = ${name}`,
       );
     }),
-    requests: sql<WaitRow>`
+    requests: Effect.fn("WorkflowStore.requests")((runId?: string) =>
+      sql<WaitRow>`
       SELECT ${waitColumns} FROM workflow_waits
-      WHERE request_json IS NOT NULL AND signalled_at IS NULL ORDER BY opened_at
+      WHERE request_json IS NOT NULL AND signalled_at IS NULL
+        ${runId ? sql`AND run_id=${runId}` : sql``}
+      ORDER BY opened_at
     `.pipe(Effect.orDie),
+    ),
+    latestStudioRun: Effect.fn("WorkflowStore.latestStudioRun")(function* ({
+      projectId,
+      threadId,
+    }) {
+      const [latest] = yield* sql<RunRow>`
+        SELECT r.* FROM studio_run_inputs s
+        JOIN workflow_runs r ON r.workflow=${studioWorkflowName} AND r.idempotency_key=s.snapshot_id
+        WHERE s.project_id=${projectId} AND s.thread_id=${threadId}
+        ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1
+      `.pipe(Effect.orDie);
+      return latest;
+    }),
     watches: sql<WaitRow>`
       SELECT ${waitColumns} FROM workflow_waits
       WHERE watch_json IS NOT NULL AND signalled_at IS NULL ORDER BY opened_at

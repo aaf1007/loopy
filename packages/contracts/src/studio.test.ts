@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
-import { StudioGraph, studioNodeKinds } from "./studio.ts";
+import { StudioGraph, StudioProposal, studioNodeKinds } from "./studio.ts";
 
+const decodeGraph = Schema.decodeUnknownSync(StudioGraph);
 const valid = Schema.is(StudioGraph);
 it("round trips a partial graph with a loop, two outcomes and shared guidance, rejecting malformed connections", () => {
   const nodes = studioNodeKinds.map((kind) => ({
@@ -78,4 +79,48 @@ it("keeps project-relative Markdown sources only on matching resource nodes", ()
   }
   expect(valid(graph("agent", "AGENTS.md"))).toBe(false);
   expect(valid(graph("skill", "AGENTS.md"))).toBe(false);
+});
+
+it("round trips executable node settings and rejects mismatched or unrecognized actions", () => {
+  const step = {
+    id: "check",
+    kind: "hook",
+    name: "Verify",
+    text: "",
+    detail: "",
+    first: "",
+    second: "",
+    position: { x: 0, y: 0 },
+  };
+  const graph = (settings: unknown) => ({ nodes: [{ ...step, settings }], links: [] });
+  const hook = {
+    kind: "hook",
+    on: "answered",
+    action: "note",
+    rule: { field: "decision", operator: "equals", value: "Ship" },
+  };
+  expect(decodeGraph(graph(hook))).toEqual(graph(hook));
+  expect(valid(graph({ ...hook, action: "shell" }))).toBe(false);
+  expect(valid(graph({ ...hook, on: "toolcall" }))).toBe(false);
+  expect(valid(graph({ kind: "process", workflowId: "other" }))).toBe(false);
+  expect(valid(graph({ ...hook, rule: { ...hook.rule, operator: "javascript" } }))).toBe(false);
+});
+
+const readProposal = Schema.decodeUnknownSync(StudioProposal);
+it("reads text-only suggestions from earlier servers and checks new execution settings", () => {
+  const response = { message: "Ok", upsert: [], connect: [], disconnect: [], remove: [] };
+  expect(readProposal(response).configure).toEqual([]);
+  const hook = {
+    id: "checkpoint",
+    settings: { kind: "hook", on: "afterAgent", action: "note", rule: null },
+  } as const;
+  expect(readProposal({ ...response, configure: [hook] }).configure).toEqual([hook]);
+  expect(() =>
+    readProposal({
+      ...response,
+      configure: [
+        { id: "bad", settings: { kind: "hook", on: "start", action: "script", rule: null } },
+      ],
+    }),
+  ).toThrow();
 });

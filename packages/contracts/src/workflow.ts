@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { ProjectId, ThreadId } from "./baseSchemas.ts";
+import { StudioRunRef } from "./studio.ts";
 import { IssueRef } from "./issue.ts";
 import { PullRequestRef } from "./pullRequest.ts";
 
@@ -16,6 +18,7 @@ export const WorkflowRunStatus = Schema.Literals([
 export type WorkflowRunStatus = typeof WorkflowRunStatus.Type;
 
 export const WorkflowRun = Schema.Struct({
+  studio: Schema.optionalKey(StudioRunRef),
   runId: Schema.String,
   workflow: Schema.String,
   version: Schema.Number,
@@ -165,7 +168,11 @@ export const WorkflowCounts = Schema.Struct({
 export type WorkflowCounts = typeof WorkflowCounts.Type;
 export type WorkflowRunsSnapshot = typeof WorkflowRunsSnapshot.Type;
 
-export const WorkflowRunsSubscribeInput = Schema.Struct({});
+const StudioThreadTarget = Schema.Struct({ projectId: ProjectId, threadId: ThreadId });
+export type StudioThreadTarget = typeof StudioThreadTarget.Type;
+export const WorkflowRunsSubscribeInput = Schema.Struct({
+  studioThread: Schema.optionalKey(StudioThreadTarget),
+});
 
 export const WorkflowRunGetInput = Schema.Struct({ runId: Schema.String });
 

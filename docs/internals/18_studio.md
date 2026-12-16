@@ -1,32 +1,31 @@
 # Studio and the workflow engine
 
-[Studio](../user/studio.md) and [Workflows](../user/workflows.md) have separate owners. The
-solid paths below exist today. **Dashed paths show a proposed integration.** Sending a chat
-message today never reads a Studio draft.
+[Studio](../user/studio.md) saves a project graph as data. Starting a run, editing a file,
+asking for an edit and choosing a default are separate actions. Only an explicit run or a new
+chat request with an effective workflow can dispatch that graph.
 
 ```mermaid
 flowchart TB
-    accTitle: Studio drafts and server workflows
-    accDescr: The server stores Studio graphs separately from executable TypeScript workflows. Choosing a graph in chat is a proposed integration.
-    canvas["Studio canvas"] --> draft["Draft in this window"]
-    draft -->|Name and save| saved[("Project graph in SQLite")]
-    draft -->|Link relative path| resource["Skill or instructions node"]
-    resource -->|Open file| editor["File editor"]
-    editor -->|Review and save against file revision| checkout[("Project workspace")]
-    chat["New chat request"] -->|Today| plain["Ordinary chat turn"]
-    chat -.-> choice{"Thread choice"}
-    choice -. "No workflow" .-> plain
-    choice -. "Default or override" .-> check["Validate on the server"]
-    saved -.-> check
-    check -. "Pin version and start" .-> engine["Workflow engine"]
-    definition["TypeScript workflow"] --> engine
-    engine -->|Agent step| thread["Start or continue a thread"]
-    engine -->|Approval| question["Wait for a human answer"]
-
-    classDef existing fill:#eef4ff,stroke:#6793db,color:#193c71
-    classDef proposed fill:#f5efff,stroke:#9167ca,color:#54238a,stroke-dasharray:5 3
-    class canvas,draft,saved,plain,engine,definition,thread,question,chat existing
-    class choice,check proposed
+    accTitle: From a Studio draft or chat request to a durable run
+    accDescr: A draft can be edited manually or through a reviewed suggestion. Manual runs and chat with a selected graph share one snapshot and interpreter. Ordinary messages go directly to the conversation.
+    draft["Window draft"] -->|Ask Agent| author["Project text generation"]
+    author -->|Review and apply| draft
+    draft -->|Save a revision| saved[("Project workflows")]
+    chat["User sends a message"] --> choice{"Thread choice or project default"}
+    choice -->|None| direct["Ordinary conversation"]
+    choice -->|Selected| prepare["Validate graph and permissions"]
+    manual["Run from Studio"] --> prepare
+    saved -->|Root and nested graphs| prepare
+    files[("Project files")] -->|Linked guidance| prepare
+    prepare -->|Pin input| snapshot[("Run snapshot")]
+    snapshot --> interpreter["Studio interpreter"]
+    interpreter -->|Journal steps| engine["Workflow engine"]
+    script["TypeScript workflow"] --> engine
+    engine -->|Start or continue| agent["Agent thread"]
+    engine -->|Wait for an answer| person["Human review"]
+    agent -->|Result| interpreter
+    person -->|Decision and reason| interpreter
+    engine -->|Live state| views["Studio, chat and Workflows"]
 ```
 
 ## Draft ownership
@@ -83,48 +82,89 @@ thread that opened Studio. A node’s free-form source label has no filesystem m
 Graph and file revisions guard different objects. A graph save, undo or retry must never write a
 file. The editor keeps unreviewed changes outside the Files autosave queue and submits a complete
 file with the revision from a fresh edit read. On a conflict, even **Keep mine** must check the
-revision of the newly displayed comparison. A future run that needs reproducible guidance must
-pin its resolved contents separately from the graph.
+revision of the newly displayed comparison. A run pins the resolved contents separately from the
+graph so a later file edit cannot change a step that was waiting for review.
 
-## Proposed handoff from chat
+## Ask Agent
 
-Store the thread's choice separately from the project's default. Otherwise clearing an override
-and explicitly opting out become indistinguishable.
+The [authoring service](../../apps/server/src/project/StudioAgent.ts) resolves the project
+and its text generation settings in the owning environment. It returns data through a guarded
+RPC. The model cannot set source paths or positions. Linked files stay behind the separate file
+review boundary. The request includes the graph because it may never have been saved.
 
-| Thread choice       | What happens on the next request                                              |
-| ------------------- | ----------------------------------------------------------------------------- |
-| Use project default | Clear the override. Use the current default, or ordinary chat if none is set. |
-| Choose a workflow   | Use the named workflow for this thread only.                                  |
-| No workflow         | Use ordinary chat even if the project default changes.                        |
+A follow-up uses the preview as input, but the editor compares the cumulative result to the
+original draft. Only that exact draft can accept the proposal. Checking the stored revision
+alone would miss unsaved manual edits. A single history entry then follows the usual save
+and conflict rules. Conversation and preview are transient. There is no provider thread, run
+or background tool that can accept a proposal on behalf of the user.
 
-If a selected workflow becomes unavailable, ask the user to choose again so an expected review
-step cannot silently disappear.
+## Chat and the execution boundary
 
-Resolve the choice when starting a run and pin the workflow version for its lifetime. Later edits
-or default changes apply to new runs. The owning server must validate the graph, workspace and
-permissions before dispatch. A Studio draft is data and must never be evaluated as TypeScript.
+[Preferences](../../apps/server/src/project/StudioLibrary.ts) belong to the project on the
+owning server. An absent thread preference inherits the current project default. An explicit
+opt-out must survive later changes to that default. An archived selection stays visible and
+blocks the send until the user resolves it. Silently falling back to ordinary chat could bypass
+a review the user expects.
 
-The existing [agent bridge](../../apps/server/src/workflows/WorkflowAgentThreads.ts) can start
-a thread or continue one. A graph interpreter would build each agent step's prompt from the request,
-that node's instructions, attached guidance, relevant prior results and expected output.
-Continuing a thread also retains its conversation. Use a fresh thread when a step needs isolation.
+[Chat intake](../../apps/server/src/project/StudioChat.ts) resolves the choice when accepting a
+user request. Keep this decision outside the common thread dispatcher. Agent steps, scheduled
+messages, maintenance commands and provider continuations must not start the graph recursively.
+A client cannot directly select the internal dispatch mode that records the user's message
+without creating a provider turn. A draft launched into a worktree must finish preparing its
+workspace before any step can use it.
 
-The [workflow engine](../../apps/server/src/workflows/WorkflowEngine.ts) can
-[wait for a person's answer](../../apps/server/src/workflows/workflowAgent.ts). Only that
-answer should select an approval route. Each visit to a review loop needs a distinct step
-identity so an earlier answer cannot approve a revision. An approval gates the
-**next** step. Restricting what the **current** agent can change requires the environment's
-[permission controls](../user/permission-modes.md).
+A chat command ID identifies the original send across reconnects. Check both the original
+receipt and the [pinned input](../../apps/server/src/project/StudioRuns.ts) before consulting
+today's preferences. A retry of an ordinary message must remain ordinary. A retry of a Studio
+request must find its existing run, including after a change to the thread choice. A pending
+review still belongs to that conversation until the run ends.
 
-## Example of a proposed run
+## Replay and review
 
-For “Add a CSV export,” a planning step could ask for a list of columns and a test plan. Loopy
-would show that result for review. **Revise** would send the plan and feedback back for another
-pass. **Approve** would let the engine dispatch the implementation step with a brief like this.
+[Graph analysis](../../packages/shared/src/studio.ts) handles routes and diagnostics for the
+editor and server. The server also resolves nested processes, source paths and access rights.
+Removing approval nodes must leave an acyclic graph. A loop with a possible exit can still run
+forever without a decision. Process references must be acyclic even when they contain approvals.
 
-> Add a CSV export. Follow the approved plan for the visible columns in their current order.
-> Use the attached testing guidance to cover commas, quotes and empty cells. Return the files
-> changed and test results.
+The [snapshot](../../apps/server/src/project/StudioSnapshot.ts) keeps the original request,
+all reachable graph revisions, linked text and launch context. Run lists carry a reference.
+Inspecting the graph uses its saved versions and leaves resolved file contents and attachment
+context on the server. The selected project owns linked guidance even if an agent works in a
+separate checkout. An exported copy carries relative paths and inline instructions, excluding
+the replaced draft behind a linked node. Import remaps process references together in one
+transaction and leaves the destination's preferences alone.
 
-The engine would keep the routing rules and approval record. Each agent would return its result
-to the engine, which would use the pinned graph to determine the next step.
+The [interpreter](../../apps/server/src/workflows/StudioWorkflow.ts) runs as a versioned
+definition in the [workflow engine](../../apps/server/src/workflows/WorkflowEngine.ts).
+Treat the interpreter's step order and identifiers as a replay contract. A visit number
+distinguishes successive visits to the same approval. A position within the pinned graphs
+identifies the node and its calling processes even when labels repeat. A change that would
+reorder old journal entries needs a compatible interpreter for runs already in progress.
+
+```mermaid
+sequenceDiagram
+    accTitle: Reviewing a revised plan
+    accDescr: The engine records each visit as a new question. Only a response to the latest question can reach implementation.
+    participant U as User
+    participant S as Studio
+    participant E as Workflow engine
+    participant A as Agent thread
+    U->>S: Send a request with a selected workflow
+    S->>E: Start once from the pinned input
+    E->>A: Request, planning step and guidance
+    A-->>E: Plan
+    E-->>U: Review the plan
+    U->>E: Revise with feedback
+    E->>A: Plan and feedback
+    A-->>E: Revised plan
+    E-->>U: New review question
+    U->>E: Approve this revision
+    E->>A: Implementation step and approved plan
+    A-->>E: Result
+    E-->>U: Completed run
+```
+
+The [agent bridge](../../apps/server/src/workflows/WorkflowAgentThreads.ts) receives the brief
+for one step. Routing remains on the server. Only an answer to the current question can pass a
+human gate. An approval controls the next step. The environment's
+[permission controls](../user/permission-modes.md) govern what the current agent can do.

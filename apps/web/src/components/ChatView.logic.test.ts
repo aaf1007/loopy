@@ -189,6 +189,22 @@ describe("buildExpiredTerminalContextToastCopy", () => {
 });
 
 describe("hasServerAcknowledgedLocalDispatch", () => {
+  it("releases the composer when Studio records a request before starting an agent", () => {
+    const localDispatch = createLocalDispatchSnapshot(makeThread());
+    expect(
+      hasServerAcknowledgedLocalDispatch({
+        localDispatch,
+        phase: "ready",
+        latestRun: null,
+        runtime: null,
+        latestUserMessageId: MessageId.make("studio"),
+        recordedWithoutRun: true,
+        hasPendingApproval: false,
+        hasPendingUserInput: false,
+        threadError: null,
+      }),
+    ).toBe(true);
+  });
   it("acknowledges a settled newer background turn", () => {
     const localDispatch = createLocalDispatchSnapshot(
       makeThread({ latestRun: completedTurn, runtime: readySession }),

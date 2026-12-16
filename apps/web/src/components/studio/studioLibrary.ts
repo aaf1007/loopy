@@ -1,5 +1,6 @@
 import {
   StudioGraph,
+  studioFormat,
   type ProjectId,
   type StudioDocument,
   type StudioSummary,
@@ -199,7 +200,11 @@ export class StudioLibrary {
       id,
       name: name.trim(),
       revision: d.summary.revision,
-      change: { type: "save", format: 1, graph: d.history.present },
+      change: {
+        type: "save",
+        format: studioFormat(d.base) === 2 ? 2 : studioFormat(d.history.present),
+        graph: d.history.present,
+      },
     };
     this.docs.set(id, { ...d, busy: true });
     this.emit();
@@ -235,7 +240,11 @@ export class StudioLibrary {
       id: randomUUID(),
       revision: 0,
       name: name.trim(),
-      change: { type: "save", format: 1, graph: original.history.present },
+      change: {
+        type: "save",
+        format: studioFormat(original.history.present),
+        graph: original.history.present,
+      },
     };
     this.creations.set(source, input);
     this.saving.add(source);

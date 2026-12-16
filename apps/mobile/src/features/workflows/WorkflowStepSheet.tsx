@@ -65,8 +65,8 @@ export function WorkflowStepSheet({ route }: StaticScreenProps<WorkflowStepParam
       <SheetHeader
         title={
           quickSteps.length > 1
-            ? quickSteps.map((step) => step.name).join(" · ")
-            : route.params.step
+            ? quickSteps.map((step) => step.displayName ?? step.name).join(" · ")
+            : (beat?.displayName ?? quickSteps[0]?.displayName ?? route.params.step)
         }
         onClose={() => navigation.goBack()}
       />
@@ -84,7 +84,9 @@ export function WorkflowStepSheet({ route }: StaticScreenProps<WorkflowStepParam
                 const lines = workflowResultLines(step.result);
                 return (
                   <View key={step.name} className="gap-1">
-                    <Text className="font-t3-medium text-sm text-foreground">{step.name}</Text>
+                    <Text className="font-t3-medium text-sm text-foreground">
+                      {step.displayName ?? step.name}
+                    </Text>
                     <Facts
                       facts={lines.flatMap((line) =>
                         line.label === null ? [] : [{ label: line.label, value: line.value }],

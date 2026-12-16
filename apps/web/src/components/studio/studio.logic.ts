@@ -6,6 +6,7 @@ import {
   studioNodeKinds as nodeKinds,
   type StudioGraph as Graph,
 } from "@t3tools/contracts";
+import { studioEvent } from "@t3tools/shared/studio";
 import { randomUUID } from "~/lib/utils";
 
 export { isResource, accepts, outputs, nodeKinds, type Graph };
@@ -15,6 +16,7 @@ export type StudioSearch = {
   env?: string | undefined;
   project?: string | undefined;
   choose?: boolean | undefined;
+  run?: string | undefined;
 };
 export function resolveTarget<T extends { environmentId: string; id: string }>(
   projects: readonly T[],
@@ -41,8 +43,10 @@ export function createNode(kind: Kind, name: string, position: Point): Step {
   return { kind, id: randomUUID(), position, name, text: "", detail: "", first: "", second: "" };
 }
 export type Edit =
+  | { type: "proposal"; base: Graph; graph: Graph }
   | { type: "add"; node: Step }
   | { type: "update"; id: string; fields: Partial<Fields>; token?: symbol }
+  | { type: "configure"; id: string; settings: Step["settings"] | null; token?: symbol }
   | { type: "source"; id: string; path: string | null; name: string }
   | { type: "move"; id: string; position: Point }
   | { type: "remove"; id: string }
@@ -76,10 +80,22 @@ export function edit(history: History, action: Edit): Result {
         ? { history: { past: [...past, present], present: next, future: future.slice(1) } }
         : { history };
     }
+    case "proposal":
+      return action.base === present && action.graph !== present
+        ? commit(action.graph)
+        : { history };
     case "reset":
       return nodes.length ? commit(emptyHistory.present) : { history };
     case "add":
       return commit({ nodes: [...nodes, action.node], links });
+    case "configure": {
+      const current = nodes.find((n) => n.id === action.id);
+      if (!current || (action.settings && action.settings.kind !== current.kind))
+        return { history, issue: "invalid" };
+      const { settings: _settings, ...draft } = current;
+      const next = action.settings ? { ...draft, settings: action.settings } : draft;
+      return commit({ nodes: nodes.map((n) => (n === current ? next : n)), links }, action.token);
+    }
     case "source": {
       const step = nodes.find((node) => node.id === action.id);
       if (
@@ -125,6 +141,8 @@ export function edit(history: History, action: Edit): Result {
         !source ||
         !target ||
         source === target ||
+        studioEvent(source) ||
+        studioEvent(target) ||
         !outputs(source.kind).includes(link.port) ||
         !accepts(target.kind, link.port)
       )

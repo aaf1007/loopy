@@ -7,6 +7,7 @@ import {
   type EdgeProps,
   getSmoothStepPath,
 } from "@xyflow/react";
+import { studioEvent } from "@t3tools/shared/studio";
 import { msg, useMessages } from "gt-react";
 import {
   BotIcon,
@@ -122,7 +123,12 @@ export function NodeIcon({ kind }: { kind: Kind }) {
     </span>
   );
 }
-export type FlowNode = Node<Step, "step">;
+export type StepProgress = {
+  label: string;
+  tone: "active" | "waiting" | "complete" | "failed" | "inactive";
+  output: string;
+};
+export type FlowNode = Node<Step & { progress?: StepProgress | undefined }, "step">;
 export const nodeWidth = 208;
 export const nodeHeight = 88;
 
@@ -131,15 +137,21 @@ const portClass =
 function StudioNode({ data, selected }: NodeProps<FlowNode>) {
   const m = useMessages();
   const k = data.kind;
-  const ports = outputs(k);
+  const event = studioEvent(data);
+  const ports = event ? [] : outputs(k);
   return (
     <div
       className={cn(
         "relative flex h-full flex-col rounded-xl border bg-popover text-popover-foreground shadow-md",
         selected ? "border-primary ring-3 ring-primary/20" : "border-foreground/20",
+        data.progress?.tone === "active" && "border-info-foreground ring-2 ring-info-foreground/15",
+        data.progress?.tone === "waiting" &&
+          "border-warning-foreground ring-2 ring-warning-foreground/20",
+        data.progress?.tone === "complete" && "border-success-foreground/60",
+        data.progress?.tone === "failed" && "border-destructive",
       )}
     >
-      {accepts(k, "next") && (
+      {!event && accepts(k, "next") && (
         <Handle type="target" id="in" className={portClass} position={Position.Top} />
       )}
       {accepts(k, "guidance") && (
@@ -160,12 +172,42 @@ function StudioNode({ data, selected }: NodeProps<FlowNode>) {
         </div>
       </div>
       <div className="flex h-7 items-center justify-between gap-2 border-t px-3 text-xs text-muted-foreground">
-        {ports.length === 2 ? (
+        {data.progress ? (
+          <span
+            className={cn(
+              "flex items-center gap-1.5 truncate font-medium",
+              data.progress.tone === "complete" && "text-success-foreground",
+              data.progress.tone === "waiting" && "text-warning-foreground",
+              data.progress.tone === "active" && "text-info-foreground",
+              data.progress.tone === "failed" && "text-destructive",
+            )}
+          >
+            <span className="size-1.5 rounded-full bg-current" />
+            {data.progress.label}
+          </span>
+        ) : ports.length === 2 ? (
           ports.map((port) => (
             <span key={port} className="flex-1 truncate text-center">
               {portLabel(data, port, m)}
             </span>
           ))
+        ) : event ? (
+          <span className="truncate">
+            {m(
+              {
+                start: msg("Workflow starts"),
+                finish: msg("Workflow finishes"),
+                beforeAgent: msg("Before each agent"),
+                afterAgent: msg("After each agent"),
+                answered: msg("After a decision"),
+              }[event],
+            )}
+          </span>
+        ) : data.settings?.kind === "process" ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <LinkIcon className="size-3 shrink-0" />
+            <span className="truncate">{m(msg("Linked workflow"))}</span>
+          </span>
         ) : data.sourcePath ? (
           <span className="flex min-w-0 items-center gap-1.5">
             <LinkIcon className="size-3 shrink-0" />

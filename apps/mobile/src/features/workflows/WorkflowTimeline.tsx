@@ -5,6 +5,7 @@ import {
   workflowResultLines,
   workflowRunNow,
   workflowStepTime,
+  readWorkflowQuestion,
   type WorkflowBeat,
   type WorkflowFeedRow,
   type WorkflowRunNode,
@@ -375,7 +376,7 @@ export function WorkflowTimeline(props: {
     <TimelineRow
       tone={toneOf(beat)}
       palette={palette}
-      name={beat.childRun?.title ?? beat.name}
+      name={beat.childRun?.title ?? beat.displayName ?? beat.name}
       aside={asideOf(beat)}
       asideFailed={beat.status === "failed"}
       verb={verbOf(beat)}
@@ -407,9 +408,9 @@ export function WorkflowTimeline(props: {
   }> = [];
   for (const row of props.rows) {
     if (row.kind === "quick") {
-      const names = row.steps.map((step) => step.name);
+      const names = row.steps.map((step) => step.displayName ?? step.name);
       items.push({
-        key: names[0] ?? "quick",
+        key: row.steps[0]?.name ?? "quick",
         startMs: row.startMs,
         body: (
           <TimelineRow
@@ -426,7 +427,7 @@ export function WorkflowTimeline(props: {
             aside={null}
             verb={null}
             time={workflowStepTime(Math.max(0, row.endMs - row.startMs))}
-            onPress={() => props.onOpenStep(names[0] ?? "")}
+            onPress={() => props.onOpenStep(row.steps[0]?.name ?? "")}
           />
         ),
       });
@@ -513,7 +514,7 @@ export function WorkflowTimeline(props: {
           <TimelineRow
             tone="input"
             palette={palette}
-            name={asked.name}
+            name={run.studio ? readWorkflowQuestion(asked).title : asked.name}
             aside={null}
             verb={gt("Needs you", { $context: "workflow run status: it waits on a person" })}
             verbTone="input"

@@ -1,5 +1,12 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, PositiveInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  NonNegativeInt,
+  PositiveInt,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 export const studioNodeKinds = [
   "trigger",
@@ -43,6 +50,36 @@ export function isStudioSourcePath(kind: Kind, path: string): boolean {
 
 const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/));
 const Text = Schema.String.check(Schema.isMaxLength(100_000));
+const StudioRule = Schema.Struct({
+  field: Schema.Literals(["request", "result", "decision", "feedback"]),
+  operator: Schema.Literals(["contains", "excludes", "equals", "startsWith", "empty", "present"]),
+  value: Schema.String.check(Schema.isMaxLength(4000)),
+});
+export type StudioRule = typeof StudioRule.Type;
+
+const TriggerSettings = Schema.Struct({
+  kind: Schema.Literal("trigger"),
+  on: Schema.Literals(["any", "manual", "chat", "process"]),
+});
+const AgentSettings = Schema.Struct({ kind: Schema.Literal("agent"), fresh: Schema.Boolean });
+const HookFields = {
+  kind: Schema.Literal("hook"),
+  on: Schema.Literals(["inline", "start", "beforeAgent", "afterAgent", "answered", "finish"]),
+  action: Schema.Literals(["agent", "note"]),
+};
+const RuleSettings = Schema.Struct({
+  kind: Schema.Literals(["condition", "validation"]),
+  rule: StudioRule,
+});
+export const StudioSettings = Schema.Union([
+  TriggerSettings,
+  AgentSettings,
+  Schema.Struct({ kind: Schema.Literal("process"), workflowId: Id }),
+  Schema.Struct({ ...HookFields, rule: Schema.optionalKey(StudioRule) }),
+  RuleSettings,
+]);
+export type StudioSettings = typeof StudioSettings.Type;
+
 const Node = Schema.Struct({
   id: Id,
   kind: Schema.Literals(studioNodeKinds),
@@ -53,9 +90,12 @@ const Node = Schema.Struct({
   first: Text,
   second: Text,
   sourcePath: Schema.optionalKey(Schema.String),
+  settings: Schema.optionalKey(StudioSettings),
 }).check(
   Schema.makeFilter(
-    ({ kind, sourcePath }) => sourcePath === undefined || isStudioSourcePath(kind, sourcePath),
+    ({ kind, sourcePath, settings }) =>
+      (!settings || kind === settings.kind) &&
+      (sourcePath === undefined || isStudioSourcePath(kind, sourcePath)),
   ),
 );
 const Link = Schema.Struct({ from: Id, to: Id, port: Port });
@@ -86,6 +126,10 @@ export const StudioGraph = Schema.Struct({
   }),
 );
 export type StudioGraph = typeof StudioGraph.Type;
+export type StudioStep = StudioGraph["nodes"][number];
+export const studioFormat = (graph: StudioGraph) =>
+  graph.nodes.some((node) => node.settings) ? (2 as const) : (1 as const);
+const Format = Schema.Literals([1, 2]);
 const Name = TrimmedNonEmptyString.check(Schema.isMaxLength(120));
 export const StudioSummary = Schema.Struct({
   id: Id,
@@ -97,7 +141,7 @@ export const StudioSummary = Schema.Struct({
 export type StudioSummary = typeof StudioSummary.Type;
 export const StudioDocument = Schema.Struct({
   ...StudioSummary.fields,
-  format: Schema.Literal(1),
+  format: Format,
   graph: StudioGraph,
 });
 export type StudioDocument = typeof StudioDocument.Type;
@@ -111,7 +155,7 @@ export const StudioWriteInput = Schema.Struct({
   revision: NonNegativeInt,
   name: Name,
   change: Schema.Union([
-    Schema.Struct({ type: Schema.Literal("save"), format: Schema.Literal(1), graph: StudioGraph }),
+    Schema.Struct({ type: Schema.Literal("save"), format: Format, graph: StudioGraph }),
     Schema.Struct({ type: Schema.Literals(["archive", "restore"]) }),
   ]),
 });
@@ -127,3 +171,121 @@ export class StudioStorageError extends Schema.TaggedError<StudioStorageError>()
     message: Schema.String,
   },
 ) {}
+
+export const studioContextLimit = 48_000;
+const Message = Schema.String.check(Schema.isMaxLength(4000));
+export const StudioAskInput = Schema.Struct({
+  projectId: ProjectId,
+  graph: StudioGraph,
+  focus: Schema.NullOr(Id),
+  history: Schema.Array(Schema.Struct({ question: Message, answer: Message })).check(
+    Schema.isMaxLength(6),
+  ),
+  question: Message.check(Schema.isMinLength(1)),
+});
+export type StudioAskInput = typeof StudioAskInput.Type;
+
+// Positions and source links are owned by the editor, never by model output.
+const { id, kind, name, text, detail, first, second } = Node.fields;
+// Strict structured output requires every field. A null rule means an unconditional hook.
+// A process name is resolved against the editor's own project library after generation.
+const ProposedSettings = Schema.Union([
+  TriggerSettings,
+  AgentSettings,
+  Schema.Struct({ kind: Schema.Literal("process"), workflowName: Name }),
+  Schema.Struct({ ...HookFields, rule: Schema.NullOr(StudioRule) }),
+  RuleSettings,
+]);
+export const StudioProposal = Schema.Struct({
+  message: Message,
+  upsert: Schema.Array(Schema.Struct({ id, kind, name, text, detail, first, second })).check(
+    Schema.isMaxLength(100),
+  ),
+  configure: Schema.Array(Schema.Struct({ id, settings: Schema.NullOr(ProposedSettings) }))
+    .check(Schema.isMaxLength(100))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  remove: Schema.Array(Id).check(Schema.isMaxLength(100)),
+  connect: Schema.Array(Link).check(Schema.isMaxLength(400)),
+  disconnect: Schema.Array(Link).check(Schema.isMaxLength(400)),
+});
+export type StudioProposal = typeof StudioProposal.Type;
+export class StudioAgentError extends Schema.TaggedError<StudioAgentError>()("StudioAgentError", {
+  message: Schema.String,
+}) {}
+
+export const studioWorkflowName = "Loopy Studio";
+export const StudioRunRef = Schema.Struct({
+  projectId: ProjectId,
+  workflowId: Id,
+  revision: PositiveInt,
+  threadId: Schema.optionalKey(ThreadId),
+  snapshotId: Id,
+});
+export type StudioRunRef = typeof StudioRunRef.Type;
+export const StudioStartInput = Schema.Struct({
+  ...StudioGetInput.fields,
+  revision: PositiveInt,
+  requestId: Id,
+  request: TrimmedNonEmptyString.check(Schema.isMaxLength(32000)),
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type StudioStartInput = typeof StudioStartInput.Type;
+export const StudioInspectInput = Schema.Struct({
+  projectId: ProjectId,
+  runId: TrimmedNonEmptyString,
+});
+export const StudioRunView = Schema.Struct({
+  documents: Schema.Array(StudioDocument).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+  request: Schema.String,
+});
+export type StudioRunView = typeof StudioRunView.Type;
+export class StudioRunError extends Schema.TaggedError<StudioRunError>()("StudioRunError", {
+  message: Schema.String,
+}) {}
+
+export const StudioChoice = Schema.Union([
+  Schema.Struct({ type: Schema.Literals(["default", "none"]) }),
+  Schema.Struct({ type: Schema.Literal("workflow"), id: Id }),
+]);
+export type StudioChoice = typeof StudioChoice.Type;
+export const StudioPreferencesInput = Schema.Struct({
+  projectId: ProjectId,
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type StudioPreferencesInput = typeof StudioPreferencesInput.Type;
+export const StudioChooseInput = Schema.Struct({
+  ...StudioPreferencesInput.fields,
+  choice: StudioChoice,
+});
+export type StudioChooseInput = typeof StudioChooseInput.Type;
+export const StudioPreferences = Schema.Struct({
+  projectDefault: Schema.NullOr(Id),
+  choice: StudioChoice,
+  effective: Schema.NullOr(StudioSummary),
+  hasWorkflows: Schema.Boolean,
+  hasRuns: Schema.Boolean,
+});
+export type StudioPreferences = typeof StudioPreferences.Type;
+export function selectedStudioId(prefs: Pick<StudioPreferences, "choice" | "projectDefault">) {
+  return prefs.choice.type === "default"
+    ? prefs.projectDefault
+    : prefs.choice.type === "workflow"
+      ? prefs.choice.id
+      : null;
+}
+
+export const StudioBundle = Schema.Struct({
+  format: Schema.Literal("loopy-studio/v1"),
+  workflows: Schema.Array(Schema.Struct({ id: Id, name: Name, graph: StudioGraph })).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(32),
+  ),
+});
+export type StudioBundle = typeof StudioBundle.Type;
+export const StudioImportInput = Schema.Struct({
+  projectId: ProjectId,
+  requestId: Id.check(Schema.isMaxLength(100)),
+  name: Name,
+  bundle: StudioBundle,
+});
+export type StudioImportInput = typeof StudioImportInput.Type;

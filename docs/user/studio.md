@@ -1,4 +1,4 @@
-# Design a workflow in Studio
+# Build and run a workflow in Studio
 
 Studio gives you a blank canvas for deciding how work should move between agents, where you want
 to review it, and which instructions each step needs. You choose the steps and their order.
@@ -16,6 +16,47 @@ you to choose, check the machine and folder. Use the project name at the top to 
 A new project opens a blank canvas. If you already have workflows, choose one from the library.
 Studio remembers the last one you opened for each project in this window. Use the workflow name
 beside the project to switch workflows or choose **New**.
+
+## Try a review before any work starts
+
+1. In **Templates and sharing**, choose **Review first**. Check the steps, give the copy a name,
+   and choose **Create workflow**. You can edit every step or start from a blank canvas instead.
+2. Turn on **Settings → Labs → Workflows** on the server that owns this project. You can design
+   and save workflows with this setting off.
+3. Choose **Run workflow**, describe the task, and start the run. For a first try, ask for a
+   summary of the project's README.
+4. At **Start the work?**, choose **Decline**. The run takes the stop branch without starting an
+   agent. Start a second run and choose **Proceed** to see the agent's answer.
+
+Saving a workflow keeps it in the library. To use it automatically for new requests, choose it
+[in chat](#choose-a-workflow-for-chat) or set a project default.
+
+## Build with Ask Agent
+
+Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**.
+Describe your process in your own words. For example, try this on a blank canvas.
+
+> Draft a specification. Ask for my approval before implementation. Send revisions back to
+> the author, then run tests after implementation.
+
+Studio previews the proposed workflow. Expand an entry under **Proposed changes** to read
+the edits. **View original** shows the current canvas. You can ask for another change before
+accepting, such as “Add a test plan to the specification.” Select a node in the preview to
+focus the next question. The agent can still suggest changes elsewhere in the workflow.
+
+You can ask for rules, such as “After each decision, record a note” or “Use a separate thread for
+the reviewer.” To reuse a saved workflow, include its exact name in the request. Studio checks
+the name against this project's active workflows before offering the change.
+
+- **Apply changes** adds the proposal to the canvas as one edit. **Undo** reverses it.
+  As with manual edits, named workflows autosave. Give a new workflow a name to keep it.
+- **Discard** drops the proposal. Closing the panel keeps the conversation while this editor
+  stays open. If you change the canvas, ask again before applying an older suggestion.
+
+Ask Agent uses the project's text generation settings. Studio sends the workflow, including draft
+text and linked paths, the selected node and recent messages. It does not attach the contents of
+linked files. Use **Open file** to edit those separately. Chat history is not saved with the workflow.
+Ask Agent requires a connected server that supports it and permission to edit workflows.
 
 ## Sketch a review loop
 
@@ -49,6 +90,36 @@ the layout. To change the order, edit the connections.
 
 Select a connection and choose **Disconnect** to keep both nodes. **Undo** restores a removed
 node with its connections. You can also undo **Reset draft** while the window stays open.
+
+## Decide how each step works
+
+Select a node to edit it. Choose **Check workflow** to find missing connections or instructions
+before you run it. You can save unfinished work and come back to these checks later.
+
+- **Trigger** chooses when a path starts. A single starting step needs no trigger. Use separate
+  triggers for **Run from Studio**, **Send from chat** and **Called by a process** if they should
+  take different paths. Each event needs one unambiguous starting point.
+- **Agent** sends the request, step instructions, attached guidance and relevant results to an
+  agent. **Continue the conversation** keeps the current context. **Separate agent thread** gives
+  a reviewer their own conversation and passes their answer to the next step.
+- **Process** runs the steps you write on the node or calls another saved workflow in this project.
+  Choose it under **Run process**. Use **Open linked workflow** to edit the original. A nested
+  workflow returns to the calling process when it finishes its path. Avoid circular links.
+- **Condition** follows one of two paths using a text comparison. For example, compare **Original
+  request** with **Contains** and enter `mobile` to route mobile work to a separate reviewer.
+  Comparisons ignore capitalization and surrounding spaces.
+- **Approval** waits for a person to pick an outcome. Add a reason to tell the next agent what to
+  change. Both outcomes need a destination. Every loop needs a fresh approval on each pass.
+- **Validation** checks a text rule or asks an agent to verify the work. A failed check stops
+  the run. Use a condition if you want to route a failed check to another step yourself.
+- **Hook** records a note or asks an agent to do something. Connect it like a step for **When
+  reached**. For an event such as **After a decision**, leave the hook disconnected and select
+  the event. Use **Run if** to narrow it to a particular outcome. Hooks apply within that workflow.
+- **Stop** ends the run, including any process that called this workflow.
+
+An approval controls which step runs next. The agent already working on a step follows its
+[permission mode](./permission-modes.md). To review a plan before any changes are possible, use
+permissions that require approval for those changes.
 
 ## Link a project file
 
@@ -106,12 +177,51 @@ If another client saved first, Studio pauses autosave so you can decide which ed
 If someone archived the workflow, save your edits as a copy or discard them and return to the
 library. Restoring an archived workflow is a separate action.
 
-## What happens when I send a message?
+## Choose a workflow for chat
 
-Chat works as usual. Saved and unsaved workflows in Studio never change your prompts, launch agents, install skills,
-register hooks, or run commands. A review step on the canvas describes where you want approval.
-It cannot block an agent in a chat. If you edit an actual instruction or skill file, each provider
-decides when to read it. Linking a file does not tell you whether an agent has used it.
+On web or desktop, open a saved workflow and choose **Set as project default**. Confirm the change
+to apply it to future messages in conversations that follow the project default. **Clear project
+default** removes it. A project and a folder with the same name on another server have independent
+settings.
 
-You can use Studio with the Workflows setting turned off. To run a TypeScript workflow on a
-server, see [Workflows](./workflows.md).
+In a project with saved workflows, use **Choose workflow** above the composer on web, desktop or
+mobile. Your choice follows that conversation across devices.
+
+| Choice              | What happens on your next request                                                 |
+| ------------------- | --------------------------------------------------------------------------------- |
+| Use project default | Follow the project's current choice. If it has none, chat normally.               |
+| A named workflow    | Use it for just this conversation, even if the project default changes.           |
+| No workflow         | Chat normally until you choose another option, even if the project has a default. |
+
+A request appears in the conversation once. Loopy starts an agent turn only when the workflow
+reaches a step that needs one. If a selected workflow is archived, incomplete or missing a linked
+file, fix it, choose a different workflow or explicitly choose **No workflow** before sending.
+
+## Follow a run and answer reviews
+
+Choose **View workflow run** in the conversation or **Run history** in Studio. The run shows
+the original request, the steps that ran and any decisions waiting for you. On web or desktop,
+select a node to inspect its result. Switch **Workflow version** to inspect a nested process.
+On mobile, open the run to answer a review and optionally add a reason.
+
+A run keeps the graph, nested workflows and linked guidance it started with. You can edit the
+workflow, change the default or close the window without changing a pending review. Finish or
+cancel the current run before sending another request in that conversation.
+
+If a run pauses, check the failed step, address the problem and choose **Resume** to retry.
+Completed steps keep their results. **Cancel run** stops the run permanently. To use revised
+instructions or start over, start a new run.
+
+## Share a copy
+
+In **Templates and sharing**, choose **Export workflow**. Review the instructions, including
+those of nested workflows, before you choose **Download JSON**. The file includes inline text
+and relative paths. Linked file contents, previous runs and your chat preferences stay on the
+original server.
+
+In the destination project, choose **Import workflow**, select the JSON file and review the steps.
+Choose a new name and select **Create workflow**. This creates independent copies of the workflow
+and its linked processes. Check that linked paths point to the files you expect in this project
+before running it. Importing a copy leaves the project default unchanged.
+
+For schedules, webhooks or custom code, see [TypeScript workflows](./workflows.md).

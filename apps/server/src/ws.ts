@@ -33,6 +33,7 @@ import {
   authScopeResponse,
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
+  AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
@@ -129,10 +130,14 @@ import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
-import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
+import * as StudioChat from "./project/StudioChat.ts";
+import { unavailable as studioUnavailable } from "./project/StudioSnapshot.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
+import * as StudioAgent from "./project/StudioAgent.ts";
+import * as StudioLibrary from "./project/StudioLibrary.ts";
+import * as StudioRuns from "./project/StudioRuns.ts";
 import * as StudioStorage from "./project/StudioStorage.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -270,6 +275,7 @@ import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
@@ -1451,6 +1457,7 @@ export const layerWsRpc = (
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
   settingsClient: { readonly secretReferences: boolean },
+  studioUpdates?: Reactivity.Reactivity,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -1501,7 +1508,15 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
+      const studioAgent = yield* StudioAgent.StudioAgent;
       const studio = yield* StudioStorage.StudioStorage;
+      const studioLibrary = yield* StudioLibrary.StudioLibrary;
+      const updates = studioUpdates ?? (yield* Reactivity.make);
+      const studioRuns = yield* StudioRuns.StudioRuns;
+      const studioChat = yield* StudioChat.make({
+        canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
+        managesProviders: currentSession.scopes.includes(AuthProvidersManageScope),
+      });
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
@@ -2047,16 +2062,12 @@ export const layerWsRpc = (
                 .enqueueCommand(
                   (command.type === "prepared-run.retry"
                     ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
+                    : studioChat.dispatchCommand(
                         ThreadManagementService.withCreationProvenance(command, {
                           createdBy: "user",
                           creationSource:
                             "creationSource" in command ? command.creationSource : "web",
                         }),
-                        {
-                          managesProviders:
-                            currentSession.scopes.includes(AuthProvidersManageScope),
-                        },
                       )
                   ).pipe(Effect.provide(intakeContext)),
                 )
@@ -2067,7 +2078,10 @@ export const layerWsRpc = (
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
                     if (cause._tag === "EnvironmentAuthorizationError") return cause;
-                    const detail = userFacingDispatchErrorMessage(cause);
+                    const detail =
+                      cause._tag === "StudioRunError"
+                        ? cause.message
+                        : userFacingDispatchErrorMessage(cause);
                     return new OrchestrationV2DispatchCommandError({
                       commandId: command.commandId,
                       commandType: command.type,
@@ -2231,7 +2245,7 @@ export const layerWsRpc = (
                     })
                     .pipe(
                       Effect.andThen(
-                        ThreadMessageIntake.launchThread({
+                        studioChat.launchThread({
                           commandId: input.commandId,
                           ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
                           ...(input.reuseExistingThread === undefined
@@ -2291,6 +2305,13 @@ export const layerWsRpc = (
                     projection: projectThreadProjectionForWire(result.projection),
                   })),
                   Effect.catchTags({
+                    StudioRunError: (cause) =>
+                      new OrchestrationV2ThreadLaunchError({
+                        commandId: input.commandId,
+                        projectId: input.projectId,
+                        message: cause.message,
+                        cause,
+                      }),
                     AttachmentClaimError: (cause) =>
                       new OrchestrationV2ThreadLaunchError({
                         commandId: input.commandId,
@@ -2375,10 +2396,29 @@ export const layerWsRpc = (
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
           providerSessionManager.subscribePromptSuggestion(input.threadId),
+        [WS_METHODS.studioStart]: (input) =>
+          input.threadId
+            ? Effect.fail(studioUnavailable("Start a conversation workflow by sending a message."))
+            : studioRuns.start(input, {
+                canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
+              }),
+        [WS_METHODS.studioPreferences]: (input) =>
+          updates
+            .stream([input.projectId], studioLibrary.preferences(input))
+            .pipe(Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b))),
+        [WS_METHODS.studioChoose]: (input) =>
+          updates.mutation([input.projectId], studioLibrary.choose(input)),
+        [WS_METHODS.studioExport]: (input) => studioLibrary.exportBundle(input),
+        [WS_METHODS.studioImport]: (input) =>
+          updates.mutation([input.projectId], studioLibrary.importBundle(input)),
+        [WS_METHODS.studioInspect]: (input) => studioRuns.inspect(input),
         [WS_METHODS.studioList]: (input) => studio.list(input),
         [WS_METHODS.studioGet]: (input) => studio.get(input),
-        [WS_METHODS.studioWrite]: (input) => studio.write(input),
-        [WS_METHODS.workflowsSubscribe]: (_input) => workflows.watch,
+        [WS_METHODS.studioAsk]: (input) => studioAgent.ask(input),
+        [WS_METHODS.studioWrite]: (input) =>
+          updates.mutation([input.projectId], studio.write(input)),
+        [WS_METHODS.workflowsSubscribe]: ({ studioThread }) =>
+          studioThread ? workflows.watchStudioThread(studioThread) : workflows.watch,
         [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
         [WS_METHODS.workflowsGet]: (input) =>
           workflows.get(input.runId).pipe(Effect.mapError(toWorkflowRequestError)),
@@ -3724,7 +3764,7 @@ export const layerWsRpc = (
         yield* OtherWsRpcGroup.toHandlers(otherHandlers),
       );
     }),
-  ).pipe(Layer.provide(StudioStorage.layer));
+  ).pipe(Layer.provide([StudioRuns.layer, StudioAgent.layer, StudioLibrary.layer]));
 
 // Default socket-level Defect frames end every pending client request.
 export const WS_RPC_SERVER_OPTIONS = {
@@ -3748,6 +3788,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const sql = yield* SqlClient.SqlClient;
+    const studioUpdates = yield* Reactivity.make;
     return HttpRouter.add(
       "GET",
       "/ws",
@@ -3822,6 +3863,7 @@ export const layer = Layer.unwrap(
               serverBrowser,
               reportProfiles,
               readSettingsClient(url.value),
+              studioUpdates,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

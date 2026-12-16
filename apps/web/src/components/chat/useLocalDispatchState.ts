@@ -13,6 +13,7 @@ export function useLocalDispatchState(input: {
   activeThread: Thread | undefined;
   activeLatestRun: Thread["latestRun"] | null;
   latestUserMessageId: MessageId | null;
+  recordedWithoutRun: boolean;
   phase: SessionPhase;
   activePendingApproval: RuntimeRequestId | null;
   activePendingUserInput: RuntimeRequestId | null;
@@ -29,6 +30,7 @@ export function useLocalDispatchState(input: {
     phase: input.phase,
     latestRun: input.activeLatestRun,
     latestUserMessageId: input.latestUserMessageId,
+    recordedWithoutRun: input.recordedWithoutRun,
     runtime: input.activeThread?.runtime ?? null,
     hasPendingApproval: input.activePendingApproval !== null,
     hasPendingUserInput: input.activePendingUserInput !== null,

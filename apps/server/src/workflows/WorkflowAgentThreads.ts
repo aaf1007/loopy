@@ -7,8 +7,10 @@ import {
   ProviderInstanceId,
   type RunId,
   ThreadId,
+  studioWorkflowName,
 } from "@t3tools/contracts";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
+import { studioStepLocation } from "@t3tools/shared/studio";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Digest from "effect/crypto/Digest";
@@ -146,6 +148,22 @@ const make = Effect.gen(function* () {
       if (environment !== undefined) return yield* linked.start(input, environment, id, here);
       const commandId = CommandId.make(id);
       const messageId = MessageId.make(id);
+      const message = {
+        text: input.prompt,
+        attachments: input.studioMessage?.attachments ?? [],
+        ...(input.origin.workflow === studioWorkflowName
+          ? {
+              context: {
+                version: 1 as const,
+                records: [],
+                ...input.studioMessage?.context,
+                studioStep: (
+                  studioStepLocation(input.origin.step)?.label ?? input.origin.step
+                ).slice(0, 400),
+              },
+            }
+          : {}),
+      };
       const outputSchema =
         input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema };
 
@@ -166,8 +184,11 @@ const make = Effect.gen(function* () {
             commandId,
             threadId,
             messageId,
-            text: input.prompt,
-            attachments: [],
+            ...message,
+            ...(input.studioMessage?.modelSelection
+              ? { modelSelection: input.studioMessage.modelSelection }
+              : {}),
+            ...(input.studioMessage?.freshContext ? { freshContext: true } : {}),
             mode: "queue",
             ...outputSchema,
             createdBy: "system",
@@ -215,7 +236,7 @@ const make = Effect.gen(function* () {
           runtimeMode: input.launch?.runtimeMode ?? defaults.defaultRuntimeMode,
           interactionMode: input.launch?.interactionMode ?? "default",
           workspaceStrategy: input.launch?.workspace ?? { type: "root" },
-          initialMessage: { messageId, text: input.prompt, attachments: [], ...outputSchema },
+          initialMessage: { messageId, ...message, ...outputSchema },
           createdBy: "system",
           creationSource: "server",
           workflowRun: { environmentId: here, ...input.origin },
@@ -298,10 +319,14 @@ const make = Effect.gen(function* () {
         const records = yield* threads
           .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"])
           .pipe(Effect.mapError(failed("Could not read the turn's reply")));
+        const report = subagentResultForRun(records, run);
+        // A submitted result can be the entire reply. Keep the delegated-task fallback out of the transcript.
+        const outputOnly =
+          run.output !== undefined && report.messageId === null && report.turnItemId === null;
         return {
           ending: "completed" as const,
           detail: "",
-          reply: subagentResultForRun(records, run).text,
+          reply: outputOnly ? "" : report.text,
           ...(run.output === undefined ? {} : { output: run.output.value }),
         };
       }

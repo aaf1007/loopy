@@ -3,6 +3,7 @@ import {
   MUSE_DEFAULT_MODEL,
   type ModelSelection,
   type ServerProviderModel,
+  StudioProposal,
   TextGenerationError,
 } from "@t3tools/contracts";
 import type { MuseSettings } from "../settings.ts";
@@ -399,6 +400,13 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
+    generateStudioProposal: (input) =>
+      runMuseJson({
+        operation: "generateStudioProposal",
+        modelSelection: input.modelSelection,
+        prompt: input.prompt,
+        outputSchema: StudioProposal,
+      }),
     generateReviewGuide,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;

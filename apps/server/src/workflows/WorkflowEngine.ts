@@ -1,5 +1,6 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
+import { StudioRunRef, studioWorkflowName } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import {
   ClusterWorkflowEngine,
@@ -64,6 +65,7 @@ import {
 } from "./Workflows.ts";
 import * as WorkflowStore from "./WorkflowStore.ts";
 
+const decodeStudioRef = Schema.decodeSync(Schema.fromJsonString(StudioRunRef));
 const SWEEP_EVERY = Duration.seconds(15);
 const LOOK_EVERY = Duration.minutes(1);
 const LOOK_AT_MOST = 100;
@@ -157,6 +159,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     resumes: string | null,
   ): WorkflowStore.WorkflowRun => ({
     runId: row.run_id,
+    ...(row.workflow === studioWorkflowName && row.input_json
+      ? { studio: decodeStudioRef(row.input_json) }
+      : {}),
     workflow: row.workflow,
     version: Number(row.version),
     title: row.title,
@@ -195,6 +200,10 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
 
   const start: Workflows["Service"]["start"] = Effect.fn("Workflows.start")(
     function* (name, input, options) {
+      if (name === studioWorkflowName && !options.studio)
+        return yield* new WorkflowInputError({
+          problem: "Start a saved workflow from Studio or chat.",
+        });
       // A parent written against one version of a child must not get another one's payload.
       const found =
         options.version === undefined
@@ -722,19 +731,21 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     );
   }
 
-  const questions = Effect.flatMap(store.requests, (waits) =>
-    Effect.forEach(
-      waits.filter((wait) => wait.request_json !== null),
-      (wait) =>
-        Effect.map(store.latestThread(wait.run_id), (thread) => ({
-          runId: wait.run_id,
-          name: wait.name,
-          request: WorkflowStore.jsonValue(wait.request_json ?? "null"),
-          askedAt: wait.opened_at,
-          thread,
-        })),
-    ),
-  );
+  const openQuestions = (runId?: string) =>
+    Effect.flatMap(store.requests(runId), (waits) =>
+      Effect.forEach(
+        waits.filter((wait) => wait.request_json !== null),
+        (wait) =>
+          Effect.map(store.latestThread(wait.run_id), (thread) => ({
+            runId: wait.run_id,
+            name: wait.name,
+            request: WorkflowStore.jsonValue(wait.request_json ?? "null"),
+            askedAt: wait.opened_at,
+            thread,
+          })),
+      ),
+    );
+  const questions = openQuestions();
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const triggerText = (trigger: WorkflowDefinition["triggers"][number]) => {
     if (trigger.kind === "webhook") return `webhook ${trigger.name}`;
@@ -751,6 +762,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
   };
   const summaries = [...new Set(registered.map(([definition]) => definition.name))].flatMap(
     (name) => {
+      if (name === studioWorkflowName) return [];
       const found = latest(name);
       return found === undefined
         ? []
@@ -762,20 +774,33 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     runs: Effect.map(store.runs(undefined), (rows) => rows.map(toRun)),
     questions,
   });
-  const watch: Workflows["Service"]["watch"] = Stream.unwrap(
-    Effect.gen(function* () {
-      // Subscribed before the first look, so a change in between is not missed.
-      const changes = yield* PubSub.subscribe(store.changes);
-      return Stream.concat(
-        Stream.fromEffect(snapshot),
-        // A run writes several rows per step; one list answers a burst of them.
-        Stream.fromSubscription(changes).pipe(
-          Stream.debounce(WATCH_SETTLE),
-          Stream.mapEffect(() => snapshot),
-        ),
-      );
-    }),
-  );
+  const observe = <A>(snapshot: Effect.Effect<A>) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribed before the first look, so a change in between is not missed.
+        const changes = yield* PubSub.subscribe(store.changes);
+        return Stream.concat(
+          Stream.fromEffect(snapshot),
+          // A run writes several rows per step; one list answers a burst of them.
+          Stream.fromSubscription(changes).pipe(
+            Stream.debounce(WATCH_SETTLE),
+            Stream.mapEffect(() => snapshot),
+          ),
+        );
+      }),
+    );
+
+  const watchStudioThread: Workflows["Service"]["watchStudioThread"] = (target) =>
+    observe(
+      Effect.gen(function* () {
+        const row = yield* store.latestStudioRun(target);
+        return {
+          workflows: [],
+          runs: row ? [toRun(row)] : [],
+          questions: row && row.ended_at === null ? yield* openQuestions(row.run_id) : [],
+        };
+      }),
+    ).pipe(Stream.changesWith((left, right) => JSON.stringify(left) === JSON.stringify(right)));
 
   const counts: Workflows["Service"]["counts"] = Stream.unwrap(
     Effect.gen(function* () {
@@ -793,6 +818,10 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
 
   const signal: Workflows["Service"]["signal"] = Effect.fn("Workflows.signal")(
     function* (address, value, options) {
+      if ("runId" in address && (yield* store.run(address.runId))?.workflow === studioWorkflowName)
+        return yield* new WorkflowInputError({
+          problem: "Use the approval prompt to answer a Studio review.",
+        });
       // A sender's retry of a signal that already woke a wait is not a second signal.
       if (yield* store.signalSeen(options.id)) return "delivered" as const;
       const valueJson = WorkflowStore.jsonText(value);
@@ -845,6 +874,18 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
       const wait = yield* store.waitAt({ runId, wait: name });
       // Answered already, or never asked: kept, it would answer whatever asks there next.
       if (wait === undefined || wait.request_json === null) return;
+      if ((yield* store.run(runId))?.workflow === studioWorkflowName) {
+        const schema = WorkflowStore.jsonValue(wait.schema_json) as Record<string, Schema.Json>;
+        const checked = yield* checkOutput(schema, WorkflowStore.jsonText(value));
+        if (Result.isFailure(checked))
+          return yield* new WorkflowInputError({
+            problem: "Choose one of the offered review outcomes.",
+          });
+        const woke = { expired: false, value };
+        if (yield* store.waitSignalled(runId, name, woke, `answer:${wait.token}`))
+          yield* wake(wait, woke);
+        return;
+      }
       // Named by this asking of the question, so every answer to it is one signal.
       yield* signal({ runId, wait: name }, value, { id: `answer:${wait.token}` });
     },
@@ -1019,7 +1060,8 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     storeDelete: Effect.fn("Workflows.storeDelete")(function* (key) {
       yield* keyValues.delete(key);
     }),
-    watch,
+    watch: observe(snapshot),
+    watchStudioThread,
     sweep,
   });
 });

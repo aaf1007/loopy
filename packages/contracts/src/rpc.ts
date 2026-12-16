@@ -422,9 +422,21 @@ import {
 } from "./settings.ts";
 import {
   StudioListInput,
+  StudioStartInput,
+  StudioInspectInput,
+  StudioRunView,
+  StudioRunError,
+  StudioPreferences,
+  StudioPreferencesInput,
+  StudioChooseInput,
+  StudioBundle,
+  StudioImportInput,
   StudioGetInput,
   StudioSummary,
   StudioDocument,
+  StudioAskInput,
+  StudioAgentError,
+  StudioProposal,
   StudioWriteInput,
   StudioWriteResult,
   StudioStorageError,
@@ -642,8 +654,15 @@ export const WS_METHODS = {
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
+  studioStart: "studio.start",
+  studioInspect: "studio.inspect",
+  studioPreferences: "studio.preferences",
+  studioChoose: "studio.choose",
+  studioExport: "studio.export",
+  studioImport: "studio.import",
   studioList: "studio.list",
   studioGet: "studio.get",
+  studioAsk: "studio.ask",
   studioWrite: "studio.write",
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -2325,6 +2344,37 @@ const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecyc
 });
 
 const StudioError = Schema.Union([EnvironmentAuthorizationError, StudioStorageError]);
+const WsStudioStartRpc = Rpc.make(WS_METHODS.studioStart, {
+  payload: StudioStartInput,
+  success: Schema.Struct({ runId: Schema.String }),
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioInspectRpc = Rpc.make(WS_METHODS.studioInspect, {
+  payload: StudioInspectInput,
+  success: StudioRunView,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioPreferencesRpc = Rpc.make(WS_METHODS.studioPreferences, {
+  payload: StudioPreferencesInput,
+  success: StudioPreferences,
+  stream: true,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioChooseRpc = Rpc.make(WS_METHODS.studioChoose, {
+  payload: StudioChooseInput,
+  success: StudioPreferences,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioExportRpc = Rpc.make(WS_METHODS.studioExport, {
+  payload: StudioGetInput,
+  success: StudioBundle,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsStudioImportRpc = Rpc.make(WS_METHODS.studioImport, {
+  payload: StudioImportInput,
+  success: StudioSummary,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
 const WsStudioListRpc = Rpc.make(WS_METHODS.studioList, {
   payload: StudioListInput,
   success: Schema.Array(StudioSummary),
@@ -2334,6 +2384,11 @@ const WsStudioGetRpc = Rpc.make(WS_METHODS.studioGet, {
   payload: StudioGetInput,
   success: Schema.NullOr(StudioDocument),
   error: StudioError,
+});
+const WsStudioAskRpc = Rpc.make(WS_METHODS.studioAsk, {
+  payload: StudioAskInput,
+  success: StudioProposal,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioAgentError]),
 });
 const WsStudioWriteRpc = Rpc.make(WS_METHODS.studioWrite, {
   payload: StudioWriteInput,
@@ -2569,8 +2624,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
+  WsStudioStartRpc,
+  WsStudioInspectRpc,
+  WsStudioPreferencesRpc,
+  WsStudioChooseRpc,
+  WsStudioExportRpc,
+  WsStudioImportRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
+  WsStudioAskRpc,
   WsStudioWriteRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,

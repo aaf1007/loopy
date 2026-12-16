@@ -120,3 +120,27 @@ it("links and unlinks a file without replacing draft guidance or losing routes",
   expect(edit(unlinked, { type: "undo" }).history.present).toEqual(linked.present);
   expect(edit(linked, { ...action, id: build.id }).history).toBe(linked);
 });
+
+it("groups rule edits and undoes an event registration without detaching the current node", () => {
+  const hook = createNode("hook", "Audit", { x: 0, y: 0 });
+  const before = edit(initial, { type: "add", node: hook }).history;
+  const token = Symbol();
+  function register(history: History, value: string) {
+    return edit(history, {
+      type: "configure",
+      id: hook.id,
+      token,
+      settings: {
+        kind: "hook",
+        on: "answered",
+        action: "note",
+        rule: { field: "decision", operator: "equals", value },
+      },
+    }).history;
+  }
+  const changed = register(register(before, "S"), "Ship");
+  expect(
+    edit(changed, { type: "connect", link: { from: plan.id, to: hook.id, port: "next" } }).issue,
+  ).toBe("invalid");
+  expect(edit(changed, { type: "undo" }).history.present).toEqual(before.present);
+});

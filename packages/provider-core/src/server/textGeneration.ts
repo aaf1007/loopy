@@ -4,6 +4,7 @@ import type {
   ModelSelection,
   ProjectId,
   PullRequestReviewGuide,
+  StudioProposal,
   TextGenerationError,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
@@ -115,6 +116,13 @@ export interface TranscriptionPostProcessingResult {
 }
 
 export interface ProviderTextGeneration {
+  readonly generateStudioProposal: (input: {
+    cwd: string;
+    prompt: string;
+    projectId: ProjectId;
+    modelSelection: ModelSelection;
+  }) => Effect.Effect<StudioProposal, TextGenerationError>;
+
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;

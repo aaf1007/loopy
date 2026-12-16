@@ -38,6 +38,7 @@ import {
   EyeIcon,
   type LucideIcon,
   MessagesSquareIcon,
+  WorkflowIcon,
   Redo2Icon,
   PencilIcon,
   LinkIcon,
@@ -500,8 +501,9 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const senderShell = useQuietThreadShell(folded ? senderRef : null);
   const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();
-  const senderLabel =
-    senderTitle || gt("Agent", { $context: "sender of a message from another agent" });
+  const senderLabel = userMessage.studioStep
+    ? gt("Studio")
+    : senderTitle || gt("Agent", { $context: "sender of a message from another agent" });
   // Only an environment this client is connected to can open the sender's thread there.
   const linkedSenderEnvironment = useEnvironment(row.message.linkedSender?.environmentId ?? null);
   const canOpenSender =
@@ -597,10 +599,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   const promptLink = promptLinkFor(plainText);
   const foldSummary =
+    userMessage.studioStep ??
     plainText
       .split(/\r?\n/)
       .find((line) => line.trim().length > 0)
-      ?.trim() ?? "";
+      ?.trim() ??
+    "";
   const mediaCopyRecords = mediaOnly
     ? resolvedContext.records.flatMap((record) => {
         const known = asKnownContextRecord(record);
@@ -962,7 +966,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         )}
         {folded ? (
           <FoldedMessageHeader
-            icon={MessagesSquareIcon}
+            icon={userMessage.studioStep ? WorkflowIcon : MessagesSquareIcon}
             label={senderLabel}
             fitLabel={!senderTitle}
             summary={foldSummary}

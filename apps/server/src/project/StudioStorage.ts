@@ -1,4 +1,5 @@
 import {
+  studioFormat,
   StudioStorageError,
   StudioGraph,
   StudioWriteInput,
@@ -77,8 +78,8 @@ const make = Effect.gen(function* () {
     function* (input: typeof StudioGetInput.Type) {
       const row = yield* find(input);
       if (!row) return null;
-      if (row.format !== 1) return yield* storageError();
-      return { ...summary(row), format: 1 as const, graph: yield* decode(row.graphJson) };
+      if (row.format !== 1 && row.format !== 2) return yield* storageError();
+      return { ...summary(row), format: row.format as 1 | 2, graph: yield* decode(row.graphJson) };
     },
     NodeSqliteClient.readOnly,
     Effect.mapError(storageError),
@@ -94,7 +95,10 @@ const make = Effect.gen(function* () {
       const row = yield* find(input);
       const archived = change.type === "archive";
       const graph = change.type === "save" ? yield* encode(change.graph) : row?.graphJson;
-      if (row && row.format !== 1) return { status: "invalid" } as const;
+      if (row && row.format !== 1 && row.format !== 2) return { status: "invalid" } as const;
+      const format = change.type === "save" ? studioFormat(change.graph) : (row?.format ?? 1);
+      if (change.type === "save" && change.format === 1 && (format === 2 || row?.format === 2))
+        return { status: "invalid" } as const;
       // A lost acknowledgement may replay the same creation, edit or archive.
       if (
         row &&
@@ -122,12 +126,12 @@ const make = Effect.gen(function* () {
       if (!row) {
         yield* sql`
           INSERT INTO studio_workflows (project_id, id, name, format, revision, graph_json, archived, updated_at)
-          VALUES (${projectId}, ${id}, ${name}, 1, ${next}, ${graph}, 0, ${updatedAt})
+          VALUES (${projectId}, ${id}, ${name}, ${format}, ${next}, ${graph}, 0, ${updatedAt})
         `;
       } else {
         yield* sql`
           UPDATE studio_workflows
-          SET name = ${name}, revision = ${next}, graph_json = ${graph},
+          SET name = ${name}, format = ${format}, revision = ${next}, graph_json = ${graph},
               archived = ${Number(archived)}, updated_at = ${updatedAt}
           WHERE project_id = ${projectId} AND id = ${id} AND revision = ${revision}
         `;

@@ -7269,6 +7269,67 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
+    if (command.dispatchMode.type === "studio_request") {
+      if (
+        projection.thread.deletedAt !== null ||
+        projection.thread.archivedAt !== null ||
+        threadShellFromProjection(projection).activeRunId !== null ||
+        projection.messages.some((message) => message.id === command.messageId)
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "This conversation can no longer accept a workflow request.",
+        });
+      }
+      const now = yield* DateTime.now;
+      const record = emit(events, command);
+      const request = {
+        threadId: command.threadId,
+        runId: null,
+        nodeId: null,
+        createdBy: command.createdBy,
+        creationSource: command.creationSource,
+        text: command.text,
+        attachments: command.attachments,
+        ...(command.context ? { context: command.context } : {}),
+        updatedAt: now,
+      };
+      yield* record({
+        type: "message.updated",
+        threadId: command.threadId,
+        occurredAt: now,
+        payload: {
+          ...request,
+          id: command.messageId,
+          role: "user",
+          streaming: false,
+          createdAt: now,
+        },
+      });
+      yield* record({
+        type: "turn-item.updated",
+        threadId: command.threadId,
+        occurredAt: now,
+        payload: {
+          ...request,
+          type: "user_message",
+          messageId: command.messageId,
+          id: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
+          inputIntent: "turn_start",
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: yield* nextTurnItemOrdinal(projection),
+          status: "completed",
+          title: null,
+          startedAt: now,
+          completedAt: now,
+        },
+      });
+      return;
+    }
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (

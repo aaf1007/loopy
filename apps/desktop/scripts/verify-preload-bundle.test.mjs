@@ -80,6 +80,15 @@ describe("desktop preload bundle verifier", () => {
     );
   });
 
+  it("exposes the system version used to check desktop window support", () => {
+    assert.doesNotThrow(() =>
+      verifyPreloadBundle(`
+        ${validPreload}
+        process.getSystemVersion().split(".");
+      `),
+    );
+  });
+
   it("runs a preload that reads the page's DOM while loading", () => {
     assert.doesNotThrow(() =>
       verifyPreloadBundle(`

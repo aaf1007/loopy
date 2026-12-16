@@ -1,3 +1,4 @@
+import { StudioThreadControl } from "./StudioThreadControl";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
@@ -1918,6 +1919,17 @@ function ThreadDetailBody(
                     </View>
                   ) : (
                     <>
+                      {props.serverConfig?.environment.capabilities.studioChoices &&
+                      props.queuedRunEdit === null ? (
+                        <StudioThreadControl
+                          key={selectedThreadKey}
+                          environmentId={props.environmentId}
+                          threadId={props.selectedThread.id}
+                          projectId={props.selectedThread.projectId}
+                          enabled={props.serverConfig.settings.workflowsEnabled}
+                          contentMaxWidth={contentMaxWidth}
+                        />
+                      ) : null}
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}

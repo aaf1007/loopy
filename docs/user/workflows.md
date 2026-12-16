@@ -1,17 +1,20 @@
 # Workflows
 
-A workflow is a TypeScript script that chains agents, plain code, schedules, webhooks, issue and pull request events, and questions to you into one durable run that survives server restarts. Each step's result is saved when it succeeds, so restarts pick up where the run left off and failures do not lose earlier work. Workflows are an early feature: start runs from the `t3` CLI or a trigger, and follow them in the app.
+A workflow saves the result of each completed step. It can wait for you to review a decision
+and pick up where it left off after a server restart.
 
-For one prompt on a timer or webhook, use a scheduled task. Use a workflow when work has stages — such as triage, a fix, your approval, and a release.
-
-Use [Studio](./studio.md) to design and save a visual workflow for a project. Studio works with
-this Labs setting off. Saving a graph cannot start a run.
+- Use [Studio](./studio.md) to connect agents, checks and human reviews on a project canvas.
+  Start a saved workflow from Studio, choose it in a conversation or set a project default.
+  You can design and save workflows while the Labs setting is off.
+- Use a TypeScript workflow for custom code, schedules, webhooks or issue and pull request
+  events. Start it from the `t3` CLI or a trigger. The rest of this guide covers that option.
+- For one prompt on a timer or webhook, use a scheduled task.
 
 ## Turn on workflows
 
 Workflows are a Labs feature, off by default. Turn on **Settings → Labs → Workflows** for the server that runs them. On a server without a desktop, set `"workflowsEnabled": true` in `userdata/settings.json` in its T3 home (`~/.loopy` by default). While off, nothing in the workflows folder runs and `t3 workflow` says how to turn it on; runs are kept and continue once it is on again.
 
-## Create a workflow
+## Create a TypeScript workflow
 
 Workflow files live in `~/.loopy/workflows/` (or wherever `T3CODE_WORKFLOWS` points — a folder or a single file). The server watches the folder and reloads changes without a restart.
 
