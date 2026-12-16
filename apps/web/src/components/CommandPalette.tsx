@@ -287,6 +287,8 @@ import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { isPreviewDesktop } from "../branding";
+import { openPreviewGuide } from "./onboarding/PreviewGuideHost";
 import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { settingsForThisPlatform, SETTINGS_SECTION_LABELS } from "./settings/settingsSearch";
@@ -1808,6 +1810,20 @@ function OpenCommandPaletteDialog(props: {
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/workflows" });
+      },
+    });
+  }
+
+  if (isPreviewDesktop()) {
+    actionItems.push({
+      kind: "action",
+      value: "action:preview-guide",
+      title: gt("Explore Loopy Preview"),
+      description: gt("Try worktree threads, editable diffs, and Studio in a sample project."),
+      searchTerms: ["what's new", "features", "demos", "worktree", "studio", "onboarding"],
+      icon: <CompassIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openPreviewGuide();
       },
     });
   }

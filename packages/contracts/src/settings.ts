@@ -516,6 +516,7 @@ export const ClientSettingsSchema = Schema.Struct({
   onboardingCompletedAt: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  previewGuideSeen: Schema.optionalKey(Schema.Int),
   workspaceTour: Schema.NullOr(WorkspaceTourProgress).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2119,6 +2120,7 @@ export const ClientSettingsPatch = Schema.Struct({
   environmentIdentificationMode: Schema.optionalKey(EnvironmentIdentificationMode),
   glassOpacity: Schema.optionalKey(GlassOpacity),
   onboardingCompletedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  previewGuideSeen: Schema.optionalKey(Schema.Int),
   workspaceTour: Schema.optionalKey(Schema.NullOr(WorkspaceTourProgress)),
   fontSizeInterface: Schema.optionalKey(InterfaceFontSize),
   fontSizePrompt: Schema.optionalKey(PromptFontSize),

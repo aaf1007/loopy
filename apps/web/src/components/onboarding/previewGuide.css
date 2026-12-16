@@ -1,0 +1,41 @@
+[data-preview-worktrees] {
+  grid-template-areas: "brand" "workspace" "guide";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+[data-preview-coach] {
+  grid-area: guide;
+}
+
+@media (width >= 48rem) {
+  [data-preview-worktrees] {
+    grid-template-areas: "brand conversation" "sidebar conversation" "guide conversation";
+    grid-template-columns: 18rem minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  [data-preview-worktrees] aside {
+    grid-area: sidebar;
+  }
+
+  [data-preview-conversation] {
+    grid-area: conversation;
+  }
+
+  [data-preview-coach] {
+    background: var(--sidebar);
+    border-inline-end: 1px solid var(--sidebar-border);
+  }
+}
+
+@media (width >= 48rem) and (height < 32rem) {
+  [data-preview-worktrees] {
+    grid-template-areas: "brand conversation" "sidebar conversation" "sidebar guide";
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  [data-preview-coach] {
+    background: transparent;
+    border: none;
+  }
+}

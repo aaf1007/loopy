@@ -1,5 +1,7 @@
 import {
   Handle,
+  MarkerType,
+  type Edge,
   Position,
   type NodeProps,
   type Node,
@@ -24,7 +26,16 @@ import {
 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
-import { accepts, isResource, outputs, type Kind, type Port, type Step } from "./studio.logic";
+import {
+  accepts,
+  isResource,
+  outputs,
+  type Kind,
+  type Port,
+  type Step,
+  type Link,
+  type Graph,
+} from "./studio.logic";
 
 export const kinds = {
   trigger: {
@@ -262,3 +273,67 @@ function StudioLink(props: EdgeProps) {
 }
 export const nodeTypes = { step: StudioNode };
 export const edgeTypes = { studio: StudioLink };
+
+export function linkKey(l: Link) {
+  return `${l.from}/${l.port}/${l.to}`;
+}
+
+export function useStudioGraph(
+  graph: Graph,
+  {
+    selectedNode,
+    selectedLink,
+    activity,
+  }: {
+    selectedNode?: string | null | undefined;
+    selectedLink?: Link | undefined;
+    activity?: ReadonlyMap<string, StepProgress> | undefined;
+  } = {},
+) {
+  const m = useMessages();
+  const baseNodes: FlowNode[] = graph.nodes.map((n, index) => ({
+    type: "step",
+    id: n.id,
+    data: activity ? { ...n, progress: activity.get(n.id) } : n,
+    position: n.position,
+    width: nodeWidth,
+    height: nodeHeight,
+    selected: selectedNode === n.id,
+    ariaLabel:
+      `${index + 1} · ${n.name}` + (activity?.has(n.id) ? ` · ${activity.get(n.id)?.label}` : ""),
+  }));
+  const byId = new Map(baseNodes.map((node) => [node.id, node]));
+  const edges: Edge[] = graph.links.map((l) => {
+    const id = linkKey(l);
+    const selected = selectedLink === l;
+    const from = byId.get(l.from)!;
+    const to = byId.get(l.to)!;
+    const guidance = l.port === "guidance";
+    const color = selected
+      ? "var(--primary)"
+      : guidance || l.port === "first"
+        ? "var(--success-foreground)"
+        : l.port === "second"
+          ? "var(--warning-foreground)"
+          : "var(--muted-foreground)";
+    const label = portLabel(from.data, l.port, m);
+    return {
+      type: "studio",
+      id,
+      source: l.from,
+      target: l.to,
+      sourceHandle: l.port,
+      targetHandle: guidance ? "asset" : "in",
+      label: l.port === "next" ? undefined : label,
+      ariaLabel: `${from.ariaLabel} → ${to.ariaLabel} · ${label}`,
+      markerEnd: { type: MarkerType.ArrowClosed, color },
+      style: {
+        stroke: color,
+        strokeWidth: selected ? 3 : 1.6,
+        strokeDasharray: guidance ? "5 4" : undefined,
+      },
+    };
+  });
+
+  return { baseNodes, byId, edges };
+}

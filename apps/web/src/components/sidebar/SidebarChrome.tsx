@@ -189,7 +189,7 @@ function SidebarBrand({ variant }: { variant: SidebarStageBackdropVariant | null
   );
 }
 
-function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVariant | null }) {
+export function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVariant | null }) {
   return (
     <span className="flex min-w-0 items-center gap-1">
       {variant === "preview" ? (

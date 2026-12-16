@@ -1,4 +1,4 @@
-import { APP_STAGE_LABEL, HOSTED_APP_CHANNEL } from "~/branding";
+import { HOSTED_APP_CHANNEL, isPreviewDesktop } from "~/branding";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
@@ -1039,6 +1039,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "preview-guide",
+    title: msg("Explore Loopy Preview"),
+    to: "/settings/about",
+    searchTerms: [msg("new features demos worktree threads editable diffs Studio")],
+    desktopOnly: true,
+  },
+  {
     id: "workspace-tour",
     title: msg("Take the tour"),
     to: "/settings/about",
@@ -1749,10 +1756,12 @@ export function settingsForThisPlatform(
   items: ReadonlyArray<SettingsSearchItem>,
 ): ReadonlyArray<SettingsSearchItem> {
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
+  const preview = isPreviewDesktop();
   return items.filter(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
-      (item.id !== "cli-command" || APP_STAGE_LABEL !== "Preview") &&
+      (item.id !== "cli-command" || !preview) &&
+      (item.id !== "preview-guide" || preview) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)) &&

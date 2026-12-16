@@ -3,12 +3,10 @@ import {
   Background,
   getNodesBounds,
   getViewportForBounds,
-  MarkerType,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
   type Connection,
-  type Edge,
 } from "@xyflow/react";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -39,7 +37,6 @@ import {
   type Graph,
   type History,
   type Kind,
-  type Link,
   type Point,
   type Step,
 } from "./studio.logic";
@@ -50,7 +47,8 @@ import {
   nodeHeight,
   nodeTypes,
   nodeWidth,
-  portLabel,
+  useStudioGraph,
+  linkKey,
   type FlowNode,
   type StepProgress,
 } from "./StudioNode";
@@ -222,19 +220,11 @@ function Canvas({
     }
     send({ type: "connect", link: { from: c.source, port, to: c.target } });
   });
-  const baseNodes: FlowNode[] = graph.nodes.map((n, index) => ({
-    type: "step",
-    id: n.id,
-    data: execution ? { ...n, progress: execution.activity.get(n.id) } : n,
-    position: n.position,
-    width: nodeWidth,
-    height: nodeHeight,
-    selected: chatting ? chat.focus === n.id : step === n,
-    ariaLabel:
-      `${index + 1} · ${n.name}` +
-      (execution?.activity.get(n.id) ? ` · ${execution.activity.get(n.id)?.label}` : ""),
-  }));
-  const byId = new Map(baseNodes.map((node) => [node.id, node]));
+  const { baseNodes, byId, edges } = useStudioGraph(graph, {
+    selectedNode: chatting ? chat.focus : step?.id,
+    selectedLink: link,
+    activity: execution?.activity,
+  });
   const fit = useStableCallback(() => {
     const el = panel.current;
     if (!el || !graph.nodes.length) return;
@@ -365,36 +355,6 @@ function Canvas({
   const nodes = moving
     ? baseNodes.map((n) => (n.id === moving.id ? { ...n, position: moving.position } : n))
     : baseNodes;
-  const edges: Edge[] = graph.links.map((l) => {
-    const from = byId.get(l.from)!;
-    const to = byId.get(l.to)!;
-    const guidance = l.port === "guidance";
-    const color =
-      link === l
-        ? "var(--primary)"
-        : guidance || l.port === "first"
-          ? "var(--success-foreground)"
-          : l.port === "second"
-            ? "var(--warning-foreground)"
-            : "var(--muted-foreground)";
-    const label = portLabel(from.data, l.port, m);
-    return {
-      type: "studio",
-      id: linkKey(l),
-      source: l.from,
-      target: l.to,
-      sourceHandle: l.port,
-      targetHandle: guidance ? "asset" : "in",
-      label: l.port === "next" ? undefined : label,
-      ariaLabel: `${from.ariaLabel} → ${to.ariaLabel} · ${label}`,
-      markerEnd: { type: MarkerType.ArrowClosed, color },
-      style: {
-        stroke: color,
-        strokeWidth: link === l ? 3 : 1.6,
-        strokeDasharray: guidance ? "5 4" : undefined,
-      },
-    };
-  });
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" onKeyDownCapture={handleKeys}>
       <div className="flex flex-wrap items-center gap-1 border-b px-3 py-2">
@@ -670,7 +630,4 @@ function Canvas({
       </Dialog>
     </div>
   );
-}
-function linkKey(l: Link) {
-  return `${l.from}/${l.port}/${l.to}`;
 }

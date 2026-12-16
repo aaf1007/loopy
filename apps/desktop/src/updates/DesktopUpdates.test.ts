@@ -1398,9 +1398,89 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  const previewFeed =
+    "provider: generic\nurl: https://github.com/aaf1007/loopy/releases/download/preview/\nchannel: preview\nupdaterCacheDirName: loopy-preview-updater\n";
+
+  it.effect.each([
+    { reason: "no configured feed", appUpdateYml: "" },
+    { reason: "a different host", appUpdateYml: previewFeed.replace("github.com", "example.org") },
+    {
+      reason: "a different channel",
+      appUpdateYml: previewFeed.replace("channel: preview", "channel: latest"),
+    },
+    {
+      reason: "a shared cache",
+      appUpdateYml: previewFeed.replace("loopy-preview-updater", "loopy-updater"),
+    },
+  ])("disables Preview updates with $reason", ({ appUpdateYml }) => {
+    const harness = makeHarness({ appVersion: "0.1.11-preview.20261214.43", appUpdateYml });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.equal((yield* updates.getState).status, "disabled");
+        assert.isFalse((yield* updates.check("menu")).checked);
+        assert.equal(harness.checkCount(), 0);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect(
+    "downloads only newer Preview builds in the background and waits for installation",
+    () => {
+      const version = "0.1.11-preview.20261214.44";
+      const harness = makeHarness({
+        appVersion: "0.1.11-preview.20261214.43",
+        appUpdateYml: previewFeed,
+        checkForUpdates: Effect.sync(() => {
+          harness.emit("update-available", { version });
+        }),
+        downloadUpdate: Effect.sync(() => {
+          harness.emit("update-downloaded", { version });
+        }),
+      });
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          assert.equal(harness.channel(), "preview");
+          assert.deepEqual(harness.feedUrls(), []);
+          for (const other of [
+            "1.0.0",
+            "1.0.0-nightly.20261214.50",
+            "0.1.11-preview.20261214.42",
+          ]) {
+            harness.emit("update-available", { version: other });
+            yield* flushCallbacks;
+            assert.isNull((yield* updates.getState).availableVersion);
+          }
+          yield* TestClock.adjust("15 seconds");
+          assert.equal(harness.downloadCount(), 1);
+          assert.equal((yield* updates.getState).downloadedVersion, version);
+          assert.equal(harness.quitAndInstalls(), 0);
+          assert.isTrue(yield* Effect.isFailure(updates.setChannel("latest")));
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
+  );
+
+  it.effect("rejects a Preview offered to Stable", () => {
+    const harness = makeHarness();
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-available", { version: "4.0.0-preview.20261214.44" });
+        yield* flushCallbacks;
+        assert.isNull((yield* updates.getState).availableVersion);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("keeps Preview off Stable and Nightly even with a configured mirror", () => {
     const harness = makeHarness({
       appVersion: "0.1.11-preview.20261214.43",
+      appUpdateYml: previewFeed,
       policy: managed({ feedUrl: "https://updates.example.com/loopy" }),
     });
     return Effect.scoped(

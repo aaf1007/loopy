@@ -38,7 +38,7 @@ import {
   setProjectFileQueryData,
 } from "../files/projectFilesQueryState";
 import { Button } from "../ui/button";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { DiffEditorControls } from "./DiffEditorControls";
 
 async function readWorkingFile({ environmentId, cwd, relativePath }: FileSaveTarget) {
   const result = await runAtomCommand(appAtomRegistry, projectEnvironment.readFileForEdit, {
@@ -271,25 +271,13 @@ function WorkingFileEditor({
         close();
       }}
     >
-      <div className="flex min-h-10 flex-wrap items-center gap-2 border-b border-border/60 px-2 py-1">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{source.file.name}</span>
-        <span role="status" className="text-2xs text-muted-foreground">
-          {failure ? gt("Not saved") : pending ? gt("Saving…") : gt("Saved")}
-        </span>
-        {!comparison && (
-          <ToggleGroup value={[view.mode]} onValueChange={(values) => changeView(values[0] ?? "")}>
-            <Toggle value="diff">
-              <T>Diff</T>
-            </Toggle>
-            <Toggle value="file">
-              <T>File</T>
-            </Toggle>
-          </ToggleGroup>
-        )}
-        <Button size="xs" variant="outline" onClick={close}>
-          {comparison ? gt("Back") : gt("Done")}
-        </Button>
-      </div>
+      <DiffEditorControls
+        path={source.file.name}
+        mode={comparison ? null : view.mode}
+        onModeChange={changeView}
+        onClose={close}
+        status={failure ? gt("Not saved") : pending ? gt("Saving…") : gt("Saved")}
+      />
       {failure && (
         <div
           role="alert"
