@@ -33,6 +33,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CirclePlayIcon,
   PlusIcon,
   SmartphoneIcon,
   TerminalIcon,
@@ -41,9 +42,14 @@ import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
+import { isPreviewDesktop } from "../../branding";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
+import {
+  updateClientSettings,
+  useClientSettings,
+  usePersistEnvironmentProviderInstanceMutation,
+} from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -103,6 +109,7 @@ import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ACPRegistryIcon } from "../Icons";
+import { openPreviewGuide } from "./PreviewGuideHost";
 import { WelcomeMascot } from "./WelcomeBrand";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -148,6 +155,15 @@ export function WelcomePage({
     canShare: canReadRelay && canWriteRelay,
     policy: useManagedPolicy(environmentId),
   });
+  const firstRun = useClientSettings((settings) => settings.onboardingCompletedAt === null);
+  const [profileChosen, setProfileChosen] = useState(false);
+  const isPreview = isPreviewDesktop();
+  const showStableImport =
+    isPrimary &&
+    firstRun &&
+    !profileChosen &&
+    isPreview &&
+    Boolean(window.desktopBridge?.readStableProfile);
   const scans = useProjectScans([environmentId]);
   const [storedSelection, storeSelection] = useLocalStorage(
     welcomeImportSelectionKey(environmentId),
@@ -193,7 +209,7 @@ export function WelcomePage({
     }
 
     holdPageRef.current = true;
-    const completion = completeOnboarding({ startTour: true })
+    const completion = completeOnboarding({ startTour: !isPreview })
       .then(async () => {
         if (completionErrorToastIdRef.current !== null) {
           toastManager.close(completionErrorToastIdRef.current);
@@ -284,7 +300,7 @@ export function WelcomePage({
             <header className="flex flex-col items-center text-center">
               <WelcomeMascot />
               <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                <T>Welcome to Loopy</T>
+                {isPreview ? <T>Welcome to Loopy Preview</T> : <T>Welcome to Loopy</T>}
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
                 <T>
@@ -295,55 +311,173 @@ export function WelcomePage({
                   .
                 </T>
               </p>
+              {isPreview ? (
+                <div className="mt-3">
+                  <Button size="sm" variant="outline" onClick={openPreviewGuide}>
+                    <CirclePlayIcon aria-hidden />
+                    <T>Explore Loopy Preview</T>
+                  </Button>
+                </div>
+              ) : null}
             </header>
-            <div className="mt-8 border-t border-border/60">
-              <AgentsSection
+            {showStableImport ? (
+              <StableImport
                 environmentId={environmentId}
-                label={label}
-                isPrimary={isPrimary}
-                onImportSourceEnabled={() => scans[0]?.refresh()}
+                canWrite={projectImport.canWrite}
+                onImport={projectImport.runImport}
+                onContinue={() => {
+                  projectImport.setSelectedKeys(new Set(), { optedOut: true });
+                  setProfileChosen(true);
+                }}
               />
-              <ProjectsSection
-                scan={scans[0]}
-                projectImport={projectImport}
-                isImporting={isImporting}
-              />
-              {showPhone ? <PhoneSection environmentId={environmentId} /> : null}
-            </div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              {agentReady ? (
-                <span />
-              ) : (
-                <Button variant="ghost-muted" disabled={isImporting} onClick={start}>
-                  <T>Start without an agent</T>
-                </Button>
-              )}
-              <div className="flex items-center gap-3">
-                {agentReady ? null : (
-                  <span className="text-xs text-muted-foreground">
-                    <T>Set up one agent to start.</T>
-                  </span>
-                )}
-                <Button disabled={!agentReady || isImporting} onClick={start}>
-                  {isImporting
-                    ? selected.length > 0
-                      ? gt("Importing…")
-                      : gt("Starting…")
-                    : newCount > 0
-                      ? gt(
-                          "{count, plural, one {Import {count} project and start} other {Import {count} projects and start}}",
-                          { count: newCount },
-                        )
-                      : selected.length > 0
-                        ? gt("Import threads and start")
-                        : gt("Start", { $context: "verb, finishes setup" })}
-                </Button>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="mt-8 border-t border-border/60">
+                  <AgentsSection
+                    environmentId={environmentId}
+                    label={label}
+                    isPrimary={isPrimary}
+                    onImportSourceEnabled={() => scans[0]?.refresh()}
+                  />
+                  <ProjectsSection
+                    scan={scans[0]}
+                    projectImport={projectImport}
+                    isImporting={isImporting}
+                  />
+                  {showPhone ? <PhoneSection environmentId={environmentId} /> : null}
+                </div>
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  {agentReady ? (
+                    <span />
+                  ) : (
+                    <Button variant="ghost-muted" disabled={isImporting} onClick={start}>
+                      <T>Start without an agent</T>
+                    </Button>
+                  )}
+                  <div className="flex items-center gap-3">
+                    {agentReady ? null : (
+                      <span className="text-xs text-muted-foreground">
+                        <T>Set up one agent to start.</T>
+                      </span>
+                    )}
+                    <Button disabled={!agentReady || isImporting} onClick={start}>
+                      {isImporting
+                        ? selected.length > 0
+                          ? gt("Importing…")
+                          : gt("Starting…")
+                        : newCount > 0
+                          ? gt(
+                              "{count, plural, one {Import {count} project and start} other {Import {count} projects and start}}",
+                              { count: newCount },
+                            )
+                          : selected.length > 0
+                            ? gt("Import threads and start")
+                            : gt("Start", { $context: "verb, finishes setup" })}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
     </SidebarInset>
+  );
+}
+
+function StableImport({
+  environmentId,
+  canWrite,
+  onImport,
+  onContinue,
+}: {
+  environmentId: EnvironmentId;
+  canWrite: boolean;
+  onImport: ReturnType<typeof useProjectImport>["runImport"];
+  onContinue: () => void;
+}) {
+  const [projects, setProjects] = useState(true);
+  const [preferences, setPreferences] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const copySelection = async () => {
+    const profile = await window.desktopBridge?.readStableProfile?.({
+      environmentId,
+      projects: canWrite && projects,
+      preferences,
+    });
+    if (!profile) return false;
+    if (preferences) await updateClientSettings(profile.preferences);
+    if (!canWrite || !projects || !profile.projects.length) return true;
+    const selection = profile.projects.map(({ path, title }) => ({
+      environmentId,
+      path,
+      title,
+      key: onboardingProjectKey(environmentId, path),
+    }));
+    return onImport(selection, "stable");
+  };
+
+  const importProfile = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    const copied = await copySelection().catch(() => false);
+    setBusy(false);
+    if (copied) onContinue();
+    else setFailed(true);
+  };
+
+  return (
+    <section className="mx-auto mt-8 w-full max-w-md space-y-4 text-sm">
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <h2 className="font-semibold">
+          <T>Import from Stable</T>
+        </h2>
+        <p className="text-muted-foreground">
+          <T>Copy your choices once from Loopy (Beta). Threads and credentials stay in Stable.</T>
+        </p>
+        <div className="flex flex-wrap gap-5">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={canWrite && projects}
+              disabled={busy || !canWrite}
+              onCheckedChange={(value) => setProjects(value === true)}
+            />
+            <T>Project list</T>
+          </label>
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={preferences}
+              disabled={busy}
+              onCheckedChange={(value) => setPreferences(value === true)}
+            />
+            <T>Preferences</T>
+          </label>
+        </div>
+        {canWrite && projects ? (
+          <p className="text-xs text-muted-foreground">
+            <T>Both apps will open the same project files.</T>
+          </p>
+        ) : null}
+      </div>
+      {failed ? (
+        <p role="alert" className="text-destructive">
+          <T>Some items were unavailable. Retry or continue with the current profile.</T>
+        </p>
+      ) : null}
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button variant="outline" disabled={busy} onClick={onContinue}>
+          {failed ? <T>Continue</T> : <T>Start fresh</T>}
+        </Button>
+        <Button
+          disabled={busy || (!preferences && !(canWrite && projects))}
+          onClick={() => void importProfile()}
+        >
+          {busy ? <T>Importing…</T> : <T>Import and continue</T>}
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -1548,7 +1682,12 @@ function useProjectImport({
       });
   };
 
-  const runImport = async (selection: typeof candidates) => {
+  const runImport = async (
+    selection: ReadonlyArray<
+      Pick<ImportCandidate, "environmentId" | "key" | "path" | "title" | "projectId">
+    >,
+    source: "history" | "stable" = "history",
+  ) => {
     if (isImporting) return;
     const hasAccess = () =>
       selection.every((candidate) =>
@@ -1620,6 +1759,10 @@ function useProjectImport({
           stopForDeniedAccess();
           return false;
         }
+        if (source === "stable") {
+          importedProjectsCount += 1;
+          continue;
+        }
         const threadImportResult = await importThreads({
           environmentId,
           input: { projectId, expectedWorkspaceRoot: candidate.path },
@@ -1657,6 +1800,10 @@ function useProjectImport({
       if (refreshEnvironments.has(scan.environmentId)) scan.refresh();
     }
     setIsImporting(false);
+    if (source === "stable") {
+      lastImportSelectionRef.current = [];
+      return importedProjectsCount === selection.length;
+    }
     const importedThreadCount = importedThreadTotal();
     if (importedProjectsCount < selection.length) {
       if (importedThreadCount > 0 && skippedThreadCount > 0) {

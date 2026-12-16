@@ -22,10 +22,27 @@ unreadable settings with defaults.
 
 ## Guided tour
 
-After first-time setup, Loopy starts a tour of the workspace controls.
+After first-time setup, the regular Loopy app starts a tour of the workspace controls.
 Use **Next** and **Back** to move between steps, or press **Esc** to skip the tour.
 To start it again, choose **Take the tour** from the command palette or go to
 **Settings → About**.
+
+## Explore Loopy Preview
+
+On Mac, Loopy Preview offers its own guide after setup. Choose **Explore Loopy Preview** on the
+Welcome page to try it before you decide whether to import anything. **Import from Stable**
+can copy project paths and selected preferences. Chats and credentials stay in the original
+profile. Both apps can still edit the same files if you open the same project folder.
+
+The guide uses a sample project to show how to [follow agents on separate branches](thread-sidebar.md),
+[edit a change](source-control.md#edit-a-change) and [plan a review in Studio](studio.md).
+Follow the highlighted controls or use **Next**. Choose a chapter from the menu above each step.
+Edits and connections stay in the sample. **Copy prompt** copies text to the clipboard. Review
+the prompt and choose a suitable Git project before sending it.
+
+Select **Skip tour** or press **Esc** to close the guide. Preview remembers this until a new guide is
+available. To replay it, choose **Explore Loopy Preview** in the command palette or **Settings →
+About → Start tour**. **Take the tour** still opens the workspace controls tour.
 
 ## Agents
 

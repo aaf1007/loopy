@@ -152,6 +152,15 @@ describe("desktop update button state", () => {
 });
 
 describe("desktop update UI helpers", () => {
+  it("links Preview builds to the rolling release and keeps versioned links for Stable", () => {
+    expect(getDesktopUpdateReleaseUrl("0.1.11-preview.20261215.19")).toBe(
+      "https://github.com/aaf1007/loopy/releases/tag/preview",
+    );
+    expect(getDesktopUpdateReleaseUrl("0.3.0")).toBe(
+      "https://github.com/aaf1007/loopy/releases/tag/v0.3.0",
+    );
+  });
+
   it.each(["owner/repo/extra", "owner#notes/repo", "owner/repo?tab=notes"])(
     "falls back to upstream for an invalid configured repository: %s",
     (repository) => {

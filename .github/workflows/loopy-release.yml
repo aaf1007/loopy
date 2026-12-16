@@ -8,7 +8,7 @@ name: Loopy Release
 # LOOPY_SIGNED_RELEASES repository variable is `true`, which makes them signed
 # and notarized. Linux and Windows builds are unsigned. A manual run is an
 # unsigned dry run whose output stays in workflow artifacts.
-# Green pushes to main also build signed, artifact-only macOS Previews.
+# Green pushes to main also refresh the signed macOS Preview prerelease.
 # Runbook: docs/operations/06_loopy-release.md.
 
 on:
@@ -34,7 +34,8 @@ jobs:
     # A workflow_run has access to signing secrets even when the triggering run did not.
     if: >-
       github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.event == 'push' &&
+      (github.repository == 'aaf1007/loopy' &&
+       github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
        github.event.workflow_run.head_branch == 'main' &&
@@ -258,11 +259,22 @@ jobs:
           trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
           app="$(ls -d "$mount"/*.app)"
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            [[ "$(basename "$app")" == "Loopy (Preview).app" ]]
-            [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == io.github.aaf1007.loopy.preview ]]
-            [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]]
-            [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" == loopy-preview ]]
-            [[ ! -f "$app/Contents/Resources/app-update.yml" ]]
+            test "$(basename "$app")" = "Loopy (Preview).app"
+            test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = io.github.aaf1007.loopy.preview
+            test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+            test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = loopy-preview
+            config="$app/Contents/Resources/app-update.yml"
+            grep -Fx 'provider: generic' "$config"
+            grep -Fx 'channel: preview' "$config"
+            grep -Fx 'url: https://github.com/aaf1007/loopy/releases/download/preview/' "$config"
+            grep -Fx 'updaterCacheDirName: loopy-preview-updater' "$config"
+            # The updater installs the ZIP. Check it contains the same signed app as the DMG.
+            ditto -x -k "release/Loopy-$VERSION-${{ matrix.arch }}.zip" "$RUNNER_TEMP/loopy-zip"
+            update="$RUNNER_TEMP/loopy-zip/Loopy (Preview).app"
+            codesign --verify --deep --strict "$update"
+            cmp "$app/Contents/_CodeSignature/CodeResources" "$update/Contents/_CodeSignature/CodeResources"
+            cmp "$app/Contents/MacOS/Loopy (Preview)" "$update/Contents/MacOS/Loopy (Preview)"
+            xcrun stapler validate "$update"
           fi
           codesign --verify --deep --strict --verbose=2 "$app"
           team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
@@ -281,8 +293,13 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
             mkdir -p release-publish
-            cp release/*.dmg release-publish/
-            git rev-parse HEAD > release-publish/commit.txt
+            arch="${{ matrix.arch }}"
+            cp "release/Loopy-Preview-$arch.dmg" "release/Loopy-$VERSION-$arch.zip" release-publish/
+            cp "release/Loopy-$VERSION-$arch.zip.blockmap" release-publish/
+            manifest=preview-mac.yml
+            if [[ "$arch" == x64 ]]; then manifest=preview-mac-x64.yml; fi
+            cp release/preview-mac.yml "release-publish/$manifest"
+            git rev-parse HEAD > "release-publish/commit-$arch.txt"
             exit 0
           fi
           shopt -s nullglob
@@ -309,7 +326,10 @@ jobs:
           compression-level: 0
 
   release:
-    if: github.event_name != 'workflow_run'
+    if: needs.preflight.outputs.version != ''
+    concurrency:
+      group: ${{ github.event_name == 'workflow_run' && 'loopy-preview-publish' || github.run_id }}
+      cancel-in-progress: false
     name: Release
     needs: [preflight, build]
     runs-on: ubuntu-latest
@@ -335,7 +355,7 @@ jobs:
       - name: Download desktop artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: desktop-*
+          pattern: ${{ github.event_name == 'workflow_run' && 'loopy-preview-mac-*' || 'desktop-*' }}
           merge-multiple: true
           path: release-assets
 
@@ -364,6 +384,56 @@ jobs:
           name: updater-manifest
           path: release-assets/*.yml
           if-no-files-found: error
+
+      - name: Publish rolling macOS Preview
+        if: github.event_name == 'workflow_run' && needs.preflight.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          CANDIDATE: ${{ github.event.workflow_run.head_sha }}
+        working-directory: release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[0-9]+$ ]] || exit 1
+          grep -Fx "version: '$VERSION'" preview-mac.yml
+          for arch in arm64 x64; do
+            grep -Fx "$CANDIDATE" "commit-$arch.txt"
+            grep -F "url: Loopy-$VERSION-$arch.zip" preview-mac.yml
+            test -s "Loopy-Preview-$arch.dmg"
+            test -s "Loopy-$VERSION-$arch.zip"
+            test -s "Loopy-$VERSION-$arch.zip.blockmap"
+          done
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$tip" != "$CANDIDATE" ]]; then
+            echo "A newer merge superseded this Preview."
+            exit 0
+          fi
+          title="Loopy Preview $VERSION"
+          notes="Signed macOS test build from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$CANDIDATE. Install the arm64 DMG for Apple Silicon or x64 for Intel. Preview updates separately from Stable."
+          if ! gh release view preview >/dev/null 2>&1; then
+            gh release create preview --target "$CANDIDATE" --draft --prerelease --latest=false --title "$title" --notes "$notes"
+          fi
+          # Never replace assets on a stable release, even if its tag is named preview.
+          if [[ "$(gh release view preview --json isPrerelease --jq .isPrerelease)" != true ]]; then
+            echo "::error::Refusing to replace assets without a confirmed Preview prerelease."
+            exit 1
+          fi
+          cp commit-arm64.txt commit.txt
+          gh release upload preview --clobber Loopy-Preview-*.dmg "Loopy-$VERSION-"*.zip "Loopy-$VERSION-"*.zip.blockmap commit.txt
+          # Publish the manifest only after both archives are available.
+          gh release upload preview --clobber preview-mac.yml
+          gh release edit preview --draft=false --prerelease --latest=false --title "$title" --notes "$notes"
+          # Keep the previous archives for clients that already fetched their manifest.
+          gh release view preview --json assets --jq '.assets[].name' > assets.txt
+          for arch in arm64 x64; do
+            grep -E "^Loopy-[0-9.]+-preview[.][0-9]{8}[.][0-9]+-${arch}[.]zip$" assets.txt |
+              sort -Vr | tail -n +3 | while read -r old; do
+                [[ "$old" != "Loopy-$VERSION-$arch.zip" ]] || continue
+                gh release delete-asset preview "$old" --yes
+                gh release delete-asset preview "$old.blockmap" --yes
+              done
+          done
 
       - name: Create draft release
         if: needs.preflight.outputs.release == 'true'

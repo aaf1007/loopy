@@ -31,3 +31,8 @@ export const APP_DISPLAY_NAME =
   formatAppDisplayName({ baseName: APP_BASE_NAME, stageLabel: APP_STAGE_LABEL });
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
 export const DESKTOP_DOWNLOAD_URL = "https://github.com/aaf1007/loopy/releases";
+
+// A browser connected to a Preview server still uses its own local profile and onboarding.
+export function isPreviewDesktop(): boolean {
+  return injectedDesktopAppBranding?.stageLabel === "Preview";
+}

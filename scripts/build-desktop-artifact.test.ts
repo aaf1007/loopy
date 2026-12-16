@@ -539,6 +539,23 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
+      const signedPreview = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.0.41-preview.20260912.1589",
+        true,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.nestedPropertyVal(signedPreview, "dmg.artifactName", "Loopy-Preview-${arch}.dmg");
+      assert.deepEqual(signedPreview.publish, [
+        {
+          provider: "generic",
+          channel: "preview",
+          url: "https://github.com/aaf1007/loopy/releases/download/preview/",
+        },
+      ]);
       assert.equal(previewChannel.appId, "io.github.aaf1007.loopy.preview");
       assert.equal(previewChannel.productName, "Loopy (Preview)");
       assert.deepNestedPropertyVal(previewChannel, "mac.protocols", [

@@ -12,7 +12,12 @@ import type {
 import { AuthAccessTokenResult, AuthSessionState } from "./auth.ts";
 import { AdvertisedEndpoint } from "./remoteAccess.ts";
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
-import { type ClientSettings, type QuitConfirmationMode, SnapShotShortcut } from "./settings.ts";
+import {
+  ClientSettingsPatch,
+  type ClientSettings,
+  type QuitConfirmationMode,
+  SnapShotShortcut,
+} from "./settings.ts";
 import type { EditorId } from "./editor.ts";
 import { KeybindingShortcut, type PreviewForwardedShortcut } from "./keybindings.ts";
 
@@ -1110,6 +1115,34 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const StableImportSelection = Schema.Struct({
+  environmentId: EnvironmentId,
+  projects: Schema.Boolean,
+  preferences: Schema.Boolean,
+});
+
+export const StablePreferences = Schema.Struct({
+  chatWidth: ClientSettingsPatch.fields.chatWidth,
+  diffLayout: ClientSettingsPatch.fields.diffLayout,
+  diffColorScheme: ClientSettingsPatch.fields.diffColorScheme,
+  diffIgnoreWhitespace: ClientSettingsPatch.fields.diffIgnoreWhitespace,
+  wordWrap: ClientSettingsPatch.fields.wordWrap,
+  fontSizeInterface: ClientSettingsPatch.fields.fontSizeInterface,
+  fontSizeCode: ClientSettingsPatch.fields.fontSizeCode,
+  fontSizeTerminal: ClientSettingsPatch.fields.fontSizeTerminal,
+  fontSizePrompt: ClientSettingsPatch.fields.fontSizePrompt,
+  timestampFormat: ClientSettingsPatch.fields.timestampFormat,
+  sidebarProjectSortOrder: ClientSettingsPatch.fields.sidebarProjectSortOrder,
+  sidebarThreadSortOrder: ClientSettingsPatch.fields.sidebarThreadSortOrder,
+  sendShortcut: ClientSettingsPatch.fields.sendShortcut,
+  language: ClientSettingsPatch.fields.language,
+});
+
+export const StableProfile = Schema.Struct({
+  projects: Schema.Array(Schema.Struct({ title: Schema.String, path: Schema.String })),
+  preferences: StablePreferences,
+});
+
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   /** `null` until the desktop host has read the login shell's environment; ask again later. */
@@ -1143,6 +1176,9 @@ export interface DesktopBridge {
   /** The environment ID recorded in this app's T3 home, such as its own machine's background service. */
   getHostEnvironmentId?: () => Promise<string | null>;
   getLocalEnvironmentBearerToken: () => Promise<string>;
+  readStableProfile?: (
+    selection: typeof StableImportSelection.Type,
+  ) => Promise<typeof StableProfile.Type | null>;
   getClientSettings: () => Promise<ClientSettings | null>;
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;

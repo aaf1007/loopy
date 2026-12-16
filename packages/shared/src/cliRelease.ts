@@ -6,6 +6,7 @@ import { compareSemverVersions } from "./semver.ts";
 // Loopy's own releases; T3 Code's `t3` builds are never offered as Loopy updates.
 const CLI_RELEASE_REPOSITORY = "aaf1007/loopy";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
+export const PREVIEW_FEED_URL = `${CLI_RELEASES_PAGE_URL}/download/preview/`;
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 
@@ -99,7 +100,7 @@ export function crossesReleaseTrack(fromVersion: string, toVersion: string): boo
   return from !== to && from !== "preview" && to !== "preview";
 }
 
-/** The desktop update track a build belongs to. Preview builds have no feed and read as Stable. */
+/** Switchable desktop tracks. Preview uses its own fixed feed outside track switching. */
 export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }

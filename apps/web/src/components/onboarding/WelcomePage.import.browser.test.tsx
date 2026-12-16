@@ -28,6 +28,7 @@ type CreateProjectInput = {
   input: { projectId: ProjectId; workspaceRoot: string };
 };
 const state = vi.hoisted(() => ({
+  stageLabel: "Beta",
   sessions: new Map<string, unknown>(),
   projects: null as unknown,
   providers: null as unknown,
@@ -54,6 +55,10 @@ const state = vi.hoisted(() => ({
   closeTerminal: vi.fn(),
 }));
 
+vi.mock(import("../../branding"), async (original) => ({
+  ...(await original()),
+  isPreviewDesktop: () => state.stageLabel === "Preview",
+}));
 vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
   const actual = await original();
   return {
@@ -326,7 +331,8 @@ async function mountWelcome() {
 
 // The mocked modules read `state`, so every test starts by replacing all of it.
 // Returns the clock spy so each test can `using` it; the spy would otherwise outlive the test.
-function setup() {
+function setup(stageLabel: "Beta" | "Preview" = "Beta") {
+  state.stageLabel = stageLabel;
   const now = vi.spyOn(Date, "now").mockReturnValue(NOW);
   state.sessions.clear();
   for (const id of [primaryId]) {
@@ -370,6 +376,87 @@ function setup() {
   localStorage.removeItem(welcomeImportSelectionKey(primaryId));
   return now;
 }
+
+it("imports only project roots from Stable without selecting provider history", async () => {
+  using _now = setup("Preview");
+  const readStableProfile = vi.fn().mockResolvedValue({
+    projects: [{ path: "/projects/first", title: "First" }],
+    preferences: {},
+  });
+  vi.stubGlobal("desktopBridge", { readStableProfile });
+  try {
+    await using _screen = await mountWelcome();
+    expect(pageText()).toContain("Welcome to Loopy Preview");
+    await act(async () => {
+      document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')[1]!.click();
+    });
+    await click("Import and continue");
+    expect(readStableProfile).toHaveBeenCalledWith({
+      environmentId: primaryId,
+      projects: true,
+      preferences: false,
+    });
+    expect(state.createProject).toHaveBeenCalledOnce();
+    expect(appAtomRegistry.get(projectsAtom())[0]?.workspaceRoot).toBe("/projects/first");
+    await click("Start");
+    expect(state.importThreads).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("lets Preview continue when the Stable profile is missing", async () => {
+  using _now = setup("Preview");
+  const readStableProfile = vi.fn().mockResolvedValue(null);
+  vi.stubGlobal("desktopBridge", { readStableProfile });
+  try {
+    await using _screen = await mountWelcome();
+    await click("Import and continue");
+    expect(pageText()).toContain("Some items were unavailable");
+    await click("Continue");
+    await click("Start");
+    expect(readStableProfile).toHaveBeenCalledOnce();
+    expect(state.createProject).not.toHaveBeenCalled();
+    expect(state.importThreads).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the regular workspace tour and hides Preview actions in Beta", async () => {
+  using _now = setup();
+  appAtomRegistry.set(candidatesAtom(), []);
+  const readStableProfile = vi.fn();
+  vi.stubGlobal("desktopBridge", { readStableProfile });
+  try {
+    await using _screen = await mountWelcome();
+    expect(pageText()).not.toContain("Loopy Preview");
+    expect(pageText()).not.toContain("Import from Stable");
+    await click("Start");
+    expect(state.completeOnboarding).toHaveBeenCalledWith({ startTour: true });
+    expect(readStableProfile).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("starts Preview fresh without reading Stable or importing history", async () => {
+  using _now = setup("Preview");
+  const readStableProfile = vi.fn();
+  vi.stubGlobal("desktopBridge", { readStableProfile });
+  try {
+    await using _screen = await mountWelcome();
+    expect(pageText()).toContain("Explore Loopy Preview");
+    await click("Start fresh");
+    await click("Start");
+    expect(state.completeOnboarding).toHaveBeenCalledWith({ startTour: false });
+    expect(readStableProfile).not.toHaveBeenCalled();
+    expect(state.createProject).not.toHaveBeenCalled();
+    expect(state.importThreads).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it("rechecks after project creation and can retry its history without recreating the project", async () => {
   using _now = setup();

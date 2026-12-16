@@ -23,7 +23,6 @@ import {
   FlaskConicalOffIcon,
   FolderTreeIcon,
   PilcrowIcon,
-  PencilIcon,
   Rows3Icon,
   TextWrapIcon,
   ChevronRightIcon,
@@ -124,6 +123,7 @@ import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
+import { EditDiffButton } from "./diffs/DiffEditorControls";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
 import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
@@ -1905,21 +1905,7 @@ export default function DiffPanel({
                       return (
                         <>
                           {canEditDiff(fileDiff) && (
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <Button
-                                    variant="ghost-muted"
-                                    size="icon-micro"
-                                    aria-label={gt("Edit {path}", { path })}
-                                    onClick={() => startEditing(fileDiff)}
-                                  />
-                                }
-                              >
-                                <PencilIcon />
-                              </TooltipTrigger>
-                              <TooltipPopup>{gt("Edit {path}", { path })}</TooltipPopup>
-                            </Tooltip>
+                            <EditDiffButton path={path} onClick={() => startEditing(fileDiff)} />
                           )}
                           <DiffFileHeaderSuffix
                             filePath={path}

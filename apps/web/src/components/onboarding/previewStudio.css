@@ -1,0 +1,10 @@
+[data-preview-studio="approve"]
+  :is([data-nodeid="review"][data-handleid="first"], [data-nodeid="implement"][data-handleid="in"]),
+[data-preview-studio="revise"]
+  :is([data-nodeid="review"][data-handleid="second"], [data-nodeid="revise"][data-handleid="in"]),
+[data-preview-studio="loop"]
+  :is([data-nodeid="revise"][data-handleid="next"], [data-nodeid="review"][data-handleid="in"]) {
+  outline: 2px solid var(--primary);
+  outline-offset: 5px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 15%, transparent);
+}
