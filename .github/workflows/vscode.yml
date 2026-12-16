@@ -161,7 +161,7 @@ jobs:
             launcher=("$PWD/editor/Visual Studio Code.app/Contents/Resources/app/bin/code")
           else
             sha256sum -c code.sha256 loopy.vsix.sha256
-            unzip -q code.zip -d editor
+            pwsh -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath code.zip -DestinationPath editor -ErrorAction Stop'
             launcher=(bash "$PWD/editor/bin/code")
           fi
           cli=("${launcher[@]}" --user-data-dir "$PWD/profile" --extensions-dir "$PWD/extensions")
