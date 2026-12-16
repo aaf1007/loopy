@@ -1,3 +1,4 @@
+import { LOOPY_CONNECT_NAME } from "@t3tools/client-runtime/contract-labels";
 import { useAuth, useClerk } from "@clerk/react";
 import { MessageSquareIcon, ServerIcon, SmartphoneIcon } from "lucide-react";
 import { msg, useMessages } from "gt-react";
@@ -16,7 +17,7 @@ export const T3_CONNECT_ACCOUNT_PAGES = [
     content: <MobileClientsUserProfilePage />,
   },
   {
-    label: "T3 Connect",
+    label: LOOPY_CONNECT_NAME,
     url: "t3-connect",
     icon: <ServerIcon className="size-4" />,
     content: <T3ConnectUserProfilePage />,

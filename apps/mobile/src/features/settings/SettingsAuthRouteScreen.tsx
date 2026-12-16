@@ -1,3 +1,4 @@
+import { LOOPY_CONNECT_NAME } from "@t3tools/client-runtime/contract-labels";
 import { useAuth } from "@clerk/expo";
 import {
   AuthView,
@@ -14,7 +15,7 @@ import { T3ConnectProfilePage } from "../cloud/T3ConnectProfilePage";
 const USER_PROFILE_CUSTOM_PAGES = [
   {
     path: "t3-connect",
-    label: "T3 Connect",
+    label: LOOPY_CONNECT_NAME,
     icon: "globe",
     content: <T3ConnectProfilePage />,
   },

@@ -73,9 +73,9 @@ export function RelayClientInstallDialog() {
           </DialogTitle>
           <DialogDescription>
             {isInstalling
-              ? gt("Loopy is preparing this environment for secure access through T3 Connect.")
+              ? gt("Loopy is preparing this environment for secure access through Loopy Connect.")
               : gt(
-                  "Loopy needs the relay client to make this environment available through T3 Connect.",
+                  "Loopy needs the relay client to make this environment available through Loopy Connect.",
                 )}
           </DialogDescription>
         </DialogHeader>
