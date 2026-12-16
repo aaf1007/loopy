@@ -12,7 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -50,6 +50,7 @@ interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  checkout?: { name: string; path: string; onNewThread: () => void } | undefined;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
@@ -75,6 +76,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  checkout,
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
@@ -295,6 +297,38 @@ export const ChatHeader = memo(function ChatHeader({
             <WorkspaceBreadcrumbSeparator>
               <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
             </WorkspaceBreadcrumbSeparator>
+          </>
+        ) : null}
+        {checkout ? (
+          <>
+            <WorkspaceBreadcrumbItem className="max-w-[35%] shrink">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label={gt("New thread in {checkout}", { checkout: checkout.name })}
+                      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      onClick={checkout.onNewThread}
+                      disabled={!canOperateThread}
+                    />
+                  }
+                >
+                  <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
+                  <MiddleTruncate
+                    data-slot="workspace-breadcrumb-text"
+                    value={checkout.name}
+                    showTitle={false}
+                    variant="cap-aligned"
+                  />
+                </TooltipTrigger>
+                <TooltipPopup>
+                  <div>{gt("New thread in {checkout}", { checkout: checkout.name })}</div>
+                  <div className="max-w-80 break-all">{checkout.path}</div>
+                </TooltipPopup>
+              </Tooltip>
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator />
           </>
         ) : null}
         {parentThreadLink ? (

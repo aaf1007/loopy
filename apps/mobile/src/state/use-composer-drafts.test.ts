@@ -2099,6 +2099,23 @@ describe("mobile composer drafts", () => {
     expect(getComposerDraftSnapshot(second).text).toBe("second idea");
   });
 
+  it("keeps a bot in its own environment and drops Home when retargeting a project", () => {
+    const environmentId = EnvironmentId.make("work");
+    const projectId = ProjectId.make("project");
+    const key = createNewTaskDraft({ environmentId, projectId: ProjectId.make("scratch") });
+    const bot = { id: "44444444-4444-4444-8444-444444444444", home: true };
+    updateComposerDraftSettings(key, { bot });
+    const saved = appAtomRegistry.get(composerDraftsAtom);
+    expect(
+      decodePersistedComposerState({ schemaVersion: 1, drafts: saved }).drafts[key]?.bot,
+    ).toEqual(bot);
+    expect(clearComposerDraftContentState(saved, key)[key]).toBeUndefined();
+    retargetNewTaskDraft(key, { environmentId, projectId });
+    expect(getComposerDraftSnapshot(key).bot).toEqual({ ...bot, home: false });
+    retargetNewTaskDraft(key, { environmentId: EnvironmentId.make("home"), projectId });
+    expect(getComposerDraftSnapshot(key).bot).toBeUndefined();
+  });
+
   it("retargets a new-task draft to another project, keeping only a pull request workspace", () => {
     const from = {
       environmentId: EnvironmentId.make("environment-1"),

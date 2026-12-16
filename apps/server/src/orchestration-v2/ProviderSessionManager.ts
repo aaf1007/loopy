@@ -1,3 +1,5 @@
+import { codexBotContext } from "../provider/CodexDeveloperInstructions.ts";
+import { BotService } from "../bots/BotService.ts";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -16,6 +18,7 @@ import {
   type OrchestrationV2Subagent,
   ProviderInstanceId,
   ProviderSessionId,
+  supportsBotConnectors,
   type RunId,
   ThreadId,
   type OrchestrationV2TurnItem,
@@ -472,6 +475,7 @@ export const layerWithOptions = (
     ProviderSessionManagerV2,
     Effect.gen(function* () {
       const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+      const bots = yield* Effect.serviceOption(BotService);
       const fileSystem = yield* FileSystem.FileSystem;
       const mcpSessionRegistry = yield* McpSessionRegistry.McpSessionRegistry;
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
@@ -639,10 +643,18 @@ export const layerWithOptions = (
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
-                const subagent = yield* projectionStore.getThread(threadId).pipe(
-                  Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
-                  Effect.orElseSucceed(() => false),
+                const identity = yield* projectionStore.getThread(threadId).pipe(Effect.option);
+                const subagent = Option.exists(
+                  identity,
+                  (thread) => thread.lineage.relationshipToParent === "subagent",
                 );
+                const bot =
+                  !subagent &&
+                  Option.exists(identity, (thread) => thread.bot !== undefined) &&
+                  (yield* registry.get(providerInstanceId).pipe(
+                    Effect.map((adapter) => supportsBotConnectors(adapter.driver)),
+                    Effect.orElseSucceed(() => false),
+                  ));
                 const existing = yield* mcpSessions.read(threadId);
                 if (existing !== undefined) {
                   // Reserve before async validation so release cannot revoke between validation and reservation.
@@ -668,6 +680,7 @@ export const layerWithOptions = (
                     (Option.isNone(backgroundWait) ||
                       resolved.capabilities.has("background-wait") === backgroundWait.value) &&
                     // A credential issued while the lineage read failed is replaced once it works.
+                    (resolved.thread.bot === true) === bot &&
                     (resolved.thread.subagent === true) === subagent
                   ) {
                     return { mcpCredentialId: existing.providerSessionId, issued: false };
@@ -681,6 +694,7 @@ export const layerWithOptions = (
                   browserToolsAvailable,
                   capabilities,
                   subagent,
+                  ...(bot ? { bot: true } : {}),
                 });
                 yield* mcpSessions.set({
                   ...credential.config,
@@ -2522,6 +2536,41 @@ export const layerWithOptions = (
       ): ProviderAdapter.ProviderAdapterV2SessionRuntime => {
         const providerSessionId = runtime.providerSessionId;
         const subscribeEvents = makeEventSubscription(eventSubscribers);
+        const prepareBot = Effect.fn("ProviderSessionManager.prepareBot")(function* (
+          input:
+            | ProviderAdapter.ProviderAdapterV2TurnInput
+            | ProviderAdapter.ProviderAdapterV2ResumeTurnInput,
+        ) {
+          if (!input.appThread.bot) return undefined;
+          const failure = (detail: string) =>
+            new ProviderAdapter.ProviderAdapterProtocolError({ driver: runtime.driver, detail });
+          if (Option.isNone(bots)) return yield* failure("Bots are unavailable on this host");
+          return yield* bots.value
+            .prepareTurn({
+              thread: input.appThread,
+              runId: input.runId,
+              query: "message" in input ? input.message.text : "",
+              driver: options.configureMcp === false ? undefined : runtime.driver,
+            })
+            .pipe(Effect.mapError((error) => failure(error.message)));
+        });
+        const botEntries = (text: string) =>
+          runtime.driver === "codex" ? codexBotContext(text) : [{ key: "loopy_bot", text }];
+        const withBot = (
+          input: ProviderAdapter.ProviderAdapterV2TurnInput,
+          text: string | undefined,
+        ) => {
+          if (!text) return input;
+          if (supportsBotConnectors(runtime.driver) || runtime.driver === "acpRegistry") {
+            return { ...input, appContext: [...(input.appContext ?? []), ...botEntries(text)] };
+          }
+          const prefix = text + "\n\nCurrent request\n";
+          return {
+            ...input,
+            inlineContextLength: (input.inlineContextLength ?? 0) + prefix.length,
+            message: { ...input.message, text: prefix + input.message.text },
+          };
+        };
         const turnMetrics = (operation: string, model?: string) =>
           withMetrics({
             counter: providerTurnsTotal,
@@ -2739,7 +2788,15 @@ export const layerWithOptions = (
           startTurn: (input) =>
             busyTurn(input, () =>
               agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+                Effect.flatMap((agentFeedback) =>
+                  input.appThread.bot
+                    ? prepareBot(input).pipe(
+                        Effect.flatMap((text) =>
+                          runtime.startTurn({ ...withBot(input, text), agentFeedback }),
+                        ),
+                      )
+                    : runtime.startTurn({ ...input, agentFeedback }),
+                ),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),
@@ -2748,7 +2805,17 @@ export const layerWithOptions = (
             : {
                 resumeTurn: (input: ProviderAdapter.ProviderAdapterV2ResumeTurnInput) =>
                   busyTurn(input, () =>
-                    runtime.resumeTurn!(input).pipe(
+                    prepareBot(input).pipe(
+                      Effect.flatMap((text) =>
+                        runtime.resumeTurn!(
+                          text
+                            ? {
+                                ...input,
+                                appContext: [...(input.appContext ?? []), ...botEntries(text)],
+                              }
+                            : input,
+                        ),
+                      ),
                       turnMetrics("resume", input.modelSelection.model),
                     ),
                   ),

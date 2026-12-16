@@ -287,6 +287,7 @@ describe("V2 environment commands", () => {
             modelSelection: v2Projection.thread.modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
+            bot: { id: "b7bb9ad9-4c3d-457f-a02d-92a42ca95ddf", home: false },
             branch: "feature",
             worktreePath: "/workspace/project-worktrees/feature",
             createdAt: "2026-06-20T00:00:00.000Z",
@@ -297,6 +298,7 @@ describe("V2 environment commands", () => {
       expect(launches[0]).toMatchObject({
         threadId: v2ThreadId,
         title: "Continue here",
+        bot: { id: "b7bb9ad9-4c3d-457f-a02d-92a42ca95ddf", home: false },
         generateTitle: true,
         workspaceStrategy: {
           type: "existing_worktree",

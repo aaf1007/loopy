@@ -5,6 +5,7 @@ import { describe, it } from "vite-plus/test";
 
 import {
   buildCodexAdditionalContext,
+  codexBotContext,
   CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
 } from "./CodexDeveloperInstructions.ts";
 
@@ -27,6 +28,37 @@ describe("buildCodexAdditionalContext", () => {
           );
         }
       },
+    );
+  });
+});
+
+describe("bot context", () => {
+  it("keeps the Soul, every note, and the tool instructions within Codex's UTF-8 limit", () => {
+    const text = "x".repeat(3999) + "🦦" + "整理任务\n".repeat(1800) + "Use bot_tools";
+    const parts = codexBotContext(text);
+    NodeAssert.ok(parts.length > 2);
+    NodeAssert.ok(
+      parts.every(
+        (part) =>
+          Buffer.byteLength(part.text) <= CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES &&
+          part.text === Buffer.from(part.text).toString(),
+      ),
+    );
+    NodeAssert.equal(
+      parts
+        .toSorted((a, b) => a.key.localeCompare(b.key))
+        .map((part) => part.text)
+        .join(""),
+      text,
+    );
+  });
+
+  it("gives only bot chats a reminder to follow the latest revision", () => {
+    const runtime = { model: "custom" };
+    NodeAssert.equal(buildCodexAdditionalContext(runtime).t3_code_bot, undefined);
+    NodeAssert.match(
+      buildCodexAdditionalContext({ ...runtime, bot: true }).t3_code_bot!.value,
+      /newest loopy_bot/,
     );
   });
 });

@@ -1275,6 +1275,7 @@ describe("thread outbox", () => {
       creation: {
         projectId: ProjectId.make("project-1"),
         workspaceMode: "worktree",
+        bot: { id: "44444444-4444-4444-8444-444444444444", home: false },
         branch: "fork/feature",
         worktreePath: null,
         startFromOrigin: false,

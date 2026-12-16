@@ -124,6 +124,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
+import { BotSettingsSection } from "../bots/BotSettingsSection";
 import { SidebarLayoutRow } from "./SidebarLayoutSettings";
 import { useSearchableSetting } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
@@ -1422,6 +1423,7 @@ export function ChatSettingsPanel() {
         </AdvancedSettings>
       </SettingsSection>
 
+      <BotSettingsSection />
       <SettingsSection id="follow-ups" title={gt("Follow-ups")}>
         <SettingsRow
           {...setting("follow-up-behavior")}

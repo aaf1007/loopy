@@ -1,0 +1,352 @@
+import {
+  BotError,
+  supportsBotConnectors,
+  type BotBinding,
+  type BotConnectorTest,
+  type BotDirectory,
+  type BotDocument,
+  type BotGrant,
+  type BotProfile,
+  type BotSelection,
+  type BotWrite,
+  type BotWriteResult,
+  type OrchestrationV2AppThread,
+  type ProjectId,
+  type RunId,
+} from "@t3tools/contracts";
+import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as DateTime from "effect/DateTime";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import { makeBotConnectorClient } from "./BotConnectorClient.ts";
+import {
+  applyNoteChange,
+  botContext,
+  eligibleNotes,
+  recallNotes,
+  type NoteChange,
+} from "./BotMemory.ts";
+import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
+
+type BotThread = Pick<
+  OrchestrationV2AppThread,
+  "id" | "bot" | "projectId" | "archivedAt" | "deletedAt" | "lineage"
+>;
+const invalid = (message: string) => new BotError({ code: "invalid", message });
+const denied = () =>
+  new BotError({ code: "denied", message: "This bot does not have permission to use that tool." });
+const unsupported = () =>
+  new BotError({
+    code: "unsupported",
+    message: "This bot has connectors. Choose Codex or Claude Code to use them.",
+  });
+const requireEnabled = (profile: StoredProfile) =>
+  profile.enabled
+    ? Effect.void
+    : Effect.fail(
+        new BotError({
+          code: "disabled",
+          message: "This bot is disabled. Restore it in Bots to continue.",
+        }),
+      );
+
+const make = Effect.gen(function* () {
+  const random = yield* SecureRandom.SecureRandom;
+  const store = yield* makeBotStore;
+  const client = makeBotConnectorClient(yield* SecretResolver, store.directory);
+  const snapshot = Effect.fn("BotService.snapshot")(function* (): Effect.fn.Return<
+    BotDirectory,
+    BotError
+  > {
+    const profiles = yield* store.profiles();
+    const connectors = yield* store.connectors();
+    const homes = yield* store.homes();
+    return {
+      connectors,
+      bots: profiles.map(
+        ({ id, name, avatar, revision, enabled, modelSelection, notes, grants }) => ({
+          id,
+          name,
+          avatar,
+          revision,
+          enabled,
+          modelSelection,
+          pending: notes.filter((note) => note.status === "suggested").length,
+          toolCount: grants.reduce((count, grant) => count + grant.tools.length, 0),
+          needsReview: grants.some(
+            (grant) =>
+              !connectors.some(
+                (connector) => connector.id === grant.id && connector.revision === grant.revision,
+              ),
+          ),
+          homeThreadId: homes.get(id) ?? null,
+        }),
+      ),
+    };
+  });
+  const get = Effect.fn("BotService.get")(function* (
+    id: string,
+  ): Effect.fn.Return<BotDocument, BotError> {
+    const { soulVersion, ...settings } = yield* store.profile(id);
+    const soul = yield* store.readSoul({ ...settings, soulVersion });
+    const notes = yield* store.readNotes(id, settings.notes);
+    return { ...settings, notes, soul };
+  });
+  const testConnector = Effect.fn("BotService.testConnector")(function* (input: BotConnectorTest) {
+    yield* store.prepareDirectory;
+    return yield* client.discover(input);
+  });
+  const checkGrants = Effect.fn("BotService.checkGrants")(function* (grants: readonly BotGrant[]) {
+    const seen = new Set<string>();
+    for (const grant of grants) {
+      if (seen.has(grant.id) || new Set(grant.tools).size !== grant.tools.length)
+        return yield* invalid("Select each connector and tool once.");
+      seen.add(grant.id);
+      const connector = yield* store.connector(grant.id);
+      if (connector.revision !== grant.revision) return yield* conflict();
+      if (grant.tools.some((name) => !connector.tools.some((tool) => tool.name === name)))
+        return yield* denied();
+    }
+  });
+  const saveMemory = Effect.fn("BotService.saveMemory")(function* (
+    profile: StoredProfile,
+    change: NoteChange,
+  ) {
+    const now = DateTime.formatIso(yield* DateTime.now);
+    const next = applyNoteChange({
+      notes: profile.notes,
+      change,
+      now,
+      version: yield* random.uuidV4(),
+    });
+    if (next instanceof Error) return yield* next;
+    if (next.write)
+      yield* store.writeText(profile.id, next.write.version, "MEMORY.md", next.write.text);
+    const result = yield* store.saveProfile({
+      ...profile,
+      notes: next.notes,
+      revision: profile.revision + 1,
+    });
+    if (
+      "version" in change &&
+      change.version &&
+      profile.notes.some((note) => note.version === change.version && note.status === "suggested")
+    ) {
+      yield* store.discardSuggestion(profile.id, change.version);
+    }
+    return result;
+  });
+  const saveProfile = Effect.fn("BotService.saveProfile")(function* (
+    profile: BotProfile,
+    previous?: StoredProfile,
+  ) {
+    yield* checkGrants(profile.grants);
+    const { soul, ...settings } = profile;
+    const id = previous?.id ?? (yield* random.uuidV4());
+    const soulVersion =
+      previous && (yield* store.readSoul(previous)) === soul
+        ? previous.soulVersion
+        : yield* random.uuidV4();
+    if (previous?.soulVersion !== soulVersion)
+      yield* store.writeText(id, soulVersion, "SOUL.md", soul);
+    return yield* store.saveProfile({
+      id,
+      revision: (previous?.revision ?? 0) + 1,
+      ...settings,
+      soulVersion,
+      notes: previous?.notes ?? [],
+    });
+  });
+  const write = Effect.fn("BotService.write")(function* (
+    input: BotWrite,
+  ): Effect.fn.Return<BotWriteResult, BotError> {
+    if (input.type === "create") return yield* saveProfile(input.profile);
+    if (input.type === "connect") {
+      const { previous, name, connection } = input;
+      const connectors = yield* store.connectors();
+      if (
+        previous &&
+        !connectors.some(
+          (saved) => saved.id === previous.id && saved.revision === previous.revision,
+        )
+      )
+        return yield* conflict();
+      if (
+        connectors.some(
+          (saved) => saved.name.toLowerCase() === name.toLowerCase() && saved.id !== previous?.id,
+        )
+      ) {
+        return yield* invalid("A connector already uses this name.");
+      }
+      const tools = yield* testConnector(input);
+      return yield* store.saveConnector({
+        id: previous?.id ?? (yield* random.uuidV4()),
+        revision: (previous?.revision ?? 0) + 1,
+        name,
+        type: connection.type,
+        connection,
+        tools,
+      });
+    }
+    if (input.type === "disconnect") return yield* store.disconnect(input);
+    const profile = yield* store.profile(input.id);
+    if (profile.revision !== input.revision) return yield* conflict();
+    if (input.type === "enable")
+      return yield* store.saveProfile({
+        ...profile,
+        enabled: input.enabled,
+        revision: input.revision + 1,
+      });
+    if (input.type === "update") return yield* saveProfile(input.profile, profile);
+    return yield* saveMemory(profile, input.change);
+  });
+
+  const bind = Effect.fn("BotService.bind")(function* (input: {
+    selection: BotSelection;
+    projectId: ProjectId | null;
+    driver: string | undefined;
+  }): Effect.fn.Return<BotBinding, BotError> {
+    const profile = yield* store.profile(input.selection.id);
+    yield* requireEnabled(profile);
+    if (input.selection.home && input.projectId !== null)
+      return yield* invalid("Home must start without a project.");
+    if (profile.grants.length > 0 && !supportsBotConnectors(input.driver))
+      return yield* unsupported();
+    if (input.selection.home && (yield* store.homes()).has(profile.id))
+      return yield* invalid("This bot already has a Home chat. Open it from Bots.");
+    return { ...input.selection, projectId: input.projectId, revision: profile.revision };
+  });
+  const forThread = Effect.fn("BotService.forThread")(function* (thread: BotThread) {
+    if (
+      !thread.bot ||
+      thread.lineage.relationshipToParent === "subagent" ||
+      thread.archivedAt !== null ||
+      thread.deletedAt !== null ||
+      (thread.bot.projectId !== null && thread.projectId !== thread.bot.projectId)
+    ) {
+      return yield* denied();
+    }
+    const profile = yield* store.profile(thread.bot.id);
+    yield* requireEnabled(profile);
+    return { profile, projectId: thread.bot.projectId };
+  });
+  const prepareTurn = Effect.fn("BotService.prepareTurn")(function* (input: {
+    readonly thread: BotThread;
+    readonly runId: RunId;
+    readonly query: string;
+    readonly driver: string | undefined;
+  }) {
+    const { profile, projectId } = yield* forThread(input.thread);
+    const hasBotTools = supportsBotConnectors(input.driver);
+    if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
+    const soul = yield* store.readSoul(profile);
+    const notes = recallNotes(
+      yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId)),
+      input.query,
+    );
+    yield* store.recordTurn(input.thread.id, {
+      id: profile.id,
+      revision: profile.revision,
+      runId: input.runId,
+      versions: notes.map((note) => note.version),
+    });
+    return botContext({
+      profile: { ...profile, soul },
+      revision: profile.revision,
+      notes,
+      hasBotTools,
+    });
+  });
+
+  const tools = Effect.fn("BotService.tools")(function* (thread: BotThread) {
+    const { profile } = yield* forThread(thread);
+    const connectors = yield* store.connectors();
+    const allowed = [];
+    for (const grant of profile.grants) {
+      if (!connectors.some((entry) => entry.id === grant.id && entry.revision === grant.revision))
+        continue;
+      const connector = yield* store.connector(grant.id);
+      if (connector.revision !== grant.revision) continue;
+      for (const tool of connector.tools) {
+        if (grant.tools.includes(tool.name)) allowed.push({ connector: connector.name, ...tool });
+      }
+    }
+    return allowed;
+  });
+  const call = Effect.fn("BotService.call")(function* (
+    thread: BotThread,
+    input: {
+      connector: string;
+      tool: string;
+      args: Record<string, unknown>;
+    },
+  ) {
+    const { profile } = yield* forThread(thread);
+    const summary = (yield* store.connectors()).find((entry) => entry.name === input.connector);
+    const permitted = (grants: readonly BotGrant[]) =>
+      grants.some(
+        (grant) =>
+          grant.id === summary?.id &&
+          grant.revision === summary.revision &&
+          grant.tools.includes(input.tool),
+      );
+    if (!summary || !permitted(profile.grants)) return yield* denied();
+    const connector = yield* store.connector(summary.id);
+    if (connector.revision !== summary.revision) return yield* denied();
+    const checkGrant = Effect.gen(function* () {
+      const current = yield* forThread(thread);
+      if (
+        !permitted(current.profile.grants) ||
+        (yield* store.connector(summary.id)).revision !== summary.revision
+      ) {
+        return yield* denied();
+      }
+    });
+    return yield* client.call({
+      connection: connector.connection,
+      tool: input.tool,
+      args: input.args,
+      checkGrant,
+    });
+  });
+  const suggest = Effect.fn("BotService.suggest")(function* (
+    thread: BotThread,
+    input: { text: string; scope: "project" | "bot" },
+  ) {
+    const { profile, projectId } = yield* forThread(thread);
+    if (profile.memoryMode !== "ask" || (input.scope === "project" && !projectId))
+      return yield* denied();
+    const text = input.text.trim();
+    if (!text || text.length > 600)
+      return yield* invalid("Keep the proposed memory under 600 characters.");
+    yield* saveMemory(profile, {
+      action: "suggest",
+      text,
+      sourceThreadId: thread.id,
+      projectId: input.scope === "project" ? projectId : null,
+    });
+    return { pending: true };
+  });
+  return {
+    subscribe: store.changes.pipe(Stream.mapEffect(snapshot)),
+    notify: store.notify,
+    get,
+    getConnector: store.connector,
+    lastTurn: store.lastTurn,
+    testConnector,
+    write,
+    bind,
+    prepareTurn,
+    tools,
+    call,
+    suggest,
+  };
+});
+
+export class BotService extends Context.Service<BotService, Effect.Success<typeof make>>()(
+  "t3/bots/BotService",
+) {}
+export const layer = Layer.effect(BotService, make);

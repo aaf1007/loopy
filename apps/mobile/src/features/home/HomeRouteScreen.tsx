@@ -88,6 +88,7 @@ export function HomeRouteScreen() {
         projectId: String(thread.projectId),
         branch: thread.branch,
         worktreePath: thread.worktreePath,
+        reuseCheckout: Boolean(thread.worktreePath),
       },
     });
   };
@@ -222,13 +223,14 @@ export function HomeRouteScreen() {
           onSelectPendingTask={openPendingTask}
           onDeletePendingTask={confirmDeletePendingTask}
           onNewThreadOnBranch={handleNewThreadOnBranch}
-          onNewThreadInProject={(project) => {
+          onNewThreadInProject={(project, checkout) => {
             selectThreadRoute({
               draft: {
                 requestId: uuidv4(),
                 environmentId: String(project.environmentId),
                 projectId: String(project.id),
                 title: project.title,
+                ...(checkout ? { ...checkout, reuseCheckout: true } : {}),
               },
             });
           }}

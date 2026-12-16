@@ -326,6 +326,21 @@ describe("CodexAdapterV2 runtime policy", () => {
         value: "Filtered to overdue",
       });
       assert.isDefined(withT3.additionalContext?.["t3_code_runtime"]);
+      const bot = yield* CodexAdapterV2.buildCodexTurnStartParams({
+        nativeThreadId: "native-bot-context",
+        codexInput: [{ type: "text", text: "Show my tickets" }],
+        runtimePolicy: policy,
+        modelSelection,
+        hasT3Mcp: true,
+        hasBot: true,
+        appContext: [{ key: "loopy_bot_01", text: "Private note" }],
+      });
+      assert.isDefined(bot.additionalContext?.["t3_code_bot"]);
+      assert.deepEqual(bot.additionalContext?.["loopy_bot_01"], {
+        kind: "untrusted",
+        value: "Private note",
+      });
+      assert.notInclude(bot.additionalContext?.["t3_code_bot"]!.value, "Private note");
     }),
   );
 });

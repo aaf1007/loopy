@@ -5,6 +5,8 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   DEFAULT_SERVER_SETTINGS,
+  type BotSelection,
+  type ModelSelection,
   type ScopedProjectRef,
   type T3ProjectFile,
   type ThreadId,
@@ -106,6 +108,7 @@ export function readPendingWorkspaceDefault(draftId: DraftId): Promise<void> | n
 }
 
 interface NewThreadWorkspaceOptions {
+  environmentSelection?: "manual";
   branch?: string | null;
   worktreePath?: string | null;
   envMode?: DraftThreadEnvMode;
@@ -114,6 +117,7 @@ interface NewThreadWorkspaceOptions {
 
 function pickExplicitWorkspaceOptions(options: NewThreadWorkspaceOptions | undefined) {
   return {
+    ...(options?.worktreePath !== undefined ? { environmentSelection: "manual" as const } : {}),
     ...(options?.branch !== undefined ? { branch: options.branch } : {}),
     ...(options?.worktreePath !== undefined ? { worktreePath: options.worktreePath } : {}),
     ...(options?.envMode !== undefined ? { envMode: options.envMode } : {}),
@@ -141,6 +145,8 @@ export function createNewThreadHandler(router: AnyRouter) {
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       replace?: boolean;
+      bot?: BotSelection;
+      botModel?: ModelSelection | null;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
     },
@@ -284,6 +290,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         };
         const settled = projectFileRead
           .then((projectFile) => {
+            if (pendingWorkspaceDefaults.get(draftId)?.settled !== settled) return;
             const fileEnvMode = envModeFor(projectFile);
             const draft = getDraftSession(draftId);
             if (fileEnvMode === envMode || !keepsProvisionalWorkspace(draft, provisional)) return;
@@ -313,6 +320,14 @@ export function createNewThreadHandler(router: AnyRouter) {
     const hasWorktreePathOption = options?.worktreePath !== undefined;
     const hasEnvModeOption = options?.envMode !== undefined;
     const hasStartFromOriginOption = options?.startFromOrigin !== undefined;
+    const explicitWorkspace = {
+      ...pickExplicitWorkspaceOptions(options),
+      ...(options?.envMode === "worktree" &&
+      options.worktreePath === null &&
+      !hasStartFromOriginOption
+        ? { startFromOrigin: startFromOriginFor("worktree") }
+        : {}),
+    };
     const storedDraftThread = getDraftSessionByLogicalProjectKey(logicalProjectKey);
     const storedDraftThreadRef = storedDraftThread
       ? scopeThreadRef(storedDraftThread.environmentId, storedDraftThread.threadId)
@@ -329,6 +344,8 @@ export function createNewThreadHandler(router: AnyRouter) {
     }
     const emptyStoredDraftThread =
       reusableStoredDraftThread &&
+      !reusableStoredDraftThread.bot &&
+      !options?.bot &&
       !composerDraftHasUserContent(getComposerDraft(reusableStoredDraftThread.draftId))
         ? reusableStoredDraftThread
         : null;
@@ -347,7 +364,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         let workspaceContext: NewThreadWorkspaceOptions | null = null;
         let applyProjectFile: ((draftId: DraftId) => void) | null = null;
         if (hasExplicitWorkspaceOption) {
-          workspaceContext = pickExplicitWorkspaceOptions(options);
+          workspaceContext = explicitWorkspace;
         } else if (!isDraftAlreadyOpen) {
           const defaultEnvMode = resolveDefaultEnvMode();
           applyProjectFile = defaultEnvMode.applyProjectFile;
@@ -359,6 +376,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           };
         }
         if (workspaceContext) {
+          if (hasExplicitWorkspaceOption)
+            pendingWorkspaceDefaults.delete(emptyStoredDraftThread.draftId);
           setDraftThreadContext(emptyStoredDraftThread.draftId, {
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
@@ -414,6 +433,8 @@ export function createNewThreadHandler(router: AnyRouter) {
 
     if (
       latestActiveDraftThread &&
+      !latestActiveDraftThread.bot &&
+      !options?.bot &&
       currentRouteTarget?.kind === "draft" &&
       latestActiveDraftThread.logicalProjectKey === logicalProjectKey &&
       latestActiveDraftThread.promotedTo == null &&
@@ -425,14 +446,15 @@ export function createNewThreadHandler(router: AnyRouter) {
         hasEnvModeOption ||
         hasStartFromOriginOption
       ) {
-        setDraftThreadContext(currentRouteTarget.draftId, pickExplicitWorkspaceOptions(options));
+        pendingWorkspaceDefaults.delete(currentRouteTarget.draftId);
+        setDraftThreadContext(currentRouteTarget.draftId, explicitWorkspace);
       }
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, currentRouteTarget.draftId, {
         threadId: latestActiveDraftThread.threadId,
         createdAt: latestActiveDraftThread.createdAt,
         runtimeMode: latestActiveDraftThread.runtimeMode,
         interactionMode: latestActiveDraftThread.interactionMode,
-        ...pickExplicitWorkspaceOptions(options),
+        ...explicitWorkspace,
       });
       seedPrompt(currentRouteTarget.draftId);
       return Promise.resolve({
@@ -450,15 +472,17 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
         threadId,
         createdAt,
+        ...(options?.bot ? { bot: options.bot } : {}),
         branch: options?.branch ?? null,
         worktreePath: options?.worktreePath ?? null,
+        ...(hasWorktreePathOption ? { environmentSelection: "manual" } : {}),
         envMode: initialEnvMode,
         startFromOrigin: options?.startFromOrigin ?? startFromOriginFor(initialEnvMode),
         runtimeMode: defaultRuntimeMode,
         ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
       });
       applyStickyState(draftId);
-      const modelSelectionOverride = resolveModelSelectionOverride(draftId);
+      const modelSelectionOverride = options?.botModel ?? resolveModelSelectionOverride(draftId);
       if (modelSelectionOverride) {
         setModelSelection(draftId, modelSelectionOverride, { replaceOptions: true });
       }

@@ -7,7 +7,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { buildHomeProjectScopes, findHomeProjectScope } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
-import { buildThreadListV2Items } from "../threads/threadListV2";
+import { groupHomeWorktrees } from "./homeWorktrees";
+import { buildThreadListV2ListItems, buildThreadListV2Items } from "../threads/threadListV2";
 
 function makeProject(
   input: Partial<EnvironmentProject> & Pick<EnvironmentProject, "environmentId" | "id" | "title">,
@@ -45,6 +46,73 @@ function makeThread(
 }
 
 describe("home project scopes", () => {
+  it("nests active chats by checkout and keeps empty, pinned, and settled rows accessible", () => {
+    const environmentId = EnvironmentId.make("local");
+    const projectId = ProjectId.make("loopy");
+    const project = makeProject({
+      environmentId,
+      id: projectId,
+      workspaceRoot: "/root",
+      title: "Loopy",
+    });
+    const row = (title: string, worktreePath: string | null, pinned = false) => ({
+      thread: makeThread({
+        environmentId,
+        projectId,
+        id: ThreadId.make(title),
+        title,
+        worktreePath,
+      }),
+      pinned,
+      variant: "card" as const,
+      snoozed: false,
+      wokeAt: null,
+      isLast: false,
+    });
+    const items = buildThreadListV2ListItems({
+      items: [
+        row("pin", "/side", true),
+        row("one", "/side"),
+        row("two", "/side"),
+        row("three", null),
+      ],
+      pendingTasks: [],
+      settledCount: 2,
+      settledShelfExpanded: false,
+      settledShelfHeaderIndex: 4,
+    });
+    const inventory = new Map([
+      [
+        "local:loopy",
+        [
+          { path: "/root", branch: "main", isProjectRoot: true, head: null },
+          { path: "/empty", branch: "loopy/empty", isProjectRoot: false, head: null },
+          { path: "/side", branch: "loopy/sidebar", isProjectRoot: false, head: null },
+        ],
+      ],
+    ]);
+    const group = (...keys: string[]) =>
+      groupHomeWorktrees({ projects: [project], inventory, items, collapsed: new Set(keys) });
+    const grouped = group();
+    expect(grouped.primary?.checkout.branch).toBe("main");
+    expect(
+      grouped.items.map((item) =>
+        item.type === "v2-thread"
+          ? item.item.thread.title
+          : item.type === "v2-checkout"
+            ? item.branch
+            : item.type,
+      ),
+    ).toEqual(["pin", "three", "loopy/empty", "loopy/sidebar", "one", "two", "v2-settled-shelf"]);
+    const side = grouped.items[3]!;
+    expect(side).toMatchObject({ count: 2, expanded: true, availability: "ready" });
+    expect(grouped.items[4]).toMatchObject({ nested: true });
+    expect(group(side.key).items).toHaveLength(5);
+    expect(group(side.key).items.at(-1)?.type).toBe("v2-settled-shelf");
+    expect(groupHomeWorktrees({ projects: [], items, inventory, collapsed: new Set() }).items).toBe(
+      items,
+    );
+  });
   it("filters threads across both scratch hosts while retaining the selected environment boundary", () => {
     const localEnvironmentId = EnvironmentId.make("local");
     const remoteEnvironmentId = EnvironmentId.make("remote");

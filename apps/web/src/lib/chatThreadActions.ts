@@ -37,6 +37,21 @@ export interface ChatThreadActionContext {
   readonly handleNewThread: NewThreadHandler;
 }
 
+export function startThreadInCheckout(
+  handleNewThread: NewThreadHandler,
+  target: ThreadContextLike & {
+    readonly worktreePath: string | null;
+    readonly branch: string | null;
+  },
+) {
+  return handleNewThread(scopeProjectRef(target.environmentId, target.projectId), {
+    branch: target.branch,
+    worktreePath: target.worktreePath,
+    envMode: target.worktreePath ? "worktree" : "local",
+    startFromOrigin: false,
+  });
+}
+
 export function resolveNewDraftStartFromOrigin(input: {
   envMode: DraftThreadEnvMode;
   newWorktreesStartFromOrigin: boolean;

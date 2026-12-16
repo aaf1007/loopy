@@ -1,0 +1,228 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import type { BotDocument, BotMemoryChange, BotNote, ProjectId } from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { useState } from "react";
+import { useProjects, useServerConfigs } from "~/state/entities";
+import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { Button } from "../ui/button";
+import { Label } from "../ui/label";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Textarea } from "../ui/textarea";
+import { openBotPanel, type BotPanel } from "./botPanel";
+import { useBotWrite } from "./useBots";
+
+type NoteDraft = { text: string; projectId: ProjectId | null; version?: string };
+
+export function BotMemory({ target, document }: { target: BotPanel; document: BotDocument }) {
+  const gt = useGT();
+  const { environmentId, threadId } = target;
+  const scratch = useServerConfigs().get(environmentId)?.scratchWorkspaceRoot;
+  const projects = useProjects().filter(
+    (item) => item.environmentId === environmentId && !isScratchProject(item, scratch),
+  );
+  const last = useEnvironmentQuery(
+    threadId ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } }) : null,
+  );
+  const [draft, setDraft] = useState<NoteDraft | null>(null);
+  const { save, saving, error } = useBotWrite(environmentId);
+  async function apply(change: BotMemoryChange) {
+    const result = await save({
+      type: "memory",
+      id: document.id,
+      revision: document.revision,
+      change,
+    });
+    if (result) setDraft(null);
+  }
+  const projectName = (id: ProjectId | null) =>
+    id === null
+      ? gt("All chats with this bot")
+      : (projects.find((item) => item.id === id)?.title ?? gt("Unavailable project"));
+  const remember = (note: NoteDraft) =>
+    void apply({
+      action: "remember",
+      ...note,
+      text: note.text.trim(),
+      sourceThreadId: threadId ?? null,
+    });
+  const suggested = document.notes.filter((note) => note.status === "suggested");
+  const active = document.notes.filter((note) => note.status === "active");
+  const archived = document.notes.filter((note) => note.status === "archived");
+  const turn = last.data?.id === document.id ? last.data : null;
+  function row(note: BotNote) {
+    const pending = note.status === "suggested";
+    const used = turn?.versions.includes(note.version);
+    const { text, projectId, version, sourceThreadId } = note;
+    return (
+      <li key={version} className="space-y-1.5 border-b py-3 last:border-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <span className="max-w-full truncate font-medium">{projectName(projectId)}</span>
+          {used && <span className="text-primary">{gt("Used last turn")}</span>}
+          {sourceThreadId &&
+            (sourceThreadId === threadId ? (
+              gt("This chat")
+            ) : (
+              <Link
+                to="/$environmentId/$threadId"
+                params={buildThreadRouteParams(scopeThreadRef(environmentId, sourceThreadId))}
+                onClick={() => openBotPanel(null)}
+                className="underline underline-offset-2"
+              >
+                {gt("Source chat")}
+              </Link>
+            ))}
+        </div>
+        <p className="max-h-48 overflow-y-auto text-sm wrap-anywhere whitespace-pre-wrap">{text}</p>
+        {note.status === "archived" ? (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={saving || !!draft}
+            onClick={() => void apply({ action: "restore", version })}
+          >
+            {gt("Restore")}
+          </Button>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {pending && (
+              <Button
+                size="xs"
+                disabled={saving || !!draft}
+                onClick={() => remember({ text, projectId, version })}
+              >
+                {gt("Remember")}
+              </Button>
+            )}
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={saving || !!draft}
+              onClick={() => setDraft({ text, projectId, version })}
+            >
+              {gt("Edit")}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost-destructive"
+              disabled={saving || !!draft}
+              onClick={() => void apply({ action: pending ? "dismiss" : "forget", version })}
+            >
+              {pending ? gt("Dismiss") : gt("Forget")}
+            </Button>
+          </div>
+        )}
+      </li>
+    );
+  }
+  return (
+    <>
+      {turn && turn.revision !== document.revision && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {gt("This bot changed since the last turn. The next turn will use the latest version.")}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{gt("Saved notes")}</h3>
+        {!draft && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            onClick={() => setDraft({ text: "", projectId: target.projectId ?? null })}
+          >
+            {gt("Add note")}
+          </Button>
+        )}
+      </div>
+      {draft && (
+        <div className="space-y-2">
+          <Label htmlFor="bot-note">{gt("What should this bot remember?")}</Label>
+          <Textarea
+            id="bot-note"
+            rows={3}
+            maxLength={12_000}
+            value={draft.text}
+            onChange={(event) => setDraft({ ...draft, text: event.target.value })}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={draft.projectId ?? ""}
+              onValueChange={(value) => {
+                const project = projects.find((item) => item.id === value);
+                if (project || value === "") setDraft({ ...draft, projectId: project?.id ?? null });
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="min-w-0 max-w-full flex-1"
+                aria-label={gt("Memory scope")}
+              >
+                <SelectValue>{projectName(draft.projectId)}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup alignItemWithTrigger={false}>
+                <SelectItem value="">{projectName(null)}</SelectItem>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.title}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+            <Button
+              size="sm"
+              variant="ghost-muted"
+              disabled={saving}
+              onClick={() => setDraft(null)}
+            >
+              {gt("Cancel")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={saving || !draft.text.trim()}
+              onClick={() => remember(draft)}
+            >
+              {gt("Remember")}
+            </Button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive-foreground">
+          {error}
+        </p>
+      )}
+      {suggested.length > 0 && (
+        <div>
+          <h3 className="text-sm font-medium">{gt("Memory suggestions")}</h3>
+          <ul>{suggested.map(row)}</ul>
+        </div>
+      )}
+      {active.length ? (
+        <ul>{active.map(row)}</ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {gt(
+            "No saved notes yet. Home uses bot-wide notes. Project notes stay with their project across worktrees.",
+          )}
+        </p>
+      )}
+      {archived.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">
+            {gt("Forgotten notes and earlier versions ({count})", { count: archived.length })}
+          </summary>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {gt(
+              "Forgotten notes stay out of future recall. Earlier messages may still contain them.",
+            )}
+          </p>
+          <ul>{archived.map(row)}</ul>
+        </details>
+      )}
+    </>
+  );
+}

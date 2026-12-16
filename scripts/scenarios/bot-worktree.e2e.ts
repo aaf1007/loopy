@@ -1,0 +1,110 @@
+/// <reference lib="dom" />
+import { expect } from "e2e";
+import { ORCHESTRATION_V2_WS_METHODS, ThreadId, WS_METHODS } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { T3_HOME } from "../e2e.config.ts";
+import { run } from "./shell.ts";
+import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+
+test(
+  "A bot keeps Home and two chats in an existing checkout independent",
+  WEB,
+  async ({ t3, app, browser, screen }) => {
+    const project = await t3.project("Loopy");
+    const git = (...args: string[]) => runPromise(run("git", args, { cwd: project }));
+    await git("worktree", "add", "-b", "loopy/sidebar", "../sidebar");
+    await git("worktree", "add", "-b", "loopy/shortcuts", "../shortcuts");
+    const thread = await t3.thread({ project, title: "Release notes", messages: ["first"] });
+    const button = (name: string) => screen.getByRole("button", name, { exact: true });
+    const send = async (prompt: string) => {
+      const composer = screen.getByRole("textbox");
+      await composer.fill(prompt);
+      await composer.press("Enter");
+      await button("Stop generation").waitFor({ timeout: 60_000 });
+    };
+    const client = () => rpcClient(T3_HOME, app.baseUrl ?? "");
+    const projection = (id: string) =>
+      runPromise(
+        Effect.gen(function* () {
+          const rpc = yield* client();
+          return yield* rpc[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({
+            threadId: ThreadId.make(id),
+          });
+        }).pipe(Effect.scoped),
+      );
+    const pathId = () => browser.evaluate(() => location.pathname.split("/").at(-1) ?? "");
+    const worktree = browser.locator(
+      '[data-sidebar-action-for][aria-label="New thread in loopy/sidebar"]',
+    );
+    await browser.setViewport({ width: 1360, height: 880 });
+    await t3.open(thread);
+    await button("New bot").waitFor({ timeout: 60_000 });
+    await app.screenshot("sidebar");
+    await worktree.waitFor();
+    await button("New bot").click();
+    await browser.locator("#bot-name").fill("Jira Scout");
+    await button("Echo").click();
+    await browser
+      .locator("#bot-soul")
+      .fill("Prepare three short stand-up bullets. Link Jira tickets and flag blockers.");
+    await app.screenshot("profile");
+    await button("Create bot").click();
+    await expect(browser.locator('[data-testid="bot-choice"]')).toContainText("Jira Scout");
+    await app.screenshot("home");
+    await button("Memory").click();
+    await button("Add note").click();
+    await browser.locator("#bot-note").fill("Keep stand-up summaries to three bullets.");
+    await button("Remember").click();
+    await expect(screen.getByText("Keep stand-up summaries to three bullets.")).toBeVisible();
+    await app.screenshot("memory");
+    await button("Done").click();
+    await send("What should I flag at stand-up?");
+    const home = await pathId();
+    const first = await projection(home);
+    expect(first.thread.bot?.home).toBe(true);
+    expect(first.thread.bot?.projectId).toBeNull();
+    await worktree.click();
+    await button("Choose bot").click();
+    await screen.getByRole("menuitem", "Jira Scout").click();
+    await expect(button("Choose bot")).toContainText("Jira Scout");
+    await app.screenshot("worktree-bot");
+    await send("Review the sidebar changes.");
+    const checkoutId = await pathId();
+    const second = await projection(checkoutId);
+    expect(second.thread.bot?.id).toBe(first.thread.bot?.id);
+    expect(second.thread.bot?.home).toBe(false);
+    expect(second.thread.worktreePath).toMatch(/\/sidebar$/);
+    expect(second.thread.branch).toBe("loopy/sidebar");
+    expect(second.messages.some((message) => message.text.includes("What should I flag"))).toBe(
+      false,
+    );
+    await expect(button("Stop generation")).not.toBeVisible({ timeout: 60_000 });
+    await button("Bot settings").click();
+    await screen.getByRole("menuitem", "Edit bot").click();
+    await browser.locator("#bot-soul").fill("Describe blockers first, with the Jira ticket ID.");
+    await button("Save changes").click();
+    const updated = screen.getByText("Updated for the next turn");
+    await expect(updated).toBeVisible();
+    await send("Prioritize blockers in this report.");
+    await expect(button("Stop generation")).not.toBeVisible({ timeout: 60_000 });
+    await expect(updated).not.toBeVisible();
+    await worktree.click();
+    await expect(button("Choose bot")).not.toContainText("Jira Scout");
+    await send("A second opinion");
+    const other = await projection(await pathId());
+    expect(other.thread.bot).toBeUndefined();
+    expect(other.thread.worktreePath).toBe(second.thread.worktreePath);
+    expect(other.thread.branch).toBe(second.thread.branch);
+    await app.screenshot("sibling-chats");
+    await button("Open Jira Scout Home").click();
+    await expect.poll(pathId).toBe(home);
+    const turn = await runPromise(
+      Effect.gen(function* () {
+        const rpc = yield* client();
+        return yield* rpc[WS_METHODS.botsLastTurn]({ threadId: ThreadId.make(checkoutId) });
+      }).pipe(Effect.scoped),
+    );
+    expect(turn?.versions).toHaveLength(1);
+    expect(turn?.revision).toBeGreaterThan(second.thread.bot!.revision);
+  },
+);

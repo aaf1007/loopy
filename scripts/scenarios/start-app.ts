@@ -130,6 +130,8 @@ const startApp = Effect.fn("startApp")(function* (input: {
     ...hostEnvironment,
     PATH: `${path.join(input.home, "bin")}:${hostEnvironment.PATH ?? ""}`,
     T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
+    // The isolated scenario home must not inherit this checkout's Git status or disable projectless chats.
+    GIT_CEILING_DIRECTORIES: path.dirname(input.home),
     ...SCENARIO_MACHINE_ENV,
   };
   const devRunner = (mode: string, args: ReadonlyArray<string>) => [

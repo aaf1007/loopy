@@ -1,3 +1,7 @@
+import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import { ServerConfig } from "../config.ts";
+import * as Bots from "../bots/BotService.ts";
+import { testResolver } from "../bots/fixture.ts";
 import * as NetAddress from "effect/net/NetAddress";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -487,6 +491,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
     readonly hangSessionScopeClose?: boolean;
+    readonly turns?: ProviderAdapter.ProviderAdapterV2TurnInput[];
     readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
     readonly interruptTurn?: Effect.Effect<void>;
     readonly beforeUnload?: Effect.Effect<void>;
@@ -610,7 +615,10 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
               ...current,
               resumeCount: current.resumeCount + 1,
             })).pipe(Effect.as(threadInput.providerThread)),
-          startTurn: () => options.startTurn ?? Effect.void,
+          startTurn: (turn) => {
+            options.turns?.push(turn);
+            return options.startTurn ?? Effect.void;
+          },
           resumeTurn: () => options.startTurn ?? Effect.void,
           compactThread: () => options.startTurn ?? Effect.void,
           steerTurn: () => Effect.void,
@@ -677,6 +685,7 @@ function layerTest(input: {
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
   readonly hangSessionScopeClose?: boolean;
+  readonly turns?: ProviderAdapter.ProviderAdapterV2TurnInput[];
   readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
   readonly interruptTurn?: Effect.Effect<void>;
   readonly beforeUnload?: Effect.Effect<void>;
@@ -729,6 +738,7 @@ function layerTest(input: {
       ...(input.hangSessionScopeClose === undefined
         ? {}
         : { hangSessionScopeClose: input.hangSessionScopeClose }),
+      ...(input.turns ? { turns: input.turns } : {}),
       ...(input.startTurn === undefined ? {} : { startTurn: input.startTurn }),
       ...(input.interruptTurn === undefined ? {} : { interruptTurn: input.interruptTurn }),
       ...(input.beforeUnload === undefined ? {} : { beforeUnload: input.beforeUnload }),
@@ -2755,6 +2765,113 @@ it.effect(
     }),
 );
 
+it.effect(
+  "offers only the current bot revision to the provider and stamps the thread credential",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const mcpConfigs = yield* Ref.make<
+        ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
+      >([]);
+      const turns: ProviderAdapter.ProviderAdapterV2TurnInput[] = [];
+      const bots = Bots.layer.pipe(
+        Layer.provide(layerTestDatabase),
+        Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "bot-provider-" })),
+        Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* Bots.BotService;
+        const profile = {
+          name: "Scout",
+          avatar: "Scout",
+          soul: "Find blockers.",
+          memoryMode: "ask" as const,
+          enabled: true,
+          modelSelection,
+          grants: [],
+        };
+        const bot = yield* service.write({ type: "create", profile });
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const registry = yield* McpSessionRegistry.McpSessionRegistry;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("bot-thread");
+        const created = yield* makeThreadCreatedEvent({ idAllocator, now, threadId });
+        const appThread = {
+          ...created.payload,
+          bot: { ...bot, home: false, projectId: created.payload.projectId },
+        };
+        yield* eventSink.write({ events: [{ ...created, payload: appThread }] });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const token = (yield* Ref.get(mcpConfigs))[0]!.authorizationHeader.replace(
+          /^Bearer\s+/,
+          "",
+        );
+        assert.isTrue((yield* registry.resolve(token))?.thread.bot);
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          now,
+          providerSessionId,
+          nativeThreadId: "native-bot",
+        });
+        const send = (ordinal: number) =>
+          Effect.gen(function* () {
+            const runId = idAllocator.derive.run({ threadId, ordinal });
+            return yield* runtime.startTurn({
+              appThread,
+              threadId,
+              runId,
+              runOrdinal: ordinal,
+              providerTurnOrdinal: ordinal,
+              attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
+              rootNodeId: idAllocator.derive.rootNode({ runId }),
+              providerThread,
+              message: {
+                createdBy: "user",
+                creationSource: "web",
+                messageId: yield* idAllocator.allocate.message({ threadId, ordinal }),
+                text: "My tickets",
+                attachments: [],
+              },
+              appContext: [{ key: "existing", text: "A note" }],
+              modelSelection,
+              runtimePolicy,
+            });
+          });
+        yield* send(1);
+        const updated = yield* service.write({
+          type: "update",
+          ...bot,
+          profile: { ...profile, soul: "Summarize in bullets." },
+        });
+        yield* send(2);
+        assert.strictEqual(turns[0]!.message.text, "My tickets");
+        assert.strictEqual(turns[0]!.appContext?.[0]?.key, "existing");
+        assert.include(turns[0]!.appContext![1]!.text, profile.soul);
+        assert.include(turns[1]!.appContext![1]!.text, "Summarize in bullets.");
+        assert.notInclude(turns[1]!.appContext![1]!.text, profile.soul);
+        yield* service.write({ type: "enable", ...updated, enabled: false });
+        assert.include((yield* send(3).pipe(Effect.flip)).message, "disabled");
+        assert.lengthOf(turns, 2);
+        yield* manager.close(providerSessionId);
+      }).pipe(
+        Effect.provide(layerTest({ state, mcpConfigs, turns }).pipe(Layer.provideMerge(bots))),
+      );
+    }),
+);
+
 it.effect.each([
   { relationshipToParent: null, subagent: false },
   { relationshipToParent: "subagent", subagent: true },
@@ -2801,6 +2918,7 @@ it.effect.each([
         );
         assert.isDefined(token);
         assert.equal((yield* registry.resolve(token!))?.thread.subagent, subagent);
+        assert.isNotTrue((yield* registry.resolve(token!))?.thread.bot);
         yield* manager.close(providerSessionId);
       });
 

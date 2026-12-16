@@ -870,6 +870,20 @@ describe("composerDraftStore project draft thread mapping", () => {
     resetComposerDraftStore();
   });
 
+  it("pins a selected bot to its host and drops Home when switching to a project", () => {
+    const store = useComposerDraftStore.getState();
+    const bot = { id: "b7bb9ad9-4c3d-457f-a02d-92a42ca95ddf", home: true };
+    store.setLogicalProjectDraftThreadId("loopy", projectRef, draftId, { threadId, bot });
+    expect(store.getDraftSession(draftId)).toMatchObject({ bot, environmentSelection: "manual" });
+    store.setDraftThreadContext(draftId, { projectRef: otherProjectRef });
+    expect(store.getDraftSession(draftId)?.bot).toEqual({ ...bot, home: false });
+    store.setDraftThreadContext(draftId, { bot: null });
+    expect(store.getDraftSession(draftId)?.bot).toBeUndefined();
+    store.setDraftThreadContext(draftId, { bot });
+    store.setDraftThreadContext(draftId, { projectRef: remoteProjectRef });
+    expect(store.getDraftSession(draftId)?.bot).toBeUndefined();
+  });
+
   it("clears composer data for one environment without touching another", () => {
     const store = useComposerDraftStore.getState();
     const localThreadRef = scopeThreadRef(TEST_ENVIRONMENT_ID, threadId);

@@ -97,6 +97,16 @@ const VcsWorktree = Schema.Struct({
   path: TrimmedNonEmptyStringSchema,
   refName: GitRefName,
 });
+
+/** One physical checkout. Detached HEAD has no branch, and the project may itself be linked. */
+export const VcsCheckout = Schema.Struct({
+  path: Schema.NonEmptyString,
+  branch: Schema.NullOr(Schema.String),
+  head: Schema.NullOr(Schema.String),
+  isProjectRoot: Schema.Boolean,
+});
+export type VcsCheckout = typeof VcsCheckout.Type;
+
 const GitResolvedPullRequest = Schema.Struct({
   number: PositiveInt,
   title: TrimmedNonEmptyStringSchema,

@@ -102,6 +102,13 @@ import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-sw
 import { useFabScroll } from "./FabScrollContext";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
+import {
+  HomeWorktreeHeader,
+  HomeWorktreeRow,
+  useHomeWorktrees,
+  type StartCheckoutChat,
+} from "./HomeWorktreeRows";
+import { BotHomes } from "./BotHomes";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
 
@@ -154,7 +161,7 @@ interface HomeScreenProps {
   readonly onSelectPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onDeletePendingTask: (pendingTask: PendingNewTask) => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
-  readonly onNewThreadInProject: (project: EnvironmentProject) => void;
+  readonly onNewThreadInProject: StartCheckoutChat;
 }
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
@@ -418,7 +425,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListV2Layout,
-    items: threadListV2Items,
+    items: flatItems,
     contentOnlyThreadKeys,
     olderSettledShelf,
   } = useThreadListV2({
@@ -444,6 +451,12 @@ export function HomeScreen(props: HomeScreenProps) {
     settledShelfExpanded,
     selectedThreadKey,
   });
+  const worktrees = useHomeWorktrees({
+    scope: hasSearchQuery || !props.visible ? null : v2ScopedProjectGroup,
+    environmentId: props.selectedEnvironmentId,
+    items: flatItems,
+  });
+  const threadListV2Items = worktrees.items;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
   const { onSelectThread } = props;
@@ -466,6 +479,21 @@ export function HomeScreen(props: HomeScreenProps) {
   }, [activateVisibleRows, swipeEnabled, threadListV2Items]);
 
   const renderV2Item = ({ item }: { readonly item: ThreadListV2ListItem }) => {
+    if (item.type === "v2-checkout") {
+      return (
+        <HomeWorktreeRow
+          item={item}
+          onStart={props.onNewThreadInProject}
+          onToggle={worktrees.toggleCheckout}
+          host={
+            worktrees.multiHost
+              ? (props.savedConnectionsById[item.project.environmentId]?.environmentLabel ??
+                item.project.workspaceRoot)
+              : undefined
+          }
+        />
+      );
+    }
     if (item.type === "v2-pending") {
       const pendingScopeKey = scopedProjectKey(
         item.pendingTask.environmentId,
@@ -532,7 +560,7 @@ export function HomeScreen(props: HomeScreenProps) {
       );
     }
     const thread = item.item.thread;
-    return (
+    const row = (
       <ThreadListV2Row
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={scopedThreadKey(thread.environmentId, thread.id) === selectedThreadKey}
@@ -584,7 +612,8 @@ export function HomeScreen(props: HomeScreenProps) {
         reorderSupported={
           item.item.pinned
             ? pinReorderEnvironmentIds.has(thread.environmentId)
-            : !workingShelfEnabled &&
+            : !worktrees.enabled &&
+              !workingShelfEnabled &&
               threadSortOrder === "manual" &&
               activeReorderEnvironmentIds.has(thread.environmentId)
         }
@@ -603,6 +632,7 @@ export function HomeScreen(props: HomeScreenProps) {
         activationKey={item.key}
       />
     );
+    return item.nested ? <View className="ml-4 border-l border-foreground/10">{row}</View> : row;
   };
   const v2KeyExtractor = (item: ThreadListV2ListItem) => item.key;
 
@@ -614,6 +644,7 @@ export function HomeScreen(props: HomeScreenProps) {
     listEnvironments,
     savedConnectionsById: props.savedConnectionsById,
     searchQuery: props.searchQuery,
+    worktreeView: worktrees.enabled,
     selectedThreadKey,
     threadSearchMatchByKey,
     workingShelfEnabled,
@@ -623,7 +654,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const hasAnyThreads =
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
-    threadListV2Layout.settledCount > 0;
+    threadListV2Layout.settledCount > 0 ||
+    worktrees.available;
   // A hidden list gets no layout, so it never reports its rows as laid out.
   const hasRowsToLayOut = props.visible && hasAnyThreads && threadListV2Items.length > 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the native launch splash, which is outside React, until the rows are gone or this list unmounts; a layout effect runs before the splash hides in this commit
@@ -637,6 +669,21 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
+  const bots =
+    props.visible && !hasSearchQuery && !v2ScopedProjectGroup
+      ? props.environments
+          .filter(
+            ({ environmentId }) =>
+              !selectedEnvironmentId || selectedEnvironmentId === environmentId,
+          )
+          .map(({ environmentId, label }) => (
+            <BotHomes
+              key={environmentId}
+              environmentId={environmentId}
+              label={props.environments.length > 1 && !selectedEnvironmentId ? label : undefined}
+            />
+          ))
+      : null;
   if (!hasAnyThreads) {
     return (
       <View className={containerClassName}>
@@ -673,6 +720,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 }
                 variant="plain"
               />
+              {bots}
               {emptyState.loading ? (
                 <View className="mt-4 items-center">
                   <AppActivityIndicator colorClassName="accent-icon-muted" />
@@ -712,6 +760,8 @@ export function HomeScreen(props: HomeScreenProps) {
           onOpenWork={props.onOpenWork}
         />
       ) : null}
+      {bots}
+      <HomeWorktreeHeader worktrees={worktrees} onStart={props.onNewThreadInProject} />
     </>
   );
 
@@ -756,7 +806,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  if (Platform.OS === "android" && threadListV2Items.length === 0) {
+  if (Platform.OS === "android" && threadListV2Items.length === 0 && !worktrees.available) {
     return (
       <ScreenContent surface="screen">
         <View

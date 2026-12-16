@@ -1,3 +1,4 @@
+import { BotBadge } from "../bots/BotAvatar";
 import { useAtomMount } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
@@ -590,6 +591,7 @@ type SidebarThreadRowProps = {
   /** Shown under a Projects layout row, such as its subagent summary. */
   below?: ReactNode;
   navigationParent?: string | undefined;
+  inWorktree?: boolean | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1338,7 +1340,10 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           sortable?.isDragging && "relative z-20",
           // The project's guide line runs left of the row, so the row's hover stops short of it.
           variant === "folder" &&
+            !props.inWorktree &&
             "relative ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border",
+          props.inWorktree &&
+            "relative ps-10.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border after:pointer-events-none after:absolute after:inset-y-0 after:left-9.5 after:w-px after:bg-sidebar-border",
           variant === "folder" && sortable?.isDragging && "before:hidden",
         )}
       >
@@ -1404,6 +1409,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 </span>
               )}
               {draftIndicator}
+              {thread.bot && <BotBadge environmentId={thread.environmentId} id={thread.bot.id} />}
               {title}
               {/* The Pinned label already says it. */}
               {inFolder ? null : pinIndicator}
@@ -1749,6 +1755,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {props.sweepAction !== null ? dragDestination : null}
             </div>
             <div className="mt-1 flex min-w-0 items-center gap-1.5">
+              {thread.bot && <BotBadge environmentId={thread.environmentId} id={thread.bot.id} />}
               {title}
               {isRegeneratingTitle ? (
                 <span role="status" className="sr-only">

@@ -1,10 +1,22 @@
 # T3 Code docs
 
+## Loopy knowledge base
+
+Run `vp run docs:build` from the repository root, then open `build/knowledge-base/index.html`.
+The site and its search index work offline. Keep the output folder together when sharing it.
+
+To add an article, put a Markdown file with a single top-level title directly in `user/`,
+`internals/` or `operations/`. Use a filename like `bot-memory.md` and relative Markdown links.
+Rebuild to update search, section links, diagrams and the **Linked from** list. The build
+replaces the output directory and includes internal decisions and maintainer runbooks.
+Review the audience before hosting the full site.
+
 ## Using T3 Code
 
 - [Install T3 Code](./user/install.md)
 - [Messages and context](./user/composer.md)
 - [Working with threads](./user/thread-sidebar.md)
+- [Bots, memory and MCP connectors](./user/bots.md)
 - [See a project's work](./user/work.md)
 - [Design a workflow in Studio](./user/studio.md)
 - [Run a TypeScript workflow](./user/workflows.md)
@@ -67,6 +79,7 @@ anything.
 - [16 · Performance regression checks](./internals/16_performance-regressions.md)
 - [17 · Scripts](./internals/17_scripts.md)
 - [18 · Studio and the workflow engine](./internals/18_studio.md)
+- [19 · Loopy bots, memory and worktrees (Preview)](./internals/19_bots.md)
 
 ### Runbooks
 

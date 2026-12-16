@@ -1,4 +1,17 @@
 import {
+  BotConnector,
+  BotConnectorTest,
+  BotDirectory,
+  BotDocument,
+  BotError,
+  BotGet,
+  BotTool,
+  BotTurnInfo,
+  BotTurnQuery,
+  BotWrite,
+  BotWriteResult,
+} from "./bots.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -157,6 +170,7 @@ import {
   VcsInitInput,
   VcsListRefsInput,
   VcsListRefsResult,
+  VcsCheckout,
   GitManagerServiceError,
   GitPreparePullRequestThreadInput,
   GitPreparePullRequestThreadResult,
@@ -558,6 +572,7 @@ export const WS_METHODS = {
   vcsPull: "vcs.pull",
   vcsRefreshStatus: "vcs.refreshStatus",
   vcsListRefs: "vcs.listRefs",
+  vcsListWorktrees: "vcs.listWorktrees",
   vcsCreateWorktree: "vcs.createWorktree",
   vcsRemoveWorktree: "vcs.removeWorktree",
   vcsCreateRef: "vcs.createRef",
@@ -660,6 +675,12 @@ export const WS_METHODS = {
   studioChoose: "studio.choose",
   studioExport: "studio.export",
   studioImport: "studio.import",
+  botsSubscribe: "bots.subscribe",
+  botsGet: "bots.get",
+  botsGetConnector: "bots.getConnector",
+  botsTestConnector: "bots.testConnector",
+  botsWrite: "bots.write",
+  botsLastTurn: "bots.lastTurn",
   studioList: "studio.list",
   studioGet: "studio.get",
   studioAsk: "studio.ask",
@@ -1912,6 +1933,12 @@ const WsVcsListRefsRpc = Rpc.make(WS_METHODS.vcsListRefs, {
   error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsVcsListWorktreesRpc = Rpc.make(WS_METHODS.vcsListWorktrees, {
+  payload: VcsStatusInput,
+  success: Schema.Array(VcsCheckout),
+  error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsVcsCreateWorktreeRpc = Rpc.make(WS_METHODS.vcsCreateWorktree, {
   // Worktrees use the managed folder; required null path preserves compatibility with older servers.
   payload: Schema.Struct({ ...VcsCreateWorktreeInput.fields, path: Schema.Null }),
@@ -2375,6 +2402,39 @@ const WsStudioImportRpc = Rpc.make(WS_METHODS.studioImport, {
   success: StudioSummary,
   error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
 });
+const BotRpcError = Schema.Union([EnvironmentAuthorizationError, BotError]);
+const WsBotsSubscribeRpc = Rpc.make(WS_METHODS.botsSubscribe, {
+  payload: Schema.Struct({}),
+  success: BotDirectory,
+  stream: true,
+  error: BotRpcError,
+});
+const WsBotsGetRpc = Rpc.make(WS_METHODS.botsGet, {
+  payload: BotGet,
+  success: BotDocument,
+  error: BotRpcError,
+});
+const WsBotsGetConnectorRpc = Rpc.make(WS_METHODS.botsGetConnector, {
+  payload: BotGet,
+  success: BotConnector,
+  error: BotRpcError,
+});
+const WsBotsTestConnectorRpc = Rpc.make(WS_METHODS.botsTestConnector, {
+  payload: BotConnectorTest,
+  success: Schema.Array(BotTool),
+  error: BotRpcError,
+});
+const WsBotsWriteRpc = Rpc.make(WS_METHODS.botsWrite, {
+  payload: BotWrite,
+  success: BotWriteResult,
+  error: BotRpcError,
+});
+const WsBotsLastTurnRpc = Rpc.make(WS_METHODS.botsLastTurn, {
+  payload: BotTurnQuery,
+  success: Schema.NullOr(BotTurnInfo),
+  error: BotRpcError,
+});
+
 const WsStudioListRpc = Rpc.make(WS_METHODS.studioList, {
   payload: StudioListInput,
   success: Schema.Array(StudioSummary),
@@ -2630,6 +2690,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsStudioChooseRpc,
   WsStudioExportRpc,
   WsStudioImportRpc,
+  WsBotsSubscribeRpc,
+  WsBotsGetRpc,
+  WsBotsGetConnectorRpc,
+  WsBotsTestConnectorRpc,
+  WsBotsWriteRpc,
+  WsBotsLastTurnRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
   WsStudioAskRpc,
@@ -2745,6 +2811,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsGitResolvePullRequestRpc,
   WsGitPreparePullRequestThreadRpc,
   WsVcsListRefsRpc,
+  WsVcsListWorktreesRpc,
   WsVcsCreateWorktreeRpc,
   WsVcsRemoveWorktreeRpc,
   WsVcsCreateRefRpc,

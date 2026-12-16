@@ -7,6 +7,9 @@ import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as Bots from "../bots/BotService.ts";
+import { testResolver } from "../bots/fixture.ts";
 import * as ServerConfig from "../config.ts";
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ThreadMessageIntake from "./ThreadMessageIntake.ts";
@@ -260,7 +263,10 @@ function makeHarness(options: HarnessOptions = {}) {
     layerServerSettings,
     ProviderRegistryMock.layer(options.providers),
     options.taskFolders ??
-      Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
+      Layer.mock(TaskFolders.TaskFolders)({
+        plan: () => Effect.succeed(null),
+        find: () => Effect.succeed(null),
+      }),
     options.managedFolders ??
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
         namedProjectsRoot: "/projects",
@@ -1331,6 +1337,137 @@ it.effect("records the checkout's branch on a root launch that names none", () =
     const threads = yield* ThreadManagement.ThreadManagementService;
     const { thread } = yield* threads.getThreadProjection(launched.threadId);
     assert.equal(thread.branch, "fix/checkout-total");
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect(
+  "starts independent conversations in an existing checkout without setup or rename",
+  () => {
+    const harness = makeHarness({
+      git: {
+        resolveWorktree: () =>
+          Effect.succeed({
+            path: "/worktrees/ui",
+            branch: "t3/1234abcd",
+            head: "abcdef12",
+            isProjectRoot: false,
+          }),
+      },
+    });
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      for (const thread of ["review-a", "review-b"]) {
+        const launch = yield* launches.launch(
+          launchInput({
+            command: `launch-${thread}`,
+            thread,
+            message: thread,
+            workspace: {
+              type: "existing_worktree",
+              worktreePath: "/worktrees/ui",
+              branch: "old-name",
+            },
+          }),
+        );
+        const result = yield* preparationSettled(launch.threadId);
+        assert.equal(result.thread.worktreePath, "/worktrees/ui");
+        assert.equal(result.thread.branch, "t3/1234abcd");
+        assert.deepEqual(
+          result.messages.map((message) => message.text),
+          [thread],
+        );
+      }
+      assert.equal(harness.createWorktree.mock.calls.length, 0);
+      assert.equal(harness.runSetup.mock.calls.length, 0);
+      assert.equal(harness.renameBranch.mock.calls.length, 0);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
+it.effect(
+  "binds a bot only at launch and keeps its instructions out of the conversation and client-created threads",
+  () => {
+    const harness = makeHarness();
+    const bots = Bots.layer.pipe(
+      Layer.provide(SqlitePersistence.layerMemory),
+      Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "bot-threads-" })),
+      Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+      Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+    );
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const service = yield* Bots.BotService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const created = yield* service.write({
+        type: "create",
+        profile: {
+          name: "Scout",
+          avatar: "Scout",
+          soul: "Only my bot sees this instruction.",
+          enabled: true,
+          modelSelection,
+          memoryMode: "manual",
+          grants: [],
+        },
+      });
+      const input = {
+        ...launchInput({
+          command: "launch-bot",
+          thread: "worktree-bot",
+          message: "Look at the diff",
+        }),
+        bot: { id: created.id, home: false },
+      };
+      const result = yield* launches.launch(input);
+      const shell = yield* threads.getThreadShell(result.threadId);
+      assert.deepEqual(shell?.bot, { ...created, projectId, home: false });
+      assert.deepEqual(result.projection.thread.bot, shell?.bot);
+      assert.deepEqual(
+        result.projection.messages.map((message) => message.text),
+        ["Look at the diff"],
+      );
+      assert.isTrue((yield* launches.launch(input)).resumed);
+      const stripped = ThreadManagement.withCreationProvenance(
+        {
+          type: "thread.create",
+          ...input,
+          bot: shell!.bot!,
+          branch: null,
+          worktreePath: null,
+        },
+        { createdBy: "user", creationSource: "web" },
+      );
+      assert.notProperty(stripped, "bot");
+      yield* service.write({ type: "enable", ...created, enabled: false });
+      const failed = yield* launches
+        .launch({
+          ...launchInput({ command: "disabled-bot", thread: "disabled-bot" }),
+          bot: input.bot,
+        })
+        .pipe(Effect.flip);
+      assert.include(failed.message, "disabled");
+      assert.isNull(yield* threads.getThreadShell(ThreadId.make("disabled-bot")));
+    }).pipe(Effect.provide(harness.layer.pipe(Layer.provideMerge(bots))));
+  },
+);
+
+it.effect("refuses a vanished checkout before claiming a new thread", () => {
+  const harness = makeHarness({ git: { resolveWorktree: () => Effect.succeed(null) } });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const result = yield* launches
+      .launch(
+        launchInput({
+          command: "launch-gone",
+          thread: "missing-checkout",
+          message: "Review",
+          workspace: { type: "existing_worktree", worktreePath: "/worktrees/gone" },
+        }),
+      )
+      .pipe(Effect.result);
+    assert.isTrue(Result.isFailure(result));
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    assert.isNull(yield* threads.getThreadShell(ThreadId.make("missing-checkout")));
   }).pipe(Effect.provide(harness.layer));
 });
 

@@ -37,6 +37,7 @@ import {
   type ReviewDiffPreviewSource,
   trimAsciiWhitespace,
   type VcsRef,
+  type VcsCheckout,
 } from "@t3tools/contracts";
 import { dedupeRemoteBranchesWithLocalMatches } from "@t3tools/shared/git";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -336,35 +337,29 @@ function paginateBranches(input: {
   };
 }
 
-function parseWorktreeBranchPaths(stdout: string): ReadonlyMap<string, string> {
-  const worktreePaths = new Map<string, string>();
-  let currentPath: string | null = null;
-  let currentBranch: string | null = null;
-  let currentPrunable = false;
-
-  const flush = () => {
-    if (currentPath !== null && currentBranch !== null && !currentPrunable) {
-      worktreePaths.set(currentBranch, currentPath);
-    }
-    currentPath = null;
-    currentBranch = null;
-    currentPrunable = false;
-  };
-
-  for (const field of stdout.split("\0")) {
-    if (field === "") {
-      flush();
-    } else if (field.startsWith("worktree ")) {
-      currentPath = field.slice("worktree ".length);
-    } else if (field.startsWith("branch refs/heads/")) {
-      currentBranch = field.slice("branch refs/heads/".length);
-    } else if (field === "prunable" || field.startsWith("prunable ")) {
-      currentPrunable = true;
-    }
-  }
-  flush();
-
-  return worktreePaths;
+function parseWorktrees(stdout: string) {
+  return stdout.split("\0\0").flatMap((record) => {
+    const fields = record.split("\0");
+    const worktree = fields.find((field) => field.startsWith("worktree "));
+    // A prunable record may point at a completely different checkout after a move.
+    if (
+      !worktree ||
+      fields.includes("bare") ||
+      fields.some((field) => field.startsWith("prunable"))
+    )
+      return [];
+    const head = fields.find((field) => field.startsWith("HEAD "))?.slice(5);
+    return [
+      {
+        path: worktree.slice("worktree ".length),
+        branch:
+          fields
+            .find((field) => field.startsWith("branch refs/heads/"))
+            ?.slice("branch refs/heads/".length) ?? null,
+        head: head && !/^0+$/.test(head) ? head : null,
+      },
+    ];
+  });
 }
 
 function splitNullSeparatedPaths(input: string, truncated: boolean): string[] {
@@ -1364,9 +1359,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     );
     if (result.exitCode !== 0) return null;
 
-    const entries = [...parseWorktreeBranchPaths(result.stdout)].map(
-      ([branchName, worktreePath]) =>
-        [branchName, path.normalize(path.resolve(worktreePath))] as const,
+    const entries = parseWorktrees(result.stdout).flatMap(({ branch, path: checkoutPath }) =>
+      branch === null ? [] : [[branch, path.normalize(path.resolve(checkoutPath))] as const],
     );
     // Without core.worktree, Git reports a separate git dir as the main checkout.
     const normalizedGitCommonDir = path.normalize(path.resolve(gitCommonDir));
@@ -7034,17 +7028,51 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
   const listWorktreePaths: GitVcsDriver.GitVcsDriver["Service"]["listWorktreePaths"] = (cwd) =>
     executeWorktreeList("GitVcsDriver.listWorktreePaths", cwd, []).pipe(
-      // A `prunable` record's directory is gone; another checkout may now sit there.
       Effect.map(({ stdout }) =>
-        stdout.split("\0\0").flatMap((record) => {
-          const fields = record.split("\0");
-          const worktree = fields.find((field) => field.startsWith("worktree "));
-          return worktree === undefined || fields.some((field) => field.startsWith("prunable"))
-            ? []
-            : [path.resolve(cwd, worktree.slice("worktree ".length))];
-        }),
+        parseWorktrees(stdout).map((entry) => path.resolve(cwd, entry.path)),
       ),
     );
+
+  const readCheckouts = Effect.fn("GitVcsDriver.readCheckouts")(function* (
+    cwd: string,
+    root: string,
+  ) {
+    const { stdout } = yield* executeWorktreeList("GitVcsDriver.listWorktrees", cwd, []);
+    return parseWorktrees(stdout).map((entry): VcsCheckout => {
+      const checkoutPath = path.resolve(cwd, entry.path);
+      return {
+        ...entry,
+        path: checkoutPath,
+        isProjectRoot: path.relative(root, checkoutPath) === "",
+      };
+    });
+  });
+
+  const listWorktrees: GitVcsDriver.GitVcsDriver["Service"]["listWorktrees"] = Effect.fn(
+    "GitVcsDriver.listWorktrees",
+  )(function* (cwd) {
+    const layout = yield* resolveRepositoryPaths(cwd);
+    if (!layout?.worktreeRoot) return [];
+    return yield* readCheckouts(cwd, layout.worktreeRoot);
+  });
+
+  const resolveWorktree: GitVcsDriver.GitVcsDriver["Service"]["resolveWorktree"] = Effect.fn(
+    "GitVcsDriver.resolveWorktree",
+  )(function* ({ cwd, worktreePath }) {
+    // The checkout may have moved or been replaced since the sidebar read it.
+    if (!path.isAbsolute(worktreePath)) return null;
+    const real = yield* fileSystem.realPath(worktreePath).pipe(Effect.orElseSucceed(() => null));
+    if (real === null) return null;
+    const project = yield* resolveRepositoryPathsUncached(cwd);
+    if (!project?.worktreeRoot) return null;
+    const entries = yield* readCheckouts(cwd, project.worktreeRoot);
+    const checkout = entries.find((entry) => path.relative(entry.path, real) === "");
+    if (!checkout) return null;
+    const target = yield* resolveRepositoryPathsUncached(real);
+    return target?.isAtRepositoryRoot && target.gitCommonDir === project.gitCommonDir
+      ? checkout
+      : null;
+  });
 
   const withListRefsInvalidation = <A, E>(
     cwd: string,
@@ -7199,5 +7227,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }),
     listLocalBranchNames,
     listWorktreePaths,
+    listWorktrees,
+    resolveWorktree,
   });
 });

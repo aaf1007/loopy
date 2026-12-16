@@ -234,6 +234,8 @@ export const make = Effect.gen(function* () {
       issueTrackerAccounts: true,
       sideChats: true,
       vcsBranchStatus: true,
+      bots: true,
+      worktreeInventory: true,
       inlineMessageContext: true,
       requiredWorktreeBootstrap: true,
       threadSettlement: true,

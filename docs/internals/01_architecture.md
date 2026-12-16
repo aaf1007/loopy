@@ -27,6 +27,12 @@ their owning server. An unavailable settings target must never fall back to anot
 **All environments** is an explicit bulk edit of currently connected servers, not a durable global
 default or sync promise.
 
+## Bot memory (Preview)
+
+The [bot architecture](./19_bots.md) keeps saved knowledge on the owning server, outside the checkout.
+Threads can share a worktree without sharing conversation history or connector permissions.
+Removing a worktree must leave the bot's saved knowledge intact.
+
 ## Studio drafts and workflow runs
 
 [Studio](../user/studio.md) keeps untitled drafts in the authenticated window. The project's

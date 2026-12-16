@@ -1,0 +1,326 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { assert, it } from "@effect/vitest";
+import {
+  ProjectId,
+  RunId,
+  ThreadId,
+  type BotBinding,
+  type BotProfile,
+  type BotWriteResult,
+} from "@t3tools/contracts";
+import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ServerConfig } from "../config.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as Bots from "./BotService.ts";
+import { jiraConnection, testCredential, testResolver } from "./fixture.ts";
+
+const projectId = ProjectId.make("loopy");
+const otherId = ProjectId.make("other");
+const scratch = ProjectId.make("scratch");
+const base: BotProfile = {
+  name: "Jira Scout",
+  avatar: "Scout",
+  soul: "Prepare my stand-up.",
+  modelSelection: null,
+  memoryMode: "ask",
+  enabled: true,
+  grants: [],
+};
+const botLayer = (root: string) =>
+  Bots.layer.pipe(
+    Layer.provideMerge(Sqlite.layerConfig),
+    Layer.provideMerge(ServerConfig.layerTest(import.meta.dirname, root)),
+    Layer.provide(Layer.succeed(SecretResolver, testResolver(testCredential))),
+    Layer.provide(NodeCrypto.layer),
+  );
+const thread = (bot: BotBinding, id: string) => ({
+  id: ThreadId.make(id),
+  bot,
+  projectId: bot.projectId ?? scratch,
+  archivedAt: null,
+  deletedAt: null,
+  lineage: { relationshipToParent: null, parentThreadId: null, rootThreadId: ThreadId.make(id) },
+});
+
+it.live(
+  "keeps Soul and approved Markdown across restarts, isolates projects and records the notes used",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const saved = yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const config = yield* ServerConfig;
+        const sql = yield* SqlClient.SqlClient;
+        const path = yield* Path.Path;
+        const created = yield* bots.write({ type: "create", profile: base });
+        const one = yield* bots.write({
+          ...created,
+          type: "memory",
+          change: {
+            action: "remember",
+            text: "Use three short bullets.",
+            sourceThreadId: null,
+            projectId: null,
+          },
+        });
+        const two = yield* bots.write({
+          ...one,
+          type: "memory",
+          change: {
+            action: "remember",
+            text: "Tickets use APP.",
+            sourceThreadId: ThreadId.make("review"),
+            projectId,
+          },
+        });
+        const long = yield* bots.write({
+          ...two,
+          type: "memory",
+          change: {
+            action: "remember",
+            text: "Milestone " + "details ".repeat(95).trim(),
+            sourceThreadId: null,
+            projectId,
+          },
+        });
+        const stale = yield* bots
+          .write({ ...one, type: "update", profile: base })
+          .pipe(Effect.flip);
+        assert.strictEqual(stale.code, "conflict");
+        const [row] = yield* sql<{ profile_json: string }>`SELECT profile_json FROM bot_profiles`;
+        assert.isFalse(row!.profile_json.includes(base.soul));
+        assert.isFalse(row!.profile_json.includes("Tickets use APP."));
+        const notes = (yield* bots.get(long.id)).notes;
+        assert.strictEqual(
+          yield* fs.readFileString(
+            path.join(config.stateDir, "bots", created.id, notes[1]!.version, "MEMORY.md"),
+          ),
+          "Tickets use APP.",
+        );
+        return long;
+      }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
+      yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const selection = { id: saved.id, home: false };
+        const local = thread(
+          yield* bots.bind({ selection, projectId, driver: "codex" }),
+          "loopy-worktree",
+        );
+        const other = thread(
+          yield* bots.bind({ selection, projectId: otherId, driver: "claudeAgent" }),
+          "elsewhere",
+        );
+        const home = thread(
+          yield* bots.bind({
+            selection: { ...selection, home: true },
+            projectId: null,
+            driver: "codex",
+          }),
+          "home",
+        );
+        const prepare = (chat: ReturnType<typeof thread>, query = "Stand-up") =>
+          bots.prepareTurn({
+            thread: chat,
+            runId: RunId.make("run-" + chat.id),
+            query,
+            driver: "codex",
+          });
+        const context = yield* prepare(local);
+        assert.include(context, base.soul);
+        assert.include(context, "Use three short bullets.");
+        assert.include(context, "Tickets use APP.");
+        assert.notInclude(context, "Milestone");
+        const info = yield* bots.lastTurn(local.id);
+        assert.strictEqual(info?.versions.length, 2);
+        assert.strictEqual(info?.revision, saved.revision);
+        assert.include(yield* prepare(local, "Which milestone?"), "Milestone");
+        for (const chat of [other, home]) {
+          const answer = yield* prepare(chat);
+          assert.notInclude(answer, "Tickets use APP.");
+          assert.include(answer, "Use three short bullets.");
+          assert.notInclude(answer, "Milestone");
+        }
+        const unrelated = yield* bots.write({
+          type: "create",
+          profile: { ...base, name: "Echo", soul: "Write tests." },
+        });
+        const different = thread(
+          yield* bots.bind({
+            selection: { id: unrelated.id, home: false },
+            projectId,
+            driver: "codex",
+          }),
+          "echo",
+        );
+        assert.notInclude(yield* prepare(different), "Tickets use APP.");
+        assert.notInclude(yield* prepare(different), base.soul);
+        const changed = yield* bots.write({
+          ...saved,
+          type: "update",
+          profile: { ...base, soul: "Flag urgent tickets." },
+        });
+        assert.include(yield* prepare(local), "Flag urgent tickets.");
+        assert.strictEqual((yield* bots.lastTurn(local.id))?.revision, changed.revision);
+        const disabled = yield* bots.write({ ...changed, type: "enable", enabled: false });
+        assert.strictEqual((yield* prepare(local).pipe(Effect.flip)).code, "disabled");
+        assert.strictEqual(
+          (yield* bots.bind({ selection, projectId, driver: "codex" }).pipe(Effect.flip)).code,
+          "disabled",
+        );
+        yield* bots.write({ ...disabled, type: "enable", enabled: true });
+        assert.include(yield* prepare(local), "Tickets use APP.");
+      }).pipe(Effect.provide(botLayer(root)));
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  "requires review of proposed memory and supports edits, forgetting, undo and manual mode",
+  () =>
+    Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const created = yield* bots.write({ type: "create", profile: base });
+      const chat = thread({ ...created, home: false, projectId }, "review");
+      const prepare = bots.prepareTurn({
+        thread: chat,
+        runId: RunId.make("run"),
+        query: "ticket",
+        driver: "codex",
+      });
+      const suggestion = { text: "Project-specific note", scope: "project" as const };
+      yield* bots.suggest(chat, suggestion);
+      assert.notInclude(yield* prepare, suggestion.text);
+      const pending = yield* bots.get(created.id);
+      assert.strictEqual(pending.notes[0]?.sourceThreadId, chat.id);
+      assert.strictEqual(pending.notes[0]?.projectId, projectId);
+      const dismissed = yield* bots.write({
+        type: "memory",
+        id: pending.id,
+        revision: pending.revision,
+        change: { action: "dismiss", version: pending.notes[0]!.version },
+      });
+      assert.isEmpty((yield* bots.get(dismissed.id)).notes);
+      yield* bots.suggest(chat, suggestion);
+      const proposed = yield* bots.get(created.id);
+      const remember = (key: BotWriteResult, version: string, text: string) =>
+        bots.write({
+          id: key.id,
+          revision: key.revision,
+          type: "memory",
+          change: { action: "remember", version, text, sourceThreadId: null, projectId },
+        });
+      const original = yield* remember(proposed, proposed.notes[0]!.version, "APP prefix");
+      assert.include(yield* prepare, "APP prefix");
+      const note = (yield* bots.get(original.id)).notes[0]!;
+      assert.strictEqual(note.sourceThreadId, chat.id);
+      const edited = yield* remember(original, note.version, "WEB prefix");
+      assert.notInclude(yield* prepare, "APP prefix");
+      assert.include(yield* prepare, "WEB prefix");
+      const latest = (yield* bots.get(edited.id)).notes[0]!;
+      const forgotten = yield* bots.write({
+        ...edited,
+        type: "memory",
+        change: { action: "forget", version: latest.version },
+      });
+      assert.notInclude(yield* prepare, "WEB prefix");
+      const restored = yield* bots.write({
+        ...forgotten,
+        type: "memory",
+        change: { action: "restore", version: note.version },
+      });
+      assert.include(yield* prepare, "APP prefix");
+      assert.notInclude(yield* prepare, "WEB prefix");
+      yield* bots.write({
+        ...restored,
+        type: "update",
+        profile: { ...base, memoryMode: "manual" },
+      });
+      assert.strictEqual((yield* bots.suggest(chat, suggestion).pipe(Effect.flip)).code, "denied");
+    }).pipe(
+      Effect.provide(
+        Bots.layer.pipe(
+          Layer.provide(Sqlite.layerMemory),
+          Layer.provide(ServerConfig.layerTest(import.meta.dirname, { prefix: "bot-notes" })),
+          Layer.provide(Layer.succeed(SecretResolver, testResolver(testCredential))),
+          Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+);
+
+it.live("checks connector and profile revisions for every call in open conversations", () =>
+  Effect.gen(function* () {
+    const bots = yield* Bots.BotService;
+    const connect = {
+      type: "connect" as const,
+      name: "Sample Jira",
+      connection: jiraConnection,
+      allowCommand: true,
+    };
+    const server = yield* bots.write({ ...connect, previous: null });
+    const profile = { ...base, grants: [{ ...server, tools: ["search", "read"] }] };
+    const saved = yield* bots.write({ type: "create", profile });
+    const selection = { id: saved.id, home: false };
+    const chat = thread(yield* bots.bind({ selection, projectId, driver: "codex" }), "main");
+    const input = { connector: "Sample Jira", tool: "search", args: { key: "APP-42" } };
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ connector_json: string }>`SELECT connector_json FROM bot_connectors`;
+    assert.notInclude(row!.connector_json, testCredential);
+    assert.deepEqual(
+      (yield* bots.tools(chat)).map((tool) => tool.name),
+      ["search", "read"],
+    );
+    assert.strictEqual(yield* bots.call(chat, input), "search APP-42 In review [redacted]");
+    assert.strictEqual(
+      (yield* bots.call(chat, { ...input, tool: "update" }).pipe(Effect.flip)).code,
+      "denied",
+    );
+    const { bot: _bot, ...ordinary } = chat;
+    assert.strictEqual((yield* bots.call(ordinary, input).pipe(Effect.flip)).code, "denied");
+    assert.strictEqual(
+      (yield* bots
+        .call({ ...chat, lineage: { ...chat.lineage, relationshipToParent: "subagent" } }, input)
+        .pipe(Effect.flip)).code,
+      "denied",
+    );
+    assert.strictEqual(
+      (yield* bots.bind({ selection, projectId, driver: "unavailable" }).pipe(Effect.flip)).code,
+      "unsupported",
+    );
+    const revoked = yield* bots.write({ ...saved, type: "update", profile: base });
+    assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
+    const enabled = yield* bots.write({ ...revoked, type: "update", profile });
+    const refreshed = yield* bots.write({ ...connect, previous: server });
+    assert.isEmpty(yield* bots.tools(chat));
+    assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
+    const directory = Option.getOrThrow(yield* Stream.runHead(bots.subscribe));
+    assert.isTrue(directory.bots[0]?.needsReview);
+    assert.notProperty(directory.bots[0]!, "soul");
+    assert.notProperty(directory.connectors[0]!, "connection");
+    yield* bots.write({
+      ...enabled,
+      type: "update",
+      profile: { ...base, grants: [{ ...refreshed, tools: ["search"] }] },
+    });
+    assert.include(yield* bots.call(chat, input), "APP-42");
+    yield* bots.write({ ...refreshed, type: "disconnect" });
+    assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
+  }).pipe(
+    Effect.provide(
+      Bots.layer.pipe(
+        Layer.provideMerge(Sqlite.layerMemory),
+        Layer.provide(ServerConfig.layerTest(import.meta.dirname, { prefix: "bot-mcp" })),
+        Layer.provide(Layer.succeed(SecretResolver, testResolver(testCredential))),
+        Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+  ),
+);

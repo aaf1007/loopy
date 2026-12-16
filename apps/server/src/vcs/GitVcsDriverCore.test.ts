@@ -2134,8 +2134,20 @@ it.effect("lists external worktree paths even within the ref snapshot refresh wi
 
     yield* git(cwd, ["worktree", "add", worktree, "feature"]);
     assert.equal((yield* list).refs[0]?.worktreePath, worktree);
+    const checkouts = yield* driver.listWorktrees(worktree);
+    assert.equal(checkouts.length, 2);
+    assert.equal(checkouts.find((entry) => entry.isProjectRoot)?.branch, "feature");
+    assert.equal(
+      (yield* driver.resolveWorktree({ cwd, worktreePath: worktree }))?.branch,
+      "feature",
+    );
     yield* git(cwd, ["worktree", "move", worktree, movedWorktree]);
     assert.equal((yield* list).refs[0]?.worktreePath, movedWorktree);
+    assert.isNull(yield* driver.resolveWorktree({ cwd, worktreePath: worktree }));
+    yield* git(movedWorktree, ["checkout", "--detach"]);
+    const detached = yield* driver.resolveWorktree({ cwd, worktreePath: movedWorktree });
+    assert.isNull(detached?.branch);
+    assert.equal(detached?.head, yield* git(cwd, ["rev-parse", "HEAD"]));
     yield* git(cwd, ["worktree", "remove", movedWorktree]);
     assert.isNull((yield* list).refs[0]?.worktreePath);
 

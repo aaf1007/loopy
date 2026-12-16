@@ -133,7 +133,7 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
   }
   const checkoutProject = project ?? resolvedProject;
   const workspaceRoot = project?.workspaceRoot;
-  const needsPreparation = Boolean(initialProjectRef.branch && !draftId);
+  const needsPreparation = Boolean(initialProjectRef.branch && !draftId && !params.reuseCheckout);
   const waitingForProject =
     !project &&
     (catalogState.isLoadingConnections ||
@@ -196,6 +196,7 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
     projectId,
     branch: preparedBranch,
     worktreePath: preparedWorktreePath,
+    reuseCheckout: params.reuseCheckout,
     cloning,
   };
   const preparingBranch = checkoutPending || (needsPreparation && result?._tag !== "Success");

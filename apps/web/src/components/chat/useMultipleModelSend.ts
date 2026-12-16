@@ -161,6 +161,9 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
           clearedDraftSnapshot &&
         appAtomRegistry.get(fanoutSelectionsAtom) === submittedSelections;
       setThreadError(threadId, null);
+      const bot = draftId
+        ? useComposerDraftStore.getState().getDraftSession(draftId)?.bot
+        : undefined;
       const starts = Promise.all(
         targets.map(async (target) => {
           const started = await startFanoutThread({
@@ -192,6 +195,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                   bootstrap: {
                     createThread: {
                       projectId: project.id,
+                      ...(bot ? { bot: { id: bot.id, home: false } } : {}),
                       title,
                       modelSelection: target.selection,
                       runtimeMode,

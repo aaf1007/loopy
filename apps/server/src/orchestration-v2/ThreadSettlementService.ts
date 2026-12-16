@@ -795,8 +795,20 @@ export const make = Effect.gen(function* () {
     function* (threadId: ThreadId) {
       const settled = yield* projections.getThread(threadId);
       if (settled.deletedAt !== null || settled.settledOverride !== "settled") return;
-      yield* terminals.closeOnSettle({ threadId });
       const worktreePath = settled.worktreePath;
+      if (worktreePath !== null) {
+        const snapshot = yield* projections.getShellSnapshot({ worktreePath });
+        if (
+          snapshot.threads.some(
+            (other) => other.id !== threadId && other.settledOverride !== "settled",
+          ) ||
+          snapshot.archivedThreads.some(
+            (other) => other.id !== threadId && other.activityRunStatus != null,
+          )
+        )
+          return;
+      }
+      yield* terminals.closeOnSettle({ threadId });
       if (worktreePath === null) return;
       if (!(yield* fileSystem.exists(worktreePath))) {
         // A settle script that tears something down would otherwise be skipped with no trace.

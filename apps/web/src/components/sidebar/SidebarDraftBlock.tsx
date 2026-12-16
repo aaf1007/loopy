@@ -1,3 +1,4 @@
+import { BotBadge } from "../bots/BotAvatar";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "../../contextMenuSource";
@@ -67,6 +68,8 @@ export function draftTerminalLabel(
 
 const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   draftId: DraftId;
+  environmentId: EnvironmentId;
+  botId: string | undefined;
   composer: ComposerThreadDraftState | null;
   terminalLabel: string | null;
   project: ProjectFaviconProject | null;
@@ -75,6 +78,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   jumpLabel: string | null;
   /** A one-line row in the Projects layout: under its project's guide line, or "flat" without one. */
   nested: boolean | "flat";
+  worktreeRow?: string | undefined;
   onNavigate: (draftId: DraftId) => void;
   onDiscard: (draftId: DraftId) => void;
   onContextMenu: (
@@ -85,6 +89,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
 }) {
   const { draftId, onContextMenu, onDiscard, onNavigate } = props;
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
+  const avatar = props.botId && <BotBadge environmentId={props.environmentId} id={props.botId} />;
   const gt = useGT();
   const promptPreview =
     assistantCitationsToPlainText(
@@ -165,13 +170,17 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         className={cn(
           "relative list-none",
           props.nested !== "flat" &&
+            !props.worktreeRow &&
             "ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border",
+          props.worktreeRow &&
+            "ps-10.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border after:pointer-events-none after:absolute after:inset-y-0 after:left-9.5 after:w-px after:bg-sidebar-border",
         )}
       >
         <div
           role="button"
           tabIndex={0}
           data-sidebar-row={`draft:${draftId}`}
+          data-sidebar-parent={props.worktreeRow}
           aria-label={accessibility.label}
           aria-current={accessibility.current}
           data-testid="sidebar-draft-row"
@@ -183,6 +192,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           onContextMenu={handleContextMenu}
           onKeyDown={handleKeyDown}
         >
+          {avatar}
           <span
             className={cn(
               "min-w-0 flex-1 truncate",
@@ -226,7 +236,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
       >
         <div className="relative z-10 h-[4.875rem] px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)">
           <div className="flex h-5 min-w-0 items-center gap-1.5">
-            <SquarePenIcon aria-hidden className={draftPenClassName} />
+            {avatar || <SquarePenIcon aria-hidden className={draftPenClassName} />}
             {props.project ? (
               <ProjectFavicon project={props.project} className="size-4 shrink-0" />
             ) : null}
@@ -314,6 +324,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   routeDraftId: string | null;
   /** Rows inside a project or the Threads section of the Projects layout: one line each and no divider. */
   nested?: boolean | "flat";
+  worktreeRow?: string | undefined;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
     draftId: DraftId,
@@ -348,6 +359,8 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
           <SidebarDraftRow
             key={draftId}
             draftId={draftId}
+            environmentId={session.environmentId}
+            botId={session.bot?.id}
             composer={composer}
             terminalLabel={draftTerminalLabel(session, props.terminalLabels)}
             project={props.projectByKey.get(projectKey) ?? null}
@@ -355,6 +368,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             isActive={draftId === props.routeDraftId}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             nested={props.nested ?? false}
+            worktreeRow={props.worktreeRow}
             onNavigate={props.onNavigateToDraft}
             onDiscard={discardComposerDraft}
             onContextMenu={props.onDraftContextMenu}

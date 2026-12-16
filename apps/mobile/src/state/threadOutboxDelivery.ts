@@ -542,6 +542,7 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
         ...(queuedMessage.freshContext ? { freshContext: true } : {}),
         ...(queuedMessage.creation
           ? {
+              bot: queuedMessage.creation.bot,
               workspaceSelection: {
                 mode: queuedMessage.creation.workspaceMode,
                 branch: queuedMessage.creation.branch,
@@ -1070,6 +1071,12 @@ export function createThreadOutboxDelivery(): {
       serverEnvironment.configValueAtom(queuedMessage.environmentId),
     );
     if (!serverConfig) return yield* retryDelivery;
+    if (creation.bot && !serverConfig.environment.capabilities.bots) {
+      return yield* restoreQueuedMessage(
+        queuedMessage,
+        m(msg("Update this server before starting a bot chat.")),
+      );
+    }
     const settings = resolveQueuedThreadSettings(
       queuedMessage,
       {
@@ -1184,6 +1191,7 @@ export function createThreadOutboxDelivery(): {
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: buildProjectThreadStartTurnInput({
+        ...(creation.bot ? { bot: creation.bot } : {}),
         projectId: creation.projectId,
         projectCwd,
         threadId: queuedMessage.threadId,
