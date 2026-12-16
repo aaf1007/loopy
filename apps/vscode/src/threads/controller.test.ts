@@ -680,6 +680,24 @@ describe("createReadOnlyThreadsController", () => {
     controller.openThread(refA.threadId);
     expect(runtime.activeThreadSubscriptionCount(refA)).toBe(1);
 
+    for (let cycle = 0; cycle < 3; cycle++) {
+      controller.setViewVisible(false);
+      expect(runtime.activeShellSubscriptionCount(FIXTURE_ENV_LOCAL)).toBe(0);
+      expect(runtime.activeThreadSubscriptionCount(refA)).toBe(0);
+      expect(controller.getState().activeThread.timeline).toBeNull();
+      controller.setWorkspaceFolders([
+        { path: "/Users/dev/repo-a" },
+        { path: "/Users/dev/repo-b" },
+      ]);
+      controller.setViewVisible(true);
+      expect(controller.getState().workspace.activeCheckout?.checkoutKey).toBe(
+        checkoutA.checkoutKey,
+      );
+      expect(controller.getState().activeThread.timeline?.threadId).toBe(refA.threadId);
+      expect(runtime.activeShellSubscriptionCount(FIXTURE_ENV_LOCAL)).toBe(1);
+      expect(runtime.activeThreadSubscriptionCount(refA)).toBe(1);
+    }
+
     // Navigating back to the thread list releases the subscription and clears persisted selection
     controller.backToThreadList();
     expect(runtime.activeThreadSubscriptionCount(refA)).toBe(0);

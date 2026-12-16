@@ -1,3 +1,4 @@
+import { t } from "./strings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import { withEditorContext, type EditorAttachment } from "./editorContext";
@@ -6,7 +7,13 @@ import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ChatAccess, ChatCommand } from "./connection/chat";
 import type { ReadOnlyThreadsState } from "./threads/controller";
-import { draftScope, type ChatMessage, type Draft, type EditorState } from "./chatMessages";
+import {
+  draftScope,
+  type AnswerDraft,
+  type ChatMessage,
+  type Draft,
+  type EditorState,
+} from "./chatMessages";
 
 export function currentScope({ workspace, activeThread }: ReadOnlyThreadsState) {
   const checkout = workspace.activeCheckout;
@@ -123,29 +130,33 @@ export function prepareChatCommand(
 export class ChatEditors {
   private attachments = new Map<string, EditorAttachment[]>();
   attach(scope: string, file: Omit<EditorAttachment, "id">) {
-    if (this.pending.has(scope)) return "Wait for the current action to finish.";
+    if (this.pending.has(scope)) return t("Wait for the current action to finish.");
     const files = this.attachments.get(scope) ?? [];
     const next = [...files, { ...file, id: SecureRandom.uuidV4Unsafe() }];
     if (withEditorContext("", next).length >= PROVIDER_SEND_TURN_MAX_INPUT_CHARS)
-      return "The attachments are too large. Remove one or select less text.";
+      return t("The attachments are too large. Remove one or select less text.");
     this.attachments.set(scope, next);
     this.errors.delete(scope);
     return null;
   }
   private drafts = new Map<string, Draft>();
+  private answerDrafts = new Map<string, AnswerDraft>();
   private errors = new Map<string, string>();
   private pending = new Map<string, ChatCommand>();
   private resolved = new Set<string>();
   clear() {
     this.attachments.clear();
     this.drafts.clear();
+    this.answerDrafts.clear();
     this.errors.clear();
     this.pending.clear();
     this.resolved.clear();
   }
   view(scope: string): EditorState {
+    const answerDraft = this.answerDrafts.get(scope);
     return {
       scope,
+      ...(answerDraft && { answerDraft }),
       draft: this.drafts.get(scope) ?? null,
       attachments: (this.attachments.get(scope) ?? []).map(({ id, label, dirty }) => ({
         id,
@@ -156,6 +167,16 @@ export class ChatEditors {
       error: this.errors.get(scope) ?? null,
     };
   }
+  discardResolvedAnswers(state: ReadOnlyThreadsState) {
+    if (!this.answerDrafts.size || state.activeThread.freshness !== "live") return false;
+    const scope = currentScope(state);
+    const timeline = state.activeThread.timeline;
+    if (!scope || !timeline) return false;
+    const saved = this.answerDrafts.get(scope);
+    if (!saved || timeline.pendingRequests.some((request) => request.requestId === saved.requestId))
+      return false;
+    return this.answerDrafts.delete(scope);
+  }
   async handle(
     state: ReadOnlyThreadsState,
     access: ChatAccess,
@@ -165,6 +186,19 @@ export class ChatEditors {
   ) {
     const { scope, action } = message;
     if (currentScope(state) !== scope || this.pending.has(scope)) return;
+    if (action.kind === "draft-answer") {
+      const question = state.activeThread.timeline?.pendingRequests.find(
+        (request) => request.requestId === action.requestId,
+      );
+      if (
+        access.mode === "write" &&
+        question?.kind === "user_input" &&
+        question.responseCapability !== "not_resumable"
+      ) {
+        this.answerDrafts.set(scope, { requestId: action.requestId, answers: action.answers });
+      }
+      return;
+    }
     const files = this.attachments.get(scope) ?? [];
     if (action.kind === "remove-context") {
       this.attachments.set(
@@ -183,13 +217,13 @@ export class ChatEditors {
     if (command?.type === "send" && action.kind === "send") {
       const ids = action.contextIds ?? [];
       if (files.length !== ids.length || files.some((f, i) => f.id !== ids[i])) {
-        this.errors.set(scope, "Attachments changed. Review them before sending.");
+        this.errors.set(scope, t("Attachments changed. Review them before sending."));
         publish();
         return;
       }
       const text = withEditorContext(command.input.message.text, files);
       if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
-        this.errors.set(scope, "The message is too large. Shorten it or remove an attachment.");
+        this.errors.set(scope, t("The message is too large. Shorten it or remove an attachment."));
         publish();
         return;
       }
@@ -203,7 +237,10 @@ export class ChatEditors {
         ? JSON.stringify([scope, command.input.requestId])
         : null;
     if (!command || (key && this.resolved.has(key))) {
-      this.errors.set(scope, "This action is no longer available. Check the latest conversation.");
+      this.errors.set(
+        scope,
+        t("This action is no longer available. Check the latest conversation."),
+      );
       publish();
       return;
     }
@@ -215,6 +252,7 @@ export class ChatEditors {
     this.pending.delete(scope);
     if (ok) {
       if (key) this.resolved.add(key);
+      if (command.type === "answer") this.answerDrafts.delete(scope);
       if (command.type === "send") {
         this.drafts.delete(scope);
         this.attachments.delete(scope);
@@ -223,8 +261,8 @@ export class ChatEditors {
       this.errors.set(
         scope,
         command.type === "send"
-          ? "Send not confirmed. Check the thread before retrying. Your draft was kept."
-          : "Action not confirmed. Check the latest status in Loopy.",
+          ? t("Send not confirmed. Check the thread before retrying. Your draft was kept.")
+          : t("Action not confirmed. Check the latest status in Loopy."),
       );
     }
     publish();

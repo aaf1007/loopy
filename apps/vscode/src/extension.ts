@@ -1,3 +1,4 @@
+import { t, setLanguage } from "./strings";
 import { captureEditor, resolveSnapshot, type EditorSnapshot } from "./editorContext";
 import { ChatEditors, currentScope } from "./chatActions";
 // @effect-diagnostics nodeBuiltinImport:off - VS Code supplies a Node extension host.
@@ -24,20 +25,28 @@ export async function deactivate() {
 export function activate(context: vscode.ExtensionContext) {
   if (!vscode.workspace.isTrusted) return;
 
+  const language = setLanguage(vscode.env.language);
   const directory = context.extensionMode === vscode.ExtensionMode.Development ? "fixture" : "ui";
   const output = vscode.window.createOutputChannel("Loopy");
+  const editors = new ChatEditors();
+  let waiting: { snapshot: EditorSnapshot; scope?: string; token?: symbol } | undefined;
+  const clearDrafts = () => {
+    waiting = undefined;
+    editors.clear();
+  };
   context.subscriptions.push(output);
   const connection = createLoopyConnection({
     homeDir: NodeOS.homedir(),
     readFile: (path) => NodeFSP.readFile(path, "utf8").catch(() => undefined),
     isProcessAlive,
     secrets: context.secrets,
+    onExternalSignOut: clearDrafts,
     isWorkspaceTrusted: () => vscode.workspace.isTrusted,
     remoteName: () => vscode.env.remoteName,
     promptPairingCode: () =>
       vscode.window.showInputBox({
-        title: "Connect to Loopy",
-        prompt: "Enter the pairing code from Loopy → Settings → Sharing & access.",
+        title: t("Connect to Loopy"),
+        prompt: t("Enter the pairing code from Loopy → Settings → Sharing & access."),
         password: true,
         ignoreFocusOut: true,
       }),
@@ -47,25 +56,23 @@ export function activate(context: vscode.ExtensionContext) {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- VS Code activates the host outside the connection runtime.
   const platform = NodeOS.platform();
   let started = false;
-  const editors = new ChatEditors();
   const showDiff = registerDiffView(context);
   const root = vscode.Uri.joinPath(context.extensionUri, "dist", directory);
 
   let attachToView: (() => void) | undefined;
-  let waiting: { snapshot: EditorSnapshot; scope?: string; token?: symbol } | undefined;
   const warn = (text: string) => void vscode.window.showWarningMessage(text);
   const attachEditor = async (selection: boolean) => {
     if (!vscode.workspace.isTrusted || vscode.env.remoteName) return;
     const snapshot = captureEditor(vscode.window.activeTextEditor, selection);
     if (typeof snapshot === "string") return warn(snapshot);
-    if (waiting) return warn("Loopy is still opening the previous attachment.");
+    if (waiting) return warn(t("Loopy is still opening the previous attachment."));
     const request = { snapshot };
     waiting = request;
     try {
       await vscode.commands.executeCommand("loopy.sidebar.focus");
     } catch {
       if (waiting === request) waiting = undefined;
-      return warn("Open Loopy and choose a checkout, then try again.");
+      return warn(t("Open Loopy and choose a checkout, then try again."));
     }
     if (waiting !== request) return;
     attachToView?.();
@@ -75,7 +82,7 @@ export function activate(context: vscode.ExtensionContext) {
           Effect.sync(() => {
             if (waiting !== request) return;
             waiting = undefined;
-            warn("Connect Loopy and choose a checkout, then try again.");
+            warn(t("Connect Loopy and choose a checkout, then try again."));
           }),
           "10 seconds",
         ),
@@ -144,17 +151,17 @@ export function activate(context: vscode.ExtensionContext) {
           };
           if (access !== "write")
             return reject(
-              "Pair Loopy with View environment and Operate tasks to attach editor text.",
+              t("Pair Loopy with View environment and Operate tasks to attach editor text."),
             );
           if (state.workspace.freshness !== "live" || state.activeThread.freshness !== "live")
             return;
-          if (!checkout || !scope) return reject("Choose the matching checkout in Loopy first.");
+          if (!checkout || !scope) return reject(t("Choose the matching checkout in Loopy first."));
           if (
             state.activeThread.timeline?.controls.archived ||
             state.activeThread.timeline?.pendingRequests.length
           )
-            return reject("Open a writable conversation without pending requests first.");
-          const changed = "The Loopy conversation changed. Attach the file again.";
+            return reject(t("Open a writable conversation without pending requests first."));
+          const changed = t("The Loopy conversation changed. Attach the file again.");
           if (request.scope && request.scope !== scope) return reject(changed);
           request.scope = scope;
           const token = syncToken;
@@ -176,7 +183,7 @@ export function activate(context: vscode.ExtensionContext) {
               }
               if (!file)
                 return reject(
-                  "Only files in the selected checkout and open workspace can be attached.",
+                  t("Only files in the selected checkout and open workspace can be attached."),
                 );
               if (
                 !ready ||
@@ -218,10 +225,12 @@ export function activate(context: vscode.ExtensionContext) {
           );
           ready = false;
           controller.setViewVisible(false);
-          controller.setWorkspaceFolders([]);
           if (!view.visible) return;
           post({ type: "workspace", workspace });
-          if (directory === "fixture" || workspace.kind !== "local" || !folders) return;
+          if (directory === "fixture" || workspace.kind !== "local" || !folders) {
+            controller.setWorkspaceFolders([]);
+            return;
+          }
           const paths = await Promise.all(
             folders.map(async ({ uri }) => ({
               path: uri.fsPath,
@@ -261,6 +270,7 @@ export function activate(context: vscode.ExtensionContext) {
             )
               sendState();
             if (event.type === "active-thread-changed" && event.timelineUpdate.kind !== "noop") {
+              if (editors.discardResolvedAnswers(event.state)) publishEditor();
               post({ type: "timeline", update: event.timelineUpdate });
             }
           }),
@@ -363,7 +373,7 @@ export function activate(context: vscode.ExtensionContext) {
                   }
                 }
                 void vscode.window.showWarningMessage(
-                  "Loopy could not open this file in the active workspace.",
+                  t("Loopy could not open this file in the active workspace."),
                 );
                 return;
               }
@@ -385,8 +395,7 @@ export function activate(context: vscode.ExtensionContext) {
                 if (!connection.view().actions.includes("disconnect")) return;
                 const result = await connection.disconnect();
                 if (result) {
-                  waiting = undefined;
-                  editors.clear();
+                  clearDrafts();
                   controller.backToThreadList();
                   publishEditor();
                 }
@@ -410,17 +419,17 @@ export function activate(context: vscode.ExtensionContext) {
           if (attachToView === tryAttach) attachToView = undefined;
           listeners.dispose();
         });
-        webview.html = sidebarHtml(webview, root);
+        webview.html = sidebarHtml(webview, root, language);
       },
     }),
   );
 }
 
-function sidebarHtml(webview: vscode.Webview, root: vscode.Uri) {
+function sidebarHtml(webview: vscode.Webview, root: vscode.Uri, language: "es" | "en") {
   const resource = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(root, name));
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
   return `<!doctype html>
-<html lang="en">
+<html lang="${language}">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource}; script-src 'nonce-${nonce}' 'wasm-unsafe-eval'">

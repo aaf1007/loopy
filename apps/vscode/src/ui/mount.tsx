@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import { FolderClosed } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import type { ComponentType } from "react";
@@ -7,11 +8,14 @@ import "./sidebar.css";
 declare function acquireVsCodeApi(): { postMessage(message: ViewMessage): void };
 
 const guidance = {
-  empty: "Use File → Open Folder to open a local project in VS Code.",
-  remote: "Loopy supports local windows only. Open the folder in a local VS Code window.",
-  virtual:
+  empty: t("Use File → Open Folder to open a local project in VS Code."),
+  remote: t("Loopy supports local windows only. Open the folder in a local VS Code window."),
+  virtual: t(
     "Loopy needs files on this computer. Open a local checkout instead of a virtual workspace.",
-  restricted: "Loopy is disabled in Restricted Mode. Only trust a folder if you know its contents.",
+  ),
+  restricted: t(
+    "Loopy is disabled in Restricted Mode. Only trust a folder if you know its contents.",
+  ),
 };
 
 function Sidebar({ workspace, Content }: { workspace: Workspace; Content: ComponentType }) {
@@ -34,7 +38,9 @@ function Sidebar({ workspace, Content }: { workspace: Workspace; Content: Compon
           <Content />
         ) : (
           <section>
-            <h1>{workspace.kind === "restricted" ? "Restricted Mode" : "Open a local folder"}</h1>
+            <h1>
+              {workspace.kind === "restricted" ? t("Restricted Mode") : t("Open a local folder")}
+            </h1>
             <p>{guidance[workspace.kind]}</p>
           </section>
         )}

@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - VS Code desktop reads immutable Git objects on its local extension host.
+import { t } from "./strings";
 import * as Schema from "effect/Schema";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
@@ -29,17 +30,18 @@ function decode(bytes: Buffer) {
 
 async function readBlob(cwd: string, mode: string, oid: string) {
   if (mode === "000000") return "";
-  if (!/^100(644|755)$/.test(mode)) throw snapshotError("Only regular text files can be compared.");
+  if (!/^100(644|755)$/.test(mode))
+    throw snapshotError(t("Only regular text files can be compared."));
   const size = Number((await git(cwd, ["cat-file", "-s", oid])).toString());
   if (size > limit)
-    throw snapshotError("This snapshot exceeds 2 MiB. No partial comparison was opened.");
+    throw snapshotError(t("This snapshot exceeds 2 MiB. No partial comparison was opened."));
   const data = await git(cwd, ["cat-file", "blob", oid]);
-  if (data.length !== size) throw snapshotError(unavailable);
-  if (data.includes(0)) throw snapshotError("Binary snapshots cannot be compared as text.");
+  if (data.length !== size) throw snapshotError(t(unavailable));
+  if (data.includes(0)) throw snapshotError(t("Binary snapshots cannot be compared as text."));
   try {
     return decode(data);
   } catch {
-    throw snapshotError("This snapshot is not valid UTF-8 text.");
+    throw snapshotError(t("This snapshot is not valid UTF-8 text."));
   }
 }
 
@@ -49,12 +51,12 @@ async function revisions(cwd: string, range: CheckpointRange) {
     /^(refs\/t3\/orchestration-v2\/checkpoints\/[A-Za-z0-9_-]+\/ordinal\/)\d+$/,
   )?.[1];
   if (!prefix || !Number.isSafeInteger(ordinal) || ordinal < 1 || ref !== prefix + ordinal)
-    throw snapshotError(unavailable);
+    throw snapshotError(t(unavailable));
   const from = prefix + (ordinal - 1);
   const refs = await git(cwd, ["rev-parse", from + "^{commit}", ref + "^{commit}"]);
   const [before, after] = decode(refs).trim().split("\n");
   if (!before || !after || ![before, after].every((r) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(r)))
-    throw snapshotError(unavailable);
+    throw snapshotError(t(unavailable));
   // GitVcsDriver records a branch switch as a synthetic start whose second parent is the prior checkpoint.
   const start = (await git(cwd, ["rev-list", "-1", "--parents", after]))
     .toString()
@@ -83,7 +85,7 @@ export async function checkpointDiff(
     const root = await NodeFSP.realpath(
       decode(await git(cwd, ["rev-parse", "--show-toplevel"])).replace(/\r?\n$/, ""),
     );
-    if (!contains(root, cwd)) return unavailable;
+    if (!contains(root, cwd)) return t(unavailable);
     const permitted = (file: string) => {
       const absolute = NodePath.resolve(root, file);
       return (
@@ -94,7 +96,7 @@ export async function checkpointDiff(
         folders.some((folder) => contains(folder, absolute))
       );
     };
-    if (!permitted(path)) return "This checkpoint file is outside the selected workspace.";
+    if (!permitted(path)) return t("This checkpoint file is outside the selected workspace.");
     const { before, after } = await revisions(cwd, range);
     const records = decode(
       await git(root, [
@@ -114,11 +116,11 @@ export async function checkpointDiff(
       const fields = records[i++]!.match(
         /^:(\d{6}) (\d{6}) ([a-f0-9]+) ([a-f0-9]+) ([AMDTCR])\d*$/,
       );
-      if (!fields) return unavailable;
+      if (!fields) return t(unavailable);
       const oldPath = records[i++]!;
       const newPath = fields[5] === "R" || fields[5] === "C" ? records[i++]! : oldPath;
       if (newPath !== path) continue;
-      if (!permitted(oldPath)) return "This file moved from outside the selected workspace.";
+      if (!permitted(oldPath)) return t("This file moved from outside the selected workspace.");
       const [left, right] = await Promise.all([
         readBlob(root, fields[1]!, fields[3]!),
         readBlob(root, fields[2]!, fields[4]!),
@@ -132,9 +134,9 @@ export async function checkpointDiff(
         deleted: fields[5] === "D",
       };
     }
-    return unavailable;
+    return t(unavailable);
   } catch (error) {
-    return isSnapshotError(error) ? error.message : unavailable;
+    return isSnapshotError(error) ? error.message : t(unavailable);
   }
 }
 

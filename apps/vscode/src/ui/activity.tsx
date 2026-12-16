@@ -1,3 +1,4 @@
+import { t, statusLabel } from "../strings";
 import {
   FileDiff,
   ArrowUpRight,
@@ -51,7 +52,7 @@ const ToolDetail = memo(function ToolDetail({ item }: { item: ReadOnlyToolSummar
       ) : null}
       {(item.itemType !== "checkpoint" || item.detail || failed(item)) && (
         <div className={failed(item) ? "failed" : undefined}>
-          {item.status}
+          {statusLabel(item.status)}
           {item.detail && item.detail !== item.title ? " · " + item.detail : null}
         </div>
       )}
@@ -61,7 +62,7 @@ const ToolDetail = memo(function ToolDetail({ item }: { item: ReadOnlyToolSummar
         </div>
       ))}
       {item.outputPreview && <pre>{item.outputPreview}</pre>}
-      {item.isOutputOmitted && <div>Full output available in Loopy</div>}
+      {item.isOutputOmitted && <div>{t("Full output available in Loopy")}</div>}
     </div>
   );
 });
@@ -104,11 +105,11 @@ function Changes({
           onClick={() => setExpanded(!expanded)}
         >
           <ChevronRight size={14} aria-hidden />
-          {count} {count === 1 ? "file" : "files"} changed
+          {t(count === 1 ? "{0} file changed" : "{0} files changed", count)}
         </button>
         <button className="review" onClick={review}>
           <FileDiff size={13} aria-hidden />
-          Review changes
+          {t("Review changes")}
         </button>
       </div>
       {expanded &&
@@ -117,15 +118,12 @@ function Changes({
             className="change-file"
             key={file.path}
             ref={index === 0 ? firstFile : undefined}
-            aria-label={
-              "Review changes to " +
-              file.path +
-              ", " +
-              file.additions +
-              " additions, " +
-              file.deletions +
-              " deletions"
-            }
+            aria-label={t(
+              "Review changes to {0}, {1} additions, {2} deletions",
+              file.path,
+              file.additions,
+              file.deletions,
+            )}
             onClick={() => compare(item.id, file.path)}
           >
             <FileDiff size={14} aria-hidden />
@@ -159,7 +157,16 @@ export function Activity({ items }: { items: readonly ReadOnlyToolSummaryItem[] 
           ? Check
           : Wrench;
   const title = command
-    ? `${active ? "Running" : "Ran"} ${items.length} command${items.length === 1 ? "" : "s"}`
+    ? t(
+        active
+          ? items.length === 1
+            ? "Running {0} command"
+            : "Running {0} commands"
+          : items.length === 1
+            ? "Ran {0} command"
+            : "Ran {0} commands",
+        items.length,
+      )
     : first.title;
   const expandable =
     command ||
@@ -172,7 +179,7 @@ export function Activity({ items }: { items: readonly ReadOnlyToolSummaryItem[] 
     <>
       <Icon size={14} aria-hidden />
       <span>{title}</span>
-      {problem && <b>{problem.status}</b>}
+      {problem && <b>{statusLabel(problem.status)}</b>}
     </>
   );
   if (!expandable) return <div className="tool">{label}</div>;

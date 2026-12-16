@@ -1,0 +1,7 @@
+{
+  "description": "Conversa con agentes locales de Loopy, comparte código y revisa cambios en VS Code.",
+  "loopy.open": "Abrir Loopy",
+  "loopy.sendSelection": "Enviar a Loopy",
+  "loopy.attachFile": "Loopy: Adjuntar archivo activo",
+  "localOnly": "Abre una carpeta local para usar Loopy."
+}

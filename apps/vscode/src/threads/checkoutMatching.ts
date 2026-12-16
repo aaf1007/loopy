@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import {
   isListedThreadLineage,
   type EnvironmentId,
@@ -292,9 +293,9 @@ function formatCheckoutLabels(
       const roleLabel =
         candidate.kind === "worktree"
           ? candidate.branch !== null
-            ? `Worktree · ${candidate.branch}`
-            : "Worktree"
-          : "Main checkout";
+            ? `${t("Worktree")} · ${candidate.branch}`
+            : t("Worktree")
+          : t("Main checkout");
       const detail = `${roleLabel} · ${disambiguatedPath}`;
 
       return {

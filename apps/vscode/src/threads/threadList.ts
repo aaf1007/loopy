@@ -1,3 +1,4 @@
+import { t } from "../strings";
 import {
   isListedThreadLineage,
   isProviderNativeSubagentThread,
@@ -180,7 +181,7 @@ export function presentWorkspaceThreadSummary(
   thread: EnvironmentThreadShell,
 ): WorkspaceThreadSummary {
   const status = deriveWorkspaceThreadStatus(thread);
-  const title = thread.title.trim() || "Untitled thread";
+  const title = thread.title.trim() || t("Untitled thread");
   const hasPendingApprovals =
     thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval";
   const hasPendingUserInput =

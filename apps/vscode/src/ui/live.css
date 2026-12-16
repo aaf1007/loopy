@@ -35,6 +35,11 @@ main {
   color: var(--vscode-button-foreground);
   font-weight: 500;
 }
+.primary,
+.request .secondary,
+.composer .stop {
+  border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+}
 .primary:hover {
   background: var(--vscode-button-hoverBackground);
 }
