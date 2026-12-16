@@ -193,6 +193,7 @@ const checkConversation = Effect.fn("checkConversation")(function* ({
 
 export const verifyVSCode = Effect.fn("verifyVSCode")(function* (options: {
   readonly codeDir: string;
+  readonly codeCli: Option.Option<string>;
   readonly electron: string;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -246,7 +247,11 @@ export const verifyVSCode = Effect.fn("verifyVSCode")(function* (options: {
     "--disable-gpu",
   ];
   const codeDir = path.resolve(options.codeDir);
-  const code = (...args: string[]) => run(path.join(codeDir, "bin/code"), [...codeArgs, ...args]);
+  const codeCli = Option.match(options.codeCli, {
+    onNone: () => path.join(codeDir, "bin/code"),
+    onSome: (cli) => path.resolve(cli),
+  });
+  const code = (...args: string[]) => run(codeCli, [...codeArgs, ...args]);
   for (const dir of [
     path.join(state, "userdata"),
     path.join(profile, "User"),
@@ -416,6 +421,10 @@ if (import.meta.main) {
     {
       codeDir: Flag.String("code-dir").pipe(
         Flag.withDescription("Extracted Linux VS Code directory containing code and bin/code."),
+      ),
+      codeCli: Flag.String("code-cli").pipe(
+        Flag.withDescription("Override bin/code for extension management only."),
+        Flag.optional,
       ),
       electron: Flag.String("electron").pipe(
         Flag.withDescription("Electron executable for the built Loopy desktop app."),

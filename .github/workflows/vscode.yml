@@ -32,6 +32,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The 1.105 CLI can crash on exit even with an empty profile (microsoft/vscode#256031).
+  VSCODE_CLI_VERSION: 1.107.1
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -90,22 +94,31 @@ jobs:
           echo "version=$(jq -r '.version' package.json)" >> "$GITHUB_OUTPUT"
           cd dist
           sha256sum loopy.vsix > loopy.vsix.sha256
-      - name: Install and remove the VSIX on the minimum supported VS Code
+      - name: Install and remove the VSIX with the patched VS Code CLI
         shell: bash
         run: |
           set -euo pipefail
           version=$(jq -r '.version' package.json)
-          test "$(jq -r '.engines.vscode' package.json)" = '^1.105.0'
           curl --fail --silent --show-error --location --retry 3 \
-            https://update.code.visualstudio.com/1.105.0/linux-x64/stable -o "$RUNNER_TEMP/code.tar.gz"
-          echo "8b5305b6a7d6880b2fc60c9cfcc66539da3f3f2e8f4252668c719e62787282ca  $RUNNER_TEMP/code.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/code.tar.gz" -C "$RUNNER_TEMP"
-          cli=("$RUNNER_TEMP/VSCode-linux-x64/bin/code" --user-data-dir "$RUNNER_TEMP/profile" --extensions-dir "$RUNNER_TEMP/extensions")
+            "https://update.code.visualstudio.com/$VSCODE_CLI_VERSION/linux-x64/stable" -o "$RUNNER_TEMP/cli.tar.gz"
+          echo "a9a19e20dd09c61ec1af7d67d9dec2455004d0fbd35120fe1d24588c123f9474  $RUNNER_TEMP/cli.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/cli"
+          tar -xzf "$RUNNER_TEMP/cli.tar.gz" -C "$RUNNER_TEMP/cli" --strip-components=1
+          cli=("$RUNNER_TEMP/cli/bin/code" --user-data-dir "$RUNNER_TEMP/profile" --extensions-dir "$RUNNER_TEMP/extensions")
           "${cli[@]}" --install-extension "$PWD/dist/loopy.vsix"
           "${cli[@]}" --list-extensions --show-versions | grep -Fx "aaf1007.loopy-vscode@$version"
           "${cli[@]}" --uninstall-extension aaf1007.loopy-vscode
           installed=$("${cli[@]}" --list-extensions)
           test -z "$installed"
+      - name: Prepare the minimum supported editor for the live test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(jq -r '.engines.vscode' package.json)" = '^1.105.0'
+          curl --fail --silent --show-error --location --retry 3 \
+            https://update.code.visualstudio.com/1.105.0/linux-x64/stable -o "$RUNNER_TEMP/code.tar.gz"
+          echo "8b5305b6a7d6880b2fc60c9cfcc66539da3f3f2e8f4252668c719e62787282ca  $RUNNER_TEMP/code.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/code.tar.gz" -C "$RUNNER_TEMP"
       - name: Build Loopy desktop with the bundled server
         working-directory: .
         run: |
@@ -117,7 +130,8 @@ jobs:
         run: |
           electron=$(node -p "require('./apps/desktop/node_modules/electron')")
           dbus-run-session -- xvfb-run -a -s "-screen 0 1512x960x24" \
-            node scripts/verify-vscode.ts --code-dir "$RUNNER_TEMP/VSCode-linux-x64" --electron "$electron"
+            node scripts/verify-vscode.ts --code-dir "$RUNNER_TEMP/VSCode-linux-x64" \
+              --code-cli "$RUNNER_TEMP/cli/bin/code" --electron "$electron"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: loopy-vsix
@@ -134,17 +148,17 @@ jobs:
         include:
           - os: macos-15
             platform: darwin-arm64
-            sha256: 203aaea58828b2565becfa3c9e298e4f0a234c9d133b979f81f4eab5343e7542
+            sha256: 65ba4fe718b2b41e8d3a29e655ca9b01a2dcc0342a27a9bff2902d97efe26f60
           - os: windows-2025
             platform: win32-x64-archive
-            sha256: f43b941a2a11d696f29eef06746b1db2e7319247b7c92a50cc926257a4114315
+            sha256: f2bdbb4acf43d9d2d721ab5b2dba7ba02ad214d71ec78ad3b3b43fede31187af
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: loopy-vsix
-      - name: Install and remove the Linux-built VSIX on VS Code 1.105.0
+      - name: Install and remove the Linux-built VSIX with the patched VS Code CLI
         shell: bash
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -153,7 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location --retry 3 \
-            "https://update.code.visualstudio.com/1.105.0/$PLATFORM/stable" -o code.zip
+            "https://update.code.visualstudio.com/$VSCODE_CLI_VERSION/$PLATFORM/stable" -o code.zip
           echo "$SHA256  code.zip" > code.sha256
           if [[ "$RUNNER_OS" == macOS ]]; then
             shasum -a 256 -c code.sha256 loopy.vsix.sha256

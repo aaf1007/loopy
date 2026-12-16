@@ -41,7 +41,7 @@ Use a disposable local server, trusted test repository, sibling worktree and sep
 
 ### Automated desktop and editor check
 
-On Linux, extract VS Code 1.105.0 for the host architecture. Install Git, Xvfb, D-Bus and the system libraries required by Electron. Run these commands from the repository root, replacing the last path with the directory containing the VS Code executable and its `bin/code` launcher.
+On Linux, extract VS Code 1.105.0 and 1.107.1 into separate directories for the host architecture. The test runs the minimum supported editor, 1.105.0. Use the 1.107.1 CLI for extension management because the [older CLI can crash during shutdown](https://github.com/microsoft/vscode/issues/256031). Install Git, Xvfb, D-Bus and the system libraries required by Electron. Run these commands from the repository root with the paths to both installations.
 
 ```sh
 vp run --filter loopy-vscode package
@@ -49,7 +49,8 @@ vp run --filter @t3tools/desktop ensure:electron
 vp run build:desktop:bundle
 electron=$(node -p "require('./apps/desktop/node_modules/electron')")
 dbus-run-session -- xvfb-run -a -s "-screen 0 1512x960x24" \
-  node scripts/verify-vscode.ts --electron "$electron" --code-dir /path/to/VSCode-linux-x64
+  node scripts/verify-vscode.ts --electron "$electron" \
+    --code-dir /path/to/vscode-1.105.0 --code-cli /path/to/vscode-1.107.1/bin/code
 ```
 
 The check creates a temporary home, Git repository and editor profile. It opens the bundled Loopy desktop app, installs the packaged VSIX and pairs the editor with that app's server. Replay supplies deterministic responses without a provider account.
@@ -86,7 +87,7 @@ Windows, hosted GitHub Actions and other live providers still need separate veri
 
 ## Verify and publish
 
-The **VS Code extension** workflow runs on relevant pull requests. To build without publishing, run it manually with **verify**, the default. It checks types, tests the extension, builds the universal VSIX, checks the file list and metadata, and runs the desktop and editor check on Linux. It installs and removes the same artifact on the minimum VS Code version on Linux, macOS and Windows. Download the **loopy-vsix** artifact and verify the extracted checksum with the command below.
+The **VS Code extension** workflow runs on relevant pull requests. To build without publishing, run it manually with **verify**, the default. It checks types, tests the extension, builds the universal VSIX, checks the file list and metadata, and runs the minimum supported editor with Loopy desktop on Linux. The 1.107.1 CLI installs and removes the same artifact on Linux, macOS and Windows. Download the **loopy-vsix** artifact and verify the extracted checksum with the command below.
 
 ```sh
 shasum -a 256 -c loopy.vsix.sha256
