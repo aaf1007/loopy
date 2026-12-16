@@ -708,6 +708,14 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
               .map((thread) => ({ ...thread, pullRequests: thread.pullRequests ?? [] })),
           ),
         ),
+      getShellSnapshot: (filter) =>
+        Effect.succeed(
+          makeSnapshot(
+            options.snapshot.threads.filter(
+              (thread) => thread.worktreePath === filter?.worktreePath,
+            ),
+          ),
+        ),
       ...options.projections,
       getSettlementCandidates: (threadId) =>
         Ref.update(candidateReads, (reads) => [...reads, threadId]).pipe(
@@ -2397,6 +2405,27 @@ describe("ThreadSettlementServiceV2 terminals", () => {
           assert.strictEqual((yield* Queue.take(fixture.scriptRuns)).threadId, marker.id);
         }).pipe(Effect.provide(fixture.layer));
       }),
+  );
+
+  it.effect("preserves services when another independent conversation uses the same checkout", () =>
+    Effect.gen(function* () {
+      const first = appThread("review-a", "settled", "/worktrees/shared");
+      const sibling = makeThread("review-b", { worktreePath: first.worktreePath });
+      const marker = appThread("marker", "settled", "/worktrees/marker");
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([sibling]),
+        currentThreads: [first, marker],
+        existingWorktreePaths: ["/worktrees/shared", "/worktrees/marker"],
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        yield* startHarness(service, fixture.activation, fixture.snapshotReads);
+        yield* fixture.publishEvent(settledEvent(first));
+        yield* fixture.publishEvent(settledEvent(marker));
+        assert.deepStrictEqual(yield* Queue.take(fixture.closedIdle), { threadId: marker.id });
+        assert.strictEqual((yield* Queue.take(fixture.scriptRuns)).threadId, marker.id);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
   );
 
   it.effect("skips the settle script for a subagent in its parent's worktree", () =>

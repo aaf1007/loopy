@@ -1462,6 +1462,10 @@ export function createServerEnvironmentAtoms<R, E>(
       ),
     );
   });
+  const botsSubscribe = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:bots:subscribe",
+    tag: WS_METHODS.botsSubscribe,
+  });
   const workflowsLive = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
     label: "environment-data:server:workflows:live",
     tag: WS_METHODS.workflowsSubscribe,
@@ -1972,6 +1976,46 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:workflows:cancel",
       tag: WS_METHODS.workflowsCancel,
       concurrency: workflowRunConcurrency,
+    }),
+    botsSubscribe,
+    botsGet: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:bots:get",
+      tag: WS_METHODS.botsGet,
+      refreshTrigger: ({ environmentId, input }) => {
+        const directory = botsSubscribe({ environmentId, input: {} });
+        return Atom.make(
+          (get) =>
+            Option.getOrUndefined(AsyncResult.value(get(directory)))?.bots.find(
+              (bot) => bot.id === input.id,
+            )?.revision,
+        );
+      },
+    }),
+    botsGetConnector: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:bots:get-connector",
+      tag: WS_METHODS.botsGetConnector,
+      refreshTrigger: ({ environmentId, input }) => {
+        const directory = botsSubscribe({ environmentId, input: {} });
+        return Atom.make(
+          (get) =>
+            Option.getOrUndefined(AsyncResult.value(get(directory)))?.connectors.find(
+              (connector) => connector.id === input.id,
+            )?.revision,
+        );
+      },
+    }),
+    botsTestConnector: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:testconnector",
+      tag: WS_METHODS.botsTestConnector,
+    }),
+    botsWrite: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:write",
+      tag: WS_METHODS.botsWrite,
+    }),
+    botsLastTurn: createEnvironmentRpcQueryAtomFamily(runtime, {
+      staleTimeMs: 0,
+      label: "environment-data:bots:lastturn",
+      tag: WS_METHODS.botsLastTurn,
     }),
     studioStart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:start",

@@ -136,6 +136,7 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as StudioAgent from "./project/StudioAgent.ts";
+import { BotService } from "./bots/BotService.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
 import * as StudioRuns from "./project/StudioRuns.ts";
 import * as StudioStorage from "./project/StudioStorage.ts";
@@ -1510,6 +1511,7 @@ export const layerWsRpc = (
       const workflows = yield* Workflows.Workflows;
       const studioAgent = yield* StudioAgent.StudioAgent;
       const studio = yield* StudioStorage.StudioStorage;
+      const bots = yield* BotService;
       const studioLibrary = yield* StudioLibrary.StudioLibrary;
       const updates = studioUpdates ?? (yield* Reactivity.make);
       const studioRuns = yield* StudioRuns.StudioRuns;
@@ -2247,6 +2249,7 @@ export const layerWsRpc = (
                       Effect.andThen(
                         studioChat.launchThread({
                           commandId: input.commandId,
+                          ...(input.bot === undefined ? {} : { bot: input.bot }),
                           ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
                           ...(input.reuseExistingThread === undefined
                             ? {}
@@ -2323,7 +2326,11 @@ export const layerWsRpc = (
                       new OrchestrationV2ThreadLaunchError({
                         commandId: input.commandId,
                         projectId: input.projectId,
-                        message: "Failed to launch thread",
+                        message:
+                          cause.operation === "resolve-checkout" ||
+                          cause.operation === "resolve-bot"
+                            ? cause.message
+                            : "Failed to launch thread",
                         cause,
                       }),
                     ServerRuntimeStartupError: (cause) =>
@@ -2396,6 +2403,12 @@ export const layerWsRpc = (
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
           providerSessionManager.subscribePromptSuggestion(input.threadId),
+        [WS_METHODS.botsSubscribe]: () => bots.subscribe,
+        [WS_METHODS.botsGet]: ({ id }) => bots.get(id),
+        [WS_METHODS.botsGetConnector]: ({ id }) => bots.getConnector(id),
+        [WS_METHODS.botsTestConnector]: (input) => bots.testConnector(input),
+        [WS_METHODS.botsWrite]: (input) => bots.write(input),
+        [WS_METHODS.botsLastTurn]: ({ threadId }) => bots.lastTurn(threadId),
         [WS_METHODS.studioStart]: (input) =>
           input.threadId
             ? Effect.fail(studioUnavailable("Start a conversation workflow by sending a message."))
@@ -3351,6 +3364,7 @@ export const layerWsRpc = (
             Effect.tap(() => refreshGitStatus(input.cwd)),
           ),
         [WS_METHODS.vcsListRefs]: (input) => gitWorkflow.listRefs(input),
+        [WS_METHODS.vcsListWorktrees]: ({ cwd }) => gitWorkflow.listWorktrees(cwd),
         [WS_METHODS.vcsCreateWorktree]: (input) =>
           // A project that tracks repositories gets a task folder, as its new worktree threads do.
           taskFolders.createForProjectFolder(input).pipe(

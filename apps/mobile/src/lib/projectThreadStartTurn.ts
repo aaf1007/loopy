@@ -2,6 +2,7 @@ import {
   CommandId,
   MessageId,
   ThreadId,
+  type BotSelection,
   type ChatAttachment,
   type ModelSelection,
   type OrchestrationMessageContext,
@@ -20,6 +21,7 @@ import type { UploadedMobileAttachment } from "./attachmentUpload";
 
 export interface ProjectThreadStartTurnSpec {
   readonly projectId: ProjectId;
+  readonly bot?: BotSelection;
   readonly projectCwd: string;
   readonly threadId: string;
   readonly commandId: string;
@@ -64,6 +66,7 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
     interactionMode: spec.interactionMode,
     bootstrap: {
       createThread: {
+        ...(spec.bot ? { bot: spec.bot } : {}),
         projectId: spec.projectId,
         title,
         modelSelection: spec.modelSelection,

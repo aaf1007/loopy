@@ -22,6 +22,7 @@ import {
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import {
   AuthOrchestrationOperateScope,
+  supportsBotConnectors,
   DEFAULT_MODEL,
   type EnvironmentId,
   type ModelSelection,
@@ -95,7 +96,8 @@ import {
   previewAnnotationContextReference,
   responseContextReference,
 } from "../../lib/composerContextRecords";
-import { environmentServerConfigsAtom } from "../../state/server";
+import { AsyncResult } from "effect/reactivity";
+import { serverEnvironment, environmentServerConfigsAtom } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
@@ -764,6 +766,32 @@ export function useComposerSend(input: ComposerSendInput) {
       (approval) =>
         approval.supportsFeedback && approval.requestId === sendCtx.shownPendingApprovalIds[0],
     );
+    const bot = isLocalDraftThread ? draftThread?.bot : activeThread.bot;
+    if (bot) {
+      if (
+        !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities.bots
+      ) {
+        setThreadError(activeThread.id, m(msg("Update this server before starting a bot chat.")));
+        return;
+      }
+      const directory = appAtomRegistry.get(
+        serverEnvironment.botsSubscribe({ environmentId, input: {} }),
+      );
+      const profile = AsyncResult.getOrElse(directory, () => null)?.bots.find(
+        (entry) => entry.id === bot.id,
+      );
+      if (profile && !profile.enabled) {
+        setThreadError(activeThread.id, m(msg("This bot is disabled.")));
+        return;
+      }
+      if (profile?.toolCount && !supportsBotConnectors(sendCtx.selectedProvider)) {
+        setThreadError(
+          activeThread.id,
+          m(msg("Choose Codex or Claude Code to use this bot’s tools.")),
+        );
+        return;
+      }
+    }
     const multipleModelBlock =
       multipleModelSelections === null
         ? null
@@ -1504,6 +1532,7 @@ export function useComposerSend(input: ComposerSendInput) {
                 ? {
                     createThread: {
                       projectId: activeProject.id,
+                      ...(draftThread?.bot ? { bot: draftThread.bot } : {}),
                       title,
                       modelSelection: threadCreateModelSelection,
                       runtimeMode,

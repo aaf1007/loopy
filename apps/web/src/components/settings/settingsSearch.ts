@@ -871,6 +871,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
+    id: "bot-profiles",
+    title: msg("Bots and connectors"),
+    to: "/settings/chat",
+    searchTerms: [msg("bot soul memory avatar MCP server tool access")],
+    environmentOnly: true,
+  },
+  {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
     to: "/settings/chat",

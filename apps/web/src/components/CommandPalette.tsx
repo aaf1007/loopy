@@ -1,3 +1,4 @@
+import { openBotPanel } from "./bots/botPanel";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { decodeMsg, msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -53,6 +54,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
   type DesktopWslState,
@@ -74,12 +76,14 @@ import {
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
+  GitBranchIcon,
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
+  PawPrintIcon,
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
@@ -169,6 +173,7 @@ import {
 import { isShownUnderParent, visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import {
   resolveThreadActionProjectRef,
+  startThreadInCheckout,
   startNewThreadFromContext,
   threadHasStarted,
 } from "../lib/chatThreadActions";
@@ -1418,6 +1423,43 @@ function OpenCommandPaletteDialog(props: {
       });
     }
 
+    for (const host of environments) {
+      if (
+        !host.serverConfig?.environment.capabilities.bots ||
+        !readEnvironmentScope(host.environmentId, AuthProvidersManageScope) ||
+        !readEnvironmentScope(host.environmentId, AuthOrchestrationOperateScope)
+      )
+        continue;
+      actionItems.push({
+        kind: "action",
+        value: "action:new-bot:" + host.environmentId,
+        title:
+          environments.length > 1 ? gt("New bot · {host}", { host: host.label }) : gt("New bot"),
+        searchTerms: ["new bot", "soul", "memory", "mcp", "connector", host.label],
+        icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
+        run: async () => openBotPanel({ environmentId: host.environmentId }),
+      });
+    }
+    const here = activeThread ?? activeDraftThread;
+    if (
+      here &&
+      (here.worktreePath ||
+        (here.branch && (activeThread || activeDraftThread?.envMode === "local"))) &&
+      !currentProject?.isScratch &&
+      readEnvironmentScope(here.environmentId, AuthOrchestrationOperateScope)
+    ) {
+      const name = here.branch ?? here.worktreePath?.split(/[\\/]/).at(-1) ?? gt("Detached HEAD");
+      actionItems.push({
+        kind: "action",
+        value: "action:new-thread-here",
+        title: gt("New thread here · {checkout}", { checkout: name }),
+        searchTerms: ["new thread here", "same checkout", "worktree", name],
+        icon: <GitBranchIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await startThreadInCheckout(handleNewThread, here);
+        },
+      });
+    }
     actionItems.push({
       kind: "submenu",
       value: "action:new-thread-in",

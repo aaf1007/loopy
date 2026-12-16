@@ -13,6 +13,8 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { Atom, AsyncResult } from "effect/reactivity";
+import { vcsEnvironment } from "../state/vcs";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -626,6 +628,78 @@ describe("sidebar projects layout", () => {
       .toHaveAttribute("aria-expanded", "false");
     await expect.element(screen.getByText("Waiting on approval")).not.toBeInTheDocument();
     await expect.element(screen.getByText("Thread 0")).toBeInTheDocument();
+  });
+
+  it("opens an empty checkout and keeps the existing checkout's threads under their live branch", async () => {
+    using stack = new DisposableStack();
+    stack.use(emptyDrafts());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const web = project("checkout");
+    const root = threadShell(web.id, 0);
+    const linked = { ...threadShell(web.id, 1), worktreePath: "/trees/one", branch: "old" };
+    const pinned = {
+      ...threadShell(web.id, 2),
+      worktreePath: "/trees/one",
+      pinnedAt: "2026-03-01T09:00:00.000Z",
+      hasPendingApprovals: true,
+    };
+    const startThread = vi.fn().mockResolvedValue(null);
+    const threadRef = scopeThreadRef(root.environmentId, root.id);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([root, linked, pinned]);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([web.environmentId]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          web.environmentId,
+          {
+            environment: { capabilities: { worktreeInventory: true } },
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: startThread,
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+    const query = Atom.make(
+      AsyncResult.success([
+        { path: web.workspaceRoot, branch: "main", head: null, isProjectRoot: true },
+        { path: "/trees/one", branch: "loopy/live", head: null, isProjectRoot: false },
+        { path: "/trees/two", branch: "loopy/empty", head: null, isProjectRoot: false },
+      ]),
+    );
+    using _inventory = vi.spyOn(vcsEnvironment, "listWorktrees").mockReturnValue(query);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const branch = screen.getByRole("button", { name: /^loopy\/live/ });
+    await expect.element(branch).toHaveAttribute("aria-expanded", "true");
+    await expect.element(screen.getByText("Thread 1")).toBeInTheDocument();
+    await userEvent.click(branch);
+    await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 2")).toBeInTheDocument();
+    await expect.element(branch).toHaveAccessibleName(/Needs your attention/);
+    await expect.element(screen.getByText("Thread 0")).toBeInTheDocument();
+    await userEvent.click(branch);
+    await userEvent.click(screen.getByRole("button", { name: "New thread in loopy/empty" }));
+    expect(startThread).toHaveBeenCalledWith(scopeProjectRef(web.environmentId, web.id), {
+      branch: "loopy/empty",
+      worktreePath: "/trees/two",
+      envMode: "worktree",
+      startFromOrigin: false,
+    });
   });
 
   it("lists threads with no project under Threads, below the projects", async () => {

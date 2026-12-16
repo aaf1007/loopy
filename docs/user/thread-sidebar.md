@@ -62,6 +62,35 @@ in a new thread's model picker to add or remove them. A regular click returns to
 single model. Choose a base branch and send. Each selection starts a separate thread
 and worktree while you stay in the new thread composer. This requires a Git project.
 
+## Worktrees
+
+In Loopy Preview, open a Git project in the **Projects** sidebar. When it has more than
+one checkout, the project folder shows the main working directory’s threads directly
+under the project and a row for each linked worktree. Expand a branch to see its threads.
+A worktree can appear here before you have started any conversations in it.
+
+- Choose **+** on a worktree such as `loopy/sidebar` to open a draft in that folder.
+  Choose **+** on the project to use its main working directory. To create a separate
+  checkout, use **New worktree** from the project menu.
+- From an open conversation, use the branch in the header or **New thread here** in the
+  command palette. To bring a [bot](./bots.md) into the new thread, select it above the
+  composer before sending.
+- Choose **Show flat thread list** to return to one list for that project. Choose
+  **Group threads by worktree** to bring back the folders. Loopy remembers this choice
+  on the device. In the Inbox layout, threads stay grouped by activity.
+- On mobile, filter to one project. Use the **Worktrees** or **Threads** switch and the
+  **+** beside the checkout you want.
+
+Two conversations in a worktree share files, including uncommitted edits. Starting a
+second chat leaves the branch and setup alone. If a thread is already working there,
+coordinate edits or choose a new worktree. Settling a conversation leaves a sibling’s
+checkout in place.
+
+Check the folder and host in the worktree tooltip if two branches look alike. A detached
+checkout shows the folder and a short commit ID. If a folder moves or the host goes
+offline, the previous conversations remain visible. Reconnect and use **Refresh worktrees**
+in the project menu. If the original folder is gone, start a draft in the correct checkout.
+
 ## Pin and reorder threads
 
 Pin a thread from its menu to keep it above your active work.
@@ -169,7 +198,8 @@ works. Hover a dot to see what it means.
 
 Click a project to open or close it. A closed project shows how many of its threads need you.
 A new project shows as soon as you add it. Once a project has threads but none of them are
-active, it is hidden unless it is pinned or you pick it in the project filter, and an archived
+active, it is normally hidden. Pin the project or pick it in the project filter to keep it visible.
+A pinned thread or draft in a linked worktree can also keep the folder visible. An archived
 project shows last while it still has active threads. A project that lives only on another machine
 shows that machine's name.
 

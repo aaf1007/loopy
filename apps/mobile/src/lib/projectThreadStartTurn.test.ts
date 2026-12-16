@@ -70,6 +70,36 @@ describe("project thread title", () => {
     expect(relaunched.message.attachments).toEqual(uploadedAttachments);
   });
 
+  it("sends a bot to an existing detached checkout without provisioning or setup", () => {
+    const bot = { id: "44444444-4444-4444-8444-444444444444", home: false };
+    const input = buildProjectThreadStartTurnInput({
+      projectId: ProjectId.make("project"),
+      projectCwd: "/workspace",
+      threadId: "thread",
+      commandId: "command",
+      messageId: "message",
+      createdAt: "2026-09-04T00:00:00Z",
+      text: "Look at this diff",
+      uploadedAttachments: [],
+      bot,
+      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      workspaceMode: "local",
+      branch: null,
+      worktreePath: "/side",
+      startFromOrigin: false,
+      worktreeBranchName: "unused",
+    });
+    expect(input.bootstrap.createThread).toMatchObject({
+      bot,
+      branch: null,
+      worktreePath: "/side",
+    });
+    expect(input.bootstrap.prepareWorktree).toBeUndefined();
+    expect(input.bootstrap.runSetupScript).toBeUndefined();
+  });
+
   it("starts a worktree of a plain project folder from each repository's default branch", () => {
     const input = buildProjectThreadStartTurnInput({
       projectId: ProjectId.make("project"),

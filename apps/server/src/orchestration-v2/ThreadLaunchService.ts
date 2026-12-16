@@ -1,8 +1,11 @@
+import { BotService } from "../bots/BotService.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
+  BotError,
+  type BotSelection,
   CommandId,
   type ChatAttachment,
   type MessageId,
@@ -123,6 +126,7 @@ export interface ThreadLaunchInput {
   };
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
+  readonly bot?: BotSelection;
   /** The linked environment this launch is for, if one asked for it. */
   readonly linkOrigin?: OrchestrationV2LinkOrigin;
   /** The parent there, when that environment's agent delegated this as a task. */
@@ -157,6 +161,8 @@ export class ThreadLaunchError extends Schema.TaggedError<ThreadLaunchError>()(
   {
     operation: Schema.Literals([
       "resolve-project",
+      "resolve-checkout",
+      "resolve-bot",
       "read-receipt",
       "generate-metadata",
       "provision-worktree",
@@ -174,6 +180,13 @@ export class ThreadLaunchError extends Schema.TaggedError<ThreadLaunchError>()(
   },
 ) {
   override get message(): string {
+    if (this.operation === "resolve-bot")
+      return isBotError(this.cause)
+        ? this.cause.message
+        : "Could not start this bot. Reopen Bots and try again.";
+    if (this.operation === "resolve-checkout") {
+      return "This checkout is no longer available for this project. Refresh worktrees and choose a checkout.";
+    }
     return `Thread launch ${this.commandId} failed during ${this.operation}.`;
   }
 }
@@ -269,6 +282,7 @@ export class ThreadLaunchService extends Context.Service<
   }
 >()("t3/orchestration-v2/ThreadLaunchService") {}
 
+const isBotError = Schema.is(BotError);
 const isThreadLaunchError = Schema.is(ThreadLaunchError);
 
 function failureDetail(error: unknown): string {
@@ -281,6 +295,7 @@ function failureDetail(error: unknown): string {
 }
 
 const make = Effect.gen(function* () {
+  const bots = yield* Effect.serviceOption(BotService);
   const projects = yield* ProjectService.ProjectService;
   const setupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const cloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
@@ -669,7 +684,7 @@ const make = Effect.gen(function* () {
       const branchName =
         reused === undefined &&
         initialMessage !== undefined &&
-        (input.workspaceStrategy.type === "worktree" || worktreePath !== null) &&
+        input.workspaceStrategy.type === "worktree" &&
         branch !== null &&
         (generatedTemporaryBranch || isTemporaryWorktreeBranch(branch))
           ? yield* generateBranchNameFor(
@@ -906,7 +921,7 @@ const make = Effect.gen(function* () {
       workspaceRecorded = true;
 
       if (
-        reused === undefined &&
+        input.workspaceStrategy.type === "worktree" &&
         worktreePath !== null &&
         branch !== null &&
         initialMessage !== undefined &&
@@ -1019,7 +1034,11 @@ const make = Effect.gen(function* () {
         yield* stopBranchName;
       }
 
-      if (runId !== null && worktreePath !== null) {
+      // Only a newly allocated folder (including Scratch) or a retry owns setup.
+      const runSetup =
+        worktreePath !== null &&
+        (tracked || (yield* managedFolders.isScratchProject(input.projectId)));
+      if (runId !== null && runSetup) {
         yield* threads
           .dispatch({
             type: "prepared-run.progress",
@@ -1032,7 +1051,7 @@ const make = Effect.gen(function* () {
       }
       yield* setupTracker.stageStatus(threadId, "setup-script", "running");
       const setup =
-        worktreePath === null
+        !runSetup || worktreePath === null
           ? ({ status: "no-script" } as const)
           : yield* setupScripts
               .runForThread({
@@ -1142,6 +1161,19 @@ const make = Effect.gen(function* () {
             cancelled ? "cancelled" : "failed",
             cancelled ? null : failureDetail(Cause.squash(cause)),
           );
+          if (createdWorktreePath && (cancelled || !workspaceRecorded)) {
+            const shared = yield* threads
+              .getShellSnapshot({ worktreePath: createdWorktreePath })
+              .pipe(
+                Effect.map((snapshot) =>
+                  [...snapshot.threads, ...snapshot.archivedThreads].some(
+                    (entry) => entry.id !== threadId,
+                  ),
+                ),
+                Effect.orElseSucceed(() => true),
+              );
+            if (shared) return;
+          }
           if (cancelled && setupTerminalId)
             yield* terminals
               .close({ threadId, terminalId: setupTerminalId, deleteHistory: true })
@@ -1389,6 +1421,34 @@ const make = Effect.gen(function* () {
       }
 
       const launchReceipt = yield* readReceipt(input, input.commandId);
+      const bot =
+        input.bot && !Option.exists(launchReceipt, (receipt) => receipt.status === "accepted")
+          ? yield* Effect.gen(function* () {
+              const unavailable = (message: string) => new BotError({ code: "invalid", message });
+              if (Option.isNone(bots))
+                return yield* unavailable("Bots are unavailable on this host.");
+              if (
+                input.createdBy !== "user" ||
+                input.reuseExistingThread ||
+                input.importedNativeThread ||
+                input.linkOrigin ||
+                input.delegatedFrom ||
+                input.workflowRun
+              ) {
+                return yield* unavailable("Choose a bot when starting a new conversation.");
+              }
+              const providers = yield* providerRegistry.getProviders;
+              return yield* bots.value.bind({
+                selection: input.bot!,
+                driver: providers.find(
+                  (provider) => provider.instanceId === input.modelSelection.instanceId,
+                )?.driver,
+                projectId: (yield* managedFolders.isScratchProject(input.projectId))
+                  ? null
+                  : input.projectId,
+              });
+            }).pipe(Effect.mapError(mapError(input, "resolve-bot")))
+          : undefined;
       yield* threads.assertProviderInstanceEnabled({
         projectId: input.projectId,
         commandId: input.commandId,
@@ -1430,7 +1490,7 @@ const make = Effect.gen(function* () {
           yield* validateReusableThread(input, candidateThreadId);
         }
 
-        const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
+        let workspaceStrategy: ThreadLaunchWorkspaceStrategy =
           input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
             ? Option.match(
                 yield* managedFolders
@@ -1446,6 +1506,28 @@ const make = Effect.gen(function* () {
                 },
               )
             : input.workspaceStrategy;
+        if (input.workspaceStrategy.type === "existing_worktree" && Option.isNone(launchReceipt)) {
+          const { worktreePath } = input.workspaceStrategy;
+          const unavailable = mapError(input, "resolve-checkout", candidateThreadId);
+          const checkout = yield* git
+            .resolveWorktree({ cwd: project.workspaceRoot, worktreePath })
+            .pipe(Effect.interruptible, Effect.mapError(unavailable));
+          if (checkout) {
+            workspaceStrategy = {
+              type: "existing_worktree",
+              worktreePath: checkout.path,
+              ...(checkout.branch === null ? {} : { branch: checkout.branch }),
+            };
+          } else {
+            const folder = yield* taskFolders.find(worktreePath).pipe(Effect.mapError(unavailable));
+            if (
+              folder?.projectId !== project.id ||
+              folder.projectPath !== worktreePath ||
+              folder.projectIsWorktree
+            )
+              return yield* unavailable("The target is not a project checkout.");
+          }
+        }
         const initialBranch = yield* Effect.interruptible(
           launchBranch(workspaceStrategy, project.workspaceRoot),
         );
@@ -1497,6 +1579,7 @@ const make = Effect.gen(function* () {
                 ...(input.importedNativeThread === undefined
                   ? {}
                   : { importedNativeThread: input.importedNativeThread }),
+                ...(bot === undefined ? {} : { bot }),
                 ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
                 ...(input.delegatedFrom === undefined
                   ? {}
@@ -1526,6 +1609,13 @@ const make = Effect.gen(function* () {
         if (committedThread?.projectId !== input.projectId) {
           return yield* mapError(input, "resolve-project", threadId)("Project identity changed.");
         }
+        if (
+          input.bot &&
+          (committedThread.bot?.id !== input.bot.id || committedThread.bot.home !== input.bot.home)
+        ) {
+          return yield* mapError(input, "resolve-bot", threadId)("The selected bot has changed.");
+        }
+        if (committedThread.bot?.home && Option.isSome(bots)) yield* bots.value.notify;
         let runId: RunId | null = null;
         let messageSequence: number | undefined;
         let messageWasAlreadyAccepted = false;

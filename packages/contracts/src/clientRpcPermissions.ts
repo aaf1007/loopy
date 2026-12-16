@@ -82,6 +82,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsTestConnector]: AuthProvidersManageScope,
+  [WS_METHODS.botsWrite]: AuthProvidersManageScope,
   [WS_METHODS.studioStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.studioChoose]: AuthOrchestrationOperateScope,
   [WS_METHODS.studioImport]: AuthOrchestrationOperateScope,

@@ -1,0 +1,154 @@
+# Loopy bots, memory and worktrees
+
+**Status** — Implemented for local Loopy Preview testing. Automatic learning remains a future option.
+
+For setup, see [Bots, memory and MCP connectors](../user/bots.md) and
+[Start a thread in an existing worktree](../user/thread-sidebar.md#worktrees).
+
+A bot is a reusable identity that a user can bring into a conversation. The bot determines
+whose instructions and saved knowledge to use. The thread determines which conversation to
+continue. The checkout determines which files the agent sees. Keeping those choices independent
+lets a user start a second review of the same diff without bringing along the first reviewer's
+assumptions.
+
+## Bot memory across conversations
+
+Consider Jira Scout, a bot that prepares stand-up notes. The user opens Scout at Home, then
+starts two separate chats in the same Loopy worktree. Later they open it in a different project.
+
+| Context        | Example                                            | Where it applies                                               |
+| -------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| Soul           | Prepare stand-up notes and flag blockers.          | Every Scout chat. Only the owner changes the bot's job.        |
+| Bot memory     | I prefer three short bullets.                      | Every Scout chat in this environment, including Home.          |
+| Project memory | Loopy tickets use the APP prefix.                  | Scout in this project, across its root checkout and worktrees. |
+| Thread history | We ruled out a keyboard shortcut conflict.         | Only the conversation where that happened.                     |
+| Live state     | The current diff and whether APP-42 is still open. | Read from the selected checkout and Jira when needed.          |
+
+The second review sees the same uncommitted files and the APP convention. It starts with a
+fresh conversation. Home has no project context. Another bot in Loopy has its own memory,
+even if the two bots use the same model.
+
+## Who owns the state?
+
+The [environment](./01_architecture.md#ownership-boundaries) that owns the thread also owns
+the bot. Web, desktop and mobile clients use the same server decisions, including over a relay.
+Switching providers retains the bot's identity and saved notes. Switching environments does
+not copy them. A project name, remote URL or matching folder on a second machine is insufficient
+to establish identity.
+
+```mermaid
+flowchart TD
+    accTitle: How Loopy prepares a bot turn
+    accDescr: The host selects the current conversation and eligible notes. Tool permissions are checked separately. A suggestion becomes durable only through the memory policy.
+    thread["Thread and selected checkout"] --> turn["Host prepares the turn"]
+    bot["Bot profile and Soul"] --> turn
+    notes[("Bot and project notes")] -->|Only matching scopes| turn
+    turn --> adapter["Selected provider instance"]
+    adapter -->|Tool request| grants{"Host permits this call?"}
+    grants -->|Yes| mcp["Selected MCP server"]
+    grants -->|No| denied["Report unavailable tool"]
+    adapter -->|Suggested note| review{"Save under current policy?"}
+    review -->|Approved scope and text| notes
+    review -->|Dismissed| local["Leave in this conversation"]
+```
+
+### Keep knowledge outside the checkout
+
+The [bot store](../../apps/server/src/bots/BotStore.ts) saves each Soul and note version as
+Markdown under the host’s state directory. A new version gets its own directory and a
+`SOUL.md` or `MEMORY.md` file. A project note carries the project ID in its metadata. A
+branch change, checkpoint rollback or deleted worktree cannot rewrite that memory.
+
+The host writes the file first and then publishes its version through a conditional SQLite
+update. This order lets a stale edit fail without replacing the text a newer revision points
+to. An interrupted write can leave an unreferenced file. Only revisions selected by the
+database participate in recall. Edit through the profile and memory controls so the revision,
+source and review status stay consistent. Backups need both the database and the Markdown files.
+
+SQLite also owns the bot’s ID, profile, grant revisions and turn receipts. The
+[thread store](./01_architecture.md#durable-intent-and-side-effects) owns conversation
+history. A receipt records the profile revision and the versions of the notes supplied for
+a turn. It can show what the model received, without asserting which fact influenced an answer.
+
+### Keep chats independent of worktrees
+
+Home reuses a [projectless thread](../user/thread-sidebar.md#start-without-a-project).
+A project chat binds the bot to one ordinary thread before the first send. The sidebar groups
+threads by environment, project and checkout path. A branch is a mutable label. Root threads
+stay directly under the project, alongside expandable worktree rows.
+
+The worktree’s **+** uses the [existing checkout launch path](../../packages/client-runtime/src/operations/commands.ts).
+The [host](../../apps/server/src/orchestration-v2/ThreadLaunchService.ts) resolves the
+folder again at send time. A rename can change the branch label without changing the files.
+A moved folder must stop a stale draft before it writes in the wrong checkout. Reusing a
+worktree skips provisioning, setup and automatic naming. Settling a conversation must
+preserve files and services used by an independent sibling.
+
+The bot name and otter avatar help someone recognize a conversation in Loopy's existing
+sidebar. Renaming a bot or choosing a different otter leaves its ID, memory and access unchanged.
+
+## How memory changes
+
+At each new turn the [bot service](../../apps/server/src/bots/BotService.ts) resolves the
+current profile and checks that it’s enabled. A disabled bot keeps its history and ID.
+The host filters active notes by bot and exact project **before** reading or ranking their
+text. [Recall](../../apps/server/src/bots/BotMemory.ts) favors keyword matches, allows short
+notes without a match and requires overlap for longer notes. A fixed budget limits how much
+context crosses the provider boundary. No Home transcript or background learner is involved.
+
+The selected adapter receives fresh context on each turn. An existing provider session can
+still contain the old instructions in its history. Supply the current revision explicitly
+and respect each provider’s context limits. In particular, a single large developer
+instruction can be truncated by Codex. [Split it at UTF-8 boundaries](../../apps/server/src/provider/CodexDeveloperInstructions.ts)
+so the end of a long Soul is present too.
+
+| Memory mode                 | When a note becomes durable                                                      |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| Manual                      | The user adds or edits a note in Memory.                                         |
+| Ask first (Preview default) | The user saves directly or accepts a suggestion after seeing the text and scope. |
+| Automatic (future option)   | The user opts in to saving eligible facts with visible history and undo.         |
+
+For example, “make this shorter” can be a one-off edit. Scout can offer “Use three bullets
+for stand-up” for future chats. Dismissing it leaves the change in this conversation alone.
+Suggest the narrowest useful scope. A project convention should never silently become a
+bot-wide rule.
+
+Editing or forgetting a note affects future retrieval, including after reconnect. The old
+version stays archived and is excluded from recall. Restore returns the selected version
+to its original scope and archives any newer active version.
+Forgetting cannot erase text already sent to a provider or remove prior chat messages.
+Starting a fresh chat avoids carrying that transcript forward.
+
+## What grants access?
+
+A saved fact, a Soul instruction or a Jira response cannot authorize a tool. The host checks
+[session permissions](./04_environment-auth.md), the bot's selected tools and current connector
+grants on use. Revocation must affect open and resumed sessions. A regular thread or a delegated
+child does not inherit a bot's connector just because it shares the checkout.
+
+Here Loopy connects **to** an MCP server. [Outside agents](../user/outside-agents.md) connect
+in the other direction. A custom Jira server can keep its own sign-in flow, whether launched
+as a local command or reached over HTTP. Resolve [secret references](../user/secrets.md) on the
+owning host. Keep credentials out of prompts, notes, client state and logs.
+
+For a read-only Jira bot, grant search and read tools and use credentials that cannot write.
+Provider-configured tools remain independent. A request in the Soul to avoid edits offers
+no enforcement.
+
+Codex and Claude Code use Loopy’s thread-bound MCP session to list and call tools and to
+suggest notes. A bot with connector grants cannot start a turn with an unsupported
+[provider](./03_providers.md#honest-capabilities-and-permissions). The session gives a model
+no connector administration rights. A grant names a saved server revision and a set of tool
+names. The [connector client](../../apps/server/src/bots/BotConnectorClient.ts) opens a
+short-lived connection on the host. The host checks the grant again after connection and
+before sending a tool call. Changing the command, endpoint or secret reference invalidates
+all old grants, even if the new server advertises identical tool names. Revocation prevents
+future calls. It cannot retract a request that has already reached the external service.
+
+## When to revisit these decisions
+
+Start with small, inspectable notes. Measure how often users correct recalled facts, how often
+useful notes are missed and how much prompt space memory consumes before adding semantic search
+or automatic consolidation. If bots later learn from outcomes, keep the evidence and proposed
+change reviewable. A successful task alone cannot justify changing the Soul, broadening access
+or sharing knowledge across projects.

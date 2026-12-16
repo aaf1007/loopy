@@ -1,0 +1,203 @@
+import * as Schema from "effect/Schema";
+import {
+  IsoDateTime,
+  PositiveInt,
+  ProjectId,
+  RunId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
+import { SecretReference } from "./secretReference.ts";
+
+const Id = Schema.String.check(Schema.isUUID());
+const Label = TrimmedNonEmptyString.check(Schema.isMaxLength(64), Schema.isPattern(/^[^\r\n]+$/));
+const ToolName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(128),
+  Schema.isPattern(/^[a-zA-Z0-9_.-]+$/),
+);
+const NoteText = TrimmedNonEmptyString.check(Schema.isMaxLength(12_000));
+const Revision = { id: Id, revision: PositiveInt };
+export const BotSelection = Schema.Struct({ id: Id, home: Schema.Boolean });
+export type BotSelection = typeof BotSelection.Type;
+export const BotBinding = Schema.Struct({
+  ...BotSelection.fields,
+  revision: PositiveInt,
+  projectId: Schema.NullOr(ProjectId),
+});
+export type BotBinding = typeof BotBinding.Type;
+
+export const BOT_OTTERS = ["Sunny", "Scout", "Pip", "Clover", "Bolt", "Echo"] as const;
+export const BotAvatar = Schema.Union([
+  Schema.Literals(BOT_OTTERS),
+  Schema.String.check(
+    Schema.isMaxLength(32_768),
+    Schema.isPattern(/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/),
+  ),
+]);
+export type BotAvatar = typeof BotAvatar.Type;
+
+export const BotTool = Schema.Struct({
+  name: ToolName,
+  description: Schema.String.check(Schema.isMaxLength(512)),
+  inputSchema: Schema.Record(Schema.String, Schema.Json),
+});
+export type BotTool = typeof BotTool.Type;
+
+const SecretSlot = Schema.Struct({
+  name: TrimmedNonEmptyString.check(
+    Schema.isMaxLength(128),
+    Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_-]*$/),
+  ),
+  secret: SecretReference,
+  bearer: Schema.Boolean,
+});
+export const BotConnection = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("stdio"),
+    command: TrimmedNonEmptyString.check(
+      Schema.isMaxLength(1024),
+      Schema.isPattern(/^[^\0\r\n]+$/),
+    ),
+    args: Schema.Array(
+      Schema.String.check(Schema.isMaxLength(2048), Schema.isPattern(/^[^\0\r\n]*$/)),
+    ).check(Schema.isMaxLength(64)),
+    secrets: Schema.Array(SecretSlot).check(Schema.isMaxLength(32)),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("http"),
+    url: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
+    secrets: Schema.Array(SecretSlot).check(Schema.isMaxLength(32)),
+  }),
+]);
+export type BotConnection = typeof BotConnection.Type;
+export const BotConnectorTest = Schema.Struct({
+  connection: BotConnection,
+  allowCommand: Schema.Boolean,
+});
+export type BotConnectorTest = typeof BotConnectorTest.Type;
+export const BotConnectorSummary = Schema.Struct({
+  ...Revision,
+  name: Label,
+  type: Schema.Literals(["http", "stdio"]),
+});
+export type BotConnectorSummary = typeof BotConnectorSummary.Type;
+export const BotConnector = Schema.Struct({
+  ...BotConnectorSummary.fields,
+  connection: BotConnection,
+  tools: Schema.Array(BotTool).check(Schema.isMaxLength(256)),
+});
+export type BotConnector = typeof BotConnector.Type;
+
+export function supportsBotConnectors(driver: string | undefined): boolean {
+  return driver === "codex" || driver === "claudeAgent";
+}
+
+export const BotGrant = Schema.Struct({
+  ...Revision,
+  tools: Schema.Array(ToolName).check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+});
+export type BotGrant = typeof BotGrant.Type;
+export const BotSettings = Schema.Struct({
+  name: Label,
+  avatar: BotAvatar,
+  modelSelection: Schema.NullOr(ModelSelection),
+  enabled: Schema.Boolean,
+  memoryMode: Schema.Literals(["manual", "ask"]),
+  grants: Schema.Array(BotGrant).check(Schema.isMaxLength(16)),
+});
+export type BotSettings = typeof BotSettings.Type;
+export const BotProfile = Schema.Struct({
+  ...BotSettings.fields,
+  soul: TrimmedNonEmptyString.check(Schema.isMaxLength(16_000)),
+});
+export type BotProfile = typeof BotProfile.Type;
+
+export const BotNoteMetadata = Schema.Struct({
+  id: Id,
+  version: Id,
+  projectId: Schema.NullOr(ProjectId),
+  sourceThreadId: Schema.NullOr(ThreadId),
+  status: Schema.Literals(["active", "suggested", "archived"]),
+  updatedAt: IsoDateTime,
+});
+export type BotNoteMetadata = typeof BotNoteMetadata.Type;
+export const BotNote = Schema.Struct({ ...BotNoteMetadata.fields, text: NoteText });
+export type BotNote = typeof BotNote.Type;
+export const BotDocument = Schema.Struct({
+  ...Revision,
+  ...BotProfile.fields,
+  notes: Schema.Array(BotNote),
+});
+export type BotDocument = typeof BotDocument.Type;
+export const BotSummary = Schema.Struct({
+  ...Revision,
+  name: Label,
+  avatar: BotAvatar,
+  enabled: Schema.Boolean,
+  modelSelection: Schema.NullOr(ModelSelection),
+  pending: Schema.Int,
+  toolCount: Schema.Int,
+  needsReview: Schema.Boolean,
+  homeThreadId: Schema.NullOr(ThreadId),
+});
+export type BotSummary = typeof BotSummary.Type;
+export const BotDirectory = Schema.Struct({
+  bots: Schema.Array(BotSummary),
+  connectors: Schema.Array(BotConnectorSummary),
+});
+export type BotDirectory = typeof BotDirectory.Type;
+
+export const BotGet = Schema.Struct({ id: Id });
+export const BotMemoryChange = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("remember"),
+    version: Schema.optionalKey(Id),
+    text: NoteText,
+    projectId: Schema.NullOr(ProjectId),
+    sourceThreadId: Schema.NullOr(ThreadId),
+  }),
+  Schema.Struct({
+    action: Schema.Literals(["forget", "restore", "dismiss"]),
+    version: Id,
+  }),
+]);
+export type BotMemoryChange = typeof BotMemoryChange.Type;
+export const BotWrite = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("create"), profile: BotProfile }),
+  Schema.Struct({ type: Schema.Literal("update"), ...Revision, profile: BotProfile }),
+  Schema.Struct({ type: Schema.Literal("enable"), ...Revision, enabled: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("memory"), ...Revision, change: BotMemoryChange }),
+  Schema.Struct({
+    type: Schema.Literal("connect"),
+    previous: Schema.NullOr(Schema.Struct(Revision)),
+    name: Label,
+    ...BotConnectorTest.fields,
+  }),
+  Schema.Struct({ type: Schema.Literal("disconnect"), ...Revision }),
+]);
+export type BotWrite = typeof BotWrite.Type;
+export const BotWriteResult = Schema.Struct(Revision);
+export type BotWriteResult = typeof BotWriteResult.Type;
+export const BotTurnQuery = Schema.Struct({ threadId: ThreadId });
+export const BotTurnInfo = Schema.Struct({
+  runId: RunId,
+  ...Revision,
+  versions: Schema.Array(Id),
+});
+export type BotTurnInfo = typeof BotTurnInfo.Type;
+
+export class BotError extends Schema.TaggedError<BotError>()("BotError", {
+  code: Schema.Literals([
+    "missing",
+    "conflict",
+    "disabled",
+    "invalid",
+    "denied",
+    "unsupported",
+    "sign_in",
+    "offline",
+    "storage",
+  ]),
+  message: Schema.String,
+}) {}

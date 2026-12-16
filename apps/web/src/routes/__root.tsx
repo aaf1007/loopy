@@ -16,6 +16,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION, isPreviewDesktop } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
+import { BotDialogHost } from "../components/bots/BotDialogHost";
 import { CommandPalette } from "../components/CommandPalette";
 import { WorkspaceTour } from "../components/workspaceTour/WorkspaceTour";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
@@ -210,6 +211,7 @@ function RootRouteBranch() {
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       {isPreviewDesktop() ? <PreviewGuideHost pathname={pathname} /> : null}
+      <BotDialogHost />
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>
   );

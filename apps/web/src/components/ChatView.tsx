@@ -1,7 +1,9 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
+import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
+import { SharedCheckoutNotice } from "./chat/SharedCheckoutNotice";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -241,7 +243,11 @@ import { useRememberedWorktreeRepositories } from "../worktreeRepositoryChoiceSt
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
-import { draftModelSelectionApplies, threadHasStarted } from "../lib/chatThreadActions";
+import {
+  draftModelSelectionApplies,
+  threadHasStarted,
+  startThreadInCheckout,
+} from "../lib/chatThreadActions";
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
@@ -2368,6 +2374,17 @@ export default function ChatView(props: ChatViewProps) {
     canOverrideServerThreadEnvMode && pendingServerThreadBranchEntryForThread !== null
       ? pendingServerThreadBranchEntryForThread.branch
       : (activeThread?.branch ?? null);
+  const checkoutBranch = gitStatusQuery.data?.isRepo
+    ? gitStatusQuery.data.refName
+    : activeThreadBranch;
+  const startHere = useStableCallback(() => {
+    if (!activeProjectRef) return;
+    void startThreadInCheckout(handleNewThread, {
+      ...activeProjectRef,
+      worktreePath: activeWorktreePath,
+      branch: checkoutBranch,
+    });
+  });
   const startFromOrigin = isLocalDraftThread
     ? (draftThread?.startFromOrigin ?? false)
     : canOverrideServerThreadEnvMode
@@ -3572,6 +3589,20 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
+              checkout={
+                activeProject &&
+                !activeProjectIsScratch &&
+                (activeWorktreePath || ((liveIsGitRepo || checkoutBranch) && envMode === "local"))
+                  ? {
+                      name:
+                        checkoutBranch ??
+                        activeWorktreePath?.split(/[\\/]/).at(-1) ??
+                        gt("Detached HEAD"),
+                      path: activeWorktreePath ?? activeProject.workspaceRoot,
+                      onNewThread: startHere,
+                    }
+                  : undefined
+              }
               activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
               activeProject={activeProject ?? null}
               parentThreadLink={headerParentThreadLink}
@@ -3781,11 +3812,15 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
-                        <DraftHeroHeadline
-                          draftId={draftId}
-                          activeProjectRef={activeProjectRef}
-                          activeProjectTitle={activeProject?.title ?? null}
-                        />
+                        {draftThread?.bot?.home ? (
+                          <BotHomeHeading environmentId={environmentId} id={draftThread.bot.id} />
+                        ) : (
+                          <DraftHeroHeadline
+                            draftId={draftId}
+                            activeProjectRef={activeProjectRef}
+                            activeProjectTitle={activeProject?.title ?? null}
+                          />
+                        )}
                       </div>
                     </div>
                   ) : null}
@@ -3799,6 +3834,31 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                    {isLocalDraftThread &&
+                      activeProject &&
+                      !activeProjectIsScratch &&
+                      (activeWorktreePath || envMode === "local") && (
+                        <SharedCheckoutNotice
+                          project={activeProject}
+                          worktreePath={activeWorktreePath}
+                        />
+                      )}
+                    {composerMounted &&
+                      !showProviderSubagentBar &&
+                      (activeThreadShell?.bot ||
+                        draftThread?.bot ||
+                        (isLocalDraftThread && serverConfig?.environment.capabilities.bots)) && (
+                        <BotChoice
+                          environmentId={environmentId}
+                          projectId={activeProjectIsScratch ? null : (activeProject?.id ?? null)}
+                          threadId={activeThread.id}
+                          draftId={isLocalDraftThread ? draftId : null}
+                          selection={activeThreadShell?.bot ?? draftThread?.bot}
+                          initialRevision={activeThreadShell?.bot?.revision}
+                          busy={activeRunningTurnId !== null}
+                          driver={selectedProvider ?? undefined}
+                        />
+                      )}
                     {serverConfig?.environment.capabilities.studioChoices &&
                       activeProjectRef &&
                       composerMounted &&

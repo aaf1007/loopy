@@ -1,0 +1,179 @@
+import type { EnvironmentId, ProjectId, VcsCheckout } from "@t3tools/contracts";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+
+import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentThreadShell } from "./models.ts";
+import { isThreadWorking } from "./threadInbox.ts";
+import type { createVcsEnvironmentAtoms } from "./vcs.ts";
+
+export interface InventoryTarget {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: string;
+  readonly cwd: string;
+}
+
+export function createWorktreeInventory<R, E>(
+  vcs: Pick<ReturnType<typeof createVcsEnvironmentAtoms<R, E>>, "listWorktrees">,
+  onReturn: (refresh: () => void) => () => void,
+) {
+  const inventory = Atom.family((key: string) => {
+    const targets = JSON.parse(key) as InventoryTarget[];
+    const queries = targets.map((target) => ({
+      scope: `${target.environmentId}:${target.projectId}`,
+      atom: vcs.listWorktrees({ environmentId: target.environmentId, input: { cwd: target.cwd } }),
+    }));
+    const wake = Atom.make((get) => {
+      if (queries.length > 0) {
+        get.addFinalizer(
+          onReturn(() => {
+            for (const { atom } of queries) get.refresh(atom);
+          }),
+        );
+      }
+    });
+    return Atom.make((get) => {
+      get(wake);
+      const result = new Map<string, readonly VcsCheckout[]>();
+      for (const { scope, atom } of queries) {
+        const data = get(atom);
+        if (AsyncResult.isSuccess(data)) result.set(scope, data.value);
+      }
+      return result;
+    }).pipe(Atom.withLabel("worktree-inventory"));
+  });
+  return (targets: readonly InventoryTarget[]) => inventory(JSON.stringify(targets));
+}
+
+export function checkoutLabel(checkout: Pick<VcsCheckout, "branch" | "path" | "head">): string {
+  const folder = checkout.path.split(/[\\/]/).at(-1) || checkout.path;
+  return checkout.branch ?? (checkout.head ? `${folder} · ${checkout.head.slice(0, 7)}` : folder);
+}
+
+interface Project {
+  readonly id: ProjectId;
+  readonly environmentId: EnvironmentId;
+  readonly workspaceRoot: string;
+}
+
+interface Located {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly worktreePath: string | null;
+  readonly branch: string | null;
+}
+
+export function checkoutKey(project: Project, path: string): string {
+  return JSON.stringify([
+    project.environmentId,
+    project.id,
+    normalizeProjectPathForComparison(path),
+  ]);
+}
+
+export function isCheckoutBusy(input: {
+  readonly project: Project;
+  readonly worktreePath: string | null;
+  readonly threads: readonly EnvironmentThreadShell[];
+}): boolean {
+  const { project } = input;
+  const path = normalizeProjectPathForComparison(input.worktreePath ?? project.workspaceRoot);
+  return input.threads.some(
+    (thread) =>
+      thread.environmentId === project.environmentId &&
+      thread.projectId === project.id &&
+      isThreadWorking(thread) &&
+      normalizeProjectPathForComparison(thread.worktreePath ?? project.workspaceRoot) === path,
+  );
+}
+
+export interface WorktreeGroup<P, T, D> {
+  readonly key: string;
+  readonly project: P;
+  readonly path: string;
+  readonly branch: string | null;
+  readonly head: string | null;
+  readonly availability: "ready" | "unknown" | "missing";
+  readonly threads: T[];
+  readonly shelfThreads: T[];
+  readonly drafts: D[];
+}
+
+/** Git supplies current names and empty checkouts. Keep conversations visible after a move or disconnect. */
+export function groupWorktreeThreads<
+  P extends Project,
+  T extends Located,
+  D extends Located,
+>(input: {
+  readonly members: readonly P[];
+  readonly inventory: ReadonlyMap<string, readonly VcsCheckout[]>;
+  readonly threads: readonly T[];
+  readonly shelfThreads?: readonly T[];
+  readonly drafts: readonly D[];
+}) {
+  type Group = WorktreeGroup<P, T, D>;
+  const linked = new Map<string, Group>();
+  const root = { threads: [] as T[], shelfThreads: [] as T[], drafts: [] as D[] };
+  const roots = new Map<string, VcsCheckout>();
+  const byProject = new Map<string, P>();
+  const known = new Set<string>();
+  const primaryPaths = new Set<string>();
+  for (const project of input.members) {
+    const key = `${project.environmentId}:${project.id}`;
+    byProject.set(key, project);
+    primaryPaths.add(checkoutKey(project, project.workspaceRoot));
+    const checkouts = input.inventory.get(key);
+    if (!checkouts) continue;
+    known.add(key);
+    for (const checkout of checkouts) {
+      const id = checkoutKey(project, checkout.path);
+      if (checkout.isProjectRoot) {
+        primaryPaths.add(id);
+        roots.set(key, checkout);
+      } else {
+        linked.set(id, {
+          key: id,
+          project,
+          path: checkout.path,
+          branch: checkout.branch,
+          head: checkout.head,
+          threads: [],
+          shelfThreads: [],
+          drafts: [],
+          availability: "ready",
+        });
+      }
+    }
+  }
+  const destination = (item: Located) => {
+    const scope = `${item.environmentId}:${item.projectId}`;
+    const project = byProject.get(scope);
+    const path = item.worktreePath;
+    if (!project || !path) return root;
+    const key = checkoutKey(project, path);
+    if (primaryPaths.has(key)) return root;
+    const existing = linked.get(key);
+    if (existing) return existing;
+    const group: Group = {
+      key,
+      project,
+      path,
+      branch: item.branch,
+      head: null,
+      threads: [],
+      shelfThreads: [],
+      drafts: [],
+      availability: known.has(scope) ? "missing" : "unknown",
+    };
+    linked.set(key, group);
+    return group;
+  };
+  for (const thread of input.threads) destination(thread).threads.push(thread);
+  for (const thread of input.shelfThreads ?? []) destination(thread).shelfThreads.push(thread);
+  for (const draft of input.drafts) destination(draft).drafts.push(draft);
+  const worktrees = [...linked.values()].sort(
+    (left, right) =>
+      (left.branch ?? left.path).localeCompare(right.branch ?? right.path) ||
+      left.key.localeCompare(right.key),
+  );
+  return { root, roots, worktrees };
+}

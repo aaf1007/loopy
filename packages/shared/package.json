@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./assets/bot-otters.png": "./src/assets/bot-otters.png",
+    "./assets/bot-pair.png": "./src/assets/bot-pair.png",
     "./studio": {
       "types": "./src/studio.ts",
       "import": "./src/studio.ts"

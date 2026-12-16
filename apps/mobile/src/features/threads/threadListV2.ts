@@ -13,7 +13,10 @@ import {
   hasUnseenRunFailure,
   type SnoozePreset,
 } from "@t3tools/client-runtime/state/thread-settled";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import { resolveThreadProviderStack } from "@t3tools/client-runtime/state/models";
 import {
   threadSearchMatchKey,
@@ -439,6 +442,7 @@ export interface ThreadListV2Layout {
 
 export interface ThreadListV2ThreadListItem {
   readonly type: "v2-thread";
+  readonly nested?: boolean;
   readonly key: string;
   readonly item: ThreadListV2Item;
   readonly snoozeWakeLabelText: string | undefined;
@@ -484,7 +488,21 @@ export interface ThreadListV2SettledShelfListItem {
   readonly disabled: boolean;
 }
 
+export interface ThreadListV2CheckoutItem {
+  readonly type: "v2-checkout";
+  readonly key: string;
+  readonly project: EnvironmentProject;
+  readonly path: string;
+  readonly branch: string | null;
+  readonly head: string | null;
+  readonly availability: "ready" | "unknown" | "missing";
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly working: boolean;
+}
+
 export type ThreadListV2ListItem =
+  | ThreadListV2CheckoutItem
   | ThreadListV2ThreadListItem
   | ThreadListV2PendingListItem
   | ThreadListV2WorkingShelfListItem
@@ -495,6 +513,7 @@ export function isThreadListV2ListItem(value: {
   readonly type: string;
 }): value is ThreadListV2ListItem {
   return (
+    value.type === "v2-checkout" ||
     value.type === "v2-thread" ||
     value.type === "v2-pending" ||
     value.type === "v2-working-shelf" ||
@@ -509,9 +528,23 @@ export function threadListV2ListItemsAreEqual(
   item: ThreadListV2ListItem,
 ): boolean {
   switch (item.type) {
+    case "v2-checkout":
+      return (
+        previous.type === "v2-checkout" &&
+        previous.key === item.key &&
+        previous.project === item.project &&
+        previous.branch === item.branch &&
+        previous.path === item.path &&
+        previous.head === item.head &&
+        previous.availability === item.availability &&
+        previous.count === item.count &&
+        previous.expanded === item.expanded &&
+        previous.working === item.working
+      );
     case "v2-thread":
       return (
         previous.type === "v2-thread" &&
+        previous.nested === item.nested &&
         previous.key === item.key &&
         previous.item.thread === item.item.thread &&
         previous.item.variant === item.item.variant &&

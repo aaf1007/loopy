@@ -11,7 +11,14 @@ import {
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { T, useGT, Var } from "gt-react";
-import { ChevronRightIcon, PlusIcon, SquareKanbanIcon, SquarePenIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  GitBranchIcon,
+  ListIcon,
+  PlusIcon,
+  SquareKanbanIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import {
   useEffect,
   memo,
@@ -176,6 +183,9 @@ export function SidebarThreadsHeading(props: { onNewThread: (() => void) | null 
  */
 export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader(props: {
   group: SidebarProjectSnapshot;
+  primaryBranch?: string | null | undefined;
+  worktrees?: boolean | undefined;
+  onChangeView?: ((group: SidebarProjectSnapshot, enabled: boolean) => void) | undefined;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   lifted: boolean;
@@ -210,6 +220,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
       )
     : 0;
   const machineLabel = remoteOnlyMachineLabel(group);
+  const viewLabel = props.worktrees ? gt("Show flat thread list") : gt("Group threads by worktree");
   return (
     <li
       ref={setNodeRef}
@@ -256,6 +267,11 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
             {machineLabel}
           </span>
         ) : null}
+        {props.primaryBranch ? (
+          <span className="min-w-0 max-w-28 truncate text-xs text-sidebar-muted-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible">
+            {props.primaryBranch}
+          </span>
+        ) : null}
         {/* Keeps the chevron clear of the New thread button on long names. */}
         <span className="min-w-4 flex-1" />
         {needsYou > 0 ? (
@@ -271,6 +287,26 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
       </button>
       {/* Sits over the count, which hides on hover or focus; touch screens move the count left of it. */}
       <span className="absolute inset-y-0 right-1 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+        {props.worktrees !== undefined ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  data-sidebar-action-for={rowId}
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={viewLabel}
+                  aria-pressed={props.worktrees}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => props.onChangeView?.(group, !props.worktrees)}
+                />
+              }
+            >
+              {props.worktrees ? <ListIcon aria-hidden /> : <GitBranchIcon aria-hidden />}
+            </TooltipTrigger>
+            <TooltipPopup>{viewLabel}</TooltipPopup>
+          </Tooltip>
+        ) : null}
         <Tooltip>
           <TooltipTrigger
             render={
@@ -305,7 +341,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
               />
             }
           >
-            <SquarePenIcon aria-hidden />
+            {props.worktrees ? <PlusIcon aria-hidden /> : <SquarePenIcon aria-hidden />}
           </TooltipTrigger>
           <TooltipPopup>
             <T>

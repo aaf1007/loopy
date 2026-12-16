@@ -1,0 +1,196 @@
+import {
+  BotConnector,
+  BotError,
+  BotNoteMetadata,
+  BotSettings,
+  BotTurnInfo,
+  ThreadId,
+  type BotConnectorSummary,
+  type BotNote,
+  type BotWriteResult,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import { ServerConfig } from "../config.ts";
+
+const Id = Schema.String.check(Schema.isUUID());
+const StoredProfile = Schema.Struct({
+  ...BotSettings.fields,
+  id: Id,
+  revision: Schema.Int,
+  soulVersion: Id,
+  notes: Schema.Array(BotNoteMetadata),
+});
+export type StoredProfile = typeof StoredProfile.Type;
+
+const decodeProfile = Schema.decodeEffect(Schema.fromJsonString(StoredProfile));
+const encodeProfile = Schema.encodeEffect(Schema.fromJsonString(StoredProfile));
+const decodeConnector = Schema.decodeEffect(Schema.fromJsonString(BotConnector));
+const encodeConnector = Schema.encodeEffect(Schema.fromJsonString(BotConnector));
+const decodeTurn = Schema.decodeEffect(Schema.fromJsonString(BotTurnInfo));
+const encodeTurn = Schema.encodeEffect(Schema.fromJsonString(BotTurnInfo));
+const isBotError = Schema.is(BotError);
+const storageError = (error: unknown) =>
+  isBotError(error)
+    ? error
+    : new BotError({
+        code: "storage",
+        message: "Loopy could not access the bot’s files or settings on this host.",
+      });
+export const conflict = () =>
+  new BotError({
+    code: "conflict",
+    message: "This changed on another device. Reopen it before editing.",
+  });
+const missing = () =>
+  new BotError({
+    code: "missing",
+    message: "This bot or connector is no longer available on this host.",
+  });
+
+export const makeBotStore = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { stateDir } = yield* ServerConfig;
+  const directory = path.join(stateDir, "bots");
+  const changed = yield* SubscriptionRef.make(0);
+  const notify = SubscriptionRef.update(changed, (revision) => revision + 1);
+  const prepareDirectory = fs
+    .makeDirectory(directory, { recursive: true, mode: 0o700 })
+    .pipe(Effect.mapError(storageError));
+
+  // Commit the version pointer only after the whole file exists. An interrupted edit leaves the previous version readable.
+  const writeText = Effect.fn("BotStore.writeText")(function* (
+    id: string,
+    version: string,
+    name: "SOUL.md" | "MEMORY.md",
+    text: string,
+  ) {
+    const folder = path.join(directory, id, version);
+    yield* fs.makeDirectory(folder, { recursive: true, mode: 0o700 });
+    yield* fs.writeFileString(path.join(folder, name), text, { mode: 0o600, flag: "wx" });
+  }, Effect.mapError(storageError));
+  const readSoul = (profile: StoredProfile) =>
+    fs
+      .readFileString(path.join(directory, profile.id, profile.soulVersion, "SOUL.md"))
+      .pipe(Effect.mapError(storageError));
+  const readNotes = (
+    id: string,
+    notes: readonly BotNoteMetadata[],
+  ): Effect.Effect<readonly BotNote[], BotError> =>
+    Effect.forEach(
+      notes,
+      (note) =>
+        fs.readFileString(path.join(directory, id, note.version, "MEMORY.md")).pipe(
+          Effect.map((text) => ({ ...note, text })),
+          Effect.mapError(storageError),
+        ),
+      { concurrency: 4 },
+    );
+  const discardSuggestion = (id: string, version: string) =>
+    fs
+      .remove(path.join(directory, id, version), { recursive: true, force: true })
+      .pipe(Effect.ignore);
+
+  const profile = Effect.fn("BotStore.profile")(function* (id: string) {
+    const [row] = yield* sql<{
+      profile_json: string;
+    }>`SELECT profile_json FROM bot_profiles WHERE id=${id}`;
+    if (!row) return yield* missing();
+    return yield* decodeProfile(row.profile_json);
+  }, Effect.mapError(storageError));
+  const profiles = Effect.fn("BotStore.profiles")(function* () {
+    const rows = yield* sql<{
+      profile_json: string;
+    }>`SELECT profile_json FROM bot_profiles ORDER BY json_extract(profile_json, '$.name') COLLATE NOCASE, id`;
+    return yield* Effect.forEach(rows, (row) => decodeProfile(row.profile_json));
+  }, Effect.mapError(storageError));
+  const homes = Effect.fn("BotStore.homes")(function* () {
+    const rows = yield* sql<{ id: string; thread_id: string }>`
+      SELECT json_extract(payload_json, '$.bot.id') AS id, thread_id
+      FROM orchestration_v2_projection_threads
+      WHERE deleted_at IS NULL AND json_extract(payload_json, '$.bot.home') = 1
+    `;
+    return new Map(rows.map((row) => [row.id, ThreadId.make(row.thread_id)]));
+  }, Effect.mapError(storageError));
+  const saveProfile = Effect.fn("BotStore.saveProfile")(function* (next: StoredProfile) {
+    const value = yield* encodeProfile(next);
+    const rows =
+      next.revision === 1
+        ? yield* sql`INSERT INTO bot_profiles (id, revision, profile_json) VALUES (${next.id}, 1, ${value}) RETURNING id`
+        : yield* sql`UPDATE bot_profiles SET revision=${next.revision}, profile_json=${value}
+          WHERE id=${next.id} AND revision=${next.revision - 1} RETURNING id`;
+    if (rows.length === 0) return yield* conflict();
+    yield* notify;
+    return { id: next.id, revision: next.revision };
+  }, Effect.mapError(storageError));
+  const connector = Effect.fn("BotStore.connector")(function* (id: string) {
+    const [row] = yield* sql<{
+      connector_json: string;
+    }>`SELECT connector_json FROM bot_connectors WHERE id=${id}`;
+    if (!row) return yield* missing();
+    return yield* decodeConnector(row.connector_json);
+  }, Effect.mapError(storageError));
+  const connectors = Effect.fn("BotStore.connectors")(function* () {
+    return yield* sql<BotConnectorSummary>`
+      SELECT id, revision, json_extract(connector_json, '$.name') AS name, json_extract(connector_json, '$.type') AS type
+      FROM bot_connectors ORDER BY name COLLATE NOCASE
+    `;
+  }, Effect.mapError(storageError));
+  const saveConnector = Effect.fn("BotStore.saveConnector")(function* (next: BotConnector) {
+    const value = yield* encodeConnector(next);
+    const rows =
+      next.revision === 1
+        ? yield* sql`INSERT INTO bot_connectors (id, revision, connector_json) VALUES (${next.id}, 1, ${value}) RETURNING id`
+        : yield* sql`UPDATE bot_connectors SET revision=${next.revision}, connector_json=${value}
+          WHERE id=${next.id} AND revision=${next.revision - 1} RETURNING id`;
+    if (rows.length === 0) return yield* conflict();
+    yield* notify;
+    return { id: next.id, revision: next.revision };
+  }, Effect.mapError(storageError));
+  const disconnect = Effect.fn("BotStore.disconnect")(function* ({ id, revision }: BotWriteResult) {
+    const rows =
+      yield* sql`DELETE FROM bot_connectors WHERE id=${id} AND revision=${revision} RETURNING id`;
+    if (rows.length === 0) return yield* conflict();
+    yield* notify;
+    return { id, revision };
+  }, Effect.mapError(storageError));
+  const recordTurn = Effect.fn("BotStore.recordTurn")(function* (
+    threadId: ThreadId,
+    info: BotTurnInfo,
+  ) {
+    const value = yield* encodeTurn(info);
+    yield* sql`INSERT OR REPLACE INTO bot_turns (thread_id, run_id, info_json) VALUES (${threadId}, ${info.runId}, ${value})`;
+  }, Effect.mapError(storageError));
+  const lastTurn = Effect.fn("BotStore.lastTurn")(function* (threadId: ThreadId) {
+    const [row] = yield* sql<{
+      info_json: string;
+    }>`SELECT info_json FROM bot_turns WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 1`;
+    return row ? yield* decodeTurn(row.info_json) : null;
+  }, Effect.mapError(storageError));
+  return {
+    directory,
+    prepareDirectory,
+    changes: SubscriptionRef.changes(changed),
+    notify,
+    profile,
+    profiles,
+    homes,
+    writeText,
+    readSoul,
+    readNotes,
+    discardSuggestion,
+    saveProfile,
+    connector,
+    connectors,
+    saveConnector,
+    disconnect,
+    recordTurn,
+    lastTurn,
+  };
+});

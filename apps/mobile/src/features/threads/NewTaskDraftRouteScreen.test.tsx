@@ -107,6 +107,34 @@ const connected: Snapshot["catalog"] = {
   connectionError: null,
 };
 
+it.each(["loopy/sidebar", null])(
+  "reuses a selected checkout with branch %s without switching",
+  (branch) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const draft = {
+      environmentId: "env-1",
+      projectId: "project-1",
+      branch,
+      worktreePath: "/side",
+      reuseCheckout: true,
+    };
+    harness.route = { key: `reuse-${branch}`, name: "Thread", params: { draft } };
+    harness.set({ projects: [project], catalog: connected });
+    harness.checkout.mockClear();
+    const root = createRoot(document.createElement("div"));
+    using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+    act(() =>
+      root.render(
+        <NewTaskDraftRouteScreen
+          route={{ key: harness.route.key, name: "Thread", params: draft } as never}
+        />,
+      ),
+    );
+    expect(harness.checkout).not.toHaveBeenCalled();
+    expect(harness.draftProjectRefs.at(-1)).toMatchObject(draft);
+  },
+);
+
 // The project can vanish while the catalog still loads, or while it reports ready.
 it.each([
   ["while the catalog reloads", { ...connected, isLoadingConnections: true }],
