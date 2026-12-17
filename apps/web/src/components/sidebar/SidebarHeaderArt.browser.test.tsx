@@ -27,7 +27,11 @@ vi.mock(import("../../branding"), async (original) => ({
 
 async function selectTheme(theme: string): Promise<AsyncDisposable> {
   await act(() => setTheme(theme));
-  return { [Symbol.asyncDispose]: () => act(() => setTheme("system")) };
+  return {
+    async [Symbol.asyncDispose]() {
+      await act(() => setTheme("system"));
+    },
+  };
 }
 
 function installHarborTheme(): Disposable {
