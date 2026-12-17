@@ -553,7 +553,7 @@ export const ClientSettingsSchema = Schema.Struct({
   sidebarTranslucent: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** macOS desktop only: shows Loopy's icon in the menu bar. */
   menuBarIconEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** Kept apart from `ditherOverride` so turning dither off and on keeps a custom dither. */
+  // Retired with theme dither and no longer read. Kept so saved values survive a downgrade.
   ditherEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   ditherOverride: ThemeDitherOverride.pipe(
     Schema.withDecodingDefault(Effect.succeed("theme" as const)),

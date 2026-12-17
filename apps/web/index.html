@@ -470,50 +470,6 @@
         isolation: isolate;
       }
 
-      [data-onboarding-dither] {
-        position: absolute;
-        inset: 0 0 auto;
-        z-index: -1;
-        height: min(30rem, 100%);
-        overflow: hidden;
-        pointer-events: none;
-        opacity: 0.15;
-        color: #0a0a0a;
-        mask-image:
-          linear-gradient(to bottom, transparent, black 24%, black 60%, transparent),
-          radial-gradient(ellipse at center, transparent 24%, black 78%);
-        mask-composite: intersect;
-      }
-
-      html.dark [data-onboarding-dither] {
-        color: #ededed;
-      }
-
-      /* Use a still frame from themeDither so even the boot shell can show it before React loads. */
-      [data-onboarding-dither]::before {
-        position: absolute;
-        inset: 0 -5rem;
-        content: "";
-        background-color: currentColor;
-        mask: url("/onboarding-dither.png") center / 100% 100% no-repeat;
-        image-rendering: pixelated;
-      }
-
-      @media (prefers-reduced-motion: no-preference) {
-        [data-onboarding-dither]::before {
-          animation: onboarding-dither-enter 2.4s cubic-bezier(0.18, 0.64, 0.28, 1);
-        }
-      }
-
-      @keyframes onboarding-dither-enter {
-        from {
-          transform: translate3d(-4.5rem, 1.5rem, 0) scale(1.04);
-        }
-        to {
-          transform: none;
-        }
-      }
-
       html[data-theme-selected="true"] #boot-shell {
         background: var(--boot-background);
         color: var(--boot-foreground);
@@ -776,7 +732,6 @@
   <body>
     <div id="root">
       <div id="boot-shell">
-        <span data-onboarding-dither aria-hidden="true"></span>
         <div id="boot-shell-card" aria-label="Loopy splash screen">
           <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="Loopy" />
         </div>

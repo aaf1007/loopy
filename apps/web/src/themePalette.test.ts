@@ -148,6 +148,30 @@ describe("theme files", () => {
     expect(restored.variants).toEqual(theme.variants);
   });
 
+  it("still reads and round-trips a retired dither, and drops a malformed one", () => {
+    const dither = { pattern: "dots", strength: 30, scale: 3, surfaces: ["sidebar"] } as const;
+    const theme = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Dotted",
+      appearance: "light",
+      colors: { canvas: "#ffffff" },
+      dither,
+    });
+    expect(theme.dither).toEqual(dither);
+    expect(parseThemeFile(JSON.parse(serializeThemeFile(theme))).dither).toEqual(dither);
+    for (const malformed of [{ pattern: "plaid" }, { pattern: "bayer", strength: 400 }]) {
+      expect(
+        parseThemeFile({
+          version: THEME_FILE_VERSION,
+          name: "Plain",
+          appearance: "dark",
+          colors: { canvas: "#000000" },
+          dither: malformed,
+        }).dither,
+      ).toBeUndefined();
+    }
+  });
+
   it.each(["searchMatchBackground", "searchMatchActiveBackground"] as const)(
     "editing %s derives readable text without changing the other match or warning colours",
     (role) => {
