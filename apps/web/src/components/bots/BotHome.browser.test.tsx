@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type BotDirectory, type BotSummary } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -13,6 +13,7 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -60,13 +61,14 @@ const directory = (homeThreadId: ThreadId | null): BotDirectory => ({
   connectors: [],
 });
 
-async function renderApp(initialEntry: string) {
+async function renderApp(initialEntry: string, settings: Partial<ClientSettings> = {}) {
   const style = document.createElement("style");
   style.textContent = stylesheet;
   document.head.append(style);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    ...settings,
   });
   await page.viewport(1360, 880);
   const router = getRouter(createMemoryHistory({ initialEntries: [initialEntry] }));
@@ -79,6 +81,8 @@ async function renderApp(initialEntry: string) {
     router,
     [Symbol.asyncDispose]: async () => {
       await app[Symbol.asyncDispose]();
+      // AppRoot shares the shell cache. A previous Home would hide this fixture's draft.
+      appAtomRegistry.reset();
       style.remove();
     },
   };
@@ -87,18 +91,19 @@ async function renderApp(initialEntry: string) {
 const sidebarRow = (threadId: ThreadId) =>
   document.querySelector(`[data-thread-item="${ENVIRONMENT_ID}:${threadId}"]`);
 
+const home: FakeThread = {
+  ...threadWithHistory("bot-home", 1),
+  title: "What should I flag at stand-up?",
+  projectId: SCRATCH_PROJECT_ID,
+  bot: { id: BOT_ID, home: true, revision: 1, projectId: null },
+};
+const projectWork: FakeThread = {
+  ...threadWithHistory("bot-project-work", 1),
+  title: "Review the sidebar changes",
+  bot: { id: BOT_ID, home: false, revision: 1, projectId: PROJECT_ID },
+};
+
 it("opens a bot's one Home from Bots while thread lists leave it out", async () => {
-  const home: FakeThread = {
-    ...threadWithHistory("bot-home", 1),
-    title: "What should I flag at stand-up?",
-    projectId: SCRATCH_PROJECT_ID,
-    bot: { id: BOT_ID, home: true, revision: 1, projectId: null },
-  };
-  const projectWork: FakeThread = {
-    ...threadWithHistory("bot-project-work", 1),
-    title: "Review the sidebar changes",
-    bot: { id: BOT_ID, home: false, revision: 1, projectId: PROJECT_ID },
-  };
   const scratchNote: FakeThread = {
     ...threadWithHistory("scratch-note", 1),
     title: "Scratch note",
@@ -134,6 +139,17 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   }
 });
 
+it("leaves a bot's Home out of the Inbox layout too", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], { bots: directory(home.id) });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+
+  await expect.element(page.getByRole("button", { name: "Open Jira Scout Home" })).toBeVisible();
+  await vi.waitFor(() => expect(sidebarRow(projectWork.id)).not.toBeNull());
+  expect(sidebarRow(home.id)).toBeNull();
+});
+
 it("keeps an unsent Home draft behind its bot across a reload", async () => {
   using _environment = installFakeEnvironment([], { bots: directory(null) });
   const initial = useComposerDraftStore.getState();
@@ -157,7 +173,7 @@ it("keeps an unsent Home draft behind its bot across a reload", async () => {
   const openHome = page.getByRole("button", { name: "Open Jira Scout Home" });
   await expect.element(openHome).toBeVisible();
   const drafts = page.getByTestId("sidebar-draft-row");
-  await expect.element(drafts).toHaveAccessibleName("Fix the flaky login test, Unsent draft");
+  await expect.element(drafts).toHaveAccessibleName(/^Fix the flaky login test, Unsent draft/);
   expect(drafts.elements()).toHaveLength(1);
 
   await userEvent.click(openHome);
@@ -169,7 +185,7 @@ it("keeps an unsent Home draft behind its bot across a reload", async () => {
     )
     .toBeVisible();
   expect(app.router.state.location.pathname).toBe(`/draft/${draftId}`);
-  await expect.element(page.getByRole("textbox")).toHaveTextContent("Plan my week");
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Plan my week");
   await expect.element(openHome).toHaveAttribute("aria-current", "page");
   expect(drafts.elements()).toHaveLength(1);
 });

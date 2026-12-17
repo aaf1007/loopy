@@ -34,7 +34,7 @@ working or needs you.
 
 An unsent message in Home waits there until you return, even after a reload. Deleting Home
 from the menu next to its name clears its history, so Loopy always asks first. Chats you
-started with Scout outside Home before Home was introduced stay in your thread lists.
+started with Scout outside Home stay in your thread lists.
 
 If the host has no [projectless chats](./thread-sidebar.md#start-without-a-project), start
 Scout in a project instead.
