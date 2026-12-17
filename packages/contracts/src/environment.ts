@@ -160,6 +160,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   studioStorage: Schema.optionalKey(Schema.Boolean),
   studioAgent: Schema.optionalKey(Schema.Boolean),
   studioSources: Schema.optionalKey(Schema.Boolean),
+  /** Keeps agent step and Ask Agent models; older servers strip them and use the defaults. */
+  studioModels: Schema.optionalKey(Schema.Boolean),
   /** Server answers server.getNpmRelease using its configured npm registry. */
   npmReleaseLookup: Schema.optionalKey(Schema.Boolean),
   /** Manual commands must update this install, not the host's default global prefix. */

@@ -1,6 +1,7 @@
 import {
   StudioGraph,
   StudioSettings,
+  studioStepModel,
   type StudioProposal,
   type StudioSummary,
 } from "@t3tools/contracts";
@@ -137,9 +138,13 @@ export function proposeGraph(
     if (!node || node.sourcePath || configured.has(id) || (settings && settings.kind !== node.kind))
       return null;
     configured.add(id);
+    // The model can't be proposed, so a suggestion never clears the one the user chose.
+    const model = studioStepModel(node);
     if (!settings) {
       const { settings: _previous, ...plain } = node;
-      nodes[index] = plain;
+      nodes[index] = model ? { ...plain, settings: { kind: "agent", fresh: false, model } } : plain;
+    } else if (settings.kind === "agent") {
+      nodes[index] = { ...node, settings: model ? { ...settings, model } : settings };
     } else if (settings.kind === "process") {
       const match = processes?.items.find(
         (item) =>

@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
   ProjectId,
+  ProviderInstanceId,
   studioNodeKinds,
   type StudioGraph,
   type StudioWriteInput,
@@ -122,7 +123,39 @@ it.effect(
           "saved",
         );
         assert.strictEqual((yield* store.get(key))?.format, 1);
-        yield* sql`UPDATE studio_workflows SET format=3 WHERE project_id='one' AND id='one'`;
+        const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+        const chosen: StudioGraph = {
+          ...graph,
+          nodes: graph.nodes.map((node) =>
+            node.kind === "agent"
+              ? { ...node, settings: { kind: "agent", fresh: true, model } }
+              : node,
+          ),
+        };
+        const withModel = {
+          ...upgraded,
+          revision: 6,
+          change: { type: "save", format: 3, graph: chosen },
+        } as const;
+        assert.strictEqual(
+          (yield* store.write({ ...withModel, change: { ...withModel.change, format: 2 } })).status,
+          "invalid",
+        );
+        assert.strictEqual((yield* store.write(withModel)).status, "saved");
+        const saved = yield* store.get(key);
+        assert.strictEqual(saved?.format, 3);
+        assert.deepStrictEqual(saved?.graph, chosen);
+        assert.strictEqual((yield* store.write({ ...upgraded, revision: 7 })).status, "invalid");
+        assert.strictEqual(
+          (yield* store.write({
+            ...withModel,
+            revision: 7,
+            change: { ...withModel.change, graph: nested },
+          })).status,
+          "saved",
+        );
+        assert.strictEqual((yield* store.get(key))?.format, 2);
+        yield* sql`UPDATE studio_workflows SET format=4 WHERE project_id='one' AND id='one'`;
         assert.strictEqual((yield* store.write({ ...first, revision: 4 })).status, "invalid");
         assert.strictEqual((yield* store.get(key).pipe(Effect.flip))._tag, "StudioStorageError");
         yield* sql`UPDATE projection_projects SET deleted_at='now' WHERE project_id='one'`;

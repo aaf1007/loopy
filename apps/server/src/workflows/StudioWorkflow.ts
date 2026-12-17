@@ -1,6 +1,8 @@
 import {
   StudioRunRef,
+  studioStepModel,
   studioWorkflowName,
+  type ModelSelection,
   type StudioDocument,
   type StudioStep,
 } from "@t3tools/contracts";
@@ -75,11 +77,12 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
   const values: StudioValues = { request, result: "", feedback: "", decision: "" };
   let conversation: AgentThread | undefined = ref.threadId ? { threadId: ref.threadId } : undefined;
   let firstTurn = true;
-  const withRequest = (thread?: AgentThread) =>
+  // A continued thread takes the model with each message, a new one when it is launched.
+  const withRequest = (thread?: AgentThread, model: ModelSelection | undefined = launch.model) =>
     Effect.updateService(WorkflowAgents, (agents) => {
       const chat = thread && !firstTurn ? undefined : launch.chat;
       if (thread) firstTurn = false;
-      if (!chat && !(thread && launch.model)) return agents;
+      if (!chat && !(thread && model)) return agents;
       return {
         ...agents,
         start: (input) =>
@@ -88,7 +91,7 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
             studioMessage: {
               attachments: chat?.attachments ?? [],
               context: chat?.context,
-              modelSelection: launch.model,
+              modelSelection: model,
               freshContext: !!thread && chat?.freshContext,
             },
           }),
@@ -97,10 +100,10 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
   let sequence = 0;
   let closing: string | undefined;
   const notes: string[] = [];
-  const newThread = (name: string) => ({
+  const newThread = (name: string, model = launch.model) => ({
     project: ref.projectId,
     title: documents[0]!.name + " · " + name,
-    ...(launch.model ? { model: launch.model } : {}),
+    ...(model ? { model } : {}),
     runtimeMode: launch.runtimeMode,
     interactionMode: launch.interactionMode,
     ...(launch.worktreePath
@@ -173,9 +176,11 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
         notes: notes.splice(0),
       });
       const separate = node.settings?.kind === "agent" && node.settings.fresh;
-      const target = conversation && !separate ? { thread: conversation } : newThread(label);
+      // A continued conversation switches to a step's own model, then back for a step without one.
+      const model = studioStepModel(node) ?? launch.model;
+      const target = conversation && !separate ? { thread: conversation } : newThread(label, model);
       const answer = yield* agent(yield* claim(node, label), { ...target, brief }).pipe(
-        withRequest(separate ? undefined : conversation),
+        withRequest(separate ? undefined : conversation, model),
       );
       if (!separate) conversation = answer.thread;
       values.result = answer.value;

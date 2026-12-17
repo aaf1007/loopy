@@ -53,9 +53,12 @@ the name against this project's active workflows before offering the change.
 - **Discard** drops the proposal. Closing the panel keeps the conversation while this editor
   stays open. If you change the canvas, ask again before applying an older suggestion.
 
-Ask Agent uses the project's text generation settings. Studio sends the workflow, including draft
-text and linked paths, the selected node and recent messages. It does not attach the contents of
-linked files. Use **Open file** to edit those separately. Chat history is not saved with the workflow.
+Ask Agent answers with the project's text generation model. To ask another model, choose it
+beside **Send**. Studio keeps that choice while the editor stays open. If the chosen model can't
+answer, Ask Agent says so instead of switching to a different model. Studio sends the workflow,
+including draft text and linked paths, the selected node and recent messages. It does not attach
+the contents of linked files. Use **Open file** to edit those separately. Chat history is not
+saved with the workflow.
 Ask Agent requires a connected server that supports it and permission to edit workflows.
 
 ## Sketch a review loop
@@ -101,7 +104,12 @@ before you run it. You can save unfinished work and come back to these checks la
   take different paths. Each event needs one unambiguous starting point.
 - **Agent** sends the request, step instructions, attached guidance and relevant results to an
   agent. **Continue the conversation** keeps the current context. **Separate agent thread** gives
-  a reviewer their own conversation and passes their answer to the next step.
+  a reviewer their own conversation and passes their answer to the next step. **Model** picks the
+  model for this step. With **Default model**, the step uses the conversation's model, or the
+  project default when you run from Studio. A step with its own model that continues the
+  conversation switches the conversation to that model, and a later step on **Default model**
+  switches it back. If a step's model is turned off or missing, the run won't start until you
+  enable its provider or choose another model.
 - **Process** runs the steps you write on the node or calls another saved workflow in this project.
   Choose it under **Run process**. Use **Open linked workflow** to edit the original. A nested
   workflow returns to the calling process when it finishes its path. Avoid circular links.
@@ -215,9 +223,10 @@ instructions or start over, start a new run.
 ## Share a copy
 
 In **Templates and sharing**, choose **Export workflow**. Review the instructions, including
-those of nested workflows, before you choose **Download JSON**. The file includes inline text
-and relative paths. Linked file contents, previous runs and your chat preferences stay on the
-original server.
+those of nested workflows, before you choose **Download JSON**. The file includes inline text,
+relative paths and each step's model. Choose another model for a step whose provider the
+destination doesn't have. Linked file contents, previous runs and your chat preferences stay on
+the original server.
 
 In the destination project, choose **Import workflow**, select the JSON file and review the steps.
 Choose a new name and select **Create workflow**. This creates independent copies of the workflow

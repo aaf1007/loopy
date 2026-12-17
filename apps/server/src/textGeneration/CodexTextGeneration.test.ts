@@ -687,6 +687,15 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
       options: [{ id: "thinking", value: false }],
     };
     const calls: ModelSelection[] = [];
+    const chosen: ModelSelection[] = [];
+    const proposal = {
+      message: "Ok",
+      upsert: [],
+      connect: [],
+      disconnect: [],
+      remove: [],
+      configure: [],
+    };
     const instances: ProviderInstance[] = [primary, fallback].map((instanceId) => {
       const driver = ProviderDriverKind.make(instanceId === primary ? "codex" : "claudeAgent");
       const snapshot: ServerProvider = {
@@ -768,7 +777,11 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           generateCommitMessage: () => Effect.die("unused"),
           generatePrContent: () => Effect.die("unused"),
           generateBranchName: () => Effect.die("unused"),
-          generateStudioProposal: () => Effect.die("unused"),
+          generateStudioProposal: (input) =>
+            Effect.sync(() => {
+              chosen.push(input.modelSelection);
+              return proposal;
+            }),
           generateReviewGuide: () => Effect.die("unused"),
           generateTranscriptionPostProcessing: () => Effect.die("unused"),
           generateThreadTitle: (input) =>
@@ -811,18 +824,32 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         ),
       ),
     );
+    const modelSelection =
+      primaryState === "disabled, thread default model cannot generate text"
+        ? threadDefault
+        : selection;
     const generated = yield* service
       .generateThreadTitle({
         cwd: "/tmp",
         message: "hello",
         linkedContext: "",
-        modelSelection:
-          primaryState === "disabled, thread default model cannot generate text"
-            ? threadDefault
-            : selection,
+        modelSelection,
         projectId,
       })
       .pipe(Effect.exit);
+    // A model the user chose either runs or fails; it never falls back to another.
+    const exact = yield* service
+      .generateStudioProposal({
+        cwd: "/tmp",
+        prompt: "Plan",
+        modelSelection,
+        projectId,
+        exact: true,
+      })
+      .pipe(Effect.exit);
+    const runs = primaryState === "ready" || primaryState === "pending";
+    expect(Exit.isSuccess(exact)).toBe(runs);
+    expect(chosen).toEqual(runs ? [selection] : []);
     if (primaryState === "disabled, fallback disabled for project") {
       expect(Exit.isFailure(generated)).toBe(true);
       expect(calls).toEqual([]);

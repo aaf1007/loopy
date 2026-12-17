@@ -7,6 +7,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
 
 export const studioNodeKinds = [
   "trigger",
@@ -61,7 +62,9 @@ const TriggerSettings = Schema.Struct({
   kind: Schema.Literal("trigger"),
   on: Schema.Literals(["any", "manual", "chat", "process"]),
 });
-const AgentSettings = Schema.Struct({ kind: Schema.Literal("agent"), fresh: Schema.Boolean });
+const AgentFields = { kind: Schema.Literal("agent"), fresh: Schema.Boolean };
+// Like positions and source links, the model belongs to the editor and is never proposed.
+const AgentSettings = Schema.Struct({ ...AgentFields, model: Schema.optionalKey(ModelSelection) });
 const HookFields = {
   kind: Schema.Literal("hook"),
   on: Schema.Literals(["inline", "start", "beforeAgent", "afterAgent", "answered", "finish"]),
@@ -127,9 +130,16 @@ export const StudioGraph = Schema.Struct({
 );
 export type StudioGraph = typeof StudioGraph.Type;
 export type StudioStep = StudioGraph["nodes"][number];
+export const studioStepModel = (node: StudioStep) =>
+  node.settings?.kind === "agent" ? node.settings.model : undefined;
+// Each format marks graphs an earlier client would strip on its next save.
 export const studioFormat = (graph: StudioGraph) =>
-  graph.nodes.some((node) => node.settings) ? (2 as const) : (1 as const);
-const Format = Schema.Literals([1, 2]);
+  graph.nodes.some(studioStepModel)
+    ? (3 as const)
+    : graph.nodes.some((node) => node.settings)
+      ? (2 as const)
+      : (1 as const);
+const Format = Schema.Literals([1, 2, 3]);
 const Name = TrimmedNonEmptyString.check(Schema.isMaxLength(120));
 export const StudioSummary = Schema.Struct({
   id: Id,
@@ -182,6 +192,8 @@ export const StudioAskInput = Schema.Struct({
     Schema.isMaxLength(6),
   ),
   question: Message.check(Schema.isMinLength(1)),
+  /** Absent: the project's text generation model. A chosen one never falls back to another. */
+  modelSelection: Schema.optionalKey(ModelSelection),
 });
 export type StudioAskInput = typeof StudioAskInput.Type;
 
@@ -191,7 +203,7 @@ const { id, kind, name, text, detail, first, second } = Node.fields;
 // A process name is resolved against the editor's own project library after generation.
 const ProposedSettings = Schema.Union([
   TriggerSettings,
-  AgentSettings,
+  Schema.Struct(AgentFields),
   Schema.Struct({ kind: Schema.Literal("process"), workflowName: Name }),
   Schema.Struct({ ...HookFields, rule: Schema.NullOr(StudioRule) }),
   RuleSettings,

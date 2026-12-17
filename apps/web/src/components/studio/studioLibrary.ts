@@ -195,16 +195,14 @@ export class StudioLibrary {
       return { status: "unavailable" };
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
+    // Declare the saved format too, so removing a setting isn't mistaken for an older client.
+    const [saved, format] = [studioFormat(d.base), studioFormat(d.history.present)];
     const input = retry ?? {
       projectId: this.projectId,
       id,
       name: name.trim(),
       revision: d.summary.revision,
-      change: {
-        type: "save",
-        format: studioFormat(d.base) === 2 ? 2 : studioFormat(d.history.present),
-        graph: d.history.present,
-      },
+      change: { type: "save", format: saved > format ? saved : format, graph: d.history.present },
     };
     this.docs.set(id, { ...d, busy: true });
     this.emit();

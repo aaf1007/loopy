@@ -55,11 +55,14 @@ import {
 import { StudioReadiness, type StudioProcesses } from "./StudioRules";
 import { StudioInspector, stepLabel } from "./StudioInspector";
 import { StudioAgentPanel, useStudioAgent, type AskStudio } from "./StudioAgent";
+import type { StudioModels } from "./StudioModels";
 import type { StudioSourceTarget } from "./StudioSource";
 
 type Props = {
   execution?: { activity: ReadonlyMap<string, StepProgress>; label: ReactNode };
   processes?: StudioProcesses | undefined;
+  /** Model choices, on servers that keep them. */
+  models?: StudioModels | undefined;
   ask?: AskStudio | undefined;
   source?: StudioSourceTarget | undefined;
   status?: ReactNode;
@@ -77,6 +80,7 @@ export function StudioEditor(props: Props) {
 function Canvas({
   execution,
   processes,
+  models,
   ask,
   source,
   history = emptyHistory,
@@ -455,7 +459,7 @@ function Canvas({
           )}
         </div>
         {processes && !execution && !chatting && (
-          <StudioReadiness graph={graph} processes={processes} inspect={select} />
+          <StudioReadiness graph={graph} processes={processes} models={models} inspect={select} />
         )}
         {!chatting && status}
       </div>
@@ -542,6 +546,7 @@ function Canvas({
               key={step.id}
               progress={execution?.activity.get(step.id)}
               processes={processes}
+              models={models}
               ask={
                 ask && source?.live
                   ? () => {
@@ -587,6 +592,7 @@ function Canvas({
         {ask && (
           <StudioAgentPanel
             processes={processes}
+            models={models?.ask}
             chat={chat}
             ask={ask}
             base={history.present}

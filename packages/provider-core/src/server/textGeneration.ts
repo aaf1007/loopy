@@ -121,6 +121,8 @@ export interface ProviderTextGeneration {
     prompt: string;
     projectId: ProjectId;
     modelSelection: ModelSelection;
+    /** Fail rather than fall back to another model when `modelSelection` cannot run. */
+    exact?: boolean;
   }) => Effect.Effect<StudioProposal, TextGenerationError>;
 
   readonly generateTranscriptionPostProcessing: (

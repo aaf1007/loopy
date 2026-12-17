@@ -1,4 +1,9 @@
-import type { StudioRule, StudioSettings, StudioSummary } from "@t3tools/contracts";
+import {
+  studioStepModel,
+  type StudioRule,
+  type StudioSettings,
+  type StudioSummary,
+} from "@t3tools/contracts";
 import {
   analyzeStudioGraph,
   studioEvent,
@@ -13,6 +18,7 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import type { Edit, Graph, Step } from "./studio.logic";
+import { missingModel, StudioModelPicker, type StudioModels } from "./StudioModels";
 
 export type StudioProcesses = {
   items: readonly StudioSummary[];
@@ -115,7 +121,9 @@ export function StudioSettingsPreview({
   if (!settings) return gt("Reset to default");
   switch (settings.kind) {
     case "agent":
-      return labels.conversation[settings.fresh ? "fresh" : "continue"];
+      return [labels.conversation[settings.fresh ? "fresh" : "continue"], settings.model?.model]
+        .filter(Boolean)
+        .join(" · ");
     case "trigger":
       return labels.trigger[settings.on];
     case "hook":
@@ -142,12 +150,14 @@ export function StudioRules({
   send,
   readOnly,
   processes,
+  models,
   connected,
 }: {
   step: Step;
   send: (edit: Edit) => void;
   readOnly: boolean;
   processes: StudioProcesses;
+  models: StudioModels | undefined;
   connected: boolean;
 }) {
   const gt = useGT();
@@ -200,16 +210,53 @@ export function StudioRules({
       </>
     );
   }
-  if (kind === "agent")
+  if (kind === "agent") {
+    const agent: Extract<StudioSettings, { kind: "agent" }> =
+      settings?.kind === "agent" ? settings : { kind, fresh: false };
+    const label = gt("Model");
     return (
-      <Choice
-        label={gt("Conversation")}
-        value={settings?.kind === "agent" && settings.fresh ? "fresh" : "continue"}
-        disabled={readOnly}
-        options={labels.conversation}
-        change={(value) => configure({ kind, fresh: value === "fresh" })}
-      />
+      <>
+        <Choice
+          label={gt("Conversation")}
+          value={agent.fresh ? "fresh" : "continue"}
+          disabled={readOnly}
+          options={labels.conversation}
+          change={(value) => configure({ ...agent, fresh: value === "fresh" })}
+        />
+        {models && (
+          <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
+            <span>{label}</span>
+            <StudioModelPicker
+              catalog={models.steps}
+              label={label}
+              value={agent.model}
+              fallbackLabel={gt("Default model")}
+              disabled={readOnly}
+              change={(model) => {
+                const { model: _previous, ...rest } = agent;
+                configure(model ? { ...rest, model } : rest);
+              }}
+            />
+            {missingModel(models.steps, agent.model) ? (
+              <p role="alert" className="text-destructive">
+                {gt(
+                  "This model’s provider is unavailable here. Enable it or choose another model before running.",
+                )}
+              </p>
+            ) : (
+              !agent.model && (
+                <span>
+                  {gt(
+                    "Uses the conversation’s model, or the project default when run from Studio.",
+                  )}
+                </span>
+              )
+            )}
+          </div>
+        )}
+      </>
     );
+  }
   if (kind === "trigger")
     return (
       <Choice
@@ -355,10 +402,12 @@ function useStudioIssueMessage() {
 export function StudioReadiness({
   graph,
   processes,
+  models,
   inspect,
 }: {
   graph: Graph;
   processes: StudioProcesses;
+  models: StudioModels | undefined;
   inspect: (id: string) => void;
 }) {
   const gt = useGT();
@@ -377,6 +426,8 @@ export function StudioReadiness({
         );
       })
     : [];
+  const unavailable =
+    open && models ? graph.nodes.filter((n) => missingModel(models.steps, studioStepModel(n))) : [];
   const label = gt("Check workflow");
   return (
     <>
@@ -396,7 +447,7 @@ export function StudioReadiness({
           </DialogHeader>
           <DialogPanel>
             <div className="grid gap-2">
-              {issues.length + missing.length === 0 && (
+              {issues.length + missing.length + unavailable.length === 0 && (
                 <p className="text-sm">
                   {gt(
                     "The routes on this canvas are valid. Linked files and nested workflows are checked before a run.",
@@ -408,6 +459,12 @@ export function StudioReadiness({
                 ...missing.map((node) => ({
                   node,
                   message: gt("Choose an active workflow in this project."),
+                })),
+                ...unavailable.map((node) => ({
+                  node,
+                  message: gt(
+                    "This model’s provider is unavailable here. Enable it or choose another model before running.",
+                  ),
                 })),
               ].map(({ node, message }) => (
                 <button
