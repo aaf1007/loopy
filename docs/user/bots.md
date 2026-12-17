@@ -43,8 +43,8 @@ web to create bots, review memory and manage connectors.
 ### Start project work from Home
 
 At Home, ask Scout for work in a project by name, such as “In loopy, fix the flaky login
-test.” Scout starts a new thread in that project. On desktop and web, Home shows a card with
-the thread’s status. The thread uses the project’s model and permissions, limited by Home’s
+test.” Scout starts a new thread in that project. Home shows a card with the thread’s
+status. The thread uses the project’s model and permissions, limited by Home’s
 permissions. Scout sends the task and keeps its Soul, notes and Home chat private.
 
 The card can show the first question or the reason for an approval. Open the project thread

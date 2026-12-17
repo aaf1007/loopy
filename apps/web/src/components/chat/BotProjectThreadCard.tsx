@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  botProjectRequestPreview,
+  botProjectThreadDetails,
+  type BotProjectThreadStatus,
+} from "@t3tools/client-runtime/state/turn-item-presentation";
 import type {
   EnvironmentId,
   OrchestrationV2TurnItem,
@@ -15,7 +20,6 @@ import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useThreadDisplayedPullRequest } from "../ThreadStatusIndicators";
 import { environmentThreadDetails } from "../../state/threads";
 import { Button } from "../ui/button";
-import { botProjectThreadStatus, type BotProjectThreadStatus } from "./BotProjectThreadCard.logic";
 
 const STATUS: Record<
   Exclude<BotProjectThreadStatus, "unavailable">,
@@ -101,10 +105,7 @@ function PendingProjectRequest(props: {
       scopeThreadRef(props.environmentId, props.threadId),
     ),
   );
-  const question = requests?.userInputs.find((item) => item.requestId === props.requestId)
-    ?.questions[0];
-  const approval = requests?.approvals.find((item) => item.requestId === props.requestId);
-  const text = question?.question ?? approval?.reason;
+  const text = botProjectRequestPreview(requests, props.requestId);
   return text ? <p className="line-clamp-2 pl-12 text-xs text-secondary-label">{text}</p> : null;
 }
 
@@ -124,14 +125,9 @@ function BotProjectThreadCard(props: {
   );
   const pullRequest = useThreadDisplayedPullRequest(props.environmentId, shell);
   const openPrLink = useOpenPrLink(scopeThreadRef(props.environmentId, props.homeThreadId));
-  const status = botProjectThreadStatus(shell);
+  const { status, requestId, error } = botProjectThreadDetails(shell);
   const visual = status === "unavailable" ? null : STATUS[status];
   const title = shell?.title ?? props.title ?? gt("Project thread");
-  const error = status === "failed" ? shell?.runtime?.lastError : null;
-  const pending =
-    status === "needs_answer" || status === "needs_approval"
-      ? shell?.source.pendingRuntimeRequest
-      : null;
   const PullRequestIcon = pullRequest.status?.Icon;
   return (
     <div
@@ -186,11 +182,11 @@ function BotProjectThreadCard(props: {
           <T>Open chat</T>
         </Button>
       </div>
-      {pending && !pending.userOnly ? (
+      {requestId !== null ? (
         <PendingProjectRequest
           environmentId={props.environmentId}
           threadId={props.threadId}
-          requestId={pending.id}
+          requestId={requestId}
         />
       ) : null}
       {error ? <p className="line-clamp-2 pl-12 text-xs text-destructive">{error}</p> : null}
