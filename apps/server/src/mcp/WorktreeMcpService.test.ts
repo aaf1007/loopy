@@ -481,7 +481,7 @@ describe("t3_worktree_handoff", () => {
       const harness = makeHarness({ existingBranchWorktreePath: path });
       return Effect.gen(function* () {
         const error = yield* Effect.flip(runHandoff(harness, { branch: "feature/taken" }));
-        expect(error.code).toBe("invalid_request");
+        expect(error).toMatchObject({ _tag: "WorktreeMcpFailure", code: "invalid_request" });
         expect(error.message).toContain("Branch 'feature/taken' already exists");
         if (path !== null) expect(error.message).toContain(path);
         expect(error.message).toContain(guidance);
