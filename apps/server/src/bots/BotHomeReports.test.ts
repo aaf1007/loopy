@@ -259,7 +259,7 @@ it.effect("reports a run that ended before Home recorded its card", () =>
       id: EventId.make("event:card"),
       type: "turn-item.updated",
       threadId: homeThreadId,
-      runId: card.runId,
+      runId: card.runId ?? undefined,
       occurredAt: failed.occurredAt,
       payload: card,
     };
