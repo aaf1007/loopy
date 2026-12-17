@@ -1,5 +1,5 @@
 import { pipe } from "effect/Function";
-import { THEME_CSS_MAX_LENGTH, type EnvironmentTheme, type ThemeDither } from "@t3tools/contracts";
+import { THEME_CSS_MAX_LENGTH, type EnvironmentTheme, ThemeDither } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -37,7 +37,6 @@ import { m } from "./i18n/messages";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
-import { setThemeDitherSource, themeDitherField } from "./themeDither";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
 export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
@@ -180,6 +179,15 @@ function parseStoredThemeVariants(
     variants[appearance] = parsedColors;
   }
   return Object.keys(variants).length > 0 ? variants : undefined;
+}
+
+const decodeThemeDither = Schema.decodeUnknownOption(ThemeDither);
+
+/** Dither is retired but still round-trips; a malformed value is dropped, not fatal. */
+function themeDitherField(value: unknown): { readonly dither?: ThemeDither } {
+  if (value === undefined) return {};
+  const dither = decodeThemeDither(value);
+  return Option.isSome(dither) ? { dither: dither.value } : {};
 }
 
 function parseStoredTheme(value: unknown): ThemeDefinition | null {
@@ -1736,7 +1744,6 @@ export function applyThemeColorPreview(
   colors: ThemeColors,
   appearance: ThemeAppearance,
   css?: string,
-  dither?: ThemeDither,
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -1749,7 +1756,6 @@ export function applyThemeColorPreview(
   }
   applyContextChipVariables(root, colors);
   applyThemeCss(css);
-  setThemeDitherSource(dither, colors);
   setThemePreviewAppearance(appearance);
 }
 
@@ -1772,7 +1778,6 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     applyContextChipVariables(root, colors);
-    setThemeDitherSource(palette.dither, colors);
     return;
   }
 
@@ -1781,7 +1786,6 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
     root.style.removeProperty(variable);
   }
   applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
-  setThemeDitherSource(undefined, getStandardPaintedThemeColors(appearance ?? "light"));
 }
 
 export function resolveThemeAppearance(

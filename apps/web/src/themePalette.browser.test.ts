@@ -1,8 +1,18 @@
 import { converter } from "culori/fn";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
-import { getStandardPaintedThemeColors } from "./themePalette";
+import {
+  applyThemeColorPreview,
+  applyThemePalette,
+  BITMAP_THEME,
+  getStandardPaintedThemeColors,
+  getThemeColorsForMode,
+  installCustomTheme,
+  parseThemeFile,
+  removeCustomTheme,
+  THEME_FILE_VERSION,
+} from "./themePalette";
 
 const toRgb = converter("rgb");
 
@@ -47,5 +57,34 @@ describe("standard painted theme colors", () => {
     } finally {
       root.classList.remove("dark");
     }
+  });
+});
+
+describe("theme dither", () => {
+  it("paints nothing for built-in, custom, stock and preview themes, even ones that carry a dither", () => {
+    // The retired dither drew its pattern on a canvas, synchronously, on every theme change.
+    using getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext");
+    const legacy = installCustomTheme(
+      parseThemeFile({
+        version: THEME_FILE_VERSION,
+        name: "Legacy dither",
+        appearance: "dark",
+        colors: { canvas: "#101418" },
+        dither: { pattern: "dots", strength: 100, motion: true, surfaces: ["canvas", "panels"] },
+      }),
+    );
+    using _restore = {
+      [Symbol.dispose]: () => {
+        removeCustomTheme(legacy.id);
+        applyThemePalette("light", "light");
+      },
+    };
+
+    applyThemePalette(BITMAP_THEME.id, "light");
+    applyThemePalette(legacy.id, "dark");
+    applyThemePalette("light", "light");
+    applyThemeColorPreview(getThemeColorsForMode(legacy, "dark")!, "dark");
+
+    expect(getContext).not.toHaveBeenCalled();
   });
 });

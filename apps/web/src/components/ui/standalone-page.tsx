@@ -17,7 +17,6 @@ export function StandalonePage({
       data-onboarding-screen={onboarding ? "" : undefined}
       className="flex h-full items-center-safe justify-center overflow-y-auto scrollbar-gutter-both bg-background px-4 py-10 text-foreground sm:px-6"
     >
-      {onboarding ? <span data-onboarding-dither="" aria-hidden /> : null}
       <section
         className={cn(
           "w-full max-w-xl rounded-2xl border p-6",

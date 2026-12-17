@@ -292,7 +292,6 @@ export function WelcomePage({
         data-onboarding-screen=""
         className="flex min-h-0 min-w-0 flex-1 flex-col bg-(--background) text-foreground"
       >
-        <span data-onboarding-dither="" aria-hidden />
         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
