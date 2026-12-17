@@ -227,7 +227,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
       style={style}
       data-testid="sidebar-project-folder"
       data-project-group-key={group.projectKey}
-      className="group/project-folder relative mt-1 list-none first:mt-0"
+      className="group/project-folder @container/project-folder relative mt-1 list-none first:mt-0"
     >
       <button
         type="button"
@@ -247,7 +247,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
           );
         }}
         className={cn(
-          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover @max-[12rem]/project-folder:gap-1.5 @max-[12rem]/project-folder:group-hover/project-folder:pe-19 @max-[12rem]/project-folder:group-has-[[data-sidebar-action-for]:focus]/project-folder:pe-19 @max-[12rem]/project-folder:pointer-coarse:pe-19 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           props.lifted && "bg-sidebar-row-selected ring-1 ring-inset ring-sidebar-border",
         )}
       >
@@ -263,17 +263,17 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
           )}
         />
         {machineLabel ? (
-          <span className="min-w-0 shrink-[999] truncate text-xs text-sidebar-muted-foreground">
+          <span className="min-w-0 shrink-[999] truncate text-xs text-sidebar-muted-foreground @max-[12rem]/project-folder:sr-only">
             {machineLabel}
           </span>
         ) : null}
         {props.primaryBranch ? (
-          <span className="min-w-0 max-w-28 shrink-[999] truncate text-xs text-sidebar-muted-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible">
+          <span className="min-w-0 max-w-28 shrink-[999] truncate text-xs text-sidebar-muted-foreground @max-[12rem]/project-folder:sr-only pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible">
             {props.primaryBranch}
           </span>
         ) : null}
         {/* Keeps the chevron clear of the New thread button on long names. */}
-        <span className="min-w-4 flex-1" />
+        <span className="min-w-4 flex-1 @max-[12rem]/project-folder:min-w-0" />
         {needsYou > 0 ? (
           <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-warning/15 px-1 text-2xs font-medium tabular-nums text-warning-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:me-13">
             {needsYou}{" "}

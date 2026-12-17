@@ -1333,7 +1333,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
-          "list-none [content-visibility:auto]",
+          "@container/thread-row list-none [content-visibility:auto]",
           inFolder
             ? "[contain-intrinsic-size:auto_--spacing(8)]"
             : "[contain-intrinsic-size:auto_--spacing(9)]",
@@ -1363,7 +1363,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 aria-busy={isRegeneratingTitle || undefined}
                 className={cn(
                   rowSurfaceClassName,
-                  "flex items-center gap-2.5 px-2.5",
+                  "flex items-center gap-2.5 px-2.5 @max-[9rem]/thread-row:gap-1 @max-[9rem]/thread-row:px-1",
                   inFolder ? "h-8" : "h-9",
                 )}
                 onClick={handleClick}

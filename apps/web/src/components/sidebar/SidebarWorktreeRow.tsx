@@ -14,28 +14,14 @@ import {
 import { cn } from "~/lib/utils";
 import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
-import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { countThreadsNeedingYou } from "./projectsLayout.logic";
 import { ProjectsLayoutStatusDot } from "./ProjectsLayoutStatusDot";
+import { WorktreeName } from "./WorktreeName";
 import type { SidebarCheckout } from "./useSidebarWorktrees";
 
 export function worktreeRowId(key: string) {
   return `worktree:${key}`;
-}
-
-function WorktreeName({ name }: { name: string }) {
-  // With a descriptive suffix, clipping either end can hide the ticket entirely.
-  const issue = /^(.*\/)?([a-z][a-z0-9]*-\d+)([-_.].+)$/i.exec(name);
-  if (!issue) return <MiddleTruncate aria-hidden value={name} showTitle={false} />;
-  const [, prefix, key, description] = issue;
-  return (
-    <span aria-hidden className="flex min-w-0 overflow-hidden whitespace-nowrap">
-      {prefix && <span className="shrink-[999] truncate">{prefix}</span>}
-      <span className="shrink-0">{key}</span>
-      <span className="truncate">{description}</span>
-    </span>
-  );
 }
 
 export function SidebarWorktreeRow(props: {
@@ -199,10 +185,10 @@ export function SidebarInactiveWorktreesRow(props: {
         data-sidebar-parent={props.parent}
         aria-expanded={props.shown}
         onClick={() => props.toggle(props.projectKey)}
-        className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-2 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex min-h-7 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-2 py-1 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 text-balance wrap-anywhere">
           {props.shown
             ? gt("Show fewer worktrees")
             : gt(
