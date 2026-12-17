@@ -88,7 +88,7 @@ it("compares the guided edit in the diff, then lets you reopen the sample workin
   await button("Show edit").click();
   const editor = page.getByRole("textbox", { name: "shipping.ts" });
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
+  await expect.poll(() => editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
   await button("Diff").click();
   await expect.element(heading("Return to review")).toBeVisible();
   await button("Done").click();
@@ -96,13 +96,13 @@ it("compares the guided edit in the diff, then lets you reopen the sample workin
   await button("Edit shipping.ts").click();
   await button("File").click();
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
+  await expect.poll(() => editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
   await editor.click();
   await userEvent.keyboard("{Home}// sample ");
   await button("Diff").click();
   await button("File").click();
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("// sample");
+  await expect.poll(() => editor.element().textContent).toContain("// sample");
 });
 
 it("keeps typed changes across chapters and discards them when the tour closes", async () => {
@@ -125,7 +125,7 @@ it("keeps typed changes across chapters and discards them when the tour closes",
   await button("Edit shipping.ts").click();
   await button("File").click();
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("// my example");
+  await expect.poll(() => editor.element().textContent).toContain("// my example");
   await button("Skip tour").click();
   await expect.element(dialog()).not.toBeInTheDocument();
   await act(openPreviewGuide);
@@ -134,6 +134,7 @@ it("keeps typed changes across chapters and discards them when the tour closes",
   await button("Edit shipping.ts").click();
   await button("File").click();
   await expect.element(button("Show edit")).toBeVisible();
+  await expect.poll(() => editor.element().textContent).toContain("if (subtotal >= 50) return 0;");
   expect(editor.element().textContent).not.toContain("// my example");
   await button("Skip tour").click();
 });
