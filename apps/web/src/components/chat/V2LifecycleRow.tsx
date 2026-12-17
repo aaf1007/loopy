@@ -3,7 +3,7 @@ import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ReactNode } from "react";
-import { useThreadShell, useProject } from "../../state/entities";
+import { useThreadShell, useProject, useQuietThreadShell } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
@@ -69,6 +69,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { LoopyMark } from "../LoopyMark";
+import { BotProjectThreadCard } from "./BotProjectThreadCard";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 
@@ -120,29 +121,11 @@ export function V2LifecycleRow(props: {
   if (item.type === "thread_created") {
     if (props.resourceSummary) {
       return (
-        <div
-          data-v2-item-type={item.type}
-          className="flex min-w-0 items-center gap-3 rounded-lg border border-border/60 p-3"
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
-            <MessageSquareIcon className="size-4 text-secondary-label" aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-medium">
-            {item.title ?? gt("Created thread")}
-          </span>
-          <Button
-            size="xs"
-            variant="outline"
-            aria-label={
-              item.title != null
-                ? gt("Open {title}", { title: item.title })
-                : gt("Open created thread")
-            }
-            onClick={() => props.onOpenThread(item.targetThreadId)}
-          >
-            <T>Open chat</T>
-          </Button>
-        </div>
+        <CreatedThreadSummary
+          environmentId={props.environmentId}
+          item={item}
+          onOpen={() => props.onOpenThread(item.targetThreadId)}
+        />
       );
     }
     return (
@@ -194,6 +177,50 @@ export function V2LifecycleRow(props: {
     );
   }
   return null;
+}
+
+function CreatedThreadSummary(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: Extract<OrchestrationV2TurnItem, { readonly type: "thread_created" }>;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const { item } = props;
+  const home = useQuietThreadShell(scopeThreadRef(props.environmentId, item.threadId))?.bot?.home;
+  if (home === true) {
+    return (
+      <BotProjectThreadCard
+        environmentId={props.environmentId}
+        homeThreadId={item.threadId}
+        threadId={item.targetThreadId}
+        title={item.title}
+        onOpen={props.onOpen}
+      />
+    );
+  }
+  return (
+    <div
+      data-v2-item-type={item.type}
+      className="flex min-w-0 items-center gap-3 rounded-lg border border-border/60 p-3"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
+        <MessageSquareIcon className="size-4 text-secondary-label" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        {item.title ?? gt("Created thread")}
+      </span>
+      <Button
+        size="xs"
+        variant="outline"
+        aria-label={
+          item.title != null ? gt("Open {title}", { title: item.title }) : gt("Open created thread")
+        }
+        onClick={props.onOpen}
+      >
+        <T>Open chat</T>
+      </Button>
+    </div>
+  );
 }
 
 const STATUS_VISUALS: Record<

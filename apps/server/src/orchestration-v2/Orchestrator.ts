@@ -11081,7 +11081,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Parent node ${command.parentNodeId} is not the root of run ${command.parentRunId}.`,
         });
       }
-      if (parentProjection.thread.projectId !== targetProjection.thread.projectId) {
+      // A bot's Home chat has no project of its own; the work it starts lives in the user's projects.
+      if (
+        parentProjection.thread.projectId !== targetProjection.thread.projectId &&
+        parentProjection.thread.bot?.home !== true
+      ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,

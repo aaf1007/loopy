@@ -40,6 +40,19 @@ own history. You can choose a different bot or **No bot** for the second thread.
 On mobile, open an existing bot from Home or choose one in a new thread. Use desktop or
 web to create bots, review memory and manage connectors.
 
+### Start project work from Home
+
+At Home, ask Scout for work in a project by name, such as “In loopy, fix the flaky login
+test.” Scout starts a new thread in that project. On desktop and web, Home shows a card with
+the thread’s status. The thread uses the project’s model and permission mode, never a mode
+above Home’s. It gets only the task, not Scout’s Soul, notes or your Home conversation. When
+the card says **Needs your answer** or **Needs approval**, open the thread to respond. When
+the run finishes or fails, Scout replies with a short result and links to the thread and any
+pull request.
+
+If you don’t name a project, or the request could fit more than one, Scout asks which
+project to use. To work with Scout inside a project instead, start it there as above.
+
 ## Decide what Scout remembers
 
 Open **Memory** in a Scout chat, choose **Add note**, write one fact and check its scope

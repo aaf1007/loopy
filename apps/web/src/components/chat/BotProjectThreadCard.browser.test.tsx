@@ -1,0 +1,130 @@
+import { EnvironmentId, ThreadId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
+
+const state = vi.hoisted(() => ({
+  shells: new Map<string, unknown>(),
+  openPullRequest: vi.fn(),
+}));
+
+vi.mock(import("../../state/entities"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useQuietThreadShell: ((ref: { threadId: string } | null) =>
+    ref === null ? null : (state.shells.get(ref.threadId) ?? null)) as never,
+  useProject: ((ref: unknown) => (ref === null ? null : { title: "loopy" })) as never,
+}));
+vi.mock(import("../ThreadStatusIndicators"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useThreadDisplayedPullRequest: ((
+    _environmentId: unknown,
+    thread: { linkedPullRequest?: { url: string; number: number } | null } | null,
+  ) => ({
+    status: null,
+    url: thread?.linkedPullRequest?.url,
+    number: thread?.linkedPullRequest?.number,
+  })) as never,
+}));
+vi.mock(import("../../lib/openPullRequestLink"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useOpenPrLink: () => state.openPullRequest,
+}));
+
+import { render } from "../../../test/render";
+import { V2LifecycleRow } from "./V2LifecycleRow";
+
+const environmentId = EnvironmentId.make("environment");
+const pullRequestUrl = "https://github.com/example/app/pull/7";
+const launchedThreads = [
+  { id: "starting", title: "Set up CI", status: "starting" },
+  { id: "working", title: "Fix login", status: "running" },
+  { id: "question", title: "Pick a schema", status: "waiting", hasPendingUserInput: true },
+  { id: "approval", title: "Run migrations", status: "running", hasPendingApprovals: true },
+  { id: "failed", title: "Bump deps", status: "failed", lastError: "Usage limit reached." },
+  { id: "done", title: "Add retries", status: "completed", pullRequest: true },
+] as const;
+
+function setupShells() {
+  state.shells.clear();
+  state.openPullRequest.mockReset();
+  state.openPullRequest.mockImplementation((event: Event) => event.preventDefault());
+  state.shells.set("home", { bot: { id: "bot", home: true, revision: 1, projectId: null } });
+  state.shells.set("project-chat", {});
+  for (const thread of launchedThreads) {
+    state.shells.set(thread.id, {
+      title: thread.title,
+      projectId: "project:loopy",
+      runtime: {
+        status: thread.status,
+        lastError: "lastError" in thread ? thread.lastError : null,
+      },
+      hasPendingUserInput: "hasPendingUserInput" in thread,
+      hasPendingApprovals: "hasPendingApprovals" in thread,
+      deletedAt: null,
+      linkedPullRequest: "pullRequest" in thread ? { url: pullRequestUrl, number: 7 } : null,
+    });
+  }
+}
+
+/** Created-thread summary cards as a chat shows them after its run's final message. */
+const createdThreadCards = (parent: string, onOpen: (threadId: string) => void) => (
+  <div className="flex w-[560px] flex-col gap-2 bg-background p-4">
+    {[...launchedThreads, { id: "gone", title: "Earlier thread" }].map((thread) => (
+      <V2LifecycleRow
+        key={thread.id}
+        item={
+          {
+            type: "thread_created",
+            id: `card:${thread.id}`,
+            threadId: ThreadId.make(parent),
+            targetThreadId: ThreadId.make(thread.id),
+            title: thread.title,
+            status: "completed",
+          } as unknown as OrchestrationV2TurnItem
+        }
+        environmentId={environmentId}
+        resourceSummary
+        runs={[]}
+        onOpenThread={(threadId) => onOpen(threadId)}
+      />
+    ))}
+  </div>
+);
+
+it("shows how each project thread launched from Home is doing", async () => {
+  setupShells();
+  await using screen = await render(createdThreadCards("home", () => {}));
+  for (const label of [
+    "Starting",
+    "Working",
+    "Needs your answer",
+    "Needs approval",
+    "Failed",
+    "Done",
+  ]) {
+    await expect.element(screen.getByText(label, { exact: true })).toBeVisible();
+  }
+  await expect.element(screen.getByText("Usage limit reached.")).toBeVisible();
+  await expect.element(screen.getByText("loopy").first()).toBeVisible();
+  // A thread the snapshot no longer holds keeps its card and link, without a status.
+  await expect.element(screen.getByText("Earlier thread")).toBeVisible();
+});
+
+it("opens a launched thread and its pull request", async () => {
+  setupShells();
+  const opened: string[] = [];
+  await using screen = await render(createdThreadCards("home", (id) => opened.push(id)));
+  await screen.getByRole("button", { name: "Open Fix login" }).click();
+  await screen.getByRole("button", { name: "Open Earlier thread" }).click();
+  expect(opened).toEqual(["working", "gone"]);
+  const link = screen.getByRole("link", { name: "#7" });
+  await expect.element(link).toHaveAttribute("href", pullRequestUrl);
+  await link.click();
+  expect(state.openPullRequest).toHaveBeenCalledWith(expect.anything(), pullRequestUrl);
+});
+
+it("keeps the plain card for threads created outside a bot's Home", async () => {
+  setupShells();
+  await using screen = await render(createdThreadCards("project-chat", () => {}));
+  await expect.element(screen.getByRole("button", { name: "Open Fix login" })).toBeVisible();
+  await expect.element(screen.getByText("Working", { exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("link", { name: "#7" })).not.toBeInTheDocument();
+});

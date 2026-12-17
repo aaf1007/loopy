@@ -3424,6 +3424,17 @@
   "b90e87f4b7125237": "Details",
   "16dc67f5429d8bae": "Hintergrundarbeit",
   "2188eee8f81b0f51": "Subagent öffnen",
+  "fca8e6fc9d16093d": "Wird gestartet",
+  "33b5d82a3f5b481f": "Arbeitet",
+  "0692e017919bc809": "Deine Antwort nötig",
+  "fd8d05f6cfd7b7ea": "Genehmigung nötig",
+  "97b21f24fdb8f448": "Fehlgeschlagen",
+  "00f9c9366bc8d0b4": "Gestoppt",
+  "d6bf68d46992b2de": "Fertig",
+  "3aa58e608caa31c2": "Bereit",
+  "e824cbba6fc856b3": "Projekt-Thread",
+  "ce591b4de647ecda": "{title} öffnen",
+  "a2aaca7ff8310186": "Chat öffnen",
   "28bb7ce40dfd349a": "Terminal-Ausgabe kann nicht zu einer Antwort auf eine Frage hinzugefügt werden.",
   "801cb8edea94b8f6": "Beantworte oder verwirf zuerst die Frage und füge sie dann zum Chat hinzu.",
   "aa5507f20d94d5a9": "Aktualisiere diesen Server, um Dateien mit Antworten auf Fragen zu senden",
@@ -4567,7 +4578,6 @@
   "5a2d803b3ea43f18": "Nutzungslimit erreicht.",
   "1afc4f46bc0675aa": "{label}, Tool-Aufruf fehlgeschlagen",
   "e05d1bee2862c2be": "Tool-Aufruf fehlgeschlagen",
-  "ce591b4de647ecda": "{title} öffnen",
   "6fb5edb3f496ba7f": "Erstellten Thread öffnen",
   "c0f9321d0e5b50b6": "Subagenten-Thread öffnen",
   "436773daf874e62f": [
@@ -4655,7 +4665,6 @@
       "c": "“ wird gelesen"
     }
   ],
-  "a2aaca7ff8310186": "Chat öffnen",
   "a3048aaa541b7744": "Aktivität",
   "4a3cbccb2beedeb0": "Bild",
   "36fb7b9046d2e288": "Tool-Aufrufe",

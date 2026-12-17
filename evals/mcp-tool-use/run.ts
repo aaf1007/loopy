@@ -355,6 +355,8 @@ export const McpToolUseCase = Schema.Struct({
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
     bot: Schema.optional(Contracts.BotProfile),
+    /** The thread is `bot`'s Home chat, which has no project of its own. */
+    botHome: Schema.optional(Schema.Boolean),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
@@ -1226,7 +1228,13 @@ export const buildMessages = (sample: Sample) => {
       : undefined,
     context,
     role === "top" && testCase.setup.bot
-      ? botContext({ profile: testCase.setup.bot, revision: 1, notes: [], hasBotTools: true })
+      ? botContext({
+          profile: testCase.setup.bot,
+          revision: 1,
+          notes: [],
+          hasBotTools: true,
+          home: testCase.setup.botHome === true,
+        })
       : undefined,
   ];
   const reminders = base.reminders.toSpliced(base.gitStatusAt, 0, reminder(gitStatus(testCase)));

@@ -87,6 +87,28 @@ preserve files and services used by an independent sibling.
 The bot name and otter avatar help someone recognize a conversation in Loopy's existing
 sidebar. Renaming a bot or choosing a different otter leaves its ID, memory and access unchanged.
 
+### Start project work from Home
+
+Home launches work as an ordinary top-level thread in a project the user named, never as a
+delegated child of Home. The work belongs to that project. It takes the project's model and
+worktree defaults and its permission mode, capped at Home's. It has no bot binding. Only the
+brief the bot writes crosses over: the new thread gets no sender, so its agent cannot read
+Home, Scout's Soul or its notes. Without exactly one named project, the
+[launch tool](../../apps/server/src/mcp/toolkits/project/handlers.ts) refuses and the bot asks.
+
+Home keeps the association as the existing `thread_created` card in the run that launched
+it. The card's ID derives from the launched thread, and the launch ID from Home's thread and
+the agent's key. A retry after a provider restart therefore replays instead of starting a
+second thread. Clients render the card from the launched thread's shell, so its status,
+questions and pull request survive navigation and reconnects. `thread.created.record` allows
+another project's thread only for a bot's Home, which has no project of its own.
+
+[`BotHomeReports`](../../apps/server/src/bots/BotHomeReports.ts) wakes Home once when the
+launched run completes or fails, so the bot can write a short result. Each wake is a paid
+bot turn. A stopped run and a run that ends while the server is down do not wake Home; the
+card still shows their state. Later turns in the project thread belong to the user and
+never report.
+
 ## How memory changes
 
 At each new turn the [bot service](../../apps/server/src/bots/BotService.ts) resolves the

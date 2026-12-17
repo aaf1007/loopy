@@ -18,7 +18,9 @@ import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
+import { homeCardCommandId } from "../../../bots/BotHomeReports.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
@@ -41,7 +43,13 @@ import { resolveRuntimeMode } from "../../delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
-import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../threadAccess.ts";
+import {
+  dispatchFailure,
+  newCommandId,
+  readCaller,
+  resolveProjectId,
+  unavailable,
+} from "../../threadAccess.ts";
 import { ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -211,6 +219,23 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
   Effect.orElseSucceed(() => (project: ProjectRecord) => project),
 );
 
+/** Home's run that a launch's card belongs to, found before anything is created. */
+const homeRun = Effect.fn("mcp.homeRun")(function* (
+  threads: ThreadManagement.ThreadManagementService["Service"],
+  homeThreadId: ThreadId,
+) {
+  const home = yield* threads
+    .getThreadRecords(homeThreadId, ["runs"])
+    .pipe(Effect.mapError(unavailable));
+  const run = ThreadManagement.latestActiveRun(home);
+  if (run?.rootNodeId == null)
+    return yield* new OrchestratorMcpFailure({
+      code: "parent_not_active",
+      message: "This chat has no active run to show the new thread in. No thread was created.",
+    });
+  return { id: run.id, rootNodeId: run.rootNodeId };
+});
+
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   t3_thread_launch: McpToolAccess.startsThreads(
     (input) => input,
@@ -219,13 +244,35 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const context = yield* readCaller();
         const { caller } = context;
+        // A bot's Home chat starts work in one project it names, as if the user opened a new
+        // thread there: that project's defaults apply, and nothing from Home goes along.
+        const home = caller?.bot?.home === true ? caller : undefined;
+        if (
+          home !== undefined &&
+          (input.scratch === true ||
+            input.projectId === undefined ||
+            input.projectId === home.projectId)
+        )
+          return yield* new OrchestratorMcpFailure({
+            code: "target_required",
+            message:
+              "From a bot's Home chat, start work only in a project the user named: pass its projectId from t3_project_list. If the request fits no project or more than one, ask the user which project. No thread was created.",
+          });
+        const card = home === undefined ? undefined : yield* homeRun(context.threads, home.id);
         // A retry with the same key replays the first launch: the ids derive
         // from the caller and the key, and the launch service replays a
-        // command it already accepted.
+        // command it already accepted. Home keys on its thread, which outlives
+        // a provider session, and on its run when the agent passed no key.
+        const requestKey =
+          input.clientRequestId ??
+          (home === undefined ? undefined : `run:${card?.id}:${input.projectId}:${input.title}`);
         const commandId =
-          input.clientRequestId === undefined
+          requestKey === undefined
             ? yield* newCommandId()
-            : yield* launchCommandId(scope.requestNamespace, input.clientRequestId);
+            : yield* launchCommandId(
+                home === undefined ? scope.requestNamespace : `bot-home:${home.id}`,
+                requestKey,
+              );
         const threadId = ThreadId.make(commandId);
         const messageId = MessageId.make(commandId);
         const attachments = input.attachments ?? [];
@@ -277,7 +324,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         // with and skips the checks only a new launch needs, which the project
         // may no longer pass, such as a base branch deleted since.
         const launched =
-          input.clientRequestId === undefined
+          requestKey === undefined
             ? null
             : yield* context.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
         const launchedModel =
@@ -354,11 +401,11 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                   (settings) => resolveProjectSettings(settings, projectId, project).settings,
                 ),
               );
-        // An outside caller that names no workspace follows the new-threads-in-a-worktree
+        // An outside caller or Home that names no workspace follows the new-threads-in-a-worktree
         // default, as the composer does.
         const requestedStrategy =
           input.workspaceStrategy === undefined &&
-          caller === undefined &&
+          (caller === undefined || home !== undefined) &&
           project !== undefined &&
           projectSettings !== undefined &&
           (projectSettings.defaultThreadEnvMode ??
@@ -392,12 +439,14 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           );
         // A caller outside a thread has nothing to inherit, so it starts with the
         // project's effective defaults, as the composer does. Its mode stays
-        // within the ceiling it was approved with.
-        const projectDefaults = caller === undefined ? projectSettings : undefined;
+        // within the ceiling it was approved with. Home's model and modes belong
+        // to the bot, so its launches start the same way, capped at Home's mode.
+        const projectDefaults =
+          caller === undefined || home !== undefined ? projectSettings : undefined;
         const modelSelection =
           input.modelSelection ??
           launchedModel ??
-          caller?.modelSelection ??
+          (home === undefined ? caller?.modelSelection : undefined) ??
           (projectDefaults
             ? resolveNewThreadModelSelection({
                 defaultSelection: projectDefaults.defaultModelSelection,
@@ -410,6 +459,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 now: DateTime.toEpochMillis(yield* DateTime.now),
               }).selection
             : null) ??
+          home?.modelSelection ??
           undefined;
         if (modelSelection === undefined)
           return yield* new OrchestratorMcpFailure({
@@ -448,7 +498,10 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             : {
                 initialMessage: {
                   messageId,
-                  ...(caller === undefined ? {} : { senderThreadId: caller.id }),
+                  // The project agent never learns Home's id, so it cannot read that private chat.
+                  ...(caller === undefined || home !== undefined
+                    ? {}
+                    : { senderThreadId: caller.id }),
                   text: input.message ?? "",
                   attachments,
                   ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
@@ -489,6 +542,19 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         );
         const thread = result.projection.thread;
         const run = result.projection.runs.find((run) => run.userMessageId === messageId);
+        // Home's card follows the thread. A retried launch records the same card again, a no-op.
+        if (home !== undefined && card !== undefined)
+          yield* context.threads
+            .dispatch({
+              type: "thread.created.record",
+              commandId: homeCardCommandId(thread.id),
+              parentThreadId: home.id,
+              parentRunId: card.id,
+              parentNodeId: card.rootNodeId,
+              targetThreadId: thread.id,
+              targetRunId: run?.id ?? null,
+            })
+            .pipe(Effect.mapError(dispatchFailure));
         return {
           threadId: thread.id,
           link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
