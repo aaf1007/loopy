@@ -225,6 +225,17 @@ it.effect(
         ["unsettled", { settledOverride: "active" }],
         ["pinned", { pinnedAt: old }],
         ["auto-settle-disabled", { autoSettleDisabledAt: old }],
+        [
+          "bot-home",
+          {
+            bot: {
+              id: "00000000-0000-4000-8000-000000000001",
+              home: true,
+              revision: 1,
+              projectId: null,
+            },
+          },
+        ],
       ] satisfies ReadonlyArray<readonly [string, Partial<OrchestrationV2AppThread>]>) {
         yield* createRun(yield* createThread(name, overrides));
       }

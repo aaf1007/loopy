@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
+import { useHomeBot } from "./bots/useBots";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
 import { SharedCheckoutNotice } from "./chat/SharedCheckoutNotice";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -1096,6 +1097,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
+  const homeBot = useHomeBot(environmentId, activeThreadShell?.bot ?? draftThread?.bot);
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -3605,6 +3607,7 @@ export default function ChatView(props: ChatViewProps) {
               }
               activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
               activeProject={activeProject ?? null}
+              homeBot={homeBot}
               parentThreadLink={headerParentThreadLink}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}

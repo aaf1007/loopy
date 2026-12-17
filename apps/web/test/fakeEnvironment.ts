@@ -4,6 +4,7 @@
 import {
   type AssetCreateUrlResult,
   AuthStandardClientScopes,
+  type BotDirectory,
   EnvironmentId,
   EventId,
   ExecutionEnvironmentDescriptor,
@@ -56,6 +57,9 @@ import { RpcSchema } from "effect/rpc";
 
 export const ENVIRONMENT_ID = EnvironmentId.make("environment-render");
 export const PROJECT_ID = ProjectId.make("project-render");
+/** The No project folder, served when a scenario has bots. */
+export const SCRATCH_PROJECT_ID = ProjectId.make("project-scratch");
+const SCRATCH_ROOT = "/workspace/.t3/scratch";
 const CODEX = ProviderInstanceId.make("codex");
 const MODEL = { instanceId: CODEX, model: "gpt-5.4" };
 const AT = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
@@ -111,12 +115,14 @@ const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
 const makeServerConfig = (
   providers: ReadonlyArray<unknown>,
   supportsIssues = false,
+  supportsBots = false,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: { ...descriptor.capabilities, issues: supportsIssues, bots: supportsBots },
     },
+    ...(supportsBots ? { scratchWorkspaceRoot: SCRATCH_ROOT } : {}),
     auth,
     cwd: "/workspace/render",
     keybindingsConfigPath: "/workspace/.t3/keybindings.json",
@@ -230,6 +236,9 @@ function run(
 }
 
 export interface FakeThread {
+  /** Defaults to the render project. */
+  readonly projectId?: ProjectId;
+  readonly bot?: OrchestrationV2ThreadShell["bot"];
   /** Makes this a side chat of that thread. */
   readonly sideChatOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
@@ -324,8 +333,9 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   const latest = thread.runs.at(-1);
   const modelSelection = thread.modelSelection ?? MODEL;
   return {
+    ...(thread.bot ? { bot: thread.bot } : {}),
     id: thread.id,
-    projectId: PROJECT_ID,
+    projectId: thread.projectId ?? PROJECT_ID,
     title: thread.title,
     providerInstanceId: modelSelection.instanceId,
     modelSelection,
@@ -380,6 +390,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
   );
   return {
     thread: {
+      ...(shell.bot ? { bot: shell.bot } : {}),
       id: shell.id,
       projectId: shell.projectId,
       title: shell.title,
@@ -619,13 +630,22 @@ export function installFakeEnvironment(
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
+    /** Serves these bots, and the No project folder their Homes live in. */
+    readonly bots?: BotDirectory;
   },
 ): Disposable {
   threads = fixtures;
+  const bots = options?.bots;
+  if (bots) {
+    handlers[WS_METHODS.botsSubscribe] = () => subscribe([bots]);
+  } else {
+    delete handlers[WS_METHODS.botsSubscribe];
+  }
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
+      bots !== undefined,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
@@ -638,6 +658,9 @@ export function installFakeEnvironment(
       ...extra,
       workspaceRoot: `/workspace/${extra.title}`,
     })),
+    ...(bots
+      ? [{ ...project, id: SCRATCH_PROJECT_ID, title: "scratch", workspaceRoot: SCRATCH_ROOT }]
+      : []),
   ];
   holdCommand = options?.holdCommand ?? (() => false);
   globalThis.fetch = async (input, init) => {
@@ -668,6 +691,7 @@ export function installFakeEnvironment(
       holdCommand = () => false;
       pendingDispatches = [];
       pendingAssetUrls = [];
+      delete handlers[WS_METHODS.botsSubscribe];
     },
   };
 }

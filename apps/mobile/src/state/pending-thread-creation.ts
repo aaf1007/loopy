@@ -144,7 +144,14 @@ export function withLaunchingThreads(input: {
   if (input.launches.length === 0) return input.threads;
   const launchByKey = new Map<string, QueuedThreadMessage>();
   for (const message of input.launches) {
-    if (!message.creation || input.hiddenThreadKeys.has(threadKey(message))) continue;
+    // A Home opens from Bots, not from lists.
+    if (
+      !message.creation ||
+      message.creation.bot?.home ||
+      input.hiddenThreadKeys.has(threadKey(message))
+    ) {
+      continue;
+    }
     launchByKey.set(scopedThreadKey(message.environmentId, message.threadId), message);
   }
   if (launchByKey.size === 0) return input.threads;

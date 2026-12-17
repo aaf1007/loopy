@@ -125,6 +125,8 @@ export interface ThreadActionMenuState {
   readonly canShareWithGuest?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** A bot's Home: Bots opens it instead of a thread list, so list and title actions are left out. */
+  readonly botHome?: boolean;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -147,6 +149,7 @@ export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  const listed = state.botHome !== true;
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
@@ -160,14 +163,14 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.supports.pinning
+    ...(listed && state.supports.pinning
       ? [
           state.isPinned
             ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
         ]
       : []),
-    ...(state.supports.settlement
+    ...(listed && state.supports.settlement
       ? [
           state.isSettled
             ? {
@@ -178,7 +181,7 @@ export function buildThreadActionMenuItems(
             : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
         ]
       : []),
-    ...(state.supports.snooze
+    ...(listed && state.supports.snooze
       ? [
           state.isSnoozed
             ? { id: "unsnooze" as const, label: resolve(msg("Wake thread")), icon: "clock" }
@@ -202,14 +205,18 @@ export function buildThreadActionMenuItems(
               },
         ]
       : []),
-    {
-      id: "rename",
-      label: resolve(msg("Rename thread")),
-      icon: "pencil",
-      disabled: state.canRename === false,
-      separatorBefore: true,
-    },
-    ...(state.supports.titleRegeneration
+    ...(listed
+      ? [
+          {
+            id: "rename" as const,
+            label: resolve(msg("Rename thread")),
+            icon: "pencil",
+            disabled: state.canRename === false,
+            separatorBefore: true,
+          },
+        ]
+      : []),
+    ...(listed && state.supports.titleRegeneration
       ? [
           {
             id: "regenerate-title" as const,
@@ -238,7 +245,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.canTurnIntoProject
+    ...(listed && state.canTurnIntoProject
       ? [
           {
             id: "turn-into-project" as const,
@@ -248,7 +255,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.supports.autoSettleOptOut
+    ...(listed && state.supports.autoSettleOptOut
       ? [
           {
             id: "auto-settle" as const,
@@ -298,18 +305,23 @@ export function buildThreadActionMenuItems(
       ],
     },
     { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
-    {
-      id: "archive",
-      label: resolve(msg("Archive thread")),
-      icon: "archive",
-      disabled: state.isRunning,
-      separatorBefore: true,
-    },
+    ...(listed
+      ? [
+          {
+            id: "archive" as const,
+            label: resolve(msg("Archive thread")),
+            icon: "archive",
+            disabled: state.isRunning,
+            separatorBefore: true,
+          },
+        ]
+      : []),
     {
       id: "delete",
       label: resolve(msg("Delete", { $context: "verb, delete the thread" })),
       destructive: true,
       icon: "trash",
+      ...(listed ? {} : { separatorBefore: true }),
     },
   ];
   return state.canOperate

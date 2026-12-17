@@ -37,6 +37,13 @@ export function BotHomeHeading({
         {bot?.name ?? gt("Home")}
       </h1>
       <p className="text-sm text-muted-foreground">{gt("Home · No project")}</p>
+      {bot && (
+        <p className="max-w-sm text-center text-xs text-muted-foreground">
+          {gt("Your ongoing chat with {name}. Work it starts in a project shows under Projects.", {
+            name: bot.name,
+          })}
+        </p>
+      )}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixt
 import { applyShellStreamEvent } from "./shellReducer.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import {
+  botHomeKey,
   childThreadInputsTitle,
   createEnvironmentThreadShellAtoms,
   resolveListedAncestorThreadRef,
@@ -142,6 +143,45 @@ describe("v2 thread shell lists", () => {
     expect(registry.get(threads.navigationThreadShellsAtom)).toBe(before);
     expect(registry.get(threads.threadShellsAtom)).toHaveLength(3);
     dispose();
+    registry.dispose();
+  });
+
+  it("leaves a bot's Home out of navigation and records that it exists", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const projectChat = {
+      ...v2ThreadShell,
+      id: ThreadId.make("bot-project-chat"),
+      bot: { id: "bot-scout", home: false, revision: 1, projectId: v2ThreadShell.projectId },
+    };
+    const home = {
+      ...v2ThreadShell,
+      id: ThreadId.make("bot-home"),
+      bot: { id: "bot-scout", home: true, revision: 1, projectId: null },
+    };
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [v2ThreadShell, projectChat, home],
+    });
+    const disposeNavigation = registry.mount(threads.navigationThreadShellsAtom);
+    const disposeHomes = registry.mount(threads.botHomesAtom);
+    expect(registry.get(threads.navigationThreadShellsAtom).map((thread) => thread.id)).toEqual([
+      v2ThreadShell.id,
+      projectChat.id,
+    ]);
+    const homes = registry.get(threads.botHomesAtom);
+    expect([...homes]).toEqual([botHomeKey(environmentId, "bot-scout")]);
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [v2ThreadShell, projectChat, { ...home, title: "Renamed" }],
+    });
+    expect(registry.get(threads.botHomesAtom)).toBe(homes);
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [v2ThreadShell, projectChat],
+    });
+    expect(registry.get(threads.botHomesAtom).size).toBe(0);
+    disposeHomes();
+    disposeNavigation();
     registry.dispose();
   });
 

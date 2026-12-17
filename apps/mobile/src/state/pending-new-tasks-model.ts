@@ -1,4 +1,5 @@
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
+import { botHomeKey } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, MessageId, ProjectId } from "@t3tools/contracts";
 
 import { msg } from "gt-react-native";
@@ -128,6 +129,8 @@ export function buildPendingNewTasks(
     readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
     readonly drafts: Readonly<Record<string, ComposerDraft>>;
     readonly sendGate: ThreadOutboxSendGate;
+    /** Bots whose Home thread exists, by `botHomeKey`; until then Bots opens their Home draft. */
+    readonly botHomes: ReadonlySet<string>;
   },
   resolve: MessageResolver = m,
 ): ReadonlyArray<PendingNewTask> {
@@ -153,6 +156,12 @@ export function buildPendingNewTasks(
   }
   for (const [draftKey, draft] of Object.entries(input.drafts)) {
     if (!isNewTaskDraftKey(draftKey) || !draft.project || !composerDraftHasUserContent(draft)) {
+      continue;
+    }
+    if (
+      draft.bot?.home &&
+      !input.botHomes.has(botHomeKey(draft.project.environmentId, draft.bot.id))
+    ) {
       continue;
     }
     tasks.push({

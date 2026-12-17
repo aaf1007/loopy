@@ -9,6 +9,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import {
+  isBotHome,
   isListedThreadLineage,
   isProviderNativeSubagentThread,
   OrchestrationV2ThreadShell,
@@ -38,6 +39,11 @@ const EMPTY_SIDE_CHATS_BY_PARENT: ReadonlyMap<
   ReadonlyArray<OrchestrationV2ThreadShell>
 > = new Map();
 const EMPTY_THREAD_SHELLS: ReadonlyArray<EnvironmentThreadShell> = Object.freeze([]);
+const NO_BOT_HOMES: ReadonlySet<string> = new Set();
+
+/** The key `botHomesAtom` holds for a bot whose Home thread exists. */
+export const botHomeKey = (environmentId: EnvironmentId, botId: string) =>
+  `${environmentId}:${botId}`;
 const EMPTY_THREAD_REFS_BY_PROJECT: ReadonlyMap<
   ProjectId,
   ReadonlyArray<ScopedThreadRef>
@@ -780,6 +786,7 @@ export function createEnvironmentThreadShellAtoms(input: {
       for (const thread of get(environmentThreadsAtom(environmentId))) {
         if (
           thread.archivedAt !== null ||
+          isBotHome(thread) ||
           isShownUnderParent({ environmentId, threadId: thread.id }, thread.lineage, underParent) ||
           hidden.has(threadKey({ environmentId, threadId: thread.id }))
         ) {
@@ -793,6 +800,24 @@ export function createEnvironmentThreadShellAtoms(input: {
     return next;
   }).pipe(Atom.withLabel("environment-navigation-thread-shells"));
 
+  // A Home draft is reached from Bots until its bot's Home thread exists, for instance one sent
+  // from another device. Lists show the draft from then on, so its text stays in reach.
+  let previousBotHomes = NO_BOT_HOMES;
+  const botHomesAtom = Atom.make((get) => {
+    const next = new Set<string>();
+    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
+      for (const thread of get(environmentThreadsAtom(environmentId))) {
+        if (thread.bot !== undefined && isBotHome(thread)) {
+          next.add(botHomeKey(environmentId, thread.bot.id));
+        }
+      }
+    }
+    if (next.size === previousBotHomes.size && [...next].every((key) => previousBotHomes.has(key)))
+      return previousBotHomes;
+    previousBotHomes = next.size === 0 ? NO_BOT_HOMES : next;
+    return previousBotHomes;
+  }).pipe(Atom.withLabel("environment-bot-homes"));
+
   return {
     environmentThreadsAtom,
     environmentThreadIndexAtom,
@@ -805,6 +830,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     anyEnvironmentHidingAtom,
     quietThreadShellsAtom,
     navigationThreadShellsAtom,
+    botHomesAtom,
     delegatedUnderParentAtom,
     pendingSubagentRequestsAtom,
     threadShellsForProjectRefsAtom: (refs: ReadonlyArray<ScopedProjectRef>) =>

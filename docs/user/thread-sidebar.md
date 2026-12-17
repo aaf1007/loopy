@@ -196,7 +196,7 @@ On web and desktop, the sidebar groups active threads under their project. To li
 needs you instead, choose **Settings → General → Sidebar layout → Inbox**. Each device keeps its own
 choice. In the Projects layout, pinned threads stay on top, threads without a project are listed
 under **Threads** below the projects, Snoozed and Settled stay below that, and there is no Working
-section. Unsent drafts sit in their project or under **Threads**, marked **Draft**, or at the top
+section. A [bot's Home](./bots.md#talk-to-scout-at-home) opens from **Bots** instead. Unsent drafts sit in their project or under **Threads**, marked **Draft**, or at the top
 when their project isn't in the list.
 
 A row shows a dot instead of its age while the thread has something to tell you: amber when it

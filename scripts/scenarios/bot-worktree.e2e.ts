@@ -7,7 +7,7 @@ import { run } from "./shell.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 test(
-  "A bot keeps Home and two chats in an existing checkout independent",
+  "A bot keeps Home under Bots and two chats in an existing checkout independent",
   WEB,
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("Loopy");
@@ -74,6 +74,9 @@ test(
     const first = await projection(home);
     expect(first.thread.bot?.home).toBe(true);
     expect(first.thread.bot?.projectId).toBeNull();
+    // Home opens from Bots; thread lists leave it out.
+    const homeRow = browser.locator(`[data-thread-item$=":${home}"]`);
+    await expect(homeRow).toHaveCount(0);
     await startInWorktree();
     await button("Choose bot").click();
     await screen.getByRole("menuitem", "Jira Scout").click();
@@ -111,8 +114,10 @@ test(
     await expect(button("Show 1 more worktree")).toBeVisible();
     await expect(worktree).toBeVisible();
     await app.screenshot("sibling-chats");
+    await expect(homeRow).toHaveCount(0);
     await button("Open Jira Scout Home").click();
     await expect.poll(pathId).toBe(home);
+    await expect(button("Thread actions for Jira Scout")).toBeVisible();
     const turn = await runPromise(
       Effect.gen(function* () {
         const rpc = yield* client();
