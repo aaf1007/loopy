@@ -216,7 +216,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   WorkflowRun: msg("Run", { $context: "noun, page title for one workflow run" }),
   ProjectWork: WORK_PAGE_TITLE,
   SettingsLegal: msg("Legal"),
-  ConnectOnboarding: msg("Set up {product}", { product: "T3 Connect" }),
+  ConnectOnboarding: msg("Set up {product}", { product: "Loopy Connect" }),
   Connections: msg("Environments"),
   ConnectionsNew: msg("Add Environment"),
 };

@@ -18,6 +18,8 @@ import type { IdleCompactionMode } from "@t3tools/contracts/settings";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
+export const LOOPY_CONNECT_NAME = "Loopy Connect";
+
 // Contracts decides each stage's English label; this table only makes that text translatable.
 const WORKTREE_SETUP_STAGE_LABELS: Readonly<Record<string, string>> = {
   "Fetch base branch": msg("Fetch base branch"),
@@ -145,7 +147,9 @@ function managedCapabilityDeniedMessage(
         }),
       );
     case "connect":
-      return resolve(msg("{organization}'s policy does not allow T3 Connect.", { organization }));
+      return resolve(
+        msg("{organization}'s policy does not allow Loopy Connect.", { organization }),
+      );
     case "webhookTasks":
       return resolve(
         msg("{organization}'s policy does not allow webhook tasks.", { organization }),

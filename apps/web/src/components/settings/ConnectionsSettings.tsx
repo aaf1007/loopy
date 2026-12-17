@@ -1534,7 +1534,7 @@ function ConnectionsSettingsContent({
                         "Let your other devices connect to Loopy over the network. Pair devices to give them access. Loopy will restart.",
                       )
                     : gt(
-                        "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. Loopy will restart.",
+                        "Devices connected over your local network will disconnect. Existing tunnels, such as Loopy Connect or Tailscale HTTPS, keep working. Loopy will restart.",
                       )}
                 </AlertDialogDescription>
               </AlertDialogHeader>
