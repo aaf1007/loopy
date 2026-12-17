@@ -472,24 +472,27 @@ describe("t3_worktree_handoff", () => {
     });
   });
 
-  it.effect("rejects an existing branch with an actionable error naming its checkout", () => {
-    const harness = makeHarness({ existingBranchWorktreePath: "/elsewhere/checkout" });
-    return Effect.gen(function* () {
-      const exit = yield* Effect.exit(runHandoff(harness, { branch: "feature/taken" }));
-      if (!Exit.isFailure(exit)) {
-        return expect.fail("expected a failure exit");
-      }
-      const reason = exit.cause.reasons[0];
-      expect(reason?._tag).toBe("Fail");
-      const error = (reason as { readonly error: { code: string; message: string } }).error;
-      expect(error.code).toBe("invalid_request");
-      expect(error.message).toContain("feature/taken");
-      expect(error.message).toContain("already exists");
-      expect(error.message).toContain("/elsewhere/checkout");
-      expect(harness.createWorktree).not.toHaveBeenCalled();
-      expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
-    });
-  });
+  it.effect.each([
+    { path: "/elsewhere/checkout", guidance: "Inspect that checkout in place" },
+    { path: null, guidance: "t3_worktree_list" },
+  ])(
+    "preserves an existing branch and directs inspection to its checkout ($path)",
+    ({ path, guidance }) => {
+      const harness = makeHarness({ existingBranchWorktreePath: path });
+      return Effect.gen(function* () {
+        const error = yield* Effect.flip(runHandoff(harness, { branch: "feature/taken" }));
+        expect(error.code).toBe("invalid_request");
+        expect(error.message).toContain("Branch 'feature/taken' already exists");
+        if (path !== null) expect(error.message).toContain(path);
+        expect(error.message).toContain(guidance);
+        expect(error.message).toContain("only if the user requested a new worktree");
+        expect(error.message).not.toMatch(/delete|remove/i);
+        expect(harness.createWorktree).not.toHaveBeenCalled();
+        expect(harness.removeWorktree).not.toHaveBeenCalled();
+        expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it.effect("does not trip the pre-flight on similarly named branches", () => {
     const harness = makeHarness({ existingBranchWorktreePath: null });
