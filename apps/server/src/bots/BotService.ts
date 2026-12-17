@@ -258,6 +258,7 @@ const make = Effect.gen(function* () {
       revision: profile.revision,
       notes,
       hasBotTools,
+      home: input.thread.bot?.home === true,
     });
   });
 

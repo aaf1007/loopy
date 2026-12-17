@@ -6,6 +6,8 @@ import {
   ProjectId,
   ProviderInstanceId,
   ProviderDriverKind,
+  NodeId,
+  RunId,
   type ServerProvider,
   type Project as ProjectRecord,
   type ModelSelection,
@@ -64,11 +66,34 @@ const clientLaunchHarness = (input: {
   readonly hostedAppUrl?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
   readonly refusedByCeiling?: true;
+  /** The caller is a bot's thread: its Home chat, or a chat in the target project. */
+  readonly bot?: {
+    readonly home: boolean;
+    readonly dispatched: Array<unknown>;
+    readonly providerSessionId?: string;
+    readonly activeRun?: false;
+  };
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = {
     instanceId: ProviderInstanceId.make("claudeAgent"),
     model: "claude-opus",
+  };
+  const bot = input.bot;
+  const botThreadId = ThreadId.make("thread:bot");
+  const botRunId = RunId.make("run:bot");
+  const botShell = bot && {
+    id: botThreadId,
+    projectId: bot.home ? ProjectId.make("project:scratch") : projectId,
+    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-bot" },
+    runtimeMode: input.runtimeModeCeiling,
+    interactionMode: "default",
+    bot: { id: "bot-1", home: bot.home, revision: 1, projectId: bot.home ? null : projectId },
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    activeRunId: bot.activeRun === false ? null : botRunId,
+    pendingBackgroundTasks: [],
+    archivedAt: null,
+    deletedAt: null,
   };
   // The project's own default model, which a test can clear between launches.
   const projectDefaults: { model: ModelSelection | null } = {
@@ -106,20 +131,51 @@ const clientLaunchHarness = (input: {
     }),
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId: EnvironmentId.make("environment"),
-      requestNamespace: "client:session-1",
-      thread: undefined,
-      client: {
-        sessionId: "session-1",
-        label: "Claude Code",
-        access: input.runtimeModeCeiling,
-        hostedAppUrl: input.hostedAppUrl,
-      },
+      requestNamespace: bot?.providerSessionId ?? "client:session-1",
+      thread:
+        bot === undefined
+          ? undefined
+          : {
+              threadId: botThreadId,
+              providerSessionId: bot.providerSessionId ?? "provider-session-1",
+              providerInstanceId: ProviderInstanceId.make("codex"),
+              bot: true,
+            },
+      client:
+        bot === undefined
+          ? {
+              sessionId: "session-1",
+              label: "Claude Code",
+              access: input.runtimeModeCeiling,
+              hostedAppUrl: input.hostedAppUrl,
+            }
+          : undefined,
       issuedAt: 0,
       capabilities: new Set(["orchestration" as const]),
     }),
     Layer.mock(ThreadManagement.ThreadManagementService)({
+      getThreadRecords: () =>
+        Effect.succeed({
+          runs:
+            bot?.activeRun === false
+              ? []
+              : [
+                  {
+                    id: botRunId,
+                    status: "running",
+                    ordinal: 1,
+                    rootNodeId: NodeId.make("node:bot-root"),
+                  },
+                ],
+        } as never),
+      dispatch: (command) => {
+        bot?.dispatched.push(command);
+        return Effect.succeed({ sequence: 1, storedEvents: [], replayed: false } as never);
+      },
       // A thread exists once a launch started it.
       getThreadShell: (threadId) => {
+        if (threadId === botThreadId && botShell !== undefined)
+          return Effect.succeed(botShell as unknown as OrchestrationV2ThreadShell);
         const launch = input.launched.find((candidate) => candidate.threadId === threadId);
         return Effect.succeed(
           launch === undefined
@@ -163,7 +219,16 @@ const clientLaunchHarness = (input: {
               title: launch.title,
               modelSelection: launch.modelSelection,
             },
-            runs: [],
+            runs:
+              bot === undefined || launch.initialMessage === undefined
+                ? []
+                : [
+                    {
+                      id: RunId.make(`run:${launch.threadId}`),
+                      userMessageId: launch.initialMessage.messageId,
+                      status: "starting",
+                    },
+                  ],
           },
           resumed: false,
         } as unknown as ThreadLaunch.ThreadLaunchResult);
@@ -198,7 +263,14 @@ const clientLaunchHarness = (input: {
     ),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
-  return { projectId, modelSelection, projectDefaults, dependencies: layerDependencies };
+  return {
+    projectId,
+    modelSelection,
+    projectDefaults,
+    botThreadId,
+    botRunId,
+    dependencies: layerDependencies,
+  };
 };
 
 it.effect(
@@ -504,6 +576,175 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
     expect(ids[2]).not.toEqual(ids[0]);
     // Without a key every launch is new.
     expect(ids[3]).not.toEqual(ids[4]);
+  }),
+);
+
+const launchFromBot = Effect.fn("test.launchFromBot")(function* (
+  harness: ReturnType<typeof clientLaunchHarness>,
+  params: {
+    readonly runtimeMode?: RuntimeMode;
+    readonly projectId?: ProjectId;
+    readonly scratch?: boolean;
+    readonly clientRequestId?: string;
+  },
+) {
+  const toolkit = yield* ProjectToolkit.pipe(
+    Effect.provide(
+      McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+        Layer.provide(harness.dependencies),
+      ),
+    ),
+  );
+  const result = yield* toolkit
+    .handle("t3_thread_launch", { title: "Fix login", message: "Fix the login bug", ...params })
+    .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(harness.dependencies));
+  return result.at(-1)?.result;
+});
+
+it.effect("a bot's Home starts work as a new thread in the project, with its card", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const dispatched: Array<unknown> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto-accept-edits",
+      defaultRuntimeMode: "full-access",
+      launched,
+      bot: { home: true, dispatched },
+    });
+    const result = yield* launchFromBot(harness, {
+      projectId: harness.projectId,
+      clientRequestId: "fix-login",
+    });
+    const thread = launched[0];
+    expect(result).toMatchObject({ threadId: thread?.threadId, projectId: harness.projectId });
+    // The project's model and the bot's mode as a ceiling, not the bot's own model.
+    expect(thread).toMatchObject({
+      projectId: harness.projectId,
+      modelSelection: harness.modelSelection,
+      runtimeMode: "auto-accept-edits",
+      initialMessage: { text: "Fix the login bug" },
+    });
+    // Home stays private: the new thread is no bot's and cannot name Home.
+    expect(thread).not.toHaveProperty("bot");
+    expect(thread?.initialMessage?.senderThreadId).toBeUndefined();
+    expect(dispatched).toEqual([
+      {
+        type: "thread.created.record",
+        commandId: `${thread?.threadId}:home-card`,
+        parentThreadId: harness.botThreadId,
+        parentRunId: harness.botRunId,
+        parentNodeId: "node:bot-root",
+        targetThreadId: thread?.threadId,
+        targetRunId: `run:${thread?.threadId}`,
+      },
+    ]);
+  }),
+);
+
+it.effect("a Home launch cannot override a project's stricter permissions", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const dispatched: Array<unknown> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      defaultRuntimeMode: "approval-required",
+      launched,
+      bot: { home: true, dispatched },
+    });
+    const projectId = harness.projectId;
+    expect(yield* launchFromBot(harness, { projectId, runtimeMode: "full-access" })).toMatchObject({
+      code: "runtime_mode_escalation_denied",
+    });
+    expect(launched).toHaveLength(0);
+    expect(dispatched).toHaveLength(0);
+
+    yield* launchFromBot(harness, { projectId });
+    expect(launched[0]?.runtimeMode).toBe("approval-required");
+  }),
+);
+
+it.effect("a bot's Home retry or repeat in one turn starts no second thread", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const dispatched: Array<unknown> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: true, dispatched },
+    });
+    yield* launchFromBot(harness, { projectId: harness.projectId, clientRequestId: "fix-login" });
+    // A restarted provider session has a new MCP namespace; Home's thread is the same.
+    const restarted = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: true, dispatched, providerSessionId: "provider-session-2" },
+    });
+    yield* launchFromBot(restarted, {
+      projectId: harness.projectId,
+      clientRequestId: "fix-login",
+    });
+    // Without a key, the same task in the same project and turn is the same launch.
+    yield* launchFromBot(harness, { projectId: harness.projectId });
+    yield* launchFromBot(harness, { projectId: harness.projectId });
+    const ids = launched.map((input) => input.threadId);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[3]).toBe(ids[2]);
+    expect(ids[2]).not.toBe(ids[0]);
+    // The launch service replays an accepted command, so the card's id repeats with the thread.
+    expect(dispatched.map((command) => (command as { commandId: string }).commandId)).toEqual(
+      ids.map((id) => `${id}:home-card`),
+    );
+  }),
+);
+
+it.effect("a bot's Home asks which project rather than guessing", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const dispatched: Array<unknown> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: true, dispatched },
+    });
+    for (const params of [
+      {},
+      { scratch: true },
+      { projectId: ProjectId.make("project:scratch") },
+    ]) {
+      expect(yield* launchFromBot(harness, params)).toMatchObject({
+        code: "target_required",
+        message: expect.stringContaining("ask the user which project"),
+      });
+    }
+    const idle = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: true, dispatched, activeRun: false },
+    });
+    expect(yield* launchFromBot(idle, { projectId: harness.projectId })).toMatchObject({
+      code: "parent_not_active",
+    });
+    expect(launched).toHaveLength(0);
+    expect(dispatched).toHaveLength(0);
+  }),
+);
+
+it.effect("a bot in a project chat launches like any agent there", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const dispatched: Array<unknown> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: false, dispatched },
+    });
+    yield* launchFromBot(harness, {});
+    expect(launched[0]).toMatchObject({
+      projectId: harness.projectId,
+      modelSelection: { instanceId: "codex", model: "gpt-bot" },
+      initialMessage: { senderThreadId: harness.botThreadId },
+    });
+    expect(dispatched).toHaveLength(0);
   }),
 );
 

@@ -3421,6 +3421,17 @@
   "b90e87f4b7125237": "Detaljer",
   "16dc67f5429d8bae": "Bakgrundsarbete",
   "2188eee8f81b0f51": "Öppna subagent",
+  "fca8e6fc9d16093d": "Startar",
+  "33b5d82a3f5b481f": "Arbetar",
+  "0692e017919bc809": "Behöver ditt svar",
+  "fd8d05f6cfd7b7ea": "Behöver godkännande",
+  "97b21f24fdb8f448": "Misslyckades",
+  "00f9c9366bc8d0b4": "Stoppad",
+  "d6bf68d46992b2de": "Klar",
+  "3aa58e608caa31c2": "Redo",
+  "e824cbba6fc856b3": "Projekttråd",
+  "ce591b4de647ecda": "Öppna {title}",
+  "a2aaca7ff8310186": "Öppna chatt",
   "28bb7ce40dfd349a": "Terminalutdata kan inte läggas till i ett svar på en fråga.",
   "801cb8edea94b8f6": "Svara på eller stäng frågan först och lägg sedan till det i chatten.",
   "aa5507f20d94d5a9": "Uppdatera servern för att skicka filer med svar på frågor",
@@ -4563,7 +4574,6 @@
   "5a2d803b3ea43f18": "Användningsgränsen har nåtts.",
   "1afc4f46bc0675aa": "{label}, verktygsanropet misslyckades",
   "e05d1bee2862c2be": "Verktygsanropet misslyckades",
-  "ce591b4de647ecda": "Öppna {title}",
   "6fb5edb3f496ba7f": "Öppna skapad tråd",
   "c0f9321d0e5b50b6": "Öppna subagenttråd",
   "436773daf874e62f": [
@@ -4651,7 +4661,6 @@
       "c": "”"
     }
   ],
-  "a2aaca7ff8310186": "Öppna chatt",
   "a3048aaa541b7744": "Aktivitet",
   "4a3cbccb2beedeb0": "bild",
   "36fb7b9046d2e288": "Verktygsanrop",

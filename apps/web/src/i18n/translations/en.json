@@ -3421,6 +3421,17 @@
   "b90e87f4b7125237": "Details",
   "16dc67f5429d8bae": "Background work",
   "2188eee8f81b0f51": "Open subagent",
+  "fca8e6fc9d16093d": "Starting",
+  "33b5d82a3f5b481f": "Working",
+  "0692e017919bc809": "Needs your answer",
+  "fd8d05f6cfd7b7ea": "Needs approval",
+  "97b21f24fdb8f448": "Failed",
+  "00f9c9366bc8d0b4": "Stopped",
+  "d6bf68d46992b2de": "Done",
+  "3aa58e608caa31c2": "Ready",
+  "e824cbba6fc856b3": "Project thread",
+  "ce591b4de647ecda": "Open {title}",
+  "a2aaca7ff8310186": "Open chat",
   "28bb7ce40dfd349a": "Terminal output can't be added to a question answer.",
   "801cb8edea94b8f6": "Answer or dismiss the question first, then add it to chat.",
   "aa5507f20d94d5a9": "Update this server to send files with question answers",
@@ -4564,7 +4575,6 @@
   "5a2d803b3ea43f18": "Usage limit reached.",
   "1afc4f46bc0675aa": "{label}, tool call failed",
   "e05d1bee2862c2be": "Tool call failed",
-  "ce591b4de647ecda": "Open {title}",
   "6fb5edb3f496ba7f": "Open created thread",
   "c0f9321d0e5b50b6": "Open subagent thread",
   "436773daf874e62f": [
@@ -4652,7 +4662,6 @@
       "c": "”"
     }
   ],
-  "a2aaca7ff8310186": "Open chat",
   "a3048aaa541b7744": "Activity",
   "4a3cbccb2beedeb0": "image",
   "36fb7b9046d2e288": "Tool calls",

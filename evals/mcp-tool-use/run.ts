@@ -56,6 +56,7 @@ import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { botContext } from "../../apps/server/src/bots/BotMemory.ts";
+import { botHomeReportText } from "../../apps/server/src/bots/BotHomeReportText.ts";
 import { BotToolkit } from "../../apps/server/src/mcp/toolkits/bots/tools.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
@@ -355,6 +356,16 @@ export const McpToolUseCase = Schema.Struct({
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
     bot: Schema.optional(Contracts.BotProfile),
+    /** The thread is `bot`'s Home chat, which has no project of its own. */
+    botHome: Schema.optional(Schema.Boolean),
+    /** Render the case prompt as the project's result or error in a Home notification. */
+    botHomeReport: Schema.optional(
+      Schema.Struct({
+        threadLink: Schema.String,
+        outcome: Schema.Literals(["completed", "failed"]),
+        pullRequests: Schema.Array(Schema.String),
+      }),
+    ),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
@@ -1226,7 +1237,13 @@ export const buildMessages = (sample: Sample) => {
       : undefined,
     context,
     role === "top" && testCase.setup.bot
-      ? botContext({ profile: testCase.setup.bot, revision: 1, notes: [], hasBotTools: true })
+      ? botContext({
+          profile: testCase.setup.bot,
+          revision: 1,
+          notes: [],
+          hasBotTools: true,
+          home: testCase.setup.botHome === true,
+        })
       : undefined,
   ];
   const reminders = base.reminders.toSpliced(base.gitStatusAt, 0, reminder(gitStatus(testCase)));
@@ -1270,8 +1287,10 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
-  const userText =
-    testCase.promptContext === undefined
+  const report = testCase.setup.botHomeReport;
+  const userText = report
+    ? botHomeReportText({ ...report, detail: testCase.prompt })
+    : testCase.promptContext === undefined
       ? testCase.prompt
       : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
   const prompt =

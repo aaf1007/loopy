@@ -3421,6 +3421,17 @@
   "b90e87f4b7125237": "Détails",
   "16dc67f5429d8bae": "Travail en arrière-plan",
   "2188eee8f81b0f51": "Ouvrir le sous-agent",
+  "fca8e6fc9d16093d": "Démarrage",
+  "33b5d82a3f5b481f": "En cours",
+  "0692e017919bc809": "Votre réponse est requise",
+  "fd8d05f6cfd7b7ea": "Approbation requise",
+  "97b21f24fdb8f448": "Échec",
+  "00f9c9366bc8d0b4": "Arrêté",
+  "d6bf68d46992b2de": "Terminé",
+  "3aa58e608caa31c2": "Prêt",
+  "e824cbba6fc856b3": "Fil du projet",
+  "ce591b4de647ecda": "Ouvrir {title}",
+  "a2aaca7ff8310186": "Ouvrir la discussion",
   "28bb7ce40dfd349a": "La sortie du terminal ne peut pas être ajoutée à la réponse à une question.",
   "801cb8edea94b8f6": "Répondez à la question ou ignorez-la d’abord, puis ajoutez-la à la discussion.",
   "aa5507f20d94d5a9": "Mettez à jour ce serveur pour envoyer des fichiers avec les réponses aux questions",
@@ -4563,7 +4574,6 @@
   "5a2d803b3ea43f18": "Limite d’utilisation atteinte.",
   "1afc4f46bc0675aa": "{label}, échec de l’appel d’outil",
   "e05d1bee2862c2be": "Échec de l’appel d’outil",
-  "ce591b4de647ecda": "Ouvrir {title}",
   "6fb5edb3f496ba7f": "Ouvrir le fil créé",
   "c0f9321d0e5b50b6": "Ouvrir le fil du sous-agent",
   "436773daf874e62f": [
@@ -4651,7 +4661,6 @@
       "c": " »"
     }
   ],
-  "a2aaca7ff8310186": "Ouvrir la discussion",
   "a3048aaa541b7744": "Activité",
   "4a3cbccb2beedeb0": "image",
   "36fb7b9046d2e288": "Appels d’outils",

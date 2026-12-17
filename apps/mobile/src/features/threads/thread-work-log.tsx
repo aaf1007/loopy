@@ -2,6 +2,7 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
+import { CreatedThreadSummary } from "./BotProjectThreadCard";
 import {
   WorkLogLabel,
   WorkLogBlock,
@@ -513,19 +514,19 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
     return null;
   }
 
-  const plan = props.activities[0]?.projectedItem.item;
-  if (plan?.type === "proposed_plan") {
+  const item = props.activities[0]?.projectedItem.item;
+  if (item?.type === "proposed_plan") {
     return (
       <ProposedPlanCard
         environmentId={props.environmentId}
         workspaceRoot={props.workspaceRoot}
-        markdown={plan.markdown}
+        markdown={item.markdown}
         renderMarkdown={props.renderReasoning}
       />
     );
   }
 
-  if (props.activities[0]?.projectedItem.item.type === "subagent") {
+  if (item?.type === "subagent") {
     return <ThreadSubagentGroup {...props} />;
   }
 
@@ -544,7 +545,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
     );
   }
 
-  return (
+  const rows = (
     <WorkLogBlock continues={props.continuesWorkLog}>
       {props.activities[0]?.groupedToolDetail ? (
         <ThreadWorkGroupList
@@ -560,6 +561,12 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
         <WorkLogRows>{props.activities.map(renderRow)}</WorkLogRows>
       )}
     </WorkLogBlock>
+  );
+  if (item?.type !== "thread_created") return rows;
+  return (
+    <CreatedThreadSummary environmentId={props.environmentId} item={item}>
+      {rows}
+    </CreatedThreadSummary>
   );
 }
 

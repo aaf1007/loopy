@@ -3421,6 +3421,17 @@
   "b90e87f4b7125237": "Detalhes",
   "16dc67f5429d8bae": "Trabalho em segundo plano",
   "2188eee8f81b0f51": "Abrir subagente",
+  "fca8e6fc9d16093d": "Iniciando",
+  "33b5d82a3f5b481f": "Trabalhando",
+  "0692e017919bc809": "Precisa da sua resposta",
+  "fd8d05f6cfd7b7ea": "Precisa de aprovação",
+  "97b21f24fdb8f448": "Falhou",
+  "00f9c9366bc8d0b4": "Parado",
+  "d6bf68d46992b2de": "Concluído",
+  "3aa58e608caa31c2": "Pronto",
+  "e824cbba6fc856b3": "Thread do projeto",
+  "ce591b4de647ecda": "Abrir {title}",
+  "a2aaca7ff8310186": "Abrir chat",
   "28bb7ce40dfd349a": "A saída do terminal não pode ser adicionada à resposta de uma pergunta.",
   "801cb8edea94b8f6": "Responda ou dispense a pergunta primeiro e depois adicione ao chat.",
   "aa5507f20d94d5a9": "Atualize este servidor para enviar arquivos com respostas a perguntas",
@@ -4562,7 +4573,6 @@
   "5a2d803b3ea43f18": "Limite de uso atingido.",
   "1afc4f46bc0675aa": "{label}, falha na chamada de ferramenta",
   "e05d1bee2862c2be": "Falha na chamada de ferramenta",
-  "ce591b4de647ecda": "Abrir {title}",
   "6fb5edb3f496ba7f": "Abrir a thread criada",
   "c0f9321d0e5b50b6": "Abrir a thread do subagente",
   "436773daf874e62f": [
@@ -4650,7 +4660,6 @@
       "c": "”"
     }
   ],
-  "a2aaca7ff8310186": "Abrir chat",
   "a3048aaa541b7744": "Atividade",
   "4a3cbccb2beedeb0": "imagem",
   "36fb7b9046d2e288": "Chamadas de ferramenta",
