@@ -11,7 +11,8 @@ On desktop or web, choose **New bot** above Projects. You can also search Settin
 before you start.
 
 1. Name the bot **Jira Scout**. Choose an otter or upload an image.
-2. Choose the model for new chats. To use a connector, pick **Codex** or **Claude Code**.
+2. Choose the model for new chats. If the model offers effort levels, choose one beside it.
+   To use a connector, pick **Codex** or **Claude Code**.
 3. Write a **Soul**. These are standing instructions for every conversation with Scout.
    Try this for a daily update.
 
@@ -98,8 +99,10 @@ Tools configured directly in your provider are independent of these settings.
 - To pause Scout, choose **Disable bot**. Your conversations stay readable. **Restore bot**
   lets you continue using the same profile and saved notes.
 
-A changed Soul takes effect on the next turn. If the editor reports that another device
-changed the profile, reload and check the latest version before editing again.
+A changed Soul takes effect on the next turn. A changed model or effort applies to chats
+you start afterwards. An open chat, including Home, keeps the model and effort shown in its
+composer. If the editor reports that another device changed the profile, reload and check
+the latest version before editing again.
 
 ## When a tool is missing
 

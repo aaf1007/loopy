@@ -1,0 +1,260 @@
+import { RegistryContext } from "@effect/atom-react";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  DEFAULT_UNIFIED_SETTINGS,
+  EnvironmentId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+  type BotDirectory,
+  type BotDocument,
+  type BotWrite,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import { createModelCapabilities, createModelSelection } from "@t3tools/shared/model";
+import type { Atom } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+import { act, render } from "../../../test/render";
+
+const state = vi.hoisted(() => ({
+  providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
+  document: null as BotDocument | null,
+  directory: null as BotDirectory | null,
+  save: vi.fn(),
+}));
+
+vi.mock(import("../../state/server"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  const providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
+  state.providers = providers;
+  const empty = Atom.make(null);
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      configValueAtom: (() => empty) as never,
+      settingsValueAtom: (() => empty) as never,
+      providersValueAtom: (() => providers) as never,
+    } as never,
+  };
+});
+vi.mock(import("../../state/environments"), async (original) => ({
+  ...(await original()),
+  useEnvironment: (() => ({
+    environmentId: "laptop",
+    label: "Laptop",
+    serverConfig: { scratchWorkspaceRoot: "/home/me/scratch" },
+  })) as never,
+}));
+vi.mock(import("../../state/query"), async (original) => ({
+  ...(await original()),
+  useEnvironmentQuery: ((query: unknown) => ({
+    data: query ? state.document : null,
+    error: null,
+    isPending: false,
+    refresh: vi.fn(),
+  })) as never,
+}));
+// Directory, writes and Home launch stand in for the host; selectDraftBot stays real.
+vi.mock(import("./useBots"), async (original) => ({
+  ...(await original()),
+  useBots: (() => ({
+    data: state.directory,
+    manage: true,
+    available: true,
+    error: null,
+    refresh: vi.fn(),
+  })) as never,
+  useBotWrite: (() => ({ save: state.save, saving: false, error: "", reset: () => {} })) as never,
+  useBotChat: (() => vi.fn()) as never,
+}));
+
+import {
+  useComposerDraftStore,
+  deriveEffectiveComposerModelState,
+  DraftId,
+} from "~/composerDraftStore";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { getComposerProviderState } from "../chat/composerProviderState";
+import BotDialog from "./BotDialog";
+import type { BotPanel } from "./botPanel";
+
+const environmentId = EnvironmentId.make("laptop");
+const codex = ProviderInstanceId.make("codex");
+const codexDriver = ProviderDriverKind.make("codex");
+const levels = [
+  ["low", "Low"],
+  ["medium", "Medium"],
+  ["high", "High"],
+  ["xhigh", "Extra High"],
+] as const;
+const model = (slug: string, name: string, count: number) => ({
+  slug,
+  name,
+  isCustom: false,
+  capabilities: createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: "reasoningEffort",
+        label: "Reasoning",
+        type: "select",
+        currentValue: "medium",
+        options: levels
+          .slice(0, count)
+          .map(([id, label]) => ({ id, label, ...(id === "medium" && { isDefault: true }) })),
+      },
+    ],
+  }),
+});
+const provider: ServerProvider = {
+  instanceId: codex,
+  driver: codexDriver,
+  displayName: "Codex",
+  enabled: true,
+  installed: true,
+  version: null,
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-12-01T00:00:00.000Z",
+  models: [model("gpt-5.5", "GPT-5.5", 4), model("gpt-5.4-mini", "GPT-5.4 Mini", 3)],
+  slashCommands: [],
+  skills: [],
+};
+const bot: BotDocument = {
+  id: "6f3a2b8e-3d8b-4c71-9a42-1f0d2c9b7e15",
+  revision: 2,
+  name: "Jira Scout",
+  avatar: "Scout",
+  modelSelection: { instanceId: codex, model: "gpt-5.5" },
+  soul: "Prepare up to three stand-up bullets.",
+  enabled: true,
+  memoryMode: "ask",
+  grants: [],
+  notes: [],
+};
+
+async function setup(document: BotDocument | null) {
+  state.document = document;
+  state.directory = { connectors: [], bots: [] };
+  state.save.mockReset().mockImplementation(async (input: BotWrite) => ({
+    id: input.type === "update" ? input.id : "0b6f8a51-27a4-4f3e-8c2d-5e9a7b1c4d20",
+    revision: 1,
+  }));
+  await act(async () => appAtomRegistry.set(state.providers, [provider]));
+}
+
+function renderDialog(target: BotPanel) {
+  return render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <BotDialog target={target} close={() => {}} />
+    </RegistryContext.Provider>,
+  );
+}
+
+const dialog = () => page.getByRole("dialog");
+const effort = (level: string) => dialog().getByRole("button", { name: level, exact: true });
+
+async function chooseModel(name: RegExp) {
+  await userEvent.click(dialog().getByRole("button", { name: "Model for new chats" }));
+  await userEvent.click(page.getByRole("option", { name }));
+}
+
+async function chooseEffort(from: string, to: string) {
+  await userEvent.click(effort(from));
+  await userEvent.click(page.getByRole("menuitemradio", { name: to, exact: true }));
+  await expect.element(effort(to)).toBeVisible();
+}
+
+async function save(label: string) {
+  const calls = state.save.mock.calls.length;
+  await userEvent.click(dialog().getByRole("button", { name: label }));
+  await vi.waitFor(() => expect(state.save).toHaveBeenCalledTimes(calls + 1));
+  return (state.save.mock.lastCall![0] as Extract<BotWrite, { profile: unknown }>).profile
+    .modelSelection;
+}
+
+it("offers each model's effort levels and saves the pick with the bot", async () => {
+  await setup(bot);
+  await using _screen = await renderDialog({ environmentId, botId: bot.id });
+
+  // A bot saved before effort existed shows its model's default and keeps saving none.
+  await expect.element(effort("Medium")).toBeVisible();
+  await userEvent.fill(dialog().getByLabelText("Name"), "Stand-up Scout");
+  expect(await save("Save changes")).toStrictEqual({ instanceId: codex, model: "gpt-5.5" });
+
+  // A model without the chosen level starts at its own default.
+  await chooseEffort("Medium", "Extra High");
+  await chooseModel(/GPT-5\.4 Mini/);
+  await expect.element(effort("Medium")).toBeVisible();
+  expect(await save("Save changes")).toStrictEqual({ instanceId: codex, model: "gpt-5.4-mini" });
+
+  await userEvent.click(effort("Medium"));
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Extra High" }))
+    .not.toBeInTheDocument();
+  await userEvent.click(page.getByRole("menuitemradio", { name: "High", exact: true }));
+  // Picking the same model again keeps its level.
+  await chooseModel(/GPT-5\.4 Mini/);
+  await expect.element(effort("High")).toBeVisible();
+  expect(await save("Save changes")).toStrictEqual({
+    instanceId: codex,
+    model: "gpt-5.4-mini",
+    options: [{ id: "reasoningEffort", value: "high" }],
+  });
+
+  await userEvent.click(dialog().getByRole("button", { name: "Use chat default" }));
+  await expect.element(effort("High")).not.toBeInTheDocument();
+  expect(await save("Save changes")).toBeNull();
+});
+
+it("starts the new bot's chat with its saved effort", async () => {
+  await setup(null);
+  const draftId = DraftId.make("bot-effort-draft");
+  const projectId = ProjectId.make("project");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(environmentId, projectId), draftId, {
+      threadId: ThreadId.make("bot-effort-thread"),
+    });
+  await using _screen = await renderDialog({ environmentId, projectId, draftId });
+
+  await expect
+    .element(dialog().getByRole("button", { name: "Model for new chats" }))
+    .toHaveTextContent("Chat default");
+  await expect.element(effort("Medium")).not.toBeInTheDocument();
+  await userEvent.fill(dialog().getByLabelText("Name"), "Jira Scout");
+  await userEvent.fill(dialog().getByLabelText("Soul"), "Flag blockers first.");
+  await chooseModel(/GPT-5\.5/);
+  await chooseEffort("Medium", "High");
+  const high = createModelSelection(codex, "gpt-5.5", [{ id: "reasoningEffort", value: "high" }]);
+  expect(await save("Create bot")).toStrictEqual(high);
+
+  // What the composer dispatches for the chat's first turn.
+  await vi.waitFor(() =>
+    expect(useComposerDraftStore.getState().getDraftSession(draftId)?.bot?.home).toBe(false),
+  );
+  const effective = deriveEffectiveComposerModelState({
+    draft: useComposerDraftStore.getState().getComposerDraft(draftId),
+    threadStarted: false,
+    providers: [provider],
+    selectedProvider: codexDriver,
+    selectedInstanceId: codex,
+    threadModelSelection: null,
+    projectModelSelection: null,
+    settings: DEFAULT_UNIFIED_SETTINGS,
+  });
+  const { modelOptionsForDispatch } = getComposerProviderState({
+    provider: codexDriver,
+    model: effective.selectedModel,
+    models: provider.models,
+    modelOptions: effective.modelOptions?.[codex],
+  });
+  expect(createModelSelection(codex, effective.selectedModel, modelOptionsForDispatch)).toEqual(
+    high,
+  );
+});
