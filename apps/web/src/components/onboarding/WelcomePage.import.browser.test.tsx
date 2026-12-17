@@ -405,6 +405,37 @@ it("imports only project roots from Stable without selecting provider history", 
   }
 });
 
+it("identifies skipped Stable projects and retries only those projects", async () => {
+  using _now = setup("Preview");
+  const readStableProfile = vi.fn().mockResolvedValue({
+    projects: [
+      { path: "/projects/moved", title: "Moved project" },
+      { path: "/projects/second", title: "Second" },
+    ],
+    preferences: {},
+  });
+  state.createProject.mockResolvedValueOnce(AsyncResult.fail(new Error("Unavailable")));
+  vi.stubGlobal("desktopBridge", { readStableProfile });
+  try {
+    await using _screen = await mountWelcome();
+    await click("Import and continue");
+    expect(pageText()).toContain("Moved project");
+    expect(pageText()).toContain("/projects/moved");
+    expect(pageText()).not.toContain("/projects/second");
+    expect(pageText()).toContain("Projects imported: 1 of 2");
+    await click("Import and continue");
+    expect(state.createProject).toHaveBeenCalledTimes(3);
+    expect(appAtomRegistry.get(projectsAtom()).map((project) => project.workspaceRoot)).toEqual([
+      "/projects/second",
+      "/projects/moved",
+    ]);
+    await click("Start");
+    expect(state.importThreads).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("lets Preview continue when the Stable profile is missing", async () => {
   using _now = setup("Preview");
   const readStableProfile = vi.fn().mockResolvedValue(null);

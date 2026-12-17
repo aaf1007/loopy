@@ -385,6 +385,11 @@ export function WelcomePage({
   );
 }
 
+type StableProjectSummary = {
+  total: number;
+  skipped: ReadonlyArray<Pick<ImportCandidate, "title" | "path">>;
+};
+
 function StableImport({
   environmentId,
   canWrite,
@@ -399,16 +404,17 @@ function StableImport({
   const [projects, setProjects] = useState(true);
   const [preferences, setPreferences] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const gt = useGT();
+  const [warning, setWarning] = useState<StableProjectSummary | "unavailable" | null>(null);
   const copySelection = async () => {
     const profile = await window.desktopBridge?.readStableProfile?.({
       environmentId,
       projects: canWrite && projects,
       preferences,
     });
-    if (!profile) return false;
+    if (!profile) return;
     if (preferences) await updateClientSettings(profile.preferences);
-    if (!canWrite || !projects || !profile.projects.length) return true;
+    if (!canWrite || !projects || !profile.projects.length) return { total: 0, skipped: [] };
     const selection = profile.projects.map(({ path, title }) => ({
       environmentId,
       path,
@@ -421,11 +427,12 @@ function StableImport({
   const importProfile = async () => {
     if (busy) return;
     setBusy(true);
-    setFailed(false);
-    const copied = await copySelection().catch(() => false);
+    setWarning(null);
+    const summary = await copySelection().catch(() => undefined);
     setBusy(false);
-    if (copied) onContinue();
-    else setFailed(true);
+    if (!summary) setWarning("unavailable");
+    else if (summary.skipped.length) setWarning(summary);
+    else onContinue();
   };
 
   return (
@@ -461,14 +468,34 @@ function StableImport({
           </p>
         ) : null}
       </div>
-      {failed ? (
+      {warning === "unavailable" ? (
         <p role="alert" className="text-destructive">
           <T>Some items were unavailable. Retry or continue with the current profile.</T>
         </p>
+      ) : warning ? (
+        <div role="status" className="space-y-2">
+          <p className="font-medium">
+            {gt("Projects imported: {imported} of {total}", {
+              imported: warning.total - warning.skipped.length,
+              total: warning.total,
+            })}
+          </p>
+          <p className="text-muted-foreground">
+            <T>Check the skipped folders and retry, or continue with what was imported.</T>
+          </p>
+          <ul className="max-h-32 space-y-2 overflow-y-auto">
+            {warning.skipped.map(({ title, path }) => (
+              <li key={path} className="wrap-anywhere">
+                {title}
+                <div className="text-xs text-muted-foreground">{path}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       <div className="flex flex-wrap justify-between gap-2">
         <Button variant="outline" disabled={busy} onClick={onContinue}>
-          {failed ? <T>Continue</T> : <T>Start fresh</T>}
+          {warning ? <T>Continue</T> : <T>Start fresh</T>}
         </Button>
         <Button
           disabled={busy || (!preferences && !(canWrite && projects))}
@@ -1710,6 +1737,7 @@ function useProjectImport({
       importedProjects.size > 0
         ? selection.filter((candidate) => importedProjects.has(candidate.key)).length
         : 0;
+    const skippedProjects: Array<Pick<ImportCandidate, "title" | "path">> = [];
     let skippedThreadCount = 0;
     const refreshEnvironments = new Set<EnvironmentId>();
     // Resolves false when the run stopped early: a newer run, an unmount, or lost access.
@@ -1747,6 +1775,7 @@ function useProjectImport({
           });
           if (importGeneration !== importGenerationRef.current) return false;
           if (result._tag !== "Success") {
+            if (source === "stable") skippedProjects.push(candidate);
             if (!isAtomCommandInterrupted(result)) {
               projectAttempts.delete(candidate.key);
               refreshEnvironments.add(environmentId);
@@ -1759,10 +1788,7 @@ function useProjectImport({
           stopForDeniedAccess();
           return false;
         }
-        if (source === "stable") {
-          importedProjectsCount += 1;
-          continue;
-        }
+        if (source === "stable") continue;
         const threadImportResult = await importThreads({
           environmentId,
           input: { projectId, expectedWorkspaceRoot: candidate.path },
@@ -1802,7 +1828,7 @@ function useProjectImport({
     setIsImporting(false);
     if (source === "stable") {
       lastImportSelectionRef.current = [];
-      return importedProjectsCount === selection.length;
+      return { total: selection.length, skipped: skippedProjects };
     }
     const importedThreadCount = importedThreadTotal();
     if (importedProjectsCount < selection.length) {
