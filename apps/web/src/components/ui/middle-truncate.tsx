@@ -132,14 +132,17 @@ export function splitForMiddleTruncate(
   // Split by code point to avoid cutting surrogate pairs into broken glyphs.
   const chars = Array.from(value);
   let keep = tail ?? DEFAULT_TAIL;
+  let wholeSegment = false;
   if (tail === undefined) {
     const slash = chars.lastIndexOf("/");
     if (slash > 0 && slash < chars.length - 1) {
       const segment = chars.length - slash - 1;
-      keep = segment <= MAX_SEGMENT_TAIL ? segment : DEFAULT_TAIL;
+      wholeSegment = segment <= MAX_SEGMENT_TAIL;
+      keep = wholeSegment ? segment : DEFAULT_TAIL;
     }
   }
-  if (keep <= 0 || chars.length <= keep + 4) return null;
+  // A whole last segment ("ab/KEY-12") is worth keeping behind however short a head.
+  if (keep <= 0 || chars.length <= keep + (wholeSegment ? 0 : 4)) return null;
   let cut = chars.length - keep;
   // Start an automatic tail on a word ("machine", not "er-machine"). A shorter tail is
   // preferred so the head stays readable; a longer one is the fallback.

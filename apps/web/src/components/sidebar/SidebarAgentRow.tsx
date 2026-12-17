@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { subagentState } from "./projectsLayout.logic";
+import { WorktreeName } from "./WorktreeName";
 
 export function SidebarAgentToggle({
   groupKey,
@@ -112,8 +113,8 @@ export function SidebarAgentRow({
           <span className="flex min-w-0 flex-1 flex-col @[17rem]:flex-row @[17rem]:items-baseline @[17rem]:gap-2">
             <span className="flex-1 truncate">{title}</span>
             {branch && (
-              <span className="truncate font-mono text-2xs leading-3.5 text-sidebar-muted-foreground @[17rem]:max-w-[42%]">
-                {branch}
+              <span className="flex min-w-0 font-mono text-2xs leading-3.5 text-sidebar-muted-foreground @[17rem]:max-w-[42%]">
+                <WorktreeName name={branch} />
               </span>
             )}
           </span>
