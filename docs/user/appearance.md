@@ -54,6 +54,13 @@ The main sidebar, right panel, and terminal drawer open and close immediately by
 in your operating system. Moving between threads always snaps to the selected thread's panel state
 without replaying its transitions.
 
+## Sidebar header
+
+Preview builds show an otter over a sunset at the top of the sidebar, on every theme, including
+custom and imported ones. In **Settings → Appearance → Sidebar header**, choose another otter or
+the app icon, and another scene. The choices are saved on each device and stay when you switch
+themes. The header shows while **Environment identification** is set to **Preview artwork**.
+
 ## Custom themes
 
 On web and desktop, choose **Create theme** to adjust a palette, or import a T3 Code or VS Code

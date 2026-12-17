@@ -7,8 +7,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import loopyIconDark from "../../../../../assets/loopy/illustrated/app-icon-dark.svg";
 import loopyIconLight from "../../../../../assets/loopy/illustrated/app-icon-light.svg";
-import mascot from "../../../../../assets/loopy/illustrated/mascot.webp";
-import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useClientSettings, useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -22,6 +21,7 @@ import { APP_BASE_NAME } from "../../branding";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
+  SidebarOtterImage,
   SidebarStageBackdrop,
   useEnvironmentStageLabel,
   useSidebarStageBackdropVariant,
@@ -190,10 +190,11 @@ function SidebarBrand({ variant }: { variant: SidebarStageBackdropVariant | null
 }
 
 export function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVariant | null }) {
+  const otter = useClientSettings((settings) => settings.sidebarOtter);
   return (
     <span className="flex min-w-0 items-center gap-1">
-      {variant === "preview" ? (
-        <img alt="" width={480} height={330} className="h-7 w-auto shrink-0" src={mascot} />
+      {variant === "preview" && otter !== "icon" ? (
+        <SidebarOtterImage otter={otter} className="h-7 w-auto shrink-0" />
       ) : (
         <>
           <img alt="" className="size-6 shrink-0 dark:hidden" src={loopyIconLight} />
