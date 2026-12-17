@@ -292,6 +292,7 @@ export const make = Effect.gen(function* () {
       studioStorage: true,
       studioAgent: true,
       studioSources: true,
+      studioModels: true,
       npmReleaseLookup: true,
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),
       cloudVoiceTranscription: true,

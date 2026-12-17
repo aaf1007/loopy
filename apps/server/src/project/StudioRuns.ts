@@ -1,7 +1,9 @@
 import {
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
+  resolveProjectProviderInstanceEnabled,
   type StudioRunError,
+  studioStepModel,
   studioWorkflowName,
   type StudioInspectInput,
   type StudioRunView,
@@ -30,6 +32,7 @@ import {
   readStudioSnapshot,
   resolveStudioGraph,
   unavailable,
+  unavailableStepModel,
 } from "./StudioSnapshot.ts";
 
 type Permissions = {
@@ -109,6 +112,15 @@ const make = Effect.gen(function* () {
         return file.contents;
       }),
     });
+    const registered = yield* providers.getProviders;
+    // The same check a thread makes when it starts, plus a provider removed since the step was saved.
+    const missing = unavailableStepModel(
+      graph.documents,
+      ({ instanceId }) =>
+        resolveProjectProviderInstanceEnabled(config, projectId, instanceId) &&
+        registered.some((provider) => provider.instanceId === instanceId),
+    );
+    if (missing) return yield* unavailable(missing);
     if (permissions.chat?.prepareThread) yield* permissions.chat.prepareThread();
     const source = threadId ? yield* threads.getThreadShell(threadId) : null;
     if (
@@ -124,7 +136,7 @@ const make = Effect.gen(function* () {
     const needsAgent = graph.documents.some((doc) =>
       doc.graph.nodes.some(
         (node) =>
-          node.kind === "agent" ||
+          (node.kind === "agent" && !studioStepModel(node)) ||
           (node.kind === "validation" && !node.settings) ||
           (node.kind === "process" && !node.settings) ||
           (node.kind === "hook" &&
@@ -138,7 +150,7 @@ const make = Effect.gen(function* () {
         ? resolveNewThreadModelSelection({
             defaultSelection: defaults.defaultModelSelection,
             fallbackSelection: defaults.fallbackModelSelection,
-            providers: yield* providers.getProviders,
+            providers: registered,
             settings: defaults,
             projectId,
             now: yield* Clock.currentTimeMillis,

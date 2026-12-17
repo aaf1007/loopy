@@ -22,6 +22,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { useStudioModels } from "./StudioModels";
 import { useStudioSession } from "./StudioSession";
 import { StudioRunActions } from "./StudioRun";
 import { StudioExchange } from "./StudioExchange";
@@ -76,6 +77,7 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
   const writable = useAtomValue(serverEnvironment.studioWrite.permissionAtom(environmentId));
   const canAsk = useAtomValue(serverEnvironment.studioAsk.permissionAtom(environmentId));
   const askStudio = useAtomCommand(serverEnvironment.studioAsk, { reportFailure: false });
+  const models = useStudioModels(environmentId, projectId);
   const { book, state } = useLibrary(project);
   const [picker, setPicker] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -413,6 +415,7 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
                 ? { items: state.items ?? [], current: id, open }
                 : undefined
             }
+            models={config?.environment.capabilities.studioModels ? models : undefined}
             history={doc.history}
             ask={
               canAsk && config?.environment.capabilities.studioAgent

@@ -26,6 +26,8 @@ const summary = ({ id, name, revision, archived, updatedAt }: Row): StudioSummar
   archived: archived === 1,
   updatedAt,
 });
+const known = (format: number): format is StudioDocument["format"] =>
+  format === 1 || format === 2 || format === 3;
 const storageError = () => new StudioStorageError({ message: "Studio storage is unavailable." });
 const valid = Schema.is(StudioWriteInput);
 const codec = Schema.fromJsonString(StudioGraph);
@@ -78,8 +80,8 @@ const make = Effect.gen(function* () {
     function* (input: typeof StudioGetInput.Type) {
       const row = yield* find(input);
       if (!row) return null;
-      if (row.format !== 1 && row.format !== 2) return yield* storageError();
-      return { ...summary(row), format: row.format as 1 | 2, graph: yield* decode(row.graphJson) };
+      if (!known(row.format)) return yield* storageError();
+      return { ...summary(row), format: row.format, graph: yield* decode(row.graphJson) };
     },
     NodeSqliteClient.readOnly,
     Effect.mapError(storageError),
@@ -95,9 +97,10 @@ const make = Effect.gen(function* () {
       const row = yield* find(input);
       const archived = change.type === "archive";
       const graph = change.type === "save" ? yield* encode(change.graph) : row?.graphJson;
-      if (row && row.format !== 1 && row.format !== 2) return { status: "invalid" } as const;
+      if (row && !known(row.format)) return { status: "invalid" } as const;
       const format = change.type === "save" ? studioFormat(change.graph) : (row?.format ?? 1);
-      if (change.type === "save" && change.format === 1 && (format === 2 || row?.format === 2))
+      // A client that declares an earlier format than the graph or row would drop what it can't read.
+      if (change.type === "save" && change.format < Math.max(format, row?.format ?? 1))
         return { status: "invalid" } as const;
       // A lost acknowledgement may replay the same creation, edit or archive.
       if (

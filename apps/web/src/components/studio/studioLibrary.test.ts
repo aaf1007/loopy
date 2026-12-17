@@ -1,5 +1,6 @@
 import {
   ProjectId,
+  ProviderInstanceId,
   type StudioDocument,
   type StudioWriteInput,
   type StudioWriteResult,
@@ -45,6 +46,23 @@ function add(book: StudioLibrary, id: string, name: string) {
     edit(history, { type: "add", node: createNode("agent", name, { x: 0, y: 0 }) }).history,
   );
 }
+it("keeps declaring the loaded format after the last step model is cleared", async () => {
+  const write = vi.fn<StoragePort["write"]>().mockImplementation(async (input) => saved(input));
+  const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+  const step = createNode("agent", "Review", { x: 0, y: 0 });
+  const chosen: StudioDocument = {
+    ...a,
+    format: 3,
+    graph: { nodes: [{ ...step, settings: { kind: "agent", fresh: false, model } }], links: [] },
+  };
+  const book = library(write, [chosen, b]);
+  await book.refresh("a");
+  const { history } = book.document("a")!;
+  const cleared = { kind: "agent", fresh: false } as const;
+  book.edit("a", edit(history, { type: "configure", id: step.id, settings: cleared }).history);
+  await book.flush("a");
+  expect(write.mock.calls[0]?.[0].change).toMatchObject({ type: "save", format: 3 });
+});
 it("publishes stable snapshots across edits and lost save confirmations", async () => {
   const book = library(async () => null);
   const empty = book.snapshot();

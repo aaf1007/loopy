@@ -7,6 +7,7 @@ import {
   RuntimeMode,
   StudioRunError,
   StudioRunView,
+  studioStepModel,
   type StudioDocument,
   type StudioStartInput,
 } from "@t3tools/contracts";
@@ -63,6 +64,23 @@ export const readStudioSnapshot = Effect.fn("StudioSnapshot.read")(function* (
   if (!row) return yield* unavailable("The run snapshot is unavailable.");
   return yield* decode(row.snapshot_json);
 });
+
+/** Names the first agent step whose chosen model cannot run here. A run never swaps it out. */
+export function unavailableStepModel(
+  documents: readonly StudioDocument[],
+  usable: (model: ModelSelection) => boolean,
+) {
+  for (const doc of documents)
+    for (const node of doc.graph.nodes) {
+      const model = studioStepModel(node);
+      if (model && !usable(model))
+        return [
+          doc.name,
+          node.name,
+          model.model + " is unavailable. Enable its provider or choose another model.",
+        ].join(" · ");
+    }
+}
 
 type Resolver = {
   get: (id: string) => Effect.Effect<StudioDocument | null, StudioRunError>;

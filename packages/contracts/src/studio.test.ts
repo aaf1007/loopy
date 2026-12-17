@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
-import { StudioGraph, StudioProposal, studioNodeKinds } from "./studio.ts";
+import { StudioGraph, StudioProposal, studioFormat, studioNodeKinds } from "./studio.ts";
 
 const decodeGraph = Schema.decodeUnknownSync(StudioGraph);
 const valid = Schema.is(StudioGraph);
@@ -123,4 +123,41 @@ it("reads text-only suggestions from earlier servers and checks new execution se
       ],
     }),
   ).toThrow();
+});
+
+it("keeps an agent step's model in a newer format and leaves it out of suggestions", () => {
+  const step = {
+    id: "review",
+    kind: "agent",
+    name: "Review",
+    text: "",
+    detail: "",
+    first: "",
+    second: "",
+    position: { x: 0, y: 0 },
+  } as const;
+  const model = { instanceId: "codex", model: "gpt-5.5" };
+  const graph = {
+    nodes: [{ ...step, settings: { kind: "agent", fresh: true, model } }],
+    links: [],
+  };
+  const saved = Schema.decodeSync(Schema.fromJsonString(StudioGraph))(JSON.stringify(graph));
+  expect(saved).toEqual(graph);
+  expect(studioFormat(saved)).toBe(3);
+  expect(
+    studioFormat(
+      decodeGraph({ nodes: [{ ...step, settings: { kind: "agent", fresh: true } }], links: [] }),
+    ),
+  ).toBe(2);
+  expect(studioFormat(decodeGraph({ nodes: [step], links: [] }))).toBe(1);
+
+  const response = { message: "Ok", upsert: [], connect: [], disconnect: [], remove: [] };
+  const configure = [{ id: "review", settings: { kind: "agent", fresh: false, model } }];
+  expect(readProposal({ ...response, configure }).configure).toEqual([
+    { id: "review", settings: { kind: "agent", fresh: false } },
+  ]);
+  // Strict structured output lists every field, so the suggestion schema must not grow one.
+  expect(JSON.stringify(Schema.toJsonSchemaDocument(Schema.toType(StudioProposal)))).not.toMatch(
+    /"model"/,
+  );
 });

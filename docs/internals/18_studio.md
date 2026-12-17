@@ -71,7 +71,10 @@ to the current row. It cannot reproduce a past run.
 In the [graph format](../../packages/contracts/src/studio.ts), a route uses stable node IDs and an output key.
 Renaming an outcome or moving a node must preserve its destination.
 A guidance link supplies context and never advances a run. An unfinished graph is a valid draft,
-so accepting an edit cannot authorize execution.
+so accepting an edit cannot authorize execution. A new graph format marks data an earlier client
+would silently drop on its next save: step settings in format 2, step models in format 3. Storage
+refuses a save that declares an older format than the graph or the stored row, so an editor that
+removes the last model still declares the format it loaded.
 
 ## Linked guidance
 
@@ -89,8 +92,15 @@ graph so a later file edit cannot change a step that was waiting for review.
 
 The [authoring service](../../apps/server/src/project/StudioAgent.ts) resolves the project
 and its text generation settings in the owning environment. It returns data through a guarded
-RPC. The model cannot set source paths or positions. Linked files stay behind the separate file
-review boundary. The request includes the graph because it may never have been saved.
+RPC. The model cannot set source paths, positions or step models. Step models stay out of the
+prompt, and a suggestion that configures a step keeps the model already chosen for it. Linked
+files stay behind the separate file review boundary. The request includes the graph because it
+may never have been saved.
+
+A model the user chose never falls back. Other text generation swaps an unusable or exhausted
+model for another, so Ask Agent asks for the exact model and reports its failure instead. A run
+refuses to start when a step names a provider instance that is disabled for the project or no
+longer registered.
 
 A follow-up uses the preview as input, but the editor compares the cumulative result to the
 original draft. Only that exact draft can accept the proposal. Checking the stored revision

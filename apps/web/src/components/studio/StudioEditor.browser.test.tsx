@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { it, expect, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { StudioEditor } from "./StudioEditor";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
-import { createNode, emptyHistory, type Graph } from "./studio.logic";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { createNode, emptyHistory, type Graph, type Step } from "./studio.logic";
+import type { StudioModels } from "./StudioModels";
 
 const rpc = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn() }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
@@ -26,6 +28,35 @@ vi.mock("~/state/projects", async () => {
     },
   };
 });
+
+const entries = deriveProviderInstanceEntries(
+  [
+    ["codex", "Codex", "gpt-5.5", "GPT-5.5"],
+    ["claudeAgent", "Claude", "claude-sonnet", "Claude Sonnet"],
+  ].map(([id, displayName, slug, name]) => ({
+    instanceId: ProviderInstanceId.make(id!),
+    driver: ProviderDriverKind.make(id!),
+    displayName: displayName!,
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready" as const,
+    auth: { status: "authenticated" as const },
+    checkedAt: "2026-12-01T00:00:00.000Z",
+    models: [{ slug: slug!, name: name!, isCustom: false, capabilities: {} }],
+    slashCommands: [],
+    skills: [],
+  })),
+);
+const catalog = {
+  environmentId: null,
+  entries,
+  options: () => new Map(entries.map((entry) => [entry.instanceId, entry.models])),
+};
+const models: StudioModels = {
+  steps: catalog,
+  ask: { ...catalog, fallback: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" } },
+};
 
 function Harness({ width = 900, graph = emptyHistory.present }: { width?: number; graph?: Graph }) {
   const [history, write] = useState({ ...emptyHistory, present: graph });
@@ -162,13 +193,134 @@ it("fits 50 steps with a return route and moves a focused step by keyboard", asy
   expect(node.style.transform).toBe(start);
 });
 
+it("keeps a step's chosen model through other edits and flags one this server can't run", async () => {
+  const review = createNode("agent", "Review", { x: 0, y: 0 });
+  const removed = { instanceId: ProviderInstanceId.make("removed"), model: "old-model" };
+  const ship: Step = {
+    ...createNode("agent", "Ship", { x: 0, y: 200 }),
+    settings: { kind: "agent", fresh: false, model: removed },
+  };
+  let graph: Graph = { nodes: [review, ship], links: [] };
+  function Models() {
+    const [history, setHistory] = useState({ ...emptyHistory, present: graph });
+    return (
+      <div style={{ width: 1000, height: 720 }} className="flex flex-col">
+        <StudioEditor
+          history={history}
+          write={(next) => {
+            graph = next.present;
+            setHistory(next);
+          }}
+          models={models}
+          processes={{ current: "w", open: vi.fn(), items: [] }}
+        />
+      </div>
+    );
+  }
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await using screen = await render(<Models />);
+  const settings = () => graph.nodes.find((node) => node.id === review.id)?.settings;
+  await screen.getByRole("group", { name: /Review/ }).click();
+  const picker = screen.getByRole("button", { name: "Model", exact: true });
+  await expect.element(picker).toHaveTextContent("Default model");
+  await expect
+    .element(
+      screen.getByText(
+        "Uses the conversation’s model, or the project default when run from Studio.",
+      ),
+    )
+    .toBeVisible();
+  await picker.click();
+  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  await page.getByRole("option", { name: /Claude Sonnet/ }).click();
+  await expect.element(picker).toHaveTextContent("Claude Sonnet");
+  const sonnet = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-sonnet" };
+  expect(settings()).toEqual({ kind: "agent", fresh: false, model: sonnet });
+  await screen.getByRole("combobox", { name: "Conversation" }).click();
+  await page.getByRole("option", { name: "Separate agent thread" }).click();
+  expect(settings()).toEqual({ kind: "agent", fresh: true, model: sonnet });
+  await screen.getByRole("button", { name: "Use the default model" }).click();
+  await expect.element(picker).toHaveTextContent("Default model");
+  expect(settings()).toEqual({ kind: "agent", fresh: true });
+  await screen.getByRole("button", { name: "Undo" }).click();
+  await expect.element(picker).toHaveTextContent("Claude Sonnet");
+
+  const unavailable =
+    "This model’s provider is unavailable here. Enable it or choose another model before running.";
+  await screen.getByRole("group", { name: /Ship/ }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent(unavailable);
+  await screen.getByRole("button", { name: "Check workflow" }).click();
+  await expect
+    .element(page.getByRole("dialog").getByRole("button", { name: /Ship/ }))
+    .toHaveTextContent(unavailable);
+});
+
+it("won't send Ask Agent a chosen model whose provider went away until another is chosen", async () => {
+  const ask = vi.fn(async () => null);
+  const step = createNode("agent", "Draft", { x: 0, y: 0 });
+  const remaining = entries.filter((entry) => entry.instanceId !== "claudeAgent");
+  function Ask() {
+    const [catalog, setCatalog] = useState(models);
+    const [history, write] = useState({ ...emptyHistory, present: { nodes: [step], links: [] } });
+    return (
+      <div style={{ width: 1000, height: 720 }} className="flex flex-col">
+        <button
+          type="button"
+          onClick={() => setCatalog({ ...models, ask: { ...models.ask, entries: remaining } })}
+        >
+          Remove Claude
+        </button>
+        <StudioEditor
+          history={history}
+          write={write}
+          ask={ask}
+          models={catalog}
+          source={{
+            environmentId: EnvironmentId.make("local"),
+            cwd: "/example",
+            destination: "Project",
+            live: true,
+            supported: true,
+          }}
+        />
+      </div>
+    );
+  }
+  await using screen = await render(<Ask />);
+  await screen.getByRole("button", { name: "Ask Agent", exact: true }).click();
+  await screen.getByRole("button", { name: "Ask Agent model" }).click();
+  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  await page.getByRole("option", { name: /Claude Sonnet/ }).click();
+  await screen.getByRole("textbox", { name: "Message" }).fill("Add a review");
+  const send = screen.getByRole("button", { name: "Send", exact: true });
+  await expect.element(send).toBeEnabled();
+  await screen.getByRole("button", { name: "Remove Claude" }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("This model’s provider is unavailable here. Choose another model.");
+  await expect.element(send).toBeDisabled();
+  await screen.getByRole("button", { name: "Use the default model" }).click();
+  await expect.element(send).toBeEnabled();
+  expect(ask).not.toHaveBeenCalled();
+});
+
 it("keeps an inspector available to a reader and blocks keyboard and mouse changes", async () => {
   const node = createNode("agent", "Review", { x: 100, y: 100 });
   const history = { ...emptyHistory, present: { nodes: [node], links: [] } };
   const changes: Graph[] = [];
   await using screen = await render(
     <div style={{ width: 850, height: 650 }} className="flex flex-col">
-      <StudioEditor readOnly history={history} write={(next) => changes.push(next.present)} />
+      <StudioEditor
+        readOnly
+        history={history}
+        processes={{ current: "w", open: vi.fn(), items: [] }}
+        models={models}
+        write={(next) => changes.push(next.present)}
+      />
     </div>,
   );
   const step = screen.getByRole("group", { name: /Review/ });
@@ -177,6 +329,7 @@ it("keeps an inspector available to a reader and blocks keyboard and mouse chang
     .element(screen.getByRole("textbox", { name: "Name", exact: true }))
     .toHaveAttribute("readonly");
   await expect.element(screen.getByRole("button", { name: "Add node" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Model", exact: true })).toBeDisabled();
   step.element().focus();
   await userEvent.keyboard("{Delete}{ArrowRight}");
   expect(changes).toHaveLength(0);

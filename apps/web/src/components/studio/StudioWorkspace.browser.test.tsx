@@ -1,6 +1,7 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import { it, expect, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { StudioSession } from "./StudioSession";
@@ -16,17 +17,55 @@ const rpc = vi.hoisted(() => ({
 vi.mock("~/state/filesystem", () => ({ useFilesystemReadAccess: () => ({ canReadFiles: true }) }));
 vi.mock("~/state/queries", () => ({ useProjectPathSearch: vi.fn() }));
 vi.mock("~/state/projects", () => ({ projectEnvironment: {} }));
-vi.mock("~/state/server", async () => {
+vi.mock("~/state/server", async (importOriginal) => {
   const { Atom } = await import("effect/reactivity");
+  const { DEFAULT_SERVER_SETTINGS, ProviderDriverKind, ProviderInstanceId } =
+    await import("@t3tools/contracts");
   const old = Atom.make({ environment: { capabilities: {} } });
   const current = Atom.make({
-    environment: { capabilities: { studioAgent: true, studioStorage: true, studioSources: true } },
+    environment: {
+      capabilities: {
+        studioAgent: true,
+        studioStorage: true,
+        studioSources: true,
+        studioModels: true,
+      },
+    },
   });
+  const settings = Atom.make({
+    ...DEFAULT_SERVER_SETTINGS,
+    textGenerationModelSelection: {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.5",
+    },
+  });
+  const providers = Atom.make(
+    [
+      ["codex", "Codex", "gpt-5.5", "GPT-5.5"],
+      ["claudeAgent", "Claude", "claude-sonnet", "Claude Sonnet"],
+    ].map(([id, displayName, slug, name]) => ({
+      instanceId: ProviderInstanceId.make(id!),
+      driver: ProviderDriverKind.make(id!),
+      displayName: displayName!,
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready" as const,
+      auth: { status: "authenticated" as const },
+      checkedAt: "2026-12-01T00:00:00.000Z",
+      models: [{ slug: slug!, name: name!, isCustom: false, capabilities: {} }],
+      slashCommands: [],
+      skills: [],
+    })),
+  );
   const reader = Atom.make(false);
   const writer = Atom.make(true);
   return {
+    ...(await importOriginal<typeof import("~/state/server")>()),
     serverEnvironment: {
       configValueAtom: (id: string) => (id === "old" ? old : current),
+      settingsValueAtom: () => settings,
+      providersValueAtom: () => providers,
       studioAsk: Object.assign(rpc.ask, {
         permissionAtom: (id: string) => (id === "reader" ? reader : writer),
       }),
@@ -41,7 +80,8 @@ vi.mock("~/state/server", async () => {
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
 vi.mock("~/state/entities", () => ({ useProject: () => ({}) }));
 vi.mock("~/state/shell", () => ({ useEnvironmentShellStatus: () => "live" }));
-vi.mock("~/state/environments", () => ({
+vi.mock("~/state/environments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/state/environments")>()),
   useEnvironments: () => ({ isReady: false, presentationById: new Map() }),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -182,4 +222,53 @@ it("keeps a node proposal separate from the live canvas and invalidates it after
   await button("Ask Agent").click();
   await expect.element(screen.getByRole("alert")).toBeVisible();
   await expect.element(button("Apply changes")).toBeDisabled();
+});
+
+it("asks the project's model until another is chosen and names the chosen one when it fails", async () => {
+  vi.clearAllMocks();
+  const step = createNode("agent", "Draft spec", { x: 0, y: 0 });
+  const item = { id: "w", name: "Planning", revision: 1, archived: false, updatedAt: 0 };
+  rpc.list.mockResolvedValue({ _tag: "Success", value: [item] });
+  rpc.get.mockResolvedValue({
+    _tag: "Success",
+    value: { ...item, format: 1, graph: { nodes: [step], links: [] } },
+  });
+  rpc.ask
+    .mockResolvedValueOnce({
+      _tag: "Success",
+      value: {
+        message: "It looks complete.",
+        upsert: [],
+        configure: [],
+        connect: [],
+        remove: [],
+        disconnect: [],
+      },
+    })
+    .mockResolvedValueOnce({ _tag: "Failure" });
+  await using screen = await render(view("remote", "w"));
+  const button = (name: string) => screen.getByRole("button", { name, exact: true });
+  await button("Ask Agent").click();
+  const picker = button("Ask Agent model");
+  await expect.element(picker).toHaveTextContent("GPT-5.5");
+  const message = screen.getByRole("textbox", { name: "Message" });
+  await message.fill("Is anything missing?");
+  await button("Send").click();
+  await expect.element(screen.getByText("It looks complete.")).toBeVisible();
+  expect(rpc.ask.mock.calls[0]?.[0].input).not.toHaveProperty("modelSelection");
+  await picker.click();
+  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  await page.getByRole("option", { name: /Claude Sonnet/ }).click();
+  await expect.element(picker).toHaveTextContent("Claude Sonnet");
+  await message.fill("Add a review step");
+  await button("Send").click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent(
+      "Couldn’t get a reply from the chosen model. Check the connection and its provider, or choose another model.",
+    );
+  expect(rpc.ask.mock.calls[1]?.[0].input.modelSelection).toEqual({
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-sonnet",
+  });
 });

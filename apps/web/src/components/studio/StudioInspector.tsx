@@ -1,5 +1,6 @@
 import { studioEvent } from "@t3tools/shared/studio";
 import { StudioRules, type StudioProcesses } from "./StudioRules";
+import type { StudioModels } from "./StudioModels";
 import { useGT, useMessages } from "gt-react";
 import {
   BotIcon,
@@ -35,6 +36,7 @@ export function stepLabel(graph: Graph, node: Step) {
 type Props = {
   progress?: StepProgress | undefined;
   processes?: StudioProcesses | undefined;
+  models?: StudioModels | undefined;
   ask?: (() => void) | undefined;
   source?: StudioSourceTarget | undefined;
   readOnly: boolean;
@@ -50,6 +52,7 @@ type Props = {
 export function StudioInspector({
   progress,
   processes,
+  models,
   ask,
   source,
   graph,
@@ -195,6 +198,7 @@ export function StudioInspector({
           <StudioRules
             step={step}
             processes={processes}
+            models={models}
             send={send}
             readOnly={readOnly}
             connected={connected}

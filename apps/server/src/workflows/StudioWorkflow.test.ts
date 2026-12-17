@@ -6,6 +6,7 @@ import {
   ThreadId,
   ProviderInstanceId,
   studioWorkflowName,
+  type ModelSelection,
   type StudioStep,
   type StudioDocument,
   type StudioGraph,
@@ -26,6 +27,7 @@ import {
   encodeSnapshot,
   resolveStudioGraph,
   unavailable,
+  unavailableStepModel,
   type StudioSnapshot,
 } from "../project/StudioSnapshot.ts";
 import { makeStudioWorkflow } from "./StudioWorkflow.ts";
@@ -194,7 +196,7 @@ type Call = Parameters<WorkflowAgents["Service"]["start"]>[0];
 const harness = Effect.fnUntraced(function* (
   docs: StudioDocument[],
   reply: (call: Call, index: number) => AgentResult,
-  launch?: Pick<StudioSnapshot["launch"], "model" | "chat"> & { threadId: ThreadId },
+  launch?: Pick<StudioSnapshot["launch"], "model" | "chat"> & { threadId?: ThreadId },
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const filename = yield* fileSystem.makeTempFileScoped();
@@ -211,7 +213,7 @@ const harness = Effect.fnUntraced(function* (
     interrupt: () => Effect.succeed("stopped"),
   });
   const snapshot = yield* resolveStudioGraph(
-    { ...input, ...(launch && { threadId: launch.threadId }) },
+    { ...input, ...(launch?.threadId ? { threadId: launch.threadId } : {}) },
     resolver(docs),
   );
   const encoded = yield* encodeSnapshot({
@@ -345,6 +347,71 @@ it.effect(
         }),
       );
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("runs each agent step on its own model and everything else on the run's model", () =>
+  Effect.gen(function* () {
+    const pick = (model: string) => ({ instanceId: ProviderInstanceId.make("codex"), model });
+    const [run, own, separate, inner] = [pick("run"), pick("own"), pick("separate"), pick("inner")];
+    const agent = (id: string, settings?: { fresh: boolean; model?: ModelSelection }) =>
+      node("agent", id, settings ? { settings: { kind: "agent", ...settings } } : {});
+    const docs = [
+      document(
+        "root",
+        [
+          node("hook", "audit", { settings: { kind: "hook", on: "start", action: "agent" } }),
+          agent("plan"),
+          agent("review", { fresh: false, model: own }),
+          agent("check", { fresh: true, model: separate }),
+          node("process", "ship", { settings: { kind: "process", workflowId: "child" } }),
+          agent("finish"),
+        ],
+        [
+          link("plan", "review"),
+          link("review", "check"),
+          link("check", "ship"),
+          link("ship", "finish"),
+        ],
+      ),
+      document("child", [agent("build", { fresh: true, model: inner })]),
+    ];
+    // A new thread starts on `model`; a continued one switches with the message it is sent.
+    const ranOn = (call: Call) => (call.thread ? call.studioMessage?.modelSelection : call.model);
+    const expected = [run, run, own, separate, inner, run];
+    for (const threadId of [undefined, ThreadId.make("chat")]) {
+      const { boot, calls } = yield* harness(docs, () => done("ok"), {
+        model: run,
+        ...(threadId ? { threadId, chat: { attachments: [] } } : {}),
+      });
+      yield* boot(
+        Effect.gen(function* () {
+          const engine = yield* Workflows;
+          const started = { ...ref, ...(threadId ? { threadId } : {}) };
+          const { runId } = yield* engine.start(studioWorkflowName, started, options);
+          assert.equal(
+            (yield* engine.waitFor(runId, (r) => r.endedAt !== null)).status,
+            "completed",
+          );
+          const conversation = threadId ?? "agent-2";
+          assert.deepStrictEqual(
+            calls.map((call) => call.thread),
+            [undefined, threadId, conversation, undefined, undefined, conversation],
+          );
+          assert.deepStrictEqual(calls.map(ranOn), expected);
+          if (threadId)
+            assert.deepStrictEqual(
+              calls.map((call) => call.studioMessage?.modelSelection),
+              expected,
+            );
+        }),
+      );
+    }
+    assert.equal(
+      unavailableStepModel(docs, (model) => model !== inner),
+      "child · build · inner is unavailable. Enable its provider or choose another model.",
+    );
+    assert.isUndefined(unavailableStepModel([root, child], () => false));
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect(

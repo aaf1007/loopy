@@ -1,4 +1,4 @@
-import type { StudioProposal } from "@t3tools/contracts";
+import { ProviderInstanceId, type StudioProposal } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { createNode, edit, emptyHistory, type Graph } from "./studio.logic";
 import { proposeGraph, graphChanges } from "./studioProposal.logic";
@@ -89,6 +89,25 @@ it("previews settings-only edits, persists settings on text edits, and allows an
       configure: [{ id: plan.id, settings: { kind: "trigger", on: "chat" } }],
     }),
   ).toBeNull();
+});
+
+it("keeps the model the user chose for a step through suggested settings, edits and resets", () => {
+  const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+  const chosen: Graph = {
+    ...base,
+    nodes: [{ ...plan, settings: { kind: "agent", fresh: false, model } }, rules],
+  };
+  const separate = { kind: "agent", fresh: true } as const;
+  const graph = proposeGraph(chosen, {
+    ...empty,
+    configure: [{ id: plan.id, settings: separate }],
+  })!;
+  expect(graph.nodes[0]?.settings).toEqual({ ...separate, model });
+  const changed = proposeGraph(graph, { ...empty, upsert: [{ ...plan, text: "Revised" }] })!;
+  expect(changed.nodes[0]?.settings).toEqual({ ...separate, model });
+  expect(proposeGraph(graph, { ...empty, configure: [{ id: plan.id, settings: null }] })).toEqual(
+    chosen,
+  );
 });
 
 it("requires a hook action and resolves linked processes by exact active name in this project", () => {

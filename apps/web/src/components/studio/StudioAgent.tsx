@@ -1,6 +1,11 @@
 import { observeResize } from "~/lib/observeResize";
 import { randomUUID } from "~/lib/utils";
-import { studioContextLimit, type StudioAskInput, type StudioProposal } from "@t3tools/contracts";
+import {
+  studioContextLimit,
+  type ModelSelection,
+  type StudioAskInput,
+  type StudioProposal,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowUpIcon,
@@ -15,6 +20,7 @@ import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { stepLabel } from "./StudioInspector";
 import { kinds, portLabel, NodeIcon } from "./StudioNode";
+import { missingModel, StudioModelPicker, type StudioModels } from "./StudioModels";
 import { StudioSettingsPreview, type StudioProcesses } from "./StudioRules";
 import { graphChanges, proposeGraph, sameSettings } from "./studioProposal.logic";
 import type { Graph, Step, Edit, Link } from "./studio.logic";
@@ -31,6 +37,8 @@ export function useStudioAgent(base: Graph) {
   const [focus, setFocus] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [original, setOriginal] = useState(false);
+  // Kept while this editor is open. Without a choice, the project's text generation model answers.
+  const [model, setModel] = useState<ModelSelection>();
   const stale = !!pending && pending.base !== base;
   const preview = open && !original && !stale ? pending?.graph : undefined;
   function show(node?: Step) {
@@ -53,12 +61,15 @@ export function useStudioAgent(base: Graph) {
     propose,
     preview,
     setOriginal,
+    model,
+    setModel,
   };
 }
 
 export function StudioAgentPanel({
   chat,
   processes,
+  models,
   ask,
   base,
   apply,
@@ -67,6 +78,7 @@ export function StudioAgentPanel({
 }: {
   chat: ReturnType<typeof useStudioAgent>;
   processes: StudioProcesses | undefined;
+  models: StudioModels["ask"] | undefined;
   ask: AskStudio;
   base: Graph;
   apply: (action: Edit) => void;
@@ -86,7 +98,8 @@ export function StudioAgentPanel({
   const graph = pending && !stale ? pending.graph : base;
   const node = graph.nodes.find((step) => step.id === focus);
   const tooLarge = open && JSON.stringify(graph).length > studioContextLimit;
-  const blocked = disabled || !!request || tooLarge;
+  const unavailable = !!models && missingModel(models, chat.model);
+  const blocked = disabled || !!request || tooLarge || unavailable;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Abort the remote request when this editor is disposed.
   useEffect(() => () => request?.controller.abort(), [request]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Restore composer focus on open and keep the latest response in view.
@@ -118,6 +131,7 @@ export function StudioAgentPanel({
         focus: node?.id ?? null,
         history: turns.slice(-6).map(({ question, answer }) => ({ question, answer })),
         question,
+        ...(chat.model ? { modelSelection: chat.model } : {}),
       },
       controller.signal,
     );
@@ -125,7 +139,13 @@ export function StudioAgentPanel({
     setRequest(null);
     if (!reply) {
       setError(
-        gt("Couldn’t get a reply. Check the connection and text generation model, then try again."),
+        chat.model
+          ? gt(
+              "Couldn’t get a reply from the chosen model. Check the connection and its provider, or choose another model.",
+            )
+          : gt(
+              "Couldn’t get a reply. Check the connection and text generation model, then try again.",
+            ),
       );
       return;
     }
@@ -193,9 +213,13 @@ export function StudioAgentPanel({
                 : gt("How should this workflow work?")}
             </h3>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {gt(
-                "Your text generation model gets the workflow and recent messages. Review edits here before applying them. Linked files stay unchanged.",
-              )}
+              {models
+                ? gt(
+                    "The selected model gets the workflow and recent messages. Review edits here before applying them. Linked files stay unchanged.",
+                  )
+                : gt(
+                    "Your text generation model gets the workflow and recent messages. Review edits here before applying them. Linked files stay unchanged.",
+                  )}
             </p>
             {(node
               ? [
@@ -319,7 +343,24 @@ export function StudioAgentPanel({
             }
           }}
         />
-        <div className="flex items-center justify-end">
+        {unavailable && (
+          <p role="alert" className="text-xs text-destructive">
+            {gt("This model’s provider is unavailable here. Choose another model.")}
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-2">
+          {models && (
+            <div className="mr-auto min-w-0">
+              <StudioModelPicker
+                catalog={models}
+                label={gt("Ask Agent model")}
+                value={chat.model}
+                fallback={models.fallback}
+                disabled={disabled || !!request}
+                change={chat.setModel}
+              />
+            </div>
+          )}
           {request ? (
             <Button variant="outline" size="sm" onClick={cancel}>
               <SquareIcon />
