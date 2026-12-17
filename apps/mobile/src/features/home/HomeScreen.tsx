@@ -218,8 +218,9 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const columnMetrics = useNativeColumnLayoutMetrics();
   const activeNewTask = useActiveNewTask();
-  const sidebarRowThreadKey = useSidebarRowThreadKey(primaryColumn?.selectedThreadKey ?? null);
-  const selectedThreadKey = activeNewTask ? null : sidebarRowThreadKey;
+  const openThreadKey = activeNewTask ? null : (primaryColumn?.selectedThreadKey ?? null);
+  // The list selects an agent's parent, but its own checkout needs to stay visible.
+  const selectedThreadKey = useSidebarRowThreadKey(openThreadKey);
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
@@ -457,7 +458,7 @@ export function HomeScreen(props: HomeScreenProps) {
     environmentId: props.selectedEnvironmentId,
     items: flatItems,
     threads: props.threads,
-    selectedThreadKey,
+    openThreadKey,
   });
   const threadListV2Items = worktrees.items;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole

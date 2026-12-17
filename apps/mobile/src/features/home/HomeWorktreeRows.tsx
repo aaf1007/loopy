@@ -67,7 +67,7 @@ export function useHomeWorktrees(input: {
   readonly items: readonly ThreadListV2ListItem[];
   /** Every shell: unsettled work anywhere, and the selected thread, keep a checkout listed. */
   readonly threads: readonly EnvironmentThreadShell[];
-  readonly selectedThreadKey: string | null;
+  readonly openThreadKey: string | null;
 }) {
   const servers = useServerConfigs();
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -96,10 +96,10 @@ export function useHomeWorktrees(input: {
     signatures.current = next.signatures;
   }, [signatures, targets, unsettled]);
   const selected =
-    input.selectedThreadKey === null
+    input.openThreadKey === null
       ? undefined
       : input.threads.find(
-          (thread) => scopedThreadKey(thread.environmentId, thread.id) === input.selectedThreadKey,
+          (thread) => scopedThreadKey(thread.environmentId, thread.id) === input.openThreadKey,
         );
   const key = input.scope?.key;
   const grouped = groupHomeWorktrees({

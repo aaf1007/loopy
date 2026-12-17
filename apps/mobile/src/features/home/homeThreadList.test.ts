@@ -135,12 +135,39 @@ describe("home project scopes", () => {
       projectId,
       id: ThreadId.make("parked"),
       title: "parked",
+      delegatedFrom: { environmentId, threadId: ThreadId.make("three"), title: "three" },
       worktreePath: "/empty",
       settledOverride: "settled",
     });
     expect(labels(group([], { inUse: [parked] })).slice(2, 4)).toEqual([
       "loopy/empty",
       "loopy/sidebar",
+    ]);
+    const withDraft = buildThreadListV2ListItems({
+      items: [],
+      pendingTasks: [
+        {
+          kind: "draft",
+          key: "draft-task:next",
+          draftKey: "next",
+          title: "Next",
+          createdAt: "2026-06-01T00:00:00.000Z",
+          environmentId,
+          projectId,
+          projectTitle: undefined,
+          projectCwd: undefined,
+          draft: {
+            text: "Next",
+            attachments: [],
+            workspaceSelection: { mode: "local", branch: "loopy/empty", worktreePath: "/empty" },
+          },
+        },
+      ],
+    });
+    expect(labels(group([], { items: withDraft }))).toEqual([
+      "v2-pending",
+      "loopy/empty",
+      "v2-inactive-checkouts",
     ]);
     expect(group([side.key]).items).toHaveLength(5);
     expect(group([side.key]).items.at(-1)?.type).toBe("v2-settled-shelf");
