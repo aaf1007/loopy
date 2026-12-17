@@ -126,6 +126,7 @@ it("settles and recovers a finished worktree agent from its row without opening 
   );
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Answer 0 for lead.", { exact: true })).toBeVisible();
   const group = page.getByRole("button", { name: "2 agents", exact: true });
   await expect.element(group).toBeVisible();
   (group.element() as HTMLButtonElement).focus();
@@ -165,19 +166,20 @@ it("settles and recovers a finished worktree agent from its row without opening 
   await userEvent.hover(parser);
   await expect.element(page.elementLocator(action(children[0]!.id)!)).toBeVisible();
   expect(label(children[0]!.id)).toBe("Settle thread");
-  expect(pressed(action(children[0]!.id))).toBe(action(children[0]!.id));
-  await userEvent.click(action(children[0]!.id)!);
+  const target = pressed(action(children[0]!.id));
+  expect(target).toBe(action(children[0]!.id));
+  target!.click();
+  await vi.waitFor(() => expect(lifecycle()).toEqual([["thread.settle", children[0]!.id]]));
   await vi.waitFor(() => expect(label(children[0]!.id)).toBe("Un-settle thread"));
-  expect(lifecycle()).toEqual([["thread.settle", children[0]!.id]]);
   // The sibling, the coordinator and the route stay where they were.
   await expect.element(page.getByRole("button", { name: /^Thread linter · / })).toBeVisible();
   await expect.element(page.elementLocator(parentRow!)).toBeVisible();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
 
   await userEvent.hover(parser);
-  await userEvent.click(action(children[0]!.id)!);
+  pressed(action(children[0]!.id))!.click();
+  await vi.waitFor(() => expect(lifecycle().at(-1)).toEqual(["thread.unsettle", children[0]!.id]));
   await vi.waitFor(() => expect(label(children[0]!.id)).toBe("Settle thread"));
-  expect(lifecycle().at(-1)).toEqual(["thread.unsettle", children[0]!.id]);
 
   // The keyboard reaches the same Settle from the agent's row.
   await commands.resetPointer();
