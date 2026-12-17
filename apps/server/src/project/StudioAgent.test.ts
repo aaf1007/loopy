@@ -88,7 +88,10 @@ it.effect("asks the chosen model without a fallback, or else the project's model
           ServerSettings.layerTest({
             textGenerationModelSelection: pick("codex", "project-model"),
             providerInstances: {
-              claude_off: { driver: ProviderDriverKind.make("claudeAgent"), enabled: false },
+              [ProviderInstanceId.make("claude_off")]: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                enabled: false,
+              },
             },
           }),
           Layer.mock(TextGeneration.TextGeneration)({

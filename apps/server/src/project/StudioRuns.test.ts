@@ -86,9 +86,13 @@ it.effect("starts a run only when every chosen step model can run in the project
           }),
           ServerSettings.layerTest({
             workflowsEnabled: true,
-            providerInstances: { codex_work: { driver: ProviderDriverKind.make("codex") } },
+            providerInstances: {
+              [ProviderInstanceId.make("codex_work")]: { driver: ProviderDriverKind.make("codex") },
+            },
             projectSettingsOverrides: {
-              [projectId]: { providerInstances: { claudeAgent: { enabled: false } } },
+              [projectId]: {
+                providerInstances: { [ProviderInstanceId.make("claudeAgent")]: { enabled: false } },
+              },
             },
           }),
           Layer.mock(ThreadManagement.ThreadManagementService)({}),
