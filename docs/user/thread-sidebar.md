@@ -344,11 +344,9 @@ the snooze. Enable **Snooze until limits reset** in thread behavior settings to
 snooze limit stops by default. Providers without a reset time offer manual
 retry and the normal snooze choices.
 
-On web and desktop, use **Agents** to follow work delegated to subagents. Click
-a subagent there or on its conversation card to open its thread in the main view.
-On mobile, open a subagent from its conversation card or **Agents**. On iOS
-layouts with an inspector, its thread opens beside the parent. Maximize it to
-fill the screen; close the full-screen view to return to the parent and inspector.
+Use **Agents** to follow work delegated to subagents. Select a subagent there
+or on its conversation card to open its thread in the main view. Use Back to
+return to the parent.
 Stop on a thread also stops the subagents it delegated to.
 Before archiving the parent, wait for its delegated tasks to finish or cancel them.
 
@@ -395,9 +393,9 @@ read-only with **Connect to interact**.
 Subagents and other thread links open in the main view. A subagent you delegated
 has a composer there, and a subagent the agent started is read-only.
 
-On mobile, side chats, subagents and threads on a linked machine open in the
-inspector on layouts that have one, where Maximize fills the screen, and full
-screen everywhere else.
+On mobile, side chats and read-only threads on a linked machine open in the
+inspector on layouts that have one. Choose Maximize to fill the screen.
+On other layouts they open full screen.
 
 ## Side chats
 

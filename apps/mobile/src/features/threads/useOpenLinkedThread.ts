@@ -14,25 +14,17 @@ export function useOpenLinkedThread() {
   const navigation = useNavigation();
   const route = useRoute<Route<string, { environmentId?: string; threadId?: string }>>();
   const openInspector = useOpenThreadInspector();
-  const openInInspector = use(ThreadInspectorNavigationContext);
   return (target: { readonly environmentId: string; readonly threadId: string }) => {
-    if (openInInspector) {
-      openInInspector({ type: "thread", ...target });
-      return;
-    }
     const state = navigation.getState();
     const step = state ? linkedThreadStep(state, target) : "push";
-    if (
+    const source =
       step === "push" &&
       route.name === "Thread" &&
       route.params?.environmentId &&
-      route.params.threadId &&
-      openInspector(
-        { environmentId: route.params.environmentId, threadId: route.params.threadId },
-        { type: "thread", ...target },
-      )
-    )
-      return;
+      route.params.threadId
+        ? { environmentId: route.params.environmentId, threadId: route.params.threadId }
+        : null;
+    if (openInspector(source, { type: "thread", ...target })) return;
     if (step === "pop") navigation.dispatch(StackActions.pop());
     else if (step === "push") navigation.dispatch(StackActions.push("Thread", target));
   };
@@ -40,7 +32,7 @@ export function useOpenLinkedThread() {
 
 /**
  * Opens a linked environment's thread read-only, read through `linked.viaEnvironmentId`: in the
- * inspector where the layout has one, as subagents and side chats do, else as its own screen.
+ * inspector where the layout has one, as side chats do, else as its own screen.
  * `source` is the thread it opens from when the caller is not that thread's own screen.
  */
 export function useOpenLinkedThreadRead() {
