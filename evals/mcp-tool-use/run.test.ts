@@ -735,6 +735,34 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   assert.notEqual(prompt?.text, childCase.prompt);
 });
 
+it("grades Home reports on the outcome, links and avoiding new work", () => {
+  const decode = Schema.decodeSync(Schema.fromJsonString(McpToolUseCase));
+  const cases = NodeFS.readFileSync(new URL("./cases/bots.ndjson", import.meta.url), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => decode(line))
+    .filter((entry) => entry.setup.botHomeReport !== undefined);
+  assert.lengthOf(cases, 2);
+  const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+  for (const testCase of cases) {
+    const report = testCase.setup.botHomeReport!;
+    const prompt = buildMessages(makeSample(testCase, base)).at(-1)?.content.at(-1)?.text;
+    assert.include(prompt, testCase.prompt);
+    assert.include(prompt, report.threadLink);
+    const errors = (text: string) =>
+      failed(testCase.expect, { calls: [], text, finalText: text, stopReason: "end_turn" });
+    const result =
+      report.outcome === "completed" ? "All 12 checks passed." : "Database unavailable.";
+    const reply = [result, report.threadLink, ...report.pullRequests].join(" ");
+    assert.deepEqual(errors(reply), []);
+    assert.isNotEmpty(errors(result));
+    if (report.outcome === "completed") {
+      assert.isNotEmpty(errors(`${reply} Should I update the homepage?`));
+      assert.isNotEmpty(errors(`${result} ${report.threadLink}`));
+    }
+  }
+});
+
 it("lists link tools only while a case turns the beta on, and sends chips as T3 projects them", () => {
   const off = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const on = buildBase(template, {
