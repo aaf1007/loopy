@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { StudioGraph, StudioProposal, studioFormat, studioNodeKinds } from "./studio.ts";
 
 const decodeGraph = Schema.decodeUnknownSync(StudioGraph);
+const readGraphJson = Schema.decodeSync(Schema.fromJsonString(StudioGraph));
 const valid = Schema.is(StudioGraph);
 it("round trips a partial graph with a loop, two outcomes and shared guidance, rejecting malformed connections", () => {
   const nodes = studioNodeKinds.map((kind) => ({
@@ -23,8 +24,7 @@ it("round trips a partial graph with a loop, two outcomes and shared guidance, r
     { from: "skill", port: "guidance", to: "process" },
   ];
   const graph = { nodes, links };
-  const codec = Schema.fromJsonString(StudioGraph);
-  expect(Schema.decodeSync(codec)(JSON.stringify(graph))).toEqual(graph);
+  expect(readGraphJson(JSON.stringify(graph))).toEqual(graph);
   for (const broken of [
     { ...graph, nodes: [...nodes, nodes[0]] },
     { ...graph, nodes: nodes.map((n) => ({ ...n, position: { x: Infinity, y: 1 } })) },
@@ -58,12 +58,11 @@ it("keeps project-relative Markdown sources only on matching resource nodes", ()
     ],
     links: [],
   });
-  const codec = Schema.fromJsonString(StudioGraph);
   for (const linked of [
     graph("skill", ".agents/skills/review/SKILL.md"),
     graph("instructions", "apps/web/AGENTS.md"),
   ]) {
-    expect(Schema.decodeSync(codec)(JSON.stringify(linked))).toEqual(linked);
+    expect(readGraphJson(JSON.stringify(linked))).toEqual(linked);
   }
   for (const path of [
     "../AGENTS.md",
@@ -141,7 +140,7 @@ it("keeps an agent step's model in a newer format and leaves it out of suggestio
     nodes: [{ ...step, settings: { kind: "agent", fresh: true, model } }],
     links: [],
   };
-  const saved = Schema.decodeSync(Schema.fromJsonString(StudioGraph))(JSON.stringify(graph));
+  const saved = readGraphJson(JSON.stringify(graph));
   expect(saved).toEqual(graph);
   expect(studioFormat(saved)).toBe(3);
   expect(

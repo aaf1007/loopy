@@ -7,7 +7,7 @@ import { render } from "../../../test/render";
 import { StudioEditor } from "./StudioEditor";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
-import { createNode, emptyHistory, type Graph, type Step } from "./studio.logic";
+import { createNode, emptyHistory, type Graph, type History, type Step } from "./studio.logic";
 import type { StudioModels } from "./StudioModels";
 
 const rpc = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn() }));
@@ -267,7 +267,10 @@ it("won't send Ask Agent a chosen model whose provider went away until another i
   const remaining = entries.filter((entry) => entry.instanceId !== "claudeAgent");
   function Ask() {
     const [catalog, setCatalog] = useState(models);
-    const [history, write] = useState({ ...emptyHistory, present: { nodes: [step], links: [] } });
+    const [history, write] = useState<History>({
+      ...emptyHistory,
+      present: { nodes: [step], links: [] },
+    });
     return (
       <div style={{ width: 1000, height: 720 }} className="flex flex-col">
         <button
