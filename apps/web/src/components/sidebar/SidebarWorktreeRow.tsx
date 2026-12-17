@@ -72,9 +72,9 @@ export function SidebarWorktreeRow(props: {
               onClick={() => props.toggle(checkout.key, expanded)}
               aria-expanded={expanded}
               className={cn(
-                "flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-2 text-left text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-2 text-left text-sm text-sidebar-foreground @max-[12rem]/checkout:ps-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 showNewThread &&
-                  "pointer-coarse:pe-8 pointer-fine:group-hover/checkout:pe-7 pointer-fine:group-has-[[data-sidebar-action-for]:focus]/checkout:pe-7",
+                  "pointer-coarse:pe-8 pointer-fine:group-hover/checkout:pe-8 pointer-fine:group-has-[[data-sidebar-action-for]:focus]/checkout:pe-8",
               )}
             />
           }

@@ -1,4 +1,5 @@
 import "@fontsource-variable/inter";
+import "@fontsource-variable/inter";
 import appCss from "../index.css?inline";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -823,7 +824,7 @@ describe("sidebar projects layout", () => {
   });
 
   it("keeps the last segment of worktree names that share a prefix in view at the narrowest width", async () => {
-    // Desktop width: below it, buttons grow for touch and the sidebar becomes a sheet.
+    // Start at desktop width, then check the larger touch target used in a narrow window.
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     await page.viewport(1280, 800);
     await using _viewport = {
@@ -892,17 +893,20 @@ describe("sidebar projects layout", () => {
       ]),
     );
     using _inventory = vi.spyOn(vcsEnvironment, "listWorktrees").mockReturnValue(query);
-    // A sidebar of this width, less its 1px border.
+    // Use the bundled font so the ticket measurements do not depend on the host's system font.
+    await document.fonts.load('500 14px "Inter Variable"');
     const sidebar = (width: number) => (
       <SidebarProvider>
-        <div className="flex h-[40rem] flex-col" style={{ width: width - 1 }}>
+        <div
+          className="flex h-[40rem] flex-col"
+          style={{ width: width - 1, fontFamily: "Inter Variable" }}
+        >
           <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
         </div>
       </SidebarProvider>
     );
     await using screen = await render(sidebar(resolveThreadSidebarMinimumWidth(0)));
     await userEvent.click(screen.getByRole("button", { name: "Show 6 more worktrees" }));
-    await document.fonts.ready;
     const rowFor = (branch: string) =>
       screen.getByRole("button", { name: new RegExp(`^${branch}`) });
     const nameOf = (branch: string) => {
@@ -942,16 +946,15 @@ describe("sidebar projects layout", () => {
     );
 
     // On hover the New thread button takes the status's place, and the name gives way to it.
-    await userEvent.hover(waitingRow);
     const newThread = screen.getByRole("button", { name: `New thread in ${branches[0]}` });
-    await expect
-      .poll(
-        () =>
-          tailInView(branches[0]!) &&
-          nameOf(branches[0]!).tail.getBoundingClientRect().right <=
-            newThread.element().getBoundingClientRect().left,
-      )
-      .toBe(true);
+    for (const viewportWidth of [1280, 600]) {
+      await page.viewport(viewportWidth, 800);
+      await userEvent.hover(waitingRow);
+      await expect.poll(() => tailInView(branches[0]!)).toBe(true);
+      expect(nameOf(branches[0]!).label.getBoundingClientRect().right).toBeLessThanOrEqual(
+        newThread.element().getBoundingClientRect().left,
+      );
+    }
 
     await screen.rerender(sidebar(320));
     for (const branch of branches) {
