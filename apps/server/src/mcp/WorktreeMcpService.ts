@@ -211,13 +211,13 @@ const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => undefined),
         );
       const checkoutPath = existingRef?.worktreePath ?? null;
+      const guidance =
+        checkoutPath === null
+          ? "already exists. Check t3_worktree_list for its checkout."
+          : `already exists and is checked out at '${checkoutPath}'. Inspect that checkout in place, including uncommitted changes.`;
       return yield* failure(
         "invalid_request",
-        `Branch '${input.branch}' already exists${
-          checkoutPath === null ? "" : ` and is checked out at '${checkoutPath}'`
-        }. Choose a different branch name, or delete the existing branch${
-          checkoutPath === null ? "" : " and its worktree"
-        } first.`,
+        `Branch '${input.branch}' ${guidance} Choose a different branch name only if the user requested a new worktree.`,
       );
     }
 
