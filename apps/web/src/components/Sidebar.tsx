@@ -96,7 +96,6 @@ import {
 } from "react";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
-import { openSideThread } from "../lib/sideChatPane";
 
 import {
   isAtomCommandInterrupted,
@@ -1806,17 +1805,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
   };
   const subagentSummaries = projectFolders === null ? null : summarizeSubagentsByParent(threads);
-  const openSubagentBeside = useStableCallback(
-    (parentRef: ScopedThreadRef, subagentId: ThreadId) => {
-      const place = openSideThread({
-        threadRef: scopeThreadRef(parentRef.environmentId, subagentId),
-        panelRef: parentRef,
-        intent: "panel",
-        navigate: (threadRef) => void navigateToThread(threadRef),
-      });
-      if (place === "panel") void navigateToThread(parentRef);
-    },
-  );
 
   const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
     const dropId = queuePendingFileDrop({ threadRef, files });
@@ -1975,13 +1963,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const attemptSettle = (
     threadRef: ScopedThreadRef,
-    opts: { coSettlingKeys?: ReadonlySet<string> } = {},
+    // An agent's row stays in its group when settled, so settling it from there keeps the route.
+    opts: { coSettlingKeys?: ReadonlySet<string>; advance?: boolean } = {},
   ) => {
     void (async () => {
       const threadKey = scopedThreadKey(threadRef);
       if (settlingThreadKeysRef.current.has(threadKey)) return;
       settlingThreadKeysRef.current.add(threadKey);
-      const navigateAfterSettle = planForwardNavigation(threadKey, opts.coSettlingKeys);
+      const navigateAfterSettle =
+        opts.advance === false ? null : planForwardNavigation(threadKey, opts.coSettlingKeys);
       if (navigateAfterSettle) departRouteThread(threadKey);
       const result = await settleThread(threadRef);
       settlingThreadKeysRef.current.delete(threadKey);
@@ -4028,7 +4018,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     EMPTY_PROVIDER_ENTRIES
                                   }
                                   onOpen={navigateToThread}
-                                  onOpenBeside={openSubagentBeside}
+                                  settlementSupported={serverConfigs.has(thread.environmentId)}
+                                  onSettle={(ref) => attemptSettle(ref, { advance: false })}
+                                  onUnsettle={attemptUnsettle}
                                 />
                               ) : undefined
                             }

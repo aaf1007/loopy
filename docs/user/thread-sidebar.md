@@ -216,8 +216,10 @@ it. A thread cannot move to another project. `mod+1` through `mod+9` and the nex
 thread shortcuts follow the order you see.
 
 Expand the agent count below a thread to see each agent’s name, branch and status. Choose a
-row to open the conversation or use **Open beside this thread** to keep the parent in view.
-Opening a conversation leaves your Git checkout alone. Finished agents stay in the group.
+row to open the conversation. Opening a conversation leaves your Git checkout alone. Finished
+agents stay in the group. Hover a finished agent and choose **Settle thread** to
+[settle](#settle-finished-work) it; the parent thread and the other agents stay as they are.
+A settled agent stays in the group too, and **Un-settle thread** brings it back.
 You can send another message to a managed agent. A lock marks a view-only session.
 
 Ask Loopy to “work on a worktree” to continue the current conversation in a separate checkout.
@@ -349,13 +351,9 @@ the snooze. Enable **Snooze until limits reset** in thread behavior settings to
 snooze limit stops by default. Providers without a reset time offer manual
 retry and the normal snooze choices.
 
-On web and desktop, use **Agents** to follow work delegated to subagents. Click
-a subagent there or on its conversation card to open it in the right panel,
-beside the thread you are in. See
-[Open a thread beside the one you are in](#open-a-thread-beside-the-one-you-are-in).
-On mobile, open a subagent from its conversation card or **Agents**. On iOS
-layouts with an inspector, its thread opens beside the parent. Maximize it to
-fill the screen; close the full-screen view to return to the parent and inspector.
+Use **Agents** to follow work delegated to subagents. Select a subagent there
+or on its conversation card to open its thread in the main view. Use Back to
+return to the parent.
 Stop on a thread also stops the subagents it delegated to.
 Before archiving the parent, wait for its delegated tasks to finish or cancel them.
 
@@ -382,28 +380,29 @@ back the standard rows.
 
 ## Open a thread beside the one you are in
 
-On web and desktop, a subagent, a side chat, and a
+On web and desktop, a side chat and a
 [thread on a linked machine](remote-access.md#read-a-linked-machines-threads)
-all open the same way. Click one to open it as a tab in the right panel, so the
+open the same way. Click one to open it as a tab in the right panel, so the
 thread you are in stays in view. Hold ⌘ (Ctrl on Windows and Linux) while you
 click, or middle-click, to open it in the main view instead. With the keyboard,
 Enter and ⌘/Ctrl + Enter do the same. Right-click for **Open in side panel** and
 **Open in main view**.
 
 To make the main view the place a plain click opens them, set **Settings → Chat →
-Open subagents and side chats in** to **Main view**. The modifier then opens
+Open side chats and linked threads in** to **Main view**. The modifier then opens
 the side panel.
 
 From a tab, **Open in main view** at the top of the tab, or in the tab's
 right-click menu, moves it to the main view. The bottom of the view depends on
-the thread: a side chat or a subagent you delegated has a composer, a subagent
-the agent started is read-only, and a thread on a linked machine is read-only
-with **Connect to interact**.
+the thread: a side chat has a composer, and a thread on a linked machine is
+read-only with **Connect to interact**.
 
-Other thread links open in the main view as before.
+Subagents and other thread links open in the main view. A subagent you delegated
+has a composer there, and a subagent the agent started is read-only.
 
-On mobile these threads open in the inspector on layouts that have one, where
-Maximize fills the screen, and full screen everywhere else.
+On mobile, side chats and read-only threads on a linked machine open in the
+inspector on layouts that have one. Choose Maximize to fill the screen.
+On other layouts they open full screen.
 
 ## Side chats
 
@@ -414,7 +413,7 @@ On web and desktop, start a message with `/side` or `/btw`, then your question.
 You can also choose **Side chat** from the **+** menu in the right panel. The side
 chat opens as a tab there, with its own composer. Side chats do not show in the
 sidebar. Find one again under **Side chats** in thread details, where it opens
-[like a subagent does](#open-a-thread-beside-the-one-you-are-in).
+[beside the thread](#open-a-thread-beside-the-one-you-are-in).
 
 A side chat works in the same folder as the thread and starts with the permissions,
 model, and reasoning level shown in the thread's composer, including for its first

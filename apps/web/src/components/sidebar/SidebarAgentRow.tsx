@@ -7,7 +7,7 @@ import {
   ClockIcon,
   LockIcon,
   SquareIcon,
-  PanelRightIcon,
+  Undo2Icon,
   ChevronRightIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -66,7 +66,7 @@ export function SidebarAgentRow({
   description,
   readOnly,
   onOpen,
-  onOpenBeside,
+  settleAction,
   provider,
 }: {
   childKey?: string;
@@ -78,7 +78,8 @@ export function SidebarAgentRow({
   description: string;
   readOnly?: boolean;
   onOpen: () => void;
-  onOpenBeside?: () => void;
+  /** Settle for a finished agent, Un-settle for a settled one. */
+  settleAction?: { readonly settled: boolean; readonly onSelect: () => void } | undefined;
   provider: ReactNode;
 }) {
   const gt = useGT();
@@ -121,8 +122,8 @@ export function SidebarAgentRow({
             aria-hidden
             className={cn(
               "absolute end-1.5 size-3 text-sidebar-muted-foreground pointer-coarse:static pointer-coarse:shrink-0",
-              onOpenBeside &&
-                "pointer-fine:group-focus-within/agent:invisible pointer-fine:group-hover/agent:invisible",
+              settleAction &&
+                "pointer-fine:group-hover/agent:invisible pointer-fine:group-has-[:focus-visible]/agent:invisible",
               state === "working" && "size-2 fill-current text-primary",
               state === "needsYou" && "text-warning-foreground",
               state === "failed" && "text-error-foreground",
@@ -131,18 +132,24 @@ export function SidebarAgentRow({
         </TooltipTrigger>
         <TooltipPopup side="right">{description}</TooltipPopup>
       </Tooltip>
-      {onOpenBeside && (
+      {settleAction && (
         <Tooltip>
           <TooltipTrigger
             render={<button type="button" />}
-            aria-label={gt("Open beside this thread")}
+            aria-label={settleAction.settled ? gt("Un-settle thread") : gt("Settle thread")}
             data-sidebar-action-for={childKey}
-            className="absolute end-0 flex size-6 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground hover:text-sidebar-foreground pointer-fine:opacity-0 pointer-fine:group-focus-within/agent:opacity-100 pointer-fine:group-hover/agent:opacity-100"
-            onClick={onOpenBeside}
+            className="absolute end-0 flex size-6 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-fine:opacity-0 pointer-fine:group-hover/agent:opacity-100 pointer-fine:group-has-[:focus-visible]/agent:opacity-100"
+            onClick={settleAction.onSelect}
           >
-            <PanelRightIcon className="size-3.5" />
+            {settleAction.settled ? (
+              <Undo2Icon className="size-3.5" />
+            ) : (
+              <CheckIcon className="size-3" />
+            )}
           </TooltipTrigger>
-          <TooltipPopup side="right">{gt("Open beside this thread")}</TooltipPopup>
+          <TooltipPopup side="right">
+            {settleAction.settled ? gt("Un-settle thread") : gt("Settle thread")}
+          </TooltipPopup>
         </Tooltip>
       )}
     </div>

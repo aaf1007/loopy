@@ -14,6 +14,29 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("../../state/threads", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    environmentThreadShells: {
+      threadShellAtom: ({ threadId }: { threadId: string }) =>
+        Atom.make(
+          threadId === "unknown"
+            ? null
+            : {
+                worktreePath: ["worktree", "side-chat"].includes(threadId)
+                  ? "/trees/feature"
+                  : null,
+                delegatedFrom: threadId === "delegated" ? { threadId: "parent" } : null,
+                lineage: {
+                  parentThreadId: threadId === "ordinary" ? null : "parent",
+                  relationshipToParent: threadId === "child" ? "subagent" : null,
+                  sideChat: threadId === "side-chat",
+                },
+              },
+        ),
+    },
+  };
+});
 vi.mock("../layout/AdaptiveWorkspaceLayout", () => ({
   useWorkspacePaneState: () => ({ fileInspector: { supported: harness.inspectorSupported } }),
 }));
@@ -123,12 +146,12 @@ function setup(fromAgents: boolean, fullscreen = false, inspectorSupported = tru
   };
 }
 
-it("opens a subagent from the Agents sheet without replacing the parent thread", () => {
+it("pops a sheet back to its parent when opening an inspector", () => {
   using screen = setup(true);
   const inspector = {
     type: "thread",
     environmentId: screen.source.environmentId,
-    threadId: "child",
+    threadId: "side-chat",
   } as const;
   screen.open(inspector);
   expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "Thread"]);
@@ -144,18 +167,38 @@ it("opens a subagent from the Agents sheet without replacing the parent thread",
   });
 });
 
-it("opens a completion link in the parent inspector", () => {
+it.each(["ordinary", "side-chat"])("keeps a %s link in the parent inspector", (threadId) => {
   using screen = setup(false);
-  screen.openLinked("child");
+  screen.openLinked(threadId);
   expect(screen.state.routes).toHaveLength(2);
   expect(screen.state.routes.at(-1)).toMatchObject({
     key: screen.parentKey,
     params: {
       ...screen.source,
-      inspector: { type: "thread", environmentId: screen.source.environmentId, threadId: "child" },
+      inspector: { type: "thread", environmentId: screen.source.environmentId, threadId },
     },
   });
 });
+
+it("declines to open an agent in the inspector from the Agents sheet", () => {
+  using screen = setup(true);
+  const previous = screen.state;
+  expect(screen.open({ ...screen.source, type: "thread", threadId: "child" })).toBe(false);
+  expect(screen.state).toBe(previous);
+});
+
+it.each(["child", "worktree", "delegated", "unknown"])(
+  "opens a %s link on the main screen and keeps Back",
+  (threadId) => {
+    using screen = setup(false);
+    screen.openLinked(threadId);
+    expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "Thread", "Thread"]);
+    expect(screen.state.routes.at(-1)?.params).toEqual({ ...screen.source, threadId });
+    screen.dispatch(StackActions.pop());
+    expect(screen.state.routes.at(-1)?.key).toBe(screen.parentKey);
+    expect(screen.state.routes.at(-1)?.params).not.toHaveProperty("inspector");
+  },
+);
 
 it.each([
   { inspectorSupported: true, fromAgents: false },
@@ -176,7 +219,7 @@ it.each([
       replace: fromAgents,
     });
     if (inspectorSupported) {
-      // Beside the parent, like a subagent or a side chat; the Agents sheet gives way.
+      // The linked view replaces the Agents sheet and stays beside the parent.
       expect(screen.state.routes.map((route) => route.name)).toEqual(["Home", "Thread"]);
       expect(screen.state.routes.at(-1)).toMatchObject({
         key: screen.parentKey,
@@ -227,9 +270,13 @@ it.each([
   },
 );
 
-it("switches between subagents and devices in the same parent route", () => {
+it("switches between side chats and devices in the same parent route", () => {
   using screen = setup(false);
-  screen.open({ type: "thread", environmentId: screen.source.environmentId, threadId: "child" });
+  screen.open({
+    type: "thread",
+    environmentId: screen.source.environmentId,
+    threadId: "side-chat",
+  });
   const inspector = { type: "device", ...screen.source } as const;
   screen.open(inspector);
   expect(screen.state.routes).toHaveLength(2);

@@ -866,11 +866,11 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "side-thread-open-target",
-    title: msg("Open subagents and side chats in"),
+    title: msg("Open side chats and linked threads in"),
     to: "/settings/chat",
     searchTerms: [
       msg(
-        "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
+        "side chat linked thread click right panel side panel main view command ctrl middle click",
       ),
     ],
   },

@@ -704,8 +704,8 @@ export function ThreadRelationshipsPanel(props: {
     });
   };
 
-  // A subagent or side chat of this thread opens beside it or in its place, as the click asks.
-  const openSideThreadRow = (threadId: ThreadId, intent: SideThreadOpenIntent) => {
+  // A side chat of this thread opens beside it or in its place, as the click asks.
+  const openSideChatRow = (threadId: ThreadId, intent: SideThreadOpenIntent) => {
     openSideThread({
       threadRef: scopeThreadRef(props.environmentId, threadId),
       panelRef: ref,
@@ -861,10 +861,9 @@ export function ThreadRelationshipsPanel(props: {
     const project = projects.find((project) => project.id === node?.thread?.projectId);
     const isSideChat = node?.thread?.lineage.sideChat === true && !isParent;
     const hint = relationshipHint(edge, props.threadId, isSideChat, m);
-    const openProps =
-      isSideChat || (isSubagent && !isParent)
-        ? trigger((intent) => openSideThreadRow(threadId, intent))
-        : { onClick: () => openThread(threadId) };
+    const openProps = isSideChat
+      ? trigger((intent) => openSideChatRow(threadId, intent))
+      : { onClick: () => openThread(threadId) };
     const RelationshipPopup = agent ? ThreadHoverCardPopup : TooltipPopup;
     const relationshipTooltip = agent ? (
       <SubagentTooltipContent
@@ -952,9 +951,7 @@ export function ThreadRelationshipsPanel(props: {
           providers={providers}
           providerEntries={providerEntries}
           driver={providerDriver}
-          onOpenThread={(memberThreadId, intent) =>
-            openSideThreadRow(memberThreadId as ThreadId, intent)
-          }
+          onOpenThread={(memberThreadId) => openThread(memberThreadId as ThreadId)}
           onStop={canStopWorkflow ? () => void stopWorkflow(agent.id) : undefined}
           stopping={stoppingId === agent.id}
           stopDisabled={stoppingId !== null}

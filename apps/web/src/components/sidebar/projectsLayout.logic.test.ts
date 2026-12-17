@@ -13,6 +13,7 @@ import {
   projectsLayoutDot,
   remoteOnlyMachineLabel,
   resolveProjectsLayoutDrop,
+  subagentSettleAction,
   summarizeSubagentsByParent,
   type ProjectsLayoutItem,
 } from "./projectsLayout.logic";
@@ -20,13 +21,14 @@ import {
 const environmentId = EnvironmentId.make("environment-local");
 const parentId = ThreadId.make("parent");
 
-function runtime(status: "running" | "failed") {
+function runtime(status: "running" | "failed", lastErrorClass?: "usage_limit") {
   return {
     status,
     activeRunId: null,
     providerInstanceId: ProviderInstanceId.make("codex"),
     providerName: "Codex",
     lastError: null,
+    ...(lastErrorClass ? { lastErrorClass } : {}),
     updatedAt: "2026-03-09T10:00:00.000Z",
   } as const;
 }
@@ -124,22 +126,48 @@ describe("summarizeSubagentsByParent", () => {
     });
   });
 
-  it("keeps finished children accessible and excludes archived siblings", () => {
+  it("keeps finished and settled children accessible and excludes archived siblings", () => {
     expect(
       summarizeSubagentsByParent([
         subagent("done"),
         subagent("failed", { runtime: runtime("failed") }),
+        subagent("settled", {
+          settledOverride: "settled",
+          settledAt: "2026-03-09T10:00:00.000Z",
+        }),
         subagent("archived", {
           runtime: runtime("running"),
           archivedAt: "2026-03-09T10:00:00.000Z",
         }),
       ]).get(key),
     ).toMatchObject({
-      done: 1,
+      done: 2,
       failed: 1,
       working: 0,
-      children: [expect.anything(), expect.anything()],
+      children: [expect.anything(), expect.anything(), expect.anything()],
     });
+  });
+});
+
+describe("subagentSettleAction", () => {
+  it("offers Settle only once an agent finishes, and Un-settle once it is settled", () => {
+    expect(
+      [
+        subagent("done"),
+        subagent("failed", { runtime: runtime("failed") }),
+        subagent("limited", { runtime: runtime("failed", "usage_limit") }),
+        subagent("working", { runtime: runtime("running") }),
+        subagent("question", { hasPendingUserInput: true }),
+        subagent("settled", { settledOverride: "settled", runtime: runtime("running") }),
+      ].map((child) => [child.id, subagentSettleAction(child)]),
+    ).toEqual([
+      ["done", "settle"],
+      ["failed", "settle"],
+      ["limited", null],
+      ["working", null],
+      ["question", null],
+      ["settled", "unsettle"],
+    ]);
   });
 });
 

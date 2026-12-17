@@ -613,7 +613,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt("Follow-up behavior")]
       : []),
     ...(settings.sideThreadOpenTarget !== DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget
-      ? [gt("Open subagents and side chats in")]
+      ? [gt("Open side chats and linked threads in")]
       : []),
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
       ? [gt("Tool calls in chat")]
@@ -1494,24 +1494,24 @@ export function ChatSettingsPanel() {
         />
       </SettingsSection>
 
-      <SettingsSection id="side-threads" title={gt("Subagents and side chats")}>
+      <SettingsSection id="side-threads" title={gt("Side chats and linked threads")}>
         <SettingsRow
           {...setting("side-thread-open-target")}
           description={
             settings.sideThreadOpenTarget === "panel"
               ? gt(
-                  "Where a click opens a subagent, a side chat, or a thread on a linked environment. {modifier}-click or middle-click opens it in the main view instead.",
+                  "Where a click opens a side chat or a thread on a linked environment. {modifier}-click or middle-click opens it in the main view instead.",
                   { modifier: modifierLabel },
                 )
               : gt(
-                  "Where a click opens a subagent, a side chat, or a thread on a linked environment. {modifier}-click or middle-click opens it in the side panel instead.",
+                  "Where a click opens a side chat or a thread on a linked environment. {modifier}-click or middle-click opens it in the side panel instead.",
                   { modifier: modifierLabel },
                 )
           }
           resetAction={
             settings.sideThreadOpenTarget !== DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget ? (
               <SettingResetButton
-                ariaLabel={gt("Reset where subagents and side chats open to default")}
+                ariaLabel={gt("Reset where side chats and linked threads open to default")}
                 onClick={() =>
                   updateSettings({
                     sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
@@ -1532,7 +1532,7 @@ export function ChatSettingsPanel() {
               <SelectTrigger
                 size="sm"
                 className="w-auto min-w-0"
-                aria-label={gt("Open subagents and side chats in")}
+                aria-label={gt("Open side chats and linked threads in")}
               >
                 <SelectValue>
                   {settings.sideThreadOpenTarget === "panel" ? gt("Side panel") : gt("Main view")}

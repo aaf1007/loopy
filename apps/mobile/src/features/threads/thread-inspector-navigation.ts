@@ -2,7 +2,11 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import { createContext, use } from "react";
 import { Platform } from "react-native";
 
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/side-thread";
+
+import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentThreadShells } from "../../state/threads";
 
 import { useWorkspacePaneState } from "../layout/AdaptiveWorkspaceLayout";
 
@@ -32,16 +36,33 @@ export function useOpenThreadInspector() {
   const { fileInspector } = useWorkspacePaneState();
   const openInInspector = use(ThreadInspectorNavigationContext);
   return (
-    source: { readonly environmentId: string; readonly threadId: string },
+    source: { readonly environmentId: string; readonly threadId: string } | null,
     target: ThreadInspectorTarget,
   ) => {
     const presentation = resolveMobileSideThreadPresentation({
       inspectorAvailable: Platform.OS === "ios" && fileInspector.supported,
     });
     if (presentation === "full-screen") return false;
+    if (target.type === "thread") {
+      const thread = appAtomRegistry.get(
+        environmentThreadShells.threadShellAtom({
+          environmentId: EnvironmentId.make(target.environmentId),
+          threadId: ThreadId.make(target.threadId),
+        }),
+      );
+      // Side chats share the parent's checkout. Worktree and agent links open as full threads.
+      if (!thread) return false;
+      if (
+        !thread.lineage.sideChat &&
+        (thread.worktreePath !== null ||
+          thread.lineage.relationshipToParent === "subagent" ||
+          thread.delegatedFrom !== null)
+      )
+        return false;
+    }
     if (openInInspector) openInInspector(target);
     else {
-      if (!isNearestThreadRoute(navigation.getState(), source)) return false;
+      if (!source || !isNearestThreadRoute(navigation.getState(), source)) return false;
       navigation.dispatch(
         StackActions.popTo("Thread", { ...source, inspector: target }, { merge: true }),
       );

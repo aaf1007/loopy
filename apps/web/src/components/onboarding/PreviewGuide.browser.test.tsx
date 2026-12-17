@@ -61,7 +61,6 @@ it("opens real sidebar rows in a sample, returns to the coordinator and revisits
   expect(rule().query()).toBeNull();
   await button("2 agents").click();
   await expect.element(heading("Open an agent’s thread")).toBeVisible();
-  expect(button("Open beside this thread").query()).toBeNull();
   await rule().click();
   await expect.element(rule()).toHaveAttribute("aria-current", "page");
   await expect.element(page.getByText(/I updated/)).toBeVisible();
@@ -75,7 +74,8 @@ it("opens real sidebar rows in a sample, returns to the coordinator and revisits
   await button("Back").click();
   await expect.element(heading("Revisit a finished agent")).toBeVisible();
   await button("2 done").click();
-  expect(rule().query()).toBeNull();
+  await expect.element(button("2 agents")).toHaveAttribute("aria-expanded", "false");
+  await expect.element(rule()).not.toBeInTheDocument();
   expect(getClientSettings().previewGuideSeen).toBe(DEFAULT_CLIENT_SETTINGS.previewGuideSeen);
 });
 
@@ -89,7 +89,7 @@ it("compares the guided edit in the diff, then lets you reopen the sample workin
   await button("Show edit").click();
   const editor = page.getByRole("textbox", { name: "shipping.ts" });
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
+  await expect.poll(() => editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
   await button("Diff").click();
   await expect.element(heading("Return to review")).toBeVisible();
   await button("Done").click();
@@ -97,13 +97,13 @@ it("compares the guided edit in the diff, then lets you reopen the sample workin
   await button("Edit shipping.ts").click();
   await button("File").click();
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
+  await expect.poll(() => editor.element().textContent).toContain("return subtotal >= 50 ? 0 : 5;");
   await editor.click();
   await userEvent.keyboard("{Home}// sample ");
   await button("Diff").click();
   await button("File").click();
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("// sample");
+  await expect.poll(() => editor.element().textContent).toContain("// sample");
 });
 
 it("keeps typed changes across chapters and discards them when the tour closes", async () => {
@@ -126,7 +126,7 @@ it("keeps typed changes across chapters and discards them when the tour closes",
   await button("Edit shipping.ts").click();
   await button("File").click();
   await expect.element(editor).toBeVisible();
-  expect(editor.element().textContent).toContain("// my example");
+  await expect.poll(() => editor.element().textContent).toContain("// my example");
   await button("Skip tour").click();
   await expect.element(dialog()).not.toBeInTheDocument();
   await act(openPreviewGuide);
@@ -135,6 +135,7 @@ it("keeps typed changes across chapters and discards them when the tour closes",
   await button("Edit shipping.ts").click();
   await button("File").click();
   await expect.element(button("Show edit")).toBeVisible();
+  await expect.poll(() => editor.element().textContent).toContain("if (subtotal >= 50) return 0;");
   expect(editor.element().textContent).not.toContain("// my example");
   await button("Skip tour").click();
 });
