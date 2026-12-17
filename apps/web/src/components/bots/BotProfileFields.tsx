@@ -7,6 +7,7 @@ import {
   type ModelSelection,
   type ProjectId,
 } from "@t3tools/contracts";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
 import { UploadIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { getCustomModelOptionsByInstance } from "~/modelSelection";
 import { providerInstanceEntriesFor } from "~/providerInstances";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -92,10 +94,24 @@ function BotModelPicker({
           isComposerOwned={false}
           triggerAriaLabel={gt("Model for new chats")}
           {...(!selection && { triggerLabel: gt("Chat default") })}
-          onInstanceModelChange={(instanceId, model) => choose({ instanceId, model })}
+          onInstanceModelChange={(instanceId, model) =>
+            choose(pickModelSelection(selection, instanceId, model))
+          }
         />
       ) : (
         <span className="text-sm text-muted-foreground">{gt("Chat default")}</span>
+      )}
+      {selection && selected && (
+        <TraitsPicker
+          provider={selected.driverKind}
+          models={selected.models}
+          model={selection.model}
+          modelOptions={selection.options ?? []}
+          allowPromptInjectedEffort={false}
+          onModelOptionsChange={(options) =>
+            choose(createModelSelection(selection.instanceId, selection.model, options))
+          }
+        />
       )}
       {selection && (
         <Button

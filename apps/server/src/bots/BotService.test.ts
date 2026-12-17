@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   ProjectId,
+  ProviderInstanceId,
   RunId,
   ThreadId,
   type BotBinding,
@@ -34,6 +35,11 @@ const base: BotProfile = {
   enabled: true,
   grants: [],
 };
+const highEffort = {
+  instanceId: ProviderInstanceId.make("codex"),
+  model: "gpt-5.5",
+  options: [{ id: "reasoningEffort", value: "high" }],
+};
 const botLayer = (root: string) =>
   Bots.layer.pipe(
     Layer.provideMerge(Sqlite.layerConfig),
@@ -61,7 +67,10 @@ it.live(
         const config = yield* ServerConfig;
         const sql = yield* SqlClient.SqlClient;
         const path = yield* Path.Path;
-        const created = yield* bots.write({ type: "create", profile: base });
+        const created = yield* bots.write({
+          type: "create",
+          profile: { ...base, modelSelection: highEffort },
+        });
         const one = yield* bots.write({
           ...created,
           type: "memory",
@@ -110,6 +119,11 @@ it.live(
       }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
       yield* Effect.gen(function* () {
         const bots = yield* Bots.BotService;
+        assert.deepStrictEqual((yield* bots.get(saved.id)).modelSelection, highEffort);
+        assert.deepStrictEqual(
+          Option.getOrThrow(yield* Stream.runHead(bots.subscribe)).bots[0]?.modelSelection,
+          highEffort,
+        );
         const selection = { id: saved.id, home: false };
         const local = thread(
           yield* bots.bind({ selection, projectId, driver: "codex" }),
