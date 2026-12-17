@@ -1,5 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2TurnItem,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { T, msg, useGT, useMessages } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 
@@ -7,6 +13,7 @@ import { cn } from "~/lib/utils";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { useThreadDisplayedPullRequest } from "../ThreadStatusIndicators";
+import { environmentThreadDetails } from "../../state/threads";
 import { Button } from "../ui/button";
 import { botProjectThreadStatus, type BotProjectThreadStatus } from "./BotProjectThreadCard.logic";
 
@@ -39,8 +46,70 @@ const STATUS: Record<
   },
 };
 
+export function CreatedThreadSummary(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: Extract<OrchestrationV2TurnItem, { readonly type: "thread_created" }>;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const { item } = props;
+  const home = useQuietThreadShell(scopeThreadRef(props.environmentId, item.threadId))?.bot?.home;
+  if (home === true) {
+    return (
+      <BotProjectThreadCard
+        environmentId={props.environmentId}
+        homeThreadId={item.threadId}
+        threadId={item.targetThreadId}
+        title={item.title}
+        onOpen={props.onOpen}
+      />
+    );
+  }
+  return (
+    <div
+      data-v2-item-type={item.type}
+      className="flex min-w-0 items-center gap-3 rounded-lg border border-border/60 p-3"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
+        <MessageSquareIcon className="size-4 text-secondary-label" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        {item.title ?? gt("Created thread")}
+      </span>
+      <Button
+        size="xs"
+        variant="outline"
+        aria-label={
+          item.title != null ? gt("Open {title}", { title: item.title }) : gt("Open created thread")
+        }
+        onClick={props.onOpen}
+      >
+        <T>Open chat</T>
+      </Button>
+    </div>
+  );
+}
+
+// Subscribe to the project thread only while its card has a question or approval to show.
+function PendingProjectRequest(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly requestId: RuntimeRequestId;
+}) {
+  const requests = useAtomValue(
+    environmentThreadDetails.pendingRequestsAtom(
+      scopeThreadRef(props.environmentId, props.threadId),
+    ),
+  );
+  const question = requests?.userInputs.find((item) => item.requestId === props.requestId)
+    ?.questions[0];
+  const approval = requests?.approvals.find((item) => item.requestId === props.requestId);
+  const text = question?.question ?? approval?.reason;
+  return text ? <p className="line-clamp-2 pl-12 text-xs text-secondary-label">{text}</p> : null;
+}
+
 /** A project thread a bot's Home launched: where it runs, how it is doing, and its pull request. */
-export function BotProjectThreadCard(props: {
+function BotProjectThreadCard(props: {
   readonly environmentId: EnvironmentId;
   readonly homeThreadId: ThreadId;
   readonly threadId: ThreadId;
@@ -59,6 +128,10 @@ export function BotProjectThreadCard(props: {
   const visual = status === "unavailable" ? null : STATUS[status];
   const title = shell?.title ?? props.title ?? gt("Project thread");
   const error = status === "failed" ? shell?.runtime?.lastError : null;
+  const pending =
+    status === "needs_answer" || status === "needs_approval"
+      ? shell?.source.pendingRuntimeRequest
+      : null;
   const PullRequestIcon = pullRequest.status?.Icon;
   return (
     <div
@@ -113,6 +186,13 @@ export function BotProjectThreadCard(props: {
           <T>Open chat</T>
         </Button>
       </div>
+      {pending && !pending.userOnly ? (
+        <PendingProjectRequest
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+          requestId={pending.id}
+        />
+      ) : null}
       {error ? <p className="line-clamp-2 pl-12 text-xs text-destructive">{error}</p> : null}
     </div>
   );

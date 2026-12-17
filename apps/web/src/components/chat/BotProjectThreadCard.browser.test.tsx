@@ -1,4 +1,10 @@
-import { EnvironmentId, ThreadId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -29,6 +35,7 @@ vi.mock(import("../../lib/openPullRequestLink"), async (importOriginal) => ({
 }));
 
 import { render } from "../../../test/render";
+import { environmentThreadDetails } from "../../state/threads";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 
 const environmentId = EnvironmentId.make("environment");
@@ -51,6 +58,7 @@ function setupShells() {
   for (const thread of launchedThreads) {
     state.shells.set(thread.id, {
       title: thread.title,
+      source: { pendingRuntimeRequest: null },
       projectId: "project:loopy",
       runtime: {
         status: thread.status,
@@ -127,4 +135,47 @@ it("keeps the plain card for threads created outside a bot's Home", async () => 
   await expect.element(screen.getByRole("button", { name: "Open Fix login" })).toBeVisible();
   await expect.element(screen.getByText("Working", { exact: true })).not.toBeInTheDocument();
   await expect.element(screen.getByRole("link", { name: "#7" })).not.toBeInTheDocument();
+});
+
+it("previews the current project question and keeps private requests in their thread", async () => {
+  setupShells();
+  const requestId = RuntimeRequestId.make("select-version");
+  const requests = Atom.make({
+    approvals: [],
+    userInputs: [
+      {
+        requestId,
+        createdAt: "2026-12-17T00:00:00Z",
+        responseCapability: "live" as const,
+        dismissible: false,
+        questions: [
+          {
+            id: "version",
+            header: "Version",
+            question: "Which schema version should I use?",
+            options: [],
+            multiSelect: false,
+          },
+        ],
+      },
+    ],
+  });
+  using details = vi
+    .spyOn(environmentThreadDetails, "pendingRequestsAtom")
+    .mockReturnValue(requests);
+  const waiting = (userOnly: boolean) => ({
+    projectId: "project:loopy",
+    deletedAt: null,
+    hasPendingUserInput: true,
+    source: { pendingRuntimeRequest: { id: requestId, userOnly } },
+  });
+  state.shells.set("question", waiting(false));
+  state.shells.set("approval", waiting(true));
+  await using screen = await render(createdThreadCards("home", () => {}));
+  const preview = screen.getByText("Which schema version should I use?");
+  await expect.element(preview).toBeVisible();
+  expect(details.mock.calls.map(([ref]) => ref.threadId)).toEqual(["question"]);
+  state.shells.set("question", waiting(true));
+  await screen.rerender(createdThreadCards("home", () => {}));
+  await expect.element(preview).not.toBeInTheDocument();
 });

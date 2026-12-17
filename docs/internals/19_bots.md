@@ -99,9 +99,11 @@ Home, Scout's Soul or its notes. Without exactly one named project, the
 Home keeps the association as the existing `thread_created` card in the run that launched
 it. The card's ID derives from the launched thread, and the launch ID from Home's thread and
 the agent's key. A retry after a provider restart therefore replays instead of starting a
-second thread. Clients render the card from the launched thread's shell, so its status,
-questions and pull request survive navigation and reconnects. `thread.created.record` allows
-another project's thread only for a bot's Home, which has no project of its own.
+second thread. The shell carries status and pull requests across reconnects. Web and
+desktop subscribe to details only while a card has a pending question or approval, match
+the shell’s request ID, and leave user-only requests in the project thread.
+`thread.created.record` allows another project's thread only for a bot's Home, which has
+no project of its own.
 
 [`BotHomeReports`](../../apps/server/src/bots/BotHomeReports.ts) wakes Home once when the
 launched run completes or fails, so the bot can write a short result. Each wake is a paid
