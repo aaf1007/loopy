@@ -12305,6 +12305,8 @@
   "5e0660e88a5639c8": "Checkout nicht verifiziert",
   "070e8d2523890f69": "{count, plural, one {{count} Thread} other {{count} Threads}}",
   "b83235bc996933dc": "Braucht deine Aufmerksamkeit",
+  "beb68a3b7558f1bd": "Weniger Worktrees anzeigen",
+  "416b1bdc202c3455": "{count, plural, one {{count} weiteren Worktree anzeigen} other {{count} weitere Worktrees anzeigen}}",
   "e7f35f60e6229cf5": "Desktop-App",
   "77be1b7e2a1d3d31": "{count, plural, one {{count} Rechner aktualisieren?} other {{count} Rechner aktualisieren?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} Anbieter-Update} other {{count} Anbieter-Updates}}",

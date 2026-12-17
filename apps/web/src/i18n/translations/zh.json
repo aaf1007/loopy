@@ -12329,6 +12329,8 @@
   "5e0660e88a5639c8": "工作副本尚未验证",
   "070e8d2523890f69": "{count} 个会话",
   "b83235bc996933dc": "需要你处理",
+  "beb68a3b7558f1bd": "收起工作树",
+  "416b1bdc202c3455": "再显示 {count} 个工作树",
   "e7f35f60e6229cf5": "桌面应用",
   "77be1b7e2a1d3d31": "{count, plural, other {更新 {count} 台机器？}}",
   "e4892b21e88abb60": "{count, plural, other {{count} 个提供方更新}}",

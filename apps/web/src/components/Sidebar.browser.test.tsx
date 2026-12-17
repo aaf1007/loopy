@@ -630,7 +630,7 @@ describe("sidebar projects layout", () => {
     await expect.element(screen.getByText("Thread 0")).toBeInTheDocument();
   });
 
-  it("opens an empty checkout and keeps the existing checkout's threads under their live branch", async () => {
+  it("reveals an empty checkout on request and keeps the existing checkout's threads under their live branch", async () => {
     using stack = new DisposableStack();
     stack.use(emptyDrafts());
     const previousSettings = getClientSettings();
@@ -685,21 +685,137 @@ describe("sidebar projects layout", () => {
       </SidebarProvider>,
     );
     const branch = screen.getByRole("button", { name: /^loopy\/live/ });
+    const empty = screen.getByRole("button", { name: "New thread in loopy/empty" });
     await expect.element(branch).toHaveAttribute("aria-expanded", "true");
     await expect.element(screen.getByText("Thread 1")).toBeInTheDocument();
+    await expect.element(empty).not.toBeInTheDocument();
     await userEvent.click(branch);
     await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();
     await expect.element(screen.getByText("Thread 2")).toBeInTheDocument();
     await expect.element(branch).toHaveAccessibleName(/Needs your attention/);
     await expect.element(screen.getByText("Thread 0")).toBeInTheDocument();
     await userEvent.click(branch);
-    await userEvent.click(screen.getByRole("button", { name: "New thread in loopy/empty" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 more worktree" }));
+    await userEvent.click(empty);
     expect(startThread).toHaveBeenCalledWith(scopeProjectRef(web.environmentId, web.id), {
       branch: "loopy/empty",
       worktreePath: "/trees/two",
       envMode: "worktree",
       startFromOrigin: false,
     });
+  });
+
+  function checkoutsInUseFixture(stack: DisposableStack) {
+    stack.use(emptyDrafts());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const web = project("selection");
+    const root = threadShell(web.id, 0);
+    const parked = {
+      ...threadShell(web.id, 1),
+      worktreePath: "/trees/parked",
+      settledOverride: "settled" as const,
+      settledAt: "2026-03-01T09:00:00.000Z",
+    };
+    const snoozed = {
+      ...threadShell(web.id, 2),
+      worktreePath: "/trees/snoozed",
+      snoozedAt: "2026-03-01T09:00:00.000Z",
+      snoozedUntil: "2999-01-01T09:00:00.000Z",
+    };
+    const routeTo = (thread: EnvironmentThreadShell) => {
+      const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+      vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: null,
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn(),
+        routeDraftId: null,
+        routeThreadRef: threadRef,
+      });
+    };
+    vi.mocked(useProjects).mockReturnValue([web]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([root, parked, snoozed]);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([web.environmentId]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          web.environmentId,
+          {
+            environment: { capabilities: { worktreeInventory: true } },
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    const query = Atom.make(
+      AsyncResult.success([
+        { path: web.workspaceRoot, branch: "main", head: null, isProjectRoot: true },
+        { path: "/trees/idle", branch: "loopy/idle", head: null, isProjectRoot: false },
+        { path: "/trees/parked", branch: "loopy/parked", head: null, isProjectRoot: false },
+        { path: "/trees/snoozed", branch: "loopy/snoozed", head: null, isProjectRoot: false },
+      ]),
+    );
+    stack.use(vi.spyOn(vcsEnvironment, "listWorktrees").mockReturnValue(query));
+    const sidebar = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    );
+    return { root, parked, routeTo, sidebar };
+  }
+
+  it("keeps a settled thread's checkout listed while it is open and tucks it away after", async () => {
+    using stack = new DisposableStack();
+    const { root, parked, routeTo, sidebar } = checkoutsInUseFixture(stack);
+    routeTo(parked);
+    await using screen = await render(sidebar());
+    const parkedRow = screen.getByRole("button", { name: /^loopy\/parked/ });
+    await expect.element(parkedRow).toHaveAttribute("aria-current", "location");
+    await expect
+      .element(screen.getByRole("button", { name: /^loopy\/idle/ }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Show 1 more worktree" }))
+      .toBeVisible();
+
+    routeTo(root);
+    await screen.rerender(sidebar());
+    await expect.element(parkedRow).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "Show 2 more worktrees" });
+    await expect.element(more).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(more);
+    await expect.element(parkedRow).not.toHaveAttribute("aria-current");
+    const fewer = screen.getByRole("button", { name: "Show fewer worktrees" });
+    await expect.element(fewer).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(fewer);
+    await expect.element(parkedRow).not.toBeInTheDocument();
+  });
+
+  it("lists a snoozed thread's checkout without a reveal, in grouped view only", async () => {
+    using stack = new DisposableStack();
+    const viewsKey = "loopy:sidebar:worktree-views:v1";
+    const savedViews = localStorage.getItem(viewsKey);
+    stack.defer(() =>
+      savedViews === null
+        ? localStorage.removeItem(viewsKey)
+        : localStorage.setItem(viewsKey, savedViews),
+    );
+    const { root, routeTo, sidebar } = checkoutsInUseFixture(stack);
+    routeTo(root);
+    await using screen = await render(sidebar());
+    const snoozedRow = screen.getByRole("button", { name: /^loopy\/snoozed/ });
+    const more = screen.getByRole("button", { name: "Show 2 more worktrees" });
+    await expect.element(snoozedRow).toBeVisible();
+    await expect.element(more).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Show flat thread list" }));
+    await expect.element(snoozedRow).not.toBeInTheDocument();
+    await expect.element(more).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Group threads by worktree" }));
+    await expect.element(snoozedRow).toBeVisible();
   });
 
   it("lists threads with no project under Threads, below the projects", async () => {

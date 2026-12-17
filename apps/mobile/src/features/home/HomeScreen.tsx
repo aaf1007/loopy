@@ -103,6 +103,7 @@ import { useFabScroll } from "./FabScrollContext";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import {
+  HomeInactiveWorktreesRow,
   HomeWorktreeHeader,
   HomeWorktreeRow,
   useHomeWorktrees,
@@ -217,8 +218,9 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const columnMetrics = useNativeColumnLayoutMetrics();
   const activeNewTask = useActiveNewTask();
-  const sidebarRowThreadKey = useSidebarRowThreadKey(primaryColumn?.selectedThreadKey ?? null);
-  const selectedThreadKey = activeNewTask ? null : sidebarRowThreadKey;
+  const openThreadKey = activeNewTask ? null : (primaryColumn?.selectedThreadKey ?? null);
+  // The list selects an agent's parent, but its own checkout needs to stay visible.
+  const selectedThreadKey = useSidebarRowThreadKey(openThreadKey);
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
@@ -455,6 +457,8 @@ export function HomeScreen(props: HomeScreenProps) {
     scope: hasSearchQuery || !props.visible ? null : v2ScopedProjectGroup,
     environmentId: props.selectedEnvironmentId,
     items: flatItems,
+    threads: props.threads,
+    openThreadKey,
   });
   const threadListV2Items = worktrees.items;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
@@ -493,6 +497,9 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       );
+    }
+    if (item.type === "v2-inactive-checkouts") {
+      return <HomeInactiveWorktreesRow item={item} onToggle={worktrees.toggleInactive} />;
     }
     if (item.type === "v2-pending") {
       const pendingScopeKey = scopedProjectKey(

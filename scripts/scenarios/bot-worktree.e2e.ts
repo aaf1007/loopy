@@ -36,10 +36,21 @@ test(
     const worktree = browser.locator(
       '[data-sidebar-action-for][aria-label="New thread in loopy/sidebar"]',
     );
+    // Wait for the draft's route before typing; the previous composer can still take input.
+    const startInWorktree = async () => {
+      const before = await pathId();
+      await worktree.click();
+      await expect.poll(pathId).not.toBe(before);
+    };
     await browser.setViewport({ width: 1360, height: 880 });
     await t3.open(thread);
     await button("New bot").waitFor({ timeout: 60_000 });
+    // Checkouts made outside Loopy with no threads wait behind the reveal.
+    const reveal = button("Show 2 more worktrees");
+    await reveal.waitFor();
+    await expect(worktree).toBeHidden();
     await app.screenshot("sidebar");
+    await reveal.click();
     await worktree.waitFor();
     await button("New bot").click();
     await browser.locator("#bot-name").fill("Jira Scout");
@@ -63,7 +74,7 @@ test(
     const first = await projection(home);
     expect(first.thread.bot?.home).toBe(true);
     expect(first.thread.bot?.projectId).toBeNull();
-    await worktree.click();
+    await startInWorktree();
     await button("Choose bot").click();
     await screen.getByRole("menuitem", "Jira Scout").click();
     await expect(button("Choose bot")).toContainText("Jira Scout");
@@ -88,13 +99,17 @@ test(
     await send("Prioritize blockers in this report.");
     await expect(button("Stop generation")).not.toBeVisible({ timeout: 60_000 });
     await expect(updated).not.toBeVisible();
-    await worktree.click();
+    await startInWorktree();
     await expect(button("Choose bot")).not.toContainText("Jira Scout");
     await send("A second opinion");
     const other = await projection(await pathId());
     expect(other.thread.bot).toBeUndefined();
     expect(other.thread.worktreePath).toBe(second.thread.worktreePath);
     expect(other.thread.branch).toBe(second.thread.branch);
+    // With its threads unsettled, loopy/sidebar stays listed; the empty checkout tucks away.
+    await button("Show fewer worktrees").click();
+    await expect(button("Show 1 more worktree")).toBeVisible();
+    await expect(worktree).toBeVisible();
     await app.screenshot("sibling-chats");
     await button("Open Jira Scout Home").click();
     await expect.poll(pathId).toBe(home);

@@ -12297,6 +12297,8 @@
   "5e0660e88a5639c8": "Copia de trabajo sin verificar",
   "070e8d2523890f69": "{count, plural, one {{count} hilo} other {{count} hilos}}",
   "b83235bc996933dc": "Necesita tu atención",
+  "beb68a3b7558f1bd": "Mostrar menos worktrees",
+  "416b1bdc202c3455": "{count, plural, one {Mostrar {count} worktree más} other {Mostrar {count} worktrees más}}",
   "e7f35f60e6229cf5": "App de escritorio",
   "77be1b7e2a1d3d31": "{count, plural, one {¿Actualizar {count} máquina?} other {¿Actualizar {count} máquinas?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} actualización de proveedor} other {{count} actualizaciones de proveedores}}",

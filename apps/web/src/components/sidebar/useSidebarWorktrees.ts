@@ -7,6 +7,8 @@ import {
   createWorktreeInventory,
   type InventoryTarget,
   groupWorktreeThreads,
+  staleInventoryTargets,
+  unsettledCheckoutThreads,
   type WorktreeGroup,
 } from "@t3tools/client-runtime/state/worktrees";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -40,6 +42,8 @@ interface ProjectFolder {
 }
 
 const memberKey = (project: SidebarProjectGroupMember) => `${project.environmentId}:${project.id}`;
+const threadKey = (thread: EnvironmentThreadShell) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 const queryFor = (target: InventoryTarget) =>
   vcsEnvironment.listWorktrees({
     environmentId: target.environmentId,
@@ -50,10 +54,14 @@ const worktreeInventory = createWorktreeInventory(vcsEnvironment, subscribeDocum
 
 export function useSidebarWorktrees(input: {
   readonly folders: readonly ProjectFolder[] | null;
+  /** Every listed shell, including settled, snoozed and delegated threads. */
+  readonly threads: readonly EnvironmentThreadShell[];
   readonly pinnedThreads: readonly EnvironmentThreadShell[];
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly routeThreadKey: string | null;
+  /** The open thread itself, where `routeThreadKey` names the row that lists it. */
+  readonly shownThreadKey: string | null;
   readonly routeDraft: DraftSessionState | null;
   readonly routeDraftId: string | null;
   readonly drafts: readonly SidebarDraft[];
@@ -68,6 +76,8 @@ export function useSidebarWorktrees(input: {
     emptyPreferences,
     preferences,
   );
+  // In memory, so every session starts with only the checkouts in use.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const route = input.routeThreadKey ?? input.routeDraftId;
   const [closedHere, setClosedHere] = useState<{ route: string | null; key: string } | null>(null);
   if (closedHere && closedHere.route !== route) setClosedHere(null);
@@ -93,38 +103,32 @@ export function useSidebarWorktrees(input: {
           })),
   );
   const inventory = useAtomValue(worktreeInventory(targets));
-  const previousCheckouts = useRef(new Map<string, string>());
+  const unsettled = unsettledCheckoutThreads(input.threads);
+  const signatures = useRef(new Map<string, string>());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Launch and branch changes on any client can invalidate the host's checkout list.
   useEffect(() => {
-    const changes = new Map<string, Set<string>>();
-    for (const folder of input.folders ?? []) {
-      for (const thread of folder.allThreads) {
-        if (!thread.worktreePath) continue;
-        const key = `${thread.environmentId}:${thread.projectId}`;
-        const paths = changes.get(key) ?? new Set<string>();
-        paths.add(JSON.stringify([thread.worktreePath, thread.branch]));
-        changes.set(key, paths);
-      }
+    const next = staleInventoryTargets(signatures.current, targets, unsettled);
+    for (const target of next.stale) appAtomRegistry.refresh(queryFor(target));
+    signatures.current = next.signatures;
+  }, [targets, unsettled]);
+  const byProject = (threads: readonly EnvironmentThreadShell[]) => {
+    const result = new Map<string, EnvironmentThreadShell[]>();
+    for (const thread of threads) {
+      if (!thread.worktreePath) continue;
+      const key = `${thread.environmentId}:${thread.projectId}`;
+      const list = result.get(key) ?? [];
+      list.push(thread);
+      result.set(key, list);
     }
-    const next = new Map<string, string>();
-    for (const target of targets) {
-      const key = `${target.environmentId}:${target.projectId}`;
-      const signature = JSON.stringify([...(changes.get(key) ?? [])].sort());
-      const previous = previousCheckouts.current.get(key);
-      if (previous !== undefined && previous !== signature)
-        appAtomRegistry.refresh(queryFor(target));
-      next.set(key, signature);
-    }
-    previousCheckouts.current = next;
-  }, [input.folders, targets]);
-  const pinsByProject = new Map<string, EnvironmentThreadShell[]>();
-  for (const thread of input.pinnedThreads) {
-    if (!thread.worktreePath) continue;
-    const key = `${thread.environmentId}:${thread.projectId}`;
-    const pinned = pinsByProject.get(key) ?? [];
-    pinned.push(thread);
-    pinsByProject.set(key, pinned);
-  }
+    return result;
+  };
+  const pinsByProject = byProject(input.pinnedThreads);
+  const unsettledByProject = byProject(unsettled);
+  const shownThread =
+    input.shownThreadKey === null
+      ? undefined
+      : input.threads.find((thread) => threadKey(thread) === input.shownThreadKey);
+  const open = shownThread ?? input.routeDraft;
   const folders =
     input.folders?.map((folder) => {
       const { group } = folder;
@@ -143,36 +147,45 @@ export function useSidebarWorktrees(input: {
           (member) => pinsByProject.get(memberKey(member)) ?? [],
         ),
         drafts,
+        inUse: [
+          ...group.memberProjects.flatMap(
+            (member) => unsettledByProject.get(memberKey(member)) ?? [],
+          ),
+          open,
+        ],
       });
-      const enabled = available && (views[group.projectKey] ?? grouped.worktrees.length > 0);
-      const root =
-        enabled && !folder.collapsed ? grouped.root : { threads: folder.threads, drafts };
-      const checkouts =
-        enabled && !folder.collapsed
-          ? grouped.worktrees.map((checkout) => {
-              const draft = input.routeDraft;
-              const active =
-                [...checkout.threads, ...checkout.shelfThreads].some(
-                  (thread) =>
-                    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)) ===
-                    input.routeThreadKey,
-                ) ||
-                (draft?.worktreePath &&
-                  draft.environmentId === checkout.project.environmentId &&
-                  draft.projectId === checkout.project.id &&
-                  checkoutKey(checkout.project, draft.worktreePath) === checkout.key);
-              const expanded =
-                !collapsed[checkout.key] || (Boolean(active) && closedHere?.key !== checkout.key);
-              return {
-                checkout,
-                active: Boolean(active),
-                expanded,
-                threads: expanded ? checkout.threads : [],
-                drafts: expanded ? checkout.drafts : [],
-              };
-            })
-          : [];
-      const sections = [{ checkout: null, active: false, expanded: true, ...root }, ...checkouts];
+      const enabled =
+        available &&
+        (views[group.projectKey] ?? grouped.shown.length + grouped.inactive.length > 0);
+      const grouping = enabled && !folder.collapsed;
+      const openKey =
+        open?.worktreePath && members.has(`${open.environmentId}:${open.projectId}`)
+          ? checkoutKey(
+              { environmentId: open.environmentId, id: open.projectId },
+              open.worktreePath,
+            )
+          : null;
+      const section = (checkout: SidebarCheckout) => {
+        const active =
+          checkout.key === openKey ||
+          [...checkout.threads, ...checkout.shelfThreads].some(
+            (thread) => threadKey(thread) === input.routeThreadKey,
+          );
+        const expanded = !collapsed[checkout.key] || (active && closedHere?.key !== checkout.key);
+        return {
+          checkout,
+          active,
+          expanded,
+          threads: expanded ? checkout.threads : [],
+          drafts: expanded ? checkout.drafts : [],
+        };
+      };
+      const root = grouping ? grouped.root : { threads: folder.threads, drafts };
+      const sections = [
+        { checkout: null, active: false, expanded: true, ...root },
+        ...(grouping ? grouped.shown.map(section) : []),
+      ];
+      const showInactive = revealed.has(group.projectKey);
       const primary =
         group.memberProjects.length === 1
           ? grouped.roots.get(memberKey(group.memberProjects[0]!))
@@ -180,10 +193,16 @@ export function useSidebarWorktrees(input: {
       return {
         ...folder,
         sections,
+        // Holds no threads or drafts, so jumps and traversal keep their order.
+        inactive: {
+          count: grouping ? grouped.inactive.length : 0,
+          shown: showInactive,
+          sections: grouping && showInactive ? grouped.inactive.map(section) : [],
+        },
         available,
         enabled,
         primary,
-        threads: enabled ? sections.flatMap((section) => section.threads) : folder.threads,
+        threads: enabled ? sections.flatMap((entry) => entry.threads) : folder.threads,
       };
     }) ?? null;
   const setView = (group: SidebarProjectSnapshot, enabled: boolean) => {
@@ -192,6 +211,13 @@ export function useSidebarWorktrees(input: {
   const toggleWorktree = (key: string, expanded: boolean) => {
     setClosedHere(expanded ? { route, key } : null);
     setCollapsed((current) => ({ ...current, [key]: expanded }));
+  };
+  const toggleInactiveWorktrees = (projectKey: string) => {
+    setRevealed((current) => {
+      const next = new Set(current);
+      if (!next.delete(projectKey)) next.add(projectKey);
+      return next;
+    });
   };
   const refreshWorktrees = (group: SidebarProjectSnapshot) => {
     for (const member of group.memberProjects) {
@@ -205,5 +231,5 @@ export function useSidebarWorktrees(input: {
         );
     }
   };
-  return { folders, setView, toggleWorktree, refreshWorktrees };
+  return { folders, setView, toggleWorktree, toggleInactiveWorktrees, refreshWorktrees };
 }

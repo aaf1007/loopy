@@ -12302,6 +12302,8 @@
   "5e0660e88a5639c8": "Copie de travail non vérifiée",
   "070e8d2523890f69": "{count, plural, one {{count} fil} other {{count} fils}}",
   "b83235bc996933dc": "Requiert votre attention",
+  "beb68a3b7558f1bd": "Afficher moins de worktrees",
+  "416b1bdc202c3455": "{count, plural, one {Afficher {count} autre worktree} other {Afficher {count} autres worktrees}}",
   "e7f35f60e6229cf5": "App de bureau",
   "77be1b7e2a1d3d31": "{count, plural, one {Mettre à jour {count} machine ?} other {Mettre à jour {count} machines ?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} mise à jour de fournisseur} other {{count} mises à jour de fournisseurs}}",
