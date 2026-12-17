@@ -125,7 +125,7 @@ export interface ThreadActionMenuState {
   readonly canShareWithGuest?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
-  /** A bot's Home: Bots opens it instead of a thread list, so list and title actions are left out. */
+  /** A bot's Home: Bots opens it instead of a thread list, so list, title and project actions are left out. */
   readonly botHome?: boolean;
 }
 
@@ -154,7 +154,7 @@ export function buildThreadActionMenuItems(
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
-    ...(state.branch
+    ...(listed && state.branch
       ? [
           {
             id: "new-thread-on-branch" as const,
@@ -234,7 +234,7 @@ export function buildThreadActionMenuItems(
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
       : []),
-    ...(state.projectFilter
+    ...(listed && state.projectFilter
       ? [
           {
             id: "filter-by-project" as const,
@@ -282,12 +282,16 @@ export function buildThreadActionMenuItems(
       icon: "copy",
       separatorBefore: true,
       children: [
-        {
-          id: "copy-path",
-          label: resolve(msg("Path", { $context: "copy the file path" })),
-          icon: "folder",
-        },
-        ...(state.branch
+        ...(listed
+          ? [
+              {
+                id: "copy-path" as const,
+                label: resolve(msg("Path", { $context: "copy the file path" })),
+                icon: "folder",
+              },
+            ]
+          : []),
+        ...(listed && state.branch
           ? [
               {
                 id: "copy-branch" as const,
@@ -304,9 +308,13 @@ export function buildThreadActionMenuItems(
         { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
       ],
     },
-    { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
     ...(listed
       ? [
+          {
+            id: "project-settings" as const,
+            label: resolve(msg("Project settings")),
+            icon: "settings",
+          },
           {
             id: "archive" as const,
             label: resolve(msg("Archive thread")),

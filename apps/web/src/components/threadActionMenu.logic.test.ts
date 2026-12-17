@@ -84,10 +84,12 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.map((item) => item.id)).not.toContain("mark-unread");
   });
 
-  it("leaves list and title actions out of a bot's Home", () => {
+  it("leaves list, title and project actions out of a bot's Home", () => {
     const items = buildThreadActionMenuItems({
       ...baseState,
       canFind: true,
+      branch: "main",
+      projectFilter: { label: "No project", isActive: false },
       canShareWithGuest: true,
       canTurnIntoProject: true,
       botHome: true,
@@ -97,8 +99,11 @@ describe("buildThreadActionMenuItems", () => {
       "mark-unread",
       "share-guest",
       "copy",
-      "project-settings",
       "delete",
+    ]);
+    expect(items.find((item) => item.id === "copy")?.children?.map((child) => child.id)).toEqual([
+      "copy-thread",
+      "copy-thread-id",
     ]);
     expect(items.at(-1)?.separatorBefore).toBe(true);
   });

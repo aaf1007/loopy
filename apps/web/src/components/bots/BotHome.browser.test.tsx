@@ -131,10 +131,18 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   await expect.element(page.getByText("Home · No project").first()).toBeVisible();
   expect(sidebarRow(home.id)).toBeNull();
 
-  // The Home's menu leaves out what only list rows show, such as pinning or settling.
+  expect(page.getByText("Add project script", { exact: true }).elements()).toHaveLength(0);
+  expect(page.getByText("Open in editor", { exact: true }).elements()).toHaveLength(0);
   await userEvent.click(page.getByRole("button", { name: "Thread actions for Jira Scout" }));
   await expect.element(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
-  for (const name of ["Pin thread", "Settle thread", "Rename thread", "Archive thread"]) {
+  for (const name of [
+    "Pin thread",
+    "Settle thread",
+    "Rename thread",
+    "Archive thread",
+    "New thread on main",
+    "Project settings",
+  ]) {
     expect(page.getByRole("menuitem", { name }).elements()).toHaveLength(0);
   }
 });
