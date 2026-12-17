@@ -67,7 +67,6 @@ vi.mock(import("../../state/use-atom-command"), () => ({
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 
 import { render } from "../../../test/render";
-import { isMacPlatform } from "../../lib/utils";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { ScrollArea } from "../ui/scroll-area";
@@ -176,7 +175,7 @@ it.each([
   }
 });
 
-it("opens an idle child beside the thread, and in its place with the modifier", async () => {
+it("opens an idle child in the thread's place, never beside it", async () => {
   setup();
   const projection = makeThreadProjectionFixture();
   const childId = ThreadId.make("omitted-child");
@@ -221,19 +220,12 @@ it("opens an idle child beside the thread, and in its place with the modifier", 
   const panelRef = scopeThreadRef(environmentId, projection.thread.id);
   const panel = () =>
     selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, panelRef);
-  await child.click();
-  expect(panel()).toMatchObject({
-    isOpen: true,
-    activeSurfaceId: "thread:omitted-child",
-    surfaces: [{ kind: "thread", threadId: childId }],
-  });
-  expect(screen.router?.state.location.pathname).toBe("/");
   // Idle children can be omitted from the shell; the route loads the child's own detail.
-  await child.click({ modifiers: [isMacPlatform(navigator.platform) ? "Meta" : "Control"] });
+  await child.click();
   await vi.waitFor(() =>
     expect(screen.router?.state.location.pathname).toBe("/local/omitted-child"),
   );
-  expect(panel().surfaces).toHaveLength(1);
+  expect(panel().surfaces).toEqual([]);
 });
 
 it("keeps focus on the list when Show more pages reveal the last rows", async () => {

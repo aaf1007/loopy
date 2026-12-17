@@ -70,6 +70,16 @@ export function subagentState(thread: EnvironmentThreadShell) {
   }
 }
 
+/**
+ * The settle action an agent's row offers: Un-settle once settled, Settle once finished. A running
+ * agent, or one held for its usage-limit reset, offers neither, since settling cancels a resume.
+ */
+export function subagentSettleAction(thread: EnvironmentThreadShell): "settle" | "unsettle" | null {
+  if (thread.settledOverride === "settled") return "unsettle";
+  const status = resolveSidebarThreadStatus(thread);
+  return status === "ready" || status === "failed" ? "settle" : null;
+}
+
 export interface SubagentSummary {
   needsYou: number;
   working: number;

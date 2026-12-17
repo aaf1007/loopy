@@ -61,7 +61,6 @@ it("opens real sidebar rows in a sample, returns to the coordinator and revisits
   expect(rule().query()).toBeNull();
   await button("2 agents").click();
   await expect.element(heading("Open an agent’s thread")).toBeVisible();
-  expect(button("Open beside this thread").query()).toBeNull();
   await rule().click();
   await expect.element(rule()).toHaveAttribute("aria-current", "page");
   await expect.element(page.getByText(/I updated/)).toBeVisible();

@@ -5,7 +5,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   isProviderNativeSubagentThread,
   type ScopedThreadRef,
-  type ThreadId,
   type ContextMenuSource,
 } from "@t3tools/contracts";
 import { useSortable } from "@dnd-kit/sortable";
@@ -45,6 +44,7 @@ import {
   moveProjectKey,
   projectsLayoutMarkerId,
   remoteOnlyMachineLabel,
+  subagentSettleAction,
   subagentState,
   type SubagentSummary,
 } from "./projectsLayout.logic";
@@ -360,7 +360,9 @@ export function SidebarSubagentSummary(props: {
   activeKey: string | null;
   providerEntries: ReadonlyMap<string, SidebarProviderEntry>;
   onOpen: (ref: ScopedThreadRef) => void;
-  onOpenBeside: (parent: ScopedThreadRef, id: ThreadId) => void;
+  settlementSupported: boolean;
+  onSettle: (ref: ScopedThreadRef) => void;
+  onUnsettle: (ref: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
   const { parent, summary, activeKey } = props;
@@ -430,6 +432,7 @@ export function SidebarSubagentSummary(props: {
               failed: gt("Failed"),
             }[state];
             const readOnly = isProviderNativeSubagentThread(child.source);
+            const settle = props.settlementSupported ? subagentSettleAction(child) : null;
             const description = [
               child.title,
               child.modelSelection.model,
@@ -451,7 +454,15 @@ export function SidebarSubagentSummary(props: {
                 description={description}
                 readOnly={readOnly}
                 onOpen={() => props.onOpen(ref)}
-                onOpenBeside={() => props.onOpenBeside(parentRef, child.id)}
+                settleAction={
+                  settle === null
+                    ? undefined
+                    : {
+                        settled: settle === "unsettle",
+                        onSelect: () =>
+                          settle === "unsettle" ? props.onUnsettle(ref) : props.onSettle(ref),
+                      }
+                }
                 provider={
                   <SidebarProviderStack
                     thread={child}

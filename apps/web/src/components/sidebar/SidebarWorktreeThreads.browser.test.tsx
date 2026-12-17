@@ -1,8 +1,10 @@
 import { createMemoryHistory } from "@tanstack/react-router";
+import { WS_METHODS } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { commands, page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
@@ -10,8 +12,11 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useUiStateStore } from "~/uiStateStore";
 import {
+  answerRpc,
+  dispatchedCommands,
   ENVIRONMENT_ID,
   installFakeEnvironment,
   isThreadSubscribed,
@@ -39,6 +44,7 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 }));
 
 it("opens finished worktree children from a trimmed shell without streaming siblings", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
   await page.viewport(1440, 900);
   const style = document.createElement("style");
   style.textContent = stylesheet;
@@ -82,8 +88,9 @@ it("opens finished worktree children from a trimmed shell without streaming sibl
   await userEvent.keyboard("{ArrowDown}");
   await expect.element(page.getByRole("button", { name: /feat\/explorer/ })).toHaveFocus();
   await userEvent.keyboard("{Enter}");
+  // The open thread's header names its checkout too.
   await expect
-    .element(page.getByRole("button", { name: /feat\/explorer/ }))
+    .element(page.getByRole("button", { name: /^Thread explorer · / }))
     .toHaveAttribute("aria-current", "page");
   await vi.waitFor(() => expect(isThreadSubscribed(children[1]!.id)).toBe(true));
   expect(isThreadSubscribed(children[0]!.id)).toBe(false);
@@ -92,4 +99,99 @@ it("opens finished worktree children from a trimmed shell without streaming sibl
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("button", { name: /feat\/syntax/ })).not.toBeInTheDocument();
   expect(router.state.location.pathname).toContain(children[1]!.id);
+});
+
+it("settles and recovers a finished worktree agent from its row without opening it beside", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  await page.viewport(1440, 900);
+  const style = document.createElement("style");
+  style.textContent = stylesheet;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const parent = threadWithHistory("lead", 1);
+  const children = ["parser", "linter"].map((name) => ({
+    ...threadWithHistory(name, 1),
+    isolatedChild: { parent: parent.id, branch: "feat/" + name },
+  }));
+  using _environment = installFakeEnvironment([parent, ...children], { acceptCommands: true });
+  const removedWorktrees = vi.fn(() => Effect.never);
+  using _removal = answerRpc(WS_METHODS.vcsRemoveWorktree, removedWorktrees);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const group = page.getByRole("button", { name: "2 agents", exact: true });
+  await expect.element(group).toBeVisible();
+  (group.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const key = (id: string) => `${ENVIRONMENT_ID}:${id}`;
+  const action = (id: string) =>
+    document.querySelector<HTMLButtonElement>(`[data-sidebar-action-for="${key(id)}"]`);
+  // What the pointer would press at the center of a row's trailing action.
+  const pressed = (button: HTMLElement | null) => {
+    const rect = button!.getBoundingClientRect();
+    return document
+      .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      ?.closest("button");
+  };
+  const label = (id: string) => action(id)?.getAttribute("aria-label");
+  // Visiting the open thread dispatches too; only these change what a thread or its checkout keeps.
+  const lifecycle = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.settle" ||
+      command.type === "thread.unsettle" ||
+      command.type === "thread.archive" ||
+      command.type === "thread.delete"
+        ? [[command.type, command.threadId]]
+        : [],
+    );
+  const parser = page.getByRole("button", { name: /^Thread parser · / });
+  await expect.element(parser).toBeVisible();
+  expect(page.getByRole("button", { name: "Open beside this thread" }).query()).toBeNull();
+
+  // The coordinator's Settle stays the target under the pointer.
+  const parentRow = document.querySelector<HTMLElement>(`[data-sidebar-row="${key(parent.id)}"]`);
+  await userEvent.hover(parentRow!);
+  const parentSettle = parentRow!.querySelector<HTMLElement>('[aria-label="Settle thread"]');
+  expect(pressed(parentSettle)).toBe(parentSettle);
+
+  // A finished agent's Done check gives way to Settle in the same place.
+  await userEvent.hover(parser);
+  await expect.element(page.elementLocator(action(children[0]!.id)!)).toBeVisible();
+  expect(label(children[0]!.id)).toBe("Settle thread");
+  expect(pressed(action(children[0]!.id))).toBe(action(children[0]!.id));
+  await userEvent.click(action(children[0]!.id)!);
+  await vi.waitFor(() => expect(label(children[0]!.id)).toBe("Un-settle thread"));
+  expect(lifecycle()).toEqual([["thread.settle", children[0]!.id]]);
+  // The sibling, the coordinator and the route stay where they were.
+  await expect.element(page.getByRole("button", { name: /^Thread linter · / })).toBeVisible();
+  await expect.element(page.elementLocator(parentRow!)).toBeVisible();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
+
+  await userEvent.hover(parser);
+  await userEvent.click(action(children[0]!.id)!);
+  await vi.waitFor(() => expect(label(children[0]!.id)).toBe("Settle thread"));
+  expect(lifecycle().at(-1)).toEqual(["thread.unsettle", children[0]!.id]);
+
+  // The keyboard reaches the same Settle from the agent's row.
+  await commands.resetPointer();
+  (page.getByRole("button", { name: /^Thread linter · / }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(action(children[1]!.id));
+  await userEvent.keyboard("{Enter}");
+  // Neither agent's settle touched the coordinator, deleted a thread or removed a checkout.
+  await vi.waitFor(() =>
+    expect(lifecycle()).toEqual([
+      ["thread.settle", children[0]!.id],
+      ["thread.unsettle", children[0]!.id],
+      ["thread.settle", children[1]!.id],
+    ]),
+  );
+  expect(removedWorktrees).not.toHaveBeenCalled();
 });

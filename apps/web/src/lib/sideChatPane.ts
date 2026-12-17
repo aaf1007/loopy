@@ -63,8 +63,8 @@ function canOpenThreadInPanel(
 }
 
 /**
- * Opens a side chat or subagent where the click asked: as a tab beside `panelRef`, the thread the
- * click happened in, or on the main screen through `navigate`. Returns where it went.
+ * Opens a side chat where the click asked: as a tab beside `panelRef`, the thread the click
+ * happened in, or on the main screen through `navigate`. Returns where it went.
  */
 export function openSideThread(input: {
   readonly threadRef: ScopedThreadRef;
