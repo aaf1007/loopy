@@ -74,7 +74,8 @@ it("opens real sidebar rows in a sample, returns to the coordinator and revisits
   await button("Back").click();
   await expect.element(heading("Revisit a finished agent")).toBeVisible();
   await button("2 done").click();
-  expect(rule().query()).toBeNull();
+  await expect.element(button("2 agents")).toHaveAttribute("aria-expanded", "false");
+  await expect.element(rule()).not.toBeInTheDocument();
   expect(getClientSettings().previewGuideSeen).toBe(DEFAULT_CLIENT_SETTINGS.previewGuideSeen);
 });
 
