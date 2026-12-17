@@ -62,7 +62,48 @@ interface Located {
   readonly branch: string | null;
 }
 
-export function checkoutKey(project: Project, path: string): string {
+interface Settleable extends Located {
+  readonly archivedAt: string | null;
+  readonly settledOverride: "settled" | "active" | null;
+}
+
+/** Threads in linked checkouts that are not settled, including snoozed and delegated ones. */
+export function unsettledCheckoutThreads<T extends Settleable>(threads: readonly T[]): T[] {
+  return threads.filter(
+    (thread) =>
+      thread.worktreePath !== null &&
+      thread.archivedAt === null &&
+      thread.settledOverride !== "settled",
+  );
+}
+
+/** Inventories to refetch because a thread moved to another checkout or branch since `previous`. */
+export function staleInventoryTargets(
+  previous: ReadonlyMap<string, string>,
+  targets: readonly InventoryTarget[],
+  threads: readonly Located[],
+) {
+  const paths = new Map<string, Set<string>>();
+  for (const item of threads) {
+    if (!item.worktreePath) continue;
+    const scope = `${item.environmentId}:${item.projectId}`;
+    const entries = paths.get(scope) ?? new Set<string>();
+    entries.add(JSON.stringify([item.worktreePath, item.branch]));
+    paths.set(scope, entries);
+  }
+  const signatures = new Map<string, string>();
+  const stale: InventoryTarget[] = [];
+  for (const target of targets) {
+    const scope = `${target.environmentId}:${target.projectId}`;
+    const signature = JSON.stringify([...(paths.get(scope) ?? [])].sort());
+    const before = previous.get(scope);
+    if (before !== undefined && before !== signature) stale.push(target);
+    signatures.set(scope, signature);
+  }
+  return { signatures, stale };
+}
+
+export function checkoutKey(project: Pick<Project, "environmentId" | "id">, path: string): string {
   return JSON.stringify([
     project.environmentId,
     project.id,
@@ -98,7 +139,10 @@ export interface WorktreeGroup<P, T, D> {
   readonly drafts: D[];
 }
 
-/** Git supplies current names and empty checkouts. Keep conversations visible after a move or disconnect. */
+/**
+ * Git supplies current names and empty checkouts. Keep conversations visible after a move or
+ * disconnect. A linked checkout with no threads, drafts or `inUse` work is `inactive`.
+ */
 export function groupWorktreeThreads<
   P extends Project,
   T extends Located,
@@ -109,6 +153,8 @@ export function groupWorktreeThreads<
   readonly threads: readonly T[];
   readonly shelfThreads?: readonly T[];
   readonly drafts: readonly D[];
+  /** Work listed elsewhere, or open, that keeps its checkout shown; it never adds a checkout. */
+  readonly inUse?: readonly (Located | null | undefined)[];
 }) {
   type Group = WorktreeGroup<P, T, D>;
   const linked = new Map<string, Group>();
@@ -170,10 +216,25 @@ export function groupWorktreeThreads<
   for (const thread of input.threads) destination(thread).threads.push(thread);
   for (const thread of input.shelfThreads ?? []) destination(thread).shelfThreads.push(thread);
   for (const draft of input.drafts) destination(draft).drafts.push(draft);
-  const worktrees = [...linked.values()].sort(
+  const inUse = new Set<string>();
+  for (const item of input.inUse ?? []) {
+    const project = item && byProject.get(`${item.environmentId}:${item.projectId}`);
+    if (project && item.worktreePath) inUse.add(checkoutKey(project, item.worktreePath));
+  }
+  const shown: Group[] = [];
+  const inactive: Group[] = [];
+  const sorted = [...linked.values()].sort(
     (left, right) =>
       (left.branch ?? left.path).localeCompare(right.branch ?? right.path) ||
       left.key.localeCompare(right.key),
   );
-  return { root, roots, worktrees };
+  for (const group of sorted) {
+    const busy =
+      group.threads.length > 0 ||
+      group.shelfThreads.length > 0 ||
+      group.drafts.length > 0 ||
+      inUse.has(group.key);
+    (busy ? shown : inactive).push(group);
+  }
+  return { root, roots, shown, inactive };
 }

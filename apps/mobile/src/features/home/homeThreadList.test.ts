@@ -46,7 +46,7 @@ function makeThread(
 }
 
 describe("home project scopes", () => {
-  it("nests active chats by checkout and keeps empty, pinned, and settled rows accessible", () => {
+  it("nests active chats by checkout and keeps idle, pinned, and settled rows accessible", () => {
     const environmentId = EnvironmentId.make("local");
     const projectId = ProjectId.make("loopy");
     const project = makeProject({
@@ -91,24 +91,59 @@ describe("home project scopes", () => {
         ],
       ],
     ]);
-    const group = (...keys: string[]) =>
-      groupHomeWorktrees({ projects: [project], inventory, items, collapsed: new Set(keys) });
-    const grouped = group();
-    expect(grouped.primary?.checkout.branch).toBe("main");
-    expect(
+    const group = (
+      keys: string[] = [],
+      more: Partial<Parameters<typeof groupHomeWorktrees>[0]> = {},
+    ) =>
+      groupHomeWorktrees({
+        projects: [project],
+        inventory,
+        items,
+        collapsed: new Set(keys),
+        ...more,
+      });
+    const labels = (grouped: ReturnType<typeof group>) =>
       grouped.items.map((item) =>
         item.type === "v2-thread"
           ? item.item.thread.title
           : item.type === "v2-checkout"
             ? item.branch
             : item.type,
-      ),
-    ).toEqual(["pin", "three", "loopy/empty", "loopy/sidebar", "one", "two", "v2-settled-shelf"]);
-    const side = grouped.items[3]!;
+      );
+    const grouped = group();
+    expect(grouped.primary?.checkout.branch).toBe("main");
+    expect(labels(grouped)).toEqual([
+      "pin",
+      "three",
+      "loopy/sidebar",
+      "one",
+      "two",
+      "v2-inactive-checkouts",
+      "v2-settled-shelf",
+    ]);
+    const side = grouped.items[2]!;
     expect(side).toMatchObject({ count: 2, expanded: true, availability: "ready" });
-    expect(grouped.items[4]).toMatchObject({ nested: true });
-    expect(group(side.key).items).toHaveLength(5);
-    expect(group(side.key).items.at(-1)?.type).toBe("v2-settled-shelf");
+    expect(grouped.items[3]).toMatchObject({ nested: true });
+    expect(grouped.items[5]).toMatchObject({ count: 1, expanded: false });
+    expect(labels(group([], { showInactive: true })).slice(5)).toEqual([
+      "v2-inactive-checkouts",
+      "loopy/empty",
+      "v2-settled-shelf",
+    ]);
+    const parked = makeThread({
+      environmentId,
+      projectId,
+      id: ThreadId.make("parked"),
+      title: "parked",
+      worktreePath: "/empty",
+      settledOverride: "settled",
+    });
+    expect(labels(group([], { inUse: [parked] })).slice(2, 4)).toEqual([
+      "loopy/empty",
+      "loopy/sidebar",
+    ]);
+    expect(group([side.key]).items).toHaveLength(5);
+    expect(group([side.key]).items.at(-1)?.type).toBe("v2-settled-shelf");
     expect(groupHomeWorktrees({ projects: [], items, inventory, collapsed: new Set() }).items).toBe(
       items,
     );

@@ -157,7 +157,11 @@ import {
   type SidebarDraft,
   type SidebarCheckout,
 } from "./sidebar/useSidebarWorktrees";
-import { SidebarWorktreeRow, worktreeRowId } from "./sidebar/SidebarWorktreeRow";
+import {
+  SidebarInactiveWorktreesRow,
+  SidebarWorktreeRow,
+  worktreeRowId,
+} from "./sidebar/SidebarWorktreeRow";
 import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -496,6 +500,8 @@ function useSidebarThreads(input: {
   readonly drafts: readonly SidebarDraft[];
   readonly routeDraft: ReturnType<typeof useHandleNewThread>["activeDraftThread"];
   readonly routeDraftId: string | null;
+  /** The open thread, which `routeRowThreadKey` resolves to its listed ancestor. */
+  readonly shownThreadKey: string | null;
 }) {
   const {
     projectScopeKey,
@@ -647,13 +653,16 @@ function useSidebarThreads(input: {
     folders: projectFolders,
     setView,
     toggleWorktree,
+    toggleInactiveWorktrees,
     refreshWorktrees,
   } = useSidebarWorktrees({
     folders: flatFolders,
+    threads,
     pinnedThreads,
     serverConfigs,
     connectedEnvironmentIds,
     routeThreadKey: routeRowThreadKey,
+    shownThreadKey: input.shownThreadKey,
     routeDraft: input.routeDraft,
     routeDraftId: input.routeDraftId,
     drafts: input.drafts,
@@ -707,6 +716,7 @@ function useSidebarThreads(input: {
     projectFolders,
     setView,
     toggleWorktree,
+    toggleInactiveWorktrees,
     refreshWorktrees,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
@@ -1443,6 +1453,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectFolders,
     setView,
     toggleWorktree,
+    toggleInactiveWorktrees,
     refreshWorktrees,
     toggleProjectFolder,
     renderedSettledThreads,
@@ -1484,6 +1495,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     drafts,
     routeDraft: routeDraftThread,
     routeDraftId: routeDraftIdForRows,
+    shownThreadKey: routeThreadKey,
   });
   const startThreadInWorktree = useStableCallback((checkout: SidebarCheckout) => {
     if (isMobile) setOpenMobile(false);
@@ -4185,9 +4197,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 onContextMenu={handleProjectFolderContextMenu}
                               />,
                             );
-                            for (const section of folder.sections) {
+                            const parentRow = sidebarFolderRowId(folder.group.projectKey);
+                            const pushSection = (section: (typeof folder.sections)[number]) => {
                               const checkout = section.checkout;
-                              const parentRow = sidebarFolderRowId(folder.group.projectKey);
                               const checkoutRow = checkout
                                 ? worktreeRowId(checkout.key)
                                 : undefined;
@@ -4229,6 +4241,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   renderThreadRow(thread, "active", checkoutRow ?? parentRow),
                                 );
                               }
+                            };
+                            folder.sections.forEach(pushSection);
+                            if (folder.inactive.count > 0) {
+                              items.push(
+                                <SidebarInactiveWorktreesRow
+                                  key={`worktrees:inactive:${folder.group.projectKey}`}
+                                  projectKey={folder.group.projectKey}
+                                  parent={parentRow}
+                                  count={folder.inactive.count}
+                                  shown={folder.inactive.shown}
+                                  toggle={toggleInactiveWorktrees}
+                                />,
+                              );
+                              folder.inactive.sections.forEach(pushSection);
                             }
                           }
                           if (showThreadsSection) {

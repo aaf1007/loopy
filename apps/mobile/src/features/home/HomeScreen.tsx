@@ -103,6 +103,7 @@ import { useFabScroll } from "./FabScrollContext";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import {
+  HomeInactiveWorktreesRow,
   HomeWorktreeHeader,
   HomeWorktreeRow,
   useHomeWorktrees,
@@ -455,6 +456,8 @@ export function HomeScreen(props: HomeScreenProps) {
     scope: hasSearchQuery || !props.visible ? null : v2ScopedProjectGroup,
     environmentId: props.selectedEnvironmentId,
     items: flatItems,
+    threads: props.threads,
+    selectedThreadKey,
   });
   const threadListV2Items = worktrees.items;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
@@ -493,6 +496,9 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       );
+    }
+    if (item.type === "v2-inactive-checkouts") {
+      return <HomeInactiveWorktreesRow item={item} onToggle={worktrees.toggleInactive} />;
     }
     if (item.type === "v2-pending") {
       const pendingScopeKey = scopedProjectKey(

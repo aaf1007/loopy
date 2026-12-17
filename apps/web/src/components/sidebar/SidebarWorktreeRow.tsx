@@ -2,7 +2,14 @@ import { checkoutLabel } from "@t3tools/client-runtime/state/worktrees";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ChevronRightIcon, GitBranchIcon, GitCommitHorizontalIcon, PlusIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  GitBranchIcon,
+  GitCommitHorizontalIcon,
+  PlusIcon,
+} from "lucide-react";
 import { cn } from "~/lib/utils";
 import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
@@ -126,6 +133,40 @@ export function SidebarWorktreeRow(props: {
           </Tooltip>
         </span>
       ) : null}
+    </li>
+  );
+}
+
+/** Lists, on request, the checkouts with no unsettled thread, draft or open conversation. */
+export function SidebarInactiveWorktreesRow(props: {
+  readonly projectKey: string;
+  readonly parent: string;
+  readonly count: number;
+  readonly shown: boolean;
+  readonly toggle: (projectKey: string) => void;
+}) {
+  const gt = useGT();
+  const Icon = props.shown ? ChevronUpIcon : ChevronDownIcon;
+  return (
+    <li className="relative list-none ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border">
+      <button
+        type="button"
+        data-sidebar-row={`worktrees:inactive:${props.projectKey}`}
+        data-sidebar-parent={props.parent}
+        aria-expanded={props.shown}
+        onClick={() => props.toggle(props.projectKey)}
+        className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-2 text-left text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">
+          {props.shown
+            ? gt("Show fewer worktrees")
+            : gt(
+                "{count, plural, one {Show {count} more worktree} other {Show {count} more worktrees}}",
+                { count: props.count },
+              )}
+        </span>
+      </button>
     </li>
   );
 }

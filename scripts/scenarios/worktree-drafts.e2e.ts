@@ -21,14 +21,30 @@ test(
     const draft = (name: string) => screen.getByRole("button", name, { exact: false });
     const composer = screen.getByRole("textbox");
     const active = () => browser.evaluate(() => location.pathname);
+    // Right after the click the previous composer can still take input, so wait for the draft's
+    // route and composer before typing.
+    const openDraft = async (name: string) => {
+      const before = await active();
+      await startIn(name).click();
+      await expect.poll(active).not.toBe(before);
+      await expect(
+        screen.getByRole("textbox", "Message New thread", { exact: true }),
+      ).toBeVisible();
+      return active();
+    };
 
-    await startIn("loopy/notes").click();
+    // Checkouts made outside Loopy with no threads wait behind the reveal.
+    const reveal = button("Show 2 more worktrees");
+    await reveal.waitFor();
+    await expect(startIn("loopy/notes")).toBeHidden();
+    await reveal.click();
+    const notes = await openDraft("loopy/notes");
     await composer.fill("Review release notes");
-    const notes = await active();
-    await startIn("loopy/forms").click();
+    await expect(composer).toContainText("Review release notes");
+    const forms = await openDraft("loopy/forms");
     await expect(composer).not.toContainText("Review release notes");
     await composer.fill("Check the form errors");
-    const forms = await active();
+    await expect(composer).toContainText("Check the form errors");
     expect(forms).not.toBe(notes);
     await app.screenshot("unsent-drafts");
     await button("Show flat thread list").click();
@@ -41,9 +57,10 @@ test(
     await expect.poll(active).toBe(forms);
     await expect(composer).toContainText("Check the form errors");
 
-    await startIn("Drafts").click();
+    await openDraft("Drafts");
     await expect(composer).not.toContainText("Check the form errors");
     await composer.fill("Plan the next release");
+    await expect(composer).toContainText("Plan the next release");
     await git("-C", "../notes", "branch", "-m", "loopy/docs");
     await browser.evaluate(() => {
       const folder = document.querySelector(

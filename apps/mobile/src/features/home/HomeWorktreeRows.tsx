@@ -1,6 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { createWorktreeInventory, checkoutLabel } from "@t3tools/client-runtime/state/worktrees";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import {
+  createWorktreeInventory,
+  checkoutLabel,
+  type InventoryTarget,
+  staleInventoryTargets,
+  unsettledCheckoutThreads,
+} from "@t3tools/client-runtime/state/worktrees";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -8,16 +17,23 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useServerConfigs } from "../../state/entities";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";
-import type { ThreadListV2CheckoutItem, ThreadListV2ListItem } from "../threads/threadListV2";
+import type {
+  ThreadListV2CheckoutItem,
+  ThreadListV2InactiveCheckoutsItem,
+  ThreadListV2ListItem,
+} from "../threads/threadListV2";
 import type { HomeProjectScope } from "./homeThreadList";
 import { groupHomeWorktrees } from "./homeWorktrees";
 
@@ -37,37 +53,63 @@ function toggle(values: readonly string[] = [], key: string) {
   return values.includes(key) ? values.filter((value) => value !== key) : [...values, key];
 }
 
+const refreshInventory = (target: InventoryTarget) =>
+  appAtomRegistry.refresh(
+    vcsEnvironment.listWorktrees({
+      environmentId: target.environmentId,
+      input: { cwd: target.cwd },
+    }),
+  );
+
 export function useHomeWorktrees(input: {
   readonly scope: HomeProjectScope | null;
   readonly environmentId: EnvironmentId | null;
   readonly items: readonly ThreadListV2ListItem[];
+  /** Every shell: unsettled work anywhere, and the selected thread, keep a checkout listed. */
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly selectedThreadKey: string | null;
 }) {
   const servers = useServerConfigs();
   const preferences = useAtomValue(mobilePreferencesAtom);
   const save = useAtomCommand(saveMobilePreferences);
   const settings = AsyncResult.isSuccess(preferences) ? preferences.value : null;
+  // In memory, so every session starts with only the checkouts in use.
+  const [revealed, setRevealed] = useState<string | null>(null);
   const projects = (input.scope?.projects ?? []).filter(
     (project) =>
       !project.isScratch &&
       (!input.environmentId || input.environmentId === project.environmentId) &&
       servers.get(project.environmentId)?.environment.capabilities.worktreeInventory === true,
   );
-  const inventory = useAtomValue(
-    inventoryFor(
-      projects.map((project) => ({
-        projectId: project.id,
-        environmentId: project.environmentId,
-        cwd: project.workspaceRoot,
-      })),
-    ),
-  );
+  const targets = projects.map((project) => ({
+    projectId: project.id,
+    environmentId: project.environmentId,
+    cwd: project.workspaceRoot,
+  }));
+  const inventory = useAtomValue(inventoryFor(targets));
+  const unsettled = unsettledCheckoutThreads(input.threads);
+  const signatures = useRef(new Map<string, string>());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Launch and branch changes on any client can invalidate the host's checkout list.
+  useEffect(() => {
+    const next = staleInventoryTargets(signatures.current, targets, unsettled);
+    for (const target of next.stale) refreshInventory(target);
+    signatures.current = next.signatures;
+  }, [signatures, targets, unsettled]);
+  const selected =
+    input.selectedThreadKey === null
+      ? undefined
+      : input.threads.find(
+          (thread) => scopedThreadKey(thread.environmentId, thread.id) === input.selectedThreadKey,
+        );
+  const key = input.scope?.key;
   const grouped = groupHomeWorktrees({
     projects,
     inventory,
     items: input.items,
     collapsed: new Set(settings?.collapsedWorktrees),
+    inUse: [...unsettled, selected],
+    showInactive: key !== undefined && revealed === key,
   });
-  const key = input.scope?.key;
   const enabled = grouped.hasWorktrees && !!key && !settings?.flatWorktreeProjects?.includes(key);
   return {
     items: enabled ? grouped.items : input.items,
@@ -75,6 +117,7 @@ export function useHomeWorktrees(input: {
     primary: grouped.primary,
     multiHost: projects.length > 1,
     enabled,
+    toggleInactive: () => setRevealed((current) => (current === key ? null : (key ?? null))),
     toggleView: () => {
       if (key)
         void save({
@@ -213,5 +256,35 @@ export function HomeWorktreeRow(props: {
         <NewCheckoutThread project={item.project} checkout={item} onStart={props.onStart} />
       ) : null}
     </View>
+  );
+}
+
+export function HomeInactiveWorktreesRow(props: {
+  readonly item: ThreadListV2InactiveCheckoutsItem;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const { item } = props;
+  return (
+    <Pressable
+      onPress={props.onToggle}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: item.expanded }}
+      className="min-h-11 flex-row items-center gap-2 rounded-lg pl-4 pr-2 active:bg-foreground/5"
+    >
+      <SymbolView
+        name={item.expanded ? "chevron.up" : "chevron.down"}
+        size={12}
+        tintColorClassName="accent-icon-muted"
+      />
+      <Text numberOfLines={1} textRole="label" className="flex-1 text-foreground-muted">
+        {item.expanded
+          ? gt("Show fewer worktrees")
+          : gt(
+              "{count, plural, one {Show {count} more worktree} other {Show {count} more worktrees}}",
+              { count: item.count },
+            )}
+      </Text>
+    </Pressable>
   );
 }

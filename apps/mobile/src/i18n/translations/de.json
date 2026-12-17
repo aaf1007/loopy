@@ -2340,6 +2340,8 @@
   "e537fb4d5831006f": "Nach Worktree gruppieren",
   "d3ed179a431c80b2": "Checkout nicht verfügbar",
   "5e0660e88a5639c8": "Checkout nicht verifiziert",
+  "beb68a3b7558f1bd": "Weniger Worktrees anzeigen",
+  "416b1bdc202c3455": "{count, plural, one {{count} weiteren Worktree anzeigen} other {{count} weitere Worktrees anzeigen}}",
   "f6dd36e7cc2f9725": "Threads nach Umgebung filtern",
   "e54720cac68f2adb": "Alle Projekte",
   "1ef65b647231ff0b": "Threads nach Projekt filtern",

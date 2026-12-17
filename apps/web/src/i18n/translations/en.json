@@ -12352,6 +12352,8 @@
   "5e0660e88a5639c8": "Checkout unverified",
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "b83235bc996933dc": "Needs your attention",
+  "beb68a3b7558f1bd": "Show fewer worktrees",
+  "416b1bdc202c3455": "{count, plural, one {Show {count} more worktree} other {Show {count} more worktrees}}",
   "e7f35f60e6229cf5": "Desktop app",
   "77be1b7e2a1d3d31": "{count, plural, one {Update {count} machine?} other {Update {count} machines?}}",
   "e4892b21e88abb60": "{count, plural, one {{count} provider update} other {{count} provider updates}}",

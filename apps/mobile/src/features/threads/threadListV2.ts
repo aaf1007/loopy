@@ -501,8 +501,17 @@ export interface ThreadListV2CheckoutItem {
   readonly working: boolean;
 }
 
+/** Lists, on request, the checkouts with no unsettled thread or open conversation. */
+export interface ThreadListV2InactiveCheckoutsItem {
+  readonly type: "v2-inactive-checkouts";
+  readonly key: string;
+  readonly count: number;
+  readonly expanded: boolean;
+}
+
 export type ThreadListV2ListItem =
   | ThreadListV2CheckoutItem
+  | ThreadListV2InactiveCheckoutsItem
   | ThreadListV2ThreadListItem
   | ThreadListV2PendingListItem
   | ThreadListV2WorkingShelfListItem
@@ -514,6 +523,7 @@ export function isThreadListV2ListItem(value: {
 }): value is ThreadListV2ListItem {
   return (
     value.type === "v2-checkout" ||
+    value.type === "v2-inactive-checkouts" ||
     value.type === "v2-thread" ||
     value.type === "v2-pending" ||
     value.type === "v2-working-shelf" ||
@@ -540,6 +550,13 @@ export function threadListV2ListItemsAreEqual(
         previous.count === item.count &&
         previous.expanded === item.expanded &&
         previous.working === item.working
+      );
+    case "v2-inactive-checkouts":
+      return (
+        previous.type === "v2-inactive-checkouts" &&
+        previous.key === item.key &&
+        previous.count === item.count &&
+        previous.expanded === item.expanded
       );
     case "v2-thread":
       return (

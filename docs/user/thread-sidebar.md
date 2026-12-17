@@ -66,8 +66,15 @@ and worktree while you stay in the new thread composer. This requires a Git proj
 
 In Loopy Preview, open a Git project in the **Projects** sidebar. When it has more than
 one checkout, the project folder shows the main working directory’s threads directly
-under the project and a row for each linked worktree. Expand a branch to see its threads.
-A worktree can appear here before you have started any conversations in it.
+under the project and a row for each linked worktree in use. Expand a branch to see its
+threads.
+
+A worktree is in use while it holds an unsettled thread (snoozed threads and delegated agents
+count), an unsent draft, or the conversation you have open. A worktree Loopy creates for a new
+thread shows as soon as the thread starts, before the first reply. Other checkouts, such as ones
+made outside Loopy or ones whose threads are all settled, wait under **Show N more worktrees**
+below the project’s worktrees. Choose it to list them and **Show fewer worktrees** to tuck them
+away. The list starts closed each time Loopy opens. Hiding a worktree changes nothing on disk.
 
 - Choose **+** on a worktree such as `loopy/sidebar` to open a draft in that folder.
   Choose **+** on the project to use its main working directory. To create a separate
@@ -79,7 +86,7 @@ A worktree can appear here before you have started any conversations in it.
   **Group threads by worktree** to bring back the folders. Loopy remembers this choice
   on the device. In the Inbox layout, threads stay grouped by activity.
 - On mobile, filter to one project. Use the **Worktrees** or **Threads** switch and the
-  **+** beside the checkout you want.
+  **+** beside the checkout you want. Tap **Show N more worktrees** for the others.
 
 Two conversations in a worktree share files, including uncommitted edits. Starting a
 second chat leaves the branch and setup alone. If a thread is already working there,
