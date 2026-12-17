@@ -789,11 +789,13 @@ describe("sidebar projects layout", () => {
     await expect.element(parkedRow).not.toBeInTheDocument();
     const more = screen.getByRole("button", { name: "Show 2 more worktrees" });
     await expect.element(more).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(more);
+    (more.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Enter}");
     await expect.element(parkedRow).not.toHaveAttribute("aria-current");
     const fewer = screen.getByRole("button", { name: "Show fewer worktrees" });
     await expect.element(fewer).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(fewer);
+    await expect.element(fewer).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
     await expect.element(parkedRow).not.toBeInTheDocument();
   });
 
@@ -838,6 +840,7 @@ describe("sidebar projects layout", () => {
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
     const web = project("tickets");
     const root = threadShell(web.id, 0);
+    const describedBranch = "longer-handle/DPS-7812-fix-login-redirect";
     const branches = [
       "longer-handle/KEY-1234",
       "longer-handle/KEY-5678",
@@ -880,7 +883,7 @@ describe("sidebar projects layout", () => {
     const query = Atom.make(
       AsyncResult.success([
         { path: web.workspaceRoot, branch: "main", head: null, isProjectRoot: true },
-        ...branches.map((branch, index) => ({
+        ...[...branches, describedBranch].map((branch, index) => ({
           path: `/trees/${index}`,
           branch,
           head: null,
@@ -898,7 +901,7 @@ describe("sidebar projects layout", () => {
       </SidebarProvider>
     );
     await using screen = await render(sidebar(resolveThreadSidebarMinimumWidth(0)));
-    await userEvent.click(screen.getByRole("button", { name: "Show 5 more worktrees" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 6 more worktrees" }));
     await document.fonts.ready;
     const rowFor = (branch: string) =>
       screen.getByRole("button", { name: new RegExp(`^${branch}`) });
@@ -924,6 +927,13 @@ describe("sidebar projects layout", () => {
       expect(getComputedStyle(tail, "::before").content).toBe(cut ? '"…"' : "none");
       expect(tailInView(branch)).toBe(true);
     }
+    const { label } = nameOf(describedBranch);
+    const issue = label.children[1]!;
+    expect(issue.textContent).toBe("DPS-7812");
+    const box = label.getBoundingClientRect();
+    const shown = issue.getBoundingClientRect();
+    expect(shown.left).toBeGreaterThanOrEqual(box.left);
+    expect(shown.right).toBeLessThanOrEqual(box.right);
     const waitingRow = rowFor(branches[0]!).element();
     const dot = waitingRow.querySelector('[role="img"]')!;
     expect(dot).toHaveAccessibleName("Needs your attention");
