@@ -8,7 +8,7 @@ name: Loopy Release
 # LOOPY_SIGNED_RELEASES repository variable is `true`, which makes them signed
 # and notarized. Linux and Windows builds are unsigned. A manual run is an
 # unsigned dry run whose output stays in workflow artifacts.
-# Green pushes to main also refresh the signed macOS Preview prerelease.
+# Green pushes to main publish signed macOS Preview builds and refresh the rolling feed.
 # Runbook: docs/operations/06_loopy-release.md.
 
 on:
@@ -79,6 +79,7 @@ jobs:
         shell: bash
         env:
           SIGNED_RELEASES: ${{ vars.LOOPY_SIGNED_RELEASES }}
+          CI_CREATED_AT: ${{ github.event.workflow_run.created_at }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
@@ -88,7 +89,9 @@ jobs:
             fi
             base="$(jq -r .version apps/desktop/package.json)"
             [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid Preview base $base"; exit 1; }
-            version="$base-preview.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+            # Use the CI run date so retries resolve to the same release tag.
+            build_date="$(date -u -d "$CI_CREATED_AT" +%Y%m%d)"
+            version="$base-preview.$build_date.$GITHUB_RUN_NUMBER"
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Loopy Preview $version selected commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
@@ -385,7 +388,7 @@ jobs:
           path: release-assets/*.yml
           if-no-files-found: error
 
-      - name: Publish rolling macOS Preview
+      - name: Publish numbered and rolling macOS Preview
         if: github.event_name == 'workflow_run' && needs.preflight.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -420,10 +423,41 @@ jobs:
             exit 1
           fi
           cp commit-arm64.txt commit.txt
+
+          # Numbered Preview tags omit the v prefix used by the tag build workflow.
+          tag_ref="refs/tags/$VERSION"
+          if ! tagged_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha 2>/dev/null)"; then
+            tagged_commit="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$tag_ref" -f sha="$CANDIDATE" --jq .object.sha)"
+          fi
+          if [[ "$tagged_commit" != "$CANDIDATE" ]]; then
+            echo "::error::Preview tag $VERSION points to $tagged_commit, expected $CANDIDATE."
+            exit 1
+          fi
+
+          if ! gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release create "$VERSION" --verify-tag --draft --prerelease --latest=false --title "$title" --notes "$notes"
+          fi
+          release_state="$(gh release view "$VERSION" --json isPrerelease,isDraft --jq '[.isPrerelease, .isDraft] | @tsv')"
+          read -r prerelease draft <<< "$release_state"
+          if [[ "$prerelease" != true ]]; then
+            echo "::error::Refusing to publish over an existing non-prerelease $VERSION."
+            exit 1
+          fi
+          if [[ "$draft" == true ]]; then
+            gh release upload "$VERSION" --clobber Loopy-Preview-*.dmg commit.txt
+            gh release edit "$VERSION" --draft=false --prerelease --latest=false
+          fi
+
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$tip" != "$CANDIDATE" ]]; then
+            echo "A newer merge superseded this Preview before the rolling update."
+            exit 0
+          fi
           gh release upload preview --clobber Loopy-Preview-*.dmg "Loopy-$VERSION-"*.zip "Loopy-$VERSION-"*.zip.blockmap commit.txt
           # Publish the manifest only after both archives are available.
           gh release upload preview --clobber preview-mac.yml
-          gh release edit preview --draft=false --prerelease --latest=false --title "$title" --notes "$notes"
+          printf -v rolling_notes '%s\n\n[Numbered release](%s/%s/releases/tag/%s).' "$notes" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$VERSION"
+          gh release edit preview --draft=false --prerelease --latest=false --title "$title" --notes "$rolling_notes"
           # Keep the previous archives for clients that already fetched their manifest.
           gh release view preview --json assets --jq '.assets[].name' > assets.txt
           for arch in arm64 x64; do
