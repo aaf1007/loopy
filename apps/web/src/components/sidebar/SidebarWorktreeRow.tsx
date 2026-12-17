@@ -9,10 +9,12 @@ import {
   GitBranchIcon,
   GitCommitHorizontalIcon,
   PlusIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
+import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { countThreadsNeedingYou } from "./projectsLayout.logic";
 import { ProjectsLayoutStatusDot } from "./ProjectsLayoutStatusDot";
@@ -53,8 +55,11 @@ export function SidebarWorktreeRow(props: {
   });
   const newLabel = gt("New thread in {checkout}", { checkout: name });
   const FolderIcon = branch ? GitBranchIcon : GitCommitHorizontalIcon;
+  const showNewThread = canStart && !warning;
+  // Below 12rem the row keeps only the name's end and status; the tooltip and the
+  // accessible name keep the rest.
   return (
-    <li className="group/checkout relative list-none ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border">
+    <li className="group/checkout @container/checkout relative list-none ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border">
       <Tooltip>
         <TooltipTrigger
           render={
@@ -66,44 +71,70 @@ export function SidebarWorktreeRow(props: {
               aria-current={props.active ? "location" : undefined}
               onClick={() => props.toggle(checkout.key, expanded)}
               aria-expanded={expanded}
-              className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-8 text-left text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className={cn(
+                "flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-(--control-radius) ps-2.5 pe-2 text-left text-sm text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                showNewThread &&
+                  "pointer-coarse:pe-8 pointer-fine:group-hover/checkout:pe-7 pointer-fine:group-has-[[data-sidebar-action-for]:focus]/checkout:pe-7",
+              )}
             />
           }
         >
           <FolderIcon
             aria-hidden
             className={cn(
-              "size-3.5 shrink-0",
+              "size-3.5 shrink-0 @max-[12rem]/checkout:hidden",
               props.active ? "text-primary" : "text-sidebar-muted-foreground",
             )}
           />
-          <span className="min-w-0 truncate font-medium">{name}</span>
+          <span className="sr-only">{name}</span>
+          {/* Cuts the middle so a short last segment, often a ticket, stays readable. */}
+          <span className="flex min-w-0 font-medium">
+            <MiddleTruncate aria-hidden value={name} showTitle={false} />
+          </span>
           <ChevronRightIcon
             aria-hidden
             className={cn(
-              "size-3 shrink-0 text-sidebar-muted-foreground/70",
+              "size-3 shrink-0 text-sidebar-muted-foreground/70 @max-[12rem]/checkout:hidden",
               expanded && "rotate-90",
             )}
           />
           {props.showMachine ? (
-            <span className="min-w-0 truncate text-xs text-sidebar-muted-foreground">
+            <span className="min-w-0 shrink-[999] truncate text-xs text-sidebar-muted-foreground @max-[12rem]/checkout:hidden">
               {project.environmentLabel ?? folder}
             </span>
           ) : null}
-          <span className="flex-1" />
           {warning ? (
-            <span className="max-w-20 truncate text-2xs text-warning-foreground">{warning}</span>
-          ) : needsYou > 0 || working ? (
-            <ProjectsLayoutStatusDot
-              dot={needsYou > 0 ? "attention" : "working"}
-              label={needsYou > 0 ? gt("Needs your attention") : gt("Working")}
-            />
+            <span className="ms-auto flex min-w-0 shrink-[999] items-center text-warning-foreground @max-[12rem]/checkout:shrink-0">
+              <TriangleAlertIcon
+                aria-hidden
+                className="hidden size-3.5 shrink-0 @max-[12rem]/checkout:block"
+              />
+              <span className="max-w-20 truncate text-2xs @max-[12rem]/checkout:sr-only">
+                {warning}
+              </span>
+            </span>
           ) : null}
+          {/* The New thread button takes this place on hover or focus, and the name gives way to it. */}
           <span
-            aria-label={threadCount}
-            className="text-xs tabular-nums text-sidebar-muted-foreground"
+            className={cn(
+              "flex shrink-0 items-center gap-1.5",
+              !warning && "ms-auto",
+              showNewThread &&
+                "pointer-fine:group-hover/checkout:hidden pointer-fine:group-has-[[data-sidebar-action-for]:focus]/checkout:hidden",
+            )}
           >
-            {count}
+            {!warning && (needsYou > 0 || working) ? (
+              <ProjectsLayoutStatusDot
+                dot={needsYou > 0 ? "attention" : "working"}
+                label={needsYou > 0 ? gt("Needs your attention") : gt("Working")}
+              />
+            ) : null}
+            <span
+              aria-label={threadCount}
+              className="text-xs tabular-nums text-sidebar-muted-foreground @max-[12rem]/checkout:sr-only"
+            >
+              {count}
+            </span>
           </span>
         </TooltipTrigger>
         <TooltipPopup side="right">
@@ -113,8 +144,8 @@ export function SidebarWorktreeRow(props: {
           <div>{warning ?? threadCount}</div>
         </TooltipPopup>
       </Tooltip>
-      {canStart && !warning ? (
-        <span className="absolute inset-y-0 right-1 flex items-center">
+      {showNewThread ? (
+        <span className="absolute inset-y-0 right-1 flex items-center opacity-0 focus-within:opacity-100 group-hover/checkout:opacity-100 pointer-coarse:opacity-100">
           <Tooltip>
             <TooltipTrigger
               render={

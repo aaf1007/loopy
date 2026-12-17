@@ -10,6 +10,11 @@ describe("splitForMiddleTruncate", () => {
     });
   });
 
+  it("keeps a short last segment behind a short head", () => {
+    expect(splitForMiddleTruncate("ab/KEY-101")).toEqual({ head: "ab/", tail: "KEY-101" });
+    expect(splitForMiddleTruncate("Fix the bug")).toBeNull();
+  });
+
   it("starts a long segment's tail on a word, not mid-word", () => {
     expect(splitForMiddleTruncate("t3/clone-repo-to-other-machine")?.tail).toBe("machine");
     expect(splitForMiddleTruncate("t3/investigate-release-build-times")?.tail).toBe("times");

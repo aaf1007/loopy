@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter";
 import appCss from "../index.css?inline";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -16,7 +17,7 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { vcsEnvironment } from "../state/vcs";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, fakeTimers, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
@@ -39,6 +40,7 @@ import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
+import { resolveThreadSidebarMinimumWidth } from "./threadSidebarWidth";
 
 vi.mock(import("../state/olderSettledShelf"), async (original) => {
   const actual = await original();
@@ -816,6 +818,135 @@ describe("sidebar projects layout", () => {
     await expect.element(more).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Group threads by worktree" }));
     await expect.element(snoozedRow).toBeVisible();
+  });
+
+  it("keeps the last segment of worktree names that share a prefix in view at the narrowest width", async () => {
+    // Desktop width: below it, buttons grow for touch and the sidebar becomes a sheet.
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(1280, 800);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+    };
+    using stack = new DisposableStack();
+    stack.use(emptyDrafts());
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    const web = project("tickets");
+    const root = threadShell(web.id, 0);
+    const branches = [
+      "longer-handle/KEY-1234",
+      "longer-handle/KEY-5678",
+      "longer-handle/KEY-9012",
+      "ab/KEY-101",
+      "ab/KEY-202",
+      "ab/KEY-303",
+    ];
+    const waiting = {
+      ...threadShell(web.id, 1),
+      worktreePath: "/trees/0",
+      branch: branches[0]!,
+      hasPendingApprovals: true,
+    };
+    const threadRef = scopeThreadRef(root.environmentId, root.id);
+    vi.mocked(useProjects).mockReturnValue([web]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([root, waiting]);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([web.environmentId]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          web.environmentId,
+          {
+            environment: { capabilities: { worktreeInventory: true } },
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+    const query = Atom.make(
+      AsyncResult.success([
+        { path: web.workspaceRoot, branch: "main", head: null, isProjectRoot: true },
+        ...branches.map((branch, index) => ({
+          path: `/trees/${index}`,
+          branch,
+          head: null,
+          isProjectRoot: false,
+        })),
+      ]),
+    );
+    using _inventory = vi.spyOn(vcsEnvironment, "listWorktrees").mockReturnValue(query);
+    // A sidebar of this width, less its 1px border.
+    const sidebar = (width: number) => (
+      <SidebarProvider>
+        <div className="flex h-[40rem] flex-col" style={{ width: width - 1 }}>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>
+    );
+    await using screen = await render(sidebar(resolveThreadSidebarMinimumWidth(0)));
+    await userEvent.click(screen.getByRole("button", { name: "Show 5 more worktrees" }));
+    await document.fonts.ready;
+    const rowFor = (branch: string) =>
+      screen.getByRole("button", { name: new RegExp(`^${branch}`) });
+    const nameOf = (branch: string) => {
+      const label = rowFor(branch).element().querySelector("span[aria-hidden]")!;
+      return { label, head: label.firstElementChild!, tail: label.lastElementChild! };
+    };
+    const tailInView = (branch: string) => {
+      const { label, tail } = nameOf(branch);
+      const box = label.getBoundingClientRect();
+      const shown = tail.getBoundingClientRect();
+      return shown.left >= box.left - 0.5 && shown.right <= box.right + 0.5;
+    };
+
+    // Long rows come first: once their heads are cut, every head mounted with them is fitted.
+    for (const branch of branches) {
+      // The full name stays the accessible one, with no ellipsis in it.
+      await expect.element(rowFor(branch)).not.toHaveAccessibleName(/…/);
+      const { head, tail } = nameOf(branch);
+      const cut = branch.startsWith("longer-handle/");
+      expect(tail.textContent).toBe(branch.split("/").at(-1));
+      await expect.poll(() => head.hasAttribute("data-overflow")).toBe(cut);
+      expect(getComputedStyle(tail, "::before").content).toBe(cut ? '"…"' : "none");
+      expect(tailInView(branch)).toBe(true);
+    }
+    const waitingRow = rowFor(branches[0]!).element();
+    const dot = waitingRow.querySelector('[role="img"]')!;
+    expect(dot).toHaveAccessibleName("Needs your attention");
+    expect(dot.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      nameOf(branches[0]!).label.getBoundingClientRect().right,
+    );
+
+    // On hover the New thread button takes the status's place, and the name gives way to it.
+    await userEvent.hover(waitingRow);
+    const newThread = screen.getByRole("button", { name: `New thread in ${branches[0]}` });
+    await expect
+      .poll(
+        () =>
+          tailInView(branches[0]!) &&
+          nameOf(branches[0]!).tail.getBoundingClientRect().right <=
+            newThread.element().getBoundingClientRect().left,
+      )
+      .toBe(true);
+
+    await screen.rerender(sidebar(320));
+    for (const branch of branches) {
+      await expect.poll(() => nameOf(branch).head.hasAttribute("data-overflow")).toBe(false);
+    }
   });
 
   it("lists threads with no project under Threads, below the projects", async () => {

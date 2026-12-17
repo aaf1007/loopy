@@ -263,12 +263,12 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
           )}
         />
         {machineLabel ? (
-          <span className="min-w-0 shrink truncate text-xs text-sidebar-muted-foreground">
+          <span className="min-w-0 shrink-[999] truncate text-xs text-sidebar-muted-foreground">
             {machineLabel}
           </span>
         ) : null}
         {props.primaryBranch ? (
-          <span className="min-w-0 max-w-28 truncate text-xs text-sidebar-muted-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible">
+          <span className="min-w-0 max-w-28 shrink-[999] truncate text-xs text-sidebar-muted-foreground pointer-fine:group-hover/project-folder:invisible pointer-fine:group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible">
             {props.primaryBranch}
           </span>
         ) : null}

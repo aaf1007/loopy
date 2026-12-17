@@ -1,10 +1,16 @@
 export const THREAD_SIDEBAR_WIDTH_STORAGE_KEY = "chat_thread_sidebar_width";
 const THREAD_SIDEBAR_DEFAULT_WIDTH = 16 * 16;
-const THREAD_SIDEBAR_MIN_WIDTH = 13 * 16;
+const THREAD_SIDEBAR_MIN_WIDTH = 10 * 16;
 export const THREAD_MAIN_CONTENT_MIN_WIDTH = 40 * 16;
 
-export function resolveThreadSidebarMinimumWidth(brandWidth: number): number {
-  return Math.max(THREAD_SIDEBAR_MIN_WIDTH, Math.ceil(brandWidth));
+/** `controlsWidth` is the header up to its content: window controls, sidebar toggle and gap. */
+export function resolveThreadSidebarMinimumWidth(controlsWidth: number): number {
+  return Math.max(THREAD_SIDEBAR_MIN_WIDTH, Math.ceil(controlsWidth));
+}
+
+/** Until a width is chosen, the sidebar fits its whole header, as it always has. */
+export function resolveThreadSidebarDefaultWidth(headerWidth: number): number {
+  return Math.max(THREAD_SIDEBAR_DEFAULT_WIDTH, Math.ceil(headerWidth));
 }
 
 export function resolveThreadSidebarMaximumWidth(
@@ -20,10 +26,4 @@ export function clampThreadSidebarWidth(
   maximumWidth: number,
 ): number {
   return Math.min(maximumWidth, Math.max(minimumWidth, width));
-}
-
-export function resolveInitialThreadSidebarWidth(storedWidth: number | null): number {
-  return storedWidth === null
-    ? THREAD_SIDEBAR_DEFAULT_WIDTH
-    : Math.max(THREAD_SIDEBAR_MIN_WIDTH, storedWidth);
 }

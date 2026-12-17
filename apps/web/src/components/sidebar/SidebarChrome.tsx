@@ -80,11 +80,12 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt("Toggle main sidebar")}
         />
       </div>
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
-          <SidebarBrand variant={backdropVariant} />
+      {/* A narrow sidebar drops the pill, then the wordmark, then the brand: history keeps its keys. */}
+      <div className="@container/sidebar-header relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5 md:ml-[var(--workspace-titlebar-content-left)]">
+        <div className="flex min-w-0 items-center gap-1">
+          <SidebarBrand variant={backdropVariant} besideHistory={isElectron} />
           {isElectron ? (
-            <div className="hidden items-center md:flex">
+            <div className="hidden items-center md:@min-[3.5rem]/sidebar-header:flex">
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
             </div>
@@ -102,17 +103,25 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   );
 });
 
-export function SidebarBrandWidthProbe({
+export interface SidebarHeaderWidths {
+  /** Up to the header's content: window controls, sidebar toggle, and the padding around. */
+  readonly controls: number;
+  readonly full: number;
+}
+
+export function SidebarHeaderWidthProbe({
   isElectron,
-  onWidthChange,
+  onWidthsChange,
 }: {
   isElectron: boolean;
-  onWidthChange: (width: number) => void;
+  onWidthsChange: (widths: SidebarHeaderWidths) => void;
 }) {
   const variant = useSidebarStageBackdropVariant(useEnvironmentIdentificationMode());
-  const observeWidth = (probe: HTMLDivElement) => {
-    return observeResize(probe, ([entry]) => {
-      if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
+  const observeWidths = (probe: HTMLDivElement) => {
+    return observeResize(probe, () => {
+      const full = probe.getBoundingClientRect().width;
+      const content = probe.firstElementChild?.getBoundingClientRect().width ?? 0;
+      onWidthsChange({ controls: full - content, full });
     });
   };
 
@@ -120,7 +129,7 @@ export function SidebarBrandWidthProbe({
     <div
       aria-hidden="true"
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
-      ref={observeWidth}
+      ref={observeWidths}
     >
       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
         <SidebarBrandMark variant={variant} />
@@ -173,13 +182,25 @@ function HistoryNavigationButton({
   );
 }
 
-function SidebarBrand({ variant }: { variant: SidebarStageBackdropVariant | null }) {
+function SidebarBrand({
+  variant,
+  besideHistory,
+}: {
+  variant: SidebarStageBackdropVariant | null;
+  besideHistory: boolean;
+}) {
   const gt = useGT();
   return (
     <Link
       aria-label={gt("{appName} home", { appName: APP_BASE_NAME })}
       className={cn(
-        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
+        "relative z-10 hidden h-7 w-fit min-w-0 items-start overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset *:flex-wrap",
+        // Shown once the mark fits beside the history buttons; a wordmark that does not fit wraps out of view.
+        !besideHistory
+          ? "md:flex"
+          : variant === "preview"
+            ? "md:@min-[6.5rem]/sidebar-header:flex"
+            : "md:@min-[5.25rem]/sidebar-header:flex",
         variant ? "text-white" : "text-foreground",
       )}
       to="/"
@@ -196,8 +217,8 @@ export function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVar
         <img alt="" width={480} height={330} className="h-7 w-auto shrink-0" src={mascot} />
       ) : (
         <>
-          <img alt="" className="size-6 shrink-0 dark:hidden" src={loopyIconLight} />
-          <img alt="" className="hidden size-6 shrink-0 dark:block" src={loopyIconDark} />
+          <img alt="" className="my-0.5 size-6 shrink-0 dark:hidden" src={loopyIconLight} />
+          <img alt="" className="my-0.5 hidden size-6 shrink-0 dark:block" src={loopyIconDark} />
         </>
       )}
       <span
@@ -283,7 +304,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   return (
-    <SidebarMenu className="flex-row items-center">
+    <SidebarMenu className="flex-row flex-wrap items-center">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
