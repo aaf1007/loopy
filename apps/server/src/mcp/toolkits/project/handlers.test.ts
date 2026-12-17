@@ -582,6 +582,7 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
 const launchFromBot = Effect.fn("test.launchFromBot")(function* (
   harness: ReturnType<typeof clientLaunchHarness>,
   params: {
+    readonly runtimeMode?: RuntimeMode;
     readonly projectId?: ProjectId;
     readonly scratch?: boolean;
     readonly clientRequestId?: string;
@@ -637,6 +638,28 @@ it.effect("a bot's Home starts work as a new thread in the project, with its car
         targetRunId: `run:${thread?.threadId}`,
       },
     ]);
+  }),
+);
+
+it.effect("a Home launch cannot override a project's stricter permissions", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const dispatched: Array<unknown> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      defaultRuntimeMode: "approval-required",
+      launched,
+      bot: { home: true, dispatched },
+    });
+    const projectId = harness.projectId;
+    expect(yield* launchFromBot(harness, { projectId, runtimeMode: "full-access" })).toMatchObject({
+      code: "runtime_mode_escalation_denied",
+    });
+    expect(launched).toHaveLength(0);
+    expect(dispatched).toHaveLength(0);
+
+    yield* launchFromBot(harness, { projectId });
+    expect(launched[0]?.runtimeMode).toBe("approval-required");
   }),
 );
 
