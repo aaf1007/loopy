@@ -417,6 +417,22 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "appearance-interface",
   },
   {
+    id: "sidebar-otter",
+    title: msg("Sidebar otter"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar header mascot character preview artwork icon")],
+  },
+  {
+    id: "sidebar-scene",
+    title: msg("Sidebar scene"),
+    to: "/settings/appearance",
+    searchTerms: [
+      msg(
+        "sidebar header background golden hour sunset kelp bay aurora night sky blueprint artwork",
+      ),
+    ],
+  },
+  {
     id: "interface-font",
     title: msg("Interface font"),
     to: "/settings/appearance",

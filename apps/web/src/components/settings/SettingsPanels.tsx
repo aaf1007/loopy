@@ -537,6 +537,12 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode
       ? [gt("Environment identification")]
       : []),
+    ...(settings.sidebarOtter !== DEFAULT_UNIFIED_SETTINGS.sidebarOtter
+      ? [gt("Sidebar otter")]
+      : []),
+    ...(settings.sidebarScene !== DEFAULT_UNIFIED_SETTINGS.sidebarScene
+      ? [gt("Sidebar scene")]
+      : []),
     ...(settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? [gt("Language")] : []),
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt("Time format")]
@@ -745,6 +751,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
+      sidebarOtter: DEFAULT_UNIFIED_SETTINGS.sidebarOtter,
+      sidebarScene: DEFAULT_UNIFIED_SETTINGS.sidebarScene,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,

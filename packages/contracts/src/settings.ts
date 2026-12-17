@@ -210,6 +210,27 @@ export const EnvironmentIdentificationMode = Schema.Literals([
 export type EnvironmentIdentificationMode = typeof EnvironmentIdentificationMode.Type;
 export const DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE: EnvironmentIdentificationMode = "artwork";
 
+// Preview artwork pairs an otter with a scene; "icon" shows the app icon instead of an otter.
+export const SidebarOtter = Schema.Literals([
+  "floating",
+  "sunny",
+  "scout",
+  "pip",
+  "clover",
+  "bolt",
+  "echo",
+  "icon",
+]);
+export type SidebarOtter = typeof SidebarOtter.Type;
+export const SidebarScene = Schema.Literals([
+  "golden-hour",
+  "kelp-bay",
+  "aurora",
+  "night-sky",
+  "blueprint",
+]);
+export type SidebarScene = typeof SidebarScene.Type;
+
 export const SnapShotKeyChord = KeybindingShortcut.check(
   Schema.makeFilter(
     (shortcut) =>
@@ -490,6 +511,10 @@ export const ClientSettingsSchema = Schema.Struct({
   diffLayout: DiffLayout.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_DIFF_LAYOUT))),
   environmentIdentificationMode: EnvironmentIdentificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE)),
+  ),
+  sidebarOtter: SidebarOtter.pipe(Schema.withDecodingDefault(Effect.succeed("floating" as const))),
+  sidebarScene: SidebarScene.pipe(
+    Schema.withDecodingDefault(Effect.succeed("golden-hour" as const)),
   ),
   glassOpacity: GlassOpacity.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_GLASS_OPACITY)),
@@ -2118,6 +2143,8 @@ export const ClientSettingsPatch = Schema.Struct({
   diffIgnoreWhitespace: Schema.optionalKey(Schema.Boolean),
   diffLayout: Schema.optionalKey(DiffLayout),
   environmentIdentificationMode: Schema.optionalKey(EnvironmentIdentificationMode),
+  sidebarOtter: Schema.optionalKey(SidebarOtter),
+  sidebarScene: Schema.optionalKey(SidebarScene),
   glassOpacity: Schema.optionalKey(GlassOpacity),
   onboardingCompletedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   previewGuideSeen: Schema.optionalKey(Schema.Int),

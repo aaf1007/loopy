@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="66">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#071524"/>
+      <stop offset=".6" stop-color="#0c2a3a"/>
+      <stop offset="1" stop-color="#155a55"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x2="1">
+      <stop stop-color="#5eead4" stop-opacity="0"/>
+      <stop offset=".22" stop-color="#5eead4" stop-opacity=".7"/>
+      <stop offset=".6" stop-color="#86efac" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="peak" x2="0" y2="1">
+      <stop offset=".3" stop-color="#c9d7e4"/>
+      <stop offset=".46" stop-color="#5f7a90"/>
+      <stop offset=".6" stop-color="#16303f"/>
+    </linearGradient>
+    <filter id="soft" x="-10%" y="-50%" width="120%" height="200%">
+      <feGaussianBlur stdDeviation="2.4"/>
+    </filter>
+    <path id="pine" d="M0 -31L-6 -17L-3 -18L-9 -9L-5 -10L-12 1H12L5 -10L9 -9L3 -18L6 -17Z"/>
+  </defs>
+  <rect fill="url(#sky)" width="100%" height="100%"/>
+  <g fill="#eef6ff">
+    <circle cx="14" cy="7" r=".6" opacity=".8"/>
+    <circle cx="46" cy="16" r=".45" opacity=".55"/>
+    <circle cx="92" cy="6" r=".55" opacity=".75"/>
+    <circle cx="138" cy="9" r=".4" opacity=".5"/>
+    <circle cx="171" cy="4" r=".6" opacity=".85"/>
+    <circle cx="214" cy="12" r=".45" opacity=".6"/>
+    <circle cx="246" cy="5" r=".55" opacity=".7"/>
+    <circle cx="282" cy="15" r=".45" opacity=".55"/>
+    <circle cx="312" cy="7" r=".6" opacity=".8"/>
+    <circle cx="358" cy="11" r=".45" opacity=".6"/>
+    <circle cx="402" cy="5" r=".55" opacity=".7"/>
+  </g>
+  <svg width="100%" height="100%" viewBox="0 0 320 66" preserveAspectRatio="none">
+    <g filter="url(#soft)" fill="none" stroke="url(#ribbon)" stroke-linecap="round">
+      <path d="M-10 25C40 12 92 4 146 9S246 23 330 6" stroke-width="6" stroke-opacity=".8"/>
+      <path d="M-10 15C52 3 112 0 172 6S272 15 330 0" stroke-width="3.5" stroke-opacity=".55"/>
+    </g>
+    <path fill="url(#peak)" d="M0 44L14 39L22 41L36 36L50 42L66 40L86 45L122 46L160 44L188 45L214 43L236 44L254 39L266 42L284 37L300 41L320 38V66H0Z"/>
+    <path fill="#0d2232" d="M0 50Q40 45 90 48T190 47T320 45V66H0Z"/>
+    <g fill="#06121c">
+      <use href="#pine" transform="translate(-4 52) scale(.5)"/>
+      <use href="#pine" transform="translate(4 53) scale(.68)"/>
+      <use href="#pine" transform="translate(11 54) scale(.42)"/>
+      <use href="#pine" transform="translate(18 54) scale(.3)"/>
+      <use href="#pine" transform="translate(26 55) scale(.22)"/>
+      <use href="#pine" transform="translate(70 54) scale(.16)"/>
+      <use href="#pine" transform="translate(76 54) scale(.22)"/>
+      <use href="#pine" transform="translate(82 54) scale(.14)"/>
+      <use href="#pine" transform="translate(150 53) scale(.12)"/>
+      <use href="#pine" transform="translate(156 53) scale(.18)"/>
+      <use href="#pine" transform="translate(222 53) scale(.15)"/>
+      <use href="#pine" transform="translate(228 53) scale(.21)"/>
+      <use href="#pine" transform="translate(234 53) scale(.13)"/>
+      <use href="#pine" transform="translate(290 52) scale(.26)"/>
+      <use href="#pine" transform="translate(298 51) scale(.4)"/>
+      <use href="#pine" transform="translate(306 51) scale(.62)"/>
+      <use href="#pine" transform="translate(314 50) scale(.48)"/>
+      <use href="#pine" transform="translate(322 50) scale(.7)"/>
+    </g>
+    <path fill="#071722" d="M0 55H320V66H0z"/>
+  </svg>
+</svg>

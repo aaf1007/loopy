@@ -1,10 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
+import type { EnvironmentIdentificationMode, SidebarOtter, SidebarScene } from "@t3tools/contracts";
 import { useId } from "react";
 
+import mascot from "../../../../assets/loopy/illustrated/mascot.webp";
+import bolt from "../../../../assets/loopy/illustrated/otters/bolt.webp";
+import clover from "../../../../assets/loopy/illustrated/otters/clover.webp";
+import echo from "../../../../assets/loopy/illustrated/otters/echo.webp";
+import pip from "../../../../assets/loopy/illustrated/otters/pip.webp";
+import scout from "../../../../assets/loopy/illustrated/otters/scout.webp";
+import sunny from "../../../../assets/loopy/illustrated/otters/sunny.webp";
+import previewAurora from "../../../../assets/loopy/illustrated/preview-aurora.svg";
 import previewGoldenHour from "../../../../assets/loopy/illustrated/preview-golden-hour.svg";
+import previewKelpBay from "../../../../assets/loopy/illustrated/preview-kelp-bay.svg";
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
+import { useClientSettings } from "../hooks/useSettings";
 import { primaryServerConfigAtom } from "../state/server";
 
 export type SidebarStageBackdropVariant = "preview" | "nightly" | "dev";
@@ -55,31 +65,77 @@ export function useSidebarStageBackdropVariant(
   return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), mode);
 }
 
+const SCENE_IMAGES: Record<Exclude<SidebarScene, "night-sky" | "blueprint">, string> = {
+  "golden-hour": previewGoldenHour,
+  "kelp-bay": previewKelpBay,
+  aurora: previewAurora,
+};
+
+const OTTER_IMAGES: Record<
+  Exclude<SidebarOtter, "icon">,
+  { readonly src: string; readonly width: number; readonly height: number }
+> = {
+  floating: { src: mascot, width: 480, height: 330 },
+  sunny: { src: sunny, width: 112, height: 96 },
+  scout: { src: scout, width: 100, height: 96 },
+  pip: { src: pip, width: 109, height: 96 },
+  clover: { src: clover, width: 100, height: 96 },
+  bolt: { src: bolt, width: 99, height: 96 },
+  echo: { src: echo, width: 111, height: 96 },
+};
+
+/** Preview artwork shows the chosen scene; the other channels keep their own. */
+function useStageScene(variant: SidebarStageBackdropVariant): SidebarScene {
+  const chosenScene = useClientSettings((settings) => settings.sidebarScene);
+  if (variant === "preview") return chosenScene;
+  return variant === "nightly" ? "night-sky" : "blueprint";
+}
+
 export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdropVariant }) {
+  return <SidebarSceneBackdrop scene={useStageScene(variant)} />;
+}
+
+export function SidebarSceneBackdrop({ scene }: { scene: SidebarScene }) {
   return (
     <div
       aria-hidden
       className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
     >
-      <StageBackdropArt variant={variant} />
+      {scene === "night-sky" ? (
+        <NightlySkyArt />
+      ) : scene === "blueprint" ? (
+        <DevBlueprintArt />
+      ) : (
+        <img alt="" className="h-[66px] w-full" src={SCENE_IMAGES[scene]} />
+      )}
     </div>
   );
 }
 
-function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  if (variant === "preview") {
-    return <img alt="" className="h-[66px] w-full" src={previewGoldenHour} />;
-  }
-  return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
+export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  return <SidebarSceneArt scene={useStageScene(variant)} />;
 }
 
-export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  if (variant === "preview") {
-    return (
-      <img alt="" className="h-full w-full object-cover object-left" src={previewGoldenHour} />
-    );
-  }
-  return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
+/** The scene cropped to fill a small surface, such as the send button or a picker tile. */
+export function SidebarSceneArt({ scene }: { scene: SidebarScene }) {
+  if (scene === "night-sky") return <NightlySkyArt compact />;
+  if (scene === "blueprint") return <DevBlueprintArt compact />;
+  return (
+    <img alt="" className="h-full w-full object-cover object-left" src={SCENE_IMAGES[scene]} />
+  );
+}
+
+export function SidebarOtterImage({
+  otter,
+  className,
+}: {
+  otter: Exclude<SidebarOtter, "icon">;
+  className: string;
+}) {
+  const image = OTTER_IMAGES[otter];
+  return (
+    <img alt="" width={image.width} height={image.height} className={className} src={image.src} />
+  );
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{
