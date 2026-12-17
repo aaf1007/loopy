@@ -216,4 +216,14 @@ describe("withLaunchingThreads", () => {
     };
     expect(launch([started])[0]).toBe(started);
   });
+
+  it("leaves a launching Home to Bots", () => {
+    const home = {
+      ...creation,
+      creation: { ...creation.creation!, bot: { id: "bot-scout", home: true } },
+    };
+    expect(
+      withLaunchingThreads({ threads: [], launches: [home], hiddenThreadKeys: new Set() }),
+    ).toEqual([]);
+  });
 });

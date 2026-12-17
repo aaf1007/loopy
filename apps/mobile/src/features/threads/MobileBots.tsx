@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   BOT_OTTERS,
   supportsBotConnectors,
+  type BotSelection,
   type BotSummary,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -20,14 +21,45 @@ import {
   useComposerDraftSettings,
 } from "../../state/use-composer-drafts";
 
-export function useMobileBots(environmentId: EnvironmentId) {
-  const config = useServerConfigs().get(environmentId);
+export function useMobileBots(environmentId: EnvironmentId | null, enabled = true) {
+  const configs = useServerConfigs();
+  const config = environmentId === null ? undefined : configs.get(environmentId);
   const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const available = permitted && config?.environment.capabilities.bots === true;
   const query = useEnvironmentQuery(
-    available ? serverEnvironment.botsSubscribe({ environmentId, input: {} }) : null,
+    enabled && available && environmentId !== null
+      ? serverEnvironment.botsSubscribe({ environmentId, input: {} })
+      : null,
   );
   return { ...query, available, supportsHome: Boolean(config?.scratchWorkspaceRoot) };
+}
+
+/** The bot whose Home `selection` names, once the bot list has loaded. */
+export function useMobileHomeBot(
+  environmentId: EnvironmentId | null,
+  selection: BotSelection | undefined,
+): BotSummary | null {
+  const { data } = useMobileBots(environmentId, selection?.home === true);
+  if (!selection?.home) return null;
+  return data?.bots.find((bot) => bot.id === selection.id) ?? null;
+}
+
+/** A Home draft's heading: the bot, and what its Home is for. */
+export function MobileBotHomeHero({ bot }: { readonly bot: BotSummary }) {
+  const gt = useGT();
+  return (
+    <View className="items-center gap-2 px-6" testID="new-task-hero">
+      <MobileBotAvatar bot={bot} size={56} />
+      <Text className="text-center text-2xl font-t3-medium tracking-tight text-foreground">
+        {gt("{name} · Home", { name: bot.name })}
+      </Text>
+      <Text textRole="footnote" className="max-w-80 text-center text-foreground-muted">
+        {gt("Your ongoing chat with {name}. Work it starts in a project shows under Projects.", {
+          name: bot.name,
+        })}
+      </Text>
+    </View>
+  );
 }
 
 export function MobileBotAvatar({ bot, size }: { bot: BotSummary; size: number }) {

@@ -25,21 +25,31 @@ before you start.
 The Soul can describe a job and the style of the answer. Tool access is a separate choice.
 Never paste a password, token or private key into the Soul or a note.
 
-## Choose Home or a project
+## Talk to Scout at Home
 
-Select Scout in **Bots** to return to **Home**, its ongoing chat without a project. For a
-fresh conversation without a project, open the bot’s menu and choose **New chat**. If
-the host has no [projectless chats](./thread-sidebar.md#start-without-a-project), you can
-still start Scout in a project.
+Select Scout in **Bots** to open **Home**, your one ongoing chat with Scout. Use it like a
+personal assistant: ask for today’s stand-up, plan the week or think something through
+without choosing a project. Home stays under Bots instead of in your thread lists, and its
+whole history is there each time you come back. A mark next to Scout shows when Home is
+working or needs you.
 
-To review code, use **+** on the [worktree](./thread-sidebar.md#worktrees)
+An unsent message in Home waits there until you return, even after a reload. Deleting Home
+from the menu next to its name clears its history, so Loopy always asks first. Chats you
+started with Scout outside Home stay in your thread lists.
+
+If the host has no [projectless chats](./thread-sidebar.md#start-without-a-project), start
+Scout in a project instead.
+
+## Work with Scout in a project
+
+Threads for project work belong to their project, not to Home. To review code, use **+** on the [worktree](./thread-sidebar.md#worktrees)
 you want. Choose Scout above the composer before sending your first message. Check the
 branch in the header, then ask “Which tickets could this diff address?” The conversation
 stays under that worktree. A second thread there sees the same files and starts with its
 own history. You can choose a different bot or **No bot** for the second thread.
 
-On mobile, open an existing bot from Home or choose one in a new thread. Use desktop or
-web to create bots, review memory and manage connectors.
+On mobile, tap Scout under **Bots** on the home screen to open its Home, or choose Scout in
+a new thread. Use desktop or web to create bots, review memory and manage connectors.
 
 ### Start project work from Home
 

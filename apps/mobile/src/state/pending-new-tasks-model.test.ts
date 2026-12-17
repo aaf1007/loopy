@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import { botHomeKey } from "@t3tools/client-runtime/state/threads";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -124,6 +125,7 @@ describe("buildPendingNewTasks", () => {
         { ...modelless, messageId: MessageId.make("message-modelless") },
       ],
       drafts: {},
+      botHomes: new Set(),
       sendGate: {
         connectedEnvironmentIds: new Set([sending, syncing, readOnly, retrying]),
         operableEnvironmentIds: new Set([sending, syncing, retrying]),
@@ -140,6 +142,29 @@ describe("buildPendingNewTasks", () => {
     expect(tasks).toHaveLength(5);
     expect(new Set(tasks.map((task) => task.environmentId))).toEqual(
       new Set(["syncing", "read-only", "retrying", "offline", "sending"]),
+    );
+  });
+
+  it("leaves a Home draft to Bots until its bot's Home thread exists", () => {
+    const bot = { id: "bot-scout", home: true };
+    const drafts = {
+      "new-task:home": { ...draft(), text: "Plan my week", bot },
+      "new-task:chat": { ...draft(), text: "One-off question", bot: { ...bot, home: false } },
+    };
+    const sendGate = {
+      connectedEnvironmentIds: new Set<EnvironmentId>(),
+      operableEnvironmentIds: new Set<EnvironmentId>(),
+      shellStatuses: new Map(),
+      retryingMessageIds: {},
+    };
+    const titles = (botHomes: ReadonlySet<string>) =>
+      buildPendingNewTasks({ queuedMessages: [], drafts, sendGate, botHomes }).map(
+        (task) => task.title,
+      );
+
+    expect(titles(new Set())).toEqual(["One-off question"]);
+    expect(titles(new Set([botHomeKey(EnvironmentId.make("env-1"), "bot-scout")]))).toEqual(
+      expect.arrayContaining(["Plan my week", "One-off question"]),
     );
   });
 });

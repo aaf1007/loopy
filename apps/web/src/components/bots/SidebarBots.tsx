@@ -1,10 +1,20 @@
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import type { DraftSessionState } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
+import { useQuietThreadShell } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
+import { useUiStateStore } from "~/uiStateStore";
+import {
+  hasUnseenCompletion,
+  resolveSidebarRowStatus,
+  resolveThreadLastVisitedAt,
+} from "../Sidebar.logic";
+import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
+import { ProjectsLayoutStatusDot } from "../sidebar/ProjectsLayoutStatusDot";
 import {
   PROJECTS_LAYOUT_LABEL_CLASS_NAME,
   ProjectsHeadingIconButton,
@@ -15,7 +25,7 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
-import { useBotChat, useBots, useBotWrite } from "./useBots";
+import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 export function SidebarBots({
   active,
@@ -54,7 +64,7 @@ function HostBots({
   const gt = useGT();
   const { data, manage, available, error: queryError, refresh } = useBots(environmentId);
   const { save, saving, error } = useBotWrite(environmentId);
-  const openChat = useBotChat(environmentId);
+  const openHome = useOpenBotHome(environmentId);
   const [expanded, setExpanded] = useState(true);
   const [opening, setOpening] = useState(false);
   if (!available || (!manage && !data?.bots.length)) return null;
@@ -94,11 +104,11 @@ function HostBots({
             (active?.environmentId === environmentId && active.threadId === bot.homeThreadId);
           const canOpen = !!bot.homeThreadId || (bot.enabled && homeAvailable);
           const target = { environmentId, botId: bot.id };
-          const launch = async (destination: "home" | "chat") => {
+          const launch = async () => {
             if (opening) return;
             setOpening(true);
             try {
-              await openChat(bot, destination);
+              await openHome(bot);
             } catch {
               toastManager.add({ type: "error", title: gt("Bot unavailable") });
             }
@@ -122,75 +132,76 @@ function HostBots({
                     : gt("Edit {name}", { name: bot.name })
                 }
                 className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-(--control-radius) ps-2.5 pe-1 text-left text-sm text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
-                onClick={() => (canOpen ? void launch("home") : openBotPanel(target))}
+                onClick={() => (canOpen ? void launch() : openBotPanel(target))}
               >
                 <BotAvatar avatar={bot.avatar} size={21} />
                 <span className="min-w-0 truncate">{bot.name}</span>
-                {!bot.enabled ? (
-                  <span className="text-xs text-sidebar-muted-foreground">{gt("Disabled")}</span>
-                ) : bot.needsReview ? (
-                  <span className="ms-auto text-xs text-warning-foreground">{gt("Review")}</span>
-                ) : bot.pending > 0 && manage ? (
-                  <span
-                    aria-label={gt("Memory suggestions")}
-                    className="ms-auto text-xs text-sidebar-muted-foreground"
-                  >
-                    {bot.pending}
-                  </span>
-                ) : null}
-              </button>
-              <div className="opacity-0 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        size="icon-xs"
-                        variant="ghost-muted"
-                        aria-label={gt("Options for {name}", { name: bot.name })}
-                      />
-                    }
-                  >
-                    <EllipsisIcon />
-                  </MenuTrigger>
-                  <MenuPopup align="start">
-                    {!homeAvailable && (
-                      <MenuItem disabled>{gt("Select this bot in a project chat.")}</MenuItem>
-                    )}
-                    <MenuItem
-                      disabled={!bot.enabled || !homeAvailable || opening}
-                      onClick={() => void launch("chat")}
+                <span className="ms-auto flex shrink-0 items-center gap-1.5">
+                  {!bot.enabled ? (
+                    <span className="text-xs text-sidebar-muted-foreground">{gt("Disabled")}</span>
+                  ) : bot.needsReview ? (
+                    <span className="text-xs text-warning-foreground">{gt("Review")}</span>
+                  ) : bot.pending > 0 && manage ? (
+                    <span
+                      aria-label={gt("Memory suggestions")}
+                      className="text-xs text-sidebar-muted-foreground"
                     >
-                      {gt("New chat")}
-                    </MenuItem>
-                    {manage && (
-                      <>
-                        <MenuSeparator />
-                        <MenuItem onClick={() => openBotPanel(target)}>{gt("Edit bot")}</MenuItem>
-                        <MenuItem onClick={() => openBotPanel({ ...target, tab: "memory" })}>
-                          {gt("Memory", { $context: "saved bot notes" })}
-                        </MenuItem>
-                        <MenuItem onClick={() => openBotPanel({ ...target, tab: "connectors" })}>
-                          {gt("Connectors")}
-                        </MenuItem>
-                        <MenuSeparator />
-                        <MenuItem
-                          disabled={saving}
-                          onClick={() =>
-                            void save({
-                              type: "enable",
-                              id: bot.id,
-                              revision: bot.revision,
-                              enabled: !bot.enabled,
-                            })
-                          }
-                        >
-                          {bot.enabled ? gt("Disable bot") : gt("Restore bot")}
-                        </MenuItem>
-                      </>
-                    )}
-                  </MenuPopup>
-                </Menu>
-              </div>
+                      {bot.pending}
+                    </span>
+                  ) : null}
+                  {bot.homeThreadId && (
+                    <HomeStatus environmentId={environmentId} threadId={bot.homeThreadId} />
+                  )}
+                </span>
+              </button>
+              {(manage || !homeAvailable) && (
+                <div className="opacity-0 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          aria-label={gt("Options for {name}", { name: bot.name })}
+                        />
+                      }
+                    >
+                      <EllipsisIcon />
+                    </MenuTrigger>
+                    <MenuPopup align="start">
+                      {!homeAvailable && (
+                        <MenuItem disabled>{gt("Select this bot in a project chat.")}</MenuItem>
+                      )}
+                      {manage && (
+                        <>
+                          {!homeAvailable && <MenuSeparator />}
+                          <MenuItem onClick={() => openBotPanel(target)}>{gt("Edit bot")}</MenuItem>
+                          <MenuItem onClick={() => openBotPanel({ ...target, tab: "memory" })}>
+                            {gt("Memory", { $context: "saved bot notes" })}
+                          </MenuItem>
+                          <MenuItem onClick={() => openBotPanel({ ...target, tab: "connectors" })}>
+                            {gt("Connectors")}
+                          </MenuItem>
+                          <MenuSeparator />
+                          <MenuItem
+                            disabled={saving}
+                            onClick={() =>
+                              void save({
+                                type: "enable",
+                                id: bot.id,
+                                revision: bot.revision,
+                                enabled: !bot.enabled,
+                              })
+                            }
+                          >
+                            {bot.enabled ? gt("Disable bot") : gt("Restore bot")}
+                          </MenuItem>
+                        </>
+                      )}
+                    </MenuPopup>
+                  </Menu>
+                </div>
+              )}
             </div>
           );
         })}
@@ -206,4 +217,37 @@ function HostBots({
       )}
     </section>
   );
+}
+
+/** What the bot's Home needs, marked as a Projects layout thread row would mark it. */
+function HomeStatus({
+  environmentId,
+  threadId,
+}: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+}) {
+  const gt = useGT();
+  const ref = scopeThreadRef(environmentId, threadId);
+  const thread = useQuietThreadShell(ref);
+  const localLastVisitedAt = useUiStateStore(
+    (state) => state.threadLastVisitedAtById[scopedThreadKey(ref)],
+  );
+  if (thread === null) return null;
+  const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
+  const dot = projectsLayoutDot({
+    status: resolveSidebarRowStatus({ ...thread, lastVisitedAt }),
+    isUnread: hasUnseenCompletion({ ...thread, lastVisitedAt }),
+    isWoke: false,
+  });
+  if (dot === null) return null;
+  const label =
+    dot === "working"
+      ? gt("Working", { $context: "thread status" })
+      : dot === "failed"
+        ? gt("Failed", { $context: "thread status" })
+        : dot === "attention"
+          ? gt("Needs your attention")
+          : gt("Done", { $context: "thread status" });
+  return <ProjectsLayoutStatusDot dot={dot} label={label} />;
 }

@@ -1,4 +1,5 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { botHomeKey } from "@t3tools/client-runtime/state/threads";
 import { EnvironmentId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { Profiler } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -9,14 +10,21 @@ import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { SidebarDraftBlock, useSidebarDrafts } from "./SidebarDraftBlock";
 
 const NO_TERMINAL_LABELS: ReadonlyMap<string, string> = new Map();
+const NO_BOT_HOMES: ReadonlySet<string> = new Set();
 
 function DraftBlock(props: {
   routeDraftId?: string | null;
   terminalLabels?: ReadonlyMap<string, string>;
+  botHomes?: ReadonlySet<string>;
 }) {
   const routeDraftId = props.routeDraftId ?? null;
   const terminalLabels = props.terminalLabels ?? NO_TERMINAL_LABELS;
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(null, routeDraftId, terminalLabels);
+  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+    null,
+    routeDraftId,
+    terminalLabels,
+    props.botHomes ?? NO_BOT_HOMES,
+  );
   return (
     <SidebarDraftBlock
       draftIds={draftIds}
@@ -137,4 +145,46 @@ it("lists empty drafts by terminal label while their terminal exists, active or 
   await screen.rerender(block(null));
   await expect.element(rows).toHaveAccessibleName("dev, Unsent draft");
   expect(rows.elements()).toHaveLength(1);
+});
+
+it("leaves a Home draft to Bots until its bot's Home thread exists", async () => {
+  const initial = useComposerDraftStore.getState();
+  using _store = {
+    [Symbol.dispose]: () => useComposerDraftStore.setState(initial, true),
+  };
+  useComposerDraftStore.setState({
+    draftsByThreadKey: {},
+    draftThreadsByThreadKey: {},
+    logicalProjectDraftThreadKeyByLogicalProjectKey: {},
+  });
+  const environmentId = EnvironmentId.make("draft-home-environment");
+  const scratch = scopeProjectRef(environmentId, ProjectId.make("scratch"));
+  const homeDraftId = DraftId.make("draft-home");
+  initial.setProjectDraftThreadId(scratch, homeDraftId, {
+    threadId: ThreadId.make("home-thread"),
+    bot: { id: "bot-scout", home: true },
+  });
+  initial.setPrompt(homeDraftId, "Plan my week");
+  const chatDraftId = DraftId.make("draft-bot-chat");
+  initial.setProjectDraftThreadId(scratch, chatDraftId, {
+    threadId: ThreadId.make("chat-thread"),
+    bot: { id: "bot-scout", home: false },
+  });
+  initial.setPrompt(chatDraftId, "One-off question");
+
+  const block = (botHomes?: ReadonlySet<string>) => (
+    <ul>
+      <DraftBlock {...(botHomes ? { botHomes } : {})} />
+    </ul>
+  );
+  await using screen = await render(block());
+  const rows = screen.getByTestId("sidebar-draft-row");
+  await expect.element(rows).toHaveAccessibleName("One-off question, Unsent draft");
+  expect(rows.elements()).toHaveLength(1);
+
+  await screen.rerender(block(new Set([botHomeKey(environmentId, "bot-scout")])));
+  await expect.element(rows.nth(1)).toBeInTheDocument();
+  expect(rows.elements().map((row) => row.getAttribute("aria-label"))).toContain(
+    "Plan my week, Unsent draft",
+  );
 });

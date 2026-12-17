@@ -856,7 +856,7 @@ describe("sortScopedProjectsForSidebar", () => {
 });
 
 describe("sortSidebarV2ProjectGroups", () => {
-  it("does not let a hidden subagent thread reorder projects", () => {
+  it("does not let a hidden subagent or a bot's Home reorder projects", () => {
     const olderProjectId = ProjectId.make("project-older");
     const newerProjectId = ProjectId.make("project-newer");
     const olderRootThreadId = ThreadId.make("thread-older-root");
@@ -892,6 +892,12 @@ describe("sortSidebarV2ProjectGroups", () => {
           parentThreadId: olderRootThreadId,
           relationshipToParent: "subagent",
         },
+      }),
+      makeThread({
+        id: ThreadId.make("thread-bot-home"),
+        projectId: olderProjectId,
+        updatedAt: "2026-03-09T10:12:00.000Z",
+        bot: { id: "bot-scout", home: true, revision: 1, projectId: null },
       }),
     ];
 

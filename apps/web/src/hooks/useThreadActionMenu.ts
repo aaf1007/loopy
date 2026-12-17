@@ -11,6 +11,7 @@ import {
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
+  isBotHome,
   type ScopedThreadRef,
   type ThreadId,
   type ContextMenuSource,
@@ -156,6 +157,7 @@ export function useThreadActionMenu(input: {
         snoozePresets,
         canShareWithGuest,
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        botHome: isBotHome(thread),
       });
       const clicked = await settlePromise(() => api.contextMenu.show(items, position, source));
       if (clicked._tag === "Failure" || clicked.value === null) return;
@@ -343,7 +345,8 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "delete": {
-          if (confirmThreadDelete) {
+          // A bot's Home holds its whole chat history, so it always asks.
+          if (confirmThreadDelete || isBotHome(thread)) {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(
                 [

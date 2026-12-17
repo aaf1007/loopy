@@ -84,6 +84,30 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.map((item) => item.id)).not.toContain("mark-unread");
   });
 
+  it("leaves list, title and project actions out of a bot's Home", () => {
+    const items = buildThreadActionMenuItems({
+      ...baseState,
+      canFind: true,
+      branch: "main",
+      projectFilter: { label: "No project", isActive: false },
+      canShareWithGuest: true,
+      canTurnIntoProject: true,
+      botHome: true,
+    });
+    expect(items.map((item) => item.id)).toEqual([
+      "find",
+      "mark-unread",
+      "share-guest",
+      "copy",
+      "delete",
+    ]);
+    expect(items.find((item) => item.id === "copy")?.children?.map((child) => child.id)).toEqual([
+      "copy-thread",
+      "copy-thread-id",
+    ]);
+    expect(items.at(-1)?.separatorBefore).toBe(true);
+  });
+
   it("disables only rename where no inline title editor exists", () => {
     const items = buildThreadActionMenuItems({ ...baseState, canRename: false });
     expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);

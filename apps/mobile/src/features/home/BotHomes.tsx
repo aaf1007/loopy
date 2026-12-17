@@ -1,4 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import type { BotSummary, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
@@ -7,7 +8,9 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
+import { cn } from "../../lib/cn";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -18,6 +21,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { MobileBotAvatar, useMobileBots } from "../threads/MobileBots";
+import { resolveThreadListV2Status } from "../threads/threadListV2";
 
 export function BotHomes({
   environmentId,
@@ -28,7 +32,8 @@ export function BotHomes({
 }) {
   const gt = useGT();
   const { data, supportsHome } = useMobileBots(environmentId);
-  const bots = data?.bots.filter((bot) => bot.enabled && (bot.homeThreadId || supportsHome));
+  // A disabled bot keeps its Home here: lists leave Homes out, so this is the way back to it.
+  const bots = data?.bots.filter((bot) => bot.homeThreadId || (bot.enabled && supportsHome));
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
@@ -109,20 +114,58 @@ export function BotHomes({
           {label ?? gt("Bots")}
         </Text>
         {bots.map((bot) => (
-          <Pressable
+          <BotHomeChip
             key={bot.id}
-            className="min-h-11 max-w-48 flex-row items-center gap-2 rounded-xl px-1.5 active:bg-foreground/5"
-            accessibilityRole="button"
-            accessibilityLabel={gt("Open {name} at Home", { name: bot.name })}
+            environmentId={environmentId}
+            bot={bot}
             onPress={() => void launch(bot)}
-          >
-            <MobileBotAvatar bot={bot} size={27} />
-            <Text textRole="footnote" numberOfLines={1} className="shrink font-t3-medium">
-              {bot.name}
-            </Text>
-          </Pressable>
+          />
         ))}
       </ScrollView>
     </View>
+  );
+}
+
+function BotHomeChip({
+  environmentId,
+  bot,
+  onPress,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: BotSummary;
+  readonly onPress: () => void;
+}) {
+  const gt = useGT();
+  const home = useThreadShell(
+    bot.homeThreadId ? scopeThreadRef(environmentId, bot.homeThreadId) : null,
+  );
+  const status = home ? resolveThreadListV2Status(home) : "ready";
+  const mark =
+    status === "approval" ||
+    status === "input" ||
+    status === "request" ||
+    status === "limited" ||
+    status === "failed"
+      ? {
+          label: gt("Needs you", { $context: "bot Home status: it waits on the user" }),
+          className: "bg-warning-foreground",
+        }
+      : status === "working"
+        ? { label: gt("Working"), className: "bg-adaptive-sky-600-400" }
+        : null;
+  const open = gt("Open {name} at Home", { name: bot.name });
+  return (
+    <Pressable
+      className="min-h-11 max-w-48 flex-row items-center gap-2 rounded-xl px-1.5 active:bg-foreground/5"
+      accessibilityRole="button"
+      accessibilityLabel={mark ? `${open}, ${mark.label}` : open}
+      onPress={onPress}
+    >
+      <MobileBotAvatar bot={bot} size={27} />
+      <Text textRole="footnote" numberOfLines={1} className="shrink font-t3-medium">
+        {bot.name}
+      </Text>
+      {mark && <View className={cn("h-1.5 w-1.5 shrink-0 rounded-full", mark.className)} />}
+    </Pressable>
   );
 }

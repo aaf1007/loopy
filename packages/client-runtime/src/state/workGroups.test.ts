@@ -238,8 +238,11 @@ describe("resolveThreadWorkGroup", () => {
 
 describe("isWorkThread", () => {
   const base = { archivedAt: null, deletedAt: null, lineage: thread().lineage };
-  it("lists threads and subagents, never side chats, workflow steps, or archived threads", () => {
+  it("lists threads and subagents, never side chats, workflow steps, Homes, or archived threads", () => {
     expect(isWorkThread(base)).toBe(true);
+    const bot = { id: "bot-scout", revision: 1, projectId: null };
+    expect(isWorkThread({ ...base, bot: { ...bot, home: false } })).toBe(true);
+    expect(isWorkThread({ ...base, bot: { ...bot, home: true } })).toBe(false);
     expect(isWorkThread({ ...base, lineage: subagentLineage })).toBe(true);
     expect(isWorkThread({ ...base, lineage: { ...base.lineage, sideChat: true } })).toBe(false);
     expect(isWorkThread({ ...base, lineage: { ...base.lineage, workflowStep: true } })).toBe(false);

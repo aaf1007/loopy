@@ -145,6 +145,11 @@ export function useDelegatedUnderParent(): ReadonlySet<string> {
   return useAtomValue(environmentThreadShells.delegatedUnderParentAtom);
 }
 
+/** Bots whose Home thread exists, by `botHomeKey`. */
+export function useBotHomes(): ReadonlySet<string> {
+  return useAtomValue(environmentThreadShells.botHomesAtom);
+}
+
 export function useThreadShellsForProjectRefs(
   refs: ReadonlyArray<ScopedProjectRef>,
 ): ReadonlyArray<EnvironmentThreadShell> {

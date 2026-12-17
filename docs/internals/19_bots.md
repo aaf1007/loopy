@@ -72,7 +72,13 @@ a turn. It can show what the model received, without asserting which fact influe
 
 ### Keep chats independent of worktrees
 
-Home reuses a [projectless thread](../user/thread-sidebar.md#start-without-a-project).
+Home reuses a [projectless thread](../user/thread-sidebar.md#start-without-a-project)
+marked `bot.home`; the store keeps one per bot, archived ones included. Bots is its only list
+entry: clients test the shell with `isBotHome` and leave Home out of every thread list,
+including Work, unsent drafts and launching rows, while the command palette still reaches it.
+A Home draft lists again once its bot's Home thread exists, for instance one sent from another
+device, because Bots then opens the thread and nothing else would reach the draft.
+Auto-settlement skips Home, since no list would show the settled state.
 A project chat binds the bot to one ordinary thread before the first send. The sidebar groups
 threads by environment, project and checkout path. A branch is a mutable label. Root threads
 stay directly under the project, alongside expandable worktree rows.

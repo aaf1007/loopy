@@ -20,6 +20,7 @@ import type { usePendingThreadRequests } from "./usePendingThreadRequests";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  isBotHome,
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
@@ -710,6 +711,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     "thread.settle": () => {
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
+      if (isBotHome(activeThreadShell)) return;
       if (activeThreadSettled) {
         void handleUnsettleActiveThread();
         return;
@@ -729,6 +731,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       }
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
+      if (isBotHome(activeThreadShell)) return;
       void (
         activeThreadPinned ? confirmAndUnpinThread(activeThreadRef) : pinThread(activeThreadRef)
       ).then(
@@ -740,7 +743,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     "thread.regenerateTitle": () => {
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
-      if (activeThreadShell.titleRegeneration != null) return;
+      if (activeThreadShell.titleRegeneration != null || isBotHome(activeThreadShell)) return;
       void regenerateThreadTitle({
         environmentId: activeThreadRef.environmentId,
         input: { threadId: activeThreadRef.threadId },

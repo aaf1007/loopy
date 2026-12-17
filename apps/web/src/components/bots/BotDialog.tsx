@@ -21,7 +21,7 @@ import { BotConnectors, type ConnectorEditorTarget } from "./BotConnectors";
 import { BotMemory } from "./BotMemory";
 import { BotProfileFields } from "./BotProfileFields";
 import type { BotPanel, BotTab } from "./botPanel";
-import { selectDraftBot, useBotChat, useBots, useBotWrite } from "./useBots";
+import { selectDraftBot, useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 const emptyProfile: BotProfile = {
   name: "",
@@ -103,7 +103,7 @@ function BotEditor({
   const [edits, setEdits] = useState<{ base: BotProfile; profile: BotProfile } | null>(null);
   const [connector, setConnector] = useState<ConnectorEditorTarget | null>(null);
   const write = useBotWrite(environmentId);
-  const chat = useBotChat(environmentId);
+  const openHome = useOpenBotHome(environmentId);
   const saved = profileOf(document);
   const profile = edits?.profile ?? saved;
   const stale = edits && JSON.stringify(edits.base) !== JSON.stringify(saved);
@@ -131,7 +131,7 @@ function BotEditor({
       const draft = useComposerDraftStore.getState().getDraftSession(draftId);
       if (draft?.environmentId === environmentId && !draft.promotedTo) selectDraftBot(draftId, bot);
     } else if (environment?.serverConfig?.scratchWorkspaceRoot) {
-      await chat(bot, "home");
+      await openHome(bot);
     }
   }
   const host = environment?.label ?? environmentId;

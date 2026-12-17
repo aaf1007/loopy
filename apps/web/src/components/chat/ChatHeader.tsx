@@ -1,5 +1,6 @@
 import {
   AuthOrchestrationOperateScope,
+  type BotSummary,
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
@@ -33,6 +34,7 @@ import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { BotAvatar } from "../bots/BotAvatar";
 import { ProjectFavicon } from "../ProjectFavicon";
 import {
   WorkspaceBreadcrumb,
@@ -54,6 +56,8 @@ interface ChatHeaderProps {
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
+  /** The bot whose Home this is: the header names the bot in place of a project and title. */
+  homeBot?: Pick<BotSummary, "name" | "avatar"> | null | undefined;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
@@ -80,6 +84,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
+  homeBot,
   parentThreadLink,
   onOpenThread,
   rightPanelOpen,
@@ -265,7 +270,7 @@ export const ChatHeader = memo(function ChatHeader({
         ariaLabel={gt("Thread breadcrumb")}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
-        {activeProject ? (
+        {activeProject && !homeBot ? (
           <>
             <WorkspaceBreadcrumbItem className="shrink">
               <Tooltip>
@@ -389,30 +394,44 @@ export const ChatHeader = memo(function ChatHeader({
               onFocus={(event) => event.currentTarget.select()}
               onKeyDown={handleRenameKeyDown}
             />
+          ) : homeBot && !isServerThread ? (
+            <h2 className="flex min-w-0 items-center gap-1.5">
+              <BotHomeTitle bot={homeBot} />
+            </h2>
           ) : isServerThread ? (
             <Tooltip>
               <TooltipTrigger
                 render={
                   <button
                     type="button"
-                    aria-label={gt("Thread actions for {title}", { title: activeThreadTitle })}
+                    aria-label={gt("Thread actions for {title}", {
+                      title: homeBot?.name ?? activeThreadTitle,
+                    })}
                     aria-haspopup="menu"
                     onClick={openMenuFromTitle}
-                    onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+                    onDoubleClick={
+                      canOperateThread && !homeBot ? handleTitleDoubleClick : undefined
+                    }
                     className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   />
                 }
               >
-                <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
-                  <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
-                </h2>
+                {homeBot ? (
+                  <h2 className="flex min-w-0 items-center gap-1.5">
+                    <BotHomeTitle bot={homeBot} />
+                  </h2>
+                ) : (
+                  <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
+                    <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+                  </h2>
+                )}
                 <ChevronDownIcon
                   aria-hidden
                   data-thread-title-chevron
                   className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
                 />
               </TooltipTrigger>
-              <TooltipPopup side="top">{activeThreadTitle}</TooltipPopup>
+              <TooltipPopup side="top">{homeBot?.name ?? activeThreadTitle}</TooltipPopup>
             </Tooltip>
           ) : (
             <Tooltip>
@@ -451,3 +470,16 @@ export const ChatHeader = memo(function ChatHeader({
     </div>
   );
 });
+
+function BotHomeTitle({ bot }: { bot: Pick<BotSummary, "name" | "avatar"> }) {
+  const gt = useGT();
+  return (
+    <>
+      <BotAvatar avatar={bot.avatar} size={16} />
+      <WorkspaceBreadcrumbText dir={textDirection(bot.name)}>{bot.name}</WorkspaceBreadcrumbText>
+      <span className="shrink-0 text-xs font-normal text-muted-foreground">
+        {gt("Home · No project")}
+      </span>
+    </>
+  );
+}

@@ -1,4 +1,4 @@
-import { isListedThreadLineage } from "@t3tools/contracts";
+import { isBotHome, isListedThreadLineage } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import { resolveThreadCurrentPullRequestLink } from "../threadPullRequests.ts";
@@ -34,11 +34,14 @@ type WorkThreadInput = Pick<
   | "pullRequests"
 >;
 
-/** Threads the Work view lists: listed threads and their subagents, never side chats or steps. */
+/**
+ * Threads the Work view lists: listed threads and their subagents, never side chats, steps, or a
+ * bot's Home.
+ */
 export function isWorkThread(
-  thread: Pick<EnvironmentThreadShell, "lineage" | "archivedAt" | "deletedAt">,
+  thread: Pick<EnvironmentThreadShell, "lineage" | "archivedAt" | "deletedAt" | "bot">,
 ): boolean {
-  if (thread.archivedAt !== null || thread.deletedAt !== null) return false;
+  if (thread.archivedAt !== null || thread.deletedAt !== null || isBotHome(thread)) return false;
   return (
     isListedThreadLineage(thread.lineage) || thread.lineage.relationshipToParent === "subagent"
   );
