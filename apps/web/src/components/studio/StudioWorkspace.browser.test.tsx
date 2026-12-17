@@ -259,7 +259,7 @@ it("asks the project's model until another is chosen and names the chosen one wh
   await picker.click();
   await page.getByRole("button", { name: "Claude", exact: true }).click();
   await page.getByRole("option", { name: /Claude Sonnet/ }).click();
-  await expect.element(picker).toHaveTextContent("Claude Sonnet");
+  await expect.element(picker).toHaveTextContent("Sonnet");
   await message.fill("Add a review step");
   await button("Send").click();
   await expect

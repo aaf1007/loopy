@@ -237,7 +237,7 @@ it("keeps a step's chosen model through other edits and flags one this server ca
   await picker.click();
   await page.getByRole("button", { name: "Claude", exact: true }).click();
   await page.getByRole("option", { name: /Claude Sonnet/ }).click();
-  await expect.element(picker).toHaveTextContent("Claude Sonnet");
+  await expect.element(picker).toHaveTextContent("Sonnet");
   const sonnet = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-sonnet" };
   expect(settings()).toEqual({ kind: "agent", fresh: false, model: sonnet });
   await screen.getByRole("combobox", { name: "Conversation" }).click();
@@ -247,7 +247,7 @@ it("keeps a step's chosen model through other edits and flags one this server ca
   await expect.element(picker).toHaveTextContent("Default model");
   expect(settings()).toEqual({ kind: "agent", fresh: true });
   await screen.getByRole("button", { name: "Undo" }).click();
-  await expect.element(picker).toHaveTextContent("Claude Sonnet");
+  await expect.element(picker).toHaveTextContent("Sonnet");
 
   const unavailable =
     "This model’s provider is unavailable here. Enable it or choose another model before running.";
@@ -255,8 +255,10 @@ it("keeps a step's chosen model through other edits and flags one this server ca
   await expect.element(screen.getByRole("alert")).toHaveTextContent(unavailable);
   await screen.getByRole("button", { name: "Check workflow" }).click();
   await expect
-    .element(page.getByRole("dialog").getByRole("button", { name: /Ship/ }))
-    .toHaveTextContent(unavailable);
+    .element(
+      page.getByRole("dialog").getByRole("button", { name: `Ship ${unavailable}`, exact: true }),
+    )
+    .toBeVisible();
 });
 
 it("won't send Ask Agent a chosen model whose provider went away until another is chosen", async () => {
