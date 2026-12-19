@@ -12242,6 +12242,7 @@
   "cb00ae0f87123676": "Abrir trabajo de {project}",
   "f387a5fb6097ef6f": "{count} resueltos",
   "97884c869683f97f": "{count, plural, one {{count} te necesita} other {{count} te necesitan}}",
+  "15b6edb13fe17100": "{count, plural, one {Resolver {count} agente terminado} other {Resolver {count} agentes terminados}}",
   "9e8a30593cf1dc7d": "Necesita una respuesta",
   "570567bbea004eac": "Solo lectura",
   "82c4fd64414b0a37": "Proyectos",

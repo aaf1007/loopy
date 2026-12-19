@@ -420,6 +420,23 @@ export function SidebarSubagentSummary(props: {
     !unloaded && settled.length > 0 ? settledLabel : null,
   ].filter(Boolean);
   const label = parts.join(" · ");
+  const settleable = props.settlementSupported
+    ? done.filter((child) => subagentSettleAction(child) === "settle")
+    : [];
+  const settleDone =
+    settleable.length === 0
+      ? undefined
+      : {
+          label: gt(
+            "{count, plural, one {Settle {count} done agent} other {Settle {count} done agents}}",
+            { count: settleable.length },
+          ),
+          onSelect: () => {
+            for (const child of settleable) {
+              props.onSettle(scopeThreadRef(child.environmentId, child.id));
+            }
+          },
+        };
   const renderAgent = (child: EnvironmentThreadShell, rowGroupKey: string) => {
     const ref = scopeThreadRef(child.environmentId, child.id);
     const childKey = scopedThreadKey(ref);
@@ -482,6 +499,7 @@ export function SidebarSubagentSummary(props: {
         selected={selected !== null}
         needsYou={Boolean(summary?.needsYou)}
         label={label}
+        action={!unloaded && live.length === 0 ? settleDone : undefined}
         onToggle={() => {
           setExpanded(!groupExpanded);
           if (allSettled) setSettledExpanded(!groupExpanded);
@@ -500,6 +518,7 @@ export function SidebarSubagentSummary(props: {
                 expanded={doneExpanded}
                 selected={doneSelected !== null}
                 label={gt("{count} done", { count: done.length })}
+                action={settleDone}
                 onToggle={() => setDoneExpanded(!doneExpanded)}
               />
               {doneExpanded && done.map((child) => renderAgent(child, doneGroupKey))}

@@ -12272,6 +12272,7 @@
   "cb00ae0f87123676": "打开 {project} 的工作",
   "f387a5fb6097ef6f": "{count} 个已收尾",
   "97884c869683f97f": "{count, plural, other {{count} 个等你处理}}",
+  "15b6edb13fe17100": "{count, plural, other {收尾 {count} 个已完成的智能体}}",
   "9e8a30593cf1dc7d": "需要输入",
   "570567bbea004eac": "仅查看",
   "82c4fd64414b0a37": "项目",

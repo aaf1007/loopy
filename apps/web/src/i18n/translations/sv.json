@@ -12255,6 +12255,7 @@
   "cb00ae0f87123676": "Öppna arbete för {project}",
   "f387a5fb6097ef6f": "{count} avklarade",
   "97884c869683f97f": "{count, plural, one {{count} behöver dig} other {{count} behöver dig}}",
+  "15b6edb13fe17100": "{count, plural, one {Markera {count} färdig agent som klar} other {Markera {count} färdiga agenter som klara}}",
   "9e8a30593cf1dc7d": "Väntar på svar",
   "570567bbea004eac": "Skrivskyddad",
   "82c4fd64414b0a37": "Projekt",

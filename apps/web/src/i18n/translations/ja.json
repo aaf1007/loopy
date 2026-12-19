@@ -12200,6 +12200,7 @@
   "cb00ae0f87123676": "{project} の作業を開く",
   "f387a5fb6097ef6f": "{count} 件対応済み",
   "97884c869683f97f": "{count, plural, other {{count} 件が対応待ち}}",
+  "15b6edb13fe17100": "{count, plural, other {完了した {count} 個のエージェントを対応済みにする}}",
   "9e8a30593cf1dc7d": "入力が必要",
   "570567bbea004eac": "閲覧のみ",
   "82c4fd64414b0a37": "プロジェクト",

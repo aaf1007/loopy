@@ -1,5 +1,6 @@
 import { useGT } from "gt-react";
 import {
+  CheckCheckIcon,
   CheckIcon,
   CircleIcon,
   CircleAlertIcon,
@@ -24,6 +25,7 @@ export function SidebarAgentToggle({
   needsYou,
   label,
   onToggle,
+  action,
 }: {
   groupKey?: string;
   parentKey?: string;
@@ -32,8 +34,10 @@ export function SidebarAgentToggle({
   needsYou?: boolean;
   label: string;
   onToggle: () => void;
+  /** A trailing hover action, such as settling every agent the line counts. */
+  action?: { readonly label: string; readonly onSelect: () => void } | undefined;
 }) {
-  return (
+  const toggle = (
     <button
       type="button"
       data-sidebar-row={groupKey}
@@ -41,7 +45,10 @@ export function SidebarAgentToggle({
       aria-expanded={expanded}
       aria-current={selected && !expanded ? "page" : undefined}
       onClick={onToggle}
-      className="flex h-5 w-full cursor-pointer items-center gap-1 rounded-sm px-1 text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className={cn(
+        "flex h-5 w-full cursor-pointer items-center gap-1 rounded-sm px-1 text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        action && "pe-6",
+      )}
     >
       <ChevronRightIcon className={cn("size-3 shrink-0", expanded && "rotate-90")} />
       <span
@@ -54,6 +61,24 @@ export function SidebarAgentToggle({
         {label}
       </span>
     </button>
+  );
+  if (!action) return toggle;
+  return (
+    <div className="group/agent-toggle relative">
+      {toggle}
+      <Tooltip>
+        <TooltipTrigger
+          render={<button type="button" />}
+          aria-label={action.label}
+          data-sidebar-action-for={groupKey}
+          className="absolute end-0 top-0 flex size-5 cursor-pointer items-center justify-center rounded-sm text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-fine:opacity-0 pointer-fine:group-hover/agent-toggle:opacity-100 pointer-fine:group-has-[:focus-visible]/agent-toggle:opacity-100"
+          onClick={action.onSelect}
+        >
+          <CheckCheckIcon className="size-3" />
+        </TooltipTrigger>
+        <TooltipPopup side="right">{action.label}</TooltipPopup>
+      </Tooltip>
+    </div>
   );
 }
 

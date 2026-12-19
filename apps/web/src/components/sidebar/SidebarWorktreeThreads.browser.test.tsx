@@ -166,6 +166,124 @@ it("folds done agents under their own line while another agent works", async () 
   await expect.element(linterRow).not.toBeInTheDocument();
 });
 
+it("settles every done agent from its line without leaving the open one", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  await page.viewport(1440, 900);
+  const style = document.createElement("style");
+  style.textContent = stylesheet;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const parent = threadWithHistory("lead", 1);
+  const [parser, linter, docs] = ["parser", "linter", "docs"].map((name) => ({
+    ...threadWithHistory(name, 1),
+    isolatedChild: { parent: parent.id, branch: "feat/" + name },
+  }));
+  const working = {
+    ...parser!,
+    runs: [runningRun(parser!.id, "parser-run-0", 1, "parser-user-0")],
+  };
+  using _environment = installFakeEnvironment([parent, working, linter!, docs!], {
+    acceptCommands: true,
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Answer 0 for lead.", { exact: true })).toBeVisible();
+  const group = page.getByRole("button", { name: "3 agents", exact: true });
+  await expect.element(group).toBeVisible();
+  (group.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const doneLine = page.getByRole("button", { name: "2 done", exact: true });
+  await expect.element(doneLine).toBeVisible();
+  // The group line still has a live agent to show, so only the done line settles.
+  expect(page.getByRole("button", { name: "Settle 2 done agents" }).elements()).toHaveLength(1);
+  (doneLine.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const linterRow = page.getByRole("button", { name: /^Thread linter · / });
+  (linterRow.element() as HTMLElement).click();
+  await vi.waitFor(() =>
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${linter!.id}`),
+  );
+
+  await userEvent.hover(doneLine);
+  const settleAll = page.getByRole("button", { name: "Settle 2 done agents", exact: true });
+  await expect.element(settleAll).toBeVisible();
+  (settleAll.element() as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(
+      dispatchedCommands()
+        .flatMap((command) => (command.type === "thread.settle" ? [command.threadId] : []))
+        .toSorted(),
+    ).toEqual([linter!.id, docs!.id].toSorted()),
+  );
+  await expect.element(doneLine).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "1 working · 2 settled", exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Thread parser · / })).toBeVisible();
+  // The open agent stays open, and its settled line opens to keep it in view.
+  await expect
+    .element(page.getByRole("button", { name: "2 settled", exact: true }))
+    .toHaveAttribute("aria-expanded", "true");
+  await expect.element(linterRow).toBeVisible();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${linter!.id}`);
+});
+
+it("settles every agent from the group line once all are done", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  await page.viewport(1440, 900);
+  const style = document.createElement("style");
+  style.textContent = stylesheet;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const parent = threadWithHistory("lead", 1);
+  const children = ["parser", "linter"].map((name) => ({
+    ...threadWithHistory(name, 1),
+    isolatedChild: { parent: parent.id, branch: "feat/" + name },
+  }));
+  using _environment = installFakeEnvironment([parent, ...children], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText("Answer 0 for lead.", { exact: true })).toBeVisible();
+  const group = page.getByRole("button", { name: "2 agents", exact: true });
+  await expect.element(group).toBeVisible();
+  // Until the agents load there is nothing to settle.
+  expect(page.getByRole("button", { name: /^Settle \d+ done agents?$/ }).query()).toBeNull();
+  (group.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const groupLine = page.getByRole("button", { name: "2 done", exact: true });
+  await expect.element(groupLine).toHaveAttribute("aria-expanded", "true");
+  await userEvent.hover(groupLine);
+  const settleAll = page.getByRole("button", { name: "Settle 2 done agents", exact: true });
+  await expect.element(settleAll).toBeVisible();
+  (settleAll.element() as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(
+      dispatchedCommands()
+        .flatMap((command) => (command.type === "thread.settle" ? [command.threadId] : []))
+        .toSorted(),
+    ).toEqual(children.map((child) => child.id).toSorted()),
+  );
+  await expect.element(page.getByRole("button", { name: "2 settled", exact: true })).toBeVisible();
+  expect(page.getByRole("button", { name: /^Settle \d+ done agents?$/ }).query()).toBeNull();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
+});
+
 it("settles and recovers a finished worktree agent from its row without opening it beside", async () => {
   using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
   await page.viewport(1440, 900);
