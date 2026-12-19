@@ -124,6 +124,8 @@ it("starts a blank canvas, keeping an unsaved draft until its discard is confirm
   const onClose = vi.fn();
   await using _ = await render(view("remote", onClose));
   await expect.element(page.getByText("Loopy · Build box")).toBeVisible();
+  // A description no canvas claimed must not reach the next blank one.
+  handle.current!.request({ id: "", question: "Left over" });
   const draft = handle.current!.document("")!.history;
   handle.current!.edit(
     "",
@@ -139,6 +141,7 @@ it("starts a blank canvas, keeping an unsaved draft until its discard is confirm
   await expect.poll(() => rpc.navigate.mock.calls).toEqual([[studio()]]);
   expect(handle.current!.document("")!.history.present.nodes).toHaveLength(0);
   expect(handle.current!.last).toBe("");
+  expect(handle.current!.snapshot().intent).toBeUndefined();
   await expect.poll(() => onClose.mock.calls.length).toBe(1);
 });
 

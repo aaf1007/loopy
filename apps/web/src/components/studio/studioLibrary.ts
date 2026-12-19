@@ -128,6 +128,7 @@ export class StudioLibrary {
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
     this.creations.delete(id);
+    if (this.intent?.id === id) this.intent = undefined;
     if (id) this.docs.delete(id);
     else this.docs.set("", draft());
     this.emit();
