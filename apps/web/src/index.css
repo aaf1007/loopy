@@ -1312,7 +1312,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @variant dark {
     /* On black a gray mix stays as bright as the blue, so dim with transparency instead. */
     --diff-modified-icon: color-mix(in srgb, var(--info-foreground) 65%, transparent);
-    --diff-added-icon: var(--success-foreground);
+    --diff-added-icon: var(--diff-addition-foreground);
   }
 }
 
@@ -2377,8 +2377,12 @@ code {
 }
 
 :root {
-  --diff-addition: var(--success);
-  --diff-deletion: var(--destructive);
+  /* Fixed palette, not --success/--destructive, so custom themes cannot recolor red and green. */
+  --diff-addition: var(--color-emerald-500);
+  --diff-deletion: light-dark(
+    var(--color-red-500),
+    color-mix(in srgb, var(--color-red-500) 90%, var(--color-white))
+  );
   --diff-addition-foreground: light-dark(var(--color-emerald-700), var(--color-emerald-400));
   --diff-deletion-foreground: light-dark(var(--color-red-700), var(--color-red-400));
 }
