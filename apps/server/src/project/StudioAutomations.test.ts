@@ -373,6 +373,7 @@ it.effect("a hook starts one run per delivery and refuses what it should", () =>
 it.effect("new issues start one run each; issues from before activation start none", () =>
   Effect.gen(function* () {
     const { run, started, issues } = yield* world();
+    const startedIssues = () => started.map((ref) => ref.trigger?.detail);
     yield* run(
       Effect.gen(function* () {
         const service = yield* automations;
@@ -385,14 +386,25 @@ it.effect("new issues start one run each; issues from before activation start no
         );
         yield* service.sweep;
         assert.lengthOf(started, 0);
-        issues.push(issueAt("2", "2026-12-18T09:01:00Z"));
+        issues.push(issueAt("3", "2026-12-18T09:05:00Z"));
+        yield* TestClock.adjust("6 minutes");
+        yield* service.sweep;
+        assert.deepStrictEqual(startedIssues(), ["#3 · Issue 3"]);
+        // GitHub can list an issue only after newer ones.
+        issues.push(issueAt("2", "2026-12-18T09:03:00Z"));
         yield* TestClock.adjust("2 minutes");
         yield* service.sweep;
-        assert.lengthOf(started, 1);
-        assert.strictEqual(started[0]!.trigger?.detail, "#2 · Issue 2");
+        assert.deepStrictEqual(startedIssues(), ["#3 · Issue 3", "#2 · Issue 2"]);
         yield* TestClock.adjust("2 minutes");
         yield* service.sweep;
-        assert.lengthOf(started, 1);
+        assert.lengthOf(started, 2);
+      }),
+    );
+    // After a restart, the issues already run stay run.
+    yield* run(
+      Effect.gen(function* () {
+        yield* (yield* automations).sweep;
+        assert.deepStrictEqual(startedIssues(), ["#3 · Issue 3", "#2 · Issue 2"]);
       }),
     );
   }).pipe(Effect.provide(NodeServices.layer)),

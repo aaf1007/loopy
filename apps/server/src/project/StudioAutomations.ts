@@ -469,14 +469,15 @@ const make = Effect.gen(function* () {
     const last = lookedAt.get(id);
     if (last !== undefined && now - last < LOOK_EVERY_MS) return;
     lookedAt.set(id, now);
+    // The cursor stays at activation: GitHub can list an item after newer ones, and `fire` lands
+    // an item already run on its run, so a second look or a restart starts nothing new.
     const since = row.cursor === null ? undefined : millisOf(row.cursor);
-    const advance = (at: number) => sql`
-      UPDATE studio_automations SET cursor = ${DateTime.formatIso(DateTime.makeUnsafe(at))}
-      WHERE project_id = ${row.project_id} AND workflow_id = ${row.workflow_id}
-        AND revision = ${row.revision}
-    `;
     if (since === undefined) {
-      yield* advance(now);
+      yield* sql`
+        UPDATE studio_automations SET cursor = ${DateTime.formatIso(DateTime.makeUnsafe(now))}
+        WHERE project_id = ${row.project_id} AND workflow_id = ${row.workflow_id}
+          AND revision = ${row.revision}
+      `;
       return;
     }
     const query = trigger.query?.trim() || undefined;
@@ -503,7 +504,7 @@ const make = Effect.gen(function* () {
         return created === undefined || created < since ? [] : [{ entry, created }];
       })
       .toSorted((a, b) => a.created - b.created);
-    for (const { entry, created } of fresh) {
+    for (const { entry } of fresh) {
       const issue = "tracker" in entry;
       const label = issue ? entry.displayKey : `#${entry.number}`;
       yield* fire(row, {
@@ -521,7 +522,6 @@ const make = Effect.gen(function* () {
           .filter(Boolean)
           .join("\n"),
       }).pipe(Effect.ignore);
-      yield* advance(created);
     }
   });
 
