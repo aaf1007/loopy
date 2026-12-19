@@ -19,15 +19,19 @@ function normalizeDesktopUpdateDownloadPercent(percent: number | null): number {
 }
 
 export function shouldShowDesktopUpdateCheckIcon({
+  hasUpdateDetails,
   isAnimationLatched,
   isChecking,
   prefersReducedMotion,
 }: {
+  readonly hasUpdateDetails: boolean;
   readonly isAnimationLatched: boolean;
   readonly isChecking: boolean;
   readonly prefersReducedMotion: boolean;
 }): boolean {
-  return isChecking || (isAnimationLatched && !prefersReducedMotion);
+  // The latch only finishes a spin. It clears on animationiteration, which never fires while the
+  // window is hidden, so it must not hide an update the user can act on.
+  return isChecking || (isAnimationLatched && !prefersReducedMotion && !hasUpdateDetails);
 }
 
 export function shouldContinueDesktopUpdateCheckAnimation({
