@@ -74,7 +74,7 @@ function makeDesktopContentSecurityPolicy(input: DesktopProtocolRegistrationInpu
     "'self'",
     "'unsafe-inline'",
     "'wasm-unsafe-eval'",
-    ...(clerkOrigin ? [clerkOrigin] : []),
+    ...(clerkOrigin ? [clerkOrigin, "https://*.protect.clerk.com"] : []),
     "https://challenges.cloudflare.com",
   ];
 

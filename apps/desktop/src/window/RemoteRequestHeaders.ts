@@ -71,9 +71,11 @@ function hasExactDesktopOriginHeader(
 
 function shouldPreserveOriginHeader(policy: MainWindowRequestHeaderPolicy, url: URL): boolean {
   const hostname = normalizeHostname(url.hostname);
+  // Clerk Protect only returns its CORS allow-origin header when it receives Origin.
   if (
     policy.clerkFrontendApiHostname !== undefined &&
-    hostname === normalizeHostname(policy.clerkFrontendApiHostname)
+    (hostname === normalizeHostname(policy.clerkFrontendApiHostname) ||
+      (url.protocol === "https:" && hostname.endsWith(".protect.clerk.com")))
   ) {
     return true;
   }
