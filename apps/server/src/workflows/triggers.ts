@@ -20,6 +20,16 @@ export const WebhookRequest = Schema.Struct({
 });
 export type WebhookRequest = typeof WebhookRequest.Type;
 
+// Delivery ids that common senders put on a request and keep when they send it again.
+export const DELIVERY_HEADERS = [
+  "x-github-delivery",
+  "x-gitea-delivery",
+  "x-gitlab-event-uuid",
+  "linear-delivery",
+  "webhook-id",
+  "idempotency-key",
+];
+
 export interface ScheduleTrigger {
   readonly kind: "schedule";
   /** Stable across restarts: where this trigger's next time is kept. */

@@ -1,6 +1,7 @@
 import {
   StudioGraph,
   StudioSettings,
+  studioStepAutomation,
   studioStepModel,
   type StudioProposal,
   type StudioSummary,
@@ -138,11 +139,18 @@ export function proposeGraph(
     if (!node || node.sourcePath || configured.has(id) || (settings && settings.kind !== node.kind))
       return null;
     configured.add(id);
-    // The model can't be proposed, so a suggestion never clears the one the user chose.
+    // Models and automatic triggers can't be proposed, so a suggestion never clears the user's choice.
     const model = studioStepModel(node);
+    const automation = studioStepAutomation(node);
     if (!settings) {
       const { settings: _previous, ...plain } = node;
-      nodes[index] = model ? { ...plain, settings: { kind: "agent", fresh: false, model } } : plain;
+      nodes[index] = model
+        ? { ...plain, settings: { kind: "agent", fresh: false, model } }
+        : automation
+          ? { ...plain, settings: { kind: "trigger", on: "any", automation } }
+          : plain;
+    } else if (settings.kind === "trigger") {
+      nodes[index] = { ...node, settings: automation ? { ...settings, automation } : settings };
     } else if (settings.kind === "agent") {
       nodes[index] = { ...node, settings: model ? { ...settings, model } : settings };
     } else if (settings.kind === "process") {

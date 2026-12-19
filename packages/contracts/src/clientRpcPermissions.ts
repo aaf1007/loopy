@@ -89,6 +89,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.studioImport]: AuthOrchestrationOperateScope,
   [WS_METHODS.studioAsk]: AuthOrchestrationOperateScope,
   [WS_METHODS.studioWrite]: AuthOrchestrationOperateScope,
+  // Activation starts agent runs with nobody watching, as a scheduled task does.
+  [WS_METHODS.studioAutomationActivate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.studioAutomationDisable]: AuthOrchestrationOperateScope,
+  [WS_METHODS.studioAutomationRotateHook]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.workflowsResume]: AuthOrchestrationOperateScope,

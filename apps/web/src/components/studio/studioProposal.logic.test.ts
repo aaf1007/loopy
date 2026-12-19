@@ -110,6 +110,23 @@ it("keeps the model the user chose for a step through suggested settings, edits 
   );
 });
 
+it("keeps an automatic trigger through suggested trigger settings and resets", () => {
+  const start = { ...createNode("trigger", "Start", { x: -200, y: 0 }), id: "start" };
+  const automation = { type: "webhook" } as const;
+  const chosen: Graph = {
+    nodes: [{ ...start, settings: { kind: "trigger", on: "any", automation } }, plan],
+    links: [{ from: "start", to: "plan", port: "next" }],
+  };
+  const graph = proposeGraph(chosen, {
+    ...empty,
+    configure: [{ id: start.id, settings: { kind: "trigger", on: "manual" } }],
+  })!;
+  expect(graph.nodes[0]?.settings).toEqual({ kind: "trigger", on: "manual", automation });
+  expect(proposeGraph(graph, { ...empty, configure: [{ id: start.id, settings: null }] })).toEqual(
+    chosen,
+  );
+});
+
 it("requires a hook action and resolves linked processes by exact active name in this project", () => {
   const hook = { ...plan, id: "note", kind: "hook" as const, text: "Checkpoint" };
   const process = { ...plan, id: "process", kind: "process" as const };

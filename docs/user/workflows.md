@@ -3,11 +3,11 @@
 A workflow saves the result of each completed step. It can wait for you to review a decision
 and pick up where it left off after a server restart.
 
-- Use the [workflow editor](./studio.md) to connect agents, checks and human reviews on a project canvas.
-  Start a saved workflow from Studio, choose it in a conversation or set a project default.
-  You can design and save workflows while the Labs setting is off.
-- Use a TypeScript workflow for custom code, schedules, webhooks or issue and pull request
-  events. Start it from the `t3` CLI or a trigger. The rest of this guide covers that option.
+- Use [the workflow editor](./studio.md) to connect agents, checks and human reviews on a project canvas.
+  Start a saved workflow from the editor, choose it in a conversation, set a project default or
+  activate a schedule, GitHub or webhook trigger. You can design and save workflows while the
+  Labs setting is off.
+- Use a TypeScript workflow for custom code or events the editor doesn't offer. Start it from the `t3` CLI or a trigger. The rest of this guide covers that option.
 - For one prompt on a timer or webhook, use a scheduled task.
 
 ## Turn on workflows

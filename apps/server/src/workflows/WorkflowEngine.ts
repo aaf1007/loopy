@@ -44,6 +44,7 @@ import {
 } from "./workflow.ts";
 import { issueReference, noteFor, stepReferences } from "./runReferences.ts";
 import { forStep, KeyValues, layerKeyValues, EngineLink, layerEngineLink } from "./stepServices.ts";
+import { DELIVERY_HEADERS } from "./triggers.ts";
 import { WorkflowAgents } from "./WorkflowAgents.ts";
 import {
   type Issue,
@@ -79,15 +80,6 @@ const END_AFTER = ["5 minutes", "20 minutes", "80 minutes", "5 hours"] as const;
 // An ended run's engine journal only answers replays that will not come; the run's own rows stay.
 const PRUNE_AFTER = Duration.hours(1);
 const PRUNE_BATCH = 100;
-// Delivery ids that common senders put on a request and keep when they send it again.
-const DELIVERY_HEADERS = [
-  "x-github-delivery",
-  "x-gitea-delivery",
-  "x-gitlab-event-uuid",
-  "linear-delivery",
-  "webhook-id",
-  "idempotency-key",
-];
 const CANCEL_WAITS = Duration.seconds(30);
 // Times of day are the server's own, as they are for scheduled tasks.
 const localNow = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone);

@@ -71,6 +71,7 @@ export * from "./scheduledTask.ts";
 export * from "./milestones.ts";
 export * from "./bots.ts";
 export * from "./studio.ts";
+export * from "./studioAutomation.ts";
 export * from "./workflow.ts";
 export * from "./worktreeMcp.ts";
 export * from "./resourceTelemetry.ts";

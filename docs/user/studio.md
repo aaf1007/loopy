@@ -108,7 +108,9 @@ before you run it. You can save unfinished work and come back to these checks la
 
 - **Trigger** chooses when a path starts. A single starting step needs no trigger. Use separate
   triggers for **Run from Studio**, **Send from chat** and **Called by a process** if they should
-  take different paths. Each event needs one unambiguous starting point.
+  take different paths. Each event needs one unambiguous starting point. **Also start
+  automatically** adds a schedule, a new GitHub issue or pull request, or a webhook request. A
+  workflow can have one; see [Start a workflow automatically](#start-a-workflow-automatically).
 - **Agent** sends the request, step instructions, attached guidance and relevant results to an
   agent. **Continue the conversation** keeps the current context. **Separate agent thread** gives
   a reviewer their own conversation and passes their answer to the next step. **Model** picks the
@@ -212,6 +214,25 @@ A request appears in the conversation once. Loopy starts an agent turn only when
 reaches a step that needs one. If a selected workflow is archived, incomplete or missing a linked
 file, fix it, choose a different workflow or explicitly choose **No workflow** before sending.
 
+## Start a workflow automatically
+
+Saving or importing a workflow never starts unattended work. After you save one with an automatic
+trigger, open **Automations** and choose **Activate**. Activation pins the saved version, its
+linked workflows and the model its runs use, and it needs Labs → Workflows on.
+
+- **On a schedule** runs every few minutes or at a time of day in the server's time zone. A time
+  of day missed while the server was off is skipped, and so is any time while the previous run is
+  still going.
+- **New GitHub issue** and **New pull request** check the project's repository about once a minute.
+  Only items opened after activation start a run, one each.
+- **Webhook request** gives the workflow a private URL. Each request starts one run, and a repeated
+  delivery ID or `Idempotency-Key` header starts nothing new. **Rotate** replaces the URL.
+
+Saving or archiving the workflow pauses the automation until you activate it again. If a linked
+workflow changes or the pinned model becomes unavailable, its runs stop: **Automations** shows why,
+and **Activate again** picks up the change. **Turn off** stops it. The run's trigger appears in
+run history.
+
 ## Follow a run and answer reviews
 
 Choose **View workflow run** in the conversation or **Run history** in Studio, or find the run
@@ -241,4 +262,4 @@ Choose a new name and select **Create workflow**. This creates independent copie
 and its linked processes. Check that linked paths point to the files you expect in this project
 before running it. Importing a copy leaves the project default unchanged.
 
-For schedules, webhooks or custom code, see [TypeScript workflows](./workflows.md).
+For custom code, see [TypeScript workflows](./workflows.md).

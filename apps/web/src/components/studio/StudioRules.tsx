@@ -10,14 +10,17 @@ import {
   studioRule,
   type StudioIssue,
 } from "@t3tools/shared/studio";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, ListChecksIcon, TriangleAlertIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { useClientSettings } from "../../hooks/useSettings";
 import { Input } from "../ui/input";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import type { Edit, Graph, Step } from "./studio.logic";
+import { Choice } from "./StudioChoice";
+import { studioAutomationLabel } from "./studioAutomation.logic";
+import { StudioTriggerSettings } from "./StudioTriggerSettings";
 import { missingModel, StudioModelPicker, type StudioModels } from "./StudioModels";
 
 export type StudioProcesses = {
@@ -25,44 +28,6 @@ export type StudioProcesses = {
   current: string;
   open: (workflowId: string) => void;
 };
-
-function Choice<T extends string>({
-  label,
-  options,
-  value,
-  disabled,
-  change,
-}: {
-  label: string;
-  options: Record<T, string>;
-  value: T;
-  disabled: boolean;
-  change: (value: T) => void;
-}) {
-  return (
-    <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-      <span>{label}</span>
-      <Select
-        value={value}
-        disabled={disabled}
-        onValueChange={(next) => {
-          if (next !== null) change(next);
-        }}
-      >
-        <SelectTrigger aria-label={label}>
-          <SelectValue>{options[value]}</SelectValue>
-        </SelectTrigger>
-        <SelectPopup>
-          {(Object.keys(options) as T[]).map((key) => (
-            <SelectItem key={key} value={key}>
-              {options[key]}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
-    </div>
-  );
-}
 
 function useRuleLabels() {
   const gt = useGT();
@@ -108,6 +73,8 @@ export function StudioSettingsPreview({
   workflows: readonly Pick<StudioSummary, "id" | "name">[] | undefined;
 }) {
   const gt = useGT();
+  const messages = useMessages();
+  const timestampFormat = useClientSettings((current) => current.timestampFormat);
   const labels = useRuleLabels();
   function describe(rule: StudioRule) {
     return [
@@ -125,7 +92,13 @@ export function StudioSettingsPreview({
         .filter(Boolean)
         .join(" · ");
     case "trigger":
-      return labels.trigger[settings.on];
+      return [
+        labels.trigger[settings.on],
+        settings.automation &&
+          studioAutomationLabel(settings.automation, timestampFormat, undefined, messages),
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "hook":
       return [
         labels.event[settings.on],
@@ -257,16 +230,28 @@ export function StudioRules({
       </>
     );
   }
-  if (kind === "trigger")
+  if (kind === "trigger") {
+    const trigger = settings?.kind === "trigger" ? settings : ({ kind, on: "any" } as const);
     return (
-      <Choice
-        label={gt("Start when")}
-        value={settings?.kind === "trigger" ? settings.on : "any"}
-        disabled={readOnly}
-        options={labels.trigger}
-        change={(on) => configure({ kind, on })}
-      />
+      <>
+        <Choice
+          label={gt("Start when")}
+          value={trigger.on}
+          disabled={readOnly}
+          options={labels.trigger}
+          change={(on) => configure({ ...trigger, on })}
+        />
+        <StudioTriggerSettings
+          trigger={trigger}
+          readOnly={readOnly}
+          configure={configure}
+          startTyping={() => {
+            token.current = Symbol();
+          }}
+        />
+      </>
     );
+  }
   if (kind === "approval")
     return (
       <p className="text-xs text-muted-foreground">
@@ -395,6 +380,8 @@ function useStudioIssueMessage() {
         return gt("Disconnect this event hook or choose When reached.");
       case "length":
         return gt("Enter a name of up to 256 characters.");
+      case "automation":
+        return gt("Use one automatic trigger per workflow.");
     }
   };
 }

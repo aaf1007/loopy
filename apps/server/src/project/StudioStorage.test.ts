@@ -155,7 +155,7 @@ it.effect(
           "saved",
         );
         assert.strictEqual((yield* store.get(key))?.format, 2);
-        yield* sql`UPDATE studio_workflows SET format=4 WHERE project_id='one' AND id='one'`;
+        yield* sql`UPDATE studio_workflows SET format=5 WHERE project_id='one' AND id='one'`;
         assert.strictEqual((yield* store.write({ ...first, revision: 4 })).status, "invalid");
         assert.strictEqual((yield* store.get(key).pipe(Effect.flip))._tag, "StudioStorageError");
         yield* sql`UPDATE projection_projects SET deleted_at='now' WHERE project_id='one'`;

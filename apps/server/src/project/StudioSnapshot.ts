@@ -52,6 +52,7 @@ const explanations: Record<StudioIssue["code"], string> = {
   target: "Attach the guidance to an agent or process.",
   hook: "An event hook must be disconnected.",
   length: "Use a name of 1 to 256 characters.",
+  automation: "Use one automatic trigger per workflow.",
 };
 
 export const readStudioSnapshot = Effect.fn("StudioSnapshot.read")(function* (
@@ -89,6 +90,7 @@ type Resolver = {
 export const resolveStudioGraph = Effect.fn("StudioSnapshot.resolve")(function* (
   input: StudioStartInput,
   resolver: Resolver,
+  entry: StudioEntry = input.threadId ? "chat" : "manual",
 ) {
   const documents: StudioDocument[] = [];
   const sources = new Map<string, string>();
@@ -149,7 +151,7 @@ export const resolveStudioGraph = Effect.fn("StudioSnapshot.resolve")(function* 
     heights.set(id, height);
     return height;
   });
-  yield* visit(input.id, input.threadId ? "chat" : "manual");
+  yield* visit(input.id, entry);
   return {
     request: input.request,
     documents,

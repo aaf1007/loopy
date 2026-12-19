@@ -160,3 +160,59 @@ it("keeps an agent step's model in a newer format and leaves it out of suggestio
     /"model"/,
   );
 });
+
+it("marks a graph with an unattended trigger as format 4 and keeps it out of proposals", () => {
+  const trigger = {
+    id: "start",
+    kind: "trigger" as const,
+    name: "Start",
+    text: "",
+    detail: "",
+    first: "",
+    second: "",
+    position: { x: 0, y: 0 },
+  };
+  const scheduled = decodeGraph({
+    nodes: [
+      {
+        ...trigger,
+        settings: {
+          kind: "trigger",
+          on: "any",
+          automation: { type: "schedule", schedule: { type: "interval", minutes: 30 } },
+        },
+      },
+    ],
+    links: [],
+  });
+  expect(studioFormat(scheduled)).toBe(4);
+  expect(
+    studioFormat({ nodes: [{ ...trigger, settings: { kind: "trigger", on: "any" } }], links: [] }),
+  ).toBe(2);
+  for (const automation of [
+    { type: "schedule", schedule: { type: "interval", minutes: 0 } },
+    { type: "schedule", schedule: { type: "daily", time: "9:00" } },
+    { type: "schedule", schedule: { type: "daily", time: "09:00", weekdays: [7] } },
+    { type: "cron" },
+  ])
+    expect(
+      valid({
+        nodes: [{ ...trigger, settings: { kind: "trigger", on: "any", automation } }],
+        links: [],
+      }),
+    ).toBe(false);
+  const proposal = readProposal({
+    message: "",
+    upsert: [],
+    configure: [
+      {
+        id: "start",
+        settings: { kind: "trigger", on: "any", automation: { type: "webhook" } },
+      },
+    ],
+    remove: [],
+    connect: [],
+    disconnect: [],
+  });
+  expect(proposal.configure[0]!.settings).toEqual({ kind: "trigger", on: "any" });
+});

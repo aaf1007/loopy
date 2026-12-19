@@ -456,6 +456,13 @@ import {
   StudioStorageError,
 } from "./studio.ts";
 import {
+  StudioAutomationActivateInput,
+  StudioAutomationItem,
+  StudioAutomationList,
+  StudioAutomationListInput,
+  StudioAutomationTarget,
+} from "./studioAutomation.ts";
+import {
   WorkflowAnswerInput,
   WorkflowRequestError,
   WorkflowDefinitionChangeResult,
@@ -685,6 +692,10 @@ export const WS_METHODS = {
   studioGet: "studio.get",
   studioAsk: "studio.ask",
   studioWrite: "studio.write",
+  studioAutomations: "studio.automations",
+  studioAutomationActivate: "studio.automationActivate",
+  studioAutomationDisable: "studio.automationDisable",
+  studioAutomationRotateHook: "studio.automationRotateHook",
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
   workflowsGet: "workflows.get",
@@ -2455,6 +2466,27 @@ const WsStudioWriteRpc = Rpc.make(WS_METHODS.studioWrite, {
   success: StudioWriteResult,
   error: StudioError,
 });
+const StudioAutomationError = Schema.Union([EnvironmentAuthorizationError, StudioRunError]);
+const WsStudioAutomationsRpc = Rpc.make(WS_METHODS.studioAutomations, {
+  payload: StudioAutomationListInput,
+  success: StudioAutomationList,
+  error: StudioAutomationError,
+});
+const WsStudioAutomationActivateRpc = Rpc.make(WS_METHODS.studioAutomationActivate, {
+  payload: StudioAutomationActivateInput,
+  success: StudioAutomationItem,
+  error: StudioAutomationError,
+});
+const WsStudioAutomationDisableRpc = Rpc.make(WS_METHODS.studioAutomationDisable, {
+  payload: StudioAutomationTarget,
+  success: StudioAutomationItem,
+  error: StudioAutomationError,
+});
+const WsStudioAutomationRotateHookRpc = Rpc.make(WS_METHODS.studioAutomationRotateHook, {
+  payload: StudioAutomationTarget,
+  success: StudioAutomationItem,
+  error: StudioAutomationError,
+});
 
 const WsWorkflowsSubscribeRpc = Rpc.make(WS_METHODS.workflowsSubscribe, {
   payload: WorkflowRunsSubscribeInput,
@@ -2700,6 +2732,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsStudioGetRpc,
   WsStudioAskRpc,
   WsStudioWriteRpc,
+  WsStudioAutomationsRpc,
+  WsStudioAutomationActivateRpc,
+  WsStudioAutomationDisableRpc,
+  WsStudioAutomationRotateHookRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
   WsWorkflowsGetRpc,

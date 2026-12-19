@@ -32,6 +32,7 @@ import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
 import { WEBHOOK_MAX_BODY_BYTES } from "./webhookRoute.ts";
 import * as WebhookRoute from "./webhookRoute.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as StudioAutomations from "../project/StudioAutomations.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 
 class WebhookTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.webhooks) {}
@@ -81,6 +82,19 @@ const hooks = Layer.mock(Workflows.Workflows)({
     }),
 });
 
+const automationDeliveries: Array<
+  Parameters<StudioAutomations.StudioAutomations["Service"]["deliver"]>[0]
+> = [];
+const automations = Layer.mock(StudioAutomations.StudioAutomations)({
+  deliver: (delivery) =>
+    Effect.sync(() => {
+      automationDeliveries.push(delivery);
+      return delivery.token === "tok"
+        ? { _tag: "accepted", runId: "run-2" }
+        : { _tag: "not_found" };
+    }),
+});
+
 const handlerFor = (
   trigger: (
     request: WebhookTriggerRequest,
@@ -92,7 +106,7 @@ const handlerFor = (
       Layer.provide(WebhookRoute.layer),
       Layer.provide(RelayDeliveryProof.layer),
       Layer.provide(Layer.mock(ScheduledTaskService)({ triggerWebhook: trigger })),
-      Layer.provide([hooks, ManagedPolicy.layerTest()]),
+      Layer.provide([hooks, automations, ManagedPolicy.layerTest()]),
       Layer.provide(
         Layer.mock(ServerSecretStore.ServerSecretStore)({
           get: (name) =>
@@ -145,6 +159,37 @@ describe("webhook route", () => {
       expect(workflowDeliveries[0]).toMatchObject({
         hookId: "wf-inbound.push",
         request: { method: "POST", query: "a=1", body: "hello", headers: { "x-delivery": "d1" } },
+      });
+      yield* Effect.promise(dispose);
+    }),
+  );
+
+  it.live("a visual workflow's hook starts its run and reaches nothing else", () =>
+    Effect.gen(function* () {
+      let tasks = 0;
+      const files = workflowDeliveries.length;
+      const { handler, dispose } = handlerFor(() => {
+        tasks += 1;
+        return Effect.succeed({ _tag: "not_found" });
+      });
+      const send = (token: string) =>
+        Effect.promise(() =>
+          handler(post(`/api/hooks/studio-abc/${token}?b=2`, "{}", { "X-GitHub-Event": "push" })),
+        );
+      const accepted = yield* send("tok");
+      expect(accepted.status).toBe(202);
+      expect(yield* Effect.promise(() => accepted.json())).toEqual({ runId: "run-2" });
+      expect((yield* send("wrong")).status).toBe(404);
+      expect(tasks).toBe(0);
+      expect(workflowDeliveries.length).toBe(files);
+      expect(automationDeliveries[0]).toMatchObject({
+        hookId: "studio-abc",
+        request: {
+          method: "POST",
+          query: "b=2",
+          body: "{}",
+          headers: { "x-github-event": "push" },
+        },
       });
       yield* Effect.promise(dispose);
     }),

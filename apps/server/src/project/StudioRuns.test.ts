@@ -138,6 +138,15 @@ it.effect("starts a run only when every chosen step model can run in the project
         "Root · Review · gpt-5.4 is unavailable. Enable its provider or choose another model.",
       );
       assert.lengthOf(started, 1);
+      // Unattended keys are the server's own: no client can claim a future delivery's run.
+      const claimed = { projectId, id: "root", revision: 3, request: "Go", requestId: "auto_x" };
+      assert.strictEqual(
+        yield* runs.start(claimed, { canReadFiles: true }).pipe(
+          Effect.as("started"),
+          Effect.catch((error) => Effect.succeed(error.message)),
+        ),
+        "Invalid workflow request identifier.",
+      );
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
