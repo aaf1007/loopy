@@ -143,9 +143,13 @@ back. It lives outside `workflow_triggers` because the engine deletes trigger ro
 TypeScript definition declares.
 
 Each firing derives its run request ID from the project, workflow and event key (due time, item
-URL or delivery ID). A crash between the start and the cursor update replays into the same run.
-That `auto_` prefix is reserved, so a client cannot claim an automation's run, and the hook token
-never reaches the snapshot.
+URL or delivery ID), so a repeat lands on the run already there. A schedule advances its cursor
+after each start, and a crash before that replays into the same run. Issue and pull request
+triggers keep the activation time as their cursor because GitHub can list an item after newer
+ones: every look offers every item since activation, and only the request ID keeps each to one
+run. Pruning `studio_run_inputs` or `workflow_runs` rows would start those items again. That
+`auto_` prefix is reserved, so a client cannot claim an automation's run, and the hook token never
+reaches the snapshot.
 
 ## Replay and review
 
