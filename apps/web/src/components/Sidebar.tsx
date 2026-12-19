@@ -1612,7 +1612,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "open-workflows": {
             if (isMobile) setOpenMobile(false);
-            const ref = group.memberProjectRefs[0];
+            // A project on several servers opens on all of them; the list can narrow to one.
+            const ref =
+              group.memberProjectRefs.length === 1 ? group.memberProjectRefs[0] : undefined;
             void router.navigate({
               to: "/workflows",
               search: ref ? { env: ref.environmentId, project: ref.projectId } : {},

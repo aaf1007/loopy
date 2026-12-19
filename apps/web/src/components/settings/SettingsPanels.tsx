@@ -2662,7 +2662,7 @@ export function AboutSettingsPanel() {
           <SettingsRow
             {...setting("preview-guide")}
             description={gt(
-              "Try worktree threads, editable diffs, and Studio in a sample project.",
+              "Try worktree threads, editable diffs, and workflows in a sample project.",
             )}
             control={
               <Button size="sm" variant="outline" onClick={openPreviewGuide}>

@@ -468,12 +468,7 @@ export function WorkflowsPage() {
               : libraryProjects
           }
           onPick={(project) =>
-            select({
-              ...withoutCreate,
-              env: project.environmentId,
-              project: project.projectId,
-              create: true,
-            })
+            select({ env: project.environmentId, project: project.projectId, create: true })
           }
           onClose={closeCreate}
         />

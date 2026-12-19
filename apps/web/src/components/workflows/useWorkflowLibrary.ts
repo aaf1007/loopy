@@ -17,8 +17,9 @@ import {
 const PAGE = 100;
 
 /**
- * Projects on connected servers that keep saved workflows. Editing them does not depend on the
- * Labs switch, which only gates running TypeScript workflows.
+ * Projects on connected servers that keep saved workflows, without the holder of threads outside
+ * any project. Editing them does not depend on the Labs switch, which only gates running
+ * TypeScript workflows.
  */
 export function useWorkflowLibraryProjects(): ReadonlyArray<WorkflowLibraryProject> {
   const projects = useProjects();
@@ -30,6 +31,7 @@ export function useWorkflowLibraryProjects(): ReadonlyArray<WorkflowLibraryProje
     .filter(
       (project) =>
         isPickableProjectMember(project) &&
+        project.isScratch !== true &&
         connected.includes(project.environmentId) &&
         configs.get(project.environmentId)?.environment.capabilities.studioStorage === true,
     )

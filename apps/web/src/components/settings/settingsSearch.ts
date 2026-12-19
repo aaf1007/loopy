@@ -1018,7 +1018,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "preview-guide",
     title: msg("Explore Loopy Preview"),
     to: "/settings/about",
-    searchTerms: [msg("new features demos worktree threads editable diffs Studio")],
+    searchTerms: [msg("new features demos worktree threads editable diffs workflows")],
     desktopOnly: true,
   },
   {
