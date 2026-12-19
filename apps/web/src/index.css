@@ -2376,8 +2376,10 @@ code {
   --app-scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
 }
 
-:root {
-  /* Fixed palette, not --success/--destructive, so custom themes cannot recolor red and green. */
+/* The red-green selector outranks theme CSS like `html.dark`, so a theme cannot recolor red and
+   green. `initial` drops theme overrides so the diff and tree libraries use their own red and green. */
+:root,
+:root[data-diff-color-scheme="red-green"] {
   --diff-addition: var(--color-emerald-500);
   --diff-deletion: light-dark(
     var(--color-red-500),
@@ -2385,6 +2387,14 @@ code {
   );
   --diff-addition-foreground: light-dark(var(--color-emerald-700), var(--color-emerald-400));
   --diff-deletion-foreground: light-dark(var(--color-red-700), var(--color-red-400));
+  --diffs-addition-color-override: initial;
+  --diffs-deletion-color-override: initial;
+  --trees-status-added-override: initial;
+  --trees-status-deleted-override: initial;
+  --trees-status-untracked-override: initial;
+  --trees-git-added-color-override: initial;
+  --trees-git-deleted-color-override: initial;
+  --trees-git-untracked-color-override: initial;
 }
 
 /* Chat width setting. Comfortable keeps the default --chat-content-max-width,
