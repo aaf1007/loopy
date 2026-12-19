@@ -3433,8 +3433,9 @@
   "00f9c9366bc8d0b4": "Parado",
   "d6bf68d46992b2de": "Concluído",
   "3aa58e608caa31c2": "Pronto",
-  "e824cbba6fc856b3": "Thread do projeto",
   "ce591b4de647ecda": "Abrir {title}",
+  "6fb5edb3f496ba7f": "Abrir a thread criada",
+  "e824cbba6fc856b3": "Thread do projeto",
   "a2aaca7ff8310186": "Abrir chat",
   "28bb7ce40dfd349a": "A saída do terminal não pode ser adicionada à resposta de uma pergunta.",
   "801cb8edea94b8f6": "Responda ou dispense a pergunta primeiro e depois adicione ao chat.",
@@ -4577,7 +4578,6 @@
   "5a2d803b3ea43f18": "Limite de uso atingido.",
   "1afc4f46bc0675aa": "{label}, falha na chamada de ferramenta",
   "e05d1bee2862c2be": "Falha na chamada de ferramenta",
-  "6fb5edb3f496ba7f": "Abrir a thread criada",
   "c0f9321d0e5b50b6": "Abrir a thread do subagente",
   "436773daf874e62f": [
     {
@@ -12238,6 +12238,7 @@
   "671a8b8ab44e83e2": "Solte pastas para adicionar projetos",
   "8fbfcd181e5c06c8": "{count, plural, one {thread precisa de você} other {threads precisam de você}}",
   "cb00ae0f87123676": "Abrir trabalho de {project}",
+  "f387a5fb6097ef6f": "{count} marcados como concluídos",
   "97884c869683f97f": "{count, plural, one {{count} precisa de você} other {{count} precisam de você}}",
   "9e8a30593cf1dc7d": "Aguardando resposta",
   "570567bbea004eac": "Somente leitura",

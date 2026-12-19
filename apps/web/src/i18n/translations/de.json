@@ -3434,8 +3434,9 @@
   "00f9c9366bc8d0b4": "Gestoppt",
   "d6bf68d46992b2de": "Fertig",
   "3aa58e608caa31c2": "Bereit",
-  "e824cbba6fc856b3": "Projekt-Thread",
   "ce591b4de647ecda": "{title} öffnen",
+  "6fb5edb3f496ba7f": "Erstellten Thread öffnen",
+  "e824cbba6fc856b3": "Projekt-Thread",
   "a2aaca7ff8310186": "Chat öffnen",
   "28bb7ce40dfd349a": "Terminal-Ausgabe kann nicht zu einer Antwort auf eine Frage hinzugefügt werden.",
   "801cb8edea94b8f6": "Beantworte oder verwirf zuerst die Frage und füge sie dann zum Chat hinzu.",
@@ -4580,7 +4581,6 @@
   "5a2d803b3ea43f18": "Nutzungslimit erreicht.",
   "1afc4f46bc0675aa": "{label}, Tool-Aufruf fehlgeschlagen",
   "e05d1bee2862c2be": "Tool-Aufruf fehlgeschlagen",
-  "6fb5edb3f496ba7f": "Erstellten Thread öffnen",
   "c0f9321d0e5b50b6": "Subagenten-Thread öffnen",
   "436773daf874e62f": [
     {
@@ -12240,6 +12240,7 @@
   "671a8b8ab44e83e2": "Ordner ablegen, um Projekte hinzuzufügen",
   "8fbfcd181e5c06c8": "{count, plural, one {Thread braucht dich} other {Threads brauchen dich}}",
   "cb00ae0f87123676": "Arbeit für {project} öffnen",
+  "f387a5fb6097ef6f": "{count} erledigt",
   "97884c869683f97f": "{count, plural, one {{count} braucht dich} other {{count} brauchen dich}}",
   "9e8a30593cf1dc7d": "Eingabe erforderlich",
   "570567bbea004eac": "Nur ansehen",

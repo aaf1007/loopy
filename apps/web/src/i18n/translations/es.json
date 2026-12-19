@@ -3433,8 +3433,9 @@
   "00f9c9366bc8d0b4": "Detenido",
   "d6bf68d46992b2de": "Terminado",
   "3aa58e608caa31c2": "Listo",
-  "e824cbba6fc856b3": "Hilo del proyecto",
   "ce591b4de647ecda": "Abrir {title}",
+  "6fb5edb3f496ba7f": "Abrir el hilo creado",
+  "e824cbba6fc856b3": "Hilo del proyecto",
   "a2aaca7ff8310186": "Abrir chat",
   "28bb7ce40dfd349a": "La salida de la terminal no se puede añadir a la respuesta de una pregunta.",
   "801cb8edea94b8f6": "Responde o descarta primero la pregunta y luego añádelo al chat.",
@@ -4577,7 +4578,6 @@
   "5a2d803b3ea43f18": "Se alcanzó el límite de uso.",
   "1afc4f46bc0675aa": "{label}, falló la llamada a herramienta",
   "e05d1bee2862c2be": "Falló la llamada a herramienta",
-  "6fb5edb3f496ba7f": "Abrir el hilo creado",
   "c0f9321d0e5b50b6": "Abrir el hilo del subagente",
   "436773daf874e62f": [
     {
@@ -12233,6 +12233,7 @@
   "671a8b8ab44e83e2": "Suelta carpetas para añadir proyectos",
   "8fbfcd181e5c06c8": "{count, plural, one {hilo te necesita} other {hilos te necesitan}}",
   "cb00ae0f87123676": "Abrir trabajo de {project}",
+  "f387a5fb6097ef6f": "{count} resueltos",
   "97884c869683f97f": "{count, plural, one {{count} te necesita} other {{count} te necesitan}}",
   "9e8a30593cf1dc7d": "Necesita una respuesta",
   "570567bbea004eac": "Solo lectura",

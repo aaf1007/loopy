@@ -3433,8 +3433,9 @@
   "00f9c9366bc8d0b4": "Stopped",
   "d6bf68d46992b2de": "Done",
   "3aa58e608caa31c2": "Ready",
-  "e824cbba6fc856b3": "Project thread",
   "ce591b4de647ecda": "Open {title}",
+  "6fb5edb3f496ba7f": "Open created thread",
+  "e824cbba6fc856b3": "Project thread",
   "a2aaca7ff8310186": "Open chat",
   "28bb7ce40dfd349a": "Terminal output can't be added to a question answer.",
   "801cb8edea94b8f6": "Answer or dismiss the question first, then add it to chat.",
@@ -4579,7 +4580,6 @@
   "5a2d803b3ea43f18": "Usage limit reached.",
   "1afc4f46bc0675aa": "{label}, tool call failed",
   "e05d1bee2862c2be": "Tool call failed",
-  "6fb5edb3f496ba7f": "Open created thread",
   "c0f9321d0e5b50b6": "Open subagent thread",
   "436773daf874e62f": [
     {
@@ -12248,6 +12248,7 @@
   "671a8b8ab44e83e2": "Drop folders to add projects",
   "8fbfcd181e5c06c8": "{count, plural, one {thread needs you} other {threads need you}}",
   "cb00ae0f87123676": "Open Work for {project}",
+  "f387a5fb6097ef6f": "{count} settled",
   "97884c869683f97f": "{count, plural, one {{count} needs you} other {{count} need you}}",
   "9e8a30593cf1dc7d": "Needs input",
   "570567bbea004eac": "View only",

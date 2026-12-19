@@ -170,15 +170,25 @@ it("settles and recovers a finished worktree agent from its row without opening 
   expect(target).toBe(action(children[0]!.id));
   target!.click();
   await vi.waitFor(() => expect(lifecycle()).toEqual([["thread.settle", children[0]!.id]]));
-  await vi.waitFor(() => expect(label(children[0]!.id)).toBe("Un-settle thread"));
+  // The settled agent leaves the list for the group's collapsed settled line.
+  const settledLine = page.getByRole("button", { name: "1 settled", exact: true });
+  await expect.element(settledLine).toHaveAttribute("aria-expanded", "false");
+  await expect.element(parser).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "1 done · 1 settled", exact: true }))
+    .toBeVisible();
   // The sibling, the coordinator and the route stay where they were.
   await expect.element(page.getByRole("button", { name: /^Thread linter · / })).toBeVisible();
   await expect.element(page.elementLocator(parentRow!)).toBeVisible();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
 
+  (settledLine.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
   await userEvent.hover(parser);
+  expect(label(children[0]!.id)).toBe("Un-settle thread");
   pressed(action(children[0]!.id))!.click();
   await vi.waitFor(() => expect(lifecycle().at(-1)).toEqual(["thread.unsettle", children[0]!.id]));
+  await expect.element(settledLine).not.toBeInTheDocument();
   await vi.waitFor(() => expect(label(children[0]!.id)).toBe("Settle thread"));
 
   // The keyboard reaches the same Settle from the agent's row.
@@ -195,5 +205,33 @@ it("settles and recovers a finished worktree agent from its row without opening 
       ["thread.settle", children[1]!.id],
     ]),
   );
+
+  // Settling the last active agent under a folded settled line folds the whole group.
+  (settledLine.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(settledLine).toHaveAttribute("aria-expanded", "false");
+  await userEvent.hover(parser);
+  pressed(action(children[0]!.id))!.click();
+  await vi.waitFor(() => expect(lifecycle().at(-1)).toEqual(["thread.settle", children[0]!.id]));
+  const groupRow = () =>
+    document.querySelector<HTMLElement>(`[data-sidebar-row="agents:${key(parent.id)}"]`);
+  const linter = page.getByRole("button", { name: /^Thread linter · / });
+  await vi.waitFor(() => expect(groupRow()?.getAttribute("aria-expanded")).toBe("false"));
+  await expect.element(parser).not.toBeInTheDocument();
+  await expect.element(linter).not.toBeInTheDocument();
+  // Opening it lists the settled agents directly, without a second settled line.
+  groupRow()!.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(parser).toBeVisible();
+  await expect.element(linter).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "2 settled", exact: true })).toBeVisible();
+  expect(document.querySelector('[data-sidebar-row^="agents-settled:"]')).toBeNull();
+  // Un-settling one keeps the other in view under its returning settled line.
+  await userEvent.hover(parser);
+  expect(label(children[0]!.id)).toBe("Un-settle thread");
+  pressed(action(children[0]!.id))!.click();
+  await vi.waitFor(() => expect(lifecycle().at(-1)).toEqual(["thread.unsettle", children[0]!.id]));
+  await expect.element(settledLine).toHaveAttribute("aria-expanded", "true");
+  await expect.element(linter).toBeVisible();
   expect(removedWorktrees).not.toHaveBeenCalled();
 });
