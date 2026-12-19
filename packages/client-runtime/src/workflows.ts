@@ -361,6 +361,10 @@ export function workflowRunSource(
   if (run.parentRunId !== null) return "invoked";
   if (run.source !== undefined) return run.source;
   if (run.studio !== undefined) {
+    const trigger = run.studio.trigger?.type;
+    if (trigger === "issues") return "issue";
+    if (trigger === "pullRequests") return "pullRequest";
+    if (trigger !== undefined) return trigger;
     return run.studio.threadId !== undefined || run.studio.snapshotId.startsWith("chat_")
       ? "chat"
       : "manual";

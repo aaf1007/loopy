@@ -35,7 +35,7 @@ function useRuleLabels() {
     conversation: { continue: gt("Continue the conversation"), fresh: gt("Separate agent thread") },
     trigger: {
       any: gt("Any start"),
-      manual: gt("Run from Studio"),
+      manual: gt("Run manually"),
       chat: gt("Send from chat"),
       process: gt("Called by a process"),
     },
@@ -219,9 +219,7 @@ export function StudioRules({
             ) : (
               !agent.model && (
                 <span>
-                  {gt(
-                    "Uses the conversation’s model, or the project default when run from Studio.",
-                  )}
+                  {gt("Uses the conversation’s model, or the project default when run manually.")}
                 </span>
               )
             )}

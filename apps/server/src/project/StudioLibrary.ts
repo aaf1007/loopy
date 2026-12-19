@@ -22,7 +22,7 @@ import * as StudioStorage from "./StudioStorage.ts";
 
 const isRunError = Schema.is(StudioRunError);
 const libraryFailure = (cause: unknown) =>
-  isRunError(cause) ? cause : unavailable("Studio could not access this project's workflows.");
+  isRunError(cause) ? cause : unavailable("Could not access this project's workflows.");
 const encodeBundle = Schema.encodeEffect(Schema.fromJsonString(StudioBundle));
 const validBundle = Schema.is(StudioBundle);
 const maxBytes = 2 * 1024 * 1024;
@@ -130,7 +130,7 @@ const make = Effect.gen(function* () {
         const plan = analyzeStudioGraph(doc.graph);
         if (!plan.entries.chat || plan.issues.length)
           return yield* unavailable(
-            "Check the workflow in Studio and make sure it can start from chat.",
+            "Check the workflow in the editor and make sure it can start from chat.",
           );
       }
       if (choice.type === "default" || (!threadId && choice.type === "none")) {

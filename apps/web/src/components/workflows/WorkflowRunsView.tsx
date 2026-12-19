@@ -200,16 +200,7 @@ export function WorkflowRunsView({
         title={gt("No workflow runs yet")}
         description={
           <T>
-            A workflow ties agents, code, schedules and questions to you into one run that survives
-            restarts. Write one under{" "}
-            <button
-              type="button"
-              className="underline underline-offset-2 hover:text-foreground"
-              onClick={onOpenDefinitions}
-            >
-              Definitions
-            </button>
-            , or ask an agent to.{" "}
+            Start a workflow from My workflows or choose one in chat.{" "}
             <a
               href={WORKFLOWS_GUIDE_URL}
               target="_blank"

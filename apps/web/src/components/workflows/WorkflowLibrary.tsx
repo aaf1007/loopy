@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { PlusIcon, WorkflowIcon } from "lucide-react";
+import { WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../ui/button";
@@ -96,13 +96,11 @@ export function WorkflowLibrary({
   projects,
   scope,
   onScopeChange,
-  onCreate,
 }: {
   readonly projects: ReadonlyArray<WorkflowLibraryProject>;
   readonly scope: WorkflowLibraryScope;
   readonly onScopeChange: (scope: WorkflowLibraryScope) => void;
   /** Absent when this client may not create workflows. */
-  readonly onCreate: (() => void) | null;
 }) {
   const gt = useGT();
   const [query, setQuery] = useState("");
@@ -173,12 +171,6 @@ export function WorkflowLibrary({
                 "A workflow chains agents, checks and approvals into steps you can run again.",
               )}
             />
-            {onCreate === null ? null : (
-              <Button size="sm" onClick={onCreate}>
-                <PlusIcon />
-                <T>New workflow</T>
-              </Button>
-            )}
           </div>
         )
       ) : (

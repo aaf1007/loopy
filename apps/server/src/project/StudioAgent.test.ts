@@ -150,7 +150,10 @@ it.effect("asks the chosen model without a fallback, or else the project's model
         yield* message(ask({ modelSelection: chosen })),
         "picked could not answer. Check its provider or choose another model.",
       );
-      assert.strictEqual(yield* message(ask()), "Studio could not generate a proposal.");
+      assert.strictEqual(
+        yield* message(ask()),
+        "The workflow editor could not generate a proposal.",
+      );
     }).pipe(Effect.provide(layer));
   }),
 );

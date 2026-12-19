@@ -206,7 +206,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     function* (name, input, options) {
       if (name === studioWorkflowName && !options.studio)
         return yield* new WorkflowInputError({
-          problem: "Start a saved workflow from Studio or chat.",
+          problem: "Start a saved workflow from the editor or chat.",
         });
       // A parent written against one version of a child must not get another one's payload.
       const found =
@@ -824,7 +824,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     function* (address, value, options) {
       if ("runId" in address && (yield* store.run(address.runId))?.workflow === studioWorkflowName)
         return yield* new WorkflowInputError({
-          problem: "Use the approval prompt to answer a Studio review.",
+          problem: "Use the approval prompt to answer a workflow review.",
         });
       // A sender's retry of a signal that already woke a wait is not a second signal.
       if (yield* store.signalSeen(options.id)) return "delivered" as const;

@@ -161,6 +161,19 @@ describe("runs of visual and code workflows together", () => {
       },
       ...fields,
     });
+  it.each([
+    ["issues", "issue"],
+    ["pullRequests", "pullRequest"],
+    ["schedule", "schedule"],
+    ["webhook", "webhook"],
+  ] as const)("identifies a visual run started by %s", (type, source) => {
+    const run = visual("auto_1", "review");
+    if (!run.studio) throw new Error("Expected a visual run");
+    expect(
+      workflowRunSource({ ...run, studio: { ...run.studio, trigger: { type, detail: "event" } } }),
+    ).toBe(source);
+  });
+
   const node = (of: WorkflowRun, questions: WorkflowQuestion[] = [], children: never[] = []) => ({
     run: of,
     questions,

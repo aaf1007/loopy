@@ -111,7 +111,10 @@ export function WorkflowsPage() {
   const go = (next: WorkflowsSearch) => void navigate({ to: "/workflows", search: next });
   // Opening a run or file pins the environment it is on, so the same address never means another.
   const pinned = environmentId ?? search.env;
-  const env = pinned === undefined ? {} : { env: pinned };
+  const env = {
+    ...(pinned === undefined ? {} : { env: pinned }),
+    ...(search.project === undefined ? {} : { project: search.project }),
+  };
   const away =
     asked !== null && environmentId === null && !turnedOff
       ? (environments.find((environment) => environment.environmentId === asked)?.label ?? asked)
@@ -172,12 +175,15 @@ export function WorkflowsPage() {
   const { create: _create, ...withoutCreate } = search;
   const closeCreate = () => select(withoutCreate);
   const automationsEnvironmentId =
-    (asked !== null && connectedIds.includes(asked) ? asked : null) ??
-    (primaryEnvironmentId !== null && connectedIds.includes(primaryEnvironmentId)
-      ? primaryEnvironmentId
-      : null) ??
-    connectedIds[0] ??
-    null;
+    asked !== null
+      ? connectedIds.includes(asked)
+        ? asked
+        : null
+      : ((primaryEnvironmentId !== null && connectedIds.includes(primaryEnvironmentId)
+          ? primaryEnvironmentId
+          : null) ??
+        connectedIds[0] ??
+        null);
   const automationsProjectId =
     search.project !== undefined && automationsEnvironmentId === asked
       ? ProjectId.make(search.project)
@@ -361,7 +367,6 @@ export function WorkflowsPage() {
                 projects={libraryProjects}
                 scope={scope}
                 onScopeChange={changeScope}
-                onCreate={openCreate}
               />
             )
           ) : view === "automations" ? (
@@ -418,7 +423,8 @@ export function WorkflowsPage() {
             />
           ) : (
             <WorkflowRunsView
-              key={environmentId}
+              key={JSON.stringify([environmentId, search.project])}
+              defaultProjectId={search.project}
               onOpenDefinitions={() => openDefinitions(null)}
               environmentId={environmentId}
               selectedRunId={search.run ?? null}

@@ -56,7 +56,7 @@ it("reads every page of each project, says which project failed, and opens a wor
   setup();
   await using screen = await render(
     <div style={{ height: 600 }} className="flex flex-col">
-      <WorkflowLibrary projects={projects} scope={{}} onScopeChange={vi.fn()} onCreate={null} />
+      <WorkflowLibrary projects={projects} scope={{}} onScopeChange={vi.fn()} />
     </div>,
   );
 

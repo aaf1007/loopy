@@ -6,6 +6,9 @@ import {
   workflowRunLists,
   workflowRunNow,
   workflowRunState,
+  workflowRunIdentity,
+  workflowRunSource,
+  workflowRunSourceLabel,
   type WorkflowListTab,
   type WorkflowRunNode,
   type WorkflowRunTone,
@@ -72,21 +75,32 @@ export function WorkflowChip(props: { readonly name: string }) {
   );
 }
 
+export function workflowSubtitle(
+  run: WorkflowRunNode["run"],
+  m: ReturnType<typeof useMessages>,
+): string {
+  const source = workflowRunSource(run);
+  return [run.studio ? null : run.workflow, source && workflowRunSourceLabel(source, m)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function RunRow(props: { readonly node: WorkflowRunNode; readonly onOpen: () => void }) {
   const { run } = props.node;
   const m = useMessages();
+  const subtitle = workflowSubtitle(run, m);
   const state = workflowRunState(props.node, m);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${run.title}, ${state.word}`}
+      accessibilityLabel={`${run.title}, ${subtitle}, ${state.word}`}
       className="gap-1 border-b border-border-subtle px-5 py-3 active:bg-subtle"
       onPress={props.onOpen}
     >
       <View className="flex-row items-center gap-2">
-        <WorkflowChip name={run.workflow} />
+        <WorkflowChip name={workflowRunIdentity(run).name} />
         <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-          {run.workflow}
+          {subtitle}
         </Text>
         <Text className={cn("font-t3-medium text-xs", WORKFLOW_TONE_CLASS[state.tone])}>
           {state.word}
@@ -234,7 +248,7 @@ export function WorkflowsScreen() {
             variant="plain"
             title={gt("No workflow runs yet")}
             detail={gt(
-              "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one on your computer, under Workflows, then Definitions.",
+              "Create a workflow on your computer under Workflows, then choose it in chat.",
             )}
           />
         ) : null

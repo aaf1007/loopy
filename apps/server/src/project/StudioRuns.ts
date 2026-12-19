@@ -99,11 +99,11 @@ const make = Effect.gen(function* () {
       JOIN projection_projects p ON p.project_id=s.project_id AND p.deleted_at IS NULL
       WHERE r.workflow=${studioWorkflowName} AND r.run_id=${runId} AND s.project_id=${projectId}
     `;
-      if (!row) return yield* unavailable("This Studio run is unavailable.");
+      if (!row) return yield* unavailable("This workflow run is unavailable.");
       const { documents, request } = yield* readStudioSnapshot(sql, row.snapshot_id);
       return { documents, request };
     },
-    Effect.mapError(() => unavailable("This Studio run is unavailable.")),
+    Effect.mapError(() => unavailable("This workflow run is unavailable.")),
   );
 
   const prepare = Effect.fn("StudioRuns.prepare")(function* (

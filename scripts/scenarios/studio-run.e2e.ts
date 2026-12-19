@@ -92,8 +92,9 @@ test(
     await t3.open(thread);
     await screen.getByText("first fixture turn complete", { exact: false }).waitFor();
     await browser.keyboard.press("ControlOrMeta+k");
-    await browser.keyboard.type("Open Studio");
-    await screen.getByText("Open Studio", { exact: true }).tap();
+    await browser.keyboard.type("New workflow");
+    await screen.getByText("New workflow", { exact: true }).tap();
+    await screen.getByText("Start from scratch", { exact: true }).tap();
     await button("Add node").waitFor();
     const url = new URL(await browser.url());
     const projectId = ProjectId.make(url.searchParams.get("project")!);
@@ -152,7 +153,7 @@ test(
           }).pipe(Effect.scoped),
         );
       await inspect(1, "New request");
-      await select("Start when", "Run from Studio");
+      await select("Start when", "Run manually");
       await inspect(6, "Record decisions");
       await select("When to run", "After a decision");
       await select("Action", "Record a note");

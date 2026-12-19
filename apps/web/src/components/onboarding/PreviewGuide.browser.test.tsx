@@ -120,7 +120,7 @@ it("keeps typed changes across chapters and discards them when the tour closes",
   await expect.element(heading("Check the saved change")).toBeVisible();
   await button("Diff").click();
   await button("Done").click();
-  await button("Studio").click();
+  await button("Workflows").click();
   await expect.element(heading("Route approved plans")).toBeVisible();
   await button("Back").click();
   await button("Edit shipping.ts").click();
@@ -147,7 +147,7 @@ it("connects Studio nodes, undoes a connection and remembers completion across r
     .spyOn(ensureLocalApi().persistence, "setClientSettings")
     .mockResolvedValue(undefined);
   await using screen = await render(guide());
-  await chooseChapter("Studio");
+  await chooseChapter("Workflows");
   await expect.element(page.getByText("Implement", { exact: true })).toBeVisible();
   await connect("review", "first", "revise");
   await expect.element(heading("Route approved plans")).toBeVisible();

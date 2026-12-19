@@ -229,9 +229,7 @@ it("keeps a step's chosen model through other edits and flags one this server ca
   await expect.element(picker).toHaveTextContent("Default model");
   await expect
     .element(
-      screen.getByText(
-        "Uses the conversation’s model, or the project default when run from Studio.",
-      ),
+      screen.getByText("Uses the conversation’s model, or the project default when run manually."),
     )
     .toBeVisible();
   await picker.click();
@@ -487,7 +485,7 @@ it("configures an automatic trigger beside its start mode and flags a second one
     on: "any",
     automation: { type: "schedule", schedule: { ...daily.schedule, weekdays: [1, 2, 3, 4, 5] } },
   });
-  await select("Start when", "Run from Studio");
+  await select("Start when", "Run manually");
   expect(settings()).toMatchObject({ on: "manual", automation: { type: "schedule" } });
   await select("Also start automatically", "New GitHub issue");
   const labels = screen.getByRole("textbox", { name: "Labels" });

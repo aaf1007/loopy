@@ -109,7 +109,7 @@ export default function PreviewStudio({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="drag-region flex h-(--workspace-topbar-height) shrink-0 items-center gap-2 border-b ps-(--workspace-controls-left) text-sm font-medium">
         <WorkflowIcon className="size-4" />
-        <T>Studio</T>
+        <T>Workflows</T>
         <span className="hidden text-muted-foreground sm:block">/ {workflow}</span>
       </div>
       <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row md:items-center">
