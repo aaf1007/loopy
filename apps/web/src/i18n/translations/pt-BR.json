@@ -12247,6 +12247,7 @@
   "cb00ae0f87123676": "Abrir trabalho de {project}",
   "f387a5fb6097ef6f": "{count} marcados como concluídos",
   "97884c869683f97f": "{count, plural, one {{count} precisa de você} other {{count} precisam de você}}",
+  "15b6edb13fe17100": "{count, plural, one {Concluir {count} agente concluído} other {Concluir {count} agentes concluídos}}",
   "9e8a30593cf1dc7d": "Aguardando resposta",
   "570567bbea004eac": "Somente leitura",
   "82c4fd64414b0a37": "Projetos",

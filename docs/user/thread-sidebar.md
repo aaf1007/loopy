@@ -216,11 +216,12 @@ it. A thread cannot move to another project. `mod+1` through `mod+9` and the nex
 thread shortcuts follow the order you see.
 
 Expand the agent count below a thread to see each agent’s name, branch and status. Choose a
-row to open the conversation. Opening a conversation leaves your Git checkout alone. Finished
-agents stay in the group. Hover a finished agent and choose **Settle thread** to
-[settle](#settle-finished-work) it; the parent thread and the other agents stay as they are.
-Settled agents collect under **N settled** at the end of the group. Expand it and choose
-**Un-settle thread** to bring one back.
+row to open the conversation. Opening a conversation leaves your Git checkout alone. While an
+agent is still at work, finished agents wait under **N done** below it. Hover a finished agent and
+choose **Settle thread** to [settle](#settle-finished-work) it, or hover **N done** to settle them
+all at once; once every agent is done, the group line offers the same button. The parent thread
+and the other agents stay as they are. Settled agents collect under **N settled** at the end of
+the group. Expand it and choose **Un-settle thread** to bring one back.
 You can send another message to a managed agent. A lock marks a view-only session.
 
 Ask Loopy to “work on a worktree” to continue the current conversation in a separate checkout.

@@ -12249,6 +12249,7 @@
   "cb00ae0f87123676": "Arbeit für {project} öffnen",
   "f387a5fb6097ef6f": "{count} erledigt",
   "97884c869683f97f": "{count, plural, one {{count} braucht dich} other {{count} brauchen dich}}",
+  "15b6edb13fe17100": "{count, plural, one {{count} fertigen Agenten erledigen} other {{count} fertige Agenten erledigen}}",
   "9e8a30593cf1dc7d": "Eingabe erforderlich",
   "570567bbea004eac": "Nur ansehen",
   "82c4fd64414b0a37": "Projekte",

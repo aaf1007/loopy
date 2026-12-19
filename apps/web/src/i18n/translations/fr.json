@@ -12247,6 +12247,7 @@
   "cb00ae0f87123676": "Ouvrir le travail de {project}",
   "f387a5fb6097ef6f": "{count} clos",
   "97884c869683f97f": "{count, plural, one {{count} vous attend} other {{count} vous attendent}}",
+  "15b6edb13fe17100": "{count, plural, one {Clore {count} agent terminé} other {Clore {count} agents terminés}}",
   "9e8a30593cf1dc7d": "Réponse requise",
   "570567bbea004eac": "Lecture seule",
   "82c4fd64414b0a37": "Projets",

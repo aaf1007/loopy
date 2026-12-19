@@ -12257,6 +12257,7 @@
   "cb00ae0f87123676": "Open Work for {project}",
   "f387a5fb6097ef6f": "{count} settled",
   "97884c869683f97f": "{count, plural, one {{count} needs you} other {{count} need you}}",
+  "15b6edb13fe17100": "{count, plural, one {Settle {count} done agent} other {Settle {count} done agents}}",
   "9e8a30593cf1dc7d": "Needs input",
   "570567bbea004eac": "View only",
   "82c4fd64414b0a37": "Projects",
