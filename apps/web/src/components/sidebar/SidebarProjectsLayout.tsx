@@ -370,14 +370,22 @@ export function SidebarSubagentSummary(props: {
   const key = scopedThreadKey(parentRef);
   const groupKey = "agents:" + key;
   const settledGroupKey = "agents-settled:" + key;
+  const doneGroupKey = "agents-done:" + key;
   const children = summary?.children ?? [];
   const settled = summary?.settled ?? [];
+  const isDone = (child: EnvironmentThreadShell) => subagentState(child) === "done";
+  const live = children.filter((child) => !isDone(child));
+  const done = children.filter(isDone);
+  // Done agents fold under their own line only while a live agent is there to set apart.
+  const foldsDone = live.length > 0 && done.length > 0;
   const isActive = (child: EnvironmentThreadShell) =>
     scopedThreadKey(scopeThreadRef(child.environmentId, child.id)) === activeKey;
   const settledSelected = settled.some(isActive) ? activeKey : null;
+  const doneSelected = foldsDone && done.some(isActive) ? activeKey : null;
   const selected = settledSelected ?? (children.some(isActive) ? activeKey : null);
   const [expanded, setExpanded] = useOpenedBySelection(selected);
   const [settledExpanded, setSettledExpanded] = useOpenedBySelection(settledSelected);
+  const [doneExpanded, setDoneExpanded] = useOpenedBySelection(doneSelected);
   const retainFamily = expanded || selected !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the selected child's shell mounted across collapse so it doesn't disappear and reveal itself again
   useEffect(() => {
@@ -477,11 +485,28 @@ export function SidebarSubagentSummary(props: {
         onToggle={() => {
           setExpanded(!groupExpanded);
           if (allSettled) setSettledExpanded(!groupExpanded);
+          // Reopening the group shows only live agents again, unless the open thread is done.
+          if (groupExpanded && doneSelected === null) setDoneExpanded(false);
         }}
       />
       {groupExpanded && (
         <>
-          {children.map((child) => renderAgent(child, groupKey))}
+          {foldsDone ? (
+            <>
+              {live.map((child) => renderAgent(child, groupKey))}
+              <SidebarAgentToggle
+                groupKey={doneGroupKey}
+                parentKey={groupKey}
+                expanded={doneExpanded}
+                selected={doneSelected !== null}
+                label={gt("{count} done", { count: done.length })}
+                onToggle={() => setDoneExpanded(!doneExpanded)}
+              />
+              {doneExpanded && done.map((child) => renderAgent(child, doneGroupKey))}
+            </>
+          ) : (
+            children.map((child) => renderAgent(child, groupKey))
+          )}
           {settled.length > 0 && !allSettled && (
             <SidebarAgentToggle
               groupKey={settledGroupKey}
