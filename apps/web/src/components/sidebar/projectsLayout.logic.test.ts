@@ -1,6 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveThreadWorkGroup } from "@t3tools/client-runtime/state/work-groups";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
@@ -10,6 +10,7 @@ import {
   moveProjectKey,
   orderProjectsLayoutGroups,
   projectDropTarget,
+  projectRefsWithListedThreads,
   projectsLayoutDot,
   remoteOnlyMachineLabel,
   resolveProjectsLayoutDrop,
@@ -216,15 +217,22 @@ describe("keepsEmptyProjectFolder", () => {
       pinned: options.pinned ?? false,
       memberProjectRefs: [{ environmentId: "environment-local", projectId }],
     });
+    const workflowStep = thread("workflow-step", { projectId: ProjectId.make("workflow") });
+    const projectRefsWithThreads = projectRefsWithListedThreads([
+      thread("settled-thread", {
+        projectId: ProjectId.make("settled"),
+        settledOverride: "settled",
+      }),
+      { ...workflowStep, lineage: { ...workflowStep.lineage, workflowStep: true } },
+    ]);
     const keeps = (group: ReturnType<typeof project> & { isScratch?: boolean }, filtered = false) =>
-      keepsEmptyProjectFolder(group, {
-        filtered,
-        projectRefsWithThreads: new Set(["environment-local:settled"]),
-      });
+      keepsEmptyProjectFolder(group, { filtered, projectRefsWithThreads });
 
     expect(keeps(project("new"))).toBe(true);
     // Its threads are all settled or snoozed, so it has nothing to show.
     expect(keeps(project("settled"))).toBe(false);
+    // A workflow run's agent steps show only in the run, so the project still reads as new.
+    expect(keeps(project("workflow"))).toBe(true);
     expect(keeps(project("settled", { pinned: true }))).toBe(true);
     expect(keeps(project("settled"), true)).toBe(true);
     expect(keeps(project("new", { archived: true }))).toBe(false);

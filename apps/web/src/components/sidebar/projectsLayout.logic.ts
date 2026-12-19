@@ -1,5 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { isListedThreadLineage } from "@t3tools/contracts";
 
 import {
   resolveSidebarRowStatus,
@@ -155,6 +156,20 @@ export function orderProjectsLayoutGroups<
     ...open.filter((group) => group.isScratch === true),
     ...archived.filter((group) => group.isScratch === true),
   ];
+}
+
+/**
+ * Each `environmentId:projectId` with a thread of its own in the lists, for
+ * keepsEmptyProjectFolder. Subagents, side chats and workflow steps show inside another view.
+ */
+export function projectRefsWithListedThreads(
+  threads: ReadonlyArray<Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "lineage">>,
+): ReadonlySet<string> {
+  return new Set(
+    threads.flatMap((thread) =>
+      isListedThreadLineage(thread.lineage) ? [`${thread.environmentId}:${thread.projectId}`] : [],
+    ),
+  );
 }
 
 /**
