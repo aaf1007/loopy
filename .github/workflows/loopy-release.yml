@@ -256,18 +256,28 @@ jobs:
             fi
           done
 
-      # Missing ids would silently ship a Preview with Connect off.
+      # Missing ids would silently ship a Preview with Connect off. The renderer
+      # needs all three to show sign-in; the server and Electron main need the
+      # relay and the Clerk key.
       - name: Confirm Preview bundles Loopy Connect
         if: github.event_name == 'workflow_run'
         shell: bash
         run: |
           set -euo pipefail
-          for value in "${T3CODE_RELAY_URL#https://}" "$T3CODE_CLERK_PUBLISHABLE_KEY"; do
-            if ! grep -rqF -- "$value" apps/server/dist apps/desktop/dist-electron; then
-              echo "::error::The Preview bundle is missing '$value', so Loopy Connect would be off."
-              exit 1
-            fi
+          for name in T3CODE_RELAY_URL T3CODE_CLERK_PUBLISHABLE_KEY T3CODE_CLERK_JWT_TEMPLATE; do
+            [[ -n "${!name}" ]] || { echo "::error::$name is empty for a Preview build."; exit 1; }
           done
+          fail() { echo "::error::$1 lacks $2, so Loopy Connect would be off."; exit 1; }
+          relay_host="${T3CODE_RELAY_URL#https://}"
+          key="$T3CODE_CLERK_PUBLISHABLE_KEY"
+          template="$T3CODE_CLERK_JWT_TEMPLATE"
+          client=apps/server/dist/client
+          grep -rqF -e "$relay_host" "$client" || fail "$client" "the relay URL"
+          grep -rqF -e "$key" "$client" || fail "$client" "the Clerk key"
+          # The minifier may quote the template with ", ' or `.
+          grep -rqF -e "\"$template\"" -e "'$template'" -e "\`$template\`" "$client" || fail "$client" "the JWT template"
+          grep -rqF -e "$relay_host" --exclude-dir=client apps/server/dist || fail "the server bundle" "the relay URL"
+          grep -rqF -e "$key" apps/desktop/dist-electron || fail apps/desktop/dist-electron "the Clerk key"
 
       - name: Verify signature and notarization
         if: env.SIGNED == 'true' && matrix.platform == 'mac'

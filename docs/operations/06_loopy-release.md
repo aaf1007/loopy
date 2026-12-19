@@ -25,7 +25,7 @@ In GitHub → Settings → Secrets and variables → Actions:
 
 With `LOOPY_SIGNED_RELEASES` set, a tag build stops in Preflight and names whatever is missing. The workflow also checks that the app is signed by `APPLE_TEAM_ID`, so a wrong certificate fails the build.
 
-Preview builds turn on Loopy Connect with Loopy’s relay and Clerk development instance. Their public ids live in the build job’s `env` in `loopy-release.yml`. Tag and manual builds leave Connect off until Loopy has a production Clerk instance. Every build rejects bundles containing T3’s Clerk or relay identifiers from `.env.example`, and a Preview fails if its bundle lacks Loopy’s relay or Clerk key.
+Preview builds turn on Loopy Connect with Loopy’s relay and Clerk development instance. Their public ids live in the build job’s `env` in `loopy-release.yml`. Tag and manual builds leave Connect off until Loopy has a production Clerk instance. Removing the ids later does not turn Connect off for Macs that already linked, because the server restarts their tunnels from the stored link. Unlink those Macs instead. Every build rejects bundles containing T3’s Clerk or relay identifiers from `.env.example`, and a Preview fails if its bundle lacks Loopy’s relay, Clerk key or JWT template.
 
 ## Test a merge in Loopy Preview
 
