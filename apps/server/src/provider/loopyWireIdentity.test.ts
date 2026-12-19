@@ -16,11 +16,12 @@ it.layer(NodeServices.layer)("provider wire identity", (it) => {
       codexAppServerEnvironment({}).CODEX_INTERNAL_ORIGINATOR_OVERRIDE,
       clientInfo.name,
       clientInfo.title,
-      clientInfo.version,
     ]) {
       assert.isString(value);
       assert.notMatch(value, APP_NAME);
     }
+    // Codex puts this in its User-Agent, and the app's own version would identify it.
+    assert.strictEqual(clientInfo.version, "1");
   });
 
   it.effect("Claude's entrypoint names no app", () =>
