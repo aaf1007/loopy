@@ -1888,7 +1888,7 @@
   "5cfaaa20c460c328": "Fijar proyecto",
   "0d5c4899e08345c4": "Quitar proyecto",
   "6050f22f63e2bcb5": "Abrir flujos de trabajo",
-  "74ad370ecfd82d40": "New workflow",
+  "74ad370ecfd82d40": "Nuevo flujo de trabajo",
   "24adf508b4c5d6b5": "Ajustes del proyecto",
   "60e47b3da5901619": "Ajustes · {section}",
   "0c659f9a193255dd": "No se pudo añadir el proyecto",
@@ -13295,5 +13295,60 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "5572f013f6e19fd9": "Prueba los hilos de worktrees, los diffs editables y Studio en un proyecto de ejemplo.",
+  "b890ee0c1a70f36e": "Abrir Studio",
+  "ba2ebea283125c8d": "novedades funciones demos worktree hilos diffs editables Studio",
+  "e90ebd9b33719551": "Elige un archivo JSON de flujo de trabajo de Loopy válido.",
+  "5173f948c44524b5": "Volver a la aplicación",
+  "ee35b9946773ce77": "Vuelve a conectarte o elige otro proyecto.",
+  "017cd986f36f4b21": "Añade un proyecto para empezar.",
+  "1841c8714d0fbba1": "Vuelve a conectarte para usar esto.",
+  "4e782053fb058e1b": "Actualiza este servidor para usar esto.",
+  "abbd0f82549557e1": "¿Descartar el borrador sin guardar? Solo existía en esta ventana.",
+  "76cf815b72b8f295": "Describir con IA",
+  "6ece41e3b3a44e67": "Usar una plantilla",
+  "ed94e90c71acbcaf": "Un agente redacta los pasos en un lienzo en blanco. Nada cambia hasta que los apliques.",
+  "eda04f56caac578d": "Empieza con una copia editable. Tú decides cuándo se ejecuta.",
+  "1d078ec48b25857c": "Por ejemplo: planifica el cambio, pídeme que lo apruebe, impleméntalo y luego haz que un segundo agente revise el resultado.",
+  "8b227632c6d19796": "Implementa la solicitud y luego haz que un segundo agente la revise",
+  "0b8fcc79218e694a": "Redactar flujo de trabajo",
+  "4c25f22d32c397a2": "Puedes ver los flujos de trabajo de este servidor, pero no crearlos.",
+  "3c38a721d90f434c": "Tienes un borrador sin título que solo existe en esta ventana.",
+  "e5a57c11398328d9": "Empezar desde cero",
+  "a3e2dbf8c222ba58": "Abre un lienzo en blanco y añade los pasos tú mismo.",
+  "7cee285c497d74fa": "Di qué debe pasar. Un agente redacta los pasos para que los revises.",
+  "5ba95e25d4c02d6c": "Empieza con una copia editable de un flujo de trabajo habitual.",
+  "a907be519b13fc8f": "Avanzado",
+  "ca72825d07dcca32": "Escribir en TypeScript",
+  "2f44f8ec7418416f": "Edita archivos de definición que se aplican a todos los proyectos en {server}.",
+  "a9a3ed119b058d72": [
+    "Activa los flujos de trabajo para ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " en",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Ajustes → Labs"
+    },
+    " ",
+    "para escribirlos en TypeScript."
+  ],
+  "34ad53646f06ed80": "Los flujos de trabajo están desactivados",
+  "16f7df687349b399": "Definiciones",
+  "20f194e003885e95": [
+    "Actívalos para este servidor en",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Ajustes → Labs"
+    },
+    "."
+  ]
 }

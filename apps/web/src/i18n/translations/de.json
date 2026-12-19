@@ -1887,7 +1887,7 @@
   "5cfaaa20c460c328": "Projekt anheften",
   "0d5c4899e08345c4": "Projekt entfernen",
   "6050f22f63e2bcb5": "Workflows öffnen",
-  "74ad370ecfd82d40": "New workflow",
+  "74ad370ecfd82d40": "Neuer Workflow",
   "24adf508b4c5d6b5": "Projekteinstellungen",
   "60e47b3da5901619": "Einstellungen · {section}",
   "0c659f9a193255dd": "Projekt konnte nicht hinzugefügt werden",
@@ -13301,5 +13301,59 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "5572f013f6e19fd9": "Probiere Worktree-Threads, bearbeitbare Diffs und Studio in einem Beispielprojekt aus.",
+  "b890ee0c1a70f36e": "Studio öffnen",
+  "ba2ebea283125c8d": "neue Funktionen Demos Worktree Threads bearbeitbare Diffs Studio",
+  "e90ebd9b33719551": "Wähle eine gültige Loopy-Workflow-JSON-Datei.",
+  "5173f948c44524b5": "Zurück zur App",
+  "ee35b9946773ce77": "Verbinde dich erneut oder wähle ein anderes Projekt.",
+  "017cd986f36f4b21": "Füge ein Projekt hinzu, um zu beginnen.",
+  "1841c8714d0fbba1": "Verbinde dich erneut, um dies zu nutzen.",
+  "4e782053fb058e1b": "Aktualisiere diesen Server, um dies zu nutzen.",
+  "abbd0f82549557e1": "Ungespeicherten Entwurf verwerfen? Er existierte nur in diesem Fenster.",
+  "76cf815b72b8f295": "Mit KI beschreiben",
+  "6ece41e3b3a44e67": "Vorlage verwenden",
+  "ed94e90c71acbcaf": "Ein Agent entwirft die Schritte auf einer leeren Arbeitsfläche. Nichts ändert sich, bis du sie übernimmst.",
+  "eda04f56caac578d": "Beginne mit einer bearbeitbaren Kopie. Du entscheidest, wann sie ausgeführt wird.",
+  "1d078ec48b25857c": "Zum Beispiel: Plane die Änderung, lass sie mich freigeben, setze sie um und lass dann einen zweiten Agenten das Ergebnis prüfen.",
+  "8b227632c6d19796": "Setze die Anfrage um und lass sie dann von einem zweiten Agenten prüfen",
+  "0b8fcc79218e694a": "Workflow entwerfen",
+  "4c25f22d32c397a2": "Du kannst Workflows auf diesem Server ansehen, aber nicht erstellen.",
+  "3c38a721d90f434c": "Du hast einen unbenannten Entwurf, der nur in diesem Fenster existiert.",
+  "e5a57c11398328d9": "Von Grund auf neu",
+  "a3e2dbf8c222ba58": "Öffne eine leere Arbeitsfläche und füge selbst Schritte hinzu.",
+  "7cee285c497d74fa": "Beschreibe, was passieren soll. Ein Agent entwirft die Schritte, die du dann prüfst.",
+  "5ba95e25d4c02d6c": "Beginne mit einer bearbeitbaren Kopie eines gängigen Workflows.",
+  "a907be519b13fc8f": "Erweitert",
+  "ca72825d07dcca32": "In TypeScript schreiben",
+  "2f44f8ec7418416f": "Bearbeite Definitionsdateien, die für alle Projekte auf {server} gelten.",
+  "a9a3ed119b058d72": [
+    "Aktiviere Workflows für ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " in den",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Einstellungen → Labs"
+    },
+    ", um sie in TypeScript zu schreiben."
+  ],
+  "34ad53646f06ed80": "Workflows sind aus",
+  "16f7df687349b399": "Definitionen",
+  "20f194e003885e95": [
+    "Aktiviere sie für diesen Server in den",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Einstellungen → Labs"
+    },
+    "."
+  ]
 }

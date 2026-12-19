@@ -1888,7 +1888,7 @@
   "5cfaaa20c460c328": "Fixar projeto",
   "0d5c4899e08345c4": "Remover projeto",
   "6050f22f63e2bcb5": "Abrir workflows",
-  "74ad370ecfd82d40": "New workflow",
+  "74ad370ecfd82d40": "Novo fluxo de trabalho",
   "24adf508b4c5d6b5": "Configurações do projeto",
   "60e47b3da5901619": "Configurações · {section}",
   "0c659f9a193255dd": "Falha ao adicionar o projeto",
@@ -13300,5 +13300,60 @@
   "27d76249d09eb69f": "Guia de revisão pronto",
   "faa3bb26abb39c93": "O guia de revisão falhou",
   "b7df38b7d8792d78": "Abrir guia",
-  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão"
+  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
+  "5572f013f6e19fd9": "Experimente as conversas em worktrees, os diffs editáveis e o Studio em um projeto de exemplo.",
+  "b890ee0c1a70f36e": "Abrir Studio",
+  "ba2ebea283125c8d": "novidades recursos demos worktree threads diffs editáveis Studio",
+  "e90ebd9b33719551": "Escolha um arquivo JSON de fluxo de trabalho do Loopy válido.",
+  "5173f948c44524b5": "Voltar ao aplicativo",
+  "ee35b9946773ce77": "Reconecte ou escolha outro projeto.",
+  "017cd986f36f4b21": "Adicione um projeto para começar.",
+  "1841c8714d0fbba1": "Reconecte-se para usar isto.",
+  "4e782053fb058e1b": "Atualize este servidor para usar isto.",
+  "abbd0f82549557e1": "Descartar o rascunho não salvo? Ele só existia nesta janela.",
+  "76cf815b72b8f295": "Descrever com IA",
+  "6ece41e3b3a44e67": "Usar um modelo",
+  "ed94e90c71acbcaf": "Um agente esboça as etapas em uma tela em branco. Nada muda até você aplicá-las.",
+  "eda04f56caac578d": "Comece com uma cópia editável. Você decide quando ela é executada.",
+  "1d078ec48b25857c": "Por exemplo: planeje a mudança, peça minha aprovação, implemente e depois peça para um segundo agente revisar o resultado.",
+  "8b227632c6d19796": "Implemente a solicitação e depois peça para um segundo agente revisá-la",
+  "0b8fcc79218e694a": "Esboçar fluxo de trabalho",
+  "4c25f22d32c397a2": "Você pode ver os fluxos de trabalho deste servidor, mas não criá-los.",
+  "3c38a721d90f434c": "Você tem um rascunho sem título que só existe nesta janela.",
+  "e5a57c11398328d9": "Começar do zero",
+  "a3e2dbf8c222ba58": "Abra uma tela em branco e adicione as etapas você mesmo.",
+  "7cee285c497d74fa": "Diga o que deve acontecer. Um agente esboça as etapas para você revisar.",
+  "5ba95e25d4c02d6c": "Comece com uma cópia editável de um fluxo de trabalho comum.",
+  "a907be519b13fc8f": "Avançado",
+  "ca72825d07dcca32": "Escrever em TypeScript",
+  "2f44f8ec7418416f": "Edite arquivos de definição que valem para todos os projetos em {server}.",
+  "a9a3ed119b058d72": [
+    "Ative os Workflows para ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " em",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Configurações → Labs"
+    },
+    " ",
+    "para escrevê-los em TypeScript."
+  ],
+  "34ad53646f06ed80": "Os workflows estão desativados",
+  "16f7df687349b399": "Definições",
+  "20f194e003885e95": [
+    "Ative-os para este servidor em",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Configurações → Labs"
+    },
+    "."
+  ]
 }

@@ -16,14 +16,17 @@ Search by name, or narrow the list to one machine or project. Choose a workflow 
 canvas, or choose **New workflow** and pick the project it belongs to. To start from one project,
 right-click it in the sidebar and choose **Open workflows**.
 
-A new project opens a blank canvas. The editor remembers the last workflow you opened for each
-project in this window. Use the workflow name beside the project to switch workflows or choose
-**New**.
+A new project opens a blank canvas. If you already have workflows, choose one from the library.
+Studio remembers the last one you opened for each project in this window. Use the workflow name
+beside the project to switch workflows. Choose **New** to start from a blank canvas, a description
+for Ask Agent or a template. **Write in TypeScript** under **Advanced** opens the server's
+[workflow files](workflows.md) instead.
 
 ## Try a review before any work starts
 
-1. In **Templates and sharing**, choose **Review first**. Check the steps, give the copy a name,
-   and choose **Create workflow**. You can edit every step or start from a blank canvas instead.
+1. Choose **New**, then **Use a template** and **Review first**. Check the steps, give the copy a
+   name, and choose **Create workflow**. You can edit every step or start from a blank canvas
+   instead.
 2. Turn on **Settings → Labs → Workflows** on the server that owns this project. You can design
    and save workflows with this setting off.
 3. Choose **Run workflow**, describe the task, and start the run. For a first try, ask for a
@@ -36,8 +39,9 @@ Saving a workflow keeps it in the library. To use it automatically for new reque
 
 ## Build with Ask Agent
 
-Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**.
-Describe your process in your own words. For example, try this on a blank canvas.
+Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**. To start
+a workflow this way, choose **New**, then **Describe with AI**. Your description goes to Ask
+Agent on a blank canvas. Describe your process in your own words. For example:
 
 > Draft a specification. Ask for my approval before implementation. Send revisions back to
 > the author, then run tests after implementation.

@@ -13309,5 +13309,60 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "5572f013f6e19fd9": "Try worktree threads, editable diffs, and Studio in a sample project.",
+  "b890ee0c1a70f36e": "Open Studio",
+  "ba2ebea283125c8d": "new features demos worktree threads editable diffs Studio",
+  "e90ebd9b33719551": "Choose a valid Loopy workflow JSON file.",
+  "5173f948c44524b5": "Back to app",
+  "ee35b9946773ce77": "Reconnect or choose another project.",
+  "017cd986f36f4b21": "Add a project to get started.",
+  "1841c8714d0fbba1": "Reconnect to use this.",
+  "4e782053fb058e1b": "Update this server to use this.",
+  "abbd0f82549557e1": "Discard the unsaved draft? It was only kept in this window.",
+  "76cf815b72b8f295": "Describe with AI",
+  "6ece41e3b3a44e67": "Use a template",
+  "ed94e90c71acbcaf": "An agent drafts the steps on a blank canvas. Nothing changes until you apply them.",
+  "eda04f56caac578d": "Start with an editable copy. You decide when it runs.",
+  "1d078ec48b25857c": "For example: plan the change, ask me to approve it, implement it, then have a second agent review the result.",
+  "8b227632c6d19796": "Implement the request, then have a second agent review it",
+  "0b8fcc79218e694a": "Draft workflow",
+  "4c25f22d32c397a2": "You can view workflows on this server but not create them.",
+  "3c38a721d90f434c": "You have an untitled draft that is only kept in this window.",
+  "e5a57c11398328d9": "Start from scratch",
+  "a3e2dbf8c222ba58": "Open a blank canvas and add steps yourself.",
+  "7cee285c497d74fa": "Say what should happen. An agent drafts the steps for you to review.",
+  "5ba95e25d4c02d6c": "Start from an editable copy of a common workflow.",
+  "a907be519b13fc8f": "Advanced",
+  "ca72825d07dcca32": "Write in TypeScript",
+  "2f44f8ec7418416f": "Edit definition files that apply to every project on {server}.",
+  "a9a3ed119b058d72": [
+    "Turn on Workflows for ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " in",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Settings → Labs"
+    },
+    " ",
+    "to write them in TypeScript."
+  ],
+  "34ad53646f06ed80": "Workflows are off",
+  "16f7df687349b399": "Definitions",
+  "20f194e003885e95": [
+    "Turn them on for this server in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Settings → Labs"
+    },
+    "."
+  ]
 }

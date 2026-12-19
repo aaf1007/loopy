@@ -1888,7 +1888,7 @@
   "5cfaaa20c460c328": "Fäst projekt",
   "0d5c4899e08345c4": "Ta bort projekt",
   "6050f22f63e2bcb5": "Öppna arbetsflöden",
-  "74ad370ecfd82d40": "New workflow",
+  "74ad370ecfd82d40": "Nytt arbetsflöde",
   "24adf508b4c5d6b5": "Projektinställningar",
   "60e47b3da5901619": "Inställningar · {section}",
   "0c659f9a193255dd": "Det gick inte att lägga till projektet",
@@ -13307,5 +13307,60 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "5572f013f6e19fd9": "Prova worktree-trådar, redigerbara diffar och Studio i ett exempelprojekt.",
+  "b890ee0c1a70f36e": "Öppna Studio",
+  "ba2ebea283125c8d": "nya funktioner demo worktree trådar redigerbara diffar Studio",
+  "e90ebd9b33719551": "Välj en giltig JSON-fil med ett Loopy-arbetsflöde.",
+  "5173f948c44524b5": "Tillbaka till appen",
+  "ee35b9946773ce77": "Anslut igen eller välj ett annat projekt.",
+  "017cd986f36f4b21": "Lägg till ett projekt för att komma igång.",
+  "1841c8714d0fbba1": "Anslut igen för att använda det här.",
+  "4e782053fb058e1b": "Uppdatera den här servern för att använda det här.",
+  "abbd0f82549557e1": "Kasta det osparade utkastet? Det fanns bara i det här fönstret.",
+  "76cf815b72b8f295": "Beskriv med AI",
+  "6ece41e3b3a44e67": "Använd en mall",
+  "ed94e90c71acbcaf": "En agent skissar stegen på en tom arbetsyta. Inget ändras förrän du tillämpar dem.",
+  "eda04f56caac578d": "Börja med en redigerbar kopia. Du bestämmer när den körs.",
+  "1d078ec48b25857c": "Till exempel: planera ändringen, be mig godkänna den, implementera den och låt sedan en andra agent granska resultatet.",
+  "8b227632c6d19796": "Implementera begäran och låt sedan en andra agent granska den",
+  "0b8fcc79218e694a": "Skissa arbetsflöde",
+  "4c25f22d32c397a2": "Du kan se arbetsflöden på den här servern men inte skapa dem.",
+  "3c38a721d90f434c": "Du har ett namnlöst utkast som bara finns i det här fönstret.",
+  "e5a57c11398328d9": "Börja från början",
+  "a3e2dbf8c222ba58": "Öppna en tom arbetsyta och lägg till steg själv.",
+  "7cee285c497d74fa": "Säg vad som ska hända. En agent skissar stegen så att du kan granska dem.",
+  "5ba95e25d4c02d6c": "Börja med en redigerbar kopia av ett vanligt arbetsflöde.",
+  "a907be519b13fc8f": "Avancerat",
+  "ca72825d07dcca32": "Skriv i TypeScript",
+  "2f44f8ec7418416f": "Redigera definitionsfiler som gäller alla projekt på {server}.",
+  "a9a3ed119b058d72": [
+    "Slå på Arbetsflöden för ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " i",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Inställningar → Labs"
+    },
+    " ",
+    "för att skriva dem i TypeScript."
+  ],
+  "34ad53646f06ed80": "Arbetsflöden är avstängda",
+  "16f7df687349b399": "Definitioner",
+  "20f194e003885e95": [
+    "Slå på dem för den här servern i",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Inställningar → Labs"
+    },
+    "."
+  ]
 }

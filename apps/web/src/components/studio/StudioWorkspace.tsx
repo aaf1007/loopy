@@ -18,16 +18,17 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { WorkflowCreateDialog } from "../workflows/WorkflowCreateDialog";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { useStudioModels } from "./StudioModels";
-import { useStudioSession } from "./StudioSession";
 import { StudioRunActions } from "./StudioRun";
 import { StudioExchange } from "./StudioExchange";
 import { StudioEditor } from "./StudioEditor";
-import { StudioLibrary, dirty } from "./studioLibrary";
+import { dirty, unsavedDraft, type StudioLibrary } from "./studioLibrary";
+import { useStudioLibrary } from "./useStudioLibrary";
 
 type Props = {
   project: ScopedProjectRef;
@@ -38,36 +39,9 @@ type Props = {
   header: ReactNode;
 };
 type Action =
-  | { kind: "save" | "duplicate" | "copy" | "rename" | "new" | "replace" | "latest" | "leave" }
+  | { kind: "save" | "duplicate" | "copy" | "rename" | "latest" | "leave" }
   | { kind: "archive" | "restore"; item: StudioSummary };
 
-function useLibrary(project: ScopedProjectRef) {
-  const { environmentId, projectId } = project;
-  const list = useAtomCommand(serverEnvironment.studioList, { reportFailure: false });
-  const get = useAtomCommand(serverEnvironment.studioGet, { reportFailure: false });
-  const write = useAtomCommand(serverEnvironment.studioWrite, { reportFailure: false });
-  return useStudioSession(
-    project,
-    () =>
-      new StudioLibrary(projectId, {
-        async list(after) {
-          const r = await list({
-            environmentId,
-            input: { projectId, ...(after ? { after } : {}) },
-          });
-          return r._tag === "Success" ? r.value : null;
-        },
-        async get(id) {
-          const r = await get({ environmentId, input: { projectId, id } });
-          return r._tag === "Success" ? r.value : undefined;
-        },
-        async write(input) {
-          const r = await write({ environmentId, input });
-          return r._tag === "Success" ? r.value : null;
-        },
-      }),
-  );
-}
 export function StudioWorkspace({ project, cwd, destination, live, workflow, header }: Props) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -78,8 +52,9 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
   const canAsk = useAtomValue(serverEnvironment.studioAsk.permissionAtom(environmentId));
   const askStudio = useAtomCommand(serverEnvironment.studioAsk, { reportFailure: false });
   const models = useStudioModels(environmentId, projectId);
-  const { book, state } = useLibrary(project);
+  const { book, state } = useStudioLibrary(project);
   const [picker, setPicker] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [archived, setArchived] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const [name, setName] = useState("");
@@ -98,14 +73,8 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
   const changed = !!doc && dirty(doc);
   const conflict = issue === "conflict";
   const remoteArchived = conflict && state.items?.find((s) => s.id === id)?.archived;
-  const untitledDraft = state.docs.get("");
-  const unsaved =
-    !!untitledDraft &&
-    (dirty(untitledDraft) ||
-      !!untitledDraft.history.past.length ||
-      !!untitledDraft.history.future.length ||
-      state.creations.has(""));
-  const library = gt("Studio workflows");
+  const unsaved = unsavedDraft(state);
+  const library = gt("Workflows");
   const untitled = gt("Untitled");
   const unavailable = gt("Workflow unavailable");
   const retry = gt("Retry");
@@ -156,18 +125,14 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
         ? next.item.name
         : next.kind === "rename"
           ? (summary?.name ?? "")
-          : (state.creations.get(next.kind === "save" || next.kind === "new" ? "" : (id ?? ""))
-              ?.name ?? ""),
+          : (state.creations.get(next.kind === "save" ? "" : (id ?? ""))?.name ?? ""),
     );
     setPicker(false);
     setAction(next);
   }
   function start() {
-    if (unsaved) ask({ kind: "replace" });
-    else {
-      book.discard("");
-      open("");
-    }
+    setPicker(false);
+    setCreating(true);
   }
   function saveNow() {
     if (!canSave || !doc || conflict || busy) return;
@@ -177,7 +142,13 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
   }
   const shortcut = useStableCallback((event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s" && !action && !picker) {
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      event.key.toLowerCase() === "s" &&
+      !action &&
+      !picker &&
+      !creating
+    ) {
       event.preventDefault();
       saveNow();
     }
@@ -199,8 +170,6 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
         return gt("Archive");
       case "restore":
         return gt("Restore");
-      case "replace":
-        return gt("Save the untitled workflow?");
       case "latest":
       case "leave":
         return gt("Discard local changes?");
@@ -210,14 +179,14 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
   }
   const actionTitle = title(action?.kind);
   const needsName =
-    action && ["rename", "duplicate", "copy", "save", "new", "restore"].includes(action.kind);
-  const source = action?.kind === "save" || action?.kind === "new" ? "" : (id ?? "");
+    action && ["rename", "duplicate", "copy", "save", "restore"].includes(action.kind);
+  const source = action?.kind === "save" ? "" : (id ?? "");
   const uncertain =
-    action && ["save", "new", "copy", "duplicate"].includes(action.kind)
+    action && ["save", "copy", "duplicate"].includes(action.kind)
       ? state.creations.get(source)?.name
       : undefined;
   function confirm() {
-    if (!action || busy || action.kind === "replace" || (needsName && !name.trim())) return;
+    if (!action || busy || (needsName && !name.trim())) return;
     if (action.kind === "leave" && id) {
       book.discard(id);
       open(null);
@@ -242,8 +211,7 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
           : await book.create(source, name);
     if (current.current !== id) return;
     if (result.status === "saved") {
-      if (action.kind === "new") open("");
-      else if (action.kind === "archive") open(null, true);
+      if (action.kind === "archive") open(null, true);
       else open(result.summary.id, action.kind === "save" || action.kind === "rename");
     } else if (result.status === "nameTaken")
       setError(gt("That name is already in use in this project."));
@@ -416,6 +384,11 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
                 : undefined
             }
             models={config?.environment.capabilities.studioModels ? models : undefined}
+            intent={
+              state.intent?.id === id
+                ? { value: state.intent, take: (intent) => book.take(intent) }
+                : undefined
+            }
             history={doc.history}
             ask={
               canAsk && config?.environment.capabilities.studioAgent
@@ -471,6 +444,13 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
           )}
         </div>
       )}
+      {creating && (
+        <WorkflowCreateDialog
+          environmentId={environmentId}
+          projectId={projectId}
+          onClose={() => setCreating(false)}
+        />
+      )}
       <Dialog open={picker} onOpenChange={setPicker}>
         <DialogPopup>
           <DialogHeader>
@@ -524,7 +504,7 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
               {action?.kind === "archive" && (
                 <p className="wrap-anywhere text-sm">{action.item.name}</p>
               )}
-              {action && ["save", "new", "duplicate", "copy"].includes(action.kind) && (
+              {action && ["save", "duplicate", "copy"].includes(action.kind) && (
                 <p className="text-sm text-muted-foreground">
                   {gt("Other authorized clients can open this workflow in {destination}.", {
                     destination,
@@ -545,42 +525,22 @@ export function StudioWorkspace({ project, cwd, destination, live, workflow, hea
                 >
                   {gt("Cancel")}
                 </Button>
-                {action?.kind === "replace" ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="ghost-destructive"
-                      onClick={() => {
-                        book.discard("");
-                        open("");
-                      }}
-                    >
-                      {gt("Discard")}
-                    </Button>
-                    <Button type="button" disabled={!canSave} onClick={() => ask({ kind: "new" })}>
-                      {save}
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    type="submit"
-                    disabled={
-                      busy ||
-                      (!!needsName && !name.trim()) ||
-                      (action?.kind !== "leave" && !canSave)
-                    }
-                  >
-                    {busy
-                      ? gt("Saving…")
-                      : uncertain
-                        ? retry
-                        : needsName && action?.kind !== "restore"
-                          ? save
-                          : action?.kind === "latest" || action?.kind === "leave"
-                            ? gt("Discard")
-                            : actionTitle}
-                  </Button>
-                )}
+                <Button
+                  type="submit"
+                  disabled={
+                    busy || (!!needsName && !name.trim()) || (action?.kind !== "leave" && !canSave)
+                  }
+                >
+                  {busy
+                    ? gt("Saving…")
+                    : uncertain
+                      ? retry
+                      : needsName && action?.kind !== "restore"
+                        ? save
+                        : action?.kind === "latest" || action?.kind === "leave"
+                          ? gt("Discard")
+                          : actionTitle}
+                </Button>
               </div>
             </form>
           </DialogPanel>

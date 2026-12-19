@@ -51,7 +51,9 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const register = useStableCallback((project: ScopedProjectRef, library: StudioLibrary | null) => {
     setDrafts((old) => {
       const key = scopedProjectKey(project);
-      if (old.get(key)?.library === (library ?? undefined)) return old;
+      const current = old.get(key)?.library;
+      // Editors and dialogs that mount together each make one; the first to register is kept.
+      if (current === (library ?? undefined) || (library && current)) return old;
       const next = new Map(old);
       if (library) next.set(key, { project, library });
       else next.delete(key);
@@ -71,7 +73,8 @@ export function useStudioSession(project: ScopedProjectRef, create: () => Studio
   const session = use(Session);
   if (!session) throw new Error("Studio session is missing");
   const { register, drafts } = session;
-  const [library] = useState(() => drafts.get(scopedProjectKey(project))?.library ?? create());
+  const [own] = useState(() => drafts.get(scopedProjectKey(project))?.library ?? create());
+  const library = drafts.get(scopedProjectKey(project))?.library ?? own;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep this project's library alive across route changes.
   useEffect(() => register(project, library), [register, project, library]);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);

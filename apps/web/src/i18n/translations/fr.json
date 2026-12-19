@@ -1888,7 +1888,7 @@
   "5cfaaa20c460c328": "Épingler le projet",
   "0d5c4899e08345c4": "Retirer le projet",
   "6050f22f63e2bcb5": "Ouvrir les workflows",
-  "74ad370ecfd82d40": "New workflow",
+  "74ad370ecfd82d40": "Nouveau workflow",
   "24adf508b4c5d6b5": "Paramètres du projet",
   "60e47b3da5901619": "Paramètres · {section}",
   "0c659f9a193255dd": "Échec de l’ajout du projet",
@@ -13300,5 +13300,60 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "5572f013f6e19fd9": "Essayez les fils de worktrees, les diffs modifiables et Studio dans un projet d’exemple.",
+  "b890ee0c1a70f36e": "Ouvrir Studio",
+  "ba2ebea283125c8d": "nouveautés fonctionnalités démos worktree fils diffs modifiables Studio",
+  "e90ebd9b33719551": "Choisissez un fichier JSON de workflow Loopy valide.",
+  "5173f948c44524b5": "Retour à l’application",
+  "ee35b9946773ce77": "Reconnectez-vous ou choisissez un autre projet.",
+  "017cd986f36f4b21": "Ajoutez un projet pour commencer.",
+  "1841c8714d0fbba1": "Reconnectez-vous pour utiliser cette option.",
+  "4e782053fb058e1b": "Mettez à jour ce serveur pour utiliser cette option.",
+  "abbd0f82549557e1": "Abandonner le brouillon non enregistré ? Il n’existait que dans cette fenêtre.",
+  "76cf815b72b8f295": "Décrire avec l’IA",
+  "6ece41e3b3a44e67": "Utiliser un modèle",
+  "ed94e90c71acbcaf": "Un agent rédige les étapes sur un canevas vierge. Rien ne change tant que vous ne les appliquez pas.",
+  "eda04f56caac578d": "Partez d’une copie modifiable. Vous décidez quand elle s’exécute.",
+  "1d078ec48b25857c": "Par exemple : planifie la modification, demande-moi de l’approuver, mets-la en œuvre, puis fais relire le résultat par un second agent.",
+  "8b227632c6d19796": "Implémente la demande, puis fais-la relire par un second agent",
+  "0b8fcc79218e694a": "Rédiger le workflow",
+  "4c25f22d32c397a2": "Vous pouvez consulter les workflows de ce serveur, mais pas en créer.",
+  "3c38a721d90f434c": "Vous avez un brouillon sans titre qui n’existe que dans cette fenêtre.",
+  "e5a57c11398328d9": "Partir de zéro",
+  "a3e2dbf8c222ba58": "Ouvrez un canevas vierge et ajoutez vous-même les étapes.",
+  "7cee285c497d74fa": "Dites ce qui doit se passer. Un agent rédige les étapes pour que vous les relisiez.",
+  "5ba95e25d4c02d6c": "Partez d’une copie modifiable d’un workflow courant.",
+  "a907be519b13fc8f": "Avancé",
+  "ca72825d07dcca32": "Écrire en TypeScript",
+  "2f44f8ec7418416f": "Modifiez les fichiers de définition qui s’appliquent à tous les projets sur {server}.",
+  "a9a3ed119b058d72": [
+    "Activez les workflows pour ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " dans",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Paramètres → Labs"
+    },
+    " ",
+    "pour les écrire en TypeScript."
+  ],
+  "34ad53646f06ed80": "Les workflows sont désactivés",
+  "16f7df687349b399": "Définitions",
+  "20f194e003885e95": [
+    "Activez-les pour ce serveur dans",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Paramètres → Labs"
+    },
+    "."
+  ]
 }
