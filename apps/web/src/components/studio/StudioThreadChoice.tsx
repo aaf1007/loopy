@@ -73,7 +73,8 @@ export function StudioThreadChoice({ project, threadId, enabled }: Props) {
     ? gt("Workflow unavailable")
     : (current?.name ?? (prefs.choice.type === "none" ? gt("No workflow") : gt("Workflow")));
   const inherited = gt("Use project default");
-  const open = gt("Open Studio");
+  const editable = current && !current.archived ? current : undefined;
+  const open = editable ? gt("Edit workflow") : gt("Open workflows");
   const search = { env: environmentId, project: projectId };
   return (
     <div className="min-w-0 text-xs" data-studio-thread={threadId}>
@@ -163,13 +164,9 @@ export function StudioThreadChoice({ project, threadId, enabled }: Props) {
             <MenuSeparator />
             <MenuItem
               onClick={() =>
-                void navigate({
-                  to: "/studio",
-                  search: {
-                    ...search,
-                    workflow: current && !current.archived ? current.id : undefined,
-                  },
-                })
+                void (editable
+                  ? navigate({ to: "/studio", search: { ...search, workflow: editable.id } })
+                  : navigate({ to: "/workflows", search }))
               }
             >
               <ArrowUpRightIcon />

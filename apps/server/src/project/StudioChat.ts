@@ -154,7 +154,7 @@ export const make = Effect.fn("StudioChat.make")(function* (permissions: {
   ) {
     if (command.type === "message.dispatch") {
       if (command.dispatchMode.type === "studio_request")
-        return yield* unavailable("Studio requests must start through chat.");
+        return yield* unavailable("Workflow requests must start through chat.");
       if (
         command.dispatchMode.type !== "steer_active" &&
         command.dispatchMode.type !== "restart_active" &&

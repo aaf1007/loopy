@@ -2057,6 +2057,28 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:studio:write",
       tag: WS_METHODS.studioWrite,
     }),
+    // Read again as runs start, which is when an automation's last run changes.
+    studioAutomations: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:studio:automations",
+      tag: WS_METHODS.studioAutomations,
+      staleTimeMs: 0,
+      refreshTrigger: ({ environmentId }) => {
+        const snapshot = liveWorkflowSnapshot(environmentId);
+        return Atom.make((get) => snapshot(get)?.runs[0]?.runId);
+      },
+    }),
+    studioAutomationActivate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:automation-activate",
+      tag: WS_METHODS.studioAutomationActivate,
+    }),
+    studioAutomationDisable: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:automation-disable",
+      tag: WS_METHODS.studioAutomationDisable,
+    }),
+    studioAutomationRotateHook: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:studio:automation-rotate-hook",
+      tag: WS_METHODS.studioAutomationRotateHook,
+    }),
     // Saves and deletes of one file go one after another: each carries its own text.
     saveWorkflowDefinition: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:save-definition",

@@ -17,8 +17,9 @@ test(
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
     const open = async () => {
       await browser.keyboard.press("ControlOrMeta+k");
-      await browser.keyboard.type("Open Studio");
-      await screen.getByText("Open Studio", { exact: true }).tap();
+      await browser.keyboard.type("New workflow");
+      await screen.getByText("New workflow", { exact: true }).tap();
+      await button("Open draft").tap();
     };
     await screen.getByText("first fixture turn complete", { exact: false }).waitFor();
     await button("Studio demo").waitFor();
@@ -39,7 +40,11 @@ test(
         }),
       );
     });
-    await screen.getByText("Open Studio", { exact: true }).tap();
+    await screen.getByText("Open workflows", { exact: true }).tap();
+    await button("New workflow").tap();
+    await screen.getByText("Start from scratch", { exact: true }).waitFor();
+    await app.screenshot("create-workflow");
+    await screen.getByText("Start from scratch", { exact: true }).tap();
     await expect(screen.getByText("Build your workflow")).toBeVisible();
     const add = async (kind: string, name: string) => {
       await button("Add node").tap();
@@ -93,10 +98,8 @@ test(
     await screen.getByText("Implement", { exact: true }).tap();
     await button("Remove").tap();
     await button("Undo").tap();
-    await screen.getByRole("button", "Studio demo ·", { exact: false }).tap();
-    await screen.getByRole("button", "Another workspace ·", { exact: false }).tap();
-    await expect(screen.getByText("Build your workflow")).toBeVisible();
-    await button("Back to app").tap();
+    await button("Back to workflows").tap();
+    await screen.getByText("Plan release", { exact: true }).tap();
     await screen.getByText("first fixture turn complete", { exact: false }).waitFor();
     await open();
     await expect(screen.getByText("test-t3-app", { exact: true })).toBeVisible();
@@ -211,16 +214,19 @@ test(
     await screen.getByText("Recover as copy", { exact: true }).waitFor();
     await button("Local copy").tap();
     await button("New").tap();
+    await screen.getByText("Start from scratch", { exact: true }).tap();
     await add("Process", "One more draft");
     await button("Untitled").tap();
     await button("New").tap();
+    await screen.getByText("Start from scratch", { exact: true }).tap();
     await button("Cancel").tap();
     await button("Cancel").waitFor({ state: "hidden" });
-    await screen.getByRole("dialog", "Studio workflows").waitFor({ state: "hidden" });
+    await button("Open draft").tap();
     await screen.getByText("One more draft", { exact: true }).waitFor();
     await button("Untitled").tap();
     await button("New").tap();
-    await button("Discard").tap();
+    await screen.getByText("Start from scratch", { exact: true }).tap();
+    await button("Confirm").tap();
     await screen.getByText("Build your workflow").waitFor();
     const missing = new URL(copy);
     missing.searchParams.set("workflow", "missing");

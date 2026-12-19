@@ -1,8 +1,9 @@
 # Studio and the workflow engine
 
 [Studio](../user/studio.md) saves a project graph as data. Starting a run, editing a file,
-asking for an edit and choosing a default are separate actions. Only an explicit run or a new
-chat request with an effective workflow can dispatch that graph.
+asking for an edit, choosing a default and activating an automation are separate actions. Only
+an explicit run, a new chat request with an effective workflow or an activated automation can
+dispatch that graph.
 
 ```mermaid
 flowchart TB
@@ -15,6 +16,7 @@ flowchart TB
     choice -->|None| direct["Ordinary conversation"]
     choice -->|Selected| prepare["Validate graph and permissions"]
     manual["Run from Studio"] --> prepare
+    auto["Activated automation"] --> prepare
     saved -->|Root and nested graphs| prepare
     files[("Project files")] -->|Linked guidance| prepare
     prepare -->|Pin input| snapshot[("Run snapshot")]
@@ -72,7 +74,8 @@ In the [graph format](../../packages/contracts/src/studio.ts), a route uses stab
 Renaming an outcome or moving a node must preserve its destination.
 A guidance link supplies context and never advances a run. An unfinished graph is a valid draft,
 so accepting an edit cannot authorize execution. A new graph format marks data an earlier client
-would silently drop on its next save: step settings in format 2, step models in format 3. Storage
+would silently drop on its next save: step settings in format 2, step models in format 3,
+automatic triggers in format 4. Storage
 refuses a save that declares an older format than the graph or the stored row, so an editor that
 removes the last model still declares the format it loaded.
 
@@ -128,6 +131,21 @@ receipt and the [pinned input](../../apps/server/src/project/StudioRuns.ts) befo
 today's preferences. A retry of an ordinary message must remain ordinary. A retry of a Studio
 request must find its existing run, including after a change to the thread choice. A pending
 review still belongs to that conversation until the run ends.
+
+## Automations
+
+A saved automatic trigger is inert. [Activation](../../apps/server/src/project/StudioAutomations.ts)
+is its own row, so a save, import or proposal cannot turn one on, and Ask Agent cannot propose an
+automatic trigger. The row pins the workflow revision, the revisions of every reachable linked
+workflow and the model. Any save bumps the revision, archive and restore included, so the row stops
+matching and fires nothing until someone activates the new revision. A pinned model never falls
+back. It lives outside `workflow_triggers` because the engine deletes trigger rows that no
+TypeScript definition declares.
+
+Each firing derives its run request ID from the project, workflow and event key (due time, item
+URL or delivery ID). A crash between the start and the cursor update replays into the same run.
+That `auto_` prefix is reserved, so a client cannot claim an automation's run, and the hook token
+never reaches the snapshot.
 
 ## Replay and review
 

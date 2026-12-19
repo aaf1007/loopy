@@ -119,6 +119,7 @@ import Migration0108 from "./Migrations/108_AgentFeedback.ts";
 import Migration0109 from "./Migrations/109_IssueTrackerAccounts.ts";
 import Migration0110 from "./Migrations/110_Workflows.ts";
 import Migration0111 from "./Migrations/111_SupersededRunAttemptIndex.ts";
+import Migration0116 from "./Migrations/116_StudioAutomations.ts";
 import Migration0115 from "./Migrations/115_Bots.ts";
 import Migration0114 from "./Migrations/114_StudioPreferences.ts";
 import Migration0113 from "./Migrations/113_StudioRuns.ts";
@@ -241,6 +242,7 @@ const migrationEntries = [
   [113, "StudioRuns", Migration0113],
   [114, "StudioPreferences", Migration0114],
   [115, "Bots", Migration0115],
+  [116, "StudioAutomations", Migration0116],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

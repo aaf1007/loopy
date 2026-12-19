@@ -27,8 +27,8 @@ const summary = ({ id, name, revision, archived, updatedAt }: Row): StudioSummar
   updatedAt,
 });
 const known = (format: number): format is StudioDocument["format"] =>
-  format === 1 || format === 2 || format === 3;
-const storageError = () => new StudioStorageError({ message: "Studio storage is unavailable." });
+  format === 1 || format === 2 || format === 3 || format === 4;
+const storageError = () => new StudioStorageError({ message: "Workflow storage is unavailable." });
 const valid = Schema.is(StudioWriteInput);
 const codec = Schema.fromJsonString(StudioGraph);
 const decode = Schema.decodeEffect(codec);

@@ -1,7 +1,8 @@
-# Build and run a workflow in Studio
+# Build and run a visual workflow
 
-Studio gives you a blank canvas for deciding how work should move between agents, where you want
-to review it, and which instructions each step needs. You choose the steps and their order.
+The workflow editor gives you a blank canvas for deciding how work should move between agents,
+where you want to review it, and which instructions each step needs. You choose the steps and
+their order.
 
 **Choose Save and give your workflow a name to keep it.** Until then, it stays in this window.
 You can switch threads or projects and come back to your draft. Closing or reloading the window
@@ -9,18 +10,23 @@ or signing out clears unsaved work.
 
 ## Open your project's canvas
 
-On web or desktop, right-click the project in the sidebar and choose **Open Studio**. From a
-thread, choose **Open Studio** in the command palette to open that thread's project. If Loopy asks
-you to choose, check the machine and folder. Use the project name at the top to switch projects.
+On web or desktop, open **Workflows** from the sidebar or choose **Open workflows** in the command
+palette. **My workflows** lists the saved workflows of every project on your connected machines.
+Search by name, or narrow the list to one machine or project. Choose a workflow to open it on the
+canvas, or choose **New workflow** and pick the project it belongs to. To start from one project,
+right-click it in the sidebar and choose **Open workflows**.
 
 A new project opens a blank canvas. If you already have workflows, choose one from the library.
-Studio remembers the last one you opened for each project in this window. Use the workflow name
-beside the project to switch workflows or choose **New**.
+The editor remembers the last one you opened for each project in this window. Use the workflow name
+beside the project to switch workflows. Choose **New** to start from a blank canvas, a description
+for Ask Agent or a template. **Write in TypeScript** under **Advanced** opens the server's
+[workflow files](workflows.md) instead.
 
 ## Try a review before any work starts
 
-1. In **Templates and sharing**, choose **Review first**. Check the steps, give the copy a name,
-   and choose **Create workflow**. You can edit every step or start from a blank canvas instead.
+1. Choose **New**, then **Use a template** and **Review first**. Check the steps, give the copy a
+   name, and choose **Create workflow**. You can edit every step or start from a blank canvas
+   instead.
 2. Turn on **Settings → Labs → Workflows** on the server that owns this project. You can design
    and save workflows with this setting off.
 3. Choose **Run workflow**, describe the task, and start the run. For a first try, ask for a
@@ -33,19 +39,20 @@ Saving a workflow keeps it in the library. To use it automatically for new reque
 
 ## Build with Ask Agent
 
-Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**.
-Describe your process in your own words. For example, try this on a blank canvas.
+Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**. To start
+a workflow this way, choose **New**, then **Describe with AI**. Your description goes to Ask
+Agent on a blank canvas. Describe your process in your own words. For example:
 
 > Draft a specification. Ask for my approval before implementation. Send revisions back to
 > the author, then run tests after implementation.
 
-Studio previews the proposed workflow. Expand an entry under **Proposed changes** to read
+The editor previews the proposed workflow. Expand an entry under **Proposed changes** to read
 the edits. **View original** shows the current canvas. You can ask for another change before
 accepting, such as “Add a test plan to the specification.” Select a node in the preview to
 focus the next question. The agent can still suggest changes elsewhere in the workflow.
 
 You can ask for rules, such as “After each decision, record a note” or “Use a separate thread for
-the reviewer.” To reuse a saved workflow, include its exact name in the request. Studio checks
+the reviewer.” To reuse a saved workflow, include its exact name in the request. The editor checks
 the name against this project's active workflows before offering the change.
 
 - **Apply changes** adds the proposal to the canvas as one edit. **Undo** reverses it.
@@ -54,8 +61,8 @@ the name against this project's active workflows before offering the change.
   stays open. If you change the canvas, ask again before applying an older suggestion.
 
 Ask Agent answers with the project's text generation model. To ask another model, choose it
-beside **Send**. Studio keeps that choice while the editor stays open. If the chosen model can't
-answer, Ask Agent says so instead of switching to a different model. Studio sends the workflow,
+beside **Send**. The editor keeps that choice while the editor stays open. If the chosen model can't
+answer, Ask Agent says so instead of switching to a different model. The editor sends the workflow,
 including draft text and linked paths, the selected node and recent messages. It does not attach
 the contents of linked files. Use **Open file** to edit those separately. Chat history is not
 saved with the workflow.
@@ -100,13 +107,15 @@ Select a node to edit it. Choose **Check workflow** to find missing connections 
 before you run it. You can save unfinished work and come back to these checks later.
 
 - **Trigger** chooses when a path starts. A single starting step needs no trigger. Use separate
-  triggers for **Run from Studio**, **Send from chat** and **Called by a process** if they should
-  take different paths. Each event needs one unambiguous starting point.
+  triggers for **Run manually**, **Send from chat** and **Called by a process** if they should
+  take different paths. Each event needs one unambiguous starting point. **Also start
+  automatically** adds a schedule, a new GitHub issue or pull request, or a webhook request. A
+  workflow can have one; see [Start a workflow automatically](#start-a-workflow-automatically).
 - **Agent** sends the request, step instructions, attached guidance and relevant results to an
   agent. **Continue the conversation** keeps the current context. **Separate agent thread** gives
   a reviewer their own conversation and passes their answer to the next step. **Model** picks the
   model for this step. With **Default model**, the step uses the conversation's model, or the
-  project default when you run from Studio. A step with its own model that continues the
+  project default when you run manually. A step with its own model that continues the
   conversation switches the conversation to that model, and a later step on **Default model**
   switches it back. If a step's model is turned off or missing, the run won't start until you
   enable its provider or choose another model.
@@ -138,8 +147,8 @@ project on the selected machine. It uses the project file index, so ignored file
 skills outside the project may be absent.
 
 Check the path and preview the file, then choose **Link file**. The node stores the relative
-path. Each time you choose **Open file**, Studio reads the file from the project folder, even
-if you opened Studio from a thread with a separate worktree. To get there from an agent or
+path. Each time you choose **Open file**, the editor reads the file from the project folder, even
+if you opened the editor from a thread with a separate worktree. To get there from an agent or
 process, select its guidance connection in the inspector.
 
 **Unlink** brings back the node’s draft text and source label. Linking, unlinking, undoing a
@@ -157,7 +166,7 @@ path share one file.
    A further change prompts another review.
 
 If you can only read the file, you can still inspect it. Finish any pending save in Files before
-editing the same file in Studio.
+editing the same file in the editor.
 
 ## Save and reopen a workflow
 
@@ -165,7 +174,7 @@ Choose **Save**, check the project and machine, and enter a unique name. You can
 unfinished graph. The project's Loopy server stores it outside your Git checkout. Other clients
 with access to that environment can open it, so keep credentials out of the graph.
 
-After the first save, Studio saves edits automatically. Wait for **Saved** before closing the
+After the first save, the editor saves edits automatically. Wait for **Saved** before closing the
 window. A link to a saved workflow opens that workflow even if you last viewed a different one.
 On an older server that says **Session draft**, you can only keep the draft in the open window.
 
@@ -177,7 +186,7 @@ enter a different one.
 ## Recover an edit
 
 If you see **Not saved**, keep the window open. Restore the connection and choose **Retry**.
-If another client saved first, Studio pauses autosave so you can decide which edits to keep.
+If another client saved first, the editor pauses autosave so you can decide which edits to keep.
 
 - **Save as copy** keeps your edits in a new workflow and leaves the other client's version alone.
 - **Load latest** asks before replacing your edits and undo history with the server's version.
@@ -205,12 +214,32 @@ A request appears in the conversation once. Loopy starts an agent turn only when
 reaches a step that needs one. If a selected workflow is archived, incomplete or missing a linked
 file, fix it, choose a different workflow or explicitly choose **No workflow** before sending.
 
+## Start a workflow automatically
+
+Saving or importing a workflow never starts unattended work. After you save one with an automatic
+trigger, open **Automations** and choose **Activate**. Activation pins the saved version, its
+linked workflows and the model its runs use, and it needs Labs → Workflows on.
+
+- **On a schedule** runs every few minutes or at a time of day in the server's time zone. A time
+  of day missed while the server was off is skipped, and so is any time while the previous run is
+  still going.
+- **New GitHub issue** and **New pull request** check the project's repository about once a minute.
+  Only items opened after activation start a run, one each.
+- **Webhook request** gives the workflow a private URL. Each request starts one run, and a repeated
+  delivery ID or `Idempotency-Key` header starts nothing new. **Rotate** replaces the URL.
+
+Saving or archiving the workflow pauses the automation until you activate it again. If a linked
+workflow changes or the pinned model becomes unavailable, its runs stop: **Automations** shows why,
+and **Activate again** picks up the change. **Turn off** stops it. The run's trigger appears in
+run history.
+
 ## Follow a run and answer reviews
 
-Choose **View workflow run** in the conversation or **Run history** in Studio. The run shows
-the original request, the steps that ran and any decisions waiting for you. On web or desktop,
-select a node to inspect its result. Switch **Workflow version** to inspect a nested process.
-On mobile, open the run to answer a review and optionally add a reason.
+Choose **View workflow run** in the conversation or **Run history** in the editor, or find the run
+with your other workflow runs on the Workflows page. The run shows the original request, the
+steps that ran and any decisions waiting for you. On web or desktop, select a node to inspect its
+result. Switch **Workflow version** to inspect a nested process. On mobile, open the run to answer
+a review and optionally add a reason.
 
 A run keeps the graph, nested workflows and linked guidance it started with. You can edit the
 workflow, change the default or close the window without changing a pending review. Finish or
@@ -233,4 +262,4 @@ Choose a new name and select **Create workflow**. This creates independent copie
 and its linked processes. Check that linked paths point to the files you expect in this project
 before running it. Importing a copy leaves the project default unchanged.
 
-For schedules, webhooks or custom code, see [TypeScript workflows](./workflows.md).
+For custom code, see [TypeScript workflows](./workflows.md).

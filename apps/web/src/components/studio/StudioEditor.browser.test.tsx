@@ -229,9 +229,7 @@ it("keeps a step's chosen model through other edits and flags one this server ca
   await expect.element(picker).toHaveTextContent("Default model");
   await expect
     .element(
-      screen.getByText(
-        "Uses the conversation’s model, or the project default when run from Studio.",
-      ),
+      screen.getByText("Uses the conversation’s model, or the project default when run manually."),
     )
     .toBeVisible();
   await picker.click();
@@ -443,4 +441,71 @@ it("routes a condition, registers a hook and opens a reusable process from the i
   await expect
     .element(screen.getByRole("combobox", { name: "Run process" }))
     .toHaveTextContent("Steps on this node");
+});
+
+it("configures an automatic trigger beside its start mode and flags a second one", async () => {
+  const start = createNode("trigger", "Nightly", { x: 0, y: 0 });
+  const other: Step = {
+    ...createNode("trigger", "Hook", { x: 0, y: 300 }),
+    settings: { kind: "trigger", on: "any", automation: { type: "webhook" } },
+  };
+  let graph: Graph = { nodes: [start, other], links: [] };
+  function Triggers() {
+    const [history, setHistory] = useState({ ...emptyHistory, present: graph });
+    return (
+      <div style={{ width: 1000, height: 720 }} className="flex flex-col">
+        <StudioEditor
+          history={history}
+          write={(next) => {
+            graph = next.present;
+            setHistory(next);
+          }}
+          processes={{ current: "w", open: vi.fn(), items: [] }}
+        />
+      </div>
+    );
+  }
+  await using screen = await render(<Triggers />);
+  const settings = () => graph.nodes.find((node) => node.id === start.id)?.settings;
+  const select = async (name: string, option: string) => {
+    await screen.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await screen.getByRole("group", { name: /Nightly/ }).click();
+  await select("Also start automatically", "On a schedule");
+  const daily = { type: "schedule", schedule: { type: "daily", time: "09:00" } } as const;
+  expect(settings()).toEqual({ kind: "trigger", on: "any", automation: daily });
+  await expect
+    .element(screen.getByText("Saving never starts it; activate it in Automations."))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "Sun", exact: true }).click();
+  await screen.getByRole("button", { name: "Sat", exact: true }).click();
+  expect(settings()).toEqual({
+    kind: "trigger",
+    on: "any",
+    automation: { type: "schedule", schedule: { ...daily.schedule, weekdays: [1, 2, 3, 4, 5] } },
+  });
+  await select("Start when", "Run manually");
+  expect(settings()).toMatchObject({ on: "manual", automation: { type: "schedule" } });
+  await select("Also start automatically", "New GitHub issue");
+  const labels = screen.getByRole("textbox", { name: "Labels" });
+  await labels.fill("bug, triage, bug");
+  await screen.getByRole("textbox", { name: "Search filter" }).click();
+  expect(settings()).toEqual({
+    kind: "trigger",
+    on: "manual",
+    automation: { type: "issues", labels: ["bug", "triage"] },
+  });
+
+  await screen.getByRole("button", { name: "Check workflow" }).click();
+  await expect
+    .element(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: /Use one automatic trigger per workflow/ }),
+    )
+    .toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await select("Also start automatically", "Off");
+  expect(settings()).toEqual({ kind: "trigger", on: "manual" });
 });

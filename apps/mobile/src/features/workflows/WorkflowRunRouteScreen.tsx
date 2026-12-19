@@ -7,6 +7,7 @@ import {
   workflowPausedBeat,
   workflowResultLines,
   workflowRunState,
+  workflowRunIdentity,
   type WorkflowBeat,
   type WorkflowRunNode,
 } from "@t3tools/client-runtime/workflows";
@@ -36,7 +37,7 @@ import {
   useCanOpenThread,
   workflowRunFeedOf,
 } from "./WorkflowStepCard";
-import { WORKFLOW_TONE_CLASS, WorkflowChip } from "./WorkflowsScreen";
+import { WORKFLOW_TONE_CLASS, WorkflowChip, workflowSubtitle } from "./WorkflowsScreen";
 import { WorkflowTimeline } from "./WorkflowTimeline";
 
 export type WorkflowRunParams = {
@@ -220,6 +221,7 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
       StackActions.push("WorkflowStep", { environmentId, runId: run.runId, step }),
     );
 
+  const subtitle = workflowSubtitle(run, m);
   const state = workflowRunState(node, m);
   const steps = detail.data?.steps;
   const feed = steps === undefined ? null : workflowRunFeedOf(node, steps);
@@ -289,10 +291,10 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
           </Text>
         </View>
         <View className="flex-row items-center gap-2">
-          <WorkflowChip name={run.workflow} />
+          <WorkflowChip name={workflowRunIdentity(run).name} />
           <Text className="text-xs text-foreground-muted">
             <T>
-              <Var>{run.workflow}</Var> · started{" "}
+              <Var>{subtitle}</Var> · started{" "}
               <Var>
                 <RelativeTime timestamp={run.startedAt} />
               </Var>
@@ -374,7 +376,9 @@ export function WorkflowRunRouteScreen({ route }: StaticScreenProps<WorkflowRunP
     <View className="flex-1 bg-screen">
       <AppBar
         title={
-          node?.run.workflow ?? gt("Run", { $context: "noun, page title for one workflow run" })
+          node
+            ? workflowRunIdentity(node.run).name
+            : gt("Run", { $context: "noun, page title for one workflow run" })
         }
         onBack={() => {
           if (navigation.canGoBack()) navigation.goBack();

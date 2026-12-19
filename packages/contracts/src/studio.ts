@@ -58,9 +58,46 @@ const StudioRule = Schema.Struct({
 });
 export type StudioRule = typeof StudioRule.Type;
 
-const TriggerSettings = Schema.Struct({
+const Query = Schema.String.check(Schema.isMaxLength(500));
+const studioAutomationKinds = ["schedule", "issues", "pullRequests", "webhook"] as const;
+// Times of day are the server's own, as they are for scheduled tasks and workflow triggers.
+export const StudioSchedule = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("interval"),
+    minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 * 24 * 60 })),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("daily"),
+    time: Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+    weekdays: Schema.optionalKey(
+      Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))).check(
+        Schema.isMaxLength(7),
+      ),
+    ),
+  }),
+]);
+export type StudioSchedule = typeof StudioSchedule.Type;
+/** What starts a run unattended. Saved with the graph, it runs only once activated. */
+export const StudioAutomation = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("schedule"), schedule: StudioSchedule }),
+  Schema.Struct({
+    type: Schema.Literal("issues"),
+    labels: Schema.optionalKey(
+      Schema.Array(Schema.String.check(Schema.isMaxLength(100))).check(Schema.isMaxLength(20)),
+    ),
+    query: Schema.optionalKey(Query),
+  }),
+  Schema.Struct({ type: Schema.Literal("pullRequests"), query: Schema.optionalKey(Query) }),
+  Schema.Struct({ type: Schema.Literal("webhook") }),
+]);
+export type StudioAutomation = typeof StudioAutomation.Type;
+const TriggerFields = {
   kind: Schema.Literal("trigger"),
   on: Schema.Literals(["any", "manual", "chat", "process"]),
+};
+const TriggerSettings = Schema.Struct({
+  ...TriggerFields,
+  automation: Schema.optionalKey(StudioAutomation),
 });
 const AgentFields = { kind: Schema.Literal("agent"), fresh: Schema.Boolean };
 // Like positions and source links, the model belongs to the editor and is never proposed.
@@ -132,14 +169,18 @@ export type StudioGraph = typeof StudioGraph.Type;
 export type StudioStep = StudioGraph["nodes"][number];
 export const studioStepModel = (node: StudioStep) =>
   node.settings?.kind === "agent" ? node.settings.model : undefined;
+export const studioStepAutomation = (node: StudioStep) =>
+  node.settings?.kind === "trigger" ? node.settings.automation : undefined;
 // Each format marks graphs an earlier client would strip on its next save.
 export const studioFormat = (graph: StudioGraph) =>
-  graph.nodes.some(studioStepModel)
-    ? (3 as const)
-    : graph.nodes.some((node) => node.settings)
-      ? (2 as const)
-      : (1 as const);
-const Format = Schema.Literals([1, 2, 3]);
+  graph.nodes.some(studioStepAutomation)
+    ? (4 as const)
+    : graph.nodes.some(studioStepModel)
+      ? (3 as const)
+      : graph.nodes.some((node) => node.settings)
+        ? (2 as const)
+        : (1 as const);
+const Format = Schema.Literals([1, 2, 3, 4]);
 const Name = TrimmedNonEmptyString.check(Schema.isMaxLength(120));
 export const StudioSummary = Schema.Struct({
   id: Id,
@@ -201,8 +242,9 @@ export type StudioAskInput = typeof StudioAskInput.Type;
 const { id, kind, name, text, detail, first, second } = Node.fields;
 // Strict structured output requires every field. A null rule means an unconditional hook.
 // A process name is resolved against the editor's own project library after generation.
+// Unattended triggers stay the editor's, like models: a proposal keeps the one on the node.
 const ProposedSettings = Schema.Union([
-  TriggerSettings,
+  Schema.Struct(TriggerFields),
   Schema.Struct(AgentFields),
   Schema.Struct({ kind: Schema.Literal("process"), workflowName: Name }),
   Schema.Struct({ ...HookFields, rule: Schema.NullOr(StudioRule) }),
@@ -226,12 +268,20 @@ export class StudioAgentError extends Schema.TaggedError<StudioAgentError>()("St
 }) {}
 
 export const studioWorkflowName = "Loopy Studio";
+/** What started a run unattended. Absent: started by hand, or from chat when it has a thread. */
+export const StudioRunTrigger = Schema.Struct({
+  type: Schema.Literals(studioAutomationKinds),
+  /** In words: when it was due, the issue or pull request, or the request's method. */
+  detail: Schema.String.check(Schema.isMaxLength(500)),
+});
+export type StudioRunTrigger = typeof StudioRunTrigger.Type;
 export const StudioRunRef = Schema.Struct({
   projectId: ProjectId,
   workflowId: Id,
   revision: PositiveInt,
   threadId: Schema.optionalKey(ThreadId),
   snapshotId: Id,
+  trigger: Schema.optionalKey(StudioRunTrigger),
 });
 export type StudioRunRef = typeof StudioRunRef.Type;
 export const StudioStartInput = Schema.Struct({

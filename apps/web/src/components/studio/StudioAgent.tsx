@@ -24,7 +24,10 @@ import { missingModel, StudioModelPicker, type StudioModels } from "./StudioMode
 import { StudioSettingsPreview, type StudioProcesses } from "./StudioRules";
 import { graphChanges, proposeGraph, sameSettings } from "./studioProposal.logic";
 import type { Graph, Step, Edit, Link } from "./studio.logic";
+import type { StudioIntent } from "./studioLibrary";
 
+/** A question handed over by the New Workflow dialog, and how to claim it exactly once. */
+export type StudioAgentIntent = { value: StudioIntent; take: (intent: StudioIntent) => boolean };
 export type AskStudio = (
   input: Omit<StudioAskInput, "projectId">,
   signal: AbortSignal,
@@ -75,6 +78,7 @@ export function StudioAgentPanel({
   apply,
   close,
   disabled,
+  intent,
 }: {
   chat: ReturnType<typeof useStudioAgent>;
   processes: StudioProcesses | undefined;
@@ -84,6 +88,7 @@ export function StudioAgentPanel({
   apply: (action: Edit) => void;
   close: () => void;
   disabled: boolean;
+  intent?: StudioAgentIntent | undefined;
 }) {
   const gt = useGT();
   const [turns, setTurns] = useState<Exchange[]>([]);
@@ -119,8 +124,10 @@ export function StudioAgentPanel({
     return observeResize(list, revealLatest);
   }, [open, request]);
 
-  async function send() {
-    const question = text.trim();
+  async function send(intent?: Pick<StudioIntent, "question" | "model">) {
+    const question = intent ? intent.question : text.trim();
+    const model = intent ? intent.model : chat.model;
+    const past = intent ? [] : turns;
     if (blocked || !question) return;
     const controller = new AbortController();
     setError("");
@@ -129,9 +136,9 @@ export function StudioAgentPanel({
       {
         graph,
         focus: node?.id ?? null,
-        history: turns.slice(-6).map(({ question, answer }) => ({ question, answer })),
+        history: past.slice(-6).map(({ question, answer }) => ({ question, answer })),
         question,
-        ...(chat.model ? { modelSelection: chat.model } : {}),
+        ...(model ? { modelSelection: model } : {}),
       },
       controller.signal,
     );
@@ -139,7 +146,7 @@ export function StudioAgentPanel({
     setRequest(null);
     if (!reply) {
       setError(
-        chat.model
+        model
           ? gt(
               "Couldn’t get a reply from the chosen model. Check the connection and its provider, or choose another model.",
             )
@@ -157,12 +164,27 @@ export function StudioAgentPanel({
       return;
     }
     setText("");
-    setTurns([...turns.slice(-29), { id: randomUUID(), question, answer: reply.message }]);
+    setTurns([...past.slice(-29), { id: randomUUID(), question, answer: reply.message }]);
     if (next !== graph || stale) {
       const changed = Object.values(graphChanges(base, next)).some((items) => items.length);
       propose(changed ? { base, graph: next } : null);
     }
   }
+  /** Start over with a question from the New Workflow dialog, sending it when it can go now. */
+  function begin(value: StudioIntent) {
+    chat.show();
+    chat.setModel(value.model);
+    setTurns([]);
+    setError("");
+    propose(null);
+    if (disabled || (!!models && missingModel(models, value.model))) setText(value.question);
+    else void send(value);
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Claim the question the New Workflow dialog queued for this canvas; the library hands it out once.
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- The question comes from the library outside React, and only once.
+    if (intent?.take(intent.value)) begin(intent.value);
+  });
   function cancel() {
     request?.controller.abort();
     setRequest(null);

@@ -13,6 +13,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as Metrics from "../observability/Metrics.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as StudioAutomations from "../project/StudioAutomations.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
@@ -41,6 +42,7 @@ export const layer = HttpApiBuilder.group(
     const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
     const relayDeliveryProof = yield* RelayDeliveryProof.RelayDeliveryProof;
     const workflows = yield* Workflows.Workflows;
+    const automations = yield* StudioAutomations.StudioAutomations;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     /**
      * The endpoint is raw so the signature is checked over the exact body
@@ -100,6 +102,35 @@ export const layer = HttpApiBuilder.group(
       const relayParent = Option.isSome(relay)
         ? HttpTraceContext.fromHeaders(request.headers)
         : Option.none<Tracer.ExternalSpan>();
+      if (params.hookId.startsWith(StudioAutomations.HOOK_PREFIX)) {
+        if (ManagedPolicy.deniedBy(managedPolicy, "webhookTasks") !== undefined) {
+          return json(403, { error: "blocked_by_policy" }, "blocked_by_policy");
+        }
+        // Answered only once the run is stored, so a sender that hears nothing may send again.
+        const delivered = yield* automations.deliver({
+          hookId: params.hookId,
+          token: params.token,
+          request: {
+            method: request.method,
+            headers,
+            query: queryIndex === -1 ? "" : request.url.slice(queryIndex + 1),
+            body: new TextDecoder().decode(body.value),
+          },
+          ...(relayDeliveryId ? { deliveryId: `relay:${relayDeliveryId}` } : {}),
+        });
+        switch (delivered._tag) {
+          case "accepted":
+            return json(202, { runId: delivered.runId }, "accepted");
+          case "not_found":
+            return json(404, { error: "hook_not_found" }, "not_found");
+          case "disabled":
+            return json(409, { error: "hook_disabled" }, "disabled");
+          case "rate_limited":
+            return json(429, { error: "rate_limited" }, "rate_limited");
+          case "refused":
+            return json(409, { error: "workflow_unavailable" }, "invalid");
+        }
+      }
       if (params.hookId.startsWith(Workflows.HOOK_PREFIX)) {
         if (ManagedPolicy.deniedBy(managedPolicy, "webhookTasks") !== undefined) {
           return json(403, { error: "blocked_by_policy" }, "blocked_by_policy");

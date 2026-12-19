@@ -1,6 +1,8 @@
 import { Atom } from "effect/reactivity";
 import {
   EnvironmentId,
+  ProjectId,
+  type StudioStep,
   type WorkflowQuestion,
   type WorkflowRun,
   type WorkflowRunReference,
@@ -13,7 +15,7 @@ import { page as browserPage, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
-import { WorkflowRunsView } from "./WorkflowRunsView";
+import { WorkflowRunsView, type WorkflowOpenTarget } from "./WorkflowRunsView";
 
 const environmentId = EnvironmentId.make("laptop");
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 0, minute)).toISOString();
@@ -48,6 +50,23 @@ const step = (
   ...fields,
 });
 
+const node = (
+  id: string,
+  kind: StudioStep["kind"],
+  name: string,
+  fields: Partial<StudioStep> = {},
+): StudioStep => ({
+  id,
+  kind,
+  name,
+  position: { x: 0, y: 0 },
+  text: "",
+  detail: "",
+  first: "",
+  second: "",
+  ...fields,
+});
+
 const state = vi.hoisted(() => ({
   live: { query: "live" },
   snapshot: { workflows: [], runs: [], questions: [] } as {
@@ -60,6 +79,10 @@ const state = vi.hoisted(() => ({
   commands: [] as Array<readonly [label: string | undefined, input: unknown]>,
   permitted: true,
   detailError: null as string | null,
+  definitions: { query: "definitions" },
+  files: [] as ReadonlyArray<{ readonly name: string; readonly workflows: ReadonlyArray<string> }>,
+  snapshots: {} as Record<string, unknown>,
+  projects: [] as ReadonlyArray<unknown>,
 }));
 const canOperate = Atom.make(true);
 const cannotOperate = Atom.make(false);
@@ -75,6 +98,9 @@ function setup(
   state.commands = [];
   state.permitted = true;
   state.detailError = null;
+  state.files = [];
+  state.snapshots = {};
+  state.projects = [];
 }
 
 const environment = { environmentId, label: "Laptop" };
@@ -89,6 +115,10 @@ vi.mock(import("../../state/server"), async (original) => {
       workflowsLive: (() => state.live) as never,
       workflowRun: ((target: { readonly input: { readonly runId: string } }) =>
         target.input) as never,
+      workflowDefinition: (() => state.definitions) as never,
+      studioInspect: ((target: { readonly input: { readonly runId: string } }) => ({
+        inspect: target.input.runId,
+      })) as never,
       answerWorkflowQuestion: {
         ...actual.serverEnvironment.answerWorkflowQuestion,
         permissionAtom,
@@ -98,21 +128,29 @@ vi.mock(import("../../state/server"), async (original) => {
     },
   };
 });
-// Stands in for the live list and for one run's detail, which the mocked atoms above name.
+// Stands in for the live list, one run's detail, a visual run's graph and the definition files,
+// which the mocked atoms above name.
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
-  useEnvironmentQuery: ((request: { readonly runId?: string }) => ({
+  useEnvironmentQuery: ((request: { readonly runId?: string; readonly inspect?: string }) => ({
     data:
       request === state.live
         ? state.snapshot
-        : state.detailError !== null
-          ? null
-          : {
-              run: null,
-              steps: state.steps[request.runId ?? ""] ?? [],
-              references: state.references[request.runId ?? ""] ?? [],
-            },
-    error: request === state.live ? null : state.detailError,
+        : request === state.definitions
+          ? { files: state.files }
+          : request?.inspect !== undefined
+            ? (state.snapshots[request.inspect] ?? null)
+            : state.detailError !== null
+              ? null
+              : {
+                  run:
+                    (state.snapshot.runs as ReadonlyArray<WorkflowRun>).find(
+                      (candidate) => candidate.runId === request.runId,
+                    ) ?? null,
+                  steps: state.steps[request.runId ?? ""] ?? [],
+                  references: state.references[request.runId ?? ""] ?? [],
+                },
+    error: request?.runId === undefined ? null : state.detailError,
     isPending: false,
     refresh: vi.fn(),
   })) as never,
@@ -124,6 +162,10 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       state.commands.push([options.label, value.input]);
       return Promise.resolve({ _tag: "Success", value: undefined });
     }) as never,
+}));
+vi.mock(import("../../state/entities"), async (original) => ({
+  ...(await original()),
+  useProjects: (() => state.projects) as never,
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
@@ -203,14 +245,18 @@ describe("WorkflowRunsView", () => {
     await using _desktop = await desktop();
     await using screen = await render(page(null, { thread }));
 
-    // The list opens on what waits on a person, and the run that asks is the one shown.
+    // Every run is listed, what waits on a person first, and the run that asks is the one shown.
     const runs = screen.getByRole("navigation", { name: "Workflow runs" });
-    await expect.element(runs.getByRole("button", { name: /Release 1\.2/ })).toBeVisible();
+    await expect.element(runs.getByRole("listitem").first()).toMatchTextContent(/Release 1\.2/);
+    await expect.element(runs.getByRole("button", { name: /Nightly sync/ })).toBeVisible();
+    await expect.element(runs).toMatchTextContent("Asks: Ship release 1.2?");
+    await expect.element(screen.getByText("The diff touches the installer.")).toBeVisible();
+    // Narrowed to what needs approval, the run under way leaves the list.
+    await screen.getByRole("combobox", { name: "Status" }).click();
+    await browserPage.getByRole("option", { name: /Needs approval\s*1/ }).click();
     await expect
       .element(runs.getByRole("button", { name: /Nightly sync/ }))
       .not.toBeInTheDocument();
-    await expect.element(runs).toMatchTextContent("Asks: Ship release 1.2?");
-    await expect.element(screen.getByText("The diff touches the installer.")).toBeVisible();
 
     await screen.getByRole("button", { name: "Ask the agent first" }).click();
     expect(thread).toHaveBeenCalledWith("ship", { threadId: "thread-9", environmentId: null });
@@ -445,7 +491,7 @@ describe("WorkflowRunsView", () => {
     expect(select).toHaveBeenCalledWith("chk");
   });
 
-  it("switches between what is under way and everything, one workflow at a time", async () => {
+  it("narrows the list by status, one workflow at a time", async () => {
     setup({
       workflows: [
         { name: "release", version: 1, triggers: ["webhook tags"] },
@@ -462,16 +508,188 @@ describe("WorkflowRunsView", () => {
 
     const runs = screen.getByRole("navigation", { name: "Workflow runs" });
     await expect.element(runs.getByRole("button", { name: /Release 1\.3/ })).toBeVisible();
-    await expect
-      .element(runs.getByRole("button", { name: /Release 1\.2/ }))
-      .not.toBeInTheDocument();
-    await screen.getByRole("button", { name: "All", exact: true }).click();
     await expect.element(runs.getByRole("button", { name: /Release 1\.2/ })).toBeVisible();
+    const status = screen.getByRole("combobox", { name: "Status" });
+    await status.click();
+    await browserPage.getByRole("option", { name: /Completed\s*1/ }).click();
+    await expect
+      .element(runs.getByRole("button", { name: /Release 1\.3/ }))
+      .not.toBeInTheDocument();
+    await expect.element(runs.getByRole("button", { name: /Release 1\.2/ })).toBeVisible();
+    await status.click();
+    await browserPage.getByRole("option", { name: /Failed\s*0/ }).click();
+    await expect.element(runs).toMatchTextContent("Nothing has failed.");
+    await status.click();
+    await browserPage.getByRole("option", { name: /All runs/ }).click();
 
     // A workflow that has not run is still there to be picked, with what starts it.
     await screen.getByRole("combobox", { name: "Workflow" }).click();
     await screen.getByRole("option", { name: "report" }).click();
     await expect.element(screen.getByText("Starts on daily at 09:00")).toBeVisible();
     await expect.element(runs).toMatchTextContent("Has not run yet.");
+  });
+
+  describe("with visual and code workflows", () => {
+    const project = ProjectId.make("app");
+    const graph = {
+      nodes: [
+        node("start", "trigger", "Start"),
+        node("gate", "approval", "Start the work?", { first: "Proceed", second: "Decline" }),
+      ],
+      links: [{ from: "start", to: "gate", port: "next" as const }],
+    };
+    const gate = "2 · Start the work? [1.2]";
+    const visual = run({
+      runId: "vis",
+      title: "Review",
+      workflow: "Loopy Studio",
+      status: "waiting",
+      updatedAt: at(9),
+      studio: { projectId: project, workflowId: "review", revision: 3, snapshotId: "snap" },
+    });
+    const nightly = run({
+      runId: "night",
+      title: "Nightly 4",
+      workflow: "nightly",
+      source: "schedule",
+      status: "completed",
+      endedAt: at(4),
+    });
+    const approval: WorkflowQuestion = {
+      runId: "vis",
+      name: gate,
+      request: {
+        title: "Start the work?",
+        choices: ["Proceed", "Decline"],
+        data: { body: "Fix the flaky test." },
+      },
+      askedAt: at(2),
+      thread: null,
+    };
+    function mixed() {
+      setup(
+        {
+          workflows: [{ name: "nightly", version: 1, triggers: ["daily at 02:00"] }],
+          runs: [visual, nightly],
+          questions: [approval],
+        },
+        {
+          vis: [
+            step({ name: "1 · Start [1.1]", kind: "step", startedAt: at(1), endedAt: at(1) }),
+            step({ name: gate, kind: "ask", status: "running", startedAt: at(2), endedAt: null }),
+          ],
+        },
+      );
+      state.projects = [{ environmentId, id: project, title: "Web app" }];
+      state.snapshots = {
+        vis: {
+          request: "Fix the flaky test.",
+          documents: [
+            {
+              id: "review",
+              name: "Review",
+              revision: 3,
+              archived: false,
+              updatedAt: 1,
+              format: 1,
+              graph,
+            },
+          ],
+        },
+      };
+      state.files = [{ name: "nightly.ts", workflows: ["nightly@1"] }];
+    }
+    const view = (
+      selectedRunId: string | null,
+      open: (target: WorkflowOpenTarget) => void,
+      defaultProjectId?: string,
+    ) => (
+      <WorkflowRunsView
+        environmentId={environmentId}
+        selectedRunId={selectedRunId}
+        paneOpen={false}
+        shownTab={null}
+        onSelect={vi.fn()}
+        onOpenThread={vi.fn()}
+        onOpenReference={vi.fn()}
+        onOpenDefinitions={vi.fn()}
+        defaultProjectId={defaultProjectId}
+        onOpenWorkflow={open}
+      />
+    );
+
+    it("lists both kinds by workflow and what started them, and filters by project", async () => {
+      mixed();
+      await using _desktop = await desktop();
+      await using screen = await render(view(null, vi.fn()));
+
+      const runs = screen.getByRole("navigation", { name: "Workflow runs" });
+      const review = runs.getByRole("button", { name: /Review/ });
+      await expect.element(review).toMatchTextContent(/Web app · Manual/);
+      await expect
+        .element(runs.getByRole("button", { name: /Nightly 4/ }))
+        .toMatchTextContent(/nightly · Schedule/);
+
+      // A visual workflow is offered by its own name, never as the graph runner they all share.
+      await screen.getByRole("combobox", { name: "Workflow" }).click();
+      await expect.element(browserPage.getByRole("option", { name: /Review/ })).toBeVisible();
+      await expect
+        .element(browserPage.getByRole("option", { name: /Loopy Studio/ }))
+        .not.toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+
+      await screen.getByRole("combobox", { name: "Project" }).click();
+      await browserPage.getByRole("option", { name: "Web app" }).click();
+      await expect.element(runs.getByRole("button", { name: /Nightly 4/ })).not.toBeInTheDocument();
+      await expect.element(review).toBeVisible();
+    });
+
+    it("draws a visual run's graph beside its steps, and declines its approval with a reason", async () => {
+      mixed();
+      const open = vi.fn();
+      await using _desktop = await desktop();
+      await using screen = await render(view("vis", open));
+
+      await expect.element(screen.getByText("Run snapshot")).toBeVisible();
+      await expect.element(screen.getByText("Review · v3")).toBeVisible();
+      await expect.element(screen.getByText(/Original request/)).toBeVisible();
+
+      await screen.getByRole("button", { name: "Add a reason" }).click();
+      await userEvent.fill(
+        screen.getByRole("textbox", { name: "Reason for Start the work?" }),
+        "Not this sprint",
+      );
+      await screen.getByRole("button", { name: "Decline", exact: true }).click();
+      await vi.waitFor(() =>
+        expect(state.commands).toEqual([
+          [
+            "workflow answer",
+            { runId: "vis", name: gate, choice: "Decline", reason: "Not this sprint" },
+          ],
+        ]),
+      );
+
+      await screen.getByRole("button", { name: "Open workflow" }).click();
+      expect(open).toHaveBeenCalledWith({
+        kind: "visual",
+        projectId: project,
+        workflowId: "review",
+      });
+    });
+
+    it("opens a code run's workflow in its file, even when the project picked leaves it out", async () => {
+      mixed();
+      const open = vi.fn();
+      await using _desktop = await desktop();
+      await using screen = await render(view("night", open, project));
+
+      // The list keeps to the project, while the run the address names is still the one shown.
+      const runs = screen.getByRole("navigation", { name: "Workflow runs" });
+      await expect.element(runs.getByRole("button", { name: /Nightly 4/ })).not.toBeInTheDocument();
+      await expect.element(screen.getByRole("heading", { name: "Nightly 4" })).toBeVisible();
+
+      await screen.getByRole("button", { name: "Open workflow" }).click();
+      expect(open).toHaveBeenCalledWith({ kind: "code", workflow: "nightly", file: "nightly.ts" });
+    });
   });
 });

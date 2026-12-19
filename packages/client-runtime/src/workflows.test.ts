@@ -37,6 +37,14 @@ import {
   workflowStepTime,
   workflowOneLine,
   workflowTriggerLine,
+  workflowChoiceTriggerLine,
+  workflowDefinitionFileOf,
+  workflowRunBucket,
+  workflowRunChoices,
+  workflowRunIdentity,
+  workflowRunMatches,
+  workflowRunSource,
+  workflowRunSourceLabel,
 } from "./workflows.ts";
 
 const two = (value: number) => String(value).padStart(2, "0");
@@ -131,6 +139,157 @@ describe("Studio in a conversation", () => {
       children: [],
     });
     expect(studioThreadRun(null, target)).toBeUndefined();
+  });
+});
+
+describe("runs of visual and code workflows together", () => {
+  const project = ProjectId.make("app");
+  const visual = (
+    runId: string,
+    workflowId: string,
+    fields: Partial<WorkflowRun> = {},
+    threadId?: string,
+  ): WorkflowRun =>
+    run(runId, {
+      workflow: "Loopy Studio",
+      studio: {
+        projectId: project,
+        workflowId,
+        revision: 1,
+        snapshotId: threadId === undefined ? `snap-${runId}` : `chat_${runId}`,
+        ...(threadId === undefined ? {} : { threadId: ThreadId.make(threadId) }),
+      },
+      ...fields,
+    });
+  it.each([
+    ["issues", "issue"],
+    ["pullRequests", "pullRequest"],
+    ["schedule", "schedule"],
+    ["webhook", "webhook"],
+  ] as const)("identifies a visual run started by %s", (type, source) => {
+    const run = visual("auto_1", "review");
+    if (!run.studio) throw new Error("Expected a visual run");
+    expect(
+      workflowRunSource({ ...run, studio: { ...run.studio, trigger: { type, detail: "event" } } }),
+    ).toBe(source);
+  });
+
+  const node = (of: WorkflowRun, questions: WorkflowQuestion[] = [], children: never[] = []) => ({
+    run: of,
+    questions,
+    children,
+  });
+
+  it("names a visual run by the saved workflow it ran, not the graph runner", () => {
+    expect(workflowRunIdentity(visual("v1", "review", { title: "Review" }))).toEqual({
+      key: "studio:app/review",
+      name: "Review",
+      projectId: project,
+      workflowId: "review",
+    });
+    expect(workflowRunIdentity(run("c1"))).toEqual({
+      key: "release",
+      name: "release",
+      projectId: null,
+      workflowId: null,
+    });
+  });
+
+  it("puts each run under one status, a parent where the run it waits on stands", () => {
+    const paused = run("child", { status: "paused", parentRunId: "parent" });
+    const waiting = run("parent", { status: "waiting" });
+    expect(workflowRunBucket(node(run("r")))).toBe("running");
+    expect(workflowRunBucket(node(run("q"), [question("q")]))).toBe("needs-approval");
+    expect(workflowRunBucket(node(run("p", { status: "paused" })))).toBe("failed");
+    expect(
+      workflowRunBucket({ run: waiting, questions: [], children: [node(paused)] as never[] }),
+    ).toBe("failed");
+    const ended = (status: WorkflowRun["status"]) =>
+      workflowRunBucket(node(run(status, { status, endedAt: at(2) })));
+    expect(ended("completed")).toBe("completed");
+    expect(ended("skipped")).toBe("completed");
+    // Code stops on purpose, as when a person turns it down.
+    expect(ended("stopped")).toBe("completed");
+    // A graph stops only when something went wrong; its Stop step completes the run instead.
+    expect(
+      workflowRunBucket(node(visual("v", "review", { status: "stopped", endedAt: at(2) }))),
+    ).toBe("failed");
+    expect(ended("cancelled")).toBe("cancelled");
+  });
+
+  it("says what started a run when it is known", () => {
+    expect(workflowRunSource(visual("v", "review", {}, "thread-1"))).toBe("chat");
+    expect(workflowRunSource(visual("v", "review"))).toBe("manual");
+    expect(workflowRunSource(visual("v", "review", { source: "schedule" }))).toBe("schedule");
+    expect(workflowRunSource(run("s", { source: "schedule" }))).toBe("schedule");
+    expect(workflowRunSource(run("i", { source: "issue", parentRunId: "p" }))).toBe("invoked");
+    expect(workflowRunSource(run("h"))).toBeNull();
+    expect(workflowRunSourceLabel("pullRequest")).toBe("New pull request");
+  });
+
+  it("offers every workflow by name, and narrows the list by status, project and workflow", () => {
+    const runs = [
+      visual("v2", "review", { title: "Review v2", status: "completed", endedAt: at(3) }),
+      visual("v1", "review", { title: "Review" }),
+      visual("o1", "plan", {
+        title: "Plan",
+        studio: {
+          projectId: ProjectId.make("other"),
+          workflowId: "plan",
+          revision: 2,
+          snapshotId: "x",
+        },
+      }),
+      run("c1"),
+    ];
+    const groups = groupWorkflowRuns(
+      [
+        { name: "release", version: 1, triggers: ["webhook tags"] },
+        { name: "nightly", version: 1, triggers: [] },
+      ],
+      runs,
+      [],
+    );
+    const choices = workflowRunChoices(groups, runs);
+    // The graph runner is no workflow of its own, and a visual one is named as it last ran.
+    expect(choices.map((choice) => choice.name)).toEqual([
+      "nightly",
+      "Plan",
+      "release",
+      "Review v2",
+    ]);
+    expect(choices.map((choice) => workflowChoiceTriggerLine(choice))).toEqual([
+      "Started by hand",
+      null,
+      "Starts on webhook tags",
+      null,
+    ]);
+    const nodes = runs.map((each) => node(each));
+    const shown = (
+      filters: Parameters<typeof workflowRunMatches>[1],
+      status?: ReturnType<typeof workflowRunBucket>,
+    ) =>
+      nodes
+        .filter(
+          (each) =>
+            workflowRunMatches(each, filters) &&
+            (status === undefined || workflowRunBucket(each) === status),
+        )
+        .map((each) => each.run.runId);
+    expect(shown({ projectId: null, workflow: null })).toEqual(["v2", "v1", "o1", "c1"]);
+    expect(shown({ projectId: "app", workflow: null }, "running")).toEqual(["v1"]);
+    expect(shown({ projectId: null, workflow: "studio:app/review" })).toEqual(["v2", "v1"]);
+    expect(shown({ projectId: null, workflow: "release" }, "completed")).toEqual([]);
+  });
+
+  it("finds the file a code workflow is defined in, at its version or any other", () => {
+    const files = [
+      { name: "a.ts", workflows: ["release@2", "nightly@1"] },
+      { name: "b.ts", workflows: ["release-notes@1", "release@1"] },
+    ];
+    expect(workflowDefinitionFileOf(files, run("r", { version: 1 }))).toBe("b.ts");
+    expect(workflowDefinitionFileOf(files, run("r", { version: 3 }))).toBe("a.ts");
+    expect(workflowDefinitionFileOf(files, run("r", { workflow: "gone" }))).toBeNull();
   });
 });
 

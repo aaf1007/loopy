@@ -36,8 +36,9 @@ test(
       await t3.open(thread);
       await screen.getByText("first fixture turn complete", { exact: false }).waitFor();
       await browser.keyboard.press("ControlOrMeta+k");
-      await browser.keyboard.type("Open Studio");
-      await screen.getByText("Open Studio", { exact: true }).tap();
+      await browser.keyboard.type("New workflow");
+      await screen.getByText("New workflow", { exact: true }).tap();
+      await screen.getByText("Start from scratch", { exact: true }).tap();
       await button("Add node").waitFor();
       await library.tap();
       const template = dialog.getByText("Plan and deliver", { exact: true });

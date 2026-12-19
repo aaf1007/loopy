@@ -10,7 +10,7 @@ export interface WebhookAddress {
 }
 
 export function webhookAddress(
-  endpoint: ScheduledTaskWebhookEndpoint,
+  endpoint: Pick<ScheduledTaskWebhookEndpoint, "path" | "url">,
   httpBaseUrl: string | null,
   resolve: MFunctionType = mFallback,
 ): WebhookAddress {

@@ -91,7 +91,7 @@ const chapters = [
     ],
   },
   {
-    title: msg("Studio"),
+    title: msg("Workflows"),
     docs: "studio.md#sketch-a-review-loop",
     steps: [
       [
@@ -113,7 +113,7 @@ const chapters = [
         "complete",
         msg("Review loop complete"),
         msg(
-          "Revised plans come back for approval. Studio saves the design without running agents.",
+          "Revised plans come back for approval. The editor saves the design without running agents.",
         ),
       ],
     ],

@@ -1,6 +1,7 @@
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import {
+  studioWorkflowName,
   type IssueRef,
   type ProjectId,
   type ThreadId,
@@ -11,6 +12,7 @@ import {
   WorkflowReferenceKind,
   type WorkflowQuestion,
   type WorkflowRun,
+  type WorkflowDefinitionFile,
   type WorkflowRunReference,
   type WorkflowRunsSnapshot,
   type WorkflowStep,
@@ -285,6 +287,199 @@ export function workflowRunInvolves(node: WorkflowRunNode, workflow: string): bo
 export function defaultWorkflowListTab(groups: WorkflowRunGroups): WorkflowListTab {
   if (groups.needsYou.length > 0) return "needs-you";
   return groups.workflows.some((section) => section.active.length > 0) ? "running" : "all";
+}
+
+/**
+ * Which workflow a run is of, the same for every run of it. Every visual run is a run of the one
+ * graph runner, so its identity is the project and saved workflow it ran, named as it was then.
+ */
+export interface WorkflowRunIdentity {
+  readonly key: string;
+  readonly name: string;
+  /** The project a visual workflow is saved in; null for one defined in code. */
+  readonly projectId: ProjectId | null;
+  /** The saved visual workflow; null for one defined in code. */
+  readonly workflowId: string | null;
+}
+
+export function workflowRunIdentity(
+  run: Pick<WorkflowRun, "workflow" | "title" | "studio">,
+): WorkflowRunIdentity {
+  if (run.studio === undefined) {
+    return { key: run.workflow, name: run.workflow, projectId: null, workflowId: null };
+  }
+  const { projectId, workflowId } = run.studio;
+  return { key: `studio:${projectId}/${workflowId}`, name: run.title, projectId, workflowId };
+}
+
+/** Whether a run is of this workflow or invoked one, by identity key. */
+function workflowRunIsOf(node: WorkflowRunNode, key: string): boolean {
+  return (
+    workflowRunIdentity(node.run).key === key ||
+    node.children.some((child) => workflowRunIsOf(child, key))
+  );
+}
+
+export type WorkflowRunBucket = "needs-approval" | "failed" | "running" | "completed" | "cancelled";
+export type WorkflowRunFilter = "all" | WorkflowRunBucket;
+
+const asksPerson = (node: WorkflowRunNode): boolean =>
+  node.questions.length > 0 || node.children.some(asksPerson);
+const pausedBelow = (node: WorkflowRunNode): boolean =>
+  node.run.status === "paused" || node.children.some(pausedBelow);
+
+/**
+ * Where a piece of work stands, one filter each. A run waiting on one it invoked stands where that
+ * one does. A visual run that stopped failed: a graph stops on a failed check, a used-up step limit
+ * or an approval it could not ask for, while its Stop step completes the run. Code stops on purpose,
+ * as when a person turns it down, so that completes, and so does a skip: nobody cancelled either.
+ */
+export function workflowRunBucket(node: WorkflowRunNode): WorkflowRunBucket {
+  switch (node.run.status) {
+    case "completed":
+    case "skipped":
+      return "completed";
+    case "stopped":
+      return node.run.studio === undefined ? "completed" : "failed";
+    case "cancelled":
+      return "cancelled";
+    default:
+      return asksPerson(node) ? "needs-approval" : pausedBelow(node) ? "failed" : "running";
+  }
+}
+
+export type WorkflowRunSourceKind =
+  | "chat"
+  | "manual"
+  | "invoked"
+  | NonNullable<WorkflowRun["source"]>;
+
+/** What started a run, when that is known. */
+export function workflowRunSource(
+  run: Pick<WorkflowRun, "studio" | "source" | "parentRunId">,
+): WorkflowRunSourceKind | null {
+  if (run.parentRunId !== null) return "invoked";
+  if (run.source !== undefined) return run.source;
+  if (run.studio !== undefined) {
+    const trigger = run.studio.trigger?.type;
+    if (trigger === "issues") return "issue";
+    if (trigger === "pullRequests") return "pullRequest";
+    if (trigger !== undefined) return trigger;
+    return run.studio.threadId !== undefined || run.studio.snapshotId.startsWith("chat_")
+      ? "chat"
+      : "manual";
+  }
+  return null;
+}
+
+export function workflowRunSourceLabel(
+  source: WorkflowRunSourceKind,
+  resolve: MFunctionType = mFallback,
+): string {
+  switch (source) {
+    case "chat":
+      return resolve(msg("Chat", { $context: "what started a workflow run" }));
+    case "manual":
+      return resolve(msg("Manual", { $context: "what started a workflow run" }));
+    case "invoked":
+      return resolve(msg("Another workflow", { $context: "what started a workflow run" }));
+    case "schedule":
+      return resolve(msg("Schedule", { $context: "what started a workflow run" }));
+    case "webhook":
+      return resolve(msg("Webhook", { $context: "what started a workflow run" }));
+    case "issue":
+      return resolve(msg("New issue", { $context: "what started a workflow run" }));
+    case "pullRequest":
+      return resolve(msg("New pull request", { $context: "what started a workflow run" }));
+  }
+}
+
+/** A workflow to filter runs by. */
+export interface WorkflowRunChoice extends WorkflowRunIdentity {
+  /** What starts one defined in code, in words; null for a visual one or one gone from the server. */
+  readonly triggers: ReadonlyArray<string> | null;
+  readonly invokedOnly: boolean;
+  readonly neverRan: boolean;
+}
+
+/**
+ * Every workflow a list can be narrowed to, by name: each defined in code, run or not, and each
+ * visual one that has run, named as its latest run had it.
+ */
+export function workflowRunChoices(
+  groups: WorkflowRunGroups,
+  runs: ReadonlyArray<WorkflowRun>,
+): ReadonlyArray<WorkflowRunChoice> {
+  const visual = new Map<string, WorkflowRunChoice>();
+  for (const run of runs) {
+    if (run.studio === undefined) continue;
+    const identity = workflowRunIdentity(run);
+    if (visual.has(identity.key)) continue;
+    visual.set(identity.key, { ...identity, triggers: null, invokedOnly: false, neverRan: false });
+  }
+  const code = groups.workflows
+    .filter((section) => section.name !== studioWorkflowName)
+    .map((section): WorkflowRunChoice => ({
+      key: section.name,
+      name: section.name,
+      projectId: null,
+      workflowId: null,
+      triggers: section.triggers,
+      invokedOnly: section.invokedOnly,
+      neverRan: section.neverRan,
+    }));
+  return [...code, ...visual.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+/** What starts a workflow defined in code, in words; null for a visual one. */
+export function workflowChoiceTriggerLine(
+  choice: WorkflowRunChoice,
+  resolve: MFunctionType = mFallback,
+): string | null {
+  if (choice.workflowId !== null) return null;
+  return workflowTriggerLine(
+    {
+      name: choice.name,
+      triggers: choice.triggers,
+      active: [],
+      finished: [],
+      invokedOnly: choice.invokedOnly,
+      neverRan: choice.neverRan,
+    },
+    resolve,
+  );
+}
+
+export interface WorkflowRunFilters {
+  /** Only visual runs saved in this project; null for every run. */
+  readonly projectId: string | null;
+  /** A `WorkflowRunIdentity` key; null for every workflow. */
+  readonly workflow: string | null;
+}
+
+/** Whether a listed piece of work is of the project and workflow picked. */
+export function workflowRunMatches(node: WorkflowRunNode, filters: WorkflowRunFilters): boolean {
+  return (
+    (filters.projectId === null || workflowRunIdentity(node.run).projectId === filters.projectId) &&
+    (filters.workflow === null || workflowRunIsOf(node, filters.workflow))
+  );
+}
+
+/**
+ * The definition file a run's workflow is in: the one with its version, else one with any version
+ * of it. Null when no file defines it any more.
+ */
+export function workflowDefinitionFileOf(
+  files: ReadonlyArray<Pick<WorkflowDefinitionFile, "name" | "workflows">>,
+  run: Pick<WorkflowRun, "workflow" | "version">,
+): string | null {
+  const exact = `${run.workflow}@${run.version}`;
+  return (
+    files.find((file) => file.workflows.includes(exact))?.name ??
+    files.find((file) => file.workflows.some((entry) => entry.startsWith(`${run.workflow}@`)))
+      ?.name ??
+    null
+  );
 }
 
 const CHIP_TONES = 5;

@@ -63,7 +63,7 @@ const make = Effect.gen(function* () {
         (focus !== null && !graph.nodes.some((node) => node.id === focus)) ||
         !input.question.trim()
       ) {
-        return yield* new StudioAgentError({ message: "Invalid Studio context." });
+        return yield* new StudioAgentError({ message: "Invalid workflow context." });
       }
       const project = yield* projects.get(projectId);
       if (Option.isNone(project))
@@ -101,7 +101,7 @@ const make = Effect.gen(function* () {
     Effect.mapError((error) =>
       error._tag === "StudioAgentError"
         ? error
-        : new StudioAgentError({ message: "Studio could not generate a proposal." }),
+        : new StudioAgentError({ message: "The workflow editor could not generate a proposal." }),
     ),
   );
   return StudioAgent.of({ ask });

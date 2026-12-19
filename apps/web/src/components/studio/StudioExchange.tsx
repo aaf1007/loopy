@@ -3,24 +3,14 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { StudioBundle, type StudioSummary, type ScopedProjectRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { useGT, useMessages } from "gt-react";
-import {
-  ArrowDownToLineIcon,
-  ArrowUpFromLineIcon,
-  BookOpenIcon,
-  ChevronRightIcon,
-  StarIcon,
-} from "lucide-react";
+import { useGT } from "gt-react";
+import { ArrowDownToLineIcon, ArrowUpFromLineIcon, BookOpenIcon, StarIcon } from "lucide-react";
 import { useState } from "react";
-import { randomUUID } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
-import { Input } from "../ui/input";
-import { NodeIcon, kinds } from "./StudioNode";
-import { StudioSettingsPreview } from "./StudioRules";
-import { studioTemplates } from "./studioTemplates";
+import { StudioBundlePreview, StudioImportForm, StudioTemplateList } from "./StudioImport";
 import { useStudioChoice } from "./useStudioChoice";
 
 const decode = Schema.decodeSync(Schema.fromJsonString(StudioBundle), {
@@ -45,17 +35,13 @@ function download(bundle: StudioBundle) {
 
 export function StudioExchange({ project, summary, disabled, enabled, open }: Props) {
   const gt = useGT();
-  const m = useMessages();
   const { projectId, environmentId } = project;
   const choice = useStudioChoice(project);
   const canImport = useAtomValue(serverEnvironment.studioImport.permissionAtom(environmentId));
   const canExport = useAtomValue(serverEnvironment.studioExport.permissionAtom(environmentId));
-  const write = useAtomCommand(serverEnvironment.studioImport, { reportFailure: false });
   const read = useAtomCommand(serverEnvironment.studioExport, { reportFailure: false });
   const [panel, setPanel] = useState<"library" | "import" | "export" | "default" | null>(null);
   const [bundle, setBundle] = useState<StudioBundle | null>(null);
-  const [name, setName] = useState("");
-  const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const isDefault = !!summary && choice.prefs?.projectDefault === summary.id;
@@ -71,8 +57,6 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
     setPanel(next);
   };
   function preview(file: StudioBundle, action: "import" | "export") {
-    setName(file.workflows[0]!.name);
-    setRequestId(randomUUID());
     setBundle(file);
     setPanel(action);
     setError("");
@@ -86,7 +70,7 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
     try {
       preview(decode(await file.text()), "import");
     } catch {
-      setError(gt("Choose a valid Loopy Studio JSON file."));
+      setError(gt("Choose a valid Loopy workflow JSON file."));
     }
     setBusy(false);
   }
@@ -99,22 +83,6 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
     else {
       const failure = squashAtomCommandFailure(result);
       setError(failure instanceof Error ? failure.message : gt("Could not export the workflow."));
-    }
-  }
-  async function create() {
-    if (!bundle || !name.trim() || busy) return;
-    setBusy(true);
-    const result = await write({
-      environmentId,
-      input: { projectId, bundle, requestId, name: name.trim() },
-    });
-    setBusy(false);
-    if (result._tag === "Success") {
-      setPanel(null);
-      open(result.value.id);
-    } else {
-      const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not import the workflow."));
     }
   }
   const configure = !!choice.prefs && choice.allowed && (!!summary || clearDefault);
@@ -229,27 +197,10 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
                           "Start with an editable copy or import a workflow. You decide when it runs.",
                         )}
                       </p>
-                      {studioTemplates(m).map((template) => {
-                        const item = template.workflows[0]!;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="flex min-w-0 items-center gap-3 rounded-lg border p-3 text-left hover:bg-accent"
-                            disabled={busy}
-                            onClick={() => preview(template, "import")}
-                          >
-                            <NodeIcon kind={item.graph.nodes[0]!.kind} />
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-medium">{item.name}</div>
-                              <div className="mt-0.5 text-xs text-muted-foreground">
-                                {item.graph.nodes.map((node) => node.name).join(" · ")}
-                              </div>
-                            </div>
-                            <ChevronRightIcon className="size-4 text-muted-foreground" />
-                          </button>
-                        );
-                      })}
+                      <StudioTemplateList
+                        disabled={busy}
+                        pick={(template) => preview(template, "import")}
+                      />
                     </>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
@@ -282,79 +233,40 @@ export function StudioExchange({ project, summary, disabled, enabled, open }: Pr
                     )}
                   </div>
                 </>
+              ) : panel === "import" ? (
+                bundle && (
+                  <StudioImportForm
+                    project={project}
+                    bundle={bundle}
+                    name={bundle.workflows[0]!.name}
+                    back={() => start("library")}
+                    created={(summary) => {
+                      setPanel(null);
+                      open(summary.id);
+                    }}
+                  />
+                )
               ) : (
                 bundle && (
                   <>
-                    {panel === "import" && (
-                      <label className="grid gap-1.5 text-sm">
-                        {gt("Workflow name")}
-                        <Input
-                          value={name}
-                          maxLength={120}
-                          disabled={busy}
-                          onChange={(event) => {
-                            setName(event.target.value);
-                            setRequestId(randomUUID());
-                            setError("");
-                          }}
-                        />
-                      </label>
-                    )}
                     <p className="text-sm text-muted-foreground">
-                      {panel === "import"
-                        ? gt(
-                            "Review the steps before saving. File links will use files in this project.",
-                          )
-                        : gt(
-                            "Check the instructions for private text. Linked files are shared by path only. Run history stays here.",
-                          )}
+                      {gt(
+                        "Check the instructions for private text. Linked files are shared by path only. Run history stays here.",
+                      )}
                     </p>
-                    <div className="grid min-w-0 gap-2">
-                      {bundle.workflows.map((workflow) => (
-                        <div key={workflow.id} className="min-w-0 rounded-lg border px-3 py-2">
-                          <p className="mb-1 truncate text-sm font-medium">{workflow.name}</p>
-                          {workflow.graph.nodes.map((node) => (
-                            <details key={node.id} className="text-xs">
-                              <summary className="cursor-pointer py-1 break-words">
-                                {m(kinds[node.kind].label)} · {node.name}
-                              </summary>
-                              <div className="space-y-1 py-1 pl-4 break-words whitespace-pre-wrap text-muted-foreground">
-                                {node.sourcePath ??
-                                  [node.text, node.detail, node.first, node.second]
-                                    .filter(Boolean)
-                                    .join("\n")}
-                                {node.settings && (
-                                  <p className="mt-1 font-medium text-foreground">
-                                    <StudioSettingsPreview
-                                      settings={node.settings}
-                                      workflows={bundle.workflows}
-                                    />
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
+                    <StudioBundlePreview bundle={bundle} />
                     <div className="flex items-center justify-end gap-2">
-                      <Button variant="outline" disabled={busy} onClick={() => start("library")}>
+                      <Button variant="outline" onClick={() => start("library")}>
                         {gt("Back")}
                       </Button>
-                      {panel === "import" ? (
-                        <Button disabled={busy || !name.trim()} onClick={() => void create()}>
-                          {gt("Create workflow")}
-                        </Button>
-                      ) : (
-                        <Button
-                          onClick={() => {
-                            download(bundle);
-                            setPanel(null);
-                          }}
-                        >
-                          {gt("Download JSON")}
-                        </Button>
-                      )}
+                      <Button
+                        onClick={() => {
+                          download(bundle);
+                          setPanel(null);
+                        }}
+                      >
+                        {gt("Download JSON")}
+                      </Button>
                     </div>
                   </>
                 )

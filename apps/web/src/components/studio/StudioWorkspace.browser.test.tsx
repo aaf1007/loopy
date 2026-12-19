@@ -1,5 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { createRef, StrictMode, useImperativeHandle } from "react";
 import { it, expect, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import "~/index.css";
@@ -7,6 +8,8 @@ import { render } from "../../../test/render";
 import { StudioSession } from "./StudioSession";
 import { StudioWorkspace } from "./StudioWorkspace";
 import { createNode } from "./studio.logic";
+import type { StudioLibrary } from "./studioLibrary";
+import { useStudioLibrary } from "./useStudioLibrary";
 
 const rpc = vi.hoisted(() => ({
   ask: vi.fn(),
@@ -271,4 +274,78 @@ it("asks the project's model until another is chosen and names the chosen one wh
     instanceId: ProviderInstanceId.make("claudeAgent"),
     model: "claude-sonnet",
   });
+});
+
+const handle = createRef<StudioLibrary>();
+const remote = scopeProjectRef(EnvironmentId.make("remote"), ProjectId.make("same"));
+function Probe() {
+  const { book } = useStudioLibrary(remote);
+  useImperativeHandle(handle, () => book, [book]);
+  return null;
+}
+function queued(workspace: boolean) {
+  return (
+    <StrictMode>
+      <StudioSession>
+        <Probe />
+        {workspace && (
+          <div style={{ height: 650, width: 960 }} className="flex flex-col">
+            <StudioWorkspace
+              project={remote}
+              cwd="/example"
+              destination="remote"
+              live
+              workflow={undefined}
+              header={null}
+            />
+          </div>
+        )}
+      </StudioSession>
+    </StrictMode>
+  );
+}
+
+it("asks once for a description handed over by the New Workflow dialog and leaves applying to the user", async () => {
+  vi.clearAllMocks();
+  rpc.list.mockResolvedValue({ _tag: "Success", value: [] });
+  const plan = createNode("agent", "Plan the change", { x: 0, y: 0 });
+  rpc.ask.mockResolvedValue({
+    _tag: "Success",
+    value: {
+      message: "A one-step plan.",
+      upsert: [plan],
+      configure: [],
+      connect: [],
+      remove: [],
+      disconnect: [],
+    },
+  });
+  const model = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-sonnet" };
+  await using screen = await render(queued(false));
+  handle.current!.remember("");
+  handle.current!.request({ id: "", question: "Plan, then build", model });
+  await screen.rerender(queued(true));
+  const apply = screen.getByRole("button", { name: "Apply changes" });
+  await expect.element(apply).toBeEnabled();
+  await expect.element(screen.getByText("A one-step plan.")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Ask Agent model" }))
+    .toHaveTextContent("Sonnet");
+  expect(rpc.ask).toHaveBeenCalledTimes(1);
+  expect(rpc.ask.mock.calls[0]?.[0]).toMatchObject({
+    environmentId: "remote",
+    input: {
+      projectId: "same",
+      question: "Plan, then build",
+      graph: { nodes: [], links: [] },
+      history: [],
+      modelSelection: model,
+    },
+  });
+  expect(handle.current!.snapshot().intent).toBeUndefined();
+  expect(handle.current!.document("")?.history.present.nodes).toHaveLength(0);
+  await apply.click();
+  await expect.element(screen.getByRole("group", { name: /Plan the change/ })).toBeVisible();
+  await expect.element(screen.getByText("Unsaved · This window only")).toBeVisible();
+  expect(rpc.write).not.toHaveBeenCalled();
 });

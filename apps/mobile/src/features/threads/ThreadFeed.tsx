@@ -2446,7 +2446,7 @@ function renderFeedEntry(
                   environmentId={senderRef?.environmentId ?? props.environmentId}
                   senderThreadId={senderRef?.threadId}
                   {...(presentation.studioStep
-                    ? { senderTitle: m(msg("Studio")) }
+                    ? { senderTitle: m(msg("Workflow")) }
                     : message.linkedSender
                       ? { senderTitle: message.linkedSender.title }
                       : {})}

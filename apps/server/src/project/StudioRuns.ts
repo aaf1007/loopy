@@ -2,7 +2,9 @@ import {
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   resolveProjectProviderInstanceEnabled,
+  type StudioAutomation,
   type StudioRunError,
+  type StudioRunTrigger,
   studioStepModel,
   studioWorkflowName,
   type StudioInspectInput,
@@ -35,8 +37,18 @@ import {
   unavailableStepModel,
 } from "./StudioSnapshot.ts";
 
+type Automation = {
+  entry: StudioAutomation["type"];
+  /** Null while activating, which only checks that it can run and picks its model. */
+  trigger: StudioRunTrigger | null;
+  /** Chosen when it was activated. A run never falls back to another. */
+  model?: ModelSelection | undefined;
+  /** Every workflow the run included when it was activated, at its revision then. */
+  pinned?: string;
+};
 type Permissions = {
   canReadFiles: boolean;
+  automation?: Automation;
   chat?: {
     model?: ModelSelection;
     freshContext?: boolean;
@@ -57,6 +69,14 @@ export class StudioRuns extends Context.Service<
     readonly inspect: (
       input: typeof StudioInspectInput.Type,
     ) => Effect.Effect<StudioRunView, StudioRunError>;
+    /** What `start` would refuse, without starting: the model it would run with, and its parts. */
+    readonly check: (
+      input: StudioStartInput,
+      permissions: Permissions,
+    ) => Effect.Effect<
+      { readonly model: ModelSelection | undefined; readonly pinned: string },
+      StudioRunError
+    >;
   }
 >()("t3/project/StudioRuns") {}
 
@@ -79,11 +99,11 @@ const make = Effect.gen(function* () {
       JOIN projection_projects p ON p.project_id=s.project_id AND p.deleted_at IS NULL
       WHERE r.workflow=${studioWorkflowName} AND r.run_id=${runId} AND s.project_id=${projectId}
     `;
-      if (!row) return yield* unavailable("This Studio run is unavailable.");
+      if (!row) return yield* unavailable("This workflow run is unavailable.");
       const { documents, request } = yield* readStudioSnapshot(sql, row.snapshot_id);
       return { documents, request };
     },
-    Effect.mapError(() => unavailable("This Studio run is unavailable.")),
+    Effect.mapError(() => unavailable("This workflow run is unavailable.")),
   );
 
   const prepare = Effect.fn("StudioRuns.prepare")(function* (
@@ -96,31 +116,41 @@ const make = Effect.gen(function* () {
     const config = yield* settings.getSettings;
     if (!config.workflowsEnabled) return yield* unavailable(Workflows.OFF);
     const defaults = resolveProjectSettings(config, projectId, project.value).settings;
-    const graph = yield* resolveStudioGraph(input, {
-      get: (id) =>
-        storage
-          .get({ id, projectId })
-          .pipe(Effect.mapError(() => unavailable("Unable to read the saved workflow."))),
-      read: Effect.fn("StudioRuns.readGuidance")(function* (path: string) {
-        if (!permissions.canReadFiles)
-          return yield* unavailable("Reading linked guidance requires file access.");
-        const file = yield* files
-          .readFile({ cwd: project.value.workspaceRoot, relativePath: path, forEdit: true })
-          .pipe(Effect.mapError(() => unavailable("Unable to read linked guidance · " + path)));
-        if (file.truncated || file.exists === false)
-          return yield* unavailable("Incomplete linked guidance · " + path);
-        return file.contents;
-      }),
-    });
+    const automation = permissions.automation;
+    const graph = yield* resolveStudioGraph(
+      input,
+      {
+        get: (id) =>
+          storage
+            .get({ id, projectId })
+            .pipe(Effect.mapError(() => unavailable("Unable to read the saved workflow."))),
+        read: Effect.fn("StudioRuns.readGuidance")(function* (path: string) {
+          if (!permissions.canReadFiles)
+            return yield* unavailable("Reading linked guidance requires file access.");
+          const file = yield* files
+            .readFile({ cwd: project.value.workspaceRoot, relativePath: path, forEdit: true })
+            .pipe(Effect.mapError(() => unavailable("Unable to read linked guidance · " + path)));
+          if (file.truncated || file.exists === false)
+            return yield* unavailable("Incomplete linked guidance · " + path);
+          return file.contents;
+        }),
+      },
+      automation?.entry,
+    );
+    const pinned = graph.documents.map((doc) => doc.id + "@" + doc.revision).join(",");
+    if (automation?.pinned !== undefined && automation.pinned !== pinned)
+      return yield* unavailable("A linked workflow changed. Activate this automation again.");
     const registered = yield* providers.getProviders;
     // The same check a thread makes when it starts, plus a provider removed since the step was saved.
-    const missing = unavailableStepModel(
-      graph.documents,
-      ({ instanceId }) =>
-        resolveProjectProviderInstanceEnabled(config, projectId, instanceId) &&
-        registered.some((provider) => provider.instanceId === instanceId),
-    );
+    const usable = ({ instanceId }: ModelSelection) =>
+      resolveProjectProviderInstanceEnabled(config, projectId, instanceId) &&
+      registered.some((provider) => provider.instanceId === instanceId);
+    const missing = unavailableStepModel(graph.documents, usable);
     if (missing) return yield* unavailable(missing);
+    if (automation?.trigger && automation.model && !usable(automation.model))
+      return yield* unavailable(
+        automation.model.model + " is unavailable. Enable its provider or activate again.",
+      );
     if (permissions.chat?.prepareThread) yield* permissions.chat.prepareThread();
     const source = threadId ? yield* threads.getThreadShell(threadId) : null;
     if (
@@ -143,23 +173,25 @@ const make = Effect.gen(function* () {
             !(node.settings?.kind === "hook" && node.settings.action === "note")),
       ),
     );
-    const model =
-      permissions.chat?.model ??
-      source?.modelSelection ??
-      (needsAgent
-        ? resolveNewThreadModelSelection({
-            defaultSelection: defaults.defaultModelSelection,
-            fallbackSelection: defaults.fallbackModelSelection,
-            providers: registered,
-            settings: defaults,
-            projectId,
-            now: yield* Clock.currentTimeMillis,
-          }).selection
-        : undefined);
+    const model = automation?.trigger
+      ? automation.model
+      : (permissions.chat?.model ??
+        source?.modelSelection ??
+        (needsAgent
+          ? resolveNewThreadModelSelection({
+              defaultSelection: defaults.defaultModelSelection,
+              fallbackSelection: defaults.fallbackModelSelection,
+              providers: registered,
+              settings: defaults,
+              projectId,
+              now: yield* Clock.currentTimeMillis,
+            }).selection
+          : undefined));
     if (needsAgent && !model)
       return yield* unavailable("Choose an available model in this project before starting.");
     return {
       ...graph,
+      pinned,
       launch: {
         ...(model ? { model } : {}),
         runtimeMode: source?.runtimeMode ?? defaults.defaultRuntimeMode,
@@ -171,7 +203,12 @@ const make = Effect.gen(function* () {
   const start = Effect.fn("StudioRuns.start")(
     function* (input: StudioStartInput, permissions: Permissions) {
       const { projectId, id, revision, requestId, threadId } = input;
-      if (requestId.startsWith("chat_") !== !!permissions.chat)
+      const trigger = permissions.automation?.trigger;
+      // Prefixes keep each source's keys its own, so no client can claim a future delivery.
+      if (
+        requestId.startsWith("chat_") !== !!permissions.chat ||
+        requestId.startsWith("auto_") !== !!trigger
+      )
         return yield* unavailable("Invalid workflow request identifier.");
       const ref: StudioRunRef = {
         snapshotId: requestId,
@@ -179,6 +216,7 @@ const make = Effect.gen(function* () {
         workflowId: id,
         revision,
         ...(threadId ? { threadId } : {}),
+        ...(trigger ? { trigger } : {}),
       };
       const existing = Effect.gen(function* () {
         const [row] = yield* sql<{
@@ -216,16 +254,17 @@ const make = Effect.gen(function* () {
                 );
             }
             const chat = permissions.chat;
+            const { pinned: _pinned, ...ready } = prepared;
             const snapshot = yield* encodeSnapshot(
               chat
                 ? {
-                    ...prepared,
+                    ...ready,
                     launch: {
-                      ...prepared.launch,
+                      ...ready.launch,
                       chat: { ...(yield* chat.accept()), freshContext: chat.freshContext },
                     },
                   }
-                : prepared,
+                : ready,
             );
             yield* sql`INSERT INTO studio_run_inputs(snapshot_id,project_id,workflow_id,revision,thread_id,snapshot_json)
           VALUES(${requestId},${projectId},${id},${revision},${threadId ?? null},${snapshot})`;
@@ -240,6 +279,15 @@ const make = Effect.gen(function* () {
       error._tag === "StudioRunError" ? error : unavailable("Could not start this workflow."),
     ),
   );
-  return StudioRuns.of({ start, inspect });
+  const check = Effect.fn("StudioRuns.check")(
+    function* (input: StudioStartInput, permissions: Permissions) {
+      const prepared = yield* prepare(input, permissions);
+      return { model: prepared.launch.model, pinned: prepared.pinned };
+    },
+    Effect.mapError((error) =>
+      error._tag === "StudioRunError" ? error : unavailable("Could not check this workflow."),
+    ),
+  );
+  return StudioRuns.of({ start, inspect, check });
 });
 export const layer = Layer.effect(StudioRuns, make).pipe(Layer.provideMerge(StudioStorage.layer));

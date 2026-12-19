@@ -54,7 +54,12 @@ import {
 } from "./StudioNode";
 import { StudioReadiness, type StudioProcesses } from "./StudioRules";
 import { StudioInspector, stepLabel } from "./StudioInspector";
-import { StudioAgentPanel, useStudioAgent, type AskStudio } from "./StudioAgent";
+import {
+  StudioAgentPanel,
+  useStudioAgent,
+  type AskStudio,
+  type StudioAgentIntent,
+} from "./StudioAgent";
 import type { StudioModels } from "./StudioModels";
 import type { StudioSourceTarget } from "./StudioSource";
 
@@ -64,6 +69,8 @@ type Props = {
   /** Model choices, on servers that keep them. */
   models?: StudioModels | undefined;
   ask?: AskStudio | undefined;
+  /** A question to put to Ask Agent as soon as this canvas opens. */
+  intent?: StudioAgentIntent | undefined;
   source?: StudioSourceTarget | undefined;
   status?: ReactNode;
   readOnly?: boolean;
@@ -82,6 +89,7 @@ function Canvas({
   processes,
   models,
   ask,
+  intent,
   source,
   history = emptyHistory,
   write,
@@ -599,6 +607,7 @@ function Canvas({
             apply={send}
             close={closeChat}
             disabled={locked || !source?.live}
+            intent={intent}
           />
         )}
       </div>

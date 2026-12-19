@@ -139,6 +139,7 @@ import * as StudioAgent from "./project/StudioAgent.ts";
 import { BotService } from "./bots/BotService.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
 import * as StudioRuns from "./project/StudioRuns.ts";
+import * as StudioAutomations from "./project/StudioAutomations.ts";
 import * as StudioStorage from "./project/StudioStorage.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -1515,6 +1516,7 @@ export const layerWsRpc = (
       const studioLibrary = yield* StudioLibrary.StudioLibrary;
       const updates = studioUpdates ?? (yield* Reactivity.make);
       const studioRuns = yield* StudioRuns.StudioRuns;
+      const studioAutomations = yield* StudioAutomations.StudioAutomations;
       const studioChat = yield* StudioChat.make({
         canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
         managesProviders: currentSession.scopes.includes(AuthProvidersManageScope),
@@ -2430,6 +2432,17 @@ export const layerWsRpc = (
         [WS_METHODS.studioAsk]: (input) => studioAgent.ask(input),
         [WS_METHODS.studioWrite]: (input) =>
           updates.mutation([input.projectId], studio.write(input)),
+        [WS_METHODS.studioAutomations]: (input) =>
+          studioAutomations.list(input, {
+            // A hook URL holds its secret, as a scheduled task's does.
+            showHooks: currentSession.scopes.includes(AuthOrchestrationOperateScope),
+          }),
+        [WS_METHODS.studioAutomationActivate]: (input) =>
+          studioAutomations.activate(input, {
+            canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
+          }),
+        [WS_METHODS.studioAutomationDisable]: (input) => studioAutomations.disable(input),
+        [WS_METHODS.studioAutomationRotateHook]: (input) => studioAutomations.rotateHook(input),
         [WS_METHODS.workflowsSubscribe]: ({ studioThread }) =>
           studioThread ? workflows.watchStudioThread(studioThread) : workflows.watch,
         [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,

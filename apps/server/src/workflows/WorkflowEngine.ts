@@ -1,6 +1,6 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
-import { StudioRunRef, studioWorkflowName } from "@t3tools/contracts";
+import { StudioRunRef, studioWorkflowName, type WorkflowRunSource } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import {
   ClusterWorkflowEngine,
@@ -44,6 +44,7 @@ import {
 } from "./workflow.ts";
 import { issueReference, noteFor, stepReferences } from "./runReferences.ts";
 import { forStep, KeyValues, layerKeyValues, EngineLink, layerEngineLink } from "./stepServices.ts";
+import { DELIVERY_HEADERS } from "./triggers.ts";
 import { WorkflowAgents } from "./WorkflowAgents.ts";
 import {
   type Issue,
@@ -79,15 +80,6 @@ const END_AFTER = ["5 minutes", "20 minutes", "80 minutes", "5 hours"] as const;
 // An ended run's engine journal only answers replays that will not come; the run's own rows stay.
 const PRUNE_AFTER = Duration.hours(1);
 const PRUNE_BATCH = 100;
-// Delivery ids that common senders put on a request and keep when they send it again.
-const DELIVERY_HEADERS = [
-  "x-github-delivery",
-  "x-gitea-delivery",
-  "x-gitlab-event-uuid",
-  "linear-delivery",
-  "webhook-id",
-  "idempotency-key",
-];
 const CANCEL_WAITS = Duration.seconds(30);
 // Times of day are the server's own, as they are for scheduled tasks.
 const localNow = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone);
@@ -162,6 +154,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     ...(row.workflow === studioWorkflowName && row.input_json
       ? { studio: decodeStudioRef(row.input_json) }
       : {}),
+    ...sourceOf(row),
     workflow: row.workflow,
     version: Number(row.version),
     title: row.title,
@@ -177,6 +170,17 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     updatedAt: row.updated_at,
     endedAt: row.ended_at,
   });
+  // The keys triggers start runs under, so a client can say what started one without the key.
+  const sourceOf = (row: WorkflowStore.RunRow): { readonly source?: WorkflowRunSource } => {
+    const key = row.idempotency_key;
+    if (key.startsWith("hook:")) return { source: "webhook" };
+    const prefix = `trigger:${row.workflow}/`;
+    if (!key.startsWith(prefix)) return {};
+    const id = key.slice(prefix.length);
+    if (id.startsWith("every:") || id.startsWith("daily:")) return { source: "schedule" };
+    if (id.startsWith('["issues"')) return { source: "issue" };
+    return id.startsWith('["pullRequests"') ? { source: "pullRequest" } : {};
+  };
   const requireRun = Effect.fn("WorkflowEngine.requireRun")(function* (runId: string) {
     const row = yield* store.run(runId);
     if (row === undefined) return yield* new WorkflowRunNotFoundError({ runId });
@@ -202,7 +206,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     function* (name, input, options) {
       if (name === studioWorkflowName && !options.studio)
         return yield* new WorkflowInputError({
-          problem: "Start a saved workflow from Studio or chat.",
+          problem: "Start a saved workflow from the editor or chat.",
         });
       // A parent written against one version of a child must not get another one's payload.
       const found =
@@ -820,7 +824,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     function* (address, value, options) {
       if ("runId" in address && (yield* store.run(address.runId))?.workflow === studioWorkflowName)
         return yield* new WorkflowInputError({
-          problem: "Use the approval prompt to answer a Studio review.",
+          problem: "Use the approval prompt to answer a workflow review.",
         });
       // A sender's retry of a signal that already woke a wait is not a second signal.
       if (yield* store.signalSeen(options.id)) return "delivered" as const;

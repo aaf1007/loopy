@@ -1,6 +1,7 @@
 import {
   StudioGraph,
   studioFormat,
+  type ModelSelection,
   type ProjectId,
   type StudioDocument,
   type StudioSummary,
@@ -33,6 +34,16 @@ function draft(history = emptyHistory, summary?: StudioSummary): Draft {
 export function dirty(d: Draft) {
   return d.history.present !== d.base || !!d.busy || !!d.issue;
 }
+/** A request for Ask Agent, handed from the New Workflow dialog to the canvas that opens. */
+export type StudioIntent = { id: string; question: string; model?: ModelSelection | undefined };
+/** The untitled draft holds work that exists only in this window. */
+export function unsavedDraft(state: ReturnType<StudioLibrary["snapshot"]>) {
+  const d = state.docs.get("");
+  return (
+    !!d &&
+    (dirty(d) || !!d.history.past.length || !!d.history.future.length || state.creations.has(""))
+  );
+}
 
 export class StudioLibrary {
   private readonly docs = new Map<string, Draft>([["", draft()]]);
@@ -55,6 +66,7 @@ export class StudioLibrary {
   }
   items: readonly StudioSummary[] | undefined;
   error = false;
+  private intent: StudioIntent | undefined;
   constructor(
     private readonly projectId: ProjectId,
     private readonly port: StoragePort,
@@ -72,6 +84,7 @@ export class StudioLibrary {
       error: this.error,
       docs: new Map(this.docs),
       creations: new Map(this.creations),
+      intent: this.intent,
     };
   }
   private state = this.readSnapshot();
@@ -99,10 +112,23 @@ export class StudioLibrary {
     this.items = [summary, ...(this.items ?? []).filter((s) => s.id !== summary.id)];
     this.error = false;
   }
+  /** Queue a question for the canvas that opens `intent.id` next. */
+  request(intent: StudioIntent) {
+    this.intent = intent;
+    this.emit();
+  }
+  /** Hand a queued question out once, so a remounted canvas never asks twice. */
+  take(intent: StudioIntent) {
+    if (this.intent !== intent) return false;
+    this.intent = undefined;
+    this.emit();
+    return true;
+  }
   discard(id: string) {
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
     this.creations.delete(id);
+    if (this.intent?.id === id) this.intent = undefined;
     if (id) this.docs.delete(id);
     else this.docs.set("", draft());
     this.emit();

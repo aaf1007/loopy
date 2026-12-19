@@ -195,7 +195,7 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
       current = route?.next;
       switch (node.kind) {
         case "trigger":
-          yield* record(node, entry);
+          yield* record(node, entry === ref.trigger?.type ? ref.trigger.detail : entry);
           break;
         case "agent":
           yield* perform(node, node.text, node.name);
@@ -284,6 +284,6 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
     }
     yield* fire("finish");
   });
-  yield* run(documents[0]!, ref.threadId ? "chat" : "manual", "", []);
+  yield* run(documents[0]!, ref.trigger?.type ?? (ref.threadId ? "chat" : "manual"), "", []);
   return limitSection([closing, values.result].filter(Boolean).join("\n\n"), 16_000);
 });

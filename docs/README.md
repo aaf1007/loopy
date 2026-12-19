@@ -18,7 +18,7 @@ Review the audience before hosting the full site.
 - [Working with threads](./user/thread-sidebar.md)
 - [Bots, memory and MCP connectors](./user/bots.md)
 - [See a project's work](./user/work.md)
-- [Design a workflow in Studio](./user/studio.md)
+- [Design a visual workflow](./user/studio.md)
 - [Run a TypeScript workflow](./user/workflows.md)
 - [Permission modes](./user/permission-modes.md)
 - [Terminal history](./user/terminal.md)

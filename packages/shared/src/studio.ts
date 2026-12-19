@@ -1,5 +1,7 @@
 import {
   studioResource,
+  studioStepAutomation,
+  type StudioAutomation,
   type StudioGraph,
   type StudioRule,
   type StudioStep,
@@ -7,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 
 export type StudioEvent = Exclude<Extract<StudioSettings, { kind: "hook" }>["on"], "inline">;
-export type StudioEntry = "manual" | "chat" | "process";
+export type StudioEntry = "manual" | "chat" | "process" | StudioAutomation["type"];
 export type StudioValues = Record<StudioRule["field"], string>;
 
 export function studioStepLocation(name: string) {
@@ -70,7 +72,8 @@ type IssueCode =
   | "rule"
   | "target"
   | "hook"
-  | "length";
+  | "length"
+  | "automation";
 export type StudioIssue = { code: IssueCode; node?: StudioStep };
 type Route = Partial<Record<"next" | "first" | "second", StudioStep>>;
 
@@ -135,12 +138,23 @@ export function analyzeStudioGraph(graph: StudioGraph) {
   }
   const roots = steps.filter((step) => !incoming.has(step.id));
   const entries: Partial<Record<StudioEntry, StudioStep>> = {};
+  // One per workflow, so activating a workflow names exactly what runs unattended.
+  let automation: { step: StudioStep; trigger: StudioAutomation } | undefined;
   if (!steps.length) issues.push({ code: "empty" });
   else if (!roots.length || (roots.length > 1 && roots.some((n) => n.kind !== "trigger")))
     issues.push({ code: "entry" });
+  for (const node of graph.nodes) {
+    const trigger = studioStepAutomation(node);
+    if (!trigger) continue;
+    if (automation) issues.push({ code: "automation", node });
+    else automation = { step: node, trigger };
+  }
   for (const start of roots) {
     const on = start.settings?.kind === "trigger" ? start.settings.on : "any";
-    for (const key of on === "any" ? (["manual", "chat", "process"] as const) : [on]) {
+    const trigger = studioStepAutomation(start);
+    const keys: StudioEntry[] = on === "any" ? ["manual", "chat", "process"] : [on];
+    if (trigger && automation?.step === start) keys.push(trigger.type);
+    for (const key of keys) {
       if (entries[key]) {
         if (!issues.some((issue) => issue.code === "entry"))
           issues.push({ code: "entry", node: start });
@@ -175,5 +189,5 @@ export function analyzeStudioGraph(graph: StudioGraph) {
   while (pending.length) adjust(pending.pop()!.id, -1);
   const loop = steps.find((step) => (counts.get(step.id) ?? 0) > 0);
   if (loop) issues.push({ code: "loop", node: loop });
-  return { issues, entries, routes, guidance, hooks };
+  return { issues, entries, routes, guidance, hooks, automation };
 }

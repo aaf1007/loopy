@@ -132,8 +132,9 @@ test(
         await button("Send").tap();
       };
       await browser.keyboard.press("ControlOrMeta+k");
-      await browser.keyboard.type("Open Studio");
-      await screen.getByText("Open Studio", { exact: true }).tap();
+      await browser.keyboard.type("New workflow");
+      await screen.getByText("New workflow", { exact: true }).tap();
+      await screen.getByText("Start from scratch", { exact: true }).tap();
       await button("Ask Agent").tap();
       await app.screenshot("ask");
       await send("Draft a spec, ask for my approval, then implement in a separate thread.");

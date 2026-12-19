@@ -97,3 +97,39 @@ it("compares literal strings and never interprets expressions as code", () => {
     true,
   );
 });
+
+it("gives an automatic trigger its own entry, never one an any-start trigger implies", () => {
+  const scheduled = node("trigger", "scheduled", {
+    kind: "trigger",
+    on: "manual",
+    automation: { type: "schedule", schedule: { type: "daily", time: "09:00" } },
+  });
+  const any = node("trigger", "any");
+  const hook = node("trigger", "hook", {
+    kind: "trigger",
+    on: "chat",
+    automation: { type: "webhook" },
+  });
+  const work = node("agent", "work");
+  const plain = analyzeStudioGraph({
+    nodes: [any, work],
+    links: [connect("any", "work")],
+  });
+  expect(Object.keys(plain.entries)).toEqual(["manual", "chat", "process"]);
+  expect(plain.automation).toBeUndefined();
+
+  const result = analyzeStudioGraph({
+    nodes: [scheduled, work],
+    links: [connect("scheduled", "work")],
+  });
+  expect(result.issues).toEqual([]);
+  expect(result.entries).toEqual({ manual: scheduled, schedule: scheduled });
+  expect(result.automation?.step).toBe(scheduled);
+
+  // Activation names one workflow and one unattended trigger.
+  const two = analyzeStudioGraph({
+    nodes: [scheduled, hook, work],
+    links: [connect("scheduled", "work"), connect("hook", "work")],
+  });
+  expect(two.issues).toContainEqual({ code: "automation", node: hook });
+});
