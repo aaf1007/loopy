@@ -23,6 +23,9 @@ const devPolicy: MainWindowRequestHeaderPolicy = {
 describe("RemoteRequestHeaders", () => {
   it.each([
     "https://remote.example.com/.well-known/t3/environment",
+    "https://cdn.protect.clerk.com.example.com/script.js",
+    "https://otherprotect.clerk.com/script.js",
+    "http://cdn.protect.clerk.com/script.js",
     "http://127.0.0.1:8080/api/auth/bootstrap",
     "ws://127.0.0.1:8080/ws?ticket=abc",
     "wss://remote.example.com/ws?ticket=abc",
@@ -65,19 +68,29 @@ describe("RemoteRequestHeaders", () => {
     });
   });
 
-  it("preserves headers for Clerk frontend API requests", () => {
-    for (const url of ["https://clerk.t3.codes/v1/client", "https://CLERK.T3.CODES./v1/client"]) {
-      const headers = stripDesktopOriginHeaders(packagedPolicy, {
-        url,
-        webContentsId: 42,
-        frame: { parent: null },
-        requestHeaders: {
-          Origin: "t3code://app",
-          "Sec-Fetch-Site": "cross-site",
-        },
-      });
-      assert.isUndefined(headers);
-    }
+  it.each([
+    "https://clerk.t3.codes/v1/client",
+    "https://CLERK.T3.CODES./v1/client",
+    "https://cdn.protect.clerk.com/script.js",
+    "https://api.protect.clerk.com:8443/",
+  ])("preserves the renderer origin for Clerk requests to %s only when configured", (url) => {
+    const details = {
+      url,
+      webContentsId: packagedPolicy.mainWebContentsId,
+      frame: { parent: null },
+      requestHeaders: {
+        Origin: packagedPolicy.desktopOrigin,
+        "Sec-Fetch-Site": "cross-site",
+      },
+    };
+    assert.isUndefined(stripDesktopOriginHeaders(packagedPolicy, details));
+    assert.deepEqual(
+      stripDesktopOriginHeaders(
+        { ...packagedPolicy, clerkFrontendApiHostname: undefined },
+        details,
+      ),
+      {},
+    );
   });
 
   it("preserves headers for dev loopback and exact devServerOrigin, while stripping other ports and remote hosts", () => {
