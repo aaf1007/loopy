@@ -1959,7 +1959,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const attemptSettle = (
     threadRef: ScopedThreadRef,
-    // An agent's row stays in its group when settled, so settling it from there keeps the route.
+    // A settled agent stays in its group's settled line, so settling it from there keeps the route.
     opts: { coSettlingKeys?: ReadonlySet<string>; advance?: boolean } = {},
   ) => {
     void (async () => {

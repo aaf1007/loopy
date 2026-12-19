@@ -369,24 +369,32 @@ export function SidebarSubagentSummary(props: {
   const parentRef = scopeThreadRef(parent.environmentId, parent.id);
   const key = scopedThreadKey(parentRef);
   const groupKey = "agents:" + key;
+  const settledGroupKey = "agents-settled:" + key;
   const children = summary?.children ?? [];
-  const selected = children.some(
-    (child) => scopedThreadKey(scopeThreadRef(child.environmentId, child.id)) === activeKey,
-  )
-    ? activeKey
-    : null;
-  const [expanded, setExpanded] = useState(selected !== null);
-  const [lastSelected, setLastSelected] = useState(selected);
-  if (lastSelected !== selected) {
-    setLastSelected(selected);
-    if (selected !== null) setExpanded(true);
-  }
+  const settled = summary?.settled ?? [];
+  const isActive = (child: EnvironmentThreadShell) =>
+    scopedThreadKey(scopeThreadRef(child.environmentId, child.id)) === activeKey;
+  const settledSelected = settled.some(isActive) ? activeKey : null;
+  const selected = settledSelected ?? (children.some(isActive) ? activeKey : null);
+  const [expanded, setExpanded] = useOpenedBySelection(selected);
+  const [settledExpanded, setSettledExpanded] = useOpenedBySelection(settledSelected);
   const retainFamily = expanded || selected !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the selected child's shell mounted across collapse so it doesn't disappear and reveal itself again
   useEffect(() => {
     if (retainFamily) return threadFamilies.mount(appAtomRegistry, parent.environmentId, parent.id);
   }, [retainFamily, parent.environmentId, parent.id]);
   const count = parent.source.subagentThreadCount ?? 0;
+  const unloaded = count > children.length + settled.length;
+  // With no active agent left to set them apart from, the group line is the settled line.
+  const allSettled = !unloaded && children.length === 0;
+  const [lastUnloaded, setLastUnloaded] = useState(unloaded);
+  if (lastUnloaded !== unloaded) {
+    setLastUnloaded(unloaded);
+    // Agents load on the first expand; keep the group open when they all turn out settled.
+    if (allSettled && expanded) setSettledExpanded(true);
+  }
+  const groupExpanded = allSettled ? settledExpanded : expanded;
+  const settledLabel = gt("{count} settled", { count: settled.length });
   const parts = [
     summary?.needsYou
       ? gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
@@ -396,13 +404,64 @@ export function SidebarSubagentSummary(props: {
     summary?.working ? gt("{count} working", { count: summary.working }) : null,
     summary?.failed ? gt("{count} failed", { count: summary.failed }) : null,
     summary?.stopped ? gt("{count} stopped", { count: summary.stopped }) : null,
-    count > children.length
+    unloaded
       ? gt("{count, plural, one {{count} agent} other {{count} agents}}", { count })
       : summary?.done
         ? gt("{count} done", { count: summary.done })
         : null,
+    !unloaded && settled.length > 0 ? settledLabel : null,
   ].filter(Boolean);
   const label = parts.join(" · ");
+  const renderAgent = (child: EnvironmentThreadShell, rowGroupKey: string) => {
+    const ref = scopeThreadRef(child.environmentId, child.id);
+    const childKey = scopedThreadKey(ref);
+    const state = subagentState(child);
+    const status = {
+      preparing: gt("Preparing"),
+      working: gt("Working"),
+      needsYou: gt("Needs input"),
+      done: gt("Done"),
+      stopped: gt("Stopped"),
+      failed: gt("Failed"),
+    }[state];
+    const readOnly = isProviderNativeSubagentThread(child.source);
+    const settle = props.settlementSupported ? subagentSettleAction(child) : null;
+    const description = [
+      child.title,
+      child.modelSelection.model,
+      child.branch,
+      status,
+      readOnly ? gt("View only") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <SidebarAgentRow
+        key={childKey}
+        childKey={childKey}
+        groupKey={rowGroupKey}
+        active={childKey === activeKey}
+        title={child.title}
+        branch={child.branch}
+        state={state}
+        description={description}
+        readOnly={readOnly}
+        onOpen={() => props.onOpen(ref)}
+        settleAction={
+          settle === null
+            ? undefined
+            : {
+                settled: settle === "unsettle",
+                onSelect: () =>
+                  settle === "unsettle" ? props.onUnsettle(ref) : props.onSettle(ref),
+              }
+        }
+        provider={
+          <SidebarProviderStack thread={child} providerEntryByInstanceId={props.providerEntries} />
+        }
+      />
+    );
+  };
   return (
     <div
       className="@container ms-2.5 mb-0.5 border-s border-sidebar-border ps-1"
@@ -411,72 +470,46 @@ export function SidebarSubagentSummary(props: {
       <SidebarAgentToggle
         groupKey={groupKey}
         parentKey={key}
-        expanded={expanded}
+        expanded={groupExpanded}
         selected={selected !== null}
         needsYou={Boolean(summary?.needsYou)}
         label={label}
-        onToggle={() => setExpanded(!expanded)}
+        onToggle={() => {
+          setExpanded(!groupExpanded);
+          if (allSettled) setSettledExpanded(!groupExpanded);
+        }}
       />
-      {expanded && (
+      {groupExpanded && (
         <>
-          {children.map((child) => {
-            const ref = scopeThreadRef(child.environmentId, child.id);
-            const childKey = scopedThreadKey(ref);
-            const state = subagentState(child);
-            const status = {
-              preparing: gt("Preparing"),
-              working: gt("Working"),
-              needsYou: gt("Needs input"),
-              done: gt("Done"),
-              stopped: gt("Stopped"),
-              failed: gt("Failed"),
-            }[state];
-            const readOnly = isProviderNativeSubagentThread(child.source);
-            const settle = props.settlementSupported ? subagentSettleAction(child) : null;
-            const description = [
-              child.title,
-              child.modelSelection.model,
-              child.branch,
-              status,
-              readOnly ? gt("View only") : null,
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            return (
-              <SidebarAgentRow
-                key={childKey}
-                childKey={childKey}
-                groupKey={groupKey}
-                active={childKey === activeKey}
-                title={child.title}
-                branch={child.branch}
-                state={state}
-                description={description}
-                readOnly={readOnly}
-                onOpen={() => props.onOpen(ref)}
-                settleAction={
-                  settle === null
-                    ? undefined
-                    : {
-                        settled: settle === "unsettle",
-                        onSelect: () =>
-                          settle === "unsettle" ? props.onUnsettle(ref) : props.onSettle(ref),
-                      }
-                }
-                provider={
-                  <SidebarProviderStack
-                    thread={child}
-                    providerEntryByInstanceId={props.providerEntries}
-                  />
-                }
-              />
-            );
-          })}
-          {count > children.length && <FamilyReadStatus parent={parent} />}
+          {children.map((child) => renderAgent(child, groupKey))}
+          {settled.length > 0 && !allSettled && (
+            <SidebarAgentToggle
+              groupKey={settledGroupKey}
+              parentKey={groupKey}
+              expanded={settledExpanded}
+              selected={settledSelected !== null}
+              label={settledLabel}
+              onToggle={() => setSettledExpanded(!settledExpanded)}
+            />
+          )}
+          {settledExpanded &&
+            settled.map((child) => renderAgent(child, allSettled ? groupKey : settledGroupKey))}
+          {unloaded && <FamilyReadStatus parent={parent} />}
         </>
       )}
     </div>
   );
+}
+
+/** Whether a disclosure is open; it opens itself when the open conversation moves inside it. */
+function useOpenedBySelection(selected: string | null) {
+  const [expanded, setExpanded] = useState(selected !== null);
+  const [lastSelected, setLastSelected] = useState(selected);
+  if (lastSelected !== selected) {
+    setLastSelected(selected);
+    if (selected !== null) setExpanded(true);
+  }
+  return [expanded, setExpanded] as const;
 }
 
 function FamilyReadStatus({ parent }: { parent: EnvironmentThreadShell }) {

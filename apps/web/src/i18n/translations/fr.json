@@ -12245,6 +12245,7 @@
   "671a8b8ab44e83e2": "Déposez des dossiers pour ajouter des projets",
   "8fbfcd181e5c06c8": "{count, plural, one {fil vous attend} other {fils vous attendent}}",
   "cb00ae0f87123676": "Ouvrir le travail de {project}",
+  "f387a5fb6097ef6f": "{count} clos",
   "97884c869683f97f": "{count, plural, one {{count} vous attend} other {{count} vous attendent}}",
   "9e8a30593cf1dc7d": "Réponse requise",
   "570567bbea004eac": "Lecture seule",

@@ -219,7 +219,8 @@ Expand the agent count below a thread to see each agent’s name, branch and sta
 row to open the conversation. Opening a conversation leaves your Git checkout alone. Finished
 agents stay in the group. Hover a finished agent and choose **Settle thread** to
 [settle](#settle-finished-work) it; the parent thread and the other agents stay as they are.
-A settled agent stays in the group too, and **Un-settle thread** brings it back.
+Settled agents collect under **N settled** at the end of the group. Expand it and choose
+**Un-settle thread** to bring one back.
 You can send another message to a managed agent. A lock marks a view-only session.
 
 Ask Loopy to “work on a worktree” to continue the current conversation in a separate checkout.
