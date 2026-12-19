@@ -48,6 +48,8 @@ const SWEEP_EVERY = Duration.seconds(15);
 // Trackers and hosts count requests, and nothing here is in that much of a hurry.
 const LOOK_EVERY_MS = 60_000;
 const LOOK_AT_MOST = 50;
+const MAX_GITHUB_STARTS_PER_POLL = 5;
+const MAX_GITHUB_START_FAILURES = 3;
 // Each delivery spends agent runs; the relay's cap for scheduled tasks is the same.
 const DELIVERIES_PER_MINUTE = 60;
 const WEBHOOK_BODY_CHARS = 16_000;
@@ -291,7 +293,7 @@ const make = Effect.gen(function* () {
           revision = excluded.revision, pinned_json = excluded.pinned_json,
           model_json = excluded.model_json, can_read_files = excluded.can_read_files,
           hook_token = excluded.hook_token, cursor = excluded.cursor, last_error = NULL,
-          updated_at = excluded.updated_at
+          github_start_failures = 0, updated_at = excluded.updated_at
       `;
       return yield* one(input);
     },
@@ -359,15 +361,24 @@ const make = Effect.gen(function* () {
     );
 
   const note = Effect.fn("StudioAutomations.note")(function* (
-    row: Row,
+    row: Live,
     fields: { readonly runId: string } | { readonly error: string },
   ) {
     if ("runId" in fields) {
       const at = iso(yield* DateTime.now);
       yield* sql`
         UPDATE studio_automations SET last_run_id = ${fields.runId}, last_run_at = ${at},
-          last_error = NULL
+          last_error = NULL, github_start_failures = 0
         WHERE project_id = ${row.project_id} AND workflow_id = ${row.workflow_id}
+          AND revision = ${row.revision} AND cursor IS ${row.cursor}
+      `;
+    } else if (row.trigger.type === "issues" || row.trigger.type === "pullRequests") {
+      yield* sql`
+        UPDATE studio_automations SET last_error = ${fields.error},
+          github_start_failures = github_start_failures + 1,
+          active = CASE WHEN github_start_failures + 1 >= ${MAX_GITHUB_START_FAILURES} THEN 0 ELSE active END
+        WHERE project_id = ${row.project_id} AND workflow_id = ${row.workflow_id}
+          AND revision = ${row.revision} AND cursor IS ${row.cursor} AND active = 1
       `;
     } else {
       yield* sql`
@@ -393,7 +404,7 @@ const make = Effect.gen(function* () {
       LEFT JOIN workflow_runs r ON r.workflow = ${studioWorkflowName} AND r.idempotency_key = s.snapshot_id
       WHERE s.snapshot_id = ${requestId}
     `;
-    if (prior?.run_id) return { runId: prior.run_id };
+    if (prior?.run_id) return { runId: prior.run_id, created: false };
     const model =
       row.model_json === null ? undefined : Option.getOrUndefined(decodeModel(row.model_json));
     const started = yield* runs
@@ -417,7 +428,7 @@ const make = Effect.gen(function* () {
       )
       .pipe(Effect.tapError((error) => note(row, { error: error.message })));
     yield* note(row, { runId: started.runId });
-    return started;
+    return { runId: started.runId, created: true };
   });
 
   const unfinished = (runId: string | null) =>
@@ -469,14 +480,15 @@ const make = Effect.gen(function* () {
     const last = lookedAt.get(id);
     if (last !== undefined && now - last < LOOK_EVERY_MS) return;
     lookedAt.set(id, now);
+    // The cursor stays at activation: GitHub can list an item after newer ones, and `fire` lands
+    // an item already run on its run, so a second look or a restart starts nothing new.
     const since = row.cursor === null ? undefined : millisOf(row.cursor);
-    const advance = (at: number) => sql`
-      UPDATE studio_automations SET cursor = ${DateTime.formatIso(DateTime.makeUnsafe(at))}
-      WHERE project_id = ${row.project_id} AND workflow_id = ${row.workflow_id}
-        AND revision = ${row.revision}
-    `;
     if (since === undefined) {
-      yield* advance(now);
+      yield* sql`
+        UPDATE studio_automations SET cursor = ${DateTime.formatIso(DateTime.makeUnsafe(now))}
+        WHERE project_id = ${row.project_id} AND workflow_id = ${row.workflow_id}
+          AND revision = ${row.revision}
+      `;
       return;
     }
     const query = trigger.query?.trim() || undefined;
@@ -503,10 +515,11 @@ const make = Effect.gen(function* () {
         return created === undefined || created < since ? [] : [{ entry, created }];
       })
       .toSorted((a, b) => a.created - b.created);
-    for (const { entry, created } of fresh) {
+    let starts = 0;
+    for (const { entry } of fresh) {
       const issue = "tracker" in entry;
       const label = issue ? entry.displayKey : `#${entry.number}`;
-      yield* fire(row, {
+      const result = yield* fire(row, {
         key: `${trigger.type}:${entry.url}`,
         trigger: {
           type: trigger.type,
@@ -520,8 +533,11 @@ const make = Effect.gen(function* () {
         ]
           .filter(Boolean)
           .join("\n"),
-      }).pipe(Effect.ignore);
-      yield* advance(created);
+      }).pipe(Effect.catchTags({ StudioRunError: () => Effect.succeed(null) }));
+      // A missing provider can refuse every item. Retry only the first failure next poll.
+      if (!result) return;
+      if (result.created) starts++;
+      if (starts >= MAX_GITHUB_STARTS_PER_POLL) return;
     }
   });
 

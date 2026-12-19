@@ -17,14 +17,28 @@ export function resolveHostedAppChannelLabel(channel: string | null | undefined)
   return normalized === "nightly" ? "Nightly" : normalized === "latest" ? "Latest" : null;
 }
 
-/** Stage label of a web build. vite.config.ts stamps it into index.html's title too. */
+function releaseStageLabel(version: string | null | undefined): string | null {
+  const channel = cliReleaseChannelOf(version ?? "");
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
+  if (channel === "preview") return "Preview";
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
+  return channel === "nightly" ? "Nightly" : null;
+}
+
+/**
+ * Stage label of a web build. vite.config.ts stamps it into index.html's title too. A server
+ * serves the web build it shipped with, so a Preview or Nightly build names its own channel.
+ */
 export function resolveWebAppStageLabel(input: {
   readonly hostedAppChannel: string | null | undefined;
+  readonly appVersion: string;
   readonly development: boolean;
 }): string {
   return (
+    resolveHostedAppChannelLabel(input.hostedAppChannel) ??
+    releaseStageLabel(input.appVersion) ??
     // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel name, part of the product name
-    resolveHostedAppChannelLabel(input.hostedAppChannel) ?? (input.development ? "Dev" : "Beta")
+    (input.development ? "Dev" : "Beta")
   );
 }
 
@@ -32,11 +46,7 @@ export function resolveServerBackedAppStageLabel(input: {
   readonly primaryServerVersion: string | null | undefined;
   readonly fallbackStageLabel: string;
 }): string {
-  const channel = cliReleaseChannelOf(input.primaryServerVersion ?? "");
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
-  if (channel === "preview") return "Preview";
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
-  return channel === "nightly" ? "Nightly" : input.fallbackStageLabel;
+  return releaseStageLabel(input.primaryServerVersion) ?? input.fallbackStageLabel;
 }
 
 export function resolveServerBackedAppDisplayName(input: {

@@ -5,6 +5,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  studioWorkflowName,
   type ServerProvider,
   type StudioAutomation,
   type StudioGraph,
@@ -104,6 +105,7 @@ const world = Effect.fnUntraced(function* () {
   const runs = new Map<string, string>();
   const started: StudioRunRef[] = [];
   const issues: Issue[] = [];
+  const providers = [codex];
   const service = StudioAutomations.layerService.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -120,7 +122,7 @@ const world = Effect.fnUntraced(function* () {
               deletedAt: null,
             }),
         }),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([codex]) }),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed(providers) }),
         Layer.mock(ThreadManagement.ThreadManagementService)({}),
         Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
         Layer.mock(Workflows.Workflows)({
@@ -166,7 +168,7 @@ const world = Effect.fnUntraced(function* () {
       | SqlClient.SqlClient
     >,
   ) => effect.pipe(Effect.provide(service), Effect.provide(settings), Effect.provide(database));
-  return { run, started, issues };
+  return { run, started, issues, providers, runs };
 });
 
 const save = Effect.fnUntraced(function* (revision: number, graph: StudioGraph) {
@@ -373,6 +375,7 @@ it.effect("a hook starts one run per delivery and refuses what it should", () =>
 it.effect("new issues start one run each; issues from before activation start none", () =>
   Effect.gen(function* () {
     const { run, started, issues } = yield* world();
+    const startedIssues = () => started.map((ref) => ref.trigger?.detail);
     yield* run(
       Effect.gen(function* () {
         const service = yield* automations;
@@ -385,14 +388,109 @@ it.effect("new issues start one run each; issues from before activation start no
         );
         yield* service.sweep;
         assert.lengthOf(started, 0);
-        issues.push(issueAt("2", "2026-12-18T09:01:00Z"));
+        issues.push(issueAt("3", "2026-12-18T09:05:00Z"));
+        yield* TestClock.adjust("6 minutes");
+        yield* service.sweep;
+        assert.deepStrictEqual(startedIssues(), ["#3 · Issue 3"]);
+        // GitHub can list an issue only after newer ones.
+        issues.push(issueAt("2", "2026-12-18T09:03:00Z"));
         yield* TestClock.adjust("2 minutes");
         yield* service.sweep;
-        assert.lengthOf(started, 1);
-        assert.strictEqual(started[0]!.trigger?.detail, "#2 · Issue 2");
+        assert.deepStrictEqual(startedIssues(), ["#3 · Issue 3", "#2 · Issue 2"]);
         yield* TestClock.adjust("2 minutes");
         yield* service.sweep;
-        assert.lengthOf(started, 1);
+        assert.lengthOf(started, 2);
+      }),
+    );
+    // After a restart, the issues already run stay run.
+    yield* run(
+      Effect.gen(function* () {
+        yield* (yield* automations).sweep;
+        assert.deepStrictEqual(startedIssues(), ["#3 · Issue 3", "#2 · Issue 2"]);
+      }),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "GitHub stops after three failed starts across restarts and requires fresh activation",
+  () =>
+    Effect.gen(function* () {
+      const { run, started, issues, providers } = yield* world();
+      const target = { projectId, workflowId: "audit", revision: 1 };
+      const permissions = { canReadFiles: true };
+      yield* run(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(Date.parse("2026-12-18T09:00:00Z"));
+          yield* save(1, graphFor({ type: "issues" }));
+          yield* (yield* automations).activate(target, permissions);
+        }),
+      );
+      issues.push(issueAt("1", "2026-12-18T09:00:01Z"), issueAt("2", "2026-12-18T09:00:02Z"));
+      providers.pop();
+      for (const state of ["active", "active", "inactive"]) {
+        yield* TestClock.adjust("1 minute");
+        yield* run(
+          Effect.gen(function* () {
+            yield* (yield* automations).sweep;
+            const current = yield* item();
+            assert.strictEqual(current.state, state);
+            assert.isNotNull(current.lastError);
+          }),
+        );
+      }
+      providers.push(codex);
+      yield* run(
+        Effect.gen(function* () {
+          const service = yield* automations;
+          yield* service.sweep;
+          assert.lengthOf(started, 0);
+          yield* service.activate(target, permissions);
+          issues.push(issueAt("3", "2026-12-18T09:03:01Z"));
+          yield* TestClock.adjust("1 minute");
+          yield* service.sweep;
+          assert.deepStrictEqual(
+            started.map((ref) => ref.trigger?.detail),
+            ["#3 · Issue 3"],
+          );
+          assert.isNull((yield* item()).lastError);
+        }),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("GitHub recovery drains five new starts per poll without counting previous runs", () =>
+  Effect.gen(function* () {
+    const { run, started, issues, providers, runs } = yield* world();
+    yield* run(
+      Effect.gen(function* () {
+        const service = yield* automations;
+        yield* TestClock.setTime(Date.parse("2026-12-18T09:00:00Z"));
+        yield* save(1, graphFor({ type: "issues" }));
+        yield* service.activate(
+          { projectId, workflowId: "audit", revision: 1 },
+          { canReadFiles: true },
+        );
+        for (let key = 1; key <= 7; key++)
+          issues.push(issueAt(String(key), "2026-12-18T09:00:01Z"));
+        providers.pop();
+        yield* TestClock.adjust("1 minute");
+        yield* service.sweep;
+        assert.isNotNull((yield* item()).lastError);
+        providers.push(codex);
+        yield* TestClock.adjust("1 minute");
+        yield* service.sweep;
+        assert.lengthOf(started, 5);
+        assert.isNull((yield* item()).lastError);
+        // Materialize the rows normally written by the workflow engine.
+        const sql = yield* SqlClient.SqlClient;
+        for (const [key, id] of runs) {
+          yield* sql`INSERT INTO workflow_runs (run_id,workflow,version,engine_tag,idempotency_key,title,status,input_json,started_at,updated_at)
+          VALUES (${id},${studioWorkflowName},1,${id},${key},'Audit','running','{}','2026','2026')`;
+        }
+        yield* TestClock.adjust("1 minute");
+        yield* service.sweep;
+        assert.lengthOf(started, 7);
       }),
     );
   }).pipe(Effect.provide(NodeServices.layer)),

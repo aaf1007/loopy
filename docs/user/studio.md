@@ -224,7 +224,10 @@ linked workflows and the model its runs use, and it needs Labs → Workflows on.
   of day missed while the server was off is skipped, and so is any time while the previous run is
   still going.
 - **New GitHub issue** and **New pull request** check the project's repository about once a minute.
-  Only items opened after activation start a run, one each.
+  Only items opened after activation start a run, one each. Each automation starts up to five
+  runs per poll. If a start fails, the automation stops processing that poll and retries on the
+  next one. After three consecutive failed starts it turns off. Check the error in **Automations**,
+  fix the cause and choose **Activate**. Reactivation skips items opened before that point.
 - **Webhook request** gives the workflow a private URL. Each request starts one run, and a repeated
   delivery ID or `Idempotency-Key` header starts nothing new. **Rotate** replaces the URL.
 

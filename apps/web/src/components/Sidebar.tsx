@@ -321,6 +321,7 @@ import {
 } from "./sidebar/SidebarProjectsLayout";
 import {
   keepsEmptyProjectFolder,
+  projectRefsWithListedThreads,
   orderProjectsLayoutGroups,
   projectDropTarget,
   resolveProjectsLayoutDrop,
@@ -1388,9 +1389,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       : scopedProjectGroups
     : null;
-  const projectRefsWithThreads = new Set(
-    listedThreads.map((thread) => `${thread.environmentId}:${thread.projectId}`),
-  );
+  const projectRefsWithThreads = projectRefsWithListedThreads(listedThreads);
   const dropProjectGroup = useStableCallback(
     (before: readonly string[], after: readonly string[], dragged: string) => {
       const target = projectDropTarget(before, after, dragged);
