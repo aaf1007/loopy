@@ -56,7 +56,6 @@ import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
-import packageJson from "../../package.json" with { type: "json" };
 
 vi.mock("effect/SynchronizedRef", async (importOriginal) => {
   const original = await importOriginal<typeof SynchronizedRef>();
@@ -2718,7 +2717,7 @@ it.layer(
       runtimeEnv: { Term_Program: "", term_program_version: "custom-version" },
     },
   ] as const)(
-    "identifies as Loopy unless the terminal env overrides it on $platform",
+    "names no terminal program unless the terminal env sets one on $platform",
     ({ platform, parentEnv, runtimeEnv }) =>
       Effect.gen(function* () {
         const originalEnv = { ...parentEnv };
@@ -2732,8 +2731,8 @@ it.layer(
 
         expect(ptyAdapter.spawnInputs).toHaveLength(2);
         for (const [index, expected] of [
-          { TERM_PROGRAM: "t3code", TERM_PROGRAM_VERSION: packageJson.version },
-          { TERM_PROGRAM: "", TERM_PROGRAM_VERSION: "custom-version" },
+          { TERM_PROGRAM: [], TERM_PROGRAM_VERSION: [] },
+          { TERM_PROGRAM: [""], TERM_PROGRAM_VERSION: ["custom-version"] },
         ].entries()) {
           const spawnEnv = ptyAdapter.spawnInputs[index]!.env;
           for (const [key, value] of Object.entries(expected)) {
@@ -2744,7 +2743,7 @@ it.layer(
                   .map(([, entryValue]) => entryValue),
                 `${index === 0 ? "default" : "override"} ${key}`,
               )
-              .toEqual([value]);
+              .toEqual(value);
           }
         }
         expect(env).toEqual(originalEnv);
