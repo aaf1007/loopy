@@ -74,7 +74,7 @@ Every start needs a `--key`: starting twice with the same key returns the same r
 
 ## Follow runs in the app
 
-Open **Workflows** from the sidebar or with **Open workflows** in the command palette of the web or desktop app, then choose **Runs**. Filter by **Needs you**, **Running**, or **All** (skipped runs stay hidden unless toggled on), open child runs from their parent, and answer questions, resume paused runs, or cancel active runs (requires permission to operate threads). The issues and pull requests a run touched show as chips under its title and on the steps that touched them; a chip opens the item beside the run, in a tab next to any agent transcripts you opened.
+Open **Workflows → Runs** on web or desktop to see visual and TypeScript runs together. Select a visual run to see its original graph alongside its steps. Filter by status (**Running**, **Needs approval**, **Completed**, **Failed** for paused runs and visual runs that stopped on a failure, **Cancelled**), by project, and by workflow; skipped runs stay hidden unless toggled on. Each run says what started it when known, such as a schedule, webhook, new issue or pull request, chat or a manual start, and **Open workflow** opens its file or graph. Open child runs from their parent, and answer questions, resume paused runs, or cancel active runs (requires permission to operate threads). The issues and pull requests a run touched show as chips under its title and on the steps that touched them; a chip opens the item beside the run, in a tab next to any agent transcripts you opened.
 
 ### Agent threads
 

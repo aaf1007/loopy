@@ -214,10 +214,11 @@ file, fix it, choose a different workflow or explicitly choose **No workflow** b
 
 ## Follow a run and answer reviews
 
-Choose **View workflow run** in the conversation or **Run history** in Studio. The run shows
-the original request, the steps that ran and any decisions waiting for you. On web or desktop,
-select a node to inspect its result. Switch **Workflow version** to inspect a nested process.
-On mobile, open the run to answer a review and optionally add a reason.
+Choose **View workflow run** in the conversation or **Run history** in Studio, or find the run
+with your other workflow runs on the Workflows page. The run shows the original request, the
+steps that ran and any decisions waiting for you. On web or desktop, select a node to inspect its
+result. Switch **Workflow version** to inspect a nested process. On mobile, open the run to answer
+a review and optionally add a reason.
 
 A run keeps the graph, nested workflows and linked guidance it started with. You can edit the
 workflow, change the default or close the window without changing a pending review. Finish or

@@ -1,12 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { studioStepLocation } from "@t3tools/shared/studio";
-import { workflowResultLines } from "@t3tools/client-runtime/workflows";
+import { workflowResultLines, type WorkflowRunNode } from "@t3tools/client-runtime/workflows";
 import type {
+  EnvironmentId,
   ScopedProjectRef,
   StudioDocument,
   StudioSummary,
+  WorkflowRun,
   WorkflowRunDetail,
+  WorkflowRunReference,
 } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
@@ -25,6 +28,8 @@ import { Textarea } from "../ui/textarea";
 import { StudioEditor } from "./StudioEditor";
 import type { StepProgress } from "./StudioNode";
 import { emptyHistory } from "./studio.logic";
+import type { WorkflowThreadTarget } from "../workflows/WorkflowRunFeed";
+import type { WorkflowPaneTab } from "../workflows/workflowPane.logic";
 
 const WorkflowRunFeed = lazy(() =>
   import("../workflows/WorkflowRunFeed").then((module) => ({ default: module.WorkflowRunFeed })),
@@ -274,6 +279,148 @@ function useProgress(
   return progress;
 }
 
+/**
+ * A visual run: the graph it started with, lit by how far it got, beside the story of its steps.
+ * Without its graph, as when its project is gone, the steps still tell it and its buttons still act.
+ */
+export function StudioRunInspector({
+  environmentId,
+  node,
+  parent,
+  shownTab,
+  onSelect,
+  onOpenThread,
+  onOpenReference,
+  onOpenWorkflow,
+}: {
+  environmentId: EnvironmentId;
+  node: WorkflowRunNode;
+  parent: WorkflowRun | null;
+  shownTab: WorkflowPaneTab | null;
+  onSelect: (runId: string | null) => void;
+  onOpenThread: (thread: WorkflowThreadTarget) => void;
+  onOpenReference: (reference: WorkflowRunReference) => void;
+  onOpenWorkflow?: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const { runId, studio } = node.run;
+  const snapshot = useEnvironmentQuery(
+    studio === undefined
+      ? null
+      : serverEnvironment.studioInspect({
+          environmentId,
+          input: { projectId: studio.projectId, runId },
+        }),
+  );
+  const detail = useEnvironmentQuery(
+    serverEnvironment.workflowRun({ environmentId, input: { runId } }),
+  );
+  const docs = snapshot.data?.documents ?? [];
+  const [id, select] = useState("");
+  const doc = docs.find((item) => item.id === id) ?? docs[0];
+  const activity = useProgress(detail.data, doc, doc ? docs.indexOf(doc) + 1 : 0);
+  const feed = (
+    <>
+      {snapshot.data ? (
+        <details className="border-b px-5 py-3 text-xs">
+          <summary className="cursor-pointer truncate text-muted-foreground">
+            {gt("Original request")} · {snapshot.data.request}
+          </summary>
+          <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{snapshot.data.request}</p>
+        </details>
+      ) : null}
+      <Suspense fallback={<p className="p-4 text-sm">{gt("Loading…")}</p>}>
+        <WorkflowRunFeed
+          environmentId={environmentId}
+          node={node}
+          parent={parent}
+          shownTab={shownTab}
+          onSelect={onSelect}
+          onOpenThread={onOpenThread}
+          onOpenReference={onOpenReference}
+          onOpenWorkflow={onOpenWorkflow}
+        />
+      </Suspense>
+    </>
+  );
+  if (snapshot.error) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <p role="alert" className="border-b px-5 py-3 text-xs text-muted-foreground">
+          {gt("The graph this run started with is unavailable.")}{" "}
+          <button
+            type="button"
+            className="cursor-pointer underline underline-offset-2 hover:text-foreground"
+            onClick={() => snapshot.refresh()}
+          >
+            {gt("Retry")}
+          </button>
+        </p>
+        {feed}
+      </div>
+    );
+  }
+  return (
+    <div className="@container flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col @min-[880px]:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {doc ? (
+            <StudioEditor
+              key={doc.id}
+              history={{ ...emptyHistory, present: doc.graph }}
+              readOnly
+              write={() => {}}
+              processes={{ current: doc.id, items: docs, open: select }}
+              execution={{
+                activity,
+                label: (
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {gt("Run snapshot")}
+                    </span>
+                    {docs.length > 1 ? (
+                      <Select
+                        value={doc.id}
+                        onValueChange={(next) => {
+                          if (next) select(next);
+                        }}
+                      >
+                        <SelectTrigger aria-label={gt("Workflow version")}>
+                          <SelectValue>
+                            {doc.name} · v{doc.revision}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectPopup>
+                          {docs.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.name} · v{item.revision}
+                            </SelectItem>
+                          ))}
+                        </SelectPopup>
+                      </Select>
+                    ) : (
+                      <span className="truncate text-sm font-medium">
+                        {doc.name} · v{doc.revision}
+                      </span>
+                    )}
+                  </div>
+                ),
+              }}
+            />
+          ) : (
+            <p className="m-auto p-6 text-sm text-muted-foreground" role="status">
+              {gt("Loading the graph…")}
+            </p>
+          )}
+        </div>
+        <div className="@container h-[55%] shrink-0 overflow-x-hidden overflow-y-auto border-t bg-background @min-[880px]:h-auto @min-[880px]:w-[45%] @min-[880px]:max-w-xl @min-[880px]:border-t-0 @min-[880px]:border-l">
+          {feed}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function StudioRunPage({
   project,
   runId,
@@ -286,26 +433,18 @@ export function StudioRunPage({
   const gt = useGT();
   const { environmentId, projectId } = project;
   const navigate = useNavigate();
-  const snapshot = useEnvironmentQuery(
-    serverEnvironment.studioInspect({ environmentId, input: { projectId, runId } }),
-  );
   const live = useEnvironmentQuery(serverEnvironment.workflowsLive({ environmentId, input: {} }));
   const detail = useEnvironmentQuery(
     serverEnvironment.workflowRun({ environmentId, input: { runId } }),
   );
-  const docs = snapshot.data?.documents ?? [];
-  const root = docs[0];
-  const [id, select] = useState("");
-  const doc = docs.find((item) => item.id === id) ?? root;
-  const activity = useProgress(detail.data, doc, doc ? docs.indexOf(doc) + 1 : 0);
   const run = live.data?.runs.find((item) => item.runId === runId) ?? detail.data?.run;
   const questions = live.data?.questions.filter((question) => question.runId === runId) ?? [];
   const back = () =>
     void navigate({
       to: "/studio",
-      search: { env: environmentId, project: projectId, workflow: root?.id },
+      search: { env: environmentId, project: projectId, workflow: run?.studio?.workflowId },
     });
-  const error = snapshot.error ?? detail.error ?? live.error;
+  const error = detail.error ?? live.error;
   const search = { env: environmentId, run: runId };
   return (
     <>
@@ -316,108 +455,47 @@ export function StudioRunPage({
           {gt("Back to editor")}
         </Button>
       </WorkspacePageHeader>
-      {doc && run && run.studio?.projectId === projectId ? (
-        <div className="@container flex min-h-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col @min-[880px]:flex-row">
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <StudioEditor
-                key={doc.id}
-                history={{ ...emptyHistory, present: doc.graph }}
-                readOnly
-                write={() => {}}
-                processes={{ current: doc.id, items: docs, open: select }}
-                execution={{
-                  activity,
-                  label: (
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {gt("Run snapshot")}
-                      </span>
-                      {docs.length > 1 ? (
-                        <Select
-                          value={doc.id}
-                          onValueChange={(next) => {
-                            if (next) select(next);
-                          }}
-                        >
-                          <SelectTrigger aria-label={gt("Workflow version")}>
-                            <SelectValue>
-                              {doc.name} · v{doc.revision}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectPopup>
-                            {docs.map((item) => (
-                              <SelectItem key={item.id} value={item.id}>
-                                {item.name} · v{item.revision}
-                              </SelectItem>
-                            ))}
-                          </SelectPopup>
-                        </Select>
-                      ) : (
-                        <span className="truncate text-sm font-medium">
-                          {doc.name} · v{doc.revision}
-                        </span>
-                      )}
-                    </div>
-                  ),
-                }}
-              />
-            </div>
-            <div className="@container h-[55%] shrink-0 overflow-x-hidden overflow-y-auto border-t bg-background @min-[880px]:h-auto @min-[880px]:w-[45%] @min-[880px]:max-w-xl @min-[880px]:border-t-0 @min-[880px]:border-l">
-              {error && (
-                <p role="alert" className="p-3 text-xs text-destructive">
-                  {error}
-                </p>
-              )}
-              <details className="border-b px-5 py-3 text-xs">
-                <summary className="cursor-pointer truncate text-muted-foreground">
-                  {gt("Original request")} · {snapshot.data?.request}
-                </summary>
-                <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{snapshot.data?.request}</p>
-              </details>
-              <Suspense fallback={<p className="p-4 text-sm">{gt("Loading…")}</p>}>
-                <WorkflowRunFeed
-                  environmentId={environmentId}
-                  node={{ run, questions, children: [] }}
-                  parent={null}
-                  shownTab={null}
-                  onSelect={(next) => {
-                    if (!next) back();
-                    else void navigate({ to: "/workflows", search: { ...search, run: next } });
-                  }}
-                  onOpenThread={(thread) =>
-                    void navigate({
-                      to: "/workflows",
-                      search: {
-                        ...search,
-                        pane: [
-                          {
-                            thread: thread.threadId,
-                            ...(thread.environmentId ? { env: thread.environmentId } : {}),
-                          },
-                        ],
-                      },
-                    })
-                  }
-                  onOpenReference={(reference) =>
-                    void navigate({
-                      to: "/workflows",
-                      search: { ...search, pane: [{ kind: reference.kind, key: reference.key }] },
-                    })
-                  }
-                />
-              </Suspense>
-            </div>
-          </div>
-        </div>
+      {run && run.studio?.projectId === projectId ? (
+        <StudioRunInspector
+          environmentId={environmentId}
+          node={{ run, questions, children: [] }}
+          parent={null}
+          shownTab={null}
+          onSelect={(next) => {
+            if (!next) back();
+            else void navigate({ to: "/workflows", search: { ...search, run: next } });
+          }}
+          onOpenThread={(thread) =>
+            void navigate({
+              to: "/workflows",
+              search: {
+                ...search,
+                pane: [
+                  {
+                    thread: thread.threadId,
+                    ...(thread.environmentId ? { env: thread.environmentId } : {}),
+                  },
+                ],
+              },
+            })
+          }
+          onOpenReference={(reference) =>
+            void navigate({
+              to: "/workflows",
+              search: { ...search, pane: [{ kind: reference.kind, key: reference.key }] },
+            })
+          }
+        />
       ) : (
         <div className="m-auto grid justify-items-center gap-2 p-6 text-sm">
-          <p>{error ?? gt("Loading workflow runs…")}</p>
+          <p>
+            {error ??
+              (run ? gt("This run is not part of this project.") : gt("Loading workflow runs…"))}
+          </p>
           {error && (
             <Button
               size="sm"
               onClick={() => {
-                snapshot.refresh();
                 detail.refresh();
                 live.refresh();
               }}

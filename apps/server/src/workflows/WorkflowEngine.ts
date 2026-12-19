@@ -1,6 +1,6 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
-import { StudioRunRef, studioWorkflowName } from "@t3tools/contracts";
+import { StudioRunRef, studioWorkflowName, type WorkflowRunSource } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import {
   ClusterWorkflowEngine,
@@ -162,6 +162,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     ...(row.workflow === studioWorkflowName && row.input_json
       ? { studio: decodeStudioRef(row.input_json) }
       : {}),
+    ...sourceOf(row),
     workflow: row.workflow,
     version: Number(row.version),
     title: row.title,
@@ -177,6 +178,17 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     updatedAt: row.updated_at,
     endedAt: row.ended_at,
   });
+  // The keys triggers start runs under, so a client can say what started one without the key.
+  const sourceOf = (row: WorkflowStore.RunRow): { readonly source?: WorkflowRunSource } => {
+    const key = row.idempotency_key;
+    if (key.startsWith("hook:")) return { source: "webhook" };
+    const prefix = `trigger:${row.workflow}/`;
+    if (!key.startsWith(prefix)) return {};
+    const id = key.slice(prefix.length);
+    if (id.startsWith("every:") || id.startsWith("daily:")) return { source: "schedule" };
+    if (id.startsWith('["issues"')) return { source: "issue" };
+    return id.startsWith('["pullRequests"') ? { source: "pullRequest" } : {};
+  };
   const requireRun = Effect.fn("WorkflowEngine.requireRun")(function* (runId: string) {
     const row = yield* store.run(runId);
     if (row === undefined) return yield* new WorkflowRunNotFoundError({ runId });

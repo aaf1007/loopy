@@ -17,8 +17,14 @@ export const WorkflowRunStatus = Schema.Literals([
 ]);
 export type WorkflowRunStatus = typeof WorkflowRunStatus.Type;
 
+/** What started a run on its own, when the server can tell: a schedule, a hook, a new item. */
+export const WorkflowRunSource = Schema.Literals(["schedule", "webhook", "issue", "pullRequest"]);
+export type WorkflowRunSource = typeof WorkflowRunSource.Type;
+
 export const WorkflowRun = Schema.Struct({
   studio: Schema.optionalKey(StudioRunRef),
+  /** Absent for a run started by hand, by another run, or by an older server. */
+  source: Schema.optionalKey(WorkflowRunSource),
   runId: Schema.String,
   workflow: Schema.String,
   version: Schema.Number,

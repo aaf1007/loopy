@@ -1856,6 +1856,7 @@ it.effect(
           yield* workflows.sweep;
           const [run] = yield* nightly(workflows);
           assert.equal((yield* nightly(workflows)).length, 1);
+          assert.equal(run!.source, "schedule");
           const done = yield* workflows.waitFor(run!.runId, status("completed"));
           assert.match(String(done.result), /^1970-01-01T01:/);
         }),
@@ -1923,6 +1924,7 @@ it.effect("an issue opened after the workflow loaded starts one run, which can c
         yield* workflows.sweep;
         const [run, ...others] = yield* triaged(workflows);
         assert.deepStrictEqual(others, []);
+        assert.equal(run!.source, "issue");
         const done = yield* workflows.waitFor(run!.runId, status("completed"));
         assert.equal(done.result, "#2");
         assert.deepStrictEqual(forge.comments, ["2: Looking at Issue 2."]);
@@ -2037,6 +2039,7 @@ it.effect("a request to a hook starts a run, its retry is the same run, and a ba
         assert.deepStrictEqual(Option.getOrThrow(yield* deliver("hello", "d1")), first);
         const done = yield* workflows.waitFor(first.runId, status("completed"));
         assert.equal(done.result, "hello");
+        assert.equal(done.source, "webhook");
 
         const ping = Option.getOrThrow(yield* deliver("ping", "d2"));
         const skipped = yield* workflows.waitFor(ping.runId, status("skipped"));
@@ -2100,6 +2103,8 @@ it.effect("a step finds runs by their key, wakes everyone at a key, and cancels 
           assert.equal((yield* workflows.waitFor(run.runId, status("completed"))).result, "go on");
         }
         assert.equal((yield* workflows.get(three.runId)).run.status, "waiting");
+        // Started by hand under a key of its own: nothing to say about what started it.
+        assert.notProperty((yield* workflows.get(three.runId)).run, "source");
 
         yield* keeper("dismiss");
         const dismissed = (yield* workflows.get(three.runId)).run;

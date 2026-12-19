@@ -39,7 +39,7 @@ import {
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
-import { useQuietThreadShell } from "../../state/entities";
+import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
 import { type MessageResolver } from "../../i18n/messages";
 import { useEnvironmentQuery } from "../../state/query";
@@ -67,6 +67,9 @@ import {
   workflowStepReferences,
   workflowStepTime,
   workflowOneLine,
+  workflowRunIdentity,
+  workflowRunSource,
+  workflowRunSourceLabel,
   type WorkflowBeat,
   type WorkflowFeedRow,
   type WorkflowQuickSteps,
@@ -123,6 +126,18 @@ function useRunNowMs(live: boolean): number {
     live ? secondTick.getSnapshot : noTick,
   );
   return live ? second : minute;
+}
+
+/** The titles of this environment's projects, by id, for the visual workflows saved in them. */
+export function useWorkflowProjectTitles(
+  environmentId: EnvironmentId,
+): ReadonlyMap<string, string> {
+  const projects = useProjects();
+  return new Map(
+    projects
+      .filter((project) => project.environmentId === environmentId)
+      .map((project) => [project.id, project.title] as const),
+  );
 }
 
 export function RelativeLabel({ value }: { readonly value: string }) {
@@ -204,6 +219,7 @@ export function WorkflowRunFeed({
   onSelect,
   onOpenThread,
   onOpenReference,
+  onOpenWorkflow,
 }: {
   readonly environmentId: EnvironmentId;
   readonly node: WorkflowRunNode;
@@ -213,9 +229,15 @@ export function WorkflowRunFeed({
   readonly onSelect: (runId: string | null) => void;
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
   readonly onOpenReference: (reference: WorkflowRunReference) => void;
+  /** Opens the workflow the run is of, where it is edited; absent where that is not known. */
+  readonly onOpenWorkflow?: (() => void) | undefined;
 }) {
   const { run } = node;
   const gt = useGT();
+  const m = useMessages();
+  const identity = workflowRunIdentity(run);
+  const projectTitle = useWorkflowProjectTitles(environmentId).get(identity.projectId ?? "");
+  const source = workflowRunSource(run);
   const clockMs = useRunNowMs(node.run.endedAt === null);
   // An ended run's last step can still read as running for a moment; it ran until the run ended.
   const nowMs = node.run.endedAt === null ? clockMs : Date.parse(node.run.endedAt);
@@ -466,6 +488,12 @@ export function WorkflowRunFeed({
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 text-base font-semibold break-words">{run.title}</h2>
             <WorkflowStateWord node={node} />
+            {onOpenWorkflow === undefined ? null : (
+              <Button size="xs" variant="ghost" onClick={onOpenWorkflow}>
+                <ArrowUpRightIcon />
+                {gt("Open workflow")}
+              </Button>
+            )}
             {ended ? null : (
               <Button
                 size="xs"
@@ -480,8 +508,19 @@ export function WorkflowRunFeed({
             )}
           </div>
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-            <WorkflowChip name={run.workflow} />
-            <span>{run.workflow}</span>
+            <WorkflowChip name={identity.name} />
+            <span>
+              {identity.projectId === null
+                ? identity.name
+                : (projectTitle ??
+                  gt("Unknown project", { $context: "a project no longer listed" }))}
+            </span>
+            {source === null || source === "invoked" ? null : (
+              <>
+                <span aria-hidden>·</span>
+                <span>{workflowRunSourceLabel(source, m)}</span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span>
               <T>
