@@ -87,6 +87,8 @@ export interface SubagentSummary {
   done: number;
   stopped: number;
   children: EnvironmentThreadShell[];
+  /** Settled agents, kept out of the counts and `children` like the sidebar's Settled shelf. */
+  settled: EnvironmentThreadShell[];
 }
 
 export function summarizeSubagentsByParent(threads: ReadonlyArray<EnvironmentThreadShell>) {
@@ -102,17 +104,30 @@ export function summarizeSubagentsByParent(threads: ReadonlyArray<EnvironmentThr
     const key = scopedThreadKey(scopeThreadRef(thread.environmentId, parentId));
     let entry = byParent.get(key);
     if (!entry) {
-      entry = { needsYou: 0, working: 0, failed: 0, done: 0, stopped: 0, children: [] };
+      entry = {
+        needsYou: 0,
+        working: 0,
+        failed: 0,
+        done: 0,
+        stopped: 0,
+        children: [],
+        settled: [],
+      };
       byParent.set(key, entry);
+    }
+    if (thread.settledOverride === "settled") {
+      entry.settled.push(thread);
+      continue;
     }
     entry.children.push(thread);
     const state = subagentState(thread);
     entry[state === "preparing" ? "working" : state]++;
   }
+  const byCreation = (a: EnvironmentThreadShell, b: EnvironmentThreadShell) =>
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
   for (const entry of byParent.values()) {
-    entry.children.sort(
-      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-    );
+    entry.children.sort(byCreation);
+    entry.settled.sort(byCreation);
   }
   return byParent;
 }

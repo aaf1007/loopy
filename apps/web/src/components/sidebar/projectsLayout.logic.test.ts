@@ -110,6 +110,7 @@ describe("summarizeSubagentsByParent", () => {
       children: ["approval", "done", "failed", "working"].map((id) =>
         expect.objectContaining({ id }),
       ),
+      settled: [],
     });
   });
 
@@ -126,7 +127,7 @@ describe("summarizeSubagentsByParent", () => {
     });
   });
 
-  it("keeps finished and settled children accessible and excludes archived siblings", () => {
+  it("sets settled children apart from the counts and excludes archived siblings", () => {
     expect(
       summarizeSubagentsByParent([
         subagent("done"),
@@ -141,10 +142,14 @@ describe("summarizeSubagentsByParent", () => {
         }),
       ]).get(key),
     ).toMatchObject({
-      done: 2,
+      done: 1,
       failed: 1,
       working: 0,
-      children: [expect.anything(), expect.anything(), expect.anything()],
+      children: [
+        expect.objectContaining({ id: "done" }),
+        expect.objectContaining({ id: "failed" }),
+      ],
+      settled: [expect.objectContaining({ id: "settled" })],
     });
   });
 });
