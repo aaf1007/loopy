@@ -163,6 +163,12 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       SIGNED: ${{ needs.preflight.outputs.signed }}
+      # Preview builds turn on Loopy Connect with Loopy's relay and Clerk
+      # development instance. These ids are public. Tag and manual builds leave
+      # them empty and ship with Connect off until Loopy has a production instance.
+      T3CODE_RELAY_URL: ${{ github.event_name == 'workflow_run' && 'https://relay.buildloopy.dev' || '' }}
+      T3CODE_CLERK_PUBLISHABLE_KEY: ${{ github.event_name == 'workflow_run' && 'pk_test_ZmlybS1vc3RyaWNoLTgwODguY2xlcmsuYWNjb3VudHMuZGV2JA' || '' }}
+      T3CODE_CLERK_JWT_TEMPLATE: ${{ github.event_name == 'workflow_run' && 't3-relay' || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -203,8 +209,8 @@ jobs:
       - name: Align package versions to release version
         run: node scripts/update-release-package-versions.ts "$VERSION"
 
-      # The update feed is this repository (GITHUB_REPOSITORY). No Clerk or
-      # relay values are set, so the app ships with T3 Connect off.
+      # The update feed is this repository (GITHUB_REPOSITORY). Connect ids come
+      # from the job env.
       - name: Build desktop artifact
         shell: bash
         env:
@@ -246,6 +252,19 @@ jobs:
             [[ -n "$value" ]] || continue
             if grep -rlF -- "$value" apps/server/dist apps/desktop/dist-electron; then
               echo "::error::The bundle contains '$value' from .env.example (T3's Clerk or relay)."
+              exit 1
+            fi
+          done
+
+      # Missing ids would silently ship a Preview with Connect off.
+      - name: Confirm Preview bundles Loopy Connect
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for value in "${T3CODE_RELAY_URL#https://}" "$T3CODE_CLERK_PUBLISHABLE_KEY"; do
+            if ! grep -rqF -- "$value" apps/server/dist apps/desktop/dist-electron; then
+              echo "::error::The Preview bundle is missing '$value', so Loopy Connect would be off."
               exit 1
             fi
           done
