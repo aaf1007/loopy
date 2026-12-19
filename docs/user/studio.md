@@ -1,7 +1,8 @@
-# Build and run a workflow in Studio
+# Build and run a visual workflow
 
-Studio gives you a blank canvas for deciding how work should move between agents, where you want
-to review it, and which instructions each step needs. You choose the steps and their order.
+The workflow editor gives you a blank canvas for deciding how work should move between agents,
+where you want to review it, and which instructions each step needs. You choose the steps and
+their order.
 
 **Choose Save and give your workflow a name to keep it.** Until then, it stays in this window.
 You can switch threads or projects and come back to your draft. Closing or reloading the window
@@ -9,13 +10,15 @@ or signing out clears unsaved work.
 
 ## Open your project's canvas
 
-On web or desktop, right-click the project in the sidebar and choose **Open Studio**. From a
-thread, choose **Open Studio** in the command palette to open that thread's project. If Loopy asks
-you to choose, check the machine and folder. Use the project name at the top to switch projects.
+On web or desktop, open **Workflows** from the sidebar or choose **Open workflows** in the command
+palette. **My workflows** lists the saved workflows of every project on your connected machines.
+Search by name, or narrow the list to one machine or project. Choose a workflow to open it on the
+canvas, or choose **New workflow** and pick the project it belongs to. To start from one project,
+right-click it in the sidebar and choose **Open workflows**.
 
-A new project opens a blank canvas. If you already have workflows, choose one from the library.
-Studio remembers the last one you opened for each project in this window. Use the workflow name
-beside the project to switch workflows or choose **New**.
+A new project opens a blank canvas. The editor remembers the last workflow you opened for each
+project in this window. Use the workflow name beside the project to switch workflows or choose
+**New**.
 
 ## Try a review before any work starts
 

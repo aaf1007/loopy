@@ -1571,7 +1571,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ]
                 : []),
               { id: "open-work", label: gt("Open Work") },
-              { id: "open-studio", label: gt("Open Studio") },
+              { id: "open-workflows", label: gt("Open workflows") },
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -1610,18 +1610,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "new-thread":
             startThreadInProjectFolder(group);
             return;
-          case "open-studio": {
+          case "open-workflows": {
             if (isMobile) setOpenMobile(false);
             const ref = group.memberProjectRefs[0];
             void router.navigate({
-              to: "/studio",
-              search: ref
-                ? {
-                    env: ref.environmentId,
-                    project: ref.projectId,
-                    ...(group.memberProjectRefs.length > 1 ? { choose: true } : {}),
-                  }
-                : {},
+              to: "/workflows",
+              search: ref ? { env: ref.environmentId, project: ref.projectId } : {},
             });
             return;
           }

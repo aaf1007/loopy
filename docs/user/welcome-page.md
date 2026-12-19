@@ -35,7 +35,7 @@ can copy project paths and selected preferences. Chats and credentials stay in t
 profile. Both apps can still edit the same files if you open the same project folder.
 
 The guide uses a sample project to show how to [follow agents on separate branches](thread-sidebar.md),
-[edit a change](source-control.md#edit-a-change) and [plan a review in Studio](studio.md).
+[edit a change](source-control.md#edit-a-change) and [plan a review in a workflow](studio.md).
 Follow the highlighted controls or use **Next**. Choose a chapter from the menu above each step.
 Edits and connections stay in the sample. **Copy prompt** copies text to the clipboard. Review
 the prompt and choose a suitable Git project before sending it.

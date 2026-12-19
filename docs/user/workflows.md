@@ -3,7 +3,7 @@
 A workflow saves the result of each completed step. It can wait for you to review a decision
 and pick up where it left off after a server restart.
 
-- Use [Studio](./studio.md) to connect agents, checks and human reviews on a project canvas.
+- Use the [workflow editor](./studio.md) to connect agents, checks and human reviews on a project canvas.
   Start a saved workflow from Studio, choose it in a conversation or set a project default.
   You can design and save workflows while the Labs setting is off.
 - Use a TypeScript workflow for custom code, schedules, webhooks or issue and pull request
@@ -19,7 +19,7 @@ Workflows are a Labs feature, off by default. Turn on **Settings → Labs → Wo
 Workflow files live in `~/.loopy/workflows/` (or wherever `T3CODE_WORKFLOWS` points — a folder or a single file). The server watches the folder and reloads changes without a restart.
 
 - **Ask an agent (recommended):** copy the [`t3-workflows` skill](https://github.com/pingdotgg/t3code/blob/main/skills/t3-workflows/SKILL.md) into your agent's skills folder (such as `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
-- **Edit directly:** edit files in `~/.loopy/workflows/`, or use **Definitions** on the Workflows page (saving and deleting in the app require terminal access). Before anything has run, open the page with **Open workflows** in the command palette.
+- **Edit directly:** edit files in `~/.loopy/workflows/`, or choose **Advanced → Edit TypeScript workflows** on the Workflows page (saving and deleting in the app require terminal access).
 
 A small workflow, saved as `~/.loopy/workflows/release.ts`:
 
@@ -74,7 +74,7 @@ Every start needs a `--key`: starting twice with the same key returns the same r
 
 ## Follow runs in the app
 
-Open the Workflows page with **Open workflows** in the command palette of the web or desktop app; the entry shows once a connected server has workflows on. Filter by **Needs you**, **Running**, or **All** (skipped runs stay hidden unless toggled on), open child runs from their parent, and answer questions, resume paused runs, or cancel active runs (requires permission to operate threads). The issues and pull requests a run touched show as chips under its title and on the steps that touched them; a chip opens the item beside the run, in a tab next to any agent transcripts you opened.
+Open **Workflows** from the sidebar or with **Open workflows** in the command palette of the web or desktop app, then choose **Runs**. Filter by **Needs you**, **Running**, or **All** (skipped runs stay hidden unless toggled on), open child runs from their parent, and answer questions, resume paused runs, or cancel active runs (requires permission to operate threads). The issues and pull requests a run touched show as chips under its title and on the steps that touched them; a chip opens the item beside the run, in a tab next to any agent transcripts you opened.
 
 ### Agent threads
 

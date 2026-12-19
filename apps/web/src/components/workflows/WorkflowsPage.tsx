@@ -1,7 +1,8 @@
-import { EnvironmentId, type WorkflowRunReference } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { EnvironmentId, ProjectId, type WorkflowRunReference } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
-import { FileCode2Icon } from "lucide-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { ChevronDownIcon, FileCode2Icon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useState, type MouseEvent } from "react";
 
 import { isElectron } from "~/env";
@@ -17,6 +18,15 @@ import {
 } from "../../state/environments";
 import { useWorkflowEnvironmentIds } from "./useWorkflowEnvironmentIds";
 import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../ui/dialog";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SidebarInset } from "../ui/sidebar";
 import {
@@ -26,6 +36,17 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { useWorkflowLibraryProjects } from "./useWorkflowLibrary";
+import { WorkflowAutomations } from "./WorkflowAutomations";
+import { WorkflowCreateDialog } from "./WorkflowCreateDialog";
+import { WorkflowLibrary, WorkflowScopeSelect } from "./WorkflowLibrary";
+import {
+  inWorkflowLibraryScope,
+  workflowCreateTarget,
+  workflowLibraryProjectKey,
+  type WorkflowLibraryProject,
+  type WorkflowLibraryScope,
+} from "./workflowLibrary.logic";
 import { WorkflowRunsView, WorkflowsEmpty } from "./WorkflowRunsView";
 import WorkflowPane from "./WorkflowPane";
 import {
@@ -33,29 +54,39 @@ import {
   toggleWorkflowPaneTab,
   type WorkflowPaneState,
 } from "./workflowPane.logic";
+import {
+  WORKFLOWS_TABS,
+  workflowPaneState,
+  workflowsTabSearch,
+  workflowsView,
+  type WorkflowsSearch,
+  type WorkflowsTab,
+} from "./workflowsSearch.logic";
 
 const COPY_PATH = "copy-path";
 
 // The editor brings the code view's highlighter with it, which the run list has no use for.
 const WorkflowDefinitionEditor = lazy(() => import("./WorkflowDefinitionEditor"));
 
-export interface WorkflowsSearch extends WorkflowPaneState {
-  readonly env?: string;
-  readonly run?: string;
-  /** Show the definition files instead of the runs: all of them, or `file` in the editor. */
-  readonly definitions?: boolean;
-  readonly file?: string;
-}
+const TAB_LABELS: Record<WorkflowsTab, string> = {
+  library: msg("My workflows", { $context: "tab: the workflows the user saved" }),
+  runs: msg("Runs", { $context: "tab: workflow runs" }),
+  automations: msg("Automations", { $context: "tab: workflow schedules and triggers" }),
+};
 
 export function WorkflowsPage() {
-  const search = useSearch({ from: "/_chat/workflows" });
+  const search: WorkflowsSearch = useSearch({ from: "/_chat/workflows" });
   const navigate = useNavigate();
   const gt = useGT();
+  const m = useMessages();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const connectedIds = useConnectedEnvironmentIds();
   const { environments } = useEnvironments();
   const workflowIds = useWorkflowEnvironmentIds();
-  // Only servers with workflows on in Labs can be picked; a connected one with them off says so.
+  const libraryProjects = useWorkflowLibraryProjects();
+  const view = workflowsView(search);
+  const editing = view === "definitions";
+  // Runs and TypeScript files need workflows on in Labs; a connected server with them off says so.
   const connected = environments.filter((environment) =>
     workflowIds.includes(environment.environmentId),
   );
@@ -86,7 +117,6 @@ export function WorkflowsPage() {
       ? (environments.find((environment) => environment.environmentId === asked)?.label ?? asked)
       : null;
   const run = search.run === undefined ? {} : { run: search.run };
-  const editing = search.definitions === true || search.file !== undefined;
   // An open file stays open while its environment is away, so a draft in it is not lost.
   const fileEnvironmentId =
     environmentId ?? (search.file === undefined || turnedOff ? null : asked);
@@ -121,16 +151,44 @@ export function WorkflowsPage() {
     go({ ...env, ...run, definitions: true, ...(file === null ? {} : { file }) });
   // What is open beside the run, which belongs to the run: picking another one closes it.
   const pane: WorkflowPaneState =
-    environmentId === null || editing || search.pane === undefined
-      ? {}
-      : search.tab === undefined
-        ? { pane: search.pane }
-        : { pane: search.pane, tab: search.tab };
+    environmentId === null || view !== "runs" ? {} : workflowPaneState(search);
   const paneOpen = pane.pane !== undefined;
   const shownTab = activeWorkflowPaneTab(pane);
   // Opening something pins the run it is from, so the address keeps naming the run it belongs to.
   const togglePane = (runId: string, tab: Parameters<typeof toggleWorkflowPaneTab>[1]) =>
     select({ ...env, run: runId, ...toggleWorkflowPaneTab(pane, tab) });
+
+  // Saved workflows are scoped by server and project, whatever the Labs switch says.
+  const scope: WorkflowLibraryScope = { env: search.env, project: search.project };
+  const changeScope = (next: WorkflowLibraryScope) =>
+    select({
+      ...(typeof search.tab === "string" ? { tab: search.tab } : {}),
+      ...(next.env === undefined ? {} : { env: next.env }),
+      ...(next.project === undefined ? {} : { project: next.project }),
+    });
+  const createTarget = workflowCreateTarget(libraryProjects, scope);
+  const openCreate =
+    libraryProjects.length === 0 ? null : () => select({ ...search, create: true });
+  const { create: _create, ...withoutCreate } = search;
+  const closeCreate = () => select(withoutCreate);
+  const automationsEnvironmentId =
+    (asked !== null && connectedIds.includes(asked) ? asked : null) ??
+    (primaryEnvironmentId !== null && connectedIds.includes(primaryEnvironmentId)
+      ? primaryEnvironmentId
+      : null) ??
+    connectedIds[0] ??
+    null;
+  const automationsProjectId =
+    search.project !== undefined && automationsEnvironmentId === asked
+      ? ProjectId.make(search.project)
+      : undefined;
+
+  const notConnected = (
+    <WorkflowsEmpty
+      title={gt("No environment connected")}
+      description={gt("Connect an environment to see its workflows.")}
+    />
+  );
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
@@ -145,7 +203,7 @@ export function WorkflowsPage() {
           <WorkspacePageHeader
             electron={isElectron}
             reserveNativeControls={!paneOpen}
-            className="border-b"
+            className={editing ? "border-b" : undefined}
           >
             <WorkspaceBreadcrumb ariaLabel={gt("Workflows breadcrumb")} className="flex-1">
               <WorkspaceBreadcrumbItem current={!editing}>
@@ -173,7 +231,7 @@ export function WorkflowsPage() {
                   <WorkspaceBreadcrumbItem current={search.file === undefined}>
                     {search.file === undefined ? (
                       <h1 className="truncate">
-                        <T context="workflow definition files">Definitions</T>
+                        <T context="TypeScript workflow definition files">TypeScript</T>
                       </h1>
                     ) : (
                       <button
@@ -182,7 +240,7 @@ export function WorkflowsPage() {
                         className="inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       >
                         <WorkspaceBreadcrumbText>
-                          <T context="workflow definition files">Definitions</T>
+                          <T context="TypeScript workflow definition files">TypeScript</T>
                         </WorkspaceBreadcrumbText>
                       </button>
                     )}
@@ -204,12 +262,17 @@ export function WorkflowsPage() {
                 </>
               )}
             </WorkspaceBreadcrumb>
-            {(connected.length > 1 && environmentId !== null) ||
-            ((away !== null || turnedOff) && connected.length > 0) ? (
+            {(editing || view === "runs") &&
+            ((connected.length > 1 && environmentId !== null) ||
+              ((away !== null || turnedOff) && connected.length > 0)) ? (
               <Select
                 value={environmentId ?? asked}
                 onValueChange={(value) => {
-                  if (value !== null) select({ env: value });
+                  // A file means nothing on another server, so only the file list stays open.
+                  if (value !== null)
+                    select(
+                      editing ? { env: value, definitions: true } : { tab: "runs", env: value },
+                    );
                 }}
               >
                 <SelectTrigger
@@ -236,17 +299,82 @@ export function WorkflowsPage() {
                 </SelectPopup>
               </Select>
             ) : null}
+            {view === "automations" && libraryProjects.length > 0 ? (
+              <WorkflowScopeSelect
+                projects={libraryProjects}
+                scope={scope}
+                onChange={changeScope}
+              />
+            ) : null}
             {search.file === undefined ? null : (
               <div ref={setFileActions} className="flex shrink-0 items-center gap-2" />
             )}
             {environmentId === null || editing ? null : (
-              <Button size="sm" variant="outline" onClick={() => openDefinitions(null)}>
-                <FileCode2Icon />
-                <T context="workflow definition files">Definitions</T>
-              </Button>
+              <Menu>
+                <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+                  <T context="menu of options for experienced users">Advanced</T>
+                  <ChevronDownIcon />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={() => openDefinitions(null)}>
+                    <FileCode2Icon />
+                    <T>Edit TypeScript workflows</T>
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
+            )}
+            {editing || openCreate === null ? null : (
+              <NewWorkflowButton
+                environmentId={createTarget?.environmentId ?? null}
+                onClick={openCreate}
+              />
             )}
           </WorkspacePageHeader>
-          {editing && fileEnvironmentId !== null ? (
+          {editing ? null : (
+            <nav
+              aria-label={gt("Workflows sections")}
+              className="flex shrink-0 gap-4 border-b pl-(--workspace-gutter-start) pr-(--workspace-gutter-end) text-sm"
+            >
+              {WORKFLOWS_TABS.map((tab) => (
+                <Link
+                  key={tab}
+                  to="/workflows"
+                  search={workflowsTabSearch(search, tab)}
+                  aria-current={view === tab ? "page" : undefined}
+                  className={cn(
+                    "-mb-px border-b-2 py-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    view === tab
+                      ? "border-foreground font-medium text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {m(TAB_LABELS[tab])}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {view === "library" ? (
+            connectedIds.length === 0 ? (
+              notConnected
+            ) : (
+              <WorkflowLibrary
+                projects={libraryProjects}
+                scope={scope}
+                onScopeChange={changeScope}
+                onCreate={openCreate}
+              />
+            )
+          ) : view === "automations" ? (
+            automationsEnvironmentId === null ? (
+              notConnected
+            ) : (
+              <WorkflowAutomations
+                key={automationsEnvironmentId}
+                environmentId={automationsEnvironmentId}
+                {...(automationsProjectId === undefined ? {} : { projectId: automationsProjectId })}
+              />
+            )
+          ) : editing && fileEnvironmentId !== null ? (
             <Suspense
               fallback={
                 <p className="p-6 text-sm text-muted-foreground" role="status">
@@ -272,14 +400,14 @@ export function WorkflowsPage() {
             />
           ) : turnedOff ? (
             <WorkflowsEmpty
-              title={gt("Workflows are off")}
+              title={gt("Workflow runs are off")}
               description={
                 <T>
                   Turn them on for this server in{" "}
                   <Link to="/settings/labs" className="underline underline-offset-2">
                     Settings → Labs
                   </Link>
-                  .
+                  . Saved workflows stay editable under My workflows.
                 </T>
               }
             />
@@ -296,7 +424,9 @@ export function WorkflowsPage() {
               selectedRunId={search.run ?? null}
               paneOpen={paneOpen}
               shownTab={shownTab}
-              onSelect={(runId) => select({ ...env, ...(runId === null ? {} : { run: runId }) })}
+              onSelect={(runId) =>
+                select(runId === null ? { tab: "runs", ...env } : { ...env, run: runId })
+              }
               onOpenThread={(runId, thread) =>
                 togglePane(runId, {
                   thread: thread.threadId,
@@ -323,6 +453,133 @@ export function WorkflowsPage() {
           </aside>
         )}
       </div>
+      {search.create !== true || editing ? null : createTarget !== null ? (
+        <WorkflowCreateDialog
+          key={workflowLibraryProjectKey(createTarget)}
+          environmentId={createTarget.environmentId}
+          projectId={createTarget.projectId}
+          onClose={closeCreate}
+        />
+      ) : (
+        <WorkflowProjectPicker
+          projects={
+            libraryProjects.some((project) => inWorkflowLibraryScope(project, scope))
+              ? libraryProjects.filter((project) => inWorkflowLibraryScope(project, scope))
+              : libraryProjects
+          }
+          onPick={(project) =>
+            select({
+              ...withoutCreate,
+              env: project.environmentId,
+              project: project.projectId,
+              create: true,
+            })
+          }
+          onClose={closeCreate}
+        />
+      )}
     </SidebarInset>
+  );
+}
+
+function NewWorkflowButton({
+  environmentId,
+  onClick,
+}: {
+  readonly environmentId: EnvironmentId | null;
+  readonly onClick: () => void;
+}) {
+  return environmentId === null ? (
+    <NewWorkflowButtonView onClick={onClick} />
+  ) : (
+    <PermittedNewWorkflowButton environmentId={environmentId} onClick={onClick} />
+  );
+}
+
+function PermittedNewWorkflowButton({
+  environmentId,
+  onClick,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly onClick: () => void;
+}) {
+  const allowed = useAtomValue(serverEnvironment.studioWrite.permissionAtom(environmentId));
+  return allowed ? <NewWorkflowButtonView onClick={onClick} /> : null;
+}
+
+function NewWorkflowButtonView({ onClick }: { readonly onClick: () => void }) {
+  return (
+    <Button size="sm" onClick={onClick}>
+      <PlusIcon />
+      <T>New workflow</T>
+    </Button>
+  );
+}
+
+/** New workflow asks which project the workflow belongs to when the page names none. */
+function WorkflowProjectPicker({
+  projects,
+  onPick,
+  onClose,
+}: {
+  readonly projects: ReadonlyArray<WorkflowLibraryProject>;
+  readonly onPick: (project: WorkflowLibraryProject) => void;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const several = new Set(projects.map((project) => project.environmentId)).size > 1;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>{gt("New workflow")}</DialogTitle>
+          <DialogDescription>
+            {projects.length === 0
+              ? gt("Add a project first. Each workflow belongs to a project.")
+              : gt("Choose the project this workflow belongs to.")}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogPanel>
+          <div className="grid gap-1">
+            {projects.map((project) => (
+              <WorkflowProjectChoice
+                key={workflowLibraryProjectKey(project)}
+                project={project}
+                label={several ? `${project.title} · ${project.environmentLabel}` : project.title}
+                onPick={onPick}
+              />
+            ))}
+          </div>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function WorkflowProjectChoice({
+  project,
+  label,
+  onPick,
+}: {
+  readonly project: WorkflowLibraryProject;
+  readonly label: string;
+  readonly onPick: (project: WorkflowLibraryProject) => void;
+}) {
+  const allowed = useAtomValue(serverEnvironment.studioWrite.permissionAtom(project.environmentId));
+  return (
+    <button
+      type="button"
+      disabled={!allowed}
+      onClick={() => onPick(project)}
+      className="rounded-lg border p-3 text-left enabled:hover:bg-accent disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <span className="block truncate text-sm font-medium">{label}</span>
+      <span className="block truncate text-xs text-muted-foreground">{project.workspaceRoot}</span>
+    </button>
   );
 }

@@ -148,7 +148,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
-import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { useWorkflowsReachable } from "./workflows/useWorkflowEnvironmentIds";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
@@ -562,7 +562,7 @@ function OpenCommandPaletteDialog(props: {
         ? scopeThreadRef(activeThread.environmentId, activeThread.id)
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
-  const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  const workflowsReachable = useWorkflowsReachable();
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -1841,26 +1841,13 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (workflowsReachable) {
-    actionItems.push({
-      kind: "action",
-      value: "action:workflows",
-      searchTerms: ["workflows", "workflow", "runs", "automation", "definitions", "schedule"],
-      title: gt("Open workflows"),
-      icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        await navigate({ to: "/workflows" });
-      },
-    });
-  }
-
   if (isPreviewDesktop()) {
     actionItems.push({
       kind: "action",
       value: "action:preview-guide",
       title: gt("Explore Loopy Preview"),
-      description: gt("Try worktree threads, editable diffs, and Studio in a sample project."),
-      searchTerms: ["what's new", "features", "demos", "worktree", "studio", "onboarding"],
+      description: gt("Try worktree threads, editable diffs, and workflows in a sample project."),
+      searchTerms: ["what's new", "features", "demos", "worktree", "workflows", "onboarding"],
       icon: <CompassIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         openPreviewGuide();
@@ -2001,24 +1988,48 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
-  actionItems.push({
-    kind: "action",
-    value: "action:studio",
-    searchTerms: ["studio", "workflow", "canvas", "graph"],
-    title: gt("Open Studio"),
-    icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
-    run: async () => {
-      const ref =
-        activeThread ??
-        (currentProjectGroup?.memberProjectRefs.length === 1
-          ? currentProjectGroup.memberProjectRefs[0]
-          : undefined);
-      await navigate({
-        to: "/studio",
-        search: ref ? { env: ref.environmentId, project: ref.projectId } : {},
-      });
-    },
-  });
+  if (workflowsReachable) {
+    // Workflows open on the project in view, so its saved workflows and New workflow are at hand.
+    const workflowProjectRef =
+      activeThread ??
+      (currentProjectGroup?.memberProjectRefs.length === 1
+        ? currentProjectGroup.memberProjectRefs[0]
+        : undefined);
+    const workflowScope = workflowProjectRef
+      ? { env: workflowProjectRef.environmentId, project: workflowProjectRef.projectId }
+      : {};
+    actionItems.push({
+      kind: "action",
+      value: "action:workflows",
+      searchTerms: [
+        "workflows",
+        "workflow",
+        "runs",
+        "automations",
+        "triggers",
+        "schedule",
+        "typescript",
+        "definitions",
+        "studio",
+        "canvas",
+      ],
+      title: gt("Open workflows"),
+      icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/workflows", search: workflowScope });
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:new-workflow",
+      searchTerms: ["new workflow", "create workflow", "workflow", "canvas", "studio"],
+      title: gt("New workflow"),
+      icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/workflows", search: { ...workflowScope, create: true } });
+      },
+    });
+  }
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;
   if (contextualProjectGroup) {
     actionItems.push({
