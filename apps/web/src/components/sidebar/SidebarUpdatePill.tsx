@@ -85,15 +85,16 @@ function resolveSidebarUpdatePresentation({
   showsEverything,
   run,
   isDownloading,
+  showUpdateDetails,
   showCheckIcon,
 }: {
   readonly action: ReturnType<typeof resolveDesktopUpdateButtonAction>;
   readonly showsEverything: boolean;
   readonly run: UpdateEverythingRun | null;
   readonly isDownloading: boolean;
+  readonly showUpdateDetails: boolean;
   readonly showCheckIcon: boolean;
 }) {
-  const showUpdateDetails = action !== "none" || showsEverything || run !== null || isDownloading;
   const iconStatus: DesktopUpdateStatusIconState = showCheckIcon
     ? "checking"
     : isDownloading
@@ -112,7 +113,6 @@ function resolveSidebarUpdatePresentation({
 
   return {
     iconStatus,
-    showUpdateDetails,
     showUpdateIconState: showUpdateDetails && !showCheckIcon,
   } as const;
 }
@@ -244,16 +244,21 @@ function SidebarUpdateControl() {
   const runsEverything = everything.hasUpdates && !isDownloading;
   const run = useUpdateEverythingRun();
   const isRunningEverything = run !== null;
+  const isChecking = state?.status === "checking" || isCheckingProviders;
+  const showUpdateDetails =
+    action !== "none" || runsEverything || isRunningEverything || isDownloading;
   const showCheckIcon = shouldShowDesktopUpdateCheckIcon({
+    hasUpdateDetails: showUpdateDetails,
     isAnimationLatched: isCheckAnimationLatched,
-    isChecking: state?.status === "checking" || isCheckingProviders,
+    isChecking,
     prefersReducedMotion,
   });
-  const { iconStatus, showUpdateDetails, showUpdateIconState } = resolveSidebarUpdatePresentation({
+  const { iconStatus, showUpdateIconState } = resolveSidebarUpdatePresentation({
     action,
     showsEverything: runsEverything,
     run,
     isDownloading,
+    showUpdateDetails,
     showCheckIcon,
   });
   const idleTooltip =
@@ -269,7 +274,7 @@ function SidebarUpdateControl() {
       : showCheckIcon
         ? gt("Checking for updates…")
         : (idleTooltip?.title ?? gt("Check for updates"));
-  const disabled = showCheckIcon
+  const disabled = isChecking
     ? true
     : runsEverything
       ? false
@@ -404,7 +409,7 @@ function SidebarUpdateControl() {
   const handleCheckAnimationIteration = () => {
     setIsCheckAnimationLatched(
       shouldContinueDesktopUpdateCheckAnimation({
-        isChecking: state?.status === "checking" || isCheckingProviders,
+        isChecking,
         prefersReducedMotion,
       }),
     );
