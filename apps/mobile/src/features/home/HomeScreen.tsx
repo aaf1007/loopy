@@ -105,8 +105,10 @@ import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import {
   HomeInactiveWorktreesRow,
   HomeWorktreeHeader,
+  HomeProjectRow,
   HomeWorktreeRow,
   useHomeWorktrees,
+  useHomeProjectSections,
   type StartCheckoutChat,
 } from "./HomeWorktreeRows";
 import { BotHomes } from "./BotHomes";
@@ -460,7 +462,24 @@ export function HomeScreen(props: HomeScreenProps) {
     threads: props.threads,
     openThreadKey,
   });
-  const threadListV2Items = worktrees.items;
+  const sortedProjects = pickableProjectGroups(
+    sortHomeProjectScopes({
+      scopes: projectScopes,
+      threads: props.threads,
+      pendingTasks: props.pendingTasks,
+      projectSortOrder: props.projectSortOrder,
+    }),
+  );
+  const {
+    items: threadListV2Items,
+    showProjects,
+    toggleProject,
+  } = useHomeProjectSections({
+    items: worktrees.items,
+    scopes: sortedProjects,
+    selectedProject: v2ScopedProjectGroup,
+    searchQuery: props.searchQuery,
+  });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
   const { onSelectThread } = props;
@@ -483,6 +502,11 @@ export function HomeScreen(props: HomeScreenProps) {
   }, [activateVisibleRows, swipeEnabled, threadListV2Items]);
 
   const renderV2Item = ({ item }: { readonly item: ThreadListV2ListItem }) => {
+    if (item.type === "v2-project") {
+      return (
+        <HomeProjectRow item={item} onToggle={toggleProject} onStart={props.onNewThreadInProject} />
+      );
+    }
     if (item.type === "v2-checkout") {
       return (
         <HomeWorktreeRow
@@ -619,7 +643,8 @@ export function HomeScreen(props: HomeScreenProps) {
         reorderSupported={
           item.item.pinned
             ? pinReorderEnvironmentIds.has(thread.environmentId)
-            : !worktrees.enabled &&
+            : !showProjects &&
+              !worktrees.enabled &&
               !workingShelfEnabled &&
               threadSortOrder === "manual" &&
               activeReorderEnvironmentIds.has(thread.environmentId)
@@ -651,6 +676,7 @@ export function HomeScreen(props: HomeScreenProps) {
     listEnvironments,
     savedConnectionsById: props.savedConnectionsById,
     searchQuery: props.searchQuery,
+    showProjects,
     worktreeView: worktrees.enabled,
     selectedThreadKey,
     threadSearchMatchByKey,
@@ -749,14 +775,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
           environments={props.environments}
-          projects={pickableProjectGroups(
-            sortHomeProjectScopes({
-              scopes: projectScopes,
-              threads: props.threads,
-              pendingTasks: [],
-              projectSortOrder: "updated_at",
-            }),
-          ).map((scope) => ({
+          projects={sortedProjects.map((scope) => ({
             key: scope.key,
             label: scope.title,
           }))}

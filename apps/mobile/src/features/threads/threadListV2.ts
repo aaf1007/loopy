@@ -509,7 +509,18 @@ export interface ThreadListV2InactiveCheckoutsItem {
   readonly expanded: boolean;
 }
 
+export interface ThreadListV2ProjectItem {
+  readonly type: "v2-project";
+  readonly key: string;
+  readonly scopeKey: string;
+  readonly title: string;
+  readonly project: EnvironmentProject | null;
+  readonly count: number;
+  readonly expanded: boolean;
+}
+
 export type ThreadListV2ListItem =
+  | ThreadListV2ProjectItem
   | ThreadListV2CheckoutItem
   | ThreadListV2InactiveCheckoutsItem
   | ThreadListV2ThreadListItem
@@ -522,6 +533,7 @@ export function isThreadListV2ListItem(value: {
   readonly type: string;
 }): value is ThreadListV2ListItem {
   return (
+    value.type === "v2-project" ||
     value.type === "v2-checkout" ||
     value.type === "v2-inactive-checkouts" ||
     value.type === "v2-thread" ||
@@ -538,6 +550,15 @@ export function threadListV2ListItemsAreEqual(
   item: ThreadListV2ListItem,
 ): boolean {
   switch (item.type) {
+    case "v2-project":
+      return (
+        previous.type === "v2-project" &&
+        previous.key === item.key &&
+        previous.project === item.project &&
+        previous.title === item.title &&
+        previous.count === item.count &&
+        previous.expanded === item.expanded
+      );
     case "v2-checkout":
       return (
         previous.type === "v2-checkout" &&
