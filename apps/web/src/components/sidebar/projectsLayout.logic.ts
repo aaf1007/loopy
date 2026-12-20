@@ -12,26 +12,33 @@ import {
 /** The one status mark a Projects layout row shows; anything else shows its age. */
 export type ProjectsLayoutDot = "attention" | "failed" | "unread" | "working";
 
-export function projectsLayoutDot(input: {
+interface ProjectsLayoutRowActivity {
   readonly status: SidebarThreadStatus;
   readonly isUnread: boolean;
   readonly isWoke: boolean;
-}): ProjectsLayoutDot | null {
+}
+
+export function projectsLayoutActivity(input: ProjectsLayoutRowActivity) {
   switch (input.status) {
     case "approval":
     case "input":
     case "request":
     case "limited":
-      return "attention";
+      return { kind: input.status, indicator: "attention" } as const;
     case "failed":
-      return "failed";
+      return { kind: "failed", indicator: "failed" } as const;
     case "working":
     case "preparing":
     case "waiting":
-      return "working";
+      return { kind: "working", indicator: "working" } as const;
     case "ready":
-      return input.isWoke ? "attention" : input.isUnread ? "unread" : null;
+      if (input.isWoke) return { kind: "woke", indicator: "attention" } as const;
+      return input.isUnread ? ({ kind: "unread", indicator: "unread" } as const) : null;
   }
+}
+
+export function projectsLayoutDot(input: ProjectsLayoutRowActivity): ProjectsLayoutDot | null {
+  return projectsLayoutActivity(input)?.indicator ?? null;
 }
 
 /** How many threads wait on the user: a question, an approval or a failure. */
