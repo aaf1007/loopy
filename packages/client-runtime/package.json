@@ -347,6 +347,14 @@
       "types": "./src/state/projectGrouping.ts",
       "default": "./src/state/projectGrouping.ts"
     },
+    "./state/project-profiles": {
+      "types": "./src/state/projectProfiles.ts",
+      "default": "./src/state/projectProfiles.ts"
+    },
+    "./state/project-profile-fixtures": {
+      "types": "./src/state/projectProfileFixtures.ts",
+      "default": "./src/state/projectProfileFixtures.ts"
+    },
     "./state/relay": {
       "types": "./src/state/relayDiscovery.ts",
       "default": "./src/state/relayDiscovery.ts"

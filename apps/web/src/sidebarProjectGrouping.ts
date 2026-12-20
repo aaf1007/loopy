@@ -11,6 +11,7 @@ import {
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { createProjectScopeResolver } from "@t3tools/client-runtime/state/project-profiles";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "./i18n/messages";
@@ -121,6 +122,25 @@ export function resolveSidebarProjectScopeKeys(input: {
   return [
     ...new Set(input.keys.flatMap((key) => resolveSidebarProjectScopeKey({ ...input, key }) ?? [])),
   ];
+}
+
+export function createSidebarProjectScopeResolver(input: {
+  readonly groups: readonly SidebarProjectSnapshot[];
+  readonly projects: readonly Project[];
+  readonly settings: ProjectGroupingSettings;
+  readonly connectedEnvironmentIds: readonly EnvironmentId[];
+  readonly canClearMissingScope: boolean;
+}) {
+  return createProjectScopeResolver({
+    groups: input.groups.map(({ projectKey, archived, memberProjectRefs }) => ({
+      key: projectKey,
+      archived,
+      memberProjectRefs,
+    })),
+    projects: input.projects,
+    connectedEnvironmentIds: input.connectedEnvironmentIds,
+    resolveMissingKey: (key) => resolveSidebarProjectScopeKey({ ...input, key }),
+  });
 }
 
 export function buildPhysicalToLogicalProjectKeyMap(input: {
