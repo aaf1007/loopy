@@ -1,13 +1,17 @@
 // @effect-diagnostics globalDate:off
 import type {
+  ProjectId,
   UsageBucket,
   UsageCategoryCost,
+  UsageCostSource,
   UsageDay,
   UsageModelFilter,
   UsageModelSelector,
+  UsageProjectShare,
   UsageResolution,
   UsageTokenTotals,
 } from "@t3tools/contracts";
+import { MAX_USAGE_PROJECT_SHARES } from "@t3tools/contracts";
 
 import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import { cacheSavingsUsd, lookupRate, priceUsage, type RateTable } from "./usagePricing.ts";
@@ -48,19 +52,42 @@ function makeDayFormatter(timeZone: string): (timestampMs: number) => string {
 const QUARTER_HOUR_MS = 15 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
-interface MutableBucket {
+interface MutableTotals {
   totals: { -readonly [K in keyof UsageTokenTotals]: number };
   costUsd: number;
   cacheSavingsUsd: number;
+  records: number;
+}
+
+type ProjectShare = MutableTotals & Pick<UsageProjectShare, "projectId" | "costSource">;
+
+interface MutableBucket extends MutableTotals {
+  projectShares?: Map<string, ProjectShare> | null;
   categoryCostUsd: UsageCategoryCost | null;
   fastCostUsd: number;
   ultrafastCostUsd: number;
   speedPremiumUsd: number;
-  records: number;
   unpricedRecords: number;
   unpricedTokens: number;
   providerReportedRecords: number;
   sessions: Set<string>;
+}
+
+function accumulateTotals(
+  target: MutableTotals,
+  record: UsageRecord,
+  costUsd: number,
+  savings: number,
+): void {
+  const totals = target.totals;
+  totals.uncachedInputTokens += record.totals.uncachedInputTokens;
+  totals.cachedInputTokens += record.totals.cachedInputTokens;
+  totals.cacheCreationTokens += record.totals.cacheCreationTokens;
+  totals.outputTokens += record.totals.outputTokens;
+  totals.reasoningTokens += record.totals.reasoningTokens;
+  target.costUsd += costUsd;
+  target.cacheSavingsUsd += savings;
+  target.records += 1;
 }
 
 export interface AggregateOptions {
@@ -154,6 +181,7 @@ export function canonicalModelFilter(
 
 export interface AggregateResult {
   readonly buckets: readonly UsageBucket[];
+  readonly projectSharesTruncated: boolean;
   readonly duplicatesDropped: number;
   readonly outOfWindow: number;
 }
@@ -224,6 +252,7 @@ function smallestGrokCopy(held: UsageRecord, copy: UsageRecord): UsageRecord {
 
 interface Contribution {
   record: UsageRecord;
+  projectId: ProjectId | null | undefined;
   /** Null when the first copy fell outside the window. */
   readonly bucket: MutableBucket | null;
 }
@@ -244,6 +273,8 @@ export class UsageAggregator {
     readonly bucket: MutableBucket;
   } | null = null;
   #duplicatesDropped = 0;
+  #shareCount = 0;
+  #projectSharesTruncated = false;
   #outOfWindow = 0;
 
   constructor(options: AggregateOptions) {
@@ -262,7 +293,7 @@ export class UsageAggregator {
     }
   }
 
-  add(input: UsageRecord, sourcePath?: string): boolean {
+  add(input: UsageRecord, sourcePath?: string, projectId?: ProjectId | null): boolean {
     if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
     const record = this.#mapModel(input);
     if (record.dedupeKey !== null) {
@@ -270,6 +301,7 @@ export class UsageAggregator {
       if (held !== undefined) {
         this.#duplicatesDropped += 1;
         if (held.bucket !== null) {
+          if (held.projectId !== projectId) held.projectId = null;
           held.record =
             record.provider === "grok"
               ? smallestGrokCopy(held.record, record)
@@ -280,13 +312,13 @@ export class UsageAggregator {
     }
 
     const bucket = this.#placeInWindow(record, sourcePath ?? "");
-    if (record.dedupeKey !== null) this.#seen.set(record.dedupeKey, { record, bucket });
+    if (record.dedupeKey !== null) this.#seen.set(record.dedupeKey, { record, bucket, projectId });
     if (bucket === null) {
       this.#outOfWindow += 1;
       return false;
     }
     // Keyed usage is counted in finish(), once all its copies are merged.
-    if (record.dedupeKey === null) this.#accumulate(bucket, record);
+    if (record.dedupeKey === null) this.#accumulate(bucket, record, projectId);
     if (record.sessionId.length > 0) bucket.sessions.add(record.sessionId);
     return true;
   }
@@ -315,16 +347,47 @@ export class UsageAggregator {
     return this.#bucketFor(day, hourIndex, record.provider, record.model, source);
   }
 
-  #accumulate(bucket: MutableBucket, record: UsageRecord): void {
-    const priced = priceUsage(this.#options.rates, record, this.#options.priceOverrides);
+  #projectShare(
+    bucket: MutableBucket,
+    projectId: ProjectId | null,
+    costSource: UsageCostSource,
+  ): ProjectShare | null {
+    if (bucket.projectShares === null) return null;
+    const key = costSource + ":" + (projectId ?? "");
+    const existing = bucket.projectShares?.get(key);
+    if (existing !== undefined) return existing;
+    if (this.#shareCount >= MAX_USAGE_PROJECT_SHARES) {
+      // Never expose a partial partition. The client can still count the whole parent bucket.
+      bucket.projectShares = null;
+      this.#projectSharesTruncated = true;
+      return null;
+    }
+    const share = {
+      projectId,
+      costSource,
+      totals: { ...EMPTY_TOTALS },
+      costUsd: 0,
+      cacheSavingsUsd: 0,
+      records: 0,
+    };
+    bucket.projectShares ??= new Map();
+    bucket.projectShares.set(key, share);
+    this.#shareCount++;
+    return share;
+  }
 
-    const totals = bucket.totals;
-    totals.uncachedInputTokens += record.totals.uncachedInputTokens;
-    totals.cachedInputTokens += record.totals.cachedInputTokens;
-    totals.cacheCreationTokens += record.totals.cacheCreationTokens;
-    totals.outputTokens += record.totals.outputTokens;
-    totals.reasoningTokens += record.totals.reasoningTokens;
-    bucket.costUsd += priced.costUsd;
+  #accumulate(
+    bucket: MutableBucket,
+    record: UsageRecord,
+    projectId: ProjectId | null | undefined,
+  ): void {
+    const priced = priceUsage(this.#options.rates, record, this.#options.priceOverrides);
+    const savings = cacheSavingsUsd(this.#options.rates, record, this.#options.priceOverrides);
+    accumulateTotals(bucket, record, priced.costUsd, savings);
+    if (projectId !== undefined) {
+      const share = this.#projectShare(bucket, projectId, priced.costSource);
+      if (share !== null) accumulateTotals(share, record, priced.costUsd, savings);
+    }
     if (priced.categoryCostUsd !== null) {
       const sum = bucket.categoryCostUsd;
       const add = priced.categoryCostUsd;
@@ -341,12 +404,6 @@ export class UsageAggregator {
     if (record.speed === "fast") bucket.fastCostUsd += priced.costUsd;
     if (record.speed === "ultrafast") bucket.ultrafastCostUsd += priced.costUsd;
     bucket.speedPremiumUsd += priced.speedPremiumUsd;
-    bucket.cacheSavingsUsd += cacheSavingsUsd(
-      this.#options.rates,
-      record,
-      this.#options.priceOverrides,
-    );
-    bucket.records += 1;
     if (priced.costSource === "unpriced") {
       bucket.unpricedRecords += 1;
       bucket.unpricedTokens +=
@@ -416,8 +473,8 @@ export class UsageAggregator {
   }
 
   finish(): AggregateResult {
-    for (const { record, bucket } of this.#seen.values()) {
-      if (bucket !== null) this.#accumulate(bucket, record);
+    for (const { record, bucket, projectId } of this.#seen.values()) {
+      if (bucket !== null) this.#accumulate(bucket, record, projectId);
     }
     this.#seen.clear();
     const buckets: UsageBucket[] = [];
@@ -455,6 +512,7 @@ export class UsageAggregator {
         unpricedRecords: bucket.unpricedRecords,
         unpricedTokens: bucket.unpricedTokens,
         sessions: bucket.sessions.size,
+        ...(bucket.projectShares ? { projectShares: [...bucket.projectShares.values()] } : {}),
       });
     }
     buckets.sort(
@@ -467,6 +525,7 @@ export class UsageAggregator {
 
     return {
       buckets,
+      projectSharesTruncated: this.#projectSharesTruncated,
       duplicatesDropped: this.#duplicatesDropped,
       outOfWindow: this.#outOfWindow,
     };

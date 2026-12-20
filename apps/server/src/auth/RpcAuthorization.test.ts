@@ -14,6 +14,7 @@ import {
   SecretProviderId,
   ThreadId,
   TurnItemId,
+  UsageDay,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
@@ -138,6 +139,49 @@ it("requires operate permission for tool updates even alongside a read-only chec
   );
   expect(requiredScopeForDeviceList({ updateTool: "hub" })).toBe(AuthOrchestrationOperateScope);
 });
+
+it.effect.each([
+  { scopes: [AuthDiagnosticsReadScope], missing: AuthOrchestrationReadScope },
+  { scopes: [AuthOrchestrationReadScope], missing: AuthDiagnosticsReadScope },
+])("rejects project usage without $missing before scanning", ({ scopes, missing }) =>
+  Effect.gen(function* () {
+    const method = WS_METHODS.serverGetUsageSummary;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+      ),
+    );
+    const input = {
+      sinceDay: UsageDay.make("2026-08-01"),
+      untilDay: UsageDay.make("2026-08-02"),
+      timeZone: "UTC",
+    };
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          group.toLayerHandler(method, () =>
+            Effect.succeed({
+              ...input,
+              contractVersion: 6,
+              readAt: "2026-08-02T00:00:00Z",
+              buckets: [],
+              sources: [],
+              scanDurationMs: 0,
+              pricing: { status: "unavailable", source: "test", knownModels: 0, fetchedAt: null },
+            }),
+          ),
+          RpcAuthorization.layer(scopes),
+        ),
+      ),
+    );
+    expect(
+      yield* client[method]({ ...input, includeProjectUsage: true }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: missing });
+    if (missing === AuthOrchestrationReadScope) {
+      expect((yield* client[method](input)).buckets).toEqual([]);
+    }
+  }),
+);
 
 describe("RPC scope middleware", () => {
   const tested = [WS_METHODS.serverProbe, WS_METHODS.serverRetryResourceTelemetry] as const;

@@ -25,11 +25,13 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as SqlClient from "effect/sql/SqlClient";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
@@ -45,6 +47,7 @@ import {
   usageTimestampFilter,
   UsageAggregator,
 } from "./usageAggregation.ts";
+import { resolveUsageProjects, usageNativeId } from "./usageProjects.ts";
 import {
   createOverrideRateTable,
   isUnlistedModel,
@@ -94,6 +97,12 @@ const scanReaders = BUILT_IN_USAGE_DRIVERS.flatMap((driver) =>
   driver.usage?.kind === "scan" ? [{ driver, reader: driver.usage }] : [],
 );
 
+const usageDrivers = new Map(
+  BUILT_IN_USAGE_DRIVERS.flatMap((driver) =>
+    driver.usage ? [[driver.usage.provider, driver.driverKind] as const] : [],
+  ),
+);
+
 const providerRateModels = new Map(
   BUILT_IN_USAGE_DRIVERS.flatMap(({ usage }) =>
     usage?.rateModel === undefined ? [] : [[usage.provider, usage.rateModel] as const],
@@ -105,6 +114,7 @@ const transcriptFormats = new Map(
 );
 
 interface TranscriptSource {
+  readonly instanceIds: ReadonlySet<ProviderInstanceId>;
   readonly provider: UsageProviderKind;
   readonly format: TranscriptUsageFormat<unknown>;
   readonly dir: string;
@@ -170,6 +180,8 @@ export class UsageService extends Context.Service<
 >()("t3/usage/UsageService") {}
 
 export const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const environment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
@@ -398,13 +410,17 @@ export const make = Effect.gen(function* () {
     const dirs: Array<TranscriptSource> = [];
     const pending: Array<ScannedDir> = [];
     const seen = new Set<string>();
+    const instancesBySource = new Map<string, Set<ProviderInstanceId>>();
     for (const { driver, reader } of transcriptReaders) {
       const { provider, format } = reader;
       const directories = yield* Effect.forEach(
         yield* usageInstances(driver, settings),
-        (instance) => reader.directories(instance, { awaitRefresh }),
+        (instance) =>
+          reader
+            .directories(instance, { awaitRefresh })
+            .pipe(Effect.map((entries) => entries.map((entry) => ({ ...entry, instance })))),
       );
-      for (const { dir: directory, fileName, refreshing } of directories.flat()) {
+      for (const { dir: directory, fileName, refreshing, instance } of directories.flat()) {
         if (refreshing) {
           const key = `${provider}\0${directory}`;
           if (seen.has(key)) continue;
@@ -437,10 +453,17 @@ export const make = Effect.gen(function* () {
           cacheDirty = true;
         }
         const key = `${provider}\0${dir}`;
+        const instanceIds = instancesBySource.get(key) ?? new Set<ProviderInstanceId>();
+        instancesBySource.set(key, instanceIds);
+        // A default-home fallback still counts history after that instance moved elsewhere.
+        if (instance.configured || settings.providerInstances[instance.instanceId] === undefined) {
+          instanceIds.add(instance.instanceId);
+        }
         if (seen.has(key)) continue;
         seen.add(key);
         const sourceId = yield* physicalSourceId(dir);
         dirs.push({
+          instanceIds,
           provider,
           format,
           dir,
@@ -682,6 +705,7 @@ export const make = Effect.gen(function* () {
   });
 
   interface ScannedDir {
+    readonly instanceIds?: ReadonlySet<ProviderInstanceId>;
     readonly provider: UsageProviderKind;
     readonly dir: string;
     readonly volumeId: string;
@@ -708,6 +732,7 @@ export const make = Effect.gen(function* () {
   ) {
     const { provider, format, dir, volumeId, physicalSourceId, fileName } = source;
     const identity = {
+      instanceIds: source.instanceIds,
       provider,
       dir,
       volumeId,
@@ -1001,9 +1026,20 @@ export const make = Effect.gen(function* () {
 
     // The models priced below, as UsageAggregator resolves them: an alias replaces rateModel.
     const rateModels = new Set<string>();
-    for (const files of filesByDir) {
+    const nativeIds = input.includeProjectUsage ? new Set<string>() : undefined;
+    for (const [index, files] of filesByDir.entries()) {
+      const supportsProjects = scannedDirs[index]?.instanceIds !== undefined;
       for (const file of files) {
         for (const record of file.records) {
+          if (
+            nativeIds &&
+            supportsProjects &&
+            record.timestampMs >= windowStartMs &&
+            record.timestampMs < windowEndMs
+          ) {
+            const nativeId = usageNativeId(record, file.path);
+            if (nativeId.length > 0) nativeIds.add(nativeId);
+          }
           const alias = modelAliases.get(record.model);
           const model = alias ?? record.model;
           if (priceOverrides.has(model.trim())) continue;
@@ -1014,6 +1050,13 @@ export const make = Effect.gen(function* () {
     // A saved answer prices with saved rates and the full scan after it refetches.
     if (!fromMemory) yield* refreshForUnlistedModels(rateModels);
 
+    const projectFor =
+      nativeIds === undefined
+        ? undefined
+        : yield* resolveUsageProjects(nativeIds).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.catchTags({ SqlError: () => Effect.undefined }),
+          );
     const summaryPricing = pricing();
 
     const aggregator = new UsageAggregator({
@@ -1075,6 +1118,7 @@ export const make = Effect.gen(function* () {
       index,
       {
         provider,
+        instanceIds,
         dir,
         volumeId,
         physicalSourceId,
@@ -1085,6 +1129,7 @@ export const make = Effect.gen(function* () {
         hostId: sourceHostId,
       },
     ] of scannedDirs.entries()) {
+      const driver = usageDrivers.get(provider);
       let scannedFiles = 0;
       let skippedFiles = 0;
       let malformedRecords = 0;
@@ -1120,7 +1165,11 @@ export const make = Effect.gen(function* () {
             eventOccurrences.set(key, occurrence);
             usageRecord = { ...record, dedupeKey: key + ":" + occurrence };
           }
-          if (aggregator.add(usageRecord, dir)) {
+          const projectId =
+            projectFor && driver && instanceIds
+              ? projectFor(driver, instanceIds, usageNativeId(record, file.path))
+              : undefined;
+          if (aggregator.add(usageRecord, dir, projectId)) {
             counted = true;
             if (record.sessionId.length > 0) sessionIds.add(record.sessionId);
           }
@@ -1195,6 +1244,21 @@ export const make = Effect.gen(function* () {
       sinceDay: input.sinceDay,
       untilDay: input.untilDay,
       buckets: aggregated.buckets,
+      ...(input.includeProjectUsage
+        ? {
+            projectUsage: {
+              environmentId: yield* environment.getEnvironmentId,
+              status:
+                projectFor === undefined
+                  ? "unavailable"
+                  : aggregated.projectSharesTruncated
+                    ? "truncated"
+                    : "available",
+              // Cursor conversation IDs and Antigravity database names are not adapter thread refs.
+              unsupportedProviders: ["cursor", "antigravity"],
+            },
+          }
+        : {}),
       sources,
       pricing: summaryPricing,
       scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
@@ -1233,6 +1297,7 @@ export const make = Effect.gen(function* () {
       input.awaitRefresh === true,
       provisional,
       input.modelFilter ?? null,
+      input.includeProjectUsage === true,
     ]);
 
   const readSummary = Effect.fn("UsageService.readSummary")(function* (

@@ -1,8 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
+import {
+  EnvironmentId,
+  MAX_USAGE_PROJECT_SHARES,
+  ProjectId,
+  UsageSummary,
+  USAGE_CONTRACT_VERSION,
+  UsageDay,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
 import { resolveModelAliases, UsageAggregator } from "./usageAggregation.ts";
 import type { RateTable } from "./usagePricing.ts";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
+
+const encodeSummary = Schema.encodeSync(Schema.fromJsonString(UsageSummary));
 
 const rates: RateTable = new Map([
   [
@@ -71,6 +82,63 @@ function aggregate(
 }
 
 describe("UsageAggregator", () => {
+  it("bounds the encoded project breakdown and never returns part of an overflowing bucket", () => {
+    const window = {
+      timeZone: "UTC",
+      sinceDay: UsageDay.make("2026-08-01"),
+      untilDay: UsageDay.make("2026-08-30"),
+    };
+    const aggregator = new UsageAggregator({ ...window, rates });
+    const project = (index: number) =>
+      ProjectId.make(`00000000-1234-5678-9abc-${String(index).padStart(12, "0")}`);
+    for (let day = 1; day <= 30; day++) {
+      for (const model of ["claude-fable-5", "orbit", "drift"]) {
+        for (let index = 0; index < 10; index++) {
+          aggregator.add(
+            record({ timestampMs: Date.UTC(2026, 7, day), model }),
+            "/sessions",
+            project(index),
+          );
+        }
+      }
+    }
+    const { buckets, projectSharesTruncated } = aggregator.finish();
+    expect(projectSharesTruncated).toBe(false);
+    expect(buckets).toHaveLength(90);
+    const summary: UsageSummary = {
+      ...window,
+      buckets,
+      sources: [],
+      contractVersion: USAGE_CONTRACT_VERSION,
+      pricing: { source: "fixture", status: "cached", fetchedAt: null, knownModels: 1 },
+      scanDurationMs: 1,
+      readAt: "2026-08-31T00:00:00Z",
+    };
+    const bytes = (input: UsageSummary) => new TextEncoder().encode(encodeSummary(input)).length;
+    const detailed = bytes({
+      ...summary,
+      projectUsage: {
+        environmentId: EnvironmentId.make("usage-test"),
+        status: "available",
+        unsupportedProviders: ["cursor", "antigravity"],
+      },
+    });
+    const ordinary = bytes({
+      ...summary,
+      buckets: buckets.map(({ projectShares: _, ...bucket }) => bucket),
+    });
+    expect(detailed - ordinary).toBeLessThan(300_000);
+
+    const large = new UsageAggregator({ ...window, rates });
+    for (let index = 0; index <= MAX_USAGE_PROJECT_SHARES; index++) {
+      large.add(record(), "/sessions", project(index));
+    }
+    const overflow = large.finish();
+    expect(overflow.projectSharesTruncated).toBe(true);
+    expect(overflow.buckets[0]?.records).toBe(MAX_USAGE_PROJECT_SHARES + 1);
+    expect(overflow.buckets[0]?.projectShares).toBeUndefined();
+  });
+
   it("splits a bucket's cost by category and speed", () => {
     const [bucket] = aggregate([record(), record({ speed: "fast" })]).buckets;
 
