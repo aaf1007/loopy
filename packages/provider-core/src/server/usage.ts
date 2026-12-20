@@ -17,6 +17,8 @@ export interface UsageRecord {
   readonly model: string;
   readonly rateModel?: string;
   readonly sessionId: string;
+  /** A surviving fork copy counts for Usage, but its enclosing session did not incur the cost. */
+  readonly copiedIntoSession?: true;
   readonly totals: UsageTokenTotals;
   /** The part of `totals.cacheCreationTokens` written with a 1-hour TTL. */
   readonly cacheCreation1hTokens?: number;
@@ -87,6 +89,8 @@ export interface ProviderUsageInstance<Config> {
 
 export interface ProviderUsageScan {
   readonly dir: string;
+  /** Only for sources whose record session IDs match this driver's native thread refs. */
+  readonly instanceIds?: ReadonlySet<ProviderInstanceId>;
   readonly volumeId?: string;
   readonly hostId?: string;
   readonly status?: UsageSource["status"];

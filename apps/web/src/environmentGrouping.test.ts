@@ -1,4 +1,5 @@
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -8,6 +9,7 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   buildSidebarProjectSnapshots,
+  createSidebarProjectScopeResolver,
   resolveSidebarProjectScopeKey,
   getSidebarProjectSettingsKey,
 } from "./sidebarProjectGrouping";
@@ -47,6 +49,40 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 }
 
 describe("environment grouping", () => {
+  it("uses the manual scratch alias for profiles without widening a missing named scope", () => {
+    const { app, appKey, local, settings, work } = projectProfileFixtures();
+    const projects = [{ ...app, isScratch: true as const }];
+    const groups = buildSidebarProjectSnapshots({
+      projects,
+      settings,
+      primaryEnvironmentId: local,
+      groupScratchProjects: true,
+      resolveEnvironmentLabel: () => null,
+    });
+    const resolve = createSidebarProjectScopeResolver({
+      groups,
+      projects,
+      settings,
+      connectedEnvironmentIds: [local],
+      canClearMissingScope: true,
+    });
+    const profile = { ...work, projectKeys: [appKey, groups[0]!.projectKey] };
+    const named = resolve({ kind: "profile", profile });
+    expect(named.projectKeys).toEqual([groups[0]!.projectKey]);
+    expect(named.projectRefs).toEqual([{ environmentId: local, projectId: app.id }]);
+    expect(resolve({ kind: "manual", projectKeys: [appKey] }).projectRefs).toEqual(
+      named.projectRefs,
+    );
+    expect(resolve({ kind: "manual", projectKeys: ["missing"] }).kind).toBe("all");
+    expect(
+      resolve({ kind: "profile", profile: { ...profile, projectKeys: ["missing"] } }),
+    ).toMatchObject({
+      kind: "profile",
+      scopedProjectKeys: new Set(),
+      unavailableProjectKeys: ["missing"],
+    });
+  });
+
   it("opens physical scratch settings from the merged filter, including a remote thread target", () => {
     const local = makeProject({
       title: "No project",

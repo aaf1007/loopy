@@ -1,6 +1,7 @@
 import {
   CLIENT_GUARDED_RPC_SCOPES,
   type DeviceListInput,
+  type UsageSummaryInput,
   clientRpcRequiredScopes,
   containsSecretReference,
   authScopeRequiredResponse,
@@ -325,6 +326,12 @@ const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
 ): ReadonlyArray<AuthEnvironmentScope> => {
+  if (
+    method === WS_METHODS.serverGetUsageSummary &&
+    (payload as UsageSummaryInput).includeProjectUsage === true
+  ) {
+    return [AuthDiagnosticsReadScope, AuthOrchestrationReadScope];
+  }
   if (method === WS_METHODS.serverRetryResourceTelemetry) {
     return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
   }

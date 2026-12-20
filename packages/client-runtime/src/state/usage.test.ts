@@ -1,17 +1,28 @@
 import {
+  AuthDiagnosticsReadScope,
+  AuthOrchestrationReadScope,
   EnvironmentId,
+  USAGE_MERGE_COMPATIBLE_SINCE,
   UsageDay,
   USAGE_CONTRACT_VERSION,
   type UsageModelFilter,
-  type UsageSummary,
+  UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
+import { mergeUsage } from "@t3tools/shared/usageMerge";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
-import { refreshUsage, refreshUsageLimits } from "./usage.ts";
+import { expectedProjectUsage, projectUsageFixture } from "./usage.fixture.ts";
+import {
+  projectUsageSummaryInput,
+  readProjectUsage,
+  refreshUsage,
+  refreshUsageLimits,
+} from "./usage.ts";
 
 const input = {
   sinceDay: UsageDay.make("2026-09-05"),
@@ -28,6 +39,115 @@ const summary: UsageSummary = {
   pricing,
   scanDurationMs: 1,
 };
+
+const decodeSummary = Schema.decodeSync(UsageSummary);
+
+describe("project usage", () => {
+  it("uses the same owners as Usage before qualifying local IDs, including a shared account and repeated mount", () => {
+    const local = projectUsageFixture("a");
+    const remote = projectUsageFixture("b");
+    const mirror = { ...local, environmentId: EnvironmentId.make("mirror") };
+    const answers = [local, remote, mirror];
+    const { rows } = readProjectUsage(answers);
+    expect(
+      rows.filter((row) => row.project).map(({ project, totalTokens }) => [project, totalTokens]),
+    ).toEqual([
+      [{ environmentId: "a", projectId: "same-local-id" }, 25],
+      [{ environmentId: "b", projectId: "same-local-id" }, 25],
+    ]);
+    expect(
+      rows.filter((row) => row.attribution === "unsupported").map((row) => row.totalTokens),
+    ).toEqual([10]);
+    expect(
+      rows.filter((row) => row.attribution === "unattributed").map((row) => row.totalTokens),
+    ).toEqual([5, 5]);
+    const totals = {
+      totalTokens: rows.reduce((n, row) => n + row.totalTokens, 0),
+      costUsd: rows.reduce((n, row) => n + row.costUsd, 0),
+      records: rows.reduce((n, row) => n + row.records, 0),
+      unpricedTokens: rows.reduce((n, row) => n + (row.unpricedTokens ?? 0), 0),
+    };
+    expect(totals).toEqual(expectedProjectUsage);
+    const ordinary = mergeUsage(answers, USAGE_CONTRACT_VERSION);
+    expect(ordinary).toMatchObject({
+      totalTokens: totals.totalTokens,
+      costUsd: totals.costUsd,
+      records: totals.records,
+    });
+    expect(ordinary.models.reduce((n, model) => n + model.unpricedTokens, 0)).toBe(
+      totals.unpricedTokens,
+    );
+  });
+
+  it("does not expose cached project identities after either permission is withdrawn", () => {
+    const answer = projectUsageFixture("a");
+    const modelFilter = { exclude: [{ model: "hidden" }] };
+    expect(projectUsageSummaryInput({ input, modelFilter, session: answer.session })).toEqual({
+      ...input,
+      includeProjectUsage: true,
+      modelFilter,
+    });
+    const diagnostics = { authenticated: true, permissions: [AuthDiagnosticsReadScope] };
+    expect(projectUsageSummaryInput({ input, session: diagnostics })?.includeProjectUsage).toBe(
+      false,
+    );
+    const restricted = readProjectUsage([{ ...answer, session: diagnostics }]);
+    expect(restricted.rows.map((row) => [row.attribution, row.totalTokens])).toEqual([
+      ["unavailable", 30],
+      ["unavailable", 10],
+    ]);
+    expect(JSON.stringify(restricted)).not.toContain("same-local-id");
+    const stale = readProjectUsage([{ ...answer, environmentId: EnvironmentId.make("other") }]);
+    expect(stale.rows.every((row) => row.project === null)).toBe(true);
+    for (const session of [
+      null,
+      { authenticated: true, permissions: [AuthOrchestrationReadScope] },
+    ]) {
+      expect(projectUsageSummaryInput({ input, session })).toBeNull();
+      expect(readProjectUsage([{ ...answer, session }]).rows).toEqual([]);
+    }
+  });
+
+  it("keeps compatible legacy totals, skips incompatible hosts and falls back to a whole truncated bucket", () => {
+    const answer = projectUsageFixture("a");
+    const { projectUsage: _, ...plain } = answer.summary;
+    const legacy = decodeSummary({
+      ...plain,
+      contractVersion: USAGE_MERGE_COMPATIBLE_SINCE,
+      buckets: plain.buckets.map(({ projectShares: _, ...bucket }) => bucket),
+    });
+    const old = readProjectUsage([{ ...answer, summary: legacy }]);
+    expect(old.rows.map((row) => [row.attribution, row.totalTokens])).toEqual([
+      ["unavailable", 30],
+      ["unavailable", 10],
+    ]);
+    const incompatible = readProjectUsage([
+      { ...answer, summary: { ...legacy, contractVersion: USAGE_MERGE_COMPATIBLE_SINCE - 1 } },
+    ]);
+    expect(incompatible.rows).toEqual([]);
+    expect(incompatible.contractMismatches[0]?.direction).toBe("serverBehind");
+    const limited = readProjectUsage([
+      {
+        ...answer,
+        summary: {
+          ...legacy,
+          projectUsage: {
+            environmentId: answer.environmentId,
+            status: "truncated",
+            unsupportedProviders: ["cursor"],
+          },
+        },
+      },
+    ]);
+    expect(limited.rows[0]).toMatchObject({
+      attribution: "truncated",
+      project: null,
+      totalTokens: 30,
+      unpricedTokens: 5,
+    });
+  });
+});
+
 const registries: AtomRegistry.AtomRegistry[] = [];
 afterEach(() => {
   for (const registry of registries.splice(0)) registry.dispose();

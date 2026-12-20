@@ -1,3 +1,4 @@
+import type { ProviderInstanceId } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
   totalTokens,
@@ -213,7 +214,7 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
       // names its original as (session, seq). A fork whose boundary is gone keeps its usage.
       const forks = new Map<
         string,
-        { readonly parent: string; readonly lastCopiedSeq: number; readonly created: number }
+        { readonly parent: string; readonly lastCopiedSeq: number | null; readonly created: number }
       >();
       if (
         tables.has("session_v2") &&
@@ -235,16 +236,16 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
                   WHEN 'before' THEN copied.seq < boundary.seq
                 END) AS last_copied_seq
            FROM session_v2 AS fork
-           JOIN session_message AS boundary
+           LEFT JOIN session_message AS boundary
              ON boundary.session_id = fork.fork_session_id
             AND boundary.id = json_extract(fork.fork_boundary, '$.messageID')
            WHERE fork.fork_session_id IS NOT NULL AND json_valid(fork.fork_boundary)`,
         );
         for (const row of resolved) {
-          if (typeof row.last_copied_seq !== "number" || typeof row.created !== "number") continue;
+          if (typeof row.created !== "number") continue;
           forks.set(text(row.id), {
             parent: text(row.parent),
-            lastCopiedSeq: row.last_copied_seq,
+            lastCopiedSeq: typeof row.last_copied_seq === "number" ? row.last_copied_seq : null,
             created: row.created,
           });
         }
@@ -255,6 +256,7 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
         for (
           let fork = forks.get(session);
           fork !== undefined &&
+          fork.lastCopiedSeq !== null &&
           seq <= fork.lastCopiedSeq &&
           created < fork.created &&
           !visited.has(session);
@@ -361,6 +363,11 @@ export const readOpenCodeUsage = Effect.fn("readOpenCodeUsage")(function* (
             const copyOf = original(record.sessionId, row.seq, record.timestampMs);
             if (originals.has(copyOf)) continue;
             originals.add(copyOf);
+            const fork = forks.get(record.sessionId);
+            if (fork && record.timestampMs < fork.created) {
+              append(file.records, { ...record, copiedIntoSession: true });
+              continue;
+            }
           }
           append(file.records, record);
         }
@@ -494,19 +501,27 @@ export const openCodeUsageReader: ProviderUsageReader<OpenCodeSettings, OpenCode
   provider: "opencode",
   scan: Effect.fn("openCodeUsageReader.scan")(function* ({
     instances,
+    settings,
     windowStartMs,
     retentionCutoffMs,
   }) {
-    const roots = new Set<string>();
+    const roots = new Map<string, Set<ProviderInstanceId>>();
     for (const instance of instances) {
-      for (const root of yield* resolveOpenCodeDataDirs(instance.environment)) roots.add(root);
+      for (const root of yield* resolveOpenCodeDataDirs(instance.environment)) {
+        const ids = roots.get(root) ?? new Set<ProviderInstanceId>();
+        if (instance.configured || settings.providerInstances[instance.instanceId] === undefined) {
+          ids.add(instance.instanceId);
+        }
+        roots.set(root, ids);
+      }
     }
     return yield* Effect.forEach(
       roots,
-      (dir) =>
+      ([dir, instanceIds]) =>
         readOpenCodeUsage(dir, windowStartMs, retentionCutoffMs).pipe(
           Effect.map((result) => ({
             dir,
+            instanceIds,
             files: result.missing && !result.error ? null : result.files,
             status: result.error ? ("partial" as const) : ("ok" as const),
             ...(result.error ? { message: "Some OpenCode history could not be read." } : {}),

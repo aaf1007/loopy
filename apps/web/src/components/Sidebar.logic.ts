@@ -41,6 +41,7 @@ import {
   type ThreadSortInput,
 } from "@t3tools/client-runtime/state/thread-sort";
 import type { SidebarThreadSummary, Thread } from "../types";
+import { parseTimestampDate } from "../timestampFormat";
 import { normalizeSearchText } from "../lib/utils";
 import { isLatestRunSettled } from "../session-logic";
 import { THREAD_STATUS_TEXT } from "@t3tools/client-runtime/state/thread-activity-announcement";
@@ -1015,6 +1016,28 @@ export function resolveSidebarRowStatus(
   // A runtime failure without a failed run has nothing to date it, so it stays.
   if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
   return hasUnseenRunFailure(thread) ? status : "ready";
+}
+
+export function resolveSidebarRowActivity(
+  thread: SidebarThreadSummary,
+  input: { readonly localLastVisitedAt: string | undefined; readonly wokeAt: string | null },
+) {
+  const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, input.localLastVisitedAt);
+  const visited =
+    thread.lastVisitedAt === undefined && lastVisitedAt !== undefined
+      ? { ...thread, lastVisitedAt }
+      : thread;
+  const wokeAt = input.wokeAt === null ? null : parseTimestampDate(input.wokeAt);
+  const lastVisit =
+    wokeAt === null || lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
+  return {
+    status: resolveSidebarRowStatus(visited),
+    isUnread: hasUnseenCompletion(visited),
+    isWoke:
+      wokeAt !== null &&
+      (lastVisit === null || lastVisit < wokeAt) &&
+      thread.settledOverride !== "settled",
+  };
 }
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */

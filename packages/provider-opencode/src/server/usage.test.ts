@@ -443,6 +443,14 @@ describe("readOpenCodeUsage", () => {
       yield* db.unsafe("DELETE FROM session_message WHERE session_id = ?", [source.id]);
       yield* db.unsafe("DELETE FROM session_v2 WHERE id = ?", [source.id]);
       const remaining = (yield* readOpenCodeUsage(dir, 0)).files.flatMap((file) => file.records);
+      assert.isTrue(
+        remaining.find((record) => record.dedupeKey === "opencode:msg_1607ab38e001GxURO0NU4GY4Az_2")
+          ?.copiedIntoSession,
+      );
+      assert.isUndefined(
+        remaining.find((record) => record.dedupeKey === "opencode:msg_forkreply000000000000003")
+          ?.copiedIntoSession,
+      );
       assert.includeMembers(
         remaining.map((record) => record.dedupeKey),
         ["opencode:msg_1607ab38e001GxURO0NU4GY4Az_2", "opencode:msg_forkreply000000000000003"],

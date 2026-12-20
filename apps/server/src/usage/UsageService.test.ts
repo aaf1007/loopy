@@ -16,11 +16,12 @@ import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { mergeUsage } from "@t3tools/shared/usageMerge";
 import {
   EnvironmentId,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   UsageDay,
   type UsageSource,
-  type UsageSummary,
+  UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
@@ -41,6 +42,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as ServerConfig from "../config.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CodexUsageHistory from "./CodexUsageHistory.ts";
@@ -73,6 +75,9 @@ vi.mock("../../../../packages/provider-muse/src/server/sdk.ts", async (importOri
   };
 });
 
+const summaryJson = Schema.fromJsonString(UsageSummary);
+const encodeSummary = Schema.encodeEffect(summaryJson);
+const decodeSummary = Schema.decodeEffect(summaryJson);
 const encodeUnknownJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeUnknownJsonString = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -82,12 +87,14 @@ function claudeLine(
   outputTokens: number,
   model = "claude-fable-5",
   sessionId = "session-1",
+  costUSD?: number,
 ): string {
   return `${JSON.stringify({
     type: "assistant",
     timestamp: "2026-08-01T10:00:00Z",
     requestId: `req_${id}`,
     sessionId,
+    costUSD,
     message: {
       id: `msg_${id}`,
       model,
@@ -140,7 +147,9 @@ const WINDOW: UsageSummaryInput = {
 
 const setup = Effect.gen(function* () {
   const home = yield* Effect.promise(() =>
-    NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "usage-service-test-")),
+    NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "usage-service-test-")).then((dir) =>
+      NodeFSP.realpath(dir),
+    ),
   );
   yield* Effect.addFinalizer(() =>
     Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
@@ -198,6 +207,11 @@ const layerService = (input: {
   readonly secretStore?: Partial<ServerSecretStore.ServerSecretStore["Service"]>;
 }) =>
   layerCursorUsageAccounts(CursorAccountReader.layer).pipe(
+    Layer.provideMerge(
+      Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("usage-test")),
+      }),
+    ),
     Layer.provideMerge(AntigravityUsage.layer),
     Layer.provideMerge(MuseUsageHome.layer),
     Layer.provideMerge(ProviderHostLive.layer),
@@ -338,6 +352,34 @@ function cursorSource(summary: { readonly sources: readonly UsageSource[] }) {
 function cursorSources(summary: { readonly sources: readonly UsageSource[] }) {
   return summary.sources.filter((source) => source.fingerprint.provider === "cursor");
 }
+
+const seedUsageOwner = Effect.fn("UsageServiceTest.seedUsageOwner")(function* ({
+  driver,
+  instanceId = driver,
+  nativeId,
+  projectId,
+  strength = "strong",
+}: {
+  driver: string;
+  instanceId?: string;
+  nativeId: string;
+  projectId: string;
+  strength?: "strong" | "weak";
+}) {
+  const sql = yield* SqlClient.SqlClient;
+  const id = [instanceId, nativeId, projectId].join(":");
+  const ref = encodeUnknownJsonString({ nativeThreadRef: { driver, nativeId, strength } });
+  yield* sql`INSERT OR IGNORE INTO projection_projects
+    (project_id,title,workspace_root,scripts_json,created_at,updated_at)
+    VALUES (${projectId}, 'same-name', ${"/workspace/" + projectId + "/same-name"}, '[]', 'now', 'now')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_threads (
+    thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at,
+    updated_at, payload_json
+  ) VALUES (${id}, ${projectId}, 'private-title', ${driver}, 'full-access', 'default', 'now', 'now', '{}')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_provider_threads (
+    provider_thread_id, thread_id, driver, provider, provider_instance_id, status, updated_at, payload_json
+  ) VALUES (${id}, ${id}, ${driver}, ${instanceId}, ${instanceId}, 'idle', 'now', ${ref})`;
+});
 
 const seedCodexHistory = (input: {
   id: string;
@@ -526,6 +568,167 @@ describe("Codex usage history", () => {
 });
 
 describe("UsageService", () => {
+  it.effect(
+    "partitions one authorized scan by strong source-local refs without changing ordinary totals",
+    () =>
+      Effect.gen(function* () {
+        const { home, settings, transcript } = yield* setup;
+        const timestamp = "2026-08-01T10:00:00Z";
+        const sessions = NodePath.join(home, "codex", "sessions");
+        const grok = NodePath.join(home, "grok", "sessions", "same-name");
+        const openCode = NodePath.join(home, "opencode", "storage", "message", "same-name");
+        const usage = {
+          input_tokens: 20,
+          cached_input_tokens: 7,
+          output_tokens: 5,
+          reasoning_output_tokens: 3,
+        };
+        const rollout =
+          [
+            { type: "session_meta", payload: { id: "shared-id" } },
+            { type: "turn_context", payload: { model: "unlisted" } },
+            {
+              type: "event_msg",
+              timestamp,
+              payload: { type: "token_count", info: { last_token_usage: usage } },
+            },
+            { type: "token_usage_record", timestamp, payload: { response_id: "response", usage } },
+          ]
+            .map((line) => encodeUnknownJsonString(line))
+            .join("\n") + "\n";
+        yield* Effect.promise(async () => {
+          for (const dir of [sessions, grok, openCode])
+            await NodeFSP.mkdir(dir, { recursive: true });
+          for (const name of ["original", "worktree-copy"]) {
+            await NodeFSP.writeFile(NodePath.join(sessions, name + ".jsonl"), rollout);
+          }
+          await NodeFSP.writeFile(
+            transcript,
+            ["shared-id", "ambiguous", "weak", "other-home", "deleted", ""]
+              .map((id, i) => claudeLine(i, 5, "claude-fable-5", id))
+              .join("") + claudeLine(6, 5, "claude-fable-5", "shared-id", 2),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(grok, "updates.jsonl"),
+            encodeUnknownJsonString({
+              timestamp: Date.parse(timestamp) / 1000,
+              params: {
+                sessionId: "grok-session",
+                update: {
+                  sessionUpdate: "turn_completed",
+                  prompt_id: "prompt",
+                  usage: { inputTokens: 10, outputTokens: 3, costUsdTicks: 5_000_000_000 },
+                },
+              },
+            }) + "\n",
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(openCode, "msg.json"),
+            encodeUnknownJsonString({
+              id: "msg",
+              sessionID: "oc",
+              role: "assistant",
+              modelID: "custom",
+              cost: 1,
+              time: { created: Date.parse(timestamp) },
+              tokens: { input: 10, output: 5, reasoning: 2, cache: { read: 20, write: 3 } },
+            }),
+          );
+        });
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* seedUsageOwner({ driver: "codex", nativeId: "shared-id", projectId: "one" });
+          yield* seedUsageOwner({ driver: "opencode", nativeId: "oc", projectId: "two" });
+          yield* seedUsageOwner({ driver: "grok", nativeId: "grok-session", projectId: "two" });
+          const driver = "claudeAgent";
+          yield* seedUsageOwner({ driver, nativeId: "shared-id", projectId: "two" });
+          for (const projectId of ["one", "two"])
+            yield* seedUsageOwner({ driver, nativeId: "ambiguous", projectId });
+          yield* seedUsageOwner({
+            driver,
+            nativeId: "weak",
+            projectId: "secret",
+            strength: "weak",
+          });
+          yield* seedUsageOwner({
+            driver,
+            nativeId: "other-home",
+            projectId: "secret",
+            instanceId: "other",
+          });
+          yield* seedUsageOwner({ driver, nativeId: "deleted", projectId: "removed" });
+          yield* sql`UPDATE projection_projects SET deleted_at='now' WHERE project_id='removed'`;
+          const service = yield* UsageService.make;
+          const requested = { ...WINDOW, includeProjectUsage: true };
+          using list = vi.spyOn(NodeFSP, "readdir");
+          list.mockClear();
+          const [plain, detailed, secondView] = yield* Effect.all(
+            [
+              service.readSummary(WINDOW),
+              service.readSummary(requested),
+              service.readSummary(requested),
+            ],
+            { concurrency: 3 },
+          );
+          assert.strictEqual(secondView, detailed);
+          assert.strictEqual(list.mock.calls.filter(([path]) => path === sessions).length, 2);
+          assert.isUndefined(plain.projectUsage);
+          assert.strictEqual(detailed.projectUsage?.status, "available");
+          assert.strictEqual(detailed.projectUsage?.environmentId, "usage-test");
+          assert.deepStrictEqual(
+            detailed.buckets.map(({ projectShares: _, ...bucket }) => bucket),
+            [...plain.buckets],
+          );
+          const encoded = yield* encodeSummary(detailed);
+          assert.notMatch(encoded, /private-title|secret|removed|shared-id|grok-session/);
+          const decoded = yield* decodeSummary(encoded);
+          const shares = decoded.buckets.flatMap((bucket) => bucket.projectShares ?? []);
+          assert.deepStrictEqual(
+            shares.map((r) => [r.projectId, r.costSource, r.records, totalTokens(r.totals)]),
+            [
+              ["two", "modelPriced", 1, 15],
+              [null, "modelPriced", 5, 75],
+              ["two", "providerReported", 1, 15],
+              ["one", "unpriced", 2, 50],
+              ["two", "providerReported", 1, 13],
+              ["two", "providerReported", 1, 40],
+            ],
+          );
+          assert.deepStrictEqual(shares[3]?.totals, {
+            uncachedInputTokens: 26,
+            cachedInputTokens: 14,
+            cacheCreationTokens: 0,
+            outputTokens: 10,
+            reasoningTokens: 6,
+          });
+          assert.approximately(
+            shares.reduce((sum, share) => sum + share.costUsd, 0),
+            3.5021,
+            1e-10,
+          );
+          for (const bucket of decoded.buckets) {
+            assert.strictEqual(
+              bucket.projectShares?.reduce((sum, share) => sum + totalTokens(share.totals), 0),
+              totalTokens(bucket.totals),
+            );
+            assert.approximately(
+              bucket.projectShares!.reduce((sum, share) => sum + share.costUsd, 0),
+              bucket.costUsd,
+              1e-10,
+            );
+          }
+          yield* sql`ALTER TABLE orchestration_v2_projection_provider_threads RENAME TO unavailable`;
+          const unavailable = yield* service.readSummary(requested);
+          assert.strictEqual(unavailable.projectUsage?.status, "unavailable");
+          assert.deepStrictEqual(unavailable.buckets, plain.buckets);
+        }).pipe(
+          Effect.provide(
+            layerService({ home, settings, prefix: "project-usage", ratesDocument: COPY_RATES }),
+          ),
+        );
+      }),
+  );
+
   it.effect("keeps pricing metadata paired with the rates used during a concurrent refresh", () =>
     Effect.gen(function* () {
       const { home, settings } = yield* setup;
@@ -1130,6 +1333,25 @@ describe("UsageService", () => {
           const service = yield* UsageService.make;
           const first = yield* service.readSummary(WINDOW);
           const pi = first.buckets.filter((bucket) => bucket.provider === "pi");
+          for (const name of ["parent", "fork"]) {
+            const nativeId = NodePath.join(dir, name + ".jsonl");
+            yield* seedUsageOwner({
+              driver: "pi",
+              instanceId: "pi-extra",
+              nativeId,
+              projectId: name,
+            });
+          }
+          const projected = yield* service.readSummary({ ...WINDOW, includeProjectUsage: true });
+          const owners = projected.buckets
+            .filter((bucket) => bucket.provider === "pi")
+            .map((bucket) => [bucket.model, bucket.projectShares?.[0]?.projectId]);
+          assert.deepStrictEqual(owners, [
+            ["anthropic/actual-model", null],
+            ["openai/actual-model", "parent"],
+            ["openai/another-model", "fork"],
+            ["Tools/summaries", null],
+          ]);
           assert.strictEqual(
             pi.reduce((total, bucket) => total + bucket.costUsd, 0),
             44,
@@ -1408,6 +1630,22 @@ describe("UsageService", () => {
             summary.buckets.filter((bucket) => bucket.provider === "muse");
           const first = yield* service.readSummary({ ...window, awaitRefresh: true });
           const buckets = muse(first);
+          for (const nativeId of ["parent", "child"]) {
+            yield* seedUsageOwner({ driver: "muse", nativeId, projectId: "one" });
+          }
+          const detailed = yield* service.readSummary({
+            ...window,
+            includeProjectUsage: true,
+            awaitRefresh: true,
+          });
+          const shares = muse(detailed).flatMap((bucket) => bucket.projectShares ?? []);
+          assert.deepStrictEqual(
+            shares.map((share) => [share.projectId, share.records]),
+            [
+              [ProjectId.make("one"), 2],
+              [ProjectId.make("one"), 1],
+            ],
+          );
           assert.strictEqual(
             buckets.reduce((sum, b) => sum + b.records, 0),
             3,
@@ -2055,8 +2293,21 @@ describe("UsageService", () => {
       cursor.state.events = [{ timestampMs: CURSOR_NOW - 3 * HOUR_MS, outputTokens: 7 }];
       yield* Effect.gen(function* () {
         const service = yield* makeWithCursor(cursor.read);
-        const first = yield* service.readSummary({ ...WINDOW, awaitRefresh: true });
+        yield* seedUsageOwner({
+          driver: "cursor",
+          nativeId: "conversation-1",
+          projectId: "secret",
+        });
+        const first = yield* service.readSummary({
+          ...WINDOW,
+          awaitRefresh: true,
+          includeProjectUsage: true,
+        });
         assert.isTrue(first.buckets.some((bucket) => bucket.provider === "cursor"));
+        assert.isTrue(first.projectUsage?.unsupportedProviders.includes("cursor"));
+        assert.isUndefined(
+          first.buckets.find((bucket) => bucket.provider === "cursor")?.projectShares,
+        );
 
         apiKey = "second-account-key";
         cursor.state.error = "Cursor account usage could not be read.";
@@ -3844,6 +4095,17 @@ describe("UsageService", () => {
           const restarted = yield* UsageService.make;
           const saved = yield* restarted.readSummary(window);
           assert.strictEqual(totalOutputTokens(saved), expected);
+          yield* seedUsageOwner({
+            driver: "claudeAgent",
+            nativeId: "session-1",
+            projectId: "retained",
+          });
+          const requested = { ...window, includeProjectUsage: true };
+          const retained = yield* restarted.readSummary(requested);
+          assert.strictEqual(totalOutputTokens(retained), expected);
+          assert.isTrue(
+            retained.buckets.every((bucket) => bucket.projectShares?.[0]?.projectId === "retained"),
+          );
           assert.deepStrictEqual(saved.sources[0]?.fingerprint, first.sources[0]?.fingerprint);
           const narrow = yield* restarted.readSummary(WINDOW);
           assert.strictEqual(totalOutputTokens(narrow), 0);
@@ -3856,6 +4118,7 @@ describe("UsageService", () => {
           yield* config.updateSettings({ usageHistoryRetentionDays: "unlimited" });
           const afterPruning = yield* UsageService.make;
           assert.strictEqual(totalOutputTokens(yield* afterPruning.readSummary(window)), 0);
+          assert.deepStrictEqual((yield* afterPruning.readSummary(requested)).buckets, []);
         }).pipe(
           Effect.provide(
             layerService({

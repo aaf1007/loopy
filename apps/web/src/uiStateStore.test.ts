@@ -1,6 +1,9 @@
 import { ThreadId } from "@t3tools/contracts";
+import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
+import { projectSelection } from "@t3tools/client-runtime/state/project-profiles";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { PROJECT_PROFILES_KEY, PROJECT_PROFILE_WINDOW_KEY } from "./projectProfileStorage";
 import {
   legacyProjectCwdPreferenceKey,
   markThreadUnread,
@@ -253,5 +256,146 @@ describe("uiStateStore persistence", () => {
       parsePersistedState({ sidebarProjectScopeKey: "github.com/pingdotgg/t3code" })
         .sidebarProjectScopeKeys,
     ).toEqual(["github.com/pingdotgg/t3code"]);
+  });
+});
+
+describe("project profile persistence", () => {
+  const { work, home, websiteKey, appKey } = projectProfileFixtures();
+
+  async function openWindow(localStorage: Storage, sessionStorage = createLocalStorageStub()) {
+    vi.resetModules();
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { localStorage, sessionStorage }));
+    const { useUiStateStore } = await import("./uiStateStore");
+    return useUiStateStore.getState;
+  }
+
+  afterEach(() => {
+    window.dispatchEvent(new Event("beforeunload"));
+    vi.unstubAllGlobals();
+  });
+
+  it("round-trips overlapping definitions, window selection and independent sidebar views", async () => {
+    const local = createLocalStorageStub();
+    const session = createLocalStorageStub();
+    const first = await openWindow(local, session);
+    const { dispatchProjectProfile: dispatch, setProjectProfileView } = first();
+    dispatch({ type: "create", profile: work });
+    dispatch({ type: "create", profile: home });
+    dispatch({ type: "select", id: work.id });
+    dispatch({ type: "rename", id: work.id, name: "  Desktop  " });
+    dispatch({ type: "recolor", id: work.id, color: "violet" });
+    dispatch({ type: "reorder", id: home.id, toIndex: 0 });
+    const workView = {
+      expandedById: { [websiteKey]: false },
+      scrollTop: 91,
+      anchor: { rowKey: "row", offset: 1 },
+    };
+    const homeView = { expandedById: { [websiteKey]: true }, scrollTop: 14 };
+    setProjectProfileView(work.id, workView);
+    setProjectProfileView(home.id, homeView);
+    first().setPullRequestMergeMethod("squash");
+    window.dispatchEvent(new Event("beforeunload"));
+
+    const second = await openWindow(local);
+    expect(projectSelection(second()).kind).toBe("all");
+    expect(second().projectProfileViews.size).toBe(0);
+    second().dispatchProjectProfile({ type: "select", id: home.id });
+    expect(second().activeProjectProfileId).toBe(home.id);
+    window.dispatchEvent(new Event("beforeunload"));
+
+    const reloaded = await openWindow(local, session);
+    expect(reloaded().projectProfiles).toEqual([
+      home,
+      { ...work, name: "Desktop", color: "violet" },
+    ]);
+    expect(reloaded().pullRequestMergeMethod).toBe("squash");
+    expect(reloaded().activeProjectProfileId).toBe(work.id);
+    expect(reloaded().projectProfileViews).toEqual(
+      new Map([
+        [home.id, homeView],
+        [work.id, workView],
+      ]),
+    );
+    reloaded().dispatchProjectProfile({ type: "select", id: home.id });
+    reloaded().dispatchProjectProfile({ type: "delete", id: home.id });
+    expect(projectSelection(reloaded())).toEqual({ kind: "all" });
+    expect(reloaded().projectProfileViews.has(home.id)).toBe(false);
+    expect(reloaded().projectProfiles[0]?.projectKeys).toEqual([appKey, websiteKey]);
+    expect(reloaded().projectOrder).toEqual([]);
+    expect(reloaded().threadLastVisitedAtById).toEqual({});
+  });
+
+  it("preserves the legacy manual scope and preferences despite damaged profile storage", async () => {
+    const local = createLocalStorageStub();
+    const session = createLocalStorageStub();
+    local.setItem(
+      "t3code:renderer-state:v8",
+      JSON.stringify({
+        sidebarProjectScopeKey: websiteKey,
+        projectOrder: ["b", "a"],
+        threadLastVisitedAtById: { thread: "2026-02-25T12:35:00.000Z" },
+        defaultAdvertisedEndpointKey: "endpoint",
+      }),
+    );
+    local.setItem(
+      PROJECT_PROFILES_KEY,
+      JSON.stringify([
+        null,
+        { ...work, color: "bad" },
+        { ...work, name: "  " },
+        { ...work, projectKeys: ["missing", "", "missing"] },
+        work,
+        home,
+      ]),
+    );
+    session.setItem(PROJECT_PROFILE_WINDOW_KEY, "{");
+    const state = await openWindow(local, session);
+    expect(projectSelection(state())).toEqual({ kind: "manual", projectKeys: [websiteKey] });
+    expect(state().projectProfiles).toEqual([{ ...work, projectKeys: ["missing"] }, home]);
+    state().dispatchProjectProfile({ type: "select", id: work.id });
+    state().setSidebarProjectScopeKeys([appKey, websiteKey]);
+    expect(state().activeProjectProfileId).toBeNull();
+    expect(state().projectProfiles[0]?.projectKeys).toEqual(["missing"]);
+    window.dispatchEvent(new Event("beforeunload"));
+    local.setItem(PROJECT_PROFILES_KEY, "invalid json");
+    const reloaded = await openWindow(local, session);
+    expect(reloaded().projectProfiles).toEqual([]);
+    expect(reloaded().sidebarProjectScopeKeys).toEqual([appKey, websiteKey]);
+    expect(reloaded().projectOrder).toEqual(["b", "a"]);
+    expect(reloaded().threadLastVisitedAtById).toEqual({ thread: "2026-02-25T12:35:00.000Z" });
+    expect(reloaded().defaultAdvertisedEndpointKey).toBe("endpoint");
+  });
+
+  it("drops stale IDs and responds to other windows' edits without switching profiles", async () => {
+    const local = createLocalStorageStub();
+    const session = createLocalStorageStub();
+    local.setItem(PROJECT_PROFILES_KEY, JSON.stringify([work, home]));
+    session.setItem(
+      PROJECT_PROFILE_WINDOW_KEY,
+      JSON.stringify({
+        activeProjectProfileId: "gone",
+        sidebarProjectScopeKeys: [],
+        views: [
+          ["gone", { expandedById: {}, scrollTop: 3 }],
+          [work.id, { scrollTop: -1 }],
+        ],
+      }),
+    );
+    const state = await openWindow(local, session);
+    expect(projectSelection(state())).toEqual({ kind: "all" });
+    expect(state().projectProfileViews.size).toBe(0);
+    state().dispatchProjectProfile({ type: "select", id: work.id });
+    local.setItem(PROJECT_PROFILES_KEY, JSON.stringify([work]));
+    state().dispatchProjectProfile({ type: "recolor", id: work.id, color: "red" });
+    expect(state().projectProfiles).toEqual([{ ...work, color: "red" }]);
+    const update = (profiles: unknown) => {
+      local.setItem(PROJECT_PROFILES_KEY, JSON.stringify(profiles));
+      window.dispatchEvent(Object.assign(new Event("storage"), { key: PROJECT_PROFILES_KEY }));
+    };
+    update([{ ...work, name: "Renamed" }]);
+    expect(state().activeProjectProfileId).toBe(work.id);
+    expect(state().projectProfiles[0]?.name).toBe("Renamed");
+    update([]);
+    expect(projectSelection(state())).toEqual({ kind: "all" });
   });
 });

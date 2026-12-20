@@ -1,6 +1,13 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  ForwardCompatibleArray,
+  ForwardCompatibleOptional,
+  NonNegativeInt,
+  ProjectId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 /** Bump for incompatible UsageSummary changes; skipped unknown array variants need no bump. */
 export const USAGE_CONTRACT_VERSION = 6 as const;
@@ -50,6 +57,19 @@ export const UsageCategoryCost = Schema.Struct({
 });
 export type UsageCategoryCost = typeof UsageCategoryCost.Type;
 
+export const MAX_USAGE_PROJECT_SHARES = 2048;
+
+/** One cost source within a bucket. IDs are scoped by the summary's projectUsage.environmentId. */
+export const UsageProjectShare = Schema.Struct({
+  projectId: Schema.NullOr(ProjectId.check(Schema.isMaxLength(256))),
+  totals: UsageTokenTotals,
+  costUsd: Schema.Number,
+  cacheSavingsUsd: Schema.Number,
+  costSource: UsageCostSource,
+  records: NonNegativeInt,
+});
+export type UsageProjectShare = typeof UsageProjectShare.Type;
+
 export const UsageBucket = Schema.Struct({
   day: UsageDay,
   hourStart: Schema.optional(TrimmedNonEmptyString),
@@ -69,6 +89,10 @@ export const UsageBucket = Schema.Struct({
   /** Absent from older servers; merges then estimate it from the unpriced record share. */
   unpricedTokens: Schema.optional(NonNegativeInt),
   sessions: NonNegativeInt,
+  /** Always a complete partition when present. A null project is unattributed. */
+  projectShares: ForwardCompatibleOptional(
+    Schema.Array(UsageProjectShare).check(Schema.isMaxLength(MAX_USAGE_PROJECT_SHARES)),
+  ),
 });
 export type UsageBucket = typeof UsageBucket.Type;
 
@@ -144,6 +168,7 @@ export const UsageSummaryInput = Schema.Struct({
   awaitRefresh: Schema.optional(Schema.Boolean),
   /** Accept an immediate answer from the last scan; its sources are marked refreshing. */
   provisional: Schema.optional(Schema.Boolean),
+  includeProjectUsage: Schema.optional(Schema.Boolean),
   modelFilter: Schema.optional(UsageModelFilter),
 });
 export type UsageSummaryInput = typeof UsageSummaryInput.Type;
@@ -158,6 +183,14 @@ export const UsageSummary = Schema.Struct({
   sources: ForwardCompatibleArray(UsageSource),
   pricing: UsagePricing,
   scanDurationMs: NonNegativeInt,
+  /** Absent on ordinary reads and servers without project attribution. */
+  projectUsage: ForwardCompatibleOptional(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      status: Schema.Literals(["available", "truncated", "unavailable"]),
+      unsupportedProviders: ForwardCompatibleArray(UsageProviderKind),
+    }),
+  ),
   /** The filter the server applied; absent means unfiltered, including servers that predate filters. */
   modelFilter: Schema.optional(UsageModelFilter),
 });
