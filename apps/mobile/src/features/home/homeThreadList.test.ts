@@ -5,7 +5,7 @@ import type {
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes, findHomeProjectScope } from "./homeThreadList";
+import { buildHomeProjectScopes, findHomeProjectScope, groupHomeProjects } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { groupHomeWorktrees } from "./homeWorktrees";
 import { buildThreadListV2ListItems, buildThreadListV2Items } from "../threads/threadListV2";
@@ -46,6 +46,75 @@ function makeThread(
 }
 
 describe("home project scopes", () => {
+  it("collapses one host's project without hiding pins, shelves or another host's chats", () => {
+    const projectId = ProjectId.make("app");
+    const projects = ["local", "remote"].map((title) =>
+      makeProject({
+        id: projectId,
+        title,
+        environmentId: EnvironmentId.make(title),
+      }),
+    );
+    const scopes = buildHomeProjectScopes({
+      projects,
+      environmentId: null,
+      projectGroupingMode: "separate",
+    });
+    const row = (host: string, title: string, pinned = false) => ({
+      thread: makeThread({
+        projectId,
+        environmentId: EnvironmentId.make(host),
+        title,
+        id: ThreadId.make(title),
+      }),
+      variant: "card" as const,
+      pinned,
+      snoozed: false,
+      wokeAt: null,
+      isLast: false,
+    });
+    const items = buildThreadListV2ListItems({
+      items: [
+        row("local", "pin", true),
+        row("remote", "first"),
+        row("local", "hidden"),
+        row("remote", "second"),
+        row("local", "busy"),
+      ],
+      pendingTasks: [],
+      workingCount: 1,
+      workingShelfExpanded: true,
+      workingShelfHeaderIndex: 4,
+    });
+    const labels = (collapsed: Set<string>) =>
+      groupHomeProjects(items, scopes, collapsed).map((item) =>
+        item.type === "v2-project"
+          ? [item.title, item.expanded, item.count]
+          : item.type === "v2-thread"
+            ? item.item.thread.title
+            : item.type,
+      );
+    expect(labels(new Set([scopes[0]!.key]))).toEqual([
+      "pin",
+      ["local", false, 1],
+      ["remote", true, 2],
+      "first",
+      "second",
+      "v2-working-shelf",
+      "busy",
+    ]);
+    expect(labels(new Set())).toEqual([
+      "pin",
+      ["local", true, 1],
+      "hidden",
+      ["remote", true, 2],
+      "first",
+      "second",
+      "v2-working-shelf",
+      "busy",
+    ]);
+  });
+
   it("nests active chats by checkout and keeps idle, pinned, and settled rows accessible", () => {
     const environmentId = EnvironmentId.make("local");
     const projectId = ProjectId.make("loopy");

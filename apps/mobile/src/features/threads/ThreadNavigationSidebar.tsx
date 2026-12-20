@@ -1,5 +1,6 @@
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
+import { HomeProjectRow, useHomeProjectSections } from "../home/HomeWorktreeRows";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
@@ -189,14 +190,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       ),
     [projects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
   );
-  const projectFilterOptions = pickableProjectGroups(
+  const sortedProjects = pickableProjectGroups(
     sortHomeProjectScopes({
       scopes: projectScopes,
       threads,
-      pendingTasks: [],
-      projectSortOrder: "updated_at",
+      pendingTasks,
+      projectSortOrder: options.projectSortOrder,
     }),
-  ).map((scope) => ({
+  );
+  const projectFilterOptions = sortedProjects.map((scope) => ({
     key: scope.key,
     label: scope.title,
   }));
@@ -279,7 +281,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListV2Layout,
-    items: threadListV2Items,
+    items: flatItems,
     contentOnlyThreadKeys,
     olderSettledShelf,
   } = useThreadListV2({
@@ -304,6 +306,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+  });
+  const {
+    items: threadListV2Items,
+    showProjects,
+    toggleProject,
+  } = useHomeProjectSections({
+    items: flatItems,
+    scopes: sortedProjects,
+    selectedProject: selectedProjectScope,
+    searchQuery: props.searchQuery,
   });
   const listItems: readonly SidebarListItem[] =
     settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0
@@ -365,6 +377,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   });
   // Recycle equality needs project/search data for titles and favicons; keep the minute clock on items to limit updates.
   const listExtraData = {
+    showProjects,
     activeNewTask,
     selectedThreadKey: selectedThreadKey ?? "",
     projectByKey,
@@ -387,6 +400,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   };
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
     switch (item.type) {
+      case "v2-project":
+        return (
+          <HomeProjectRow
+            item={item}
+            onToggle={toggleProject}
+            onStart={props.onNewThreadInProject}
+          />
+        );
       case "v2-pending": {
         const pendingScopeKey = scopedProjectKey(
           item.pendingTask.environmentId,
@@ -424,7 +445,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       case "v2-thread": {
         const thread = item.item.thread;
         const scopeKey = scopedProjectKey(thread.environmentId, thread.projectId);
-        return (
+        const row = (
           <ThreadListV2Row
             onNewThreadOnBranch={props.onNewThreadOnBranch}
             thread={thread}
@@ -481,7 +502,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             reorderSupported={
               item.item.pinned
                 ? pinReorderEnvironmentIds.has(thread.environmentId)
-                : !workingShelfEnabled &&
+                : !showProjects &&
+                  !workingShelfEnabled &&
                   threadSortOrder === "manual" &&
                   activeReorderEnvironmentIds.has(thread.environmentId)
             }
@@ -498,6 +520,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             onSwipeableWillOpen={handleSwipeableWillOpen}
             simultaneousSwipeGesture={sidebarScrollGesture}
           />
+        );
+        return item.nested ? (
+          <View className="ml-4 border-l border-foreground/10">{row}</View>
+        ) : (
+          row
         );
       }
       case "v2-working-shelf":

@@ -22,6 +22,7 @@ import * as Order from "effect/Order";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { scopedProjectKey } from "../../lib/scopedEntities";
+import type { ThreadListV2ListItem, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
 export type HomeProjectSortOrder = Exclude<SidebarProjectSortOrder, "manual">;
@@ -175,4 +176,52 @@ export function sortHomeProjectScopes(input: {
       }),
     ),
   );
+}
+
+export function groupHomeProjects(
+  items: readonly ThreadListV2ListItem[],
+  scopes: readonly HomeProjectScope[],
+  collapsed: ReadonlySet<string>,
+): ThreadListV2ListItem[] {
+  const rowsByProject = new Map<string, ThreadListV2ThreadListItem[]>();
+  const sections = scopes.map((scope) => {
+    const rows: ThreadListV2ThreadListItem[] = [];
+    for (const ref of scope.projectRefs) {
+      rowsByProject.set(scopedProjectKey(ref.environmentId, ref.projectId), rows);
+    }
+    return { scope, rows };
+  });
+  const result: ThreadListV2ListItem[] = [];
+  // Shelf members use the same row type as active threads. Keep the entire suffix intact.
+  let index = 0;
+  for (const row of items) {
+    if (row.type.endsWith("-shelf")) break;
+    index++;
+    if (row.type === "v2-thread" && !row.item.pinned) {
+      const { environmentId, projectId } = row.item.thread;
+      const rows = rowsByProject.get(scopedProjectKey(environmentId, projectId));
+      if (rows) {
+        rows.push(row);
+        continue;
+      }
+    }
+    result.push(row);
+  }
+  for (const { scope, rows } of sections) {
+    const expanded = !collapsed.has(scope.key);
+    result.push({
+      type: "v2-project",
+      key: `project:${scope.key}`,
+      scopeKey: scope.key,
+      title: scope.title,
+      project: scope.projects.length === 1 ? scope.representative : null,
+      count: rows.length,
+      expanded,
+    });
+    if (expanded) {
+      for (const row of rows)
+        result.push({ ...row, nested: true, showTrailingDivider: row !== rows.at(-1) });
+    }
+  }
+  return result.concat(items.slice(index));
 }

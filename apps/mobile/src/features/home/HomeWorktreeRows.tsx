@@ -31,10 +31,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";
 import type {
   ThreadListV2CheckoutItem,
+  ThreadListV2ProjectItem,
   ThreadListV2InactiveCheckoutsItem,
   ThreadListV2ListItem,
 } from "../threads/threadListV2";
-import type { HomeProjectScope } from "./homeThreadList";
+import { groupHomeProjects, type HomeProjectScope } from "./homeThreadList";
 import { groupHomeWorktrees } from "./homeWorktrees";
 
 export type StartCheckoutChat = (
@@ -136,9 +137,9 @@ export function useHomeWorktrees(input: {
   };
 }
 
-function NewCheckoutThread(props: {
+function NewThreadButton(props: {
   readonly project: EnvironmentProject;
-  readonly checkout: Pick<VcsCheckout, "branch" | "path" | "head">;
+  readonly checkout?: Pick<VcsCheckout, "branch" | "path" | "head">;
   readonly root?: boolean;
   readonly onStart: StartCheckoutChat;
 }) {
@@ -148,15 +149,24 @@ function NewCheckoutThread(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("New thread in {checkout}", {
-        checkout: checkoutLabel(props.checkout),
-      })}
+      accessibilityLabel={
+        props.checkout
+          ? gt("New thread in {checkout}", {
+              checkout: checkoutLabel(props.checkout),
+            })
+          : gt("New thread in {project}", { project: props.project.title })
+      }
       className="size-11 items-center justify-center rounded-full active:bg-foreground/10"
       onPress={() =>
-        props.onStart(props.project, {
-          branch: props.checkout.branch,
-          worktreePath: props.root ? null : props.checkout.path,
-        })
+        props.onStart(
+          props.project,
+          props.checkout
+            ? {
+                branch: props.checkout.branch,
+                worktreePath: props.root ? null : props.checkout.path,
+              }
+            : undefined,
+        )
       }
     >
       <SymbolView name="plus" size={18} tintColorClassName="accent-icon-muted" />
@@ -200,7 +210,7 @@ export function HomeWorktreeHeader(props: {
           <Text numberOfLines={1} textRole="label" className="shrink text-foreground-muted">
             {checkoutLabel(primary.checkout)}
           </Text>
-          <NewCheckoutThread {...primary} root onStart={props.onStart} />
+          <NewThreadButton {...primary} root onStart={props.onStart} />
         </>
       ) : null}
     </View>
@@ -253,7 +263,7 @@ export function HomeWorktreeRow(props: {
         </Text>
       </Pressable>
       {item.availability === "ready" ? (
-        <NewCheckoutThread project={item.project} checkout={item} onStart={props.onStart} />
+        <NewThreadButton project={item.project} checkout={item} onStart={props.onStart} />
       ) : null}
     </View>
   );
@@ -287,4 +297,68 @@ export function HomeInactiveWorktreesRow(props: {
       </Text>
     </Pressable>
   );
+}
+
+export function HomeProjectRow({
+  item,
+  onToggle,
+  onStart,
+}: {
+  readonly item: ThreadListV2ProjectItem;
+  readonly onToggle: (key: string) => void;
+  readonly onStart: StartCheckoutChat;
+}) {
+  const project = item.project;
+  return (
+    <View className="min-h-12 flex-row items-center pl-4 pr-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: item.expanded }}
+        onPress={() => onToggle(item.scopeKey)}
+        className="min-h-12 flex-1 flex-row items-center gap-2 rounded-lg pr-2 active:bg-foreground/5"
+      >
+        <SymbolView
+          name={item.expanded ? "chevron.down" : "chevron.right"}
+          size={12}
+          tintColorClassName="accent-icon-muted"
+        />
+        <SymbolView name="folder" size={17} tintColorClassName="accent-icon-muted" />
+        <Text numberOfLines={1} textRole="body" className="flex-1 font-t3-medium">
+          {item.title}
+        </Text>
+        <Text textRole="label" className="text-foreground-muted">
+          {item.count}
+        </Text>
+      </Pressable>
+      {project ? <NewThreadButton project={project} onStart={onStart} /> : null}
+    </View>
+  );
+}
+
+export function useHomeProjectSections(input: {
+  readonly items: readonly ThreadListV2ListItem[];
+  readonly scopes: readonly HomeProjectScope[];
+  readonly selectedProject: HomeProjectScope | null;
+  readonly searchQuery: string;
+}) {
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const save = useAtomCommand(saveMobilePreferences);
+  const collapsed = AsyncResult.isSuccess(preferences)
+    ? preferences.value.collapsedProjectGroups
+    : undefined;
+  const showProjects =
+    !input.searchQuery.trim() && !input.selectedProject && input.scopes.length > 0;
+  return {
+    showProjects,
+    items: showProjects
+      ? groupHomeProjects(input.items, input.scopes, new Set(collapsed))
+      : input.items,
+    toggleProject: (id: string) => {
+      void save({
+        transform: (current) => ({
+          collapsedProjectGroups: toggle(current.collapsedProjectGroups, id),
+        }),
+      });
+    },
+  };
 }
