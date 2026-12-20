@@ -1,3 +1,4 @@
+import { HomeConversation } from "../home/HomeThreadAgents";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -474,6 +475,7 @@ export function HomeScreen(props: HomeScreenProps) {
     items: threadListV2Items,
     showProjects,
     toggleProject,
+    toggleCheckout,
   } = useHomeProjectSections({
     items: worktrees.items,
     scopes: sortedProjects,
@@ -512,7 +514,8 @@ export function HomeScreen(props: HomeScreenProps) {
         <HomeWorktreeRow
           item={item}
           onStart={props.onNewThreadInProject}
-          onToggle={worktrees.toggleCheckout}
+          inProject={showProjects}
+          onToggle={toggleCheckout}
           host={
             worktrees.multiHost
               ? (props.savedConnectionsById[item.project.environmentId]?.environmentLabel ??
@@ -664,7 +667,11 @@ export function HomeScreen(props: HomeScreenProps) {
         activationKey={item.key}
       />
     );
-    return item.nested ? <View className="ml-4 border-l border-foreground/10">{row}</View> : row;
+    return (
+      <HomeConversation item={item} showProjects={showProjects} onSelect={selectThread}>
+        {row}
+      </HomeConversation>
+    );
   };
   const v2KeyExtractor = (item: ThreadListV2ListItem) => item.key;
 

@@ -232,7 +232,7 @@ export function WorkingSectionSettings() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const preferencesReady = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const workingShelfEnabled =
-    AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
+    AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled === true;
   const threadSortOrder: SidebarThreadSortOrder = AsyncResult.isSuccess(preferences)
     ? (preferences.value.sidebarThreadSortOrder ?? DEFAULT_SIDEBAR_THREAD_SORT_ORDER)
     : DEFAULT_SIDEBAR_THREAD_SORT_ORDER;
