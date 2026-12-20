@@ -49,7 +49,6 @@ jobs:
       signed: ${{ steps.version.outputs.signed }}
     steps:
       - name: Batch nearby merges and skip superseded commits
-        id: candidate
         if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,14 +57,14 @@ jobs:
           set -euo pipefail
           sleep 120
           head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          if [[ "$CANDIDATE" == "$head" ]]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping $CANDIDATE because main has moved to $head."
+          if [[ "$CANDIDATE" != "$head" ]]; then
+            message="Preview skipped before building. Main moved from $CANDIDATE to $head."
+            echo "::error::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
       - name: Checkout
-        if: github.event_name != 'workflow_run' || steps.candidate.outputs.current == 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -75,7 +74,6 @@ jobs:
 
       - id: version
         name: Resolve version
-        if: github.event_name != 'workflow_run' || steps.candidate.outputs.current == 'true'
         shell: bash
         env:
           SIGNED_RELEASES: ${{ vars.LOOPY_SIGNED_RELEASES }}
@@ -436,11 +434,17 @@ jobs:
             test -s "Loopy-$VERSION-$arch.zip"
             test -s "Loopy-$VERSION-$arch.zip.blockmap"
           done
-          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          if [[ "$tip" != "$CANDIDATE" ]]; then
-            echo "A newer merge superseded this Preview."
-            exit 0
-          fi
+          require_current_preview() {
+            local tip message
+            tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            if [[ "$tip" != "$CANDIDATE" ]]; then
+              message="Preview $VERSION superseded. Main moved from $CANDIDATE to $tip. $1 The update feed was left unchanged."
+              echo "::error::$message"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          }
+          require_current_preview "Skipped numbered release publication."
           title="Loopy Preview $VERSION"
           notes="Signed macOS test build from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$CANDIDATE. Install the arm64 DMG for Apple Silicon or x64 for Intel. Preview updates separately from Stable."
           if ! gh release view preview >/dev/null 2>&1; then
@@ -477,11 +481,7 @@ jobs:
             gh release edit "$VERSION" --draft=false --prerelease --latest=false
           fi
 
-          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          if [[ "$tip" != "$CANDIDATE" ]]; then
-            echo "A newer merge superseded this Preview before the rolling update."
-            exit 0
-          fi
+          require_current_preview "The numbered release is available."
           gh release upload preview --clobber Loopy-Preview-*.dmg "Loopy-$VERSION-"*.zip "Loopy-$VERSION-"*.zip.blockmap commit.txt
           # Publish the manifest only after both archives are available.
           gh release upload preview --clobber preview-mac.yml
