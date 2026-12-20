@@ -48,19 +48,16 @@ jobs:
       release: ${{ steps.version.outputs.release }}
       signed: ${{ steps.version.outputs.signed }}
     steps:
-      - name: Batch nearby merges and skip superseded commits
+      - name: Verify Preview commit belongs to main
         if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          sleep 120
-          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          if [[ "$CANDIDATE" != "$head" ]]; then
-            message="Preview skipped before building. Main moved from $CANDIDATE to $head."
-            echo "::error::$message"
-            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$CANDIDATE...main" --jq .status)"
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo "::error::Refusing to sign $CANDIDATE because it is no longer on main."
             exit 1
           fi
 
@@ -434,26 +431,34 @@ jobs:
             test -s "Loopy-$VERSION-$arch.zip"
             test -s "Loopy-$VERSION-$arch.zip.blockmap"
           done
-          require_current_preview() {
-            local tip message
-            tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-            if [[ "$tip" != "$CANDIDATE" ]]; then
-              message="Preview $VERSION superseded. Main moved from $CANDIDATE to $tip. $1 The update feed was left unchanged."
-              echo "::error::$message"
-              echo "$message" >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
-          }
-          require_current_preview "Skipped numbered release publication."
           title="Loopy Preview $VERSION"
           notes="Signed macOS test build from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$CANDIDATE. Install the arm64 DMG for Apple Silicon or x64 for Intel. Preview updates separately from Stable."
           if ! gh release view preview >/dev/null 2>&1; then
             gh release create preview --target "$CANDIDATE" --draft --prerelease --latest=false --title "$title" --notes "$notes"
           fi
-          # Never replace assets on a stable release, even if its tag is named preview.
-          if [[ "$(gh release view preview --json isPrerelease --jq .isPrerelease)" != true ]]; then
+          rolling_state="$(gh release view preview --json isPrerelease,isDraft,assets --jq '[.isPrerelease, .isDraft, any(.assets[]; .name == "preview-mac.yml")] | @tsv')"
+          read -r prerelease draft has_manifest <<< "$rolling_state"
+          if [[ "$prerelease" != true ]]; then
             echo "::error::Refusing to replace assets without a confirmed Preview prerelease."
             exit 1
+          fi
+
+          # The publish job is serialized. Compare the live feed's numbered tag because
+          # CI can finish out of order and assign an older commit a higher run number.
+          if [[ "$draft" != true || "$has_manifest" == true ]]; then
+            published="$(gh release download preview -p preview-mac.yml -O - | sed -n "s/^version: '\\(.*\\)'$/\\1/p")"
+            if [[ ! "$published" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[0-9]+$ ]]; then
+              echo "::error::Cannot determine the published Preview version."
+              exit 1
+            fi
+            status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$published...$CANDIDATE" --jq .status)"
+            newest="$(printf '%s\n' "$published" "$VERSION" | sort -V | tail -n 1)"
+            if [[ "$newest" != "$VERSION" || ( "$status" != ahead && "$status" != identical ) ]]; then
+              message="Preview $VERSION cannot replace $published (commit comparison: $status). The update feed was left unchanged."
+              echo "::error::$message"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
           fi
           cp commit-arm64.txt commit.txt
 
@@ -481,7 +486,6 @@ jobs:
             gh release edit "$VERSION" --draft=false --prerelease --latest=false
           fi
 
-          require_current_preview "The numbered release is available."
           gh release upload preview --clobber Loopy-Preview-*.dmg "Loopy-$VERSION-"*.zip "Loopy-$VERSION-"*.zip.blockmap commit.txt
           # Publish the manifest only after both archives are available.
           gh release upload preview --clobber preview-mac.yml
