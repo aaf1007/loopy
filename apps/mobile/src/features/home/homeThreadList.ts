@@ -20,8 +20,9 @@ import type {
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
+import { groupHomeWorktrees } from "./homeWorktrees";
 import { m, type MessageResolver } from "../../i18n/messages";
-import { scopedProjectKey } from "../../lib/scopedEntities";
+import { scopedThreadKey, scopedProjectKey } from "../../lib/scopedEntities";
 import type { ThreadListV2ListItem, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
@@ -182,6 +183,7 @@ export function groupHomeProjects(
   items: readonly ThreadListV2ListItem[],
   scopes: readonly HomeProjectScope[],
   collapsed: ReadonlySet<string>,
+  collapsedWorktrees: ReadonlySet<string> = new Set(),
 ): ThreadListV2ListItem[] {
   const rowsByProject = new Map<string, ThreadListV2ThreadListItem[]>();
   const sections = scopes.map((scope) => {
@@ -219,9 +221,45 @@ export function groupHomeProjects(
       expanded,
     });
     if (expanded) {
-      for (const row of rows)
-        result.push({ ...row, nested: true, showTrailingDivider: row !== rows.at(-1) });
+      // Use the branch metadata already in the shell. Only a focused project polls Git.
+      const grouped = groupHomeWorktrees({
+        projects: scope.projects,
+        items: rows,
+        collapsed: collapsedWorktrees,
+        inventory: new Map(),
+      });
+      for (const [index, row] of grouped.items.entries()) {
+        result.push(
+          row.type === "v2-thread"
+            ? {
+                ...row,
+                nested: true,
+                showTrailingDivider: grouped.items[index + 1]?.type === "v2-thread",
+              }
+            : row,
+        );
+      }
     }
   }
   return result.concat(items.slice(index));
+}
+
+export function groupHomeAgents(threads: readonly EnvironmentThreadShell[]) {
+  const groups = new Map<string, EnvironmentThreadShell[]>();
+  for (const thread of threads) {
+    if (thread.archivedAt !== null || thread.lineage.sideChat) continue;
+    const parent =
+      thread.lineage.relationshipToParent === "subagent" && thread.lineage.parentThreadId
+        ? { environmentId: thread.environmentId, threadId: thread.lineage.parentThreadId }
+        : thread.delegatedFrom;
+    if (!parent) continue;
+    const key = scopedThreadKey(parent.environmentId, parent.threadId);
+    const children = groups.get(key);
+    if (children) children.push(thread);
+    else groups.set(key, [thread]);
+  }
+  for (const children of groups.values()) {
+    children.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  }
+  return groups;
 }

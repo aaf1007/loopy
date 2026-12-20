@@ -127,13 +127,6 @@ export function useHomeWorktrees(input: {
           }),
         });
     },
-    toggleCheckout: (id: string) => {
-      void save({
-        transform: (current) => ({
-          collapsedWorktrees: toggle(current.collapsedWorktrees, id),
-        }),
-      });
-    },
   };
 }
 
@@ -219,6 +212,7 @@ export function HomeWorktreeHeader(props: {
 
 export function HomeWorktreeRow(props: {
   readonly item: ThreadListV2CheckoutItem;
+  readonly inProject?: boolean;
   readonly host?: string | undefined;
   readonly onStart: StartCheckoutChat;
   readonly onToggle: (key: string) => void;
@@ -229,13 +223,19 @@ export function HomeWorktreeRow(props: {
   const state =
     item.availability === "missing"
       ? gt("Checkout unavailable")
-      : item.availability === "unknown"
+      : item.availability === "unknown" && !props.inProject
         ? gt("Checkout unverified")
         : item.working
           ? gt("Working")
           : null;
   return (
-    <View className="min-h-12 flex-row items-center pl-4 pr-2">
+    <View
+      className={
+        props.inProject
+          ? "ml-4 min-h-12 flex-row items-center border-l border-foreground/10 pl-4 pr-2"
+          : "min-h-12 flex-row items-center pl-4 pr-2"
+      }
+    >
       <Pressable
         onPress={() => props.onToggle(item.key)}
         accessibilityRole="button"
@@ -351,8 +351,22 @@ export function useHomeProjectSections(input: {
   return {
     showProjects,
     items: showProjects
-      ? groupHomeProjects(input.items, input.scopes, new Set(collapsed))
+      ? groupHomeProjects(
+          input.items,
+          input.scopes,
+          new Set(collapsed),
+          new Set(
+            AsyncResult.isSuccess(preferences) ? preferences.value.collapsedWorktrees : undefined,
+          ),
+        )
       : input.items,
+    toggleCheckout: (id: string) => {
+      void save({
+        transform: (current) => ({
+          collapsedWorktrees: toggle(current.collapsedWorktrees, id),
+        }),
+      });
+    },
     toggleProject: (id: string) => {
       void save({
         transform: (current) => ({

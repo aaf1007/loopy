@@ -1,6 +1,7 @@
+import { HomeConversation } from "../home/HomeThreadAgents";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
-import { HomeProjectRow, useHomeProjectSections } from "../home/HomeWorktreeRows";
+import { HomeWorktreeRow, HomeProjectRow, useHomeProjectSections } from "../home/HomeWorktreeRows";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
@@ -311,6 +312,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     items: threadListV2Items,
     showProjects,
     toggleProject,
+    toggleCheckout,
   } = useHomeProjectSections({
     items: flatItems,
     scopes: sortedProjects,
@@ -400,6 +402,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   };
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
     switch (item.type) {
+      case "v2-checkout":
+        return (
+          <HomeWorktreeRow
+            inProject
+            item={item}
+            onToggle={toggleCheckout}
+            onStart={props.onNewThreadInProject}
+          />
+        );
       case "v2-project":
         return (
           <HomeProjectRow
@@ -521,10 +532,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             simultaneousSwipeGesture={sidebarScrollGesture}
           />
         );
-        return item.nested ? (
-          <View className="ml-4 border-l border-foreground/10">{row}</View>
-        ) : (
-          row
+        return (
+          <HomeConversation item={item} showProjects={showProjects} onSelect={handleSelectThread}>
+            {row}
+          </HomeConversation>
         );
       }
       case "v2-working-shelf":

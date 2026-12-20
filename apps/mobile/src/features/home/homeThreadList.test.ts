@@ -5,7 +5,12 @@ import type {
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes, findHomeProjectScope, groupHomeProjects } from "./homeThreadList";
+import {
+  groupHomeAgents,
+  buildHomeProjectScopes,
+  findHomeProjectScope,
+  groupHomeProjects,
+} from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { groupHomeWorktrees } from "./homeWorktrees";
 import { buildThreadListV2ListItems, buildThreadListV2Items } from "../threads/threadListV2";
@@ -150,6 +155,19 @@ describe("home project scopes", () => {
       settledShelfExpanded: false,
       settledShelfHeaderIndex: 4,
     });
+    const scopes = buildHomeProjectScopes({
+      projects: [project],
+      environmentId: null,
+      projectGroupingMode: "separate",
+    });
+    const projectRows = groupHomeProjects(items, scopes, new Set());
+    const projectCheckout = projectRows.find((row) => row.type === "v2-checkout");
+    expect(projectCheckout).toMatchObject({ path: "/side", count: 2, expanded: true });
+    expect(
+      groupHomeProjects(items, scopes, new Set(), new Set([projectCheckout!.key])).map((row) =>
+        row.type === "v2-thread" ? row.item.thread.title : row.type,
+      ),
+    ).toEqual(["pin", "v2-project", "three", "v2-checkout", "v2-settled-shelf"]);
     const inventory = new Map([
       [
         "local:loopy",
@@ -421,4 +439,24 @@ describe("home project scopes", () => {
     expect(findHomeProjectScope(scopes, "environment-local:missing")).toBeNull();
     expect(findHomeProjectScope(scopes, null)).toBeNull();
   });
+});
+
+it("keeps agent families scoped by host and excludes archived children and ordinary forks", () => {
+  const parentThreadId = ThreadId.make("parent");
+  const child = makeThread({
+    id: ThreadId.make("agent"),
+    title: "Review",
+    projectId: ProjectId.make("app"),
+    environmentId: EnvironmentId.make("local"),
+    lineage: { rootThreadId: parentThreadId, parentThreadId, relationshipToParent: "subagent" },
+  });
+  const remote = { ...child, environmentId: EnvironmentId.make("remote") };
+  const agents = groupHomeAgents([
+    child,
+    remote,
+    { ...child, archivedAt: child.createdAt },
+    { ...child, lineage: { ...child.lineage, relationshipToParent: "fork" } },
+  ]);
+  expect(agents.get("local:parent")).toEqual([child]);
+  expect(agents.get("remote:parent")).toEqual([remote]);
 });
