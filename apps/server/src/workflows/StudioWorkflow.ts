@@ -101,7 +101,8 @@ const execute = Effect.fn("StudioWorkflow.execute")(function* (
   let closing: string | undefined;
   const notes: string[] = [];
   const newThread = (name: string, model = launch.model) => ({
-    project: ref.projectId,
+    project: ref.batch?.target.projectId ?? ref.projectId,
+    ...(ref.batch ? { environment: ref.batch.target.environmentId } : {}),
     title: documents[0]!.name + " · " + name,
     ...(model ? { model } : {}),
     runtimeMode: launch.runtimeMode,

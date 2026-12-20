@@ -23,6 +23,7 @@ import type {
   SidebarProjectSnapshot,
 } from "../../sidebarProjectGrouping";
 import { vcsEnvironment } from "../../state/vcs";
+import type { useSidebarProfileExpansion } from "./useSidebarProfileView";
 
 const preferences = Schema.Record(Schema.String, Schema.Boolean);
 const emptyPreferences: Readonly<Record<string, boolean>> = {};
@@ -54,6 +55,7 @@ const worktreeInventory = createWorktreeInventory(vcsEnvironment, subscribeDocum
 
 export function useSidebarWorktrees(input: {
   readonly folders: readonly ProjectFolder[] | null;
+  readonly expansion: ReturnType<typeof useSidebarProfileExpansion>;
   /** Every listed shell, including settled, snoozed and delegated threads. */
   readonly threads: readonly EnvironmentThreadShell[];
   readonly pinnedThreads: readonly EnvironmentThreadShell[];
@@ -66,6 +68,7 @@ export function useSidebarWorktrees(input: {
   readonly routeDraftId: string | null;
   readonly drafts: readonly SidebarDraft[];
 }) {
+  const { expansion } = input;
   const [views, setViews] = useLocalStorage(
     "loopy:sidebar:worktree-views:v1",
     emptyPreferences,
@@ -171,7 +174,10 @@ export function useSidebarWorktrees(input: {
           [...checkout.threads, ...checkout.shelfThreads].some(
             (thread) => threadKey(thread) === input.routeThreadKey,
           );
-        const expanded = !collapsed[checkout.key] || (active && closedHere?.key !== checkout.key);
+        const stored = expansion
+          ? (expansion.expandedById[`worktree:${checkout.key}`] ?? true)
+          : !collapsed[checkout.key];
+        const expanded = stored || (active && closedHere?.key !== checkout.key);
         return {
           checkout,
           active,
@@ -185,7 +191,9 @@ export function useSidebarWorktrees(input: {
         { checkout: null, active: false, expanded: true, ...root },
         ...(grouping ? grouped.shown.map(section) : []),
       ];
-      const showInactive = revealed.has(group.projectKey);
+      const showInactive = expansion
+        ? (expansion.expandedById[`worktrees:inactive:${group.projectKey}`] ?? false)
+        : revealed.has(group.projectKey);
       const primary =
         group.memberProjects.length === 1
           ? grouped.roots.get(memberKey(group.memberProjects[0]!))
@@ -210,9 +218,14 @@ export function useSidebarWorktrees(input: {
   };
   const toggleWorktree = (key: string, expanded: boolean) => {
     setClosedHere(expanded ? { route, key } : null);
+    if (expansion) return expansion.setExpanded(`worktree:${key}`, !expanded);
     setCollapsed((current) => ({ ...current, [key]: expanded }));
   };
   const toggleInactiveWorktrees = (projectKey: string) => {
+    if (expansion) {
+      const key = `worktrees:inactive:${projectKey}`;
+      return expansion.setExpanded(key, !expansion.expandedById[key]);
+    }
     setRevealed((current) => {
       const next = new Set(current);
       if (!next.delete(projectKey)) next.add(projectKey);

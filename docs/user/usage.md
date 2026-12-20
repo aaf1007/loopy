@@ -64,9 +64,56 @@ saved totals first, then updates them when Cursor's API responds.
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
 
+## Review a project profile
+
+On web and desktop, open **Cost** or **Tokens** and choose a saved **Profile**.
+Usage remembers this choice separately from the sidebar. Choose a period and the environments
+and providers to include. Select a model name to focus the figures and **Project sources** on that
+model. **All models** clears that choice. **All projects** restores ordinary Usage, including
+account-level history, while keeping the period and provider filters. **Limits** always covers
+accounts. With the keyboard, use Tab to reach the picker, Enter to open it and the arrow keys
+and Enter to choose a profile.
+
+Each project on each environment counts once in a profile, even when multiple groups include it.
+Shared history is counted once across environments. Two profiles can include the same project,
+so adding their totals can count the same work twice. A missing or empty profile never silently
+switches to All projects.
+
+**API estimate** includes known costs based on model rates and amounts reported by providers.
+Your bill can differ because of subscriptions, credits and negotiated prices. A zero price counts
+as zero. **Unpriced** records still contribute tokens and are omitted from cost. If no price is
+known, Usage shows **Unpriced** instead of a dollar amount.
+
+The excluded figures describe history on matching environments outside the profile total.
+**Unattributed** means the provider record could not be matched reliably to a project.
+**Unsupported** means the provider has no project breakdown. An older server may have only
+environment totals, and a large response may reach its detail limit. Missing or disconnected
+sources can leave gaps. Refresh after reconnecting. Open **Project sources** to see which
+projects and environments supplied the counted usage.
+
+### Read the activity counts
+
+Activity follows the profile, environment and period across all models and providers. A conversation’s
+current model can differ from the model that did the work. The counts cover only the latest run
+in each loaded, visible conversation. Earlier runs, older settled conversations and idle child
+agents may be absent.
+
+- **Agent runs** counts distinct runs that started or finished in the period, including cancellations.
+  **Child runs** is the subset for subagents, delegated work, workflow steps and side chats.
+- **Completed tasks** counts each top-level conversation once when its latest run completed
+  in the period. Background progress updates, children and cancelled runs never add a task.
+  Completion records execution status and says nothing about whether tests passed.
+- **Merged PRs** counts each linked PR once by forge, repository and number, using its recorded
+  merge date. Closed, unresolved or undated PRs do not count.
+
+Expand **Source conversations** to open a permitted conversation behind a count. These links
+explain the activity. Costs are attributed to projects, so a conversation link cannot establish
+the cost of an individual run.
+
 ## Set custom model prices
 
-On web or desktop, open the environment dropdown on **Usage**, then choose **Model prices** to add,
+On web or desktop, select **All projects** if a profile is active. Open the environment dropdown
+on **Usage**, then choose **Model prices** to add,
 edit, or reset a model's estimated price. **Apply to** starts with your current Usage filter;
 choose all environments or select individual destinations. Enter the exact model ID and USD
 rates per million input and output tokens. You can enter any model ID, including models

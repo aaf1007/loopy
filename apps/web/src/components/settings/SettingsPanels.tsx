@@ -500,7 +500,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     setThemeHalf,
     clearThemeHalves,
     themeHalves,
-  } = useTheme();
+  } = useTheme("global");
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
 

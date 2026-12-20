@@ -16,9 +16,11 @@ import {
   useWorkflowProjectTitles,
   WorkflowChip,
   WorkflowRunFeed,
+  workflowRunProjectTitle,
   WorkflowStateWord,
   type WorkflowThreadTarget,
 } from "./WorkflowRunFeed";
+import { WorkflowBatchRuns } from "./WorkflowBatchRuns";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
 import {
   allWorkflowRunNodes,
@@ -422,11 +424,7 @@ export function WorkflowRunsView({
                     <WorkflowRunListItem
                       key={node.run.runId}
                       node={node}
-                      projectTitle={
-                        node.run.studio === undefined
-                          ? null
-                          : (projectTitles.get(node.run.studio.projectId) ?? null)
-                      }
+                      projectTitle={workflowRunProjectTitle(node.run, projectTitles)}
                       current={node.run.runId === currentRunId}
                       onSelect={onSelect}
                     />
@@ -449,6 +447,16 @@ export function WorkflowRunsView({
         </div>
         {shown !== null && shown.run.studio !== undefined ? (
           <div className={cn("min-h-0 min-w-0 flex-1 flex-col", detailHidden)}>
+            {shown.run.studio.batch ? (
+              <WorkflowBatchRuns
+                key={shown.run.runId}
+                environmentId={environmentId}
+                selected={shown}
+                batch={shown.run.studio.batch}
+                nodes={all}
+                onSelect={onSelect}
+              />
+            ) : null}
             <Suspense
               fallback={
                 <p className="p-6 text-sm text-muted-foreground" role="status">

@@ -1,19 +1,82 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
+import {
+  readNotificationFocusId,
+  setNotificationFocus,
+  subscribeNotificationFocus,
+} from "../../notificationFocus";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
   NOTIFICATION_MODE_LABELS,
   unlockNotificationAudio,
 } from "../../threadNotifications";
+import { useUiStateStore } from "../../uiStateStore";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
 export function NotificationSettings() {
+  return (
+    <>
+      <ThreadNotificationSettings />
+      <NotificationFocusSettings />
+    </>
+  );
+}
+
+function NotificationFocusSettings() {
+  const gt = useGT();
+  const setting = useSearchableSetting()("notification-focus");
+  const profiles = useUiStateStore((state) => state.projectProfiles);
+  const id = useSyncExternalStore(subscribeNotificationFocus, readNotificationFocusId);
+  const focused = profiles.find((profile) => profile.id === id);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const off = gt("Off", { $context: "notification setting, no notifications or sound" });
+
+  return (
+    <SettingsRow
+      {...setting}
+      description={
+        saveFailed
+          ? gt("Could not save focus on this device.")
+          : profiles.length === 0
+            ? gt("Save a project profile to quiet completion alerts from other projects.")
+            : gt(
+                "Quiet completion alerts outside this profile in all windows. Approval requests, questions and failures still follow your notification settings.",
+              )
+      }
+      control={
+        <div className="w-full sm:w-56">
+          <Select
+            value={focused?.id ?? ""}
+            disabled={profiles.length === 0}
+            onValueChange={(value) => {
+              if (value !== null) setSaveFailed(!setNotificationFocus(value || null));
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={setting.title} title={focused?.name ?? off}>
+              <SelectValue>{focused?.name ?? off}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem value="">{off}</SelectItem>
+              {profiles.map((profile) => (
+                <SelectItem key={profile.id} value={profile.id}>
+                  <span className="wrap-anywhere">{profile.name}</span>
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </div>
+      }
+    />
+  );
+}
+
+function ThreadNotificationSettings() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();

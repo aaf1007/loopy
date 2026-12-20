@@ -125,6 +125,7 @@ vi.mock(import("../../state/server"), async (original) => {
       },
       resumeWorkflowRun: { ...actual.serverEnvironment.resumeWorkflowRun, permissionAtom },
       cancelWorkflowRun: { ...actual.serverEnvironment.cancelWorkflowRun, permissionAtom },
+      workflowBatchRetry: { ...actual.serverEnvironment.workflowBatchRetry, permissionAtom },
     },
   };
 });
@@ -160,7 +161,10 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   useAtomCommand: ((_command: unknown, options: { readonly label: string }) =>
     (value: { readonly input: unknown }) => {
       state.commands.push([options.label, value.input]);
-      return Promise.resolve({ _tag: "Success", value: undefined });
+      return Promise.resolve({
+        _tag: "Success",
+        value: options.label === "workflow batch retry" ? "retry" : undefined,
+      });
     }) as never,
 }));
 vi.mock(import("../../state/entities"), async (original) => ({
@@ -616,6 +620,109 @@ describe("WorkflowRunsView", () => {
         defaultProjectId={defaultProjectId}
         onOpenWorkflow={open}
       />
+    );
+
+    it("shows each destination, links to the saved source and retries only the failed project", async () => {
+      const batch = {
+        batchId: "team-123",
+        profileName: "Team",
+        index: 0,
+        count: 2,
+        attempt: 0,
+        target: { environmentId, projectId: ProjectId.make("api"), title: "API", host: "Laptop" },
+      };
+      const linked = {
+        ...batch,
+        index: 1,
+        target: { ...batch.target, environmentId: EnvironmentId.make("vps"), host: "VPS" },
+      };
+      setup({
+        runs: [
+          {
+            ...visual,
+            runId: "done",
+            status: "completed",
+            endedAt: at(5),
+            studio: { ...visual.studio!, batch },
+          },
+          {
+            ...visual,
+            runId: "failed",
+            status: "stopped",
+            endedAt: at(6),
+            studio: { ...visual.studio!, batch: linked },
+          },
+        ],
+        questions: [],
+      });
+      const select = vi.fn();
+      await using _desktop = await desktop();
+      await using screen = await render(page("done", { select }));
+      await expect
+        .element(screen.getByRole("button", { name: "Retry this project" }))
+        .not.toBeInTheDocument();
+      await screen.getByText(/Team · batch team-123/).click();
+      const siblings = screen.getByRole("region", { name: "Batch destinations" });
+      await siblings.getByRole("button", { name: /API · VPS/ }).click();
+      expect(select).toHaveBeenCalledWith("failed");
+      await screen.rerender(page("failed", { select }));
+      await expect
+        .element(screen.getByRole("article", { name: "Review" }))
+        .toMatchTextContent("API · VPS");
+      await expect
+        .element(screen.getByRole("link", { name: "Source workflow · v3" }))
+        .toHaveAttribute("href", "/studio?env=laptop&project=app&workflow=review");
+      await screen.getByRole("button", { name: "Retry this project" }).click();
+      expect(state.commands).toEqual([["workflow batch retry", { runId: "failed" }]]);
+      await vi.waitFor(() => expect(select).toHaveBeenCalledWith("retry"));
+    });
+
+    it.each([
+      { kind: "step", result: "Failed" },
+      { kind: "agent", result: { passed: false, summary: "Missing release notes" } },
+    ] as const)(
+      "shows a negative $kind validation result even when the step finished",
+      async ({ kind, result }) => {
+        const checks = ["Check version", "Check notes"];
+        setup(
+          { runs: [{ ...visual, status: "stopped", endedAt: at(4) }], questions: [] },
+          {
+            vis: [
+              step({ name: "1 · Check version [1.1]", kind: "step", result: "Passed" }),
+              step({ name: "2 · Check notes [1.2]", kind, result }),
+            ],
+          },
+        );
+        state.snapshots = {
+          vis: {
+            request: "Review the release.",
+            documents: [
+              {
+                id: "review",
+                name: "Review",
+                revision: 3,
+                format: 2,
+                graph: {
+                  nodes: checks.map((name, index) =>
+                    node(String(index), "validation", name, {
+                      position: { x: 0, y: index * 180 },
+                    }),
+                  ),
+                  links: [{ from: "0", to: "1", port: "next" }],
+                },
+              },
+            ],
+          },
+        };
+        await using _desktop = await desktop();
+        await using screen = await render(view("vis", vi.fn()));
+        await expect
+          .element(screen.getByRole("group", { name: /^1 · Check version · Completed$/ }))
+          .toBeVisible();
+        await expect
+          .element(screen.getByRole("group", { name: /^2 · Check notes · / }))
+          .toMatchTextContent("Failed");
+      },
     );
 
     it("lists both kinds by workflow and what started them, and filters by project", async () => {

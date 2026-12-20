@@ -437,6 +437,25 @@ unarchiving the thread brings them back.
 On mobile, a thread lists its side chats above the composer. Tap one to open it and
 answer its questions.
 
+## Focus notifications on a profile
+
+On web or desktop, open **Settings → General → Notifications → Profile focus** and
+choose a saved project profile. That choice applies to all windows of the desktop
+app or all tabs of the same site in this browser. Switching the sidebar leaves
+Focus on the profile you chose. Choose another profile here to change Focus.
+Choosing **Off** or deleting the focused profile ends Focus.
+
+While Focus is on, threads in other projects finish without a banner, sound or
+desktop alert. Projects in the focused profile still send alerts even if they
+also belong to another profile. Threads without a project and those whose project
+Loopy cannot identify keep their usual alerts. Work continues and you can still
+check badges and activity. Turning Focus off won't replay missed alerts.
+
+Your notification preferences and snoozes still apply. Focus never turns on a
+disabled alert. Approvals, questions, guest requests, usage limits and failures
+can still reach you from any profile. To change alerts on your phone, use
+[mobile notification settings](./mobile-notifications.md) separately.
+
 ## Snooze until later
 
 To change the choices in the snooze menu, open **Settings → Threads → Snooze options**.

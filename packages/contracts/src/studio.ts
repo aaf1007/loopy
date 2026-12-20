@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
+  EnvironmentId,
   NonNegativeInt,
   PositiveInt,
   ProjectId,
@@ -275,12 +276,28 @@ export const StudioRunTrigger = Schema.Struct({
   detail: Schema.String.check(Schema.isMaxLength(500)),
 });
 export type StudioRunTrigger = typeof StudioRunTrigger.Type;
+export const StudioBatchRef = Schema.Struct({
+  batchId: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{1,64}$/)),
+  profileName: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  index: NonNegativeInt,
+  count: PositiveInt,
+  attempt: NonNegativeInt,
+  target: Schema.Struct({
+    environmentId: EnvironmentId,
+    projectId: ProjectId,
+    title: Schema.String,
+    host: Schema.String,
+  }),
+});
+export type StudioBatchRef = typeof StudioBatchRef.Type;
+
 export const StudioRunRef = Schema.Struct({
   projectId: ProjectId,
   workflowId: Id,
   revision: PositiveInt,
   threadId: Schema.optionalKey(ThreadId),
   snapshotId: Id,
+  batch: Schema.optionalKey(StudioBatchRef),
   trigger: Schema.optionalKey(StudioRunTrigger),
 });
 export type StudioRunRef = typeof StudioRunRef.Type;

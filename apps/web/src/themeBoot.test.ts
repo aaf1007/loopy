@@ -44,6 +44,7 @@ type BootResult = {
 function runBootScript(options: {
   storage?: Record<string, string>;
   storageThrows?: boolean;
+  session?: Record<string, string>;
   prefersDark: boolean;
 }): BootResult {
   const classes = new Set<string>();
@@ -78,6 +79,7 @@ function runBootScript(options: {
     querySelectorAll: (selector: string) => (selector === 'meta[name="theme-color"]' ? [meta] : []),
   };
   const fakeWindow = {
+    sessionStorage: { getItem: (key: string) => options.session?.[key] ?? null },
     localStorage: {
       getItem: (key: string): string | null => {
         if (options.storageThrows) throw new Error("storage blocked");
@@ -151,6 +153,33 @@ const CHARCOAL_DARK_ONLY = {
 };
 
 describe("index.html boot script", () => {
+  it("paints the selected profile on reload and inherits the global mix for missing themes", () => {
+    const storage = {
+      [THEME_STORAGE_KEY]: "ember",
+      [THEME_APPEARANCE_MODE_STORAGE_KEY]: "light",
+      "t3code:theme-halves:v1": JSON.stringify({ light: "grove" }),
+      [CUSTOM_THEMES_STORAGE_KEY]: JSON.stringify([CHARCOAL_DARK_ONLY]),
+      "t3code:project-profiles:v1": JSON.stringify([
+        { id: "work", appearance: { theme: "charcoal" } },
+        { id: "home", appearance: { theme: "ocean" } },
+        { id: "stock", appearance: { theme: "system" } },
+        { id: "missing", appearance: { theme: "uninstalled" } },
+      ]),
+    };
+    const boot = (activeProjectProfileId: string | null) =>
+      runBootScript({
+        storage,
+        session: { "t3code:project-profile-window:v1": JSON.stringify({ activeProjectProfileId }) },
+        prefersDark: false,
+      });
+    expect(boot("work")).toMatchObject({ themeId: "charcoal", isDark: true });
+    expect(boot("home")).toMatchObject({ themeId: "ocean", isDark: false });
+    expect(boot("stock")).toMatchObject({ themeId: undefined, isDark: false });
+    for (const id of [null, "missing", "deleted"]) {
+      expect(boot(id)).toMatchObject({ themeId: "grove", isDark: false });
+    }
+  });
+
   const parityCases: ReadonlyArray<{
     name: string;
     storage: Record<string, string>;

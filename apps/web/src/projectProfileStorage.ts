@@ -9,6 +9,8 @@ import * as Schema from "effect/Schema";
 export const PROJECT_PROFILES_KEY = "t3code:project-profiles:v1";
 export const PROJECT_PROFILE_WINDOW_KEY = "t3code:project-profile-window:v1";
 
+export const botTeamStorageKey = (profileId: string) => `t3code:profile-bots:v1:${profileId}`;
+
 const ProjectProfileView = Schema.Struct({
   expandedById: Schema.Record(Schema.String, Schema.Boolean),
   scrollTop: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -17,6 +19,7 @@ const ProjectProfileView = Schema.Struct({
 export type ProjectProfileView = typeof ProjectProfileView.Type;
 
 export interface ProjectProfileWindow extends ProjectProfileState {
+  readonly recentProjectProfileIds: readonly (string | null)[];
   readonly projectProfileViews: ReadonlyMap<string | null, ProjectProfileView>;
 }
 
@@ -26,8 +29,10 @@ const isSelection = Schema.is(
     activeProjectProfileId: Schema.NullOr(Schema.NonEmptyString),
     sidebarProjectScopeKeys: Schema.Array(Schema.NonEmptyString),
     views: Schema.optionalKey(Schema.Unknown),
+    recent: Schema.optionalKey(Schema.Unknown),
   }),
 );
+const isRecentIds = Schema.is(Schema.Array(Schema.NullOr(Schema.NonEmptyString)));
 const isViewEntry = Schema.is(Schema.Tuple([Schema.NullOr(Schema.String), ProjectProfileView]));
 
 function readWindowSelection() {
@@ -68,10 +73,17 @@ function reconcileProfiles(
 ): ProjectProfileWindow {
   const ids = new Set(projectProfiles.map((profile) => profile.id));
   const active = state.activeProjectProfileId;
+  const activeProjectProfileId = active !== null && ids.has(active) ? active : null;
+  const recentProjectProfileIds = state.recentProjectProfileIds.filter(
+    (id) => id === null || ids.has(id),
+  );
   return {
     ...state,
     projectProfiles,
-    activeProjectProfileId: active !== null && ids.has(active) ? active : null,
+    activeProjectProfileId,
+    recentProjectProfileIds: state.sidebarProjectScopeKeys.length
+      ? recentProjectProfileIds
+      : [...new Set([activeProjectProfileId, ...recentProjectProfileIds])],
     projectProfileViews: new Map(
       [...state.projectProfileViews].filter(([id]) => id === null || ids.has(id)),
     ),
@@ -91,6 +103,7 @@ export function readProjectProfileWindow(manualKeys: string[]): ProjectProfileWi
           ? [...new Set(selection?.sidebarProjectScopeKeys ?? manualKeys)]
           : [],
       projectProfileViews: new Map(views),
+      recentProjectProfileIds: isRecentIds(selection?.recent) ? [...new Set(selection.recent)] : [],
     },
     readProfiles(),
   );
@@ -104,6 +117,7 @@ export function persistProjectProfileWindow(state: ProjectProfileWindow): void {
         activeProjectProfileId: state.activeProjectProfileId,
         sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
         views: [...state.projectProfileViews],
+        recent: state.recentProjectProfileIds,
       }),
     );
   } catch {}
@@ -126,8 +140,16 @@ export function applyProjectProfileAction(
   if (next.projectProfiles !== current.projectProfiles) {
     try {
       window.localStorage.setItem(PROJECT_PROFILES_KEY, JSON.stringify(next.projectProfiles));
+      if (action.type === "delete") window.localStorage.removeItem(botTeamStorageKey(action.id));
     } catch {}
   }
-  const updated = { ...next, projectProfileViews: current.projectProfileViews };
+  const updated = {
+    ...next,
+    projectProfileViews: current.projectProfileViews,
+    recentProjectProfileIds:
+      action.type === "select"
+        ? [...new Set([action.id, ...current.recentProjectProfileIds])]
+        : current.recentProjectProfileIds,
+  };
   return action.type === "delete" ? reconcileProfiles(updated, next.projectProfiles) : updated;
 }

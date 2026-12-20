@@ -9,28 +9,49 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { useState } from "react";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
-import { useServerConfigs } from "~/state/entities";
+import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { botHostIssue, type BotRef } from "./botTeams";
 
 export function useBots(environmentId: EnvironmentId, enabled = true) {
-  const available = useServerConfigs().get(environmentId)?.environment.capabilities.bots === true;
+  const host = useEnvironment(environmentId);
   const operate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const manage = useAtomValue(serverEnvironment.botsWrite.permissionAtom(environmentId));
+  const issue = botHostIssue({
+    connected: host?.entry.enabled === true && host.connection.phase === "connected",
+    capable: host?.serverConfig?.environment.capabilities.bots === true,
+    operate,
+  });
   const query = useEnvironmentQuery(
-    enabled && available && operate
-      ? serverEnvironment.botsSubscribe({ environmentId, input: {} })
-      : null,
+    enabled && !issue ? serverEnvironment.botsSubscribe({ environmentId, input: {} }) : null,
   );
-  return { ...query, available: available && operate, manage: available && operate && manage };
+  return {
+    ...query,
+    data: query.isSuccess ? query.data : null,
+    host: host?.label ?? environmentId,
+    homeAvailable: !!host?.serverConfig?.scratchWorkspaceRoot,
+    issue: issue ?? (query.error ? msg("Bot unavailable") : null),
+    available: !issue,
+    manage: !issue && manage,
+  };
+}
+
+export function useBotMember({ environmentId, botId }: BotRef) {
+  const directory = useBots(environmentId);
+  const bot = directory.data?.bots.find((candidate) => candidate.id === botId);
+  const issue =
+    directory.issue ??
+    (!directory.data ? msg("Loading…") : !bot ? msg("Bot no longer available") : null);
+  return { ...directory, bot, issue };
 }
 
 /** The bot whose Home `selection` names, once the bot list has loaded. */
@@ -62,8 +83,12 @@ export function useBotWrite(environmentId: EnvironmentId) {
 export function selectDraftBot(
   draftId: DraftId,
   bot: Pick<BotSummary, "id" | "modelSelection"> | null,
+  environmentId: EnvironmentId,
 ) {
   const store = useComposerDraftStore.getState();
+  const draft = store.getDraftSession(draftId);
+  if (!draft || draft.environmentId !== environmentId || draft.promotedTo || draft.bot?.home)
+    return;
   store.setDraftThreadContext(draftId, {
     bot: bot ? { id: bot.id, home: false } : null,
     environmentSelection: "manual",

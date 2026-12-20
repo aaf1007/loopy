@@ -2,6 +2,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
+  LayersPlusIcon,
   SettingsIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -20,7 +21,9 @@ import {
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
+import { useProfileOtter } from "../../profileAppearance";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { useUiStateStore } from "../../uiStateStore";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { APP_BASE_NAME } from "../../branding";
@@ -49,6 +52,8 @@ import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { useWorkflowsReachable } from "../workflows/useWorkflowEnvironmentIds";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import { openProjectProfileEditor } from "./projectProfileEditorState";
+import { ProjectProfileControls } from "./ProjectProfileControls";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
@@ -201,14 +206,14 @@ function SidebarBrand({
     <Link
       aria-label={gt("{appName} home", { appName: APP_BASE_NAME })}
       className={cn(
-        "relative z-10 hidden h-7 w-fit min-w-0 items-start overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset *:flex-wrap",
+        "relative z-10 hidden h-7 w-fit min-w-0 items-start overflow-hidden rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-inset *:flex-wrap",
         // Shown once the mark fits beside the history buttons; a wordmark that does not fit wraps out of view.
         !besideHistory
           ? "md:flex"
           : variant === "preview"
             ? "md:@min-[6.5rem]/sidebar-header:flex"
             : "md:@min-[5.25rem]/sidebar-header:flex",
-        variant ? "text-white" : "text-foreground",
+        variant ? "text-white ring-white" : "text-foreground ring-ring",
       )}
       to="/"
     >
@@ -218,7 +223,7 @@ function SidebarBrand({
 }
 
 export function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVariant | null }) {
-  const otter = useClientSettings((settings) => settings.sidebarOtter);
+  const otter = useProfileOtter(useClientSettings((settings) => settings.sidebarOtter));
   return (
     <span className="flex min-w-0 items-center gap-1">
       {variant === "preview" && otter !== "icon" ? (
@@ -232,7 +237,7 @@ export function SidebarBrandMark({ variant }: { variant: SidebarStageBackdropVar
       <span
         className={cn(
           "min-w-0 truncate text-sm font-semibold tracking-tight [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          variant ? "text-white" : "text-foreground",
+          variant ? "text-white text-shadow-sm text-shadow-black/90" : "text-foreground",
         )}
       >
         {APP_BASE_NAME}
@@ -279,6 +284,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const workflowsReachable = useWorkflowsReachable();
+  const hasProfiles = useUiStateStore((state) => state.projectProfiles.length > 0);
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -363,6 +369,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           />
         </>
       )}
+      {!hasProfiles ? (
+        <SidebarUtilityItem
+          icon={<LayersPlusIcon />}
+          label={gt("New project profile")}
+          onClick={() => openProjectProfileEditor()}
+        />
+      ) : null}
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>
@@ -374,6 +387,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     <SidebarFooter>
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
+      <ProjectProfileControls />
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

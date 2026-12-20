@@ -3,6 +3,12 @@ import "@fontsource-variable/inter";
 import appCss from "../index.css?inline";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
+import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
+import { useThreadSearch } from "../state/queries";
+import { olderSettledThreads } from "../state/threads";
+import { useThreadSelectionStore } from "../threadSelectionStore";
+import { PROJECT_PROFILES_KEY, readProjectProfileWindow } from "../projectProfileStorage";
 import * as shelfHooks from "../state/olderSettledShelf";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/workspaceFocus";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -48,6 +54,7 @@ vi.mock(import("../state/olderSettledShelf"), async (original) => {
   return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
 });
 vi.mock("../state/entities", { spy: true });
+vi.mock("../state/queries", { spy: true });
 vi.mock("../state/environments", { spy: true });
 vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useScratchProject", { spy: true });
@@ -65,6 +72,7 @@ vi.mock(import("../state/server"), async (original) => {
     { key: "mod+1", command: "thread.jump.1" },
     { key: "mod+2", command: "thread.jump.2" },
     { key: "mod+shift+[", command: "thread.previous" },
+    { key: "mod+shift+]", command: "thread.next" },
   ]);
   return { ...(await original()), primaryServerKeybindingsAtom: Atom.make(keybindings) };
 });
@@ -1171,5 +1179,428 @@ describe("sidebar projects layout", () => {
       expect.stringContaining("Older active"),
       expect.stringContaining("Newer idle"),
     ]);
+  });
+});
+
+describe("sidebar project profiles", () => {
+  function setup(stack: DisposableStack, projectsLayout: boolean) {
+    stack.use(emptyDrafts());
+    const previousSettings = getClientSettings();
+    const previousUi = useUiStateStore.getState();
+    const previousProfiles = localStorage.getItem(PROJECT_PROFILES_KEY);
+    stack.defer(() => {
+      __setClientSettingsForTests(previousSettings);
+      useUiStateStore.setState(previousUi, true);
+      useThreadSelectionStore.getState().clearSelection();
+      if (previousProfiles === null) localStorage.removeItem(PROJECT_PROFILES_KEY);
+      else localStorage.setItem(PROJECT_PROFILES_KEY, previousProfiles);
+    });
+    const { local, remote, app, clone, website, personal, work, home } = projectProfileFixtures();
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: projectsLayout,
+      sidebarWorkingShelfEnabled: true,
+    });
+    const projects = [app, website, personal, { ...clone, repositoryIdentity: null }];
+    vi.mocked(useProjects).mockReturnValue(projects);
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(local);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([local, remote]);
+    const config = {
+      environment: { capabilities: { worktreeInventory: true } },
+    } as unknown as EnvironmentServerConfig;
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [local, config],
+        [remote, config],
+      ]),
+    );
+    stack.use(
+      vi.spyOn(vcsEnvironment, "listWorktrees").mockReturnValue(Atom.make(AsyncResult.success([]))),
+    );
+    vi.mocked(useThreadSearch).mockImplementation((_ids, query) => ({
+      query,
+      matches: [],
+      failed: false,
+      isPending: false,
+    }));
+    const current = threadShell(personal.id, 20);
+    const threadRef = scopeThreadRef(local, current.id);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    const startThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: current,
+      defaultProjectRef: scopeProjectRef(local, personal.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: startThread,
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+    const otherHost = { ...threadShell(app.id, 21), environmentId: remote };
+    const checkout = {
+      ...threadShell(website.id, 22),
+      environmentId: remote,
+      branch: "feature",
+      worktreePath: "/trees/feature",
+    };
+    const threads = [
+      current,
+      otherHost,
+      checkout,
+      threadShell(personal.id, 23),
+      threadShell(app.id, 24),
+    ];
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+
+    const profiles = [work, home, { ...work, id: "empty", name: "Empty", projectKeys: [] }];
+    localStorage.setItem(PROJECT_PROFILES_KEY, JSON.stringify(profiles));
+    useUiStateStore.setState({
+      projectProfiles: profiles,
+      activeProjectProfileId: work.id,
+      sidebarProjectScopeKeys: [],
+      projectProfileViews: new Map(),
+      projectExpandedById: {},
+    });
+    const select = (id: string | null) =>
+      act(() => previousUi.dispatchProjectProfile({ type: "select", id }));
+    const draftId = DraftId.make("profile-draft");
+    const drafts = useComposerDraftStore.getState();
+    drafts.setProjectDraftThreadId(scopeProjectRef(local, app.id), draftId, {
+      threadId: ThreadId.make("profile-draft-thread"),
+      createdAt: "2026-01-02T00:00:00.000Z",
+    });
+    drafts.setPrompt(draftId, "Keep my draft");
+    return {
+      local,
+      remote,
+      app,
+      website,
+      personal,
+      work,
+      home,
+      select,
+      threads,
+      draftId,
+      startThread,
+    };
+  }
+
+  it.each(["Projects", "Inbox"])(
+    "scopes %s shelves, search and shortcut destinations",
+    async (layout) => {
+      using stack = new DisposableStack();
+      const { local, remote, app, website, personal, select, threads, draftId } = setup(
+        stack,
+        layout === "Projects",
+      );
+      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+      const shelves = (projectId: ProjectId, offset: number) => [
+        { ...threadShell(projectId, offset), pinnedAt: "2026-01-01T00:00:00.000Z" },
+        {
+          ...threadShell(projectId, offset + 1),
+          snoozedAt: "2026-01-01T00:00:00.000Z",
+          snoozedUntil: "2099-01-01T00:00:00.000Z",
+        },
+        asLaunchingThread({ ...threadShell(projectId, offset + 2), runtime: null }),
+        ...Array.from({ length: 12 }, (_, index) => ({
+          ...threadShell(projectId, offset + 3 + index),
+          settledOverride: "settled" as const,
+          settledAt: "2026-01-01T00:00:00.000Z",
+        })),
+      ];
+      vi.mocked(useQuietThreadShells).mockReturnValue([
+        ...threads,
+        ...shelves(app.id, 100),
+        ...shelves(personal.id, 200),
+      ]);
+      const older = (counts: Map<ProjectId, number>) => ({
+        older: { before: "2025-01-01T00:00:00.000Z", beforeMs: Date.UTC(2025, 0, 1), counts },
+        pages: { reads: [], frontier: null, status: "ready" as const },
+      });
+      using _olderPages = vi.spyOn(olderSettledThreads, "shelfAtom").mockReturnValue(
+        Atom.make(
+          new Map([
+            [
+              local,
+              older(
+                new Map([
+                  [app.id, 3],
+                  [personal.id, 46],
+                ]),
+              ),
+            ],
+            [
+              remote,
+              older(
+                new Map([
+                  [website.id, 2],
+                  [app.id, 99],
+                ]),
+              ),
+            ],
+          ]),
+        ),
+      );
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+      const snoozed = screen.getByTestId("sidebar-snoozed-shelf-toggle");
+      const settled = screen.getByTestId("sidebar-settled-shelf-toggle");
+      const draft = screen.getByTestId("sidebar-draft-row");
+      await expect.element(draft).toBeInTheDocument();
+      await expect.element(screen.getByText("Thread 100", { exact: true })).toBeInTheDocument();
+      await expect.element(screen.getByText("Thread 200", { exact: true })).not.toBeInTheDocument();
+      expect(snoozed.element().textContent).toMatch(/Snoozed\s*1$/);
+      await userEvent.click(snoozed);
+      await expect.element(screen.getByText("Thread 101", { exact: true })).toBeInTheDocument();
+      expect(settled.element().textContent).toMatch(/Settled\s*17$/);
+      await userEvent.click(settled);
+      await userEvent.click(screen.getByRole("button", { name: "Show 7 more" }));
+      expect(
+        screen.container.querySelectorAll('[data-thread-item^="local:thread-1"]'),
+      ).toHaveLength(layout === "Inbox" ? 14 : 15);
+      expect(vi.mocked(shelfHooks.useOlderSettledShelf).mock.lastCall?.[0].scopes).toEqual([
+        { environmentId: local, projectIds: [app.id] },
+        { environmentId: remote, projectIds: [website.id] },
+      ]);
+      if (layout === "Inbox") {
+        const working = screen.getByTestId("sidebar-working-shelf-toggle");
+        expect(working.element().textContent).toMatch(/Working\s*1$/);
+        await userEvent.click(working);
+      } else {
+        await expect
+          .element(screen.getByRole("button", { name: /^feature/ }))
+          .toHaveAttribute("aria-expanded", "true");
+      }
+      await expect.element(screen.getByText("Thread 102", { exact: true })).toBeInTheDocument();
+      const search = screen.getByRole("combobox", { name: "Search threads" });
+      await userEvent.fill(search, "Thread 2");
+      await expect.element(draft).not.toBeInTheDocument();
+      await expect.element(screen.getByRole("option", { name: /Thread 22/ })).toBeInTheDocument();
+      await expect
+        .element(screen.getByRole("option", { name: /Thread 21/ }))
+        .not.toBeInTheDocument();
+      expect(vi.mocked(useThreadSearch).mock.lastCall).toEqual([
+        [local, remote],
+        "Thread 2",
+        {
+          projectIdsByEnvironment: { [local]: [app.id], [remote]: [website.id] },
+        },
+      ]);
+      await select("home");
+      await expect.element(screen.getByRole("option", { name: /Thread 200/ })).toBeInTheDocument();
+      await expect
+        .element(screen.getByRole("option", { name: /Thread 24/ }))
+        .not.toBeInTheDocument();
+      await select("work");
+      const results = screen.container.querySelectorAll('[role="option"]');
+      expect(results).toHaveLength(2);
+      const paths = Array.from(results, (row) =>
+        row.textContent?.includes("22") ? "/remote/thread-22" : "/local/thread-24",
+      );
+      await userEvent.keyboard("{Control>}{Shift>}{BracketRight}{/Shift}{/Control}");
+      await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe(paths[0]));
+      await userEvent.keyboard("{Control>}{Shift>}{BracketLeft}{/Shift}{/Control}");
+      await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe(paths[1]));
+      await userEvent.keyboard("{Control>}1{/Control}");
+      await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe(paths[0]));
+      await userEvent.click(screen.getByRole("button", { name: "Clear thread search" }));
+      await expect.element(draft).toBeInTheDocument();
+      expect(useComposerDraftStore.getState().draftsByThreadKey[draftId]?.prompt).toBe(
+        "Keep my draft",
+      );
+      await expect.element(snoozed).toHaveAttribute("aria-expanded", "true");
+      await expect.element(settled).toHaveAttribute("aria-expanded", "true");
+      await expect.element(screen.getByRole("button", { name: "Show 5 more" })).toBeInTheDocument();
+    },
+  );
+
+  it("edits a temporary multi-project filter without changing the saved profile", async () => {
+    using stack = new DisposableStack();
+    const { work, select } = setup(stack, false);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await userEvent.click(screen.getByRole("combobox", { name: /^Projects: / }));
+    await userEvent.click(page.getByRole("option", { name: /personal/ }), { modifiers: ["Shift"] });
+    await expect.element(screen.getByText("Thread 20", { exact: true })).toBeInTheDocument();
+    expect(useUiStateStore.getState().activeProjectProfileId).toBeNull();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toHaveLength(3);
+    await userEvent.click(page.getByRole("option", { name: /personal/ }));
+    await expect.element(screen.getByText("Thread 24", { exact: true })).not.toBeInTheDocument();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toHaveLength(1);
+    await select(work.id);
+    await expect.element(screen.getByText("Thread 24", { exact: true })).toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 20", { exact: true })).not.toBeInTheDocument();
+    expect(useUiStateStore.getState().projectProfiles[0]).toEqual(work);
+  });
+
+  it("keeps an open draft and its text when its row is hidden and restored", async () => {
+    using stack = new DisposableStack();
+    const { draftId, select } = setup(stack, false);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "draft", draftId });
+    const path = `/draft/${draftId}`;
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+      { router: path },
+    );
+    const draft = screen.getByTestId("sidebar-draft-row");
+    await expect.element(draft).toBeInTheDocument();
+    await select("home");
+    await expect.element(draft).not.toBeInTheDocument();
+    expect(screen.router!.state.location.pathname).toBe(path);
+    await select("work");
+    await expect.element(draft).toBeInTheDocument();
+    expect(screen.router!.state.location.pathname).toBe(path);
+    expect(useComposerDraftStore.getState().draftsByThreadKey[draftId]?.prompt).toBe(
+      "Keep my draft",
+    );
+  });
+
+  it("preserves a hidden chat on switches and reload, then reveals a different external route", async () => {
+    using stack = new DisposableStack();
+    const { local, work, select, draftId } = setup(stack, true);
+    const reveal = { observedKey: null, pendingKey: null };
+    const sidebar = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={reveal} />
+      </SidebarProvider>
+    );
+    await using screen = await render(sidebar());
+    const initialPath = screen.router!.state.location.pathname;
+    const checkout = screen.getByRole("button", { name: /^feature/ });
+    await userEvent.click(checkout);
+    await userEvent.click(screen.getByRole("button", { name: "loopy", exact: true }));
+    await act(() => useThreadSelectionStore.getState().toggleThread("local:thread-24"));
+    await select("home");
+    expect(useThreadSelectionStore.getState().selectedThreadKeys.size).toBe(0);
+    await expect.element(checkout).toHaveAttribute("aria-expanded", "true");
+    await expect.element(screen.getByText("Thread 20")).toBeInTheDocument();
+    await select("work");
+    await expect.element(checkout).toHaveAttribute("aria-expanded", "false");
+    await expect.element(screen.getByText("Thread 20")).not.toBeInTheDocument();
+    expect(screen.router!.state.location.pathname).toBe(initialPath);
+    await screen.rerender(<SidebarProvider />);
+    await act(() => useUiStateStore.setState(readProjectProfileWindow([])));
+    const reloaded = { observedKey: null, pendingKey: null };
+    const reload = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={reloaded} />
+      </SidebarProvider>
+    );
+    await screen.rerender(reload());
+    expect(useUiStateStore.getState().activeProjectProfileId).toBe(work.id);
+    await expect.element(checkout).toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(screen.getByRole("button", { name: "loopy", exact: true }))
+      .toHaveAttribute("aria-expanded", "false");
+    expect(useComposerDraftStore.getState().draftsByThreadKey[draftId]?.prompt).toBe(
+      "Keep my draft",
+    );
+    await userEvent.fill(screen.getByRole("combobox", { name: "Search threads" }), "Thread 24");
+    vi.mocked(useThreadRouteTarget).mockReturnValue({
+      kind: "server",
+      threadRef: scopeThreadRef(local, ThreadId.make("thread-23")),
+    });
+    await screen.rerender(reload());
+    await expect.element(screen.getByText("Thread 23")).toBeInTheDocument();
+    expect(useUiStateStore.getState().activeProjectProfileId).toBeNull();
+    expect(useUiStateStore.getState().projectProfiles[0]).toEqual(work);
+  });
+
+  it("restores the first visible row after insertions and clamps a missing row's offset", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const { app, select, threads } = setup(stack, false);
+    const many = [
+      ...threads,
+      ...Array.from({ length: 35 }, (_, index) => threadShell(app.id, index + 400)),
+    ];
+    vi.mocked(useQuietThreadShells).mockReturnValue(many);
+    await using screen = await render(
+      <SidebarProvider style={{ height: 400, minHeight: 400 }}>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const viewport = screen.container
+      .querySelector<HTMLElement>('[data-slot="sidebar-content"]')!
+      .closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+    viewport.style.height = "240px";
+    viewport.style.maxHeight = "240px";
+    viewport.scrollTop = 512;
+    const before = viewport.scrollTop;
+    expect(before).toBeGreaterThan(0);
+    await select("home");
+    const anchor = useUiStateStore.getState().projectProfileViews.get("work")?.anchor;
+    expect(anchor).toBeDefined();
+    expect(viewport.scrollTop).toBe(0);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      ...many,
+      { ...threadShell(app.id, 500), pinnedAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+    await select("work");
+    const row = viewport.querySelector<HTMLElement>(`[data-sidebar-row="${anchor!.rowKey}"]`)!;
+    expect(viewport.scrollTop).toBeGreaterThan(before);
+    expect(row.getBoundingClientRect().top - viewport.getBoundingClientRect().top).toBeCloseTo(
+      anchor!.offset,
+      0,
+    );
+    await select("home");
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    await select("work");
+    expect(viewport.scrollTop).toBeLessThanOrEqual(viewport.scrollHeight - viewport.clientHeight);
+    expect(viewport.scrollTop).toBeLessThan(before);
+  });
+
+  it("stays empty through search, disconnect and archive, with an explicit way back", async () => {
+    using stack = new DisposableStack();
+    const { local, remote, app, personal, select, startThread } = setup(stack, true);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([local]);
+    const reveal = { observedKey: null, pendingKey: null };
+    const sidebar = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={reveal} />
+      </SidebarProvider>
+    );
+    await using screen = await render(sidebar());
+    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }));
+    expect(startThread).toHaveBeenCalledExactlyOnceWith(scopeProjectRef(local, app.id));
+    await select("empty");
+    const recover = screen.getByRole("button", { name: "Show all projects" });
+    await expect.element(recover).toBeInTheDocument();
+    expect(screen.container.querySelector("[data-sidebar-row]")).toBeNull();
+    await userEvent.fill(screen.getByRole("combobox", { name: "Search threads" }), "Thread");
+    await expect.element(recover).toBeInTheDocument();
+    expect(vi.mocked(useThreadSearch).mock.lastCall).toEqual([
+      [],
+      "Thread",
+      { projectIdsByEnvironment: {} },
+    ]);
+    await select("work");
+    await expect.element(screen.getByRole("option", { name: /Thread 24/ })).toBeInTheDocument();
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([]);
+    await screen.rerender(sidebar());
+    await expect.element(recover).toBeInTheDocument();
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([local, remote]);
+    vi.mocked(useProjects).mockReturnValue([
+      { ...app, archivedAt: "2026-01-01T00:00:00.000Z" },
+      personal,
+    ]);
+    await screen.rerender(sidebar());
+    await expect.element(recover).toBeInTheDocument();
+    expect(vi.mocked(shelfHooks.useOlderSettledShelf).mock.lastCall?.[0].scopes).toEqual([]);
+    expect(screen.container.querySelector('[role="option"]')).toBeNull();
+    expect(useUiStateStore.getState().activeProjectProfileId).toBe("work");
+    await userEvent.click(recover);
+    await expect.element(screen.getByRole("option", { name: /Thread 20/ })).toBeInTheDocument();
   });
 });

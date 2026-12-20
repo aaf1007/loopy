@@ -27,13 +27,49 @@ const TAG_HASH_MASK = 0xffffffffffffffffn;
 
 /** Windows drops toast notifications with the 73-character environment/thread tag. */
 export function threadNotificationTag(environmentId: EnvironmentId, threadId: ThreadId): string {
-  const key = `${environmentId}:${threadId}`;
+  return notificationHash(`${environmentId}:${threadId}`);
+}
+
+function notificationHash(key: string): string {
   let hash = TAG_HASH_OFFSET_BASIS;
   for (let index = 0; index < key.length; index += 1) {
     hash ^= BigInt(key.charCodeAt(index));
     hash = (hash * TAG_HASH_PRIME) & TAG_HASH_MASK;
   }
   return hash.toString(16).padStart(16, "0");
+}
+
+export const NOTIFICATION_RECEIPTS_KEY = "t3code:notification-receipts:v1";
+
+// A lock alone only covers simultaneous deliveries. A lagging window can reconnect
+// after the first one has closed, so retain recent event hashes without thread content.
+export function presentNotificationOnce(eventKey: string, present: () => boolean): void {
+  const claim = () => {
+    const receipt = notificationHash(eventKey);
+    let recent: string[];
+    try {
+      recent = window.localStorage.getItem(NOTIFICATION_RECEIPTS_KEY)?.split(",") ?? [];
+    } catch {
+      present();
+      return;
+    }
+    if (recent.includes(receipt) || !present()) return;
+    try {
+      window.localStorage.setItem(
+        NOTIFICATION_RECEIPTS_KEY,
+        [...recent.slice(-511), receipt].join(","),
+      );
+    } catch {
+      // Storage restrictions must not disable alerts.
+    }
+  };
+  if (!navigator.locks) {
+    claim();
+    return;
+  }
+  void navigator.locks.request(NOTIFICATION_RECEIPTS_KEY, claim).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "SecurityError") claim();
+  });
 }
 
 let originalFavicon: HTMLLinkElement | undefined;

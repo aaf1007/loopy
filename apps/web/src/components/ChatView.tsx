@@ -3858,14 +3858,19 @@ export default function ChatView(props: ChatViewProps) {
                         draftThread?.bot ||
                         (isLocalDraftThread && serverConfig?.environment.capabilities.bots)) && (
                         <BotChoice
-                          environmentId={environmentId}
-                          projectId={activeProjectIsScratch ? null : (activeProject?.id ?? null)}
+                          target={{
+                            environmentId,
+                            projectId: activeProjectIsScratch ? null : (activeProject?.id ?? null),
+                            projectAvailable:
+                              activeProject !== null && activeProject.archivedAt == null,
+                            providers: providerInstanceEntries,
+                            provider: selectedProviderEntry,
+                          }}
                           threadId={activeThread.id}
                           draftId={isLocalDraftThread ? draftId : null}
                           selection={activeThreadShell?.bot ?? draftThread?.bot}
                           initialRevision={activeThreadShell?.bot?.revision}
                           busy={activeRunningTurnId !== null}
-                          driver={selectedProvider ?? undefined}
                         />
                       )}
                     {serverConfig?.environment.capabilities.studioChoices &&

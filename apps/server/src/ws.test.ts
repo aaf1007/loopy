@@ -61,6 +61,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Headers, HttpRouter, HttpServer } from "effect/http";
 import * as Context from "effect/Context";
+import * as HttpClient from "effect/http/HttpClient";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
@@ -864,6 +865,10 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(Orchestrator.OrchestratorV2)({}),
   Layer.mock(OtlpEndpointCheck.OtlpEndpointCheck)({}),
   Layer.mock(PairingGrantStore.PairingGrantStore)({}),
+  Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make(() => Effect.die("Unexpected HTTP request")),
+  ),
   Layer.mock(PeerLinks.PeerLinks)({}),
   Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
   Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
@@ -2660,6 +2665,9 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
 );
 
 const workflowTags = [
+  WS_METHODS.workflowBatchPreview,
+  WS_METHODS.workflowBatchStart,
+  WS_METHODS.workflowBatchRetry,
   WS_METHODS.workflowsGet,
   WS_METHODS.workflowsAnswer,
   WS_METHODS.workflowsResume,
@@ -2802,7 +2810,23 @@ it.effect("a session that can only read sees a workflow run but cannot steer it"
     const client = yield* makeWorkflowClient([AuthOrchestrationReadScope], calls);
 
     assert.equal((yield* client[WS_METHODS.workflowsGet]({ runId: "run-1" })).run.runId, "run-1");
+    const batch = {
+      environmentId: EnvironmentId.make("fixture"),
+      projectId: ProjectId.make("source"),
+      id: "review",
+      revision: 1,
+    };
+    const target = { ...batch, workspaceRoot: "/fixture", fingerprint: "f".repeat(64) };
     const refused = yield* Effect.all([
+      client[WS_METHODS.workflowBatchPreview]({ ...batch, targets: [target] }).pipe(Effect.flip),
+      client[WS_METHODS.workflowBatchStart]({
+        ...batch,
+        targets: [target],
+        batchId: "id",
+        profileName: "Work",
+        request: "Test",
+      }).pipe(Effect.flip),
+      client[WS_METHODS.workflowBatchRetry]({ runId: "run-1" }).pipe(Effect.flip),
       client[WS_METHODS.workflowsAnswer]({ runId: "run-1", name: "approve", choice: "yes" }).pipe(
         Effect.flip,
       ),
@@ -2811,7 +2835,7 @@ it.effect("a session that can only read sees a workflow run but cannot steer it"
     ]);
     assert.deepEqual(
       refused.map((error) => error._tag),
-      Array.from({ length: 3 }, () => "EnvironmentAuthorizationError"),
+      Array.from({ length: 6 }, () => "EnvironmentAuthorizationError"),
     );
     assert.deepEqual(calls, []);
   }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),

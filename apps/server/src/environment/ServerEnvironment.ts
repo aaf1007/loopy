@@ -288,6 +288,7 @@ export const make = Effect.gen(function* () {
       scheduledTaskThreadModes: true,
       studioChoices: true,
       studioRuns: true,
+      workflowBatches: true,
       studioRules: true,
       studioStorage: true,
       studioAgent: true,

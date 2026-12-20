@@ -156,6 +156,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   serverSelfUpdate: Schema.optionalKey(ServerSelfUpdateCapability),
   studioChoices: Schema.optionalKey(Schema.Boolean),
   studioRuns: Schema.optionalKey(Schema.Boolean),
+  workflowBatches: Schema.optionalKey(Schema.Boolean),
   studioRules: Schema.optionalKey(Schema.Boolean),
   studioStorage: Schema.optionalKey(Schema.Boolean),
   studioAgent: Schema.optionalKey(Schema.Boolean),

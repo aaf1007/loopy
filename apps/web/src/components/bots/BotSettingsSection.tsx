@@ -1,11 +1,13 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
+import { useUiStateStore } from "~/uiStateStore";
 import { useOptionalSettingsScope } from "../settings/SettingsScopeContext";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
 import { Button } from "../ui/button";
 import { BotAvatar } from "./BotAvatar";
+import { BotTeamSettings } from "./BotTeamSettings";
 import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
 
@@ -16,17 +18,21 @@ export function BotSettingsSection() {
   const hosts = context?.connectedEnvironments.filter(
     (candidate) => candidate.serverConfig?.environment.capabilities.bots,
   );
-  if (!hosts?.length) return null;
+  const profiles = useUiStateStore((state) => state.projectProfiles);
+  if (!hosts?.length && !profiles.length) return null;
   return (
     <SettingsSection id="bots" title={gt("Bots")}>
-      <SettingsRow
-        {...settings("bot-profiles")}
-        description={gt("Manage each bot’s Soul, notes and MCP tools on its host.")}
-      >
-        {hosts.map(({ environmentId, label }) => (
-          <HostBotSettings key={environmentId} environmentId={environmentId} host={label} />
-        ))}
-      </SettingsRow>
+      {profiles.length > 0 && <BotTeamSettings profiles={profiles} />}
+      {!!hosts?.length && (
+        <SettingsRow
+          {...settings("bot-profiles")}
+          description={gt("Manage each bot’s Soul, notes and MCP tools on its host.")}
+        >
+          {hosts.map(({ environmentId, label }) => (
+            <HostBotSettings key={environmentId} environmentId={environmentId} host={label} />
+          ))}
+        </SettingsRow>
+      )}
     </SettingsSection>
   );
 }

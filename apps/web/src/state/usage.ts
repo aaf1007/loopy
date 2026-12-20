@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthDiagnosticsReadScope,
+  AuthOrchestrationReadScope,
+  type SessionGrantInput,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
   type UsageBucket,
@@ -8,7 +10,11 @@ import {
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { refreshUsage, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
+import {
+  projectUsageSummaryInput,
+  refreshUsage,
+  usageSummaryInput,
+} from "@t3tools/client-runtime/state/usage";
 import { resolveUsageAccess } from "@t3tools/client-runtime/state/usage-access";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
@@ -24,6 +30,7 @@ import { m } from "../i18n/messages";
 export interface EnvironmentUsageStatus {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly session?: SessionGrantInput | undefined;
   readonly isPending: boolean;
   readonly canReadDiagnostics: boolean;
   readonly isConnected: boolean;
@@ -40,12 +47,23 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
     for (const [environmentId, presentation] of presentations) {
       const isConnected = presentation.connection.phase === "connected";
       const sessionResult = get(environmentSession.sessionStateAtom(environmentId));
+      const session = AsyncResult.getOrElse(sessionResult, () => null);
       const access = resolveUsageAccess({
         connectionPhase: presentation.connection.phase,
-        session: AsyncResult.getOrElse(sessionResult, () => null),
+        session,
         hasSessionError: sessionResult._tag === "Failure",
       });
-      if (!access.canReadDiagnostics) {
+      const modelFilter = access.canReadDiagnostics
+        ? get(serverEnvironment.usageModelFilterAtom(environmentId))
+        : undefined;
+      const queryInput = input.includeProjectUsage
+        ? projectUsageSummaryInput({ input, modelFilter, session })
+        : usageSummaryInput(input, modelFilter);
+      if (
+        !access.canReadDiagnostics ||
+        !queryInput ||
+        (input.includeProjectUsage && (!isConnected || !queryInput.includeProjectUsage))
+      ) {
         statuses.push({
           environmentId,
           label: presentation.entry.target.label,
@@ -58,16 +76,14 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
       const result = get(
         serverEnvironment.usageSummary({
           environmentId,
-          input: usageSummaryInput(
-            input,
-            get(serverEnvironment.usageModelFilterAtom(environmentId)),
-          ),
+          input: queryInput,
         }),
       );
       const summary = AsyncResult.getOrElse(result, () => null);
       statuses.push({
         environmentId,
         label: presentation.entry.target.label,
+        session: input.includeProjectUsage ? (session ?? undefined) : undefined,
         isPending: result.waiting,
         canReadDiagnostics: true,
         isConnected,
@@ -140,6 +156,7 @@ function deriveSelection(
   environments: readonly EnvironmentUsageStatus[],
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
   hiddenProviders: ReadonlySet<UsageProviderKind>,
+  scoped: boolean,
 ) {
   const selectedEnvironments =
     selectedEnvironmentIds === null
@@ -150,7 +167,10 @@ function deriveSelection(
     selectedEnvironmentIds,
     hiddenProviders,
     selectedEnvironments,
-    merged: mergeAnsweredUsage(withoutProviders(selectedEnvironments, hiddenProviders)),
+    scoped,
+    merged: mergeAnsweredUsage(
+      scoped ? [] : withoutProviders(selectedEnvironments, hiddenProviders),
+    ),
   };
 }
 
@@ -159,7 +179,9 @@ export function useUsage(
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
   hiddenProviders: ReadonlySet<UsageProviderKind> = NO_HIDDEN_PROVIDERS,
 ): UsageView {
+  const scoped = input.includeProjectUsage === true;
   const windowKey = JSON.stringify({
+    includeProjectUsage: input.includeProjectUsage,
     sinceDay: input.sinceDay,
     untilDay: input.untilDay,
     timeZone: input.timeZone,
@@ -171,15 +193,16 @@ export function useUsage(
   const environments = useAtomValue(atom);
   // Identity-based render sync needs a derivation retained by inputs across renders.
   const [derived, setDerived] = useState(() =>
-    deriveSelection(environments, selectedEnvironmentIds, hiddenProviders),
+    deriveSelection(environments, selectedEnvironmentIds, hiddenProviders, scoped),
   );
   let current = derived;
   if (
+    derived.scoped !== scoped ||
     derived.environments !== environments ||
     derived.selectedEnvironmentIds !== selectedEnvironmentIds ||
     derived.hiddenProviders !== hiddenProviders
   ) {
-    current = deriveSelection(environments, selectedEnvironmentIds, hiddenProviders);
+    current = deriveSelection(environments, selectedEnvironmentIds, hiddenProviders, scoped);
     setDerived(current);
   }
   const { selectedEnvironments, merged } = current;
@@ -193,17 +216,23 @@ export function useUsage(
         .filter(
           (environment) =>
             environment.canReadDiagnostics &&
-            readEnvironmentScope(environment.environmentId, AuthDiagnosticsReadScope),
+            readEnvironmentScope(environment.environmentId, AuthDiagnosticsReadScope) &&
+            (!scoped ||
+              (environment.isConnected &&
+                readEnvironmentScope(environment.environmentId, AuthOrchestrationReadScope))),
         )
         .map(({ environmentId }) => environmentId),
-      input: nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput),
+      input: scoped ? { ...(nextInput ?? input), includeProjectUsage: true } : (nextInput ?? input),
     });
 
   const answeredCount = selectedEnvironments.filter(
     (environment) => environment.summary !== null,
   ).length;
   const stillReporting = selectedEnvironments.filter(
-    (environment) => environment.summary === null && environment.error === null,
+    (environment) =>
+      environment.summary === null &&
+      environment.error === null &&
+      (!scoped || environment.session || environment.isPending),
   ).length;
   const isPending = answeredCount === 0 && stillReporting > 0;
 
@@ -215,6 +244,7 @@ export function useUsage(
     | null
   >(null);
   if (
+    !scoped &&
     answeredCount > 0 &&
     (lastAnswered?.merged !== merged ||
       lastAnswered.window !== input ||
@@ -229,11 +259,15 @@ export function useUsage(
     });
   }
   const kept =
-    lastAnswered?.selection === selectedEnvironmentIds && lastAnswered.hidden === hiddenProviders
+    lastAnswered?.selection === selectedEnvironmentIds &&
+    lastAnswered.hidden === hiddenProviders &&
+    lastAnswered.merged.contributingEnvironments.every((id) =>
+      selectedEnvironments.some((host) => host.environmentId === id && host.canReadDiagnostics),
+    )
       ? lastAnswered
       : null;
   const shown =
-    answeredCount > 0
+    scoped || answeredCount > 0
       ? { window: input, merged }
       : (kept ?? (isPending ? null : { window: input, merged }));
 

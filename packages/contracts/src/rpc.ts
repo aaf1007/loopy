@@ -464,6 +464,9 @@ import {
 } from "./studioAutomation.ts";
 import {
   WorkflowAnswerInput,
+  WorkflowBatchPreview,
+  WorkflowBatchPreviewInput,
+  WorkflowBatchStartInput,
   WorkflowRequestError,
   WorkflowDefinitionChangeResult,
   WorkflowDefinitionDeleteInput,
@@ -676,6 +679,9 @@ export const WS_METHODS = {
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
+  workflowBatchPreview: "workflows.batchPreview",
+  workflowBatchStart: "workflows.batchStart",
+  workflowBatchRetry: "workflows.batchRetry",
   studioStart: "studio.start",
   studioInspect: "studio.inspect",
   studioPreferences: "studio.preferences",
@@ -2382,6 +2388,21 @@ const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecyc
 });
 
 const StudioError = Schema.Union([EnvironmentAuthorizationError, StudioStorageError]);
+const WsWorkflowBatchPreviewRpc = Rpc.make(WS_METHODS.workflowBatchPreview, {
+  payload: WorkflowBatchPreviewInput,
+  success: WorkflowBatchPreview,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsWorkflowBatchStartRpc = Rpc.make(WS_METHODS.workflowBatchStart, {
+  payload: WorkflowBatchStartInput,
+  success: Schema.Array(Schema.String),
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
+const WsWorkflowBatchRetryRpc = Rpc.make(WS_METHODS.workflowBatchRetry, {
+  payload: WorkflowRunGetInput,
+  success: Schema.String,
+  error: Schema.Union([EnvironmentAuthorizationError, StudioRunError]),
+});
 const WsStudioStartRpc = Rpc.make(WS_METHODS.studioStart, {
   payload: StudioStartInput,
   success: Schema.Struct({ runId: Schema.String }),
@@ -2716,6 +2737,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
+  WsWorkflowBatchPreviewRpc,
+  WsWorkflowBatchStartRpc,
+  WsWorkflowBatchRetryRpc,
   WsStudioStartRpc,
   WsStudioInspectRpc,
   WsStudioPreferencesRpc,

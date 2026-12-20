@@ -1083,3 +1083,32 @@ describe("Usage shortcuts", () => {
     );
   });
 });
+
+describe("project profile shortcuts", () => {
+  it.each(["MacIntel", "Win32", "Linux x86_64"])(
+    "keeps thread, history and system shortcuts on %s",
+    (platform) => {
+      const mod = platform === "MacIntel" ? { metaKey: true } : { ctrlKey: true };
+      const resolve = (
+        input: Partial<ShortcutEventLike>,
+        bindings = DEFAULT_RESOLVED_KEYBINDINGS,
+      ) =>
+        resolveShortcutCommand(event({ ...mod, ...input }), bindings, {
+          platform,
+          context: { isDesktop: true },
+        });
+      assert.equal(resolve({ key: "p", altKey: true }), "projectProfile.switch");
+      assert.equal(resolve({ key: "p", altKey: true, shiftKey: true }), "projectProfile.recent");
+      assert.equal(resolve({ key: "[", altKey: true }), "projectProfile.previous");
+      assert.equal(resolve({ key: "]", altKey: true }), "projectProfile.next");
+      assert.equal(resolve({ key: "1" }), "thread.jump.1");
+      assert.equal(resolve({ key: "]", shiftKey: true }), "thread.next");
+      assert.equal(resolve({ key: "[" }), "navigation.back");
+      assert.equal(resolve({ key: "Tab" }), null);
+      const custom = mergeWithDefaultKeybindings(
+        compileResolvedKeybindingsConfig([{ key: "mod+alt+]", command: "theme.select" }]),
+      );
+      assert.equal(resolve({ key: "]", altKey: true }, custom), "theme.select");
+    },
+  );
+});

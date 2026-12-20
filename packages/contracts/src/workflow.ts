@@ -1,9 +1,59 @@
 import * as Schema from "effect/Schema";
 
-import { ProjectId, ThreadId } from "./baseSchemas.ts";
-import { StudioRunRef } from "./studio.ts";
+import { EnvironmentId, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { StudioBatchRef, StudioRunRef, StudioStartInput } from "./studio.ts";
+import { ModelSelection } from "./modelSelection.ts";
 import { IssueRef } from "./issue.ts";
 import { PullRequestRef } from "./pullRequest.ts";
+
+const WorkflowBatchSource = {
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  id: StudioStartInput.fields.id,
+  revision: StudioStartInput.fields.revision,
+};
+export const WorkflowBatchTarget = Schema.Struct({
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  workspaceRoot: TrimmedNonEmptyString,
+});
+export type WorkflowBatchTarget = typeof WorkflowBatchTarget.Type;
+export const LinkedWorkflowProject = Schema.Struct({
+  id: ProjectId,
+  title: TrimmedNonEmptyString,
+  workspaceRoot: TrimmedNonEmptyString,
+  defaultModelSelection: Schema.NullOr(ModelSelection),
+});
+export type LinkedWorkflowProject = typeof LinkedWorkflowProject.Type;
+
+const CheckedTarget = Schema.Struct({
+  ...WorkflowBatchTarget.fields,
+  fingerprint: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+});
+export const WorkflowBatchPreviewInput = Schema.Struct({
+  ...WorkflowBatchSource,
+  targets: Schema.Array(WorkflowBatchTarget).check(Schema.isMaxLength(100)),
+});
+export type WorkflowBatchPreviewInput = typeof WorkflowBatchPreviewInput.Type;
+export const WorkflowBatchPreview = Schema.Array(
+  Schema.Union([
+    Schema.Struct({ ...CheckedTarget.fields, eligible: Schema.Literal(true) }),
+    Schema.Struct({
+      ...WorkflowBatchTarget.fields,
+      eligible: Schema.Literal(false),
+      reason: Schema.String,
+    }),
+  ]),
+);
+export type WorkflowBatchPreview = typeof WorkflowBatchPreview.Type;
+export const WorkflowBatchStartInput = Schema.Struct({
+  ...WorkflowBatchSource,
+  batchId: StudioBatchRef.fields.batchId,
+  profileName: StudioBatchRef.fields.profileName,
+  request: StudioStartInput.fields.request,
+  targets: Schema.Array(CheckedTarget).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+});
+export type WorkflowBatchStartInput = typeof WorkflowBatchStartInput.Type;
 
 export const WorkflowRunStatus = Schema.Literals([
   "running",

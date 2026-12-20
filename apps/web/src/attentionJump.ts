@@ -83,11 +83,12 @@ let lastJump: NeedsYouPosition | null = null;
 
 export function jumpToThreadNeedingYou(input: {
   readonly currentThreadKey: string | null;
+  readonly threads?: readonly EnvironmentThreadShell[];
   readonly navigateToThread: (threadRef: ScopedThreadRef) => unknown;
 }): void {
   const localVisits = useUiStateStore.getState().threadLastVisitedAtById;
   const next = nextThreadNeedingYou({
-    threads: appAtomRegistry.get(environmentThreadShells.quietThreadShellsAtom),
+    threads: input.threads ?? appAtomRegistry.get(environmentThreadShells.quietThreadShellsAtom),
     currentThreadKey: input.currentThreadKey,
     lastVisitedAt: (thread) =>
       resolveThreadLastVisitedAt(thread.lastVisitedAt, localVisits[threadKey(thread)]),

@@ -549,50 +549,53 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     },
   );
 
-  /** With `pause`, the sweep's own resume, which only resumes that pause and not a later one. */
-  const resumeRun = Effect.fn("WorkflowEngine.resumeRun")(function* (
-    runId: string,
-    pause?: WorkflowStore.RunRow,
-  ) {
-    const row = yield* requireRun(runId);
-    const engine = byTag.get(row.engine_tag);
-    if (engine === undefined) {
-      return yield* new WorkflowNotRegisteredError({ workflow: row.engine_tag });
-    }
-    if (row.ended_at !== null) return;
-    resuming.add(runId);
-    const resumed = yield* Effect.gen(function* () {
-      // Marked first: once the engine is resumed, the step may fail again and pause the run, and
-      // that must be the last word. A crash in between leaves `running`, which the sweep corrects.
-      if (row.status === "paused") {
-        const unpaused = yield* store.runUnpaused(
-          runId,
-          pause === undefined
-            ? undefined
-            : { pauses: Number(pause.pauses), updatedAt: pause.updated_at },
-        );
-        if (!unpaused && pause !== undefined) return false;
+  const resume: Workflows["Service"]["resume"] = Effect.fn("WorkflowEngine.resumeRun")(
+    function* (runId, checkedPause) {
+      const row = yield* requireRun(runId);
+      // Generic resume callers lack the access and destination checks made by the batch service.
+      if (
+        row.workflow === studioWorkflowName &&
+        row.input_json &&
+        decodeStudioRef(row.input_json).batch &&
+        !checkedPause
+      )
+        return yield* new WorkflowInputError({
+          problem: "Retry this project from Runs to check the destination again.",
+        });
+      if (checkedPause && row.status !== "paused") return;
+      const engine = byTag.get(row.engine_tag);
+      if (engine === undefined) {
+        return yield* new WorkflowNotRegisteredError({ workflow: row.engine_tag });
       }
-      // The step marks its run paused from inside the engine, a moment before the engine records
-      // the failure. Resuming in that moment would do nothing, so the record is waited for.
-      yield* withEngine(engine.poll(runId)).pipe(
-        Effect.repeat({
-          until: (result) => Option.isSome(result) && result.value._tag === "Suspended",
-          schedule: Schedule.spaced(RESUME_LOOK_EVERY),
-          times: RESUME_LOOKS,
-        }),
-      );
-      yield* withEngine(engine.resume(runId));
-      yield* store.runUnheld(runId);
-      return true;
-    }).pipe(Effect.ensuring(Effect.sync(() => resuming.delete(runId))));
-    // Read once `resuming` is clear, so a wake held back meanwhile is among them.
-    if (!resumed) return;
-    for (const wait of yield* store.waitsClaimed(runId)) {
-      yield* send(wait, WorkflowStore.jsonValue(wait.woke_json ?? "null") as typeof Woke.Type);
-    }
-  });
-  const resume: Workflows["Service"]["resume"] = (runId) => resumeRun(runId);
+      if (row.ended_at !== null) return;
+      resuming.add(runId);
+      const resumed = yield* Effect.gen(function* () {
+        // Marked first: once the engine is resumed, the step may fail again and pause the run, and
+        // that must be the last word. A crash in between leaves `running`, which the sweep corrects.
+        if (row.status === "paused") {
+          const unpaused = yield* store.runUnpaused(runId, checkedPause);
+          if (!unpaused && checkedPause) return false;
+        }
+        // The step marks its run paused from inside the engine, a moment before the engine records
+        // the failure. Resuming in that moment would do nothing, so the record is waited for.
+        yield* withEngine(engine.poll(runId)).pipe(
+          Effect.repeat({
+            until: (result) => Option.isSome(result) && result.value._tag === "Suspended",
+            schedule: Schedule.spaced(RESUME_LOOK_EVERY),
+            times: RESUME_LOOKS,
+          }),
+        );
+        yield* withEngine(engine.resume(runId));
+        yield* store.runUnheld(runId);
+        return true;
+      }).pipe(Effect.ensuring(Effect.sync(() => resuming.delete(runId))));
+      // Read once `resuming` is clear, so a wake held back meanwhile is among them.
+      if (!resumed) return;
+      for (const wait of yield* store.waitsClaimed(runId)) {
+        yield* send(wait, WorkflowStore.jsonValue(wait.woke_json ?? "null") as typeof Woke.Type);
+      }
+    },
+  );
 
   /** A run the engine holds as failed while its row says it goes on: paused, after all. */
   const reconcile = Effect.fn("WorkflowEngine.reconcile")(function* (row: WorkflowStore.RunRow) {
@@ -720,7 +723,9 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
     for (const row of yield* store.everyRun("paused")) {
       const due = resumesAt(row);
       if (due === undefined || DateTime.isLessThan(at, due)) continue;
-      yield* Effect.ignore(resumeRun(row.run_id, row));
+      yield* Effect.ignore(
+        resume(row.run_id, { pauses: Number(row.pauses), updatedAt: row.updated_at }),
+      );
     }
     yield* prune(at);
   }).pipe(Effect.withSpan("Workflows.sweep"));

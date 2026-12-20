@@ -6,6 +6,28 @@ also lists the command IDs and defaults available in your version.
 To free a default shortcut for another command, choose **Unassign** from its row's
 actions menu. **Reset to default** brings it back.
 
+## Project profiles
+
+Once you have a saved profile, you can switch even with the sidebar collapsed.
+The open conversation and draft stay in place. Choose **All projects** to clear
+the filter. Find these commands in the command palette or remap them in
+**Settings → Keybindings → Navigation**.
+
+| Command          | Shortcut          | Action                                                 |
+| ---------------- | ----------------- | ------------------------------------------------------ |
+| Switch profile   | `mod+alt+p`       | Search by name, then press Enter.                      |
+| Recent profiles  | `mod+alt+shift+p` | Preview the last profile used in this window.          |
+| Next profile     | `mod+alt+]`       | Move forward in sidebar order, including All projects. |
+| Previous profile | `mod+alt+[`       | Move backward in the same order.                       |
+
+In **Recent profiles**, press the shortcut again or use the arrow keys to
+preview another profile. Enter or a click switches profiles. Escape cancels
+without changing the order. Use `mod` as Command on macOS and Ctrl elsewhere.
+If you are typing in an editor or terminal, move focus out first.
+
+To switch with a trackpad, hold Shift and swipe horizontally over the sidebar.
+Ordinary swipes still work for history, and horizontal lists keep their scrolling.
+
 ## Composer controls
 
 `mod+shift+d` starts dictation in the focused editor, or the composer, and finishes it on the next press;

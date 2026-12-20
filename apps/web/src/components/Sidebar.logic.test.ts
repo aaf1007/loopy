@@ -1623,6 +1623,46 @@ describe("resolveSidebarRouteReveal", () => {
   const hiddenKey = "environment-test:thread-test";
   const findThread = (key: string) => (key === hiddenKey ? hidden : undefined);
 
+  it("keeps a hidden chat on reload, a profile change during search and a late shell", () => {
+    const reveal = { observedKey: null, pendingKey: null };
+    const resolve = (profileId: string, routeKey: string, waitingForShell = false) =>
+      resolveSidebarRouteReveal({
+        reveal,
+        routeKey,
+        routeKeyInPlace: false,
+        isSearching: waitingForShell,
+        profileId,
+        scopedProjectKeys,
+        delegatedUnderParent: new Set(),
+        findThread: waitingForShell ? () => undefined : findThread,
+      }).widensScope;
+    expect(resolve("work", hiddenKey)).toBe(false);
+    expect(resolve("home", hiddenKey)).toBe(false);
+    expect(resolve("home", "env:other")).toBe(false);
+    expect(resolve("home", hiddenKey, true)).toBe(false);
+    expect(resolve("work", hiddenKey)).toBe(false);
+    expect(resolve("work", "env:other")).toBe(false);
+    expect(resolve("work", hiddenKey)).toBe(true);
+  });
+
+  it("does not treat a draft promotion or resolving an ancestor as an external jump", () => {
+    const reveal = { observedKey: "env:original", pendingKey: null };
+    const input = {
+      reveal,
+      routeKey: hiddenKey,
+      isSearching: false,
+      profileId: "work",
+      scopedProjectKeys,
+      delegatedUnderParent: new Set<string>(),
+      findThread,
+    };
+    expect(resolveSidebarRouteReveal({ ...input, routeKeyInPlace: true }).widensScope).toBe(false);
+    expect(resolveSidebarRouteReveal({ ...input, routeKeyInPlace: false }).widensScope).toBe(false);
+    const child = { ...input, targetKey: "env:child", routeKeyInPlace: false };
+    expect(resolveSidebarRouteReveal({ ...child, routeKey: "env:child" }).widensScope).toBe(false);
+    expect(resolveSidebarRouteReveal({ ...child, profileId: "home" }).widensScope).toBe(false);
+  });
+
   it("widens the scope for a newly opened thread the scope hides", () => {
     expect(
       resolveSidebarRouteReveal({

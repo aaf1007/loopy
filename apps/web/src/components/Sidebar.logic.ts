@@ -845,6 +845,7 @@ export function resolveScopedNewThreadProjectRef<
   TRef extends { readonly environmentId: string; readonly projectId: string },
 >(input: {
   shiftKey: boolean;
+  preferVisible?: boolean;
   scopedProjectGroups: readonly {
     readonly environmentId: string;
     readonly id: string;
@@ -853,15 +854,20 @@ export function resolveScopedNewThreadProjectRef<
   viewed: { readonly environmentId: string; readonly projectId: string } | null | undefined;
 }): TRef | null {
   const [group, ...otherGroups] = input.scopedProjectGroups;
-  if (input.shiftKey || !group || otherGroups.length > 0) return null;
-  const memberAt = (environmentId: string, projectId: string) =>
-    group.memberProjectRefs.find(
-      (ref) => ref.environmentId === environmentId && ref.projectId === projectId,
-    );
+  if (input.shiftKey || !group || (otherGroups.length > 0 && !input.preferVisible)) return null;
+  const viewed = input.viewed;
+  if (viewed) {
+    for (const candidate of input.scopedProjectGroups) {
+      const match = candidate.memberProjectRefs.find(
+        (ref) => ref.environmentId === viewed.environmentId && ref.projectId === viewed.projectId,
+      );
+      if (match) return match;
+    }
+  }
   return (
-    (input.viewed && memberAt(input.viewed.environmentId, input.viewed.projectId)) ??
-    memberAt(group.environmentId, group.id) ??
-    null
+    group.memberProjectRefs.find(
+      (ref) => ref.environmentId === group.environmentId && ref.projectId === group.id,
+    ) ?? null
   );
 }
 

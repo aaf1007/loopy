@@ -264,8 +264,16 @@ function useProgress(
       .join("\n");
     const parent = address !== trail.at(-1);
     const active = step.status === "running" || (parent && step === steps.at(-1) && !run.endedAt);
+    // A validation can finish normally and still reject the result, by rule or by agent.
+    const rejected =
+      node.kind === "validation" &&
+      (step.result === "Failed" ||
+        (typeof step.result === "object" &&
+          step.result !== null &&
+          "passed" in step.result &&
+          step.result.passed === false));
     const state: StepProgress =
-      step.status === "failed" || (active && run.status === "paused")
+      rejected || step.status === "failed" || (active && run.status === "paused")
         ? { tone: "failed", label: gt("Failed"), output: step.detail ?? run.detail ?? output }
         : active && run.endedAt
           ? { tone: "inactive", label: gt("Stopped"), output: run.detail ?? "" }
