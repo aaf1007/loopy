@@ -2017,6 +2017,19 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:lastturn",
       tag: WS_METHODS.botsLastTurn,
     }),
+    workflowBatchPreview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:workflows:workflowBatchPreview",
+      tag: WS_METHODS.workflowBatchPreview,
+    }),
+    workflowBatchStart: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:workflows:workflowBatchStart",
+      tag: WS_METHODS.workflowBatchStart,
+    }),
+    workflowBatchRetry: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:workflows:workflowBatchRetry",
+      tag: WS_METHODS.workflowBatchRetry,
+      concurrency: workflowRunConcurrency,
+    }),
     studioStart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:studio:start",
       tag: WS_METHODS.studioStart,

@@ -9,6 +9,9 @@ import {
   invalidateCustomThemes,
   canonicalThemePreference,
   isKnownThemePreference,
+  getStandardThemeColors,
+  getThemeColorsForMode,
+  getThemeDefinition,
   getThemePreferenceMode,
   getThemePreviewAppearance,
   parseThemeHalves,
@@ -16,6 +19,7 @@ import {
   resolveThemeAppearance,
   resolveThemeHalf,
   subscribeToThemePreview,
+  subscribeToCustomThemeSaves,
   THEME_PREVIEW_ID,
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
@@ -25,10 +29,12 @@ import {
   type ThemeHalves,
   type ThemePreferenceMode,
 } from "../themePalette";
+import { getProfileAppearance, subscribeProfileAppearance } from "../profileAppearance";
 
 type Theme = ThemePreference;
 type ThemeSnapshot = {
   theme: Theme;
+  accent: string | null;
   resolvedTheme: ThemeAppearance;
   systemDark: boolean;
   followSystem: boolean;
@@ -42,6 +48,7 @@ const STORAGE_KEY = "t3code:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
   theme: "system",
+  accent: null,
   resolvedTheme: "light",
   systemDark: false,
   followSystem: true,
@@ -124,10 +131,11 @@ export class DesktopThemeSyncError extends Schema.TaggedError<DesktopThemeSyncEr
 const isDesktopThemeSyncError = Schema.is(DesktopThemeSyncError);
 
 let listeners: Array<() => void> = [];
-let lastSnapshot: ThemeSnapshot | null = null;
+let lastSnapshot = DEFAULT_THEME_SNAPSHOT;
+let lastGlobalSnapshot = DEFAULT_THEME_SNAPSHOT;
 let snapshotStale = true;
 let lastDesktopTheme: "light" | "dark" | "system" | null = null;
-let lastAppliedTheme: Omit<ThemeSnapshot, "resolvedTheme"> | null = null;
+let lastAppliedTheme: ThemeSnapshot | null = null;
 let themeStorageReadFailure: ThemeStorageError | null = null;
 
 function emitChange() {
@@ -303,41 +311,84 @@ export function syncBrowserChromeTheme() {
   }
 }
 
-function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview = true } = {}) {
-  if (typeof document === "undefined" || typeof window === "undefined") return;
-  if (preservePreview && document.documentElement.dataset?.themeId === THEME_PREVIEW_ID) {
-    return;
-  }
+function readGlobalTheme(theme: Theme): ThemeSnapshot {
   const appearanceMode = readAppearanceModePreference(theme);
   const followSystem = appearanceMode === "system";
-  const systemDark = followSystem ? getSystemDark() : false;
+  const systemDark = followSystem && getSystemDark();
   const themeHalves = readStoredThemeHalves();
-  if (
-    lastAppliedTheme?.theme === theme &&
-    lastAppliedTheme.systemDark === systemDark &&
-    lastAppliedTheme.followSystem === followSystem &&
-    lastAppliedTheme.appearanceMode === appearanceMode &&
-    themeHalvesSignature(lastAppliedTheme.themeHalves) === themeHalvesSignature(themeHalves)
-  ) {
-    syncDesktopTheme(theme, followSystem, appearanceMode);
-    return;
-  }
-
-  if (suppressTransitions) {
-    document.documentElement.classList.add("no-transitions");
-  }
-  const resolvedAppearance = resolveThemeAppearance(
+  const resolvedTheme = resolveThemeAppearance(
     theme,
     systemDark,
     followSystem,
     appearanceMode,
     themeHalves,
   );
-  applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedAppearance), resolvedAppearance);
-  document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
-  lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
+  return {
+    theme,
+    accent: null,
+    resolvedTheme,
+    systemDark,
+    followSystem,
+    appearanceMode,
+    themeHalves,
+  };
+}
+
+function resolveWindowTheme(global: ThemeSnapshot): ThemeSnapshot {
+  const { theme: preference, accent } = getProfileAppearance();
+  const theme =
+    preference === "system" ? preference : preference && getThemeDefinition(preference)?.id;
+  const resolvedTheme = theme
+    ? resolveThemeAppearance(theme, global.systemDark, global.followSystem, global.appearanceMode)
+    : global.resolvedTheme;
+  const accentTheme = accent && accent !== "system" ? getThemeDefinition(accent) : null;
+  const source =
+    accent === "system"
+      ? getStandardThemeColors(resolvedTheme)
+      : accentTheme && (getThemeColorsForMode(accentTheme, resolvedTheme) ?? accentTheme.colors);
+  if (!theme && !source) return global;
+  return {
+    ...global,
+    theme: theme || global.theme,
+    themeHalves: theme ? null : global.themeHalves,
+    resolvedTheme,
+    accent: source?.accent ?? null,
+  };
+}
+
+function sameTheme(previous: ThemeSnapshot | null, next: ThemeSnapshot): boolean {
+  return (
+    previous?.theme === next.theme &&
+    previous.accent === next.accent &&
+    previous.resolvedTheme === next.resolvedTheme &&
+    previous.systemDark === next.systemDark &&
+    previous.appearanceMode === next.appearanceMode &&
+    themeHalvesSignature(previous.themeHalves) === themeHalvesSignature(next.themeHalves)
+  );
+}
+
+function applyTheme(
+  globalTheme: Theme,
+  { suppressTransitions = false, preservePreview = true } = {},
+) {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  if (preservePreview && document.documentElement.dataset?.themeId === THEME_PREVIEW_ID) {
+    return;
+  }
+  const global = readGlobalTheme(globalTheme);
+  const next = resolveWindowTheme(global);
+  // Electron's nativeTheme is process-wide. Only the device preference may reach it.
+  syncDesktopTheme(global);
+  if (sameTheme(lastAppliedTheme, next)) return;
+
+  if (suppressTransitions) {
+    document.documentElement.classList.add("no-transitions");
+  }
+  const { theme, themeHalves, resolvedTheme, accent } = next;
+  applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedTheme), resolvedTheme, accent);
+  document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+  lastAppliedTheme = next;
   syncBrowserChromeTheme();
-  syncDesktopTheme(theme, followSystem, appearanceMode);
   if (suppressTransitions) {
     // Force a reflow so the no-transitions class takes effect before removal
     void document.documentElement.offsetHeight;
@@ -361,14 +412,14 @@ async function syncDesktopThemePreference(
   }
 }
 
-function syncDesktopTheme(
-  theme: Theme,
-  followSystem?: boolean,
-  appearanceMode?: ThemePreferenceMode,
-) {
+function syncDesktopTheme({
+  theme,
+  followSystem,
+  appearanceMode,
+  themeHalves: halves,
+}: ThemeSnapshot) {
   if (typeof window === "undefined") return;
   const bridge = window.desktopBridge;
-  const halves = readStoredThemeHalves();
   const desktopTheme = resolveDesktopTheme(theme, followSystem, appearanceMode, halves);
   if (!bridge || typeof bridge.setTheme !== "function" || lastDesktopTheme === desktopTheme) {
     return;
@@ -391,42 +442,33 @@ function syncDesktopTheme(
   );
 }
 
-if (typeof document !== "undefined" && typeof window !== "undefined") {
+if (typeof window !== "undefined") {
+  let appearance = getProfileAppearance();
   applyTheme(getStored());
+  subscribeProfileAppearance(() => {
+    const next = getProfileAppearance();
+    if (appearance.theme === next.theme && appearance.accent === next.accent) return;
+    appearance = next;
+    applyTheme(getStored(), { suppressTransitions: true });
+    emitChange();
+  });
 }
 
-function getSnapshot(): ThemeSnapshot {
+/** Global controls edit device defaults. Renderers follow this window's selected profile. */
+export function getThemeSnapshot(scope: "window" | "global" = "window"): ThemeSnapshot {
   if (typeof window === "undefined") return DEFAULT_THEME_SNAPSHOT;
-  // Cache localStorage reads until signalled; useTheme calls this every render.
-  if (!snapshotStale && lastSnapshot) return lastSnapshot;
-  snapshotStale = false;
-  const theme = getStored();
-  const appearanceMode = readAppearanceModePreference(theme);
-  const followSystem = appearanceMode === "system";
-  const systemDark = followSystem ? getSystemDark() : false;
-  const themeHalves = readStoredThemeHalves();
-
-  const resolvedTheme = resolveThemeAppearance(
-    theme,
-    systemDark,
-    followSystem,
-    appearanceMode,
-    themeHalves,
-  );
-  if (
-    lastSnapshot &&
-    lastSnapshot.theme === theme &&
-    lastSnapshot.resolvedTheme === resolvedTheme &&
-    lastSnapshot.systemDark === systemDark &&
-    lastSnapshot.followSystem === followSystem &&
-    lastSnapshot.appearanceMode === appearanceMode &&
-    themeHalvesSignature(lastSnapshot.themeHalves) === themeHalvesSignature(themeHalves)
-  ) {
-    return lastSnapshot;
+  if (snapshotStale) {
+    const global = readGlobalTheme(getStored());
+    const next = resolveWindowTheme(global);
+    if (!sameTheme(lastGlobalSnapshot, global)) lastGlobalSnapshot = global;
+    if (!sameTheme(lastSnapshot, next)) lastSnapshot = next;
+    snapshotStale = false;
   }
+  return scope === "global" ? lastGlobalSnapshot : lastSnapshot;
+}
 
-  lastSnapshot = { theme, resolvedTheme, systemDark, followSystem, appearanceMode, themeHalves };
-  return lastSnapshot;
+function getGlobalSnapshot() {
+  return getThemeSnapshot("global");
 }
 
 function getServerSnapshot() {
@@ -469,9 +511,14 @@ function subscribe(listener: () => void): () => void {
 
   if (!removeWindowListeners) {
     const mq = typeof window.matchMedia === "function" ? window.matchMedia(MEDIA_QUERY) : null;
+    const unsubscribeThemes = subscribeToCustomThemeSaves(() => {
+      const { theme, accent } = getProfileAppearance();
+      if (theme || accent) refreshTheme({ preservePreview: true });
+    });
     mq?.addEventListener("change", handleSystemAppearanceChange);
     window.addEventListener("storage", handleStorageChange);
     removeWindowListeners = () => {
+      unsubscribeThemes();
       mq?.removeEventListener("change", handleSystemAppearanceChange);
       window.removeEventListener("storage", handleStorageChange);
     };
@@ -486,11 +533,6 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** For shortcuts and other handlers outside React that read the theme at event time. */
-export function getThemeSnapshot(): ThemeSnapshot {
-  return getSnapshot();
-}
-
 /** For code outside React (worker pools) that follows the rendered appearance. */
 export function subscribeRenderedAppearance(listener: () => void): () => void {
   const unsubscribeTheme = subscribe(listener);
@@ -502,11 +544,11 @@ export function subscribeRenderedAppearance(listener: () => void): () => void {
 }
 
 export function getRenderedAppearance(): ThemeAppearance {
-  return getThemePreviewAppearance() ?? getSnapshot().resolvedTheme;
+  return getThemePreviewAppearance() ?? getThemeSnapshot().resolvedTheme;
 }
 
 export function useRenderedAppearance() {
-  const { resolvedTheme } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { resolvedTheme } = useSyncExternalStore(subscribe, getThemeSnapshot, getServerSnapshot);
   const previewAppearance = useSyncExternalStore(
     subscribeToThemePreview,
     getThemePreviewAppearance,
@@ -639,8 +681,12 @@ export function refreshTheme({ preservePreview = false } = {}): void {
   emitChange();
 }
 
-export function useTheme() {
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+export function useTheme(scope: "window" | "global" = "window") {
+  const snapshot = useSyncExternalStore(
+    subscribe,
+    scope === "global" ? getGlobalSnapshot : getThemeSnapshot,
+    getServerSnapshot,
+  );
   const { theme, resolvedTheme } = snapshot;
 
   const setFollowSystem = (nextFollowSystem: boolean): boolean => {
@@ -655,6 +701,7 @@ export function useTheme() {
 
   return {
     theme,
+    accent: snapshot.accent,
     setTheme,
     setAppearanceMode,
     setFollowSystem,

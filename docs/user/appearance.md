@@ -21,6 +21,20 @@ Android uses **Material You Layout** by default unless you have turned it off in
 It changes shapes, spacing, and controls independently
 of the selected theme.
 
+## Profile appearance
+
+On web and desktop, select a project profile and open **Settings → Appearance → Profile
+appearance**. Choose a theme, borrow the accent from another theme, or change the Preview
+header’s otter and scene. Each choice is optional. The profile’s identifying color stays the same.
+
+Changes preview in this window. Choose **Save changes** to keep them for the profile on this
+device. **Cancel**, leaving Appearance, or switching profiles discards the preview. To restore
+one choice, select **Use default** or **Theme accent** and save. **Reset all** previews the
+device defaults for this profile. Other profiles keep their settings.
+
+The controls below this section and the command palette still change device defaults. **All
+projects** always uses those defaults, as does a profile when its selected theme is unavailable.
+
 ## Translucent sidebar
 
 On desktop for macOS and Windows 11, turn on **Translucent sidebar** in **Settings → Appearance** to

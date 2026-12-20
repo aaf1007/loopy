@@ -52,6 +52,18 @@ const readKeybindingsConfig = (configPath: string) =>
     return yield* decodeKeybindingsConfigJson(rawConfig);
   });
 
+// The limit keeps the last rules. Fill just enough slots to put this default at the cutoff.
+function fillersBeforeChatShortcut(key: string): KeybindingRule[] {
+  const defaults = SharedKeybindings.DEFAULT_KEYBINDINGS;
+  const index = defaults.findIndex((rule) => rule.command === "chat.new" && rule.key === key);
+  assert.isAtLeast(index, 0);
+  const length = MAX_KEYBINDINGS_COUNT - (defaults.length - index);
+  return Array.from({ length }, (_, index) => ({
+    key: "mod+alt+f1",
+    command: `script.filler-${index}.run` as const,
+  }));
+}
+
 it.layer(NodeServices.layer)("keybindings", (it) => {
   it.effect("parses shortcuts including plus key", () =>
     Effect.sync(() => {
@@ -535,10 +547,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       const keybindings = yield* Keybindings.Keybindings;
       yield* writeKeybindingsConfig(
         keybindingsConfigPath,
-        Array.from({ length: 210 }, (_, index) => ({
-          key: "mod+alt+f1",
-          command: `script.filler-${index}.run` as const,
-        })),
+        fillersBeforeChatShortcut("mod+shift+o"),
       );
 
       const target = { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" } as const;
@@ -566,13 +575,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       Effect.gen(function* () {
         const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
         const keybindings = yield* Keybindings.Keybindings;
-        yield* writeKeybindingsConfig(
-          keybindingsConfigPath,
-          Array.from({ length: 209 }, (_, index) => ({
-            key: "mod+alt+f1",
-            command: `script.filler-${index}.run` as const,
-          })),
-        );
+        yield* writeKeybindingsConfig(keybindingsConfigPath, fillersBeforeChatShortcut("mod+n"));
 
         const target = { key: "mod+n", command: "chat.new", when: "!terminalFocus" } as const;
         const sibling = { ...target, key: "mod+shift+o" };

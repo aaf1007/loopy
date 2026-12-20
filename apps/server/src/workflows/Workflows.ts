@@ -97,7 +97,10 @@ export class Workflows extends Context.Service<
       value: Schema.Json,
     ) => Effect.Effect<void, WorkflowInputError>;
     /** Run a paused run's failed step again. */
-    readonly resume: (runId: string) => Effect.Effect<void, WorkflowError>;
+    readonly resume: (
+      runId: string,
+      checkedPause?: { readonly pauses: number; readonly updatedAt: string },
+    ) => Effect.Effect<void, WorkflowError>;
     readonly cancel: (runId: string, reason?: string) => Effect.Effect<void, WorkflowError>;
     readonly get: (runId: string) => Effect.Effect<
       {

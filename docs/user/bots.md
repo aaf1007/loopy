@@ -25,6 +25,17 @@ before you start.
 The Soul can describe a job and the style of the answer. Tool access is a separate choice.
 Never paste a password, token or private key into the Soul or a note.
 
+## Choose a team for a project profile
+
+On desktop or web, open **Settings → Chat → Bots** and choose a profile under **Profile team**.
+Use **Add bot** to pick existing bots by host. Move them up or down to set their order in the
+sidebar and in new chats. Removing a bot from a team leaves its Home, unsent draft and other
+teams intact. Teams are saved on this device.
+
+Switching profiles keeps your current chat and draft as they are. Choose a bot explicitly in
+a new chat, or choose **No bot**. **All bots** shows the full list in the sidebar and the bots
+on your draft’s host in the composer. An empty team shows all bots by default.
+
 ## Talk to Scout at Home
 
 Select Scout in **Bots** to open **Home**, your one ongoing chat with Scout. Use it like a

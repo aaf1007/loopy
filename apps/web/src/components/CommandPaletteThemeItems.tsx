@@ -1,10 +1,8 @@
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
 
 import { m } from "../i18n/messages";
-import { useCustomThemes } from "../hooks/useCustomThemes";
-import { useEnvironmentThemeDefinitions } from "../hooks/useEnvironmentTheme";
+import { useThemeCards } from "./settings/useThemeCards";
 import { useTheme } from "../hooks/useTheme";
 import { getThemeDefinition } from "../themePalette";
 import {
@@ -14,11 +12,7 @@ import {
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
 import { toggleThemeEditorForTheme } from "./settings/themeEditorStore";
-import {
-  STANDARD_THEME_CARDS,
-  getThemeCardDefinition,
-  ThemePreviewCircle,
-} from "./settings/ThemePreviewCircles";
+import { ThemePreviewCircle } from "./settings/ThemePreviewCircles";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 export const APPEARANCE_OPTIONS = [
@@ -37,24 +31,6 @@ export function notifyThemeSaveFailure(): void {
   );
 }
 
-// Reads its own source hooks so the compiler caches the cards on them. Taking the
-// sources as arguments would leave it hook-free, and the compiler would cache nothing.
-function useThemeCards() {
-  const customThemes = useCustomThemes();
-  const environmentThemes = useEnvironmentThemeDefinitions();
-  const seen = new Set<string>();
-  return [
-    ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
-    ...[...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
-      .filter((definition) => {
-        if (seen.has(definition.id)) return false;
-        seen.add(definition.id);
-        return true;
-      })
-      .map(getThemeCardDefinition),
-  ];
-}
-
 export function useCommandPaletteThemeItems() {
   const {
     theme,
@@ -64,7 +40,7 @@ export function useCommandPaletteThemeItems() {
     setAppearanceMode,
     setTheme,
     setThemeHalf,
-  } = useTheme();
+  } = useTheme("global");
   const themeCards = useThemeCards();
   const gt = useGT();
   const messages = useMessages();

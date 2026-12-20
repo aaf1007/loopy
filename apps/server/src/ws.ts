@@ -9,6 +9,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
+import * as HttpClient from "effect/http/HttpClient";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 
@@ -38,6 +39,7 @@ import {
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
   type ScheduledTaskListResult,
+  type StudioRunError,
   WorkflowRequestError,
   AuthSessionId,
   ClientConnectionMethod,
@@ -141,6 +143,7 @@ import * as StudioLibrary from "./project/StudioLibrary.ts";
 import * as StudioRuns from "./project/StudioRuns.ts";
 import * as StudioAutomations from "./project/StudioAutomations.ts";
 import * as StudioStorage from "./project/StudioStorage.ts";
+import * as WorkflowBatches from "./workflows/WorkflowBatches.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
@@ -1516,6 +1519,10 @@ export const layerWsRpc = (
       const studioLibrary = yield* StudioLibrary.StudioLibrary;
       const updates = studioUpdates ?? (yield* Reactivity.make);
       const studioRuns = yield* StudioRuns.StudioRuns;
+      const batches = yield* WorkflowBatches.WorkflowBatches;
+      const workflowPermissions = {
+        canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
+      };
       const studioAutomations = yield* StudioAutomations.StudioAutomations;
       const studioChat = yield* StudioChat.make({
         canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
@@ -1523,7 +1530,7 @@ export const layerWsRpc = (
       });
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
-      const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
+      const toWorkflowRequestError = (error: Workflows.WorkflowError | StudioRunError) =>
         new WorkflowRequestError({ message: error.message });
       const secretRequests = yield* SecretRequests.SecretRequests;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
@@ -2411,12 +2418,13 @@ export const layerWsRpc = (
         [WS_METHODS.botsTestConnector]: (input) => bots.testConnector(input),
         [WS_METHODS.botsWrite]: (input) => bots.write(input),
         [WS_METHODS.botsLastTurn]: ({ threadId }) => bots.lastTurn(threadId),
+        [WS_METHODS.workflowBatchPreview]: (input) => batches.preview(input, workflowPermissions),
+        [WS_METHODS.workflowBatchStart]: (input) => batches.start(input, workflowPermissions),
+        [WS_METHODS.workflowBatchRetry]: (input) => batches.retry(input.runId, workflowPermissions),
         [WS_METHODS.studioStart]: (input) =>
           input.threadId
             ? Effect.fail(studioUnavailable("Start a conversation workflow by sending a message."))
-            : studioRuns.start(input, {
-                canReadFiles: currentSession.scopes.includes(AuthFilesystemReadScope),
-              }),
+            : studioRuns.start(input, workflowPermissions),
         [WS_METHODS.studioPreferences]: (input) =>
           updates
             .stream([input.projectId], studioLibrary.preferences(input))
@@ -2456,7 +2464,9 @@ export const layerWsRpc = (
             })
             .pipe(Effect.mapError(toWorkflowRequestError)),
         [WS_METHODS.workflowsResume]: (input) =>
-          workflows.resume(input.runId).pipe(Effect.mapError(toWorkflowRequestError)),
+          batches
+            .resume(input.runId, workflowPermissions)
+            .pipe(Effect.mapError(toWorkflowRequestError)),
         [WS_METHODS.workflowsCancel]: (input) =>
           workflows.cancel(input.runId, input.reason).pipe(Effect.mapError(toWorkflowRequestError)),
         [WS_METHODS.workflowsGetDefinition]: (_input) => workflowDefinitions.read,
@@ -3791,7 +3801,7 @@ export const layerWsRpc = (
         yield* OtherWsRpcGroup.toHandlers(otherHandlers),
       );
     }),
-  ).pipe(Layer.provide([StudioRuns.layer, StudioAgent.layer, StudioLibrary.layer]));
+  ).pipe(Layer.provide([WorkflowBatches.layer, StudioAgent.layer, StudioLibrary.layer]));
 
 // Default socket-level Defect frames end every pending client request.
 export const WS_RPC_SERVER_OPTIONS = {
@@ -3811,6 +3821,7 @@ export const layer = Layer.unwrap(
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
+    const httpClient = yield* HttpClient.HttpClient;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
@@ -3921,6 +3932,7 @@ export const layer = Layer.unwrap(
                 ),
               ),
               Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
+              Layer.provide(Layer.succeed(HttpClient.HttpClient, httpClient)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),

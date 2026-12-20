@@ -21,6 +21,7 @@ import {
 } from "../SidebarStageBackdrop";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useTheme } from "../../hooks/useTheme";
+import { useUiStateStore } from "../../uiStateStore";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -37,6 +38,7 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
+import { ProfileAppearanceSettings } from "./ProfileAppearanceSettings";
 import { SidebarHeaderSettings } from "./SidebarHeaderSettings";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
@@ -97,6 +99,7 @@ const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string> = {
 
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
+  const hasProfile = useUiStateStore((state) => state.activeProjectProfileId !== null);
   const {
     appearanceMode,
     refreshTheme,
@@ -106,7 +109,7 @@ export function AppearanceSettingsPanel() {
     setThemeHalf,
     theme,
     themeHalves,
-  } = useTheme();
+  } = useTheme("global");
   const gt = useGT();
   const m = useMessages();
   const customThemes = useCustomThemes();
@@ -148,7 +151,13 @@ export function AppearanceSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection id="appearance" title={gt("Colors & themes")} variant="plain" hideTitle>
+      <ProfileAppearanceSettings />
+      <SettingsSection
+        id="appearance"
+        title={hasProfile ? gt("Device defaults") : gt("Colors & themes")}
+        variant="plain"
+        hideTitle={!hasProfile}
+      >
         <div id={searchableSetting("theme").id}>
           <ThemeLibrary
             appearanceMode={appearanceMode}

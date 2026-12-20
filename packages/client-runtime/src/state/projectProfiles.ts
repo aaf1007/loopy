@@ -1,4 +1,5 @@
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { scopedProjectKey, scopeProjectRef } from "../environment/scoped.ts";
@@ -6,7 +7,7 @@ import { SavedViewIdentity, savedViewNameError } from "../savedViews.ts";
 import type { EnvironmentProject } from "./models.ts";
 import { isPickableProjectMember, type ProjectGroup } from "./projectGrouping.ts";
 
-const PROJECT_PROFILE_COLORS = [
+export const PROJECT_PROFILE_COLORS = [
   "blue",
   "violet",
   "pink",
@@ -17,9 +18,19 @@ const PROJECT_PROFILE_COLORS = [
   "teal",
 ] as const;
 
+// Resolve IDs against the current client's libraries. A retired asset must not invalidate a profile.
+const ProjectProfileAppearance = Schema.Struct({
+  theme: Schema.optionalKey(Schema.String),
+  accent: Schema.optionalKey(Schema.String),
+  sidebarOtter: Schema.optionalKey(Schema.String),
+  sidebarScene: Schema.optionalKey(Schema.String),
+});
+export type ProjectProfileAppearance = typeof ProjectProfileAppearance.Type;
+
 export const ProjectProfile = Schema.Struct({
   ...SavedViewIdentity.fields,
   color: Schema.Literals(PROJECT_PROFILE_COLORS),
+  appearance: Schema.optionalKey(ProjectProfileAppearance),
   projectKeys: Schema.Array(Schema.String),
 });
 export type ProjectProfile = typeof ProjectProfile.Type;
@@ -34,6 +45,11 @@ export type ProjectProfileAction =
   | { readonly type: "create"; readonly profile: ProjectProfile }
   | { readonly type: "rename"; readonly id: string; readonly name: string }
   | { readonly type: "recolor"; readonly id: string; readonly color: ProjectProfile["color"] }
+  | {
+      readonly type: "set-appearance";
+      readonly id: string;
+      readonly appearance: ProjectProfileAppearance;
+    }
   | { readonly type: "reorder"; readonly id: string; readonly toIndex: number }
   | {
       readonly type: "set-membership";
@@ -63,10 +79,16 @@ export function reduceProjectProfiles(
     return { ...state, activeProjectProfileId: null, sidebarProjectScopeKeys: keys };
   }
   if (action.type === "create") {
-    const { id, name, color, projectKeys } = action.profile;
+    const { id, name, color, projectKeys, appearance } = action.profile;
     if (!id.trim() || projectProfiles.some((profile) => profile.id === id)) return state;
     if (savedViewNameError(name, projectProfiles)) return state;
-    const profile = { id, name: name.trim(), color, projectKeys: uniqueKeys(projectKeys) };
+    const profile = {
+      id,
+      name: name.trim(),
+      color,
+      projectKeys: uniqueKeys(projectKeys),
+      ...(appearance && { appearance }),
+    };
     return { ...state, projectProfiles: [...projectProfiles, profile] };
   }
   const index = projectProfiles.findIndex((profile) => profile.id === action.id);
@@ -117,6 +139,14 @@ export function reduceProjectProfiles(
       if (profile.color === action.color) return state;
       updated[index] = { ...profile, color: action.color };
       break;
+    case "set-appearance": {
+      if (Equal.equals(profile.appearance ?? {}, action.appearance)) return state;
+      const { appearance: _, ...identity } = profile;
+      updated[index] = Object.keys(action.appearance).length
+        ? { ...identity, appearance: action.appearance }
+        : identity;
+      break;
+    }
     case "set-membership": {
       const projectKeys = uniqueKeys(action.projectKeys);
       if (sameKeys(profile.projectKeys, projectKeys)) return state;

@@ -71,6 +71,7 @@ import {
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
+import { LinkedWorkflowProject, WorkflowBatchTarget } from "./workflow.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -1074,6 +1075,16 @@ class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
  * only a peer link's own session, so no agent's tool list ever carries it.
  */
 class EnvironmentPeerLinkHttpApi extends HttpApiGroup.make("peerLink").add(
+  HttpApiEndpoint.post("workflowTarget", "/api/peer-link/workflow-target", {
+    headers: OptionalBearerHeaders,
+    payload: WorkflowBatchTarget,
+    success: LinkedWorkflowProject,
+    error: [
+      EnvironmentHttpUnauthorizedError,
+      EnvironmentHttpForbiddenError,
+      EnvironmentHttpInternalServerError,
+    ],
+  }),
   HttpApiEndpoint.post("clientPairing", "/api/peer-link/client-pairing", {
     headers: OptionalBearerHeaders,
     payload: PeerLinkClientPairingRequest,

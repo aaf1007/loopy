@@ -71,6 +71,10 @@ export interface ThreadSearchResultsState {
  */
 export const ThreadSearchScope = Schema.Struct({
   projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
+  /** When present, a missing host or empty list excludes the host entirely. */
+  projectIdsByEnvironment: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Array(ProjectId)),
+  ),
   environmentLabels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   titlesOnly: Schema.optionalKey(Schema.Boolean),
 });
@@ -140,6 +144,11 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
       let failures = 0;
 
       for (const environmentId of environmentIds) {
+        const projectIds =
+          scope.projectIdsByEnvironment === undefined
+            ? scope.projectIds
+            : (scope.projectIdsByEnvironment[environmentId] ?? []);
+        if (projectIds?.length === 0) continue;
         const before = options.olderSettledBefore
           ? get(options.olderSettledBefore(environmentId))
           : null;
@@ -148,11 +157,11 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
         const result = get(
           options.getSearchAtom(environmentId, {
             query,
+            ...(projectIds === undefined ? {} : { projectIds }),
             ...(before === null
               ? {}
               : {
                   olderSettledBefore: before,
-                  ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
                   ...(label === undefined ? {} : { environmentLabel: label }),
                   ...(searchMessages ? {} : { titlesOnly: true }),
                 }),
@@ -163,7 +172,12 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
         if (AsyncResult.isFailure(result)) failures += 1;
         const value = AsyncResult.getOrElse(result, () => null);
         if (value !== null) {
-          matches.push(...value.matches.map((match) => ({ ...match, environmentId })));
+          // Older servers apply projectIds only to the older settled rows.
+          for (const match of value.matches) {
+            if (projectIds === undefined || projectIds.includes(match.projectId)) {
+              matches.push({ ...match, environmentId });
+            }
+          }
           if (value.threads !== undefined && value.threads.length > 0) {
             rows.push({
               environmentId,

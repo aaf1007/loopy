@@ -5,12 +5,15 @@ import { observeResize } from "~/lib/observeResize";
 import { filterSidebarV2VisibleThreads } from "../Sidebar.logic";
 
 // AppSidebarLayout owns this so drawer and Settings remounts preserve the chosen project scope.
-// Only route changes may widen that scope; scroll position is lost on remount.
+// The route target can stay put while its visible ancestor changes as shells arrive.
 // Leaving Settings commits the router's location before its matches, briefly hiding thread params.
 // Ignore null keys so the same thread does not look new during that gap.
 export interface SidebarRouteReveal {
   observedKey: string | null;
   pendingKey: string | null;
+  observedTarget?: string;
+  observedProfileId?: string | null;
+  pendingNavigation?: boolean;
   // A draft's first send names its thread without navigating; the user is not looking for it.
   pendingInPlace?: boolean;
 }
@@ -31,6 +34,7 @@ export function pendingSidebarRouteReveal(
 
 export function completeSidebarRouteReveal(reveal: SidebarRouteReveal): void {
   reveal.pendingKey = null;
+  reveal.pendingNavigation = false;
 }
 
 // Each route change and each mount scroll to the open thread once. Render records
@@ -77,6 +81,8 @@ type RevealableThread = Parameters<typeof filterSidebarV2VisibleThreads>[0][numb
 export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly reveal: SidebarRouteReveal;
   readonly routeKey: string | null;
+  readonly targetKey?: string | null;
+  readonly profileId?: string | null;
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
@@ -85,13 +91,29 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
 }): { readonly pendingKey: string | null; readonly widensScope: boolean } {
   const { reveal, routeKey, isSearching, scopedProjectKeys, delegatedUnderParent, findThread } =
     input;
+  const target = input.targetKey ?? routeKey;
+  const previous = reveal.observedTarget ?? reveal.observedKey;
+  const profileId = input.profileId ?? null;
+  if (target !== null && target !== previous) {
+    // A window restores its profile and conversation independently, including a hidden one.
+    reveal.pendingNavigation = !input.routeKeyInPlace && (previous !== null || profileId === null);
+    reveal.observedTarget = target;
+    reveal.observedKey = null;
+  } else if (reveal.observedProfileId !== profileId) {
+    reveal.pendingNavigation = false;
+  }
+  reveal.observedProfileId = profileId;
   const pendingKey = pendingSidebarRouteReveal(reveal, routeKey, input.routeKeyInPlace);
-  // Search results replace the thread list; the reveal waits for it to return.
-  const thread = pendingKey === null || isSearching ? undefined : findThread(pendingKey);
+  // A manual filter waits for search to close. A jump outside a saved profile leaves both.
+  const thread =
+    !reveal.pendingNavigation || pendingKey === null || (isSearching && profileId === null)
+      ? undefined
+      : findThread(pendingKey);
   const widensScope =
     thread !== undefined &&
     scopedProjectKeys !== null &&
     filterSidebarV2VisibleThreads([thread], scopedProjectKeys, delegatedUnderParent).length === 0 &&
     filterSidebarV2VisibleThreads([thread], null, delegatedUnderParent).length === 1;
+  if (thread !== undefined && !widensScope) reveal.pendingNavigation = false;
   return { pendingKey, widensScope };
 }

@@ -403,6 +403,7 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
 useUiStateStore.subscribe((state, previous) => {
   if (
     state.activeProjectProfileId !== previous.activeProjectProfileId ||
+    state.recentProjectProfileIds !== previous.recentProjectProfileIds ||
     state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys ||
     state.projectProfileViews !== previous.projectProfileViews
   ) {

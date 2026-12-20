@@ -771,6 +771,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
   {
+    id: "notification-focus",
+    title: msg("Profile focus", { $context: "notification setting" }),
+    to: "/settings/general",
+    searchTerms: [msg("notification sound alert completion input approval desktop")],
+  },
+  {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
     to: "/settings/general",

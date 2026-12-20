@@ -29,6 +29,7 @@ import {
   GROVE_THEME,
   updateCustomTheme,
   updateThemeColorFamily,
+  withProfileAccent,
   CUSTOM_THEMES_STORAGE_KEY,
   createVividThemeColors,
   getDefaultThemeColors,
@@ -76,6 +77,29 @@ describe("theme files", () => {
     expect(parseThemeFile({ ...file, name: "朝" }).id).not.toBe(night.id);
     expect(parseThemeFile({ ...file, name: " 夜 " }).id).toBe(night.id);
   });
+
+  it.each(["light", "dark"] as const)(
+    "keeps profile actions, focus and status colors legible in %s mode",
+    (mode) => {
+      const palettes = [
+        getStandardThemeColors(mode),
+        ...BUILT_IN_THEMES.flatMap((theme) => getThemeColorsForMode(theme, mode) ?? []),
+      ];
+      for (const base of palettes) {
+        for (const accent of [...palettes.map((colors) => colors.accent), "#ffffff00", "#000000"]) {
+          const colors = withProfileAccent(base, mode, accent);
+          expect(
+            contrastRatio(colors.messageActionForeground, colors.messageAction),
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(colors.focus, colors.sidebar)).toBeGreaterThanOrEqual(3);
+          expect(contrastRatio(colors.focus, colors.canvas)).toBeGreaterThanOrEqual(3);
+          expect(colors.error).toBe(base.error);
+          expect(colors.warning).toBe(base.warning);
+          expect(colors.update).toBe(base.update);
+        }
+      }
+    },
+  );
 
   it("keeps built-in and standard search pairs readable and distinct from inline code", () => {
     const toOklab = converter("oklab");

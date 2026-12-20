@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode, SidebarOtter, SidebarScene } from "@t3tools/contracts";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import mascot from "../../../../assets/loopy/illustrated/mascot.webp";
 import bolt from "../../../../assets/loopy/illustrated/otters/bolt.webp";
@@ -15,6 +15,7 @@ import previewKelpBay from "../../../../assets/loopy/illustrated/preview-kelp-ba
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { useClientSettings } from "../hooks/useSettings";
+import { useProfileScene } from "../profileAppearance";
 import { primaryServerConfigAtom } from "../state/server";
 
 export type SidebarStageBackdropVariant = "preview" | "nightly" | "dev";
@@ -86,7 +87,7 @@ const OTTER_IMAGES: Record<
 
 /** Preview artwork shows the chosen scene; the other channels keep their own. */
 function useStageScene(variant: SidebarStageBackdropVariant): SidebarScene {
-  const chosenScene = useClientSettings((settings) => settings.sidebarScene);
+  const chosenScene = useProfileScene(useClientSettings((settings) => settings.sidebarScene));
   if (variant === "preview") return chosenScene;
   return variant === "nightly" ? "night-sky" : "blueprint";
 }
@@ -106,7 +107,7 @@ export function SidebarSceneBackdrop({ scene }: { scene: SidebarScene }) {
       ) : scene === "blueprint" ? (
         <DevBlueprintArt />
       ) : (
-        <img alt="" className="h-[66px] w-full" src={SCENE_IMAGES[scene]} />
+        <SceneImage key={scene} src={SCENE_IMAGES[scene]} />
       )}
     </div>
   );
@@ -120,8 +121,19 @@ export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackd
 export function SidebarSceneArt({ scene }: { scene: SidebarScene }) {
   if (scene === "night-sky") return <NightlySkyArt compact />;
   if (scene === "blueprint") return <DevBlueprintArt compact />;
+  return <SceneImage key={scene} src={SCENE_IMAGES[scene]} compact />;
+}
+
+function SceneImage({ src, compact = false }: { src: string; compact?: boolean }) {
+  const [unavailable, setUnavailable] = useState(false);
+  if (unavailable) return <NightlySkyArt compact={compact} />;
   return (
-    <img alt="" className="h-full w-full object-cover object-left" src={SCENE_IMAGES[scene]} />
+    <img
+      alt=""
+      className={compact ? "h-full w-full object-cover object-left" : "h-[66px] w-full"}
+      src={src}
+      onError={() => setUnavailable(true)}
+    />
   );
 }
 
@@ -132,9 +144,21 @@ export function SidebarOtterImage({
   otter: Exclude<SidebarOtter, "icon">;
   className: string;
 }) {
-  const image = OTTER_IMAGES[otter];
+  const [unavailable, setUnavailable] = useState<string>();
+  const image = OTTER_IMAGES[unavailable === otter ? "floating" : otter];
   return (
-    <img alt="" width={image.width} height={image.height} className={className} src={image.src} />
+    <img
+      key={image.src}
+      alt=""
+      width={image.width}
+      height={image.height}
+      className={className}
+      src={image.src}
+      onError={(event) => {
+        if (image.src === mascot) event.currentTarget.hidden = true;
+        else setUnavailable(otter);
+      }}
+    />
   );
 }
 

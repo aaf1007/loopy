@@ -30,11 +30,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { engineTag, text, type WorkflowDefinition } from "./workflow.ts";
 import { studioWorkflowName } from "@t3tools/contracts";
 import * as WorkflowAgentThreads from "./WorkflowAgentThreads.ts";
+import { recoverWorkflowBatches } from "./WorkflowBatchDispatch.ts";
 import * as WorkflowForge from "./WorkflowForge.ts";
 import * as Workflows from "./Workflows.ts";
 
@@ -963,6 +965,7 @@ export const gate = Effect.fn("WorkflowRuntime.gate")(function* <E, R>(
  */
 export const layer = Layer.effectContext(
   Effect.gen(function* () {
+    const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
     const override = yield* definitionsOverride;
     const config = yield* ServerConfig.ServerConfig;
     const forge = Layer.succeed(WorkflowForge.WorkflowForge, yield* WorkflowForge.WorkflowForge);
@@ -986,6 +989,16 @@ export const layer = Layer.effectContext(
         sql`SELECT 1 FROM workflow_runs LIMIT 1`.pipe(
           Effect.map((rows) => rows.length > 0),
           Effect.orElseSucceed(() => true),
+        ),
+      ).pipe(
+        Effect.tap((context) =>
+          recoverWorkflowBatches(
+            sql,
+            Context.get(context, Workflows.Workflows),
+            environmentId,
+          ).pipe(
+            Effect.catch(() => Effect.logWarning("Could not read pending profile workflows.")),
+          ),
         ),
       ),
       where,

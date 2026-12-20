@@ -105,6 +105,11 @@ it("merges successful environments, and reports a failure only when none answere
     rows: [],
   });
   expect(threadSearchMatchKey(state.matches[0]!)).toBe('["env-a","thread-a"]');
+  // A host predating scoped message search can still send an unrelated project's hits.
+  const scoped = makeThreadSearchKey([envA], "needle", {
+    projectIdsByEnvironment: { [envA]: [ProjectId.make("project-b")] },
+  });
+  expect(registry.get(searchAtom(scoped)).matches).toEqual([]);
   // With no environment answering, an empty result must not read as "no matches".
   expect(registry.get(searchAtom(makeThreadSearchKey([envB], "needle")))).toEqual({
     matches: [],
@@ -155,6 +160,31 @@ it("asks environments that omit older settled threads for their rows, with the c
   inputs.length = 0;
   registry.get(search.results(makeThreadSearchKey([envB], "needle")));
   expect(inputs).toEqual([[envB, { query: "needle" }]]);
+
+  inputs.length = 0;
+  const projectB = ProjectId.make("project-b");
+  const scoped = (projectIdsByEnvironment: Record<string, ProjectId[]>) =>
+    registry.get(
+      search.results(makeThreadSearchKey([envA, envB], "needle", { projectIdsByEnvironment })),
+    );
+  scoped({});
+  scoped({ [envA]: [] });
+  expect(inputs).toEqual([]);
+  scoped({ [envB]: [projectB] });
+  expect(inputs).toEqual([[envB, { query: "needle", projectIds: [projectB] }]]);
+  inputs.length = 0;
+  scoped({ [envA]: scope.projectIds, [envB]: [projectB] });
+  expect(inputs).toEqual([
+    [
+      envA,
+      {
+        query: "needle",
+        olderSettledBefore: "2026-10-01T00:00:00.000Z",
+        projectIds: scope.projectIds,
+      },
+    ],
+    [envB, { query: "needle", projectIds: [projectB] }],
+  ]);
 
   registry.dispose();
 });

@@ -37,6 +37,24 @@ for Ask Agent or a template. **Write in TypeScript** under **Advanced** opens th
 Saving a workflow keeps it in the library. To use it automatically for new requests, choose it
 [in chat](#choose-a-workflow-for-chat) or set a project default.
 
+## Run a workflow across a profile
+
+In **My workflows**, choose **Run across a profile** next to a saved workflow. Choose a profile
+to preview its projects. Copies on different machines appear separately. Check the host and
+folder for each one, remove any you want to leave out, and describe the task once. Starting
+the batch creates one run per checked destination. Changing the profile later never adds a run.
+
+The workflow stays on its original server. Local projects use their own models and guidance
+files. For another machine, connect it in this window and
+[link it from the workflow server](remote-access.md#link-another-environment) with permission
+to run agents. Enable Workflows and Linked environments on both servers. Linked agent steps
+use the destination’s default model. The preview skips projects where a step requires another
+model or a guidance file on a linked machine.
+
+Open **Runs** on the workflow server and expand the batch to switch destinations. **Stop** cancels
+the selected run. **Retry this project** resumes a paused step or starts a new attempt for that
+failed project. It leaves the other projects alone.
+
 ## Build with Ask Agent
 
 Choose **Ask Agent** on the canvas, or open a node and choose **Ask about this node**. To start

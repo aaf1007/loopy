@@ -17,7 +17,12 @@ const INITIAL_STATE: CommandPaletteUiState = {
 
 export const useCommandPaletteStore = create<CommandPaletteUiState>(() => INITIAL_STATE);
 
-let returnFocus: { element: HTMLElement | null; href: string; focusRequest: number } | null = null;
+let returnFocus: {
+  element: HTMLElement | null;
+  href: string;
+  focusRequest: number;
+  profileShortcut: boolean;
+} | null = null;
 
 export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
   const state = useCommandPaletteStore.getState();
@@ -28,6 +33,7 @@ export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
       element: document.activeElement instanceof HTMLElement ? document.activeElement : null,
       href: window.location.href,
       focusRequest: getWorkspaceFocusRequestVersion(),
+      profileShortcut: action._tag === "OpenProjectProfiles",
     };
   }
   useCommandPaletteStore.setState(next, true);
@@ -46,6 +52,10 @@ export function getCommandPaletteReturnFocus(): HTMLElement | boolean {
     return false;
   const { element } = returnFocus;
   return element?.isConnected && !element.matches(":disabled") ? element : true;
+}
+
+export function openedWithProfileShortcut(): boolean {
+  return returnFocus?.profileShortcut === true;
 }
 
 /** The element the palette opened from, while focus is still inside the palette. */

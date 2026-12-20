@@ -80,6 +80,7 @@ export function browseInputEndPaddingClass(input: {
 export type SearchOverlayMode = "command" | "files" | "content";
 
 export type CommandPaletteOpenIntent =
+  | { readonly kind: "project-profiles" | "recent-profiles" }
   | { readonly kind: "add-project" | "new-thread-in" | "change-theme" }
   | {
       readonly kind: "search";
@@ -109,6 +110,7 @@ export type CommandPaletteUiAction =
   | { readonly _tag: "OpenAddProject" }
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenChangeTheme" }
+  | { readonly _tag: "OpenProjectProfiles"; readonly recent: boolean }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
@@ -164,6 +166,8 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "add-project" });
     case "OpenNewThreadIn":
       return openWithIntent({ kind: "new-thread-in" });
+    case "OpenProjectProfiles":
+      return openWithIntent({ kind: action.recent ? "recent-profiles" : "project-profiles" });
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
   }

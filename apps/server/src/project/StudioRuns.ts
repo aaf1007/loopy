@@ -1,4 +1,5 @@
 import {
+  type LinkedWorkflowProject,
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   resolveProjectProviderInstanceEnabled,
@@ -14,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -26,6 +28,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
+import { batchModelAvailable } from "../workflows/WorkflowBatchTargets.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as StudioStorage from "./StudioStorage.ts";
@@ -35,6 +38,7 @@ import {
   resolveStudioGraph,
   unavailable,
   unavailableStepModel,
+  type StudioSnapshot,
 } from "./StudioSnapshot.ts";
 
 type Automation = {
@@ -45,6 +49,10 @@ type Automation = {
   model?: ModelSelection | undefined;
   /** Every workflow the run included when it was activated, at its revision then. */
   pinned?: string;
+};
+type BatchDestination = {
+  project: LinkedWorkflowProject;
+  linked: boolean;
 };
 type Permissions = {
   canReadFiles: boolean;
@@ -66,6 +74,11 @@ export class StudioRuns extends Context.Service<
       input: StudioStartInput,
       permissions: Permissions,
     ) => Effect.Effect<{ readonly runId: string }, StudioRunError>;
+    readonly prepareBatchTarget: (
+      input: StudioStartInput,
+      permissions: Pick<Permissions, "canReadFiles">,
+      target: BatchDestination,
+    ) => Effect.Effect<StudioSnapshot, StudioRunError>;
     readonly inspect: (
       input: typeof StudioInspectInput.Type,
     ) => Effect.Effect<StudioRunView, StudioRunError>;
@@ -81,7 +94,7 @@ export class StudioRuns extends Context.Service<
 >()("t3/project/StudioRuns") {}
 
 // RPC sessions each have a layer. A thread must not start two graphs in the gap before the engine writes its row.
-const starts = Semaphore.makeUnsafe(1);
+export const withStudioStartLock = Semaphore.makeUnsafe(1).withPermits(1);
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const storage = yield* StudioStorage.StudioStorage;
@@ -108,14 +121,16 @@ const make = Effect.gen(function* () {
 
   const prepare = Effect.fn("StudioRuns.prepare")(function* (
     input: StudioStartInput,
-    permissions: Permissions,
+    permissions: Permissions & { target?: BatchDestination },
   ) {
     const { projectId, threadId } = input;
-    const project = yield* projects.getById(projectId);
+    const project = permissions.target
+      ? Option.some(permissions.target.project)
+      : yield* projects.getById(projectId);
     if (Option.isNone(project)) return yield* unavailable("Project unavailable.");
     const config = yield* settings.getSettings;
     if (!config.workflowsEnabled) return yield* unavailable(Workflows.OFF);
-    const defaults = resolveProjectSettings(config, projectId, project.value).settings;
+    const destinationId = project.value.id;
     const automation = permissions.automation;
     const graph = yield* resolveStudioGraph(
       input,
@@ -125,6 +140,8 @@ const make = Effect.gen(function* () {
             .get({ id, projectId })
             .pipe(Effect.mapError(() => unavailable("Unable to read the saved workflow."))),
         read: Effect.fn("StudioRuns.readGuidance")(function* (path: string) {
+          if (permissions.target?.linked)
+            return yield* unavailable("Linked projects cannot read workflow guidance files.");
           if (!permissions.canReadFiles)
             return yield* unavailable("Reading linked guidance requires file access.");
           const file = yield* files
@@ -140,11 +157,45 @@ const make = Effect.gen(function* () {
     const pinned = graph.documents.map((doc) => doc.id + "@" + doc.revision).join(",");
     if (automation?.pinned !== undefined && automation.pinned !== pinned)
       return yield* unavailable("A linked workflow changed. Activate this automation again.");
+    const needsAgent = graph.documents.some((doc) =>
+      doc.graph.nodes.some(
+        (node) =>
+          (node.kind === "agent" && !studioStepModel(node)) ||
+          (node.kind === "validation" && !node.settings) ||
+          (node.kind === "process" && !node.settings) ||
+          (node.kind === "hook" &&
+            !(node.settings?.kind === "hook" && node.settings.action === "note")),
+      ),
+    );
+    if (permissions.target?.linked) {
+      // Continuing a thread through the peer API cannot switch its model between steps.
+      const pinnedSteps = graph.documents.flatMap((doc) =>
+        doc.graph.nodes.map(studioStepModel).filter((model) => model != null),
+      );
+      const needsModel = needsAgent || pinnedSteps.length > 0;
+      const model = needsModel ? project.value.defaultModelSelection : null;
+      if (needsModel && !model)
+        return yield* unavailable("Choose an available model in the linked project first.");
+      if (model && pinnedSteps.some((step) => !modelSelectionsEqual(step, model)))
+        return yield* unavailable("Linked agent steps must use the project's default model.");
+      return {
+        ...graph,
+        pinned,
+        launch: {
+          ...(model ? { model } : {}),
+          runtimeMode: "approval-required" as const,
+          interactionMode: "default" as const,
+        },
+      };
+    }
+    const defaults = resolveProjectSettings(config, destinationId, project.value).settings;
     const registered = yield* providers.getProviders;
     // The same check a thread makes when it starts, plus a provider removed since the step was saved.
-    const usable = ({ instanceId }: ModelSelection) =>
-      resolveProjectProviderInstanceEnabled(config, projectId, instanceId) &&
-      registered.some((provider) => provider.instanceId === instanceId);
+    const usable = (model: ModelSelection) =>
+      permissions.target
+        ? batchModelAvailable(config, project.value, registered, model)
+        : resolveProjectProviderInstanceEnabled(config, destinationId, model.instanceId) &&
+          registered.some((provider) => provider.instanceId === model.instanceId);
     const missing = unavailableStepModel(graph.documents, usable);
     if (missing) return yield* unavailable(missing);
     if (automation?.trigger && automation.model && !usable(automation.model))
@@ -163,16 +214,6 @@ const make = Effect.gen(function* () {
       return yield* unavailable("The conversation is unavailable in this project.");
     if (source?.activeRunId)
       return yield* unavailable("Wait for the active turn to finish before starting a workflow.");
-    const needsAgent = graph.documents.some((doc) =>
-      doc.graph.nodes.some(
-        (node) =>
-          (node.kind === "agent" && !studioStepModel(node)) ||
-          (node.kind === "validation" && !node.settings) ||
-          (node.kind === "process" && !node.settings) ||
-          (node.kind === "hook" &&
-            !(node.settings?.kind === "hook" && node.settings.action === "note")),
-      ),
-    );
     const model = automation?.trigger
       ? automation.model
       : (permissions.chat?.model ??
@@ -183,11 +224,11 @@ const make = Effect.gen(function* () {
               fallbackSelection: defaults.fallbackModelSelection,
               providers: registered,
               settings: defaults,
-              projectId,
+              projectId: destinationId,
               now: yield* Clock.currentTimeMillis,
             }).selection
           : undefined));
-    if (needsAgent && !model)
+    if (needsAgent && (!model || (permissions.target && !usable(model))))
       return yield* unavailable("Choose an available model in this project before starting.");
     return {
       ...graph,
@@ -206,6 +247,7 @@ const make = Effect.gen(function* () {
       const trigger = permissions.automation?.trigger;
       // Prefixes keep each source's keys its own, so no client can claim a future delivery.
       if (
+        requestId.startsWith("batch_") ||
         requestId.startsWith("chat_") !== !!permissions.chat ||
         requestId.startsWith("auto_") !== !!trigger
       )
@@ -239,7 +281,7 @@ const make = Effect.gen(function* () {
         return true;
       });
       const prepared = (yield* existing) ? undefined : yield* prepare(input, permissions);
-      return yield* starts.withPermits(1)(
+      return yield* withStudioStartLock(
         Effect.gen(function* () {
           if (prepared && !(yield* existing)) {
             if (threadId) {
@@ -288,6 +330,17 @@ const make = Effect.gen(function* () {
       error._tag === "StudioRunError" ? error : unavailable("Could not check this workflow."),
     ),
   );
-  return StudioRuns.of({ start, inspect, check });
+  const prepareBatchTarget: StudioRuns["Service"]["prepareBatchTarget"] = Effect.fn(
+    "StudioRuns.prepareBatchTarget",
+  )(
+    function* (input, permissions, target) {
+      const { pinned: _pinned, ...snapshot } = yield* prepare(input, { ...permissions, target });
+      return snapshot;
+    },
+    Effect.mapError((error) =>
+      error._tag === "StudioRunError" ? error : unavailable("Could not check this project."),
+    ),
+  );
+  return StudioRuns.of({ start, inspect, check, prepareBatchTarget });
 });
 export const layer = Layer.effect(StudioRuns, make).pipe(Layer.provideMerge(StudioStorage.layer));

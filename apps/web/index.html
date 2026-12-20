@@ -263,6 +263,28 @@
           );
         };
 
+        // Match this window's first paint to its saved selection, before React loads.
+        const readProfileTheme = () => {
+          try {
+            const id = JSON.parse(
+              window.sessionStorage.getItem("t3code:project-profile-window:v1") ?? "null",
+            )?.activeProjectProfileId;
+            if (!id) return null;
+            const profiles = JSON.parse(
+              window.localStorage.getItem("t3code:project-profiles:v1") ?? "[]",
+            );
+            const theme = profiles.find((profile) => profile?.id === id)?.appearance?.theme;
+            if (!isThemeId(theme)) return null;
+            if (theme === "system" || Object.hasOwn(BUILT_IN_THEME_MODES, theme)) {
+              return { theme, custom: null };
+            }
+            const custom = findCustomTheme(theme);
+            return custom ? { theme, custom } : null;
+          } catch {
+            return null;
+          }
+        };
+
         try {
           const storedTheme = window.localStorage.getItem("t3code:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -347,18 +369,24 @@
               : themeModes.includes(appearanceMode)
                 ? appearanceMode
                 : baseAppearance;
-          const isDark =
-            halfThemeId !== null
-              ? wantedMode === "dark"
-              : isThemed
-                ? themeMode === "dark"
-                : appearanceMode === "system"
-                  ? prefersDark
-                  : appearanceMode === "dark";
-          const effectiveIsThemed = halfThemeId !== null || isThemed;
-          const effectiveThemeId = halfThemeId ?? themeId;
-          const effectiveCustomTheme = halfThemeId !== null ? halfCustomTheme : customTheme;
-          const effectiveThemeMode = halfThemeId !== null ? wantedMode : themeMode;
+          const profile = readProfileTheme();
+          const effectiveThemeId = profile?.theme ?? halfThemeId ?? themeId;
+          const effectiveIsThemed = profile
+            ? profile.theme !== "system"
+            : halfThemeId !== null || isThemed;
+          const effectiveCustomTheme = profile
+            ? profile.custom
+            : halfThemeId !== null
+              ? halfCustomTheme
+              : customTheme;
+          const effectiveThemeMode = profile
+            ? profile.custom && !profile.custom.variants?.[wantedMode]
+              ? profile.custom.appearance
+              : wantedMode
+            : halfThemeId !== null
+              ? wantedMode
+              : themeMode;
+          const isDark = (effectiveThemeMode ?? wantedMode) === "dark";
           const customColors =
             effectiveIsThemed && effectiveCustomTheme
               ? effectiveThemeMode === effectiveCustomTheme.appearance
@@ -399,7 +427,8 @@
           }
           // A resolved half is a selection even when the base theme is gone
           // (deleting the base leaves the mix pointing at a real theme).
-          const hasSelection = halfThemeId !== null || (isKnownTheme && storedTheme !== null);
+          const hasSelection =
+            profile !== null || halfThemeId !== null || (isKnownTheme && storedTheme !== null);
           if (hasSelection) {
             document.documentElement.dataset.themeSelected = "true";
           } else {

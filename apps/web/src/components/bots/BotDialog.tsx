@@ -1,7 +1,6 @@
 import type { BotDirectory, BotDocument, BotProfile } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useState } from "react";
-import { useComposerDraftStore } from "~/composerDraftStore";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
@@ -128,8 +127,7 @@ function BotEditor({
     if (document) return;
     const bot = { id: result.id, homeThreadId: null, modelSelection: profile.modelSelection };
     if (draftId) {
-      const draft = useComposerDraftStore.getState().getDraftSession(draftId);
-      if (draft?.environmentId === environmentId && !draft.promotedTo) selectDraftBot(draftId, bot);
+      selectDraftBot(draftId, bot, environmentId);
     } else if (environment?.serverConfig?.scratchWorkspaceRoot) {
       await openHome(bot);
     }

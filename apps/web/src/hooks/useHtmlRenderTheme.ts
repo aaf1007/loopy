@@ -9,6 +9,7 @@ import {
   resolveThemeHalf,
   subscribeToCustomThemes,
   themeColorToHex,
+  withProfileAccent,
   type ThemeAppearance,
   type ThemeHalves,
   type ThemePreference,
@@ -28,7 +29,7 @@ function resolveActiveThemeColors(
 }
 
 export function useHtmlRenderTheme() {
-  const { theme, resolvedTheme, themeHalves } = useTheme();
+  const { theme, resolvedTheme, themeHalves, accent } = useTheme();
   // Custom and published palettes can be edited in place, under an unchanged preference.
   const colors = useSyncExternalStore(
     subscribeToCustomThemes,
@@ -39,7 +40,10 @@ export function useHtmlRenderTheme() {
   const mono = useClientSettings((settings) => settings.fontFamilyCode);
   return htmlRenderTheme(
     Object.fromEntries(
-      Object.entries(colors).map(([role, color]) => [role, themeColorToHex(color) ?? color]),
+      Object.entries(withProfileAccent(colors, resolvedTheme, accent)).map(([role, color]) => [
+        role,
+        themeColorToHex(color) ?? color,
+      ]),
     ) as typeof colors,
     resolvedTheme,
     {

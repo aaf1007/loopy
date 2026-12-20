@@ -291,7 +291,7 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       for (const match of ['"needle"', null]) {
         const plan = yield* sql<{
           readonly detail: string;
-        }>`EXPLAIN QUERY PLAN ${ThreadSearch.messageHitsQuery(sql, { match, substrings: "[]", shortSpellings: "[]", projectId: null, excludedThreadIds: "[]" })}`;
+        }>`EXPLAIN QUERY PLAN ${ThreadSearch.messageHitsQuery(sql, { match, substrings: "[]", shortSpellings: "[]", projectIds: null, excludedThreadIds: "[]" })}`;
         assert.isFalse(
           plan.some((row) => row.detail.includes("TEMP B-TREE")),
           plan.map((row) => row.detail).join("\n"),
@@ -1274,7 +1274,10 @@ it.layer(layerTest)("ThreadSearch.searchThreadsWithOlderSettledRows", (it) => {
         projections.apply,
         { discard: true },
       );
-      const run = (request: { readonly titlesOnly?: boolean }) =>
+      const run = (request: {
+        readonly titlesOnly?: boolean;
+        readonly projectIds?: readonly ProjectId[];
+      }) =>
         ThreadSearch.searchThreadsWithOlderSettledRows({
           request: { query: "plover", olderSettledBefore: DateTime.formatIso(at(30)), ...request },
           search: search.search,
@@ -1294,6 +1297,11 @@ it.layer(layerTest)("ThreadSearch.searchThreadsWithOlderSettledRows", (it) => {
         withMessages.threads?.map((row) => row.id),
         [old],
       );
+      const excluded = yield* run({ projectIds: [ProjectId.make("other")] });
+      assert.deepEqual(excluded.matches, []);
+      assert.deepEqual(excluded.threads, []);
+      assert.deepEqual((yield* run({ projectIds: [] })).matches, []);
+      assert.deepEqual((yield* run({ projectIds: [project] })).matches, withMessages.matches);
       const titles = yield* run({ titlesOnly: true });
       assert.deepEqual(titles.matches, []);
       assert.deepEqual(

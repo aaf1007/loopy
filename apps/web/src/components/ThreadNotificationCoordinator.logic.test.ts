@@ -1,8 +1,11 @@
+import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createThreadNotificationGate,
   isSnoozedForNotification,
+  isOutsideNotificationFocus,
   RELEASED_COMPLETION_GRACE_MS,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
@@ -242,5 +245,38 @@ describe("isSnoozedForNotification", () => {
     ],
   ])("a completion %s is suppressed: %s", (_name, shell, completedAt, now, expected) => {
     expect(isSnoozedForNotification(shell, completedAt, now)).toBe(expected);
+  });
+});
+
+describe("notification focus membership", () => {
+  const { projects, settings, local, remote, work, app, clone, archived, personal, website } =
+    projectProfileFixtures();
+  const context = { projects, settings, connectedEnvironmentIds: [local, remote], profile: work };
+
+  it.each([
+    ["member", app, false],
+    ["grouped checkout", clone, false],
+    ["shared with a second profile", website, false],
+    ["outside", personal, true],
+    ["archived", archived, false],
+    ["unknown on this host", { ...website, environmentId: local }, false],
+  ] as const)("recognizes %s", (_name, project, outside) => {
+    expect(
+      isOutsideNotificationFocus({
+        ...context,
+        destination: scopeProjectRef(project.environmentId, project.id),
+      }),
+    ).toBe(outside);
+  });
+
+  it("resolves colliding IDs by environment and ignores disconnected or ambiguous destinations", () => {
+    const other = { ...personal, id: app.id };
+    const destination = scopeProjectRef(local, app.id);
+    const split = { ...context, destination, projects: [other, clone, website] };
+    expect(isOutsideNotificationFocus(split)).toBe(true);
+    expect(isOutsideNotificationFocus({ ...split, connectedEnvironmentIds: [remote] })).toBe(false);
+    expect(isOutsideNotificationFocus({ ...split, projects: [...split.projects, app] })).toBe(
+      false,
+    );
   });
 });

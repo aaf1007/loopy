@@ -1,4 +1,6 @@
 import {
+  EnvironmentId,
+  StudioBatchRef,
   StudioGraph,
   OrchestrationMessageContext,
   ChatAttachment,
@@ -18,6 +20,14 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 const StudioSnapshot = Schema.Struct({
   ...StudioRunView.fields,
+  batch: Schema.optionalKey(
+    Schema.Struct({
+      ...StudioBatchRef.fields,
+      workspaceRoot: Schema.String,
+      fingerprint: Schema.String,
+      sourceEnvironmentId: EnvironmentId,
+    }),
+  ),
   sources: Schema.Array(Schema.Struct({ path: Schema.String, contents: Schema.String })),
   launch: Schema.Struct({
     model: Schema.optionalKey(ModelSelection),

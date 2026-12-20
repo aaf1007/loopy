@@ -301,6 +301,7 @@ describe("project profile persistence", () => {
     expect(second().projectProfileViews.size).toBe(0);
     second().dispatchProjectProfile({ type: "select", id: home.id });
     expect(second().activeProjectProfileId).toBe(home.id);
+    expect(second().recentProjectProfileIds).toEqual([home.id, null]);
     window.dispatchEvent(new Event("beforeunload"));
 
     const reloaded = await openWindow(local, session);
@@ -310,6 +311,7 @@ describe("project profile persistence", () => {
     ]);
     expect(reloaded().pullRequestMergeMethod).toBe("squash");
     expect(reloaded().activeProjectProfileId).toBe(work.id);
+    expect(reloaded().recentProjectProfileIds).toEqual([work.id, null]);
     expect(reloaded().projectProfileViews).toEqual(
       new Map([
         [home.id, homeView],
@@ -320,9 +322,64 @@ describe("project profile persistence", () => {
     reloaded().dispatchProjectProfile({ type: "delete", id: home.id });
     expect(projectSelection(reloaded())).toEqual({ kind: "all" });
     expect(reloaded().projectProfileViews.has(home.id)).toBe(false);
+    expect(reloaded().recentProjectProfileIds).toEqual([null, work.id]);
     expect(reloaded().projectProfiles[0]?.projectKeys).toEqual([appKey, websiteKey]);
     expect(reloaded().projectOrder).toEqual([]);
     expect(reloaded().threadLastVisitedAtById).toEqual({});
+  });
+
+  it("shares saved appearance, isolating previews and selection across two renderer stores", async () => {
+    const local = createLocalStorageStub();
+    local.setItem("t3code:theme", "iris");
+    local.setItem("t3code:theme-halves:v1", JSON.stringify({ light: "carbon" }));
+    const session = createLocalStorageStub();
+    const first = await openWindow(local, session);
+    const firstWindow = window;
+    const firstTheme = await import("./hooks/useTheme");
+    const firstAppearance = await import("./profileAppearance");
+    const { dispatchProjectProfile: dispatch } = first();
+    dispatch({ type: "create", profile: work });
+    dispatch({ type: "create", profile: home });
+    dispatch({ type: "select", id: work.id });
+    expect(firstTheme.getThemeSnapshot()).toMatchObject({
+      theme: "iris",
+      themeHalves: { light: "carbon" },
+    });
+    const saved = { theme: "ocean", accent: "ember", sidebarOtter: "bolt", sidebarScene: "aurora" };
+    dispatch({ type: "set-appearance", id: work.id, appearance: saved });
+    dispatch({ type: "set-appearance", id: home.id, appearance: { theme: "grove" } });
+    dispatch({ type: "recolor", id: work.id, color: "pink" });
+    const second = await openWindow(local);
+    const secondTheme = await import("./hooks/useTheme");
+    const secondAppearance = await import("./profileAppearance");
+    second().dispatchProjectProfile({ type: "select", id: home.id });
+    expect(secondTheme.getThemeSnapshot().theme).toBe("grove");
+    expect(firstTheme.getThemeSnapshot()).toMatchObject({ theme: "ocean", themeHalves: null });
+    secondAppearance.previewProfileAppearance({ theme: "ember", sidebarOtter: "pip" });
+    expect(secondTheme.getThemeSnapshot().theme).toBe("ember");
+    expect(firstAppearance.getProfileAppearance()).toEqual(saved);
+    second().dispatchProjectProfile({ type: "select", id: work.id });
+    expect(secondAppearance.getProfileAppearance()).toEqual(saved);
+    second().dispatchProjectProfile({
+      type: "set-appearance",
+      id: work.id,
+      appearance: { theme: "otter" },
+    });
+    vi.stubGlobal("window", firstWindow);
+    firstWindow.dispatchEvent(Object.assign(new Event("storage"), { key: PROJECT_PROFILES_KEY }));
+    expect(firstTheme.getThemeSnapshot().theme).toBe("otter");
+    firstAppearance.previewProfileAppearance({ theme: "grove" });
+    expect(secondTheme.getThemeSnapshot().theme).toBe("otter");
+    const reloaded = await openWindow(local, session);
+    const reloadedTheme = await import("./hooks/useTheme");
+    expect(reloadedTheme.getThemeSnapshot().theme).toBe("otter");
+    expect(reloaded().projectProfiles[0]?.color).toBe("pink");
+    reloaded().dispatchProjectProfile({ type: "delete", id: work.id });
+    expect(reloadedTheme.getThemeSnapshot()).toMatchObject({
+      theme: "iris",
+      themeHalves: { light: "carbon" },
+    });
+    expect(local.getItem("t3code:theme")).toBe("iris");
   });
 
   it("preserves the legacy manual scope and preferences despite damaged profile storage", async () => {

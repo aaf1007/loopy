@@ -140,6 +140,16 @@ export function useWorkflowProjectTitles(
   );
 }
 
+export function workflowRunProjectTitle(
+  run: WorkflowRun,
+  projectTitles: ReadonlyMap<string, string>,
+): string | null {
+  if (!run.studio) return null;
+  const target = run.studio.batch?.target;
+  if (target) return `${target.title} · ${target.host}`;
+  return projectTitles.get(run.studio.projectId) ?? null;
+}
+
 export function RelativeLabel({ value }: { readonly value: string }) {
   return formatRelativeTimeLabel(value, useNowMs());
 }
@@ -236,7 +246,7 @@ export function WorkflowRunFeed({
   const gt = useGT();
   const m = useMessages();
   const identity = workflowRunIdentity(run);
-  const projectTitle = useWorkflowProjectTitles(environmentId).get(identity.projectId ?? "");
+  const projectTitle = workflowRunProjectTitle(run, useWorkflowProjectTitles(environmentId));
   const source = workflowRunSource(run);
   const clockMs = useRunNowMs(node.run.endedAt === null);
   // An ended run's last step can still read as running for a moment; it ran until the run ended.
