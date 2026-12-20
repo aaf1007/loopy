@@ -282,7 +282,17 @@ export const startsThreads = <P, A, E, R>(
         if (linked !== "stamped") yield* assertNotLinked(caller, linked.refused);
         return yield* handle(params, yield* started(caller, params));
       }),
-    (params: P) => Effect.flatMap(writingCaller, (caller) => started(caller, params)),
+    (params: P) =>
+      Effect.flatMap(writingCaller, (caller) =>
+        linked === "stamped" && caller.caller?.bot?.home
+          ? Effect.fail(
+              new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "Home cannot request launch approval in a linked environment.",
+              }),
+            )
+          : started(caller, params),
+      ),
   );
 };
 

@@ -14,8 +14,12 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
-import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
+import {
+  homeLaunchRequestId,
+  OrchestratorRuntimeModeAboveCeilingError,
+} from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -234,6 +238,73 @@ const homeRun = Effect.fn("mcp.homeRun")(function* (
       message: "This chat has no active run to show the new thread in. No thread was created.",
     });
   return { id: run.id, rootNodeId: run.rootNodeId };
+});
+
+const approveHomeLaunch = Effect.fn("mcp.approveHomeLaunch")(function* (
+  threads: ThreadManagement.ThreadManagementService["Service"],
+  threadId: ThreadId,
+  card: Effect.Success<ReturnType<typeof homeRun>>,
+  prompt: string,
+) {
+  const commandId = yield* newCommandId();
+  const requestId = homeLaunchRequestId(commandId);
+  const decision = yield* Effect.acquireUseRelease(
+    threads
+      .dispatch({
+        type: "bot.home-launch.request",
+        commandId,
+        threadId,
+        runId: card.id,
+        nodeId: card.rootNodeId,
+        prompt,
+      })
+      .pipe(Effect.mapError(dispatchFailure)),
+    ({ sequence }) =>
+      threads
+        .streamStoredEventsFrom({
+          threadId,
+          afterSequence: sequence,
+          eventType: "runtime-request.updated",
+        })
+        .pipe(
+          Stream.map(({ event }) =>
+            event.type === "runtime-request.updated" ? event.payload : undefined,
+          ),
+          Stream.filter((request) => request?.id === requestId && request.status !== "pending"),
+          Stream.runHead,
+          Effect.mapError(unavailable),
+          Effect.timeoutOption("5 minutes"),
+          Effect.map(Option.flatten),
+        ),
+    (_, exit) =>
+      exit._tag === "Success" && Option.isSome(exit.value)
+        ? Effect.void
+        : threads
+            .dispatch({
+              type: "runtime-request.respond",
+              commandId: CommandId.make(`cancel:${commandId}`),
+              threadId,
+              requestId,
+              decision: "cancel",
+            })
+            .pipe(Effect.ignore),
+  );
+  if (
+    Option.isNone(decision) ||
+    decision.value?.status !== "resolved" ||
+    decision.value.decision !== "accept"
+  )
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "The user did not approve this launch. No thread was created. Stay in Home and do not retry.",
+    });
+  const current = yield* homeRun(threads, threadId);
+  if (current.id !== card.id || current.rootNodeId !== card.rootNodeId)
+    return yield* new OrchestratorMcpFailure({
+      code: "parent_not_active",
+      message: "The Home run changed. No thread was created.",
+    });
 });
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
@@ -482,6 +553,29 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               (provider) => provider.instanceId === modelSelection.instanceId,
             )?.supportedRuntimeModes,
           });
+        }
+        if (home && card && !replaying) {
+          if (!project) return yield* unavailable();
+          yield* approveHomeLaunch(
+            context.threads,
+            home.id,
+            card,
+            [
+              `Start a thread in ${project.title} (${project.workspaceRoot})?`,
+              `Access: ${startedRuntimeMode}. Model: ${modelSelection.model}.`,
+              strategy?.type === "worktree"
+                ? `New worktree from ${strategy.baseRef}`
+                : strategy?.type === "existing_worktree"
+                  ? strategy.worktreePath
+                  : "Project root",
+              strategy?.branch,
+              input.title,
+              input.message,
+              attachments.length ? `Attachments: ${attachments.length}` : undefined,
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+          );
         }
         const result = yield* ThreadMessageIntake.launchThread({
           commandId,

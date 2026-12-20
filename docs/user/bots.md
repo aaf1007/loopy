@@ -53,9 +53,13 @@ a new thread. Use desktop or web to create bots, review memory and manage connec
 
 ### Start project work from Home
 
-At Home, ask Scout for work in a project by name, such as “In loopy, fix the flaky login
-test.” Scout starts a new thread in that project. Home shows a card with the thread’s
-status. The thread uses the project’s model and permissions, limited by Home’s
+Ask “Can we plan the next Loopy release?” and Scout works through the plan with you
+in Home. If the work needs a separate thread, Scout asks before starting one.
+
+To send work directly to a project, say “Start a thread in loopy to fix the flaky login
+test.” Review the project, access level and task in the approval card. Choose **Start thread**
+to approve that launch once. Declining or leaving the request unanswered creates no thread.
+After approval, Home shows the new thread’s status. The thread uses the project’s model and permissions, limited by Home’s
 permissions. Scout sends the task and keeps its Soul, notes and Home chat private.
 
 The card can show the first question or the reason for an approval. Open the project thread

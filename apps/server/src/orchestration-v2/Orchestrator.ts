@@ -32,7 +32,8 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   MessageId,
-  type NodeId,
+  NodeId,
+  RuntimeRequestId,
   type ModelSelection,
   OrchestrationV2Command,
   type OrchestrationV2InternalCommand,
@@ -400,6 +401,10 @@ export const OrchestratorV2Error = Schema.Union([
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 
+const homeLaunchPrefix = "bot-home-launch:";
+export const homeLaunchRequestId = (commandId: CommandId) =>
+  RuntimeRequestId.make(`${homeLaunchPrefix}${commandId}`);
+
 export interface OrchestratorV2DispatchResult {
   readonly sequence: number;
   readonly storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>;
@@ -714,6 +719,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
       return command.parentThreadId;
     case "secret_request.record":
     case "link_request.record":
+    case "bot.home-launch.request":
     case "feedback_request.record":
       return command.threadId;
     case "thread.fork":
@@ -11261,6 +11267,104 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const dispatchHomeLaunchRequest = Effect.fn("orchestrationV2.dispatch.homeLaunchRequest")(
+    function* (
+      command: Extract<OrchestrationV2InternalCommand, { type: "bot.home-launch.request" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const { threadId, runId } = command;
+      const projection = yield* projectionStore
+        .getThreadRecords(threadId, ["runs", "providerThreads"], { runIds: [runId] })
+        .pipe(mapDispatchError(command));
+      const run = projection.runs.find((candidate) => candidate.id === runId);
+      const providerSessionId = run && providerThreadForRun(projection, run)?.providerSessionId;
+      if (
+        !projection.thread.bot?.home ||
+        !run ||
+        !isActiveRun(run) ||
+        run.rootNodeId !== command.nodeId ||
+        !providerSessionId
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Home no longer has an active session.",
+        });
+      }
+      const requestId = homeLaunchRequestId(command.commandId);
+      const nodeId = NodeId.make(`node:${requestId}`);
+      const now = yield* DateTime.now;
+      const emitEvent = emit(events, command);
+      const base = {
+        threadId,
+        runId,
+        nodeId,
+        occurredAt: now,
+        providerInstanceId: run.providerInstanceId,
+      };
+      const owner = {
+        threadId,
+        runId,
+        providerThreadId: run.providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        startedAt: now,
+        completedAt: null,
+        status: "waiting" as const,
+      };
+      yield* emitEvent({
+        ...base,
+        type: "node.updated",
+        payload: {
+          ...owner,
+          id: nodeId,
+          parentNodeId: command.nodeId,
+          rootNodeId: command.nodeId,
+          kind: "approval_request",
+          countsForRun: false,
+          runtimeRequestId: requestId,
+          checkpointScopeId: null,
+        },
+      });
+      yield* emitEvent({
+        ...base,
+        type: "runtime-request.updated",
+        payload: {
+          id: requestId,
+          nodeId,
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "permission",
+          status: "pending",
+          responseCapability: { type: "live", providerSessionId },
+          createdAt: now,
+          resolvedAt: null,
+        },
+      });
+      yield* emitEvent({
+        ...base,
+        type: "turn-item.updated",
+        payload: {
+          ...owner,
+          id: TurnItemId.make(`turn-item:${requestId}`),
+          nodeId,
+          parentItemId: null,
+          ordinal: yield* nextTurnItemOrdinal(projection),
+          title: null,
+          updatedAt: now,
+          type: "approval_request",
+          requestId,
+          requestKind: "permission",
+          prompt: command.prompt,
+          options: [
+            { decision: "accept", label: "Start thread" },
+            { decision: "decline", label: "Decline" },
+          ],
+        },
+      });
+    },
+  );
+
   /** Records or updates the card for a feedback report the user asked the agent to send. */
   const dispatchFeedbackRequestRecord = Effect.fn("orchestrationV2.dispatch.feedbackRequestRecord")(
     function* (
@@ -11926,7 +12030,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchMessage(answer, events, effects);
         return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));
       }
-      if (providerSessionId === null) return;
+      // Home's MCP call consumes its own decision from the event stream. No provider requested it.
+      if (providerSessionId === null || runtimeRequest.id.startsWith(homeLaunchPrefix)) return;
       if (runtimeRequest.kind === "user_input" && resolvedNodeStatus === "completed") {
         const thread = yield* projectionStore
           .getThread(command.threadId)
@@ -16403,6 +16508,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "secret_request.record":
         yield* dispatchSecretRequestRecord(command, events);
+        break;
+      case "bot.home-launch.request":
+        yield* dispatchHomeLaunchRequest(command, events);
         break;
       case "feedback_request.record":
         yield* dispatchFeedbackRequestRecord(command, events);

@@ -2892,6 +2892,44 @@ describe("OrchestratorMcpService provider resolution", () => {
     }),
   );
 
+  it.effect("Home cannot bypass launch approval through batch creation or delegation", () =>
+    Effect.gen(function* () {
+      const parent = parentProjection([]);
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        ServerSettings.layerTest(),
+        providerRegistryLayer([]),
+        adapterRegistryLayer([codexInstanceId]),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          getThreadRecords: () =>
+            Effect.succeed({
+              ...parent,
+              thread: {
+                ...parent.thread,
+                bot: { id: "bot", home: true, revision: 1, projectId: null },
+              },
+            }),
+        }),
+        Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+      );
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+        Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))),
+      );
+      const batch = yield* service
+        .createThreads(scope, { threads: [{ prompt: "Plan a release" }] })
+        .pipe(Effect.flip);
+      const delegated = yield* service
+        .delegateTask(scope, { task: "Plan a release" })
+        .pipe(Effect.flip);
+      assert.match(batch.message, /approval/);
+      assert.match(delegated.message, /approval/);
+    }),
+  );
+
   it.effect.each([
     { failingType: "thread.create", prefix: "Unable to create thread 1: " },
     { failingType: "message.dispatch", prefix: "Unable to start thread 1: " },

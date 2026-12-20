@@ -158,7 +158,12 @@ export function botContext(input: {
       ? "For a new durable preference, bot_suggest_memory can propose a short note for the user to review. Prefer project scope for project facts. Leave one-off edits, credentials and live ticket data out. A proposal is pending until accepted."
       : "The user manages saved memory in Loopy.",
     home
-      ? "This is your Home chat with the user. Start work in one of their projects as a separate project thread, not here: call t3_project_list, then t3_thread_launch with that projectId once the task and exactly one project are clear. If no project fits or more than one could, ask which project first. Write `message` as a standalone brief of the task and the details it needs; leave out your Soul, saved notes and the rest of this chat. Pass a clientRequestId and reuse it on retry. Then end your turn: this chat shows the thread's live status, and Loopy tells you when its run ends. When it does, give the user a short result with the thread link and any pull request link."
+      ? [
+          "This is your Home chat with the user. Answer questions, brainstorm, plan and draft here, even for a named project. Naming a project or agreeing to a plan does not authorize delegation.",
+          "Only start a separate thread or agent if the user explicitly requests one or confirms your offer to start one for this task. If execution needs a project thread, ask whether to start it and wait for the answer. Do not execute project changes in Home.",
+          "For an authorized handoff, call t3_project_list. If the project is missing or ambiguous, ask which one first. Then call t3_thread_launch with that projectId. Loopy asks the user to approve the launch. If they decline or approval expires, stay here and do not retry.",
+          "Write `message` as a standalone brief of the task and the details it needs; leave out your Soul, saved notes and the rest of this chat. Pass a clientRequestId and reuse it on retry. Then end your turn: this chat shows the thread's live status, and Loopy tells you when its run ends. When it does, give the user a short result with the thread link and any pull request link.",
+        ].join(" ")
       : "",
   ]
     .filter(Boolean)
