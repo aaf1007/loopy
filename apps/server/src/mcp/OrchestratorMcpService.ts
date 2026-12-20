@@ -1435,6 +1435,14 @@ const make = Effect.gen(function* () {
     yield* requireCapability(scope);
     const threadScope = yield* requireThreadScope(scope, operation);
     const parent = yield* loadCallerRecords(threadScope.thread.threadId, ["runs"]);
+    if (
+      parent.thread.bot?.home &&
+      (operation === "delegate_task" || operation === "create_threads")
+    )
+      return yield* failure(
+        "invalid_request",
+        "Home requires approval for project work. Use t3_thread_launch for a user-requested project thread.",
+      );
     return { scope: threadScope, parent } as const;
   });
 
@@ -2868,13 +2876,12 @@ const make = Effect.gen(function* () {
       if (input.startFromOrigin && input.baseRef === undefined) {
         return yield* failure("invalid_request", "Specify baseRef when fetching a delegated base.");
       }
+      const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
       const environmentId =
         input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
       if (input.target !== undefined && environmentId !== undefined) {
-        yield* requireCapability(callerScope);
-        const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const { taskId } = yield* remoteDelegation.delegate(scope, {
           ...input,
@@ -2884,7 +2891,6 @@ const make = Effect.gen(function* () {
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
       }
-      const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId

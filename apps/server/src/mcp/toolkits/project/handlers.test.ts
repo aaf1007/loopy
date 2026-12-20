@@ -32,7 +32,10 @@ import { ChildProcessSpawner } from "effect/process";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as DocumentText from "../../../provider/DocumentText.ts";
-import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
+import {
+  homeLaunchRequestId,
+  OrchestratorRuntimeModeAboveCeilingError,
+} from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ServerConfig from "../../../config.ts";
@@ -72,6 +75,8 @@ const clientLaunchHarness = (input: {
     readonly dispatched: Array<unknown>;
     readonly providerSessionId?: string;
     readonly activeRun?: false;
+    readonly waiting?: Deferred.Deferred<void>;
+    readonly decision?: "accept" | "decline" | "cancel" | "acceptForSession" | "pending";
   };
 }) => {
   const projectId = ProjectId.make("project:client-target");
@@ -80,6 +85,8 @@ const clientLaunchHarness = (input: {
     model: "claude-opus",
   };
   const bot = input.bot;
+  const approvals: string[] = [];
+  let requestId = "";
   const botThreadId = ThreadId.make("thread:bot");
   const botRunId = RunId.make("run:bot");
   const botShell = bot && {
@@ -169,9 +176,23 @@ const clientLaunchHarness = (input: {
                 ],
         } as never),
       dispatch: (command) => {
-        bot?.dispatched.push(command);
+        if (command.type === "bot.home-launch.request") {
+          approvals.push(command.prompt);
+          requestId = homeLaunchRequestId(command.commandId);
+        } else bot?.dispatched.push(command);
         return Effect.succeed({ sequence: 1, storedEvents: [], replayed: false } as never);
       },
+      streamStoredEventsFrom: () =>
+        bot?.decision === "pending"
+          ? Stream.fromEffect(
+              Deferred.succeed(bot.waiting!, undefined).pipe(Effect.andThen(Effect.never)),
+            )
+          : Stream.make({
+              event: {
+                type: "runtime-request.updated",
+                payload: { id: requestId, status: "resolved", decision: bot?.decision ?? "accept" },
+              },
+            } as never),
       // A thread exists once a launch started it.
       getThreadShell: (threadId) => {
         if (threadId === botThreadId && botShell !== undefined)
@@ -240,6 +261,7 @@ const clientLaunchHarness = (input: {
           id === projectId
             ? Option.some({
                 id,
+                title: "App",
                 workspaceRoot: input.workspaceRoot ?? "/projects/client-target",
                 defaultModelSelection: projectDefaults.model,
               } as unknown as ProjectRecord)
@@ -267,6 +289,7 @@ const clientLaunchHarness = (input: {
     projectId,
     modelSelection,
     projectDefaults,
+    approvals,
     botThreadId,
     botRunId,
     dependencies: layerDependencies,
@@ -601,6 +624,36 @@ const launchFromBot = Effect.fn("test.launchFromBot")(function* (
   return result.at(-1)?.result;
 });
 
+it.effect.each(["decline", "cancel", "acceptForSession", "pending"] as const)(
+  "Home cannot start a thread on %s",
+  (decision) =>
+    Effect.gen(function* () {
+      const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+      const dispatched: unknown[] = [];
+      const waiting = yield* Deferred.make<void>();
+      const harness = clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        bot: { home: true, dispatched, decision, waiting },
+      });
+      const pending = yield* launchFromBot(harness, { projectId: harness.projectId }).pipe(
+        Effect.forkChild,
+      );
+      if (decision === "pending") {
+        yield* Deferred.await(waiting);
+        expect(launched).toHaveLength(0);
+        yield* TestClock.adjust("5 minutes");
+      }
+      expect(yield* Fiber.join(pending)).toMatchObject({ code: "invalid_request" });
+      expect(launched).toHaveLength(0);
+      expect(dispatched).toEqual(
+        decision === "pending"
+          ? [expect.objectContaining({ type: "runtime-request.respond", decision: "cancel" })]
+          : [],
+      );
+    }),
+);
+
 it.effect("a bot's Home starts work as a new thread in the project, with its card", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
@@ -616,6 +669,7 @@ it.effect("a bot's Home starts work as a new thread in the project, with its car
       clientRequestId: "fix-login",
     });
     const thread = launched[0];
+    expect(harness.approvals).toEqual([expect.stringMatching(/App .*Fix the login bug/s)]);
     expect(result).toMatchObject({ threadId: thread?.threadId, projectId: harness.projectId });
     // The project's model and the bot's mode as a ceiling, not the bot's own model.
     expect(thread).toMatchObject({
@@ -657,6 +711,7 @@ it.effect("a Home launch cannot override a project's stricter permissions", () =
     });
     expect(launched).toHaveLength(0);
     expect(dispatched).toHaveLength(0);
+    expect(harness.approvals).toHaveLength(0);
 
     yield* launchFromBot(harness, { projectId });
     expect(launched[0]?.runtimeMode).toBe("approval-required");
@@ -686,6 +741,8 @@ it.effect("a bot's Home retry or repeat in one turn starts no second thread", ()
     // Without a key, the same task in the same project and turn is the same launch.
     yield* launchFromBot(harness, { projectId: harness.projectId });
     yield* launchFromBot(harness, { projectId: harness.projectId });
+    expect(harness.approvals).toHaveLength(2);
+    expect(restarted.approvals).toHaveLength(0);
     const ids = launched.map((input) => input.threadId);
     expect(ids[1]).toBe(ids[0]);
     expect(ids[3]).toBe(ids[2]);

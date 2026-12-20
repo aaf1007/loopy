@@ -7,6 +7,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderSessionId,
   ThreadId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
@@ -15,6 +16,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -116,7 +118,7 @@ const setup = Effect.fn("test.setup")(function* (options: { readonly enabled?: b
     targetThreadId,
     targetRunId: targetRun.id,
   });
-  return { targetThreadId, targetRun };
+  return { targetThreadId, targetRun, homeRun };
 });
 
 const ended = (
@@ -137,6 +139,85 @@ const reports = Effect.gen(function* () {
   const home = yield* projections.getThreadRecords(homeThreadId, ["messages"]);
   return home.messages.filter((message) => message.id.startsWith("message:bot-home-report:"));
 });
+
+it.effect("Home launch approval resolves in Loopy without a provider response", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const { homeRun } = yield* setup();
+    const now = yield* DateTime.now;
+    const sessionId = ProviderSessionId.make("session:home");
+    const threadId = homeThreadId;
+    yield* projections.apply({
+      id: EventId.make("session:home"),
+      type: "provider-session.attached",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: sessionId,
+        driver: adapter.driver,
+        providerInstanceId: instanceId,
+        status: "ready",
+        cwd: "/repo",
+        model: modelSelection.model,
+        capabilities: CodexProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      },
+    });
+    const { providerThreads } = yield* projections.getThreadRecords(threadId, ["providerThreads"]);
+    const providerThread = providerThreads.find(
+      (thread) => thread.id === homeRun.providerThreadId,
+    )!;
+    yield* projections.apply({
+      id: EventId.make("provider-thread:home"),
+      type: "provider-thread.updated",
+      threadId,
+      occurredAt: now,
+      payload: { ...providerThread, providerSessionId: sessionId },
+    });
+    const prompt = "Start a thread in app? Fix login";
+    const result = yield* orchestrator.dispatch({
+      type: "bot.home-launch.request",
+      commandId: CommandId.make("request:home"),
+      threadId,
+      runId: homeRun.id,
+      nodeId: homeRun.rootNodeId!,
+      prompt,
+    });
+    const request = result.storedEvents
+      .map((row) => row.event)
+      .find((event) => event.type === "runtime-request.updated")!.payload;
+    assert.equal(request.status, "pending");
+    const context = yield* projections.getRuntimeResponseContext(threadId, request.id);
+    assert.strictEqual(context.item?.type === "approval_request" && context.item.prompt, prompt);
+    yield* orchestrator.dispatch({
+      type: "runtime-request.respond",
+      commandId: CommandId.make("approve:home"),
+      threadId,
+      requestId: request.id,
+      decision: "accept",
+    });
+    // A fast answer may already be stored when the launch handler starts listening.
+    const answer = yield* orchestrator
+      .streamStoredEventsFrom({
+        threadId,
+        afterSequence: result.sequence,
+        eventType: "runtime-request.updated",
+      })
+      .pipe(Stream.runHead);
+    assert.deepInclude(answer._tag === "Some" ? answer.value.event.payload : {}, {
+      id: request.id,
+      status: "resolved",
+      decision: "accept",
+    });
+    const sql = yield* SqlClient.SqlClient;
+    const deliveries =
+      yield* sql`SELECT * FROM orchestration_v2_effect_outbox WHERE effect_id LIKE '%approve:home%'`;
+    assert.isEmpty(deliveries);
+  }).pipe(Effect.provide(layerTest)),
+);
 
 it.effect("reports a launched run's result and pull request to Home once", () =>
   Effect.gen(function* () {
