@@ -253,7 +253,7 @@ function SidebarUtilityItem({
   tour?: string;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    <SidebarMenuItem className="min-w-0 basis-8">
       <Tooltip>
         <TooltipTrigger
           render={
@@ -317,7 +317,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   return (
-    <SidebarMenu className="flex-row flex-wrap items-center">
+    <SidebarMenu layout="toolbar">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>

@@ -21,10 +21,6 @@ const SHORT_SUMMARY = {
   Discarded: msg("{count, plural, =1 {Discarded,} other {Discarded {count},}}"),
 };
 
-/**
- * Fills the free space in the sidebar footer's utility row, so it never covers the list. When
- * that space is too narrow for its icon, it wraps to a row of its own.
- */
 export function SidebarThreadUndoNotice() {
   const notice = useThreadUndoNotice((state) => state.notice);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
