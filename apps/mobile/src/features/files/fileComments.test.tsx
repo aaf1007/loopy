@@ -125,7 +125,14 @@ vi.mock("../settings/appearance/useAppearanceCodeSurface", () => ({
     nativeSourceStyle: {},
   }),
 }));
-vi.mock("../review/nativeReviewDiffAdapter", () => ({ createNativeReviewDiffTheme: () => ({}) }));
+vi.mock("../review/nativeReviewDiffAdapter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../review/nativeReviewDiffAdapter")>()),
+  createNativeReviewDiffTheme: () => ({}),
+}));
+vi.mock("../../state/review", () => ({ reviewEnvironment: {} }));
+vi.mock("../pull-requests/usePullRequestFileFilter", () => ({
+  useHideTestFilesPreference: () => ({ hideTestFiles: false }),
+}));
 vi.mock("../review/highlightReviewSelectedLines", () => ({
   highlightReviewSelectedLines: () => ({}),
 }));
@@ -142,10 +149,9 @@ const plainText = Atom.make(AsyncResult.success(null));
 vi.mock("./sourceHighlightingState", () => ({ sourceHighlightAtom: () => plainText }));
 
 import { ReviewCommentComposerSheet } from "../review/ReviewCommentComposerSheet";
-import {
-  clearReviewCommentTarget,
-  parseReviewInlineComments,
-} from "../review/reviewCommentSelection";
+import { clearReviewCommentTarget } from "../review/reviewCommentSelection";
+import type { ReviewSectionItem } from "../review/reviewModel";
+import { useReviewDiffData } from "../review/useReviewDiffData";
 import { SourceFileSurface } from "./SourceFileSurface";
 import { useFileCommentSelection } from "./useFileCommentSelection";
 
@@ -325,7 +331,7 @@ describe("commenting on lines of an open file", () => {
     expect(file.rows()).toEqual([]);
   });
 
-  it("counts only this file's comments, and none of them belong to a diff", async () => {
+  it("counts only this file's comments", async () => {
     using file = await open({ contents: "one\ntwo" });
     expect(comments().count).toBe(0);
     await file.tap(1);
@@ -334,11 +340,51 @@ describe("commenting on lines of an open file", () => {
     expect(comments().count).toBe(0);
     await file.show({ contents: "one\ntwo" });
     expect(comments().count).toBe(1);
+  });
 
-    const draft = fixture.draft as Draft;
-    expect(parseReviewInlineComments(draft.text, draft.context).map((c) => c.sectionId)).toEqual([
-      "file:src/a.ts",
-    ]);
+  it("leaves Review's diff and comment count alone, even for the same file and line", async () => {
+    using file = await open({ contents: "one\ntwo" });
+    await file.tap(1);
+    await file.comment("In the file");
+    const fileDraft = fixture.draft as Draft;
+    const selectedSection = {
+      id: "turn:1",
+      title: "Turn 1",
+      diff: "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,2 @@\n-zero\n+one\n two\n",
+    } as ReviewSectionItem;
+    const reviewed = vi.fn<(data: ReturnType<typeof useReviewDiffData>) => void>();
+    function Review(props: { readonly draft: Draft }) {
+      reviewed(
+        useReviewDiffData({
+          threadKey: "thread",
+          environmentId,
+          selectedSection,
+          draftMessage: props.draft.text,
+          draftContext: props.draft.context,
+          repositoryFilter: null,
+        } as Parameters<typeof useReviewDiffData>[0]),
+      );
+      return null;
+    }
+    const shown = async (draft: Draft) => {
+      const root = createRoot(document.createElement("div"));
+      await act(async () => root.render(<Review draft={draft} />));
+      const { nativeReviewDiffData, pendingReviewCommentCount } = reviewed.mock.lastCall![0];
+      await act(async () => root.unmount());
+      return {
+        lines: nativeReviewDiffData.rows.filter((row) => row.kind === "line").length,
+        comments: nativeReviewDiffData.rows.flatMap((row) => row.commentText ?? []),
+        count: pendingReviewCommentCount,
+      };
+    };
+    expect(await shown(fileDraft)).toEqual({ lines: 3, comments: [], count: 0 });
+
+    const inReview = `<review_comment sectionId="turn:1" filePath="src/a.ts" startIndex="1" endIndex="1">In Review</review_comment>`;
+    expect(await shown({ ...fileDraft, text: `${fileDraft.text}\n${inReview}` })).toEqual({
+      lines: 3,
+      comments: ["In Review"],
+      count: 1,
+    });
   });
 
   it("shortens a huge range like web does and does not draw all of it", async () => {

@@ -33,6 +33,11 @@ export interface ReviewInlineComment {
   readonly fenceLanguage?: string;
 }
 
+/** Made on an open file, so Review has no diff line to show it on. */
+export function isFileComment(comment: Pick<ReviewInlineComment, "sectionId">): boolean {
+  return comment.sectionId.startsWith("file:");
+}
+
 export type ReviewCommentMessageSegment =
   | {
       readonly kind: "text";
