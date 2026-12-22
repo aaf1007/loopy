@@ -50,6 +50,7 @@ function makeScope(projects: ReadonlyArray<EnvironmentProject>): HomeProjectScop
     title: "Loopy",
     representative: projects[0]!,
     projects,
+    allProjects: projects,
     projectRefs: projects.map((project) => ({
       environmentId: project.environmentId,
       projectId: project.id,

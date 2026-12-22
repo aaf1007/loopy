@@ -1,7 +1,7 @@
 import type { ProjectIconOverride } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { projectAutoMonogram, resolveProjectChipIcon } from "./projectIcon";
+import { parseProjectIcon, projectAutoMonogram, resolveProjectChipIcon } from "./projectIcon";
 
 const project = (title: string, projectIcon?: ProjectIconOverride) => ({
   title,
@@ -77,5 +77,26 @@ describe("projectAutoMonogram", () => {
   it("leaves untitled projects to the folder icon, like desktop", () => {
     expect(projectAutoMonogram("")).toBeNull();
     expect(projectAutoMonogram("   ")).toBeNull();
+  });
+});
+
+describe("parseProjectIcon", () => {
+  it.each(["🚀", "🛠️", "👩🏽‍💻", "🇸🇪", "1️⃣", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"])("reads %s as one emoji", (emoji) => {
+    expect(parseProjectIcon(` ${emoji} `, project("app"))).toEqual({ kind: "emoji", emoji });
+  });
+
+  it("reads one or two letters as a monogram and keeps the color", () => {
+    expect(
+      parseProjectIcon("q7", project("app", { kind: "lucide", name: "rocket", color: "teal" })),
+    ).toEqual({ kind: "monogram", text: "Q7", color: "teal" });
+    expect(parseProjectIcon("åä", project("Auto Monogram"))).toEqual({
+      kind: "monogram",
+      text: "ÅÄ",
+      color: "lime",
+    });
+  });
+
+  it.each(["", "abc", "🚀🚀", "🚀a", "?!"])("refuses %j", (text) => {
+    expect(parseProjectIcon(text, project("app"))).toBeNull();
   });
 });
