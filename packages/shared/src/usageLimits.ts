@@ -49,7 +49,7 @@ export function exhaustedUsageWindow(
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
     case "antigravity":
-      return exhausted.find((window) => antigravityWindowLimitsModel(window, model, windows));
+      return exhausted.find((window) => antigravityWindowLimitsModel(window, model));
     case "codex": {
       // Seat-based plans spend credits only past their plan windows, so the credit cap blocks only plans without them.
       const hasPlanWindows = windows.some(
@@ -891,19 +891,20 @@ export function instanceHubs(
 }
 
 // Antigravity meters Gemini Argon, Gemini Carbon, and other Gemini models apart.
-function antigravityGeminiTier(id: string) {
-  return id.match(/-(argon|carbon)\b/)?.[1];
+export function antigravityGeminiTier(id: string) {
+  if (/-argon\b/.test(id)) return "Argon";
+  if (/-carbon\b/.test(id)) return "Carbon";
+  return undefined;
 }
 
-/** Whether a quota, one of the account's `windows`, meters a model. Unknown names count as metered. */
+/** Unknown aliases may route to any pool, so every quota holds them back. */
 export function antigravityWindowLimitsModel(
   window: Pick<ServerProviderUsageWindow, "id">,
   model: string | null,
-  windows: readonly Pick<ServerProviderUsageWindow, "id">[],
 ): boolean {
   // A hub can prefix model ids, such as "ag/gemini-3.1-pro".
   const base = model?.slice(model.lastIndexOf("/") + 1) ?? "";
-  const family = base.match(/^(gemini|claude|gpt)-/)?.[1];
+  const family = base.match(/^(gemini|claude|gpt)(?:-|$)/)?.[1];
   const pool = window.id.match(/^(gemini|claude|gpt|3p)-/)?.[1];
   if (family === undefined || pool === undefined) return true;
   if (pool === "3p") return family !== "gemini";
@@ -911,8 +912,6 @@ export function antigravityWindowLimitsModel(
   if (family !== "gemini") return true;
   // These names do not say which Gemini model they run.
   if (/^gemini-(default|pro-orchestrator(?!-neon))/.test(base)) return true;
-  // Only the per-model fallback reports these ids, and it merges every Gemini model into one quota.
-  if (windows.some(({ id }) => /^(gemini-quota$|claude-|gpt-)/.test(id))) return true;
   return antigravityGeminiTier(window.id) === antigravityGeminiTier(base);
 }
 

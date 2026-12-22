@@ -617,13 +617,21 @@ describe("Antigravity subscription limits", () => {
               modelProvider: "MODEL_PROVIDER_GOOGLE",
               quotaInfo: { remainingFraction: 0.6, resetTime: "2026-10-10T12:00:00Z" },
             },
+            "gemini-4-argon": { quotaInfo: { remainingFraction: 0 } },
             "claude-a": { quotaInfo: { remainingFraction: 0.2 } },
+            "gpt-oss-120b-medium": { quotaInfo: { remainingFraction: 0.5 } },
           },
         },
       });
       const limits = yield* probe;
-      expect(limits.windows).toHaveLength(2);
-      expect(limits.windows.find((window) => window.id === "gemini-quota")?.usedPercent).toBe(40);
+      const byId = new Map(limits.windows.map((window) => [window.id, window]));
+      expect(byId.get("gemini-quota")?.usedPercent).toBe(40);
+      expect(byId.get("gemini-argon-quota")).toMatchObject({
+        label: "Gemini Argon · Reported quota",
+        usedPercent: 100,
+      });
+      expect(byId.get("claude-quota")?.usedPercent).toBe(80);
+      expect(byId.get("gpt-quota")?.usedPercent).toBe(50);
       expect(
         limits.windows.every(
           (window) => window.kind === "other" && window.windowDurationMins === undefined,
@@ -632,45 +640,43 @@ describe("Antigravity subscription limits", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.effect("fallback quotas block every model they were merged from and no other provider's", () =>
-    Effect.gen(function* () {
-      const { probe } = yield* fixture({
-        summaryStatus: 404,
-        models: {
+  it.effect(
+    "fallback quotas block only their own model group even with a single weekly window",
+    () =>
+      Effect.gen(function* () {
+        const { probe } = yield* fixture({
+          summaryStatus: 404,
           models: {
-            "gemini-4-carbon": {
-              quotaInfo: { remainingFraction: 0.5 },
-              weeklyQuotaInfo: { remainingFraction: 0 },
+            models: {
+              "gemini-4-carbon": { weeklyQuotaInfo: { remainingFraction: 0 } },
             },
-            "claude-opus-4-6-thinking": { quotaInfo: { remainingFraction: 0 } },
-            "gpt-oss-120b-medium": { quotaInfo: { remainingFraction: 0.5 } },
           },
-        },
-      });
-      const usageLimits = yield* probe;
-      const blockedBy = (model: string) =>
-        exhaustedUsageWindow(
-          {
-            instanceId: ProviderInstanceId.make("antigravity"),
-            driver: ProviderDriverKind.make("antigravity"),
-            enabled: true,
-            installed: true,
-            version: null,
-            status: "ready",
-            auth: { status: "authenticated" },
-            checkedAt: usageLimits.checkedAt,
-            models: [],
-            slashCommands: [],
-            skills: [],
-            usageLimits,
-          },
-          0,
-          model,
-        )?.id;
-      expect(blockedBy("gemini-4-carbon")).toBe("gemini-weekly");
-      expect(blockedBy("claude-opus-4-6-thinking")).toBe("claude-quota");
-      expect(blockedBy("gpt-oss-120b-medium")).toBeUndefined();
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+        });
+        const usageLimits = yield* probe;
+        const blockedBy = (model: string) =>
+          exhaustedUsageWindow(
+            {
+              instanceId: ProviderInstanceId.make("antigravity"),
+              driver: ProviderDriverKind.make("antigravity"),
+              enabled: true,
+              installed: true,
+              version: null,
+              status: "ready",
+              auth: { status: "authenticated" },
+              checkedAt: usageLimits.checkedAt,
+              models: [],
+              slashCommands: [],
+              skills: [],
+              usageLimits,
+            },
+            0,
+            model,
+          )?.id;
+        expect(blockedBy("gemini-4-carbon")).toBe("gemini-carbon-weekly");
+        expect(blockedBy("gemini-4-argon")).toBeUndefined();
+        expect(blockedBy("gemini-3.1-pro")).toBeUndefined();
+        expect(blockedBy("claude-opus-4-6-thinking")).toBeUndefined();
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it.effect("skips disabled and missing fractions and clamps valid percentages", () =>
