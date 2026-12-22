@@ -86,6 +86,8 @@ describe("subscriptionCapacity", () => {
       });
     expect(capacity(aged(SUBSCRIPTION_READING_MAX_AGE_MS)).status).toBe("reserved");
     expect(capacity(aged(SUBSCRIPTION_READING_MAX_AGE_MS + 1)).status).toBe("stale");
+    expect(capacity(aged(-59_999)).status).toBe("reserved");
+    expect(capacity(aged(-60_000)).status).toBe("stale");
     expect(capacity(provider("codex", windows, { limits: { checkedAt: "?" } })).status).toBe(
       "stale",
     );

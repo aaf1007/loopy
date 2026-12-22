@@ -337,6 +337,8 @@ describe("subscription reserve settings", () => {
 
     await userEvent.click(button("Move fallback 2 up"));
     await expect.poll(saved).toEqual([fallback(work), fallback(personal)]);
+    await expect.element(page.getByText("Fallback 1 · work")).toBeVisible();
+    await expect.element(page.getByText("Fallback 2 · personal")).toBeVisible();
   });
 
   it("is not offered for a project, whose tasks use the environment's accounts", async () => {

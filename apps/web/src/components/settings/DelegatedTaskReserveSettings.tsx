@@ -209,7 +209,7 @@ function ReserveDetails({
             key={index}
             serverScoped
             managedPaths={SETTING_KEYS}
-            title={gt("Fallback {position}", { position })}
+            title={`${gt("Fallback {position}", { position })} · ${entry?.displayName ?? selection.instanceId}`}
             description={fallbackNote(selection)}
             control={
               <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">

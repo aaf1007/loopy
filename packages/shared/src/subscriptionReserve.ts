@@ -91,7 +91,10 @@ export function readSubscription(
   }
   // A failed first check can still carry the few windows a running session streamed.
   const age = now - Date.parse(limits.checkedAt);
-  if (limits.unavailable || !(age <= SUBSCRIPTION_READING_MAX_AGE_MS)) return { status: "stale" };
+  // Settings uses the start of the current minute, so a new sample can be up to a minute ahead.
+  if (limits.unavailable || !(age > -60_000 && age <= SUBSCRIPTION_READING_MAX_AGE_MS)) {
+    return { status: "stale" };
+  }
   const windows = planWindows(provider, model);
   return windows.length === 0 ? { status: "unreported" } : { status: "current", windows };
 }
