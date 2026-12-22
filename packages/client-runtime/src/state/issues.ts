@@ -286,6 +286,28 @@ export function createIssueEnvironmentAtoms<R, E>(
       tag: WS_METHODS.issuesCandidates,
       staleTimeMs: 60_000,
     }),
+    /** Every issue queue of an environment, as it changes. */
+    queues: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:issues:queues",
+      tag: WS_METHODS.issueQueuesSubscribe,
+    }),
+    queuePreview: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:issues:queue-preview",
+      tag: WS_METHODS.issueQueuesPreview,
+      staleTimeMs: 0,
+    }),
+    startQueue: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:issues:start-queue",
+      tag: WS_METHODS.issueQueuesStart,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+    }),
+    actOnQueue: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:issues:act-on-queue",
+      tag: WS_METHODS.issueQueuesAct,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+    }),
     create: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:issues:create",
       tag: WS_METHODS.issuesCreate,

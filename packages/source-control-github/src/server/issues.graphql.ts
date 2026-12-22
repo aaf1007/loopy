@@ -106,7 +106,7 @@ export const NodesCommentsIssueCommentConnection = Schema.Struct({
 export interface NodesCommentsIssueCommentConnection extends Schema.Struct.Type<typeof NodesCommentsIssueCommentConnection.fields> {}
 
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
-export const NodesIssue = Schema.Struct({
+export const SearchNodesIssue = Schema.Struct({
   __typename: Schema.Literal("Issue"),
   ...IssueRow.fields,
   /** A list of Users assigned to this object. */
@@ -116,7 +116,7 @@ export const NodesIssue = Schema.Struct({
   /** A list of comments associated with the Issue. */
   comments: NodesCommentsIssueCommentConnection
 })
-export interface NodesIssue extends Schema.Struct.Type<typeof NodesIssue.fields> {}
+export interface SearchNodesIssue extends Schema.Struct.Type<typeof SearchNodesIssue.fields> {}
 
 /** The results of a search. */
 export const SearchResultItemOther = Schema.Struct({
@@ -134,7 +134,7 @@ export const SearchResultItemConnection = Schema.Struct({
   pageInfo: SearchPageInfoPageInfo,
   /** A list of nodes. */
   nodes: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.Union([
-    NodesIssue,
+    SearchNodesIssue,
     SearchResultItemOther
   ]))))
 })
@@ -314,7 +314,7 @@ export const NodesRepositoryRepository = Schema.Struct({
 export interface NodesRepositoryRepository extends Schema.Struct.Type<typeof NodesRepositoryRepository.fields> {}
 
 /** A repository pull request. */
-export const NodesPullRequest = Schema.Struct({
+export const IssueDetailRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest = Schema.Struct({
   /** Identifies the pull request number. */
   number: Shared.Int,
   /** Identifies the pull request title. */
@@ -328,16 +328,16 @@ export const NodesPullRequest = Schema.Struct({
   /** The repository associated with this node. */
   repository: NodesRepositoryRepository
 })
-export interface NodesPullRequest extends Schema.Struct.Type<typeof NodesPullRequest.fields> {}
+export interface IssueDetailRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest extends Schema.Struct.Type<typeof IssueDetailRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest.fields> {}
 
 /** The connection type for PullRequest. */
-export const PullRequestConnection = Schema.Struct({
+export const IssueDetailRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection = Schema.Struct({
   /** Information to aid in pagination. */
   pageInfo: SearchPageInfoPageInfo,
   /** A list of nodes. */
-  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesPullRequest)))
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(IssueDetailRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest)))
 })
-export interface PullRequestConnection extends Schema.Struct.Type<typeof PullRequestConnection.fields> {}
+export interface IssueDetailRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection extends Schema.Struct.Type<typeof IssueDetailRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection.fields> {}
 
 /** Represents a 'closed' event on any `Closable`. */
 export const ClosedEvent = Schema.Struct({
@@ -561,7 +561,7 @@ export const IssueDetailRepositoryIssueIssue = Schema.Struct({
   /** A list of comments associated with the Issue. */
   comments: IssueDetailRepositoryIssueCommentsIssueCommentConnection,
   /** List of open pull requests referenced from this issue */
-  closedByPullRequestsReferences: Schema.NullOr(PullRequestConnection),
+  closedByPullRequestsReferences: Schema.NullOr(IssueDetailRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection),
   /** A list of events, comments, commits, etc. associated with the issue. */
   timelineItems: IssueTimelineItemsConnection
 })
@@ -1034,7 +1034,7 @@ export const IssueCollectionsRepositoryIssueIssue = Schema.Struct({
   /** A list of Users assigned to this object. */
   assignees: Schema.optionalKey(IssueAssigneesUserConnection),
   /** List of open pull requests referenced from this issue */
-  closedByPullRequestsReferences: Schema.optionalKey(Schema.NullOr(PullRequestConnection))
+  closedByPullRequestsReferences: Schema.optionalKey(Schema.NullOr(IssueDetailRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection))
 })
 export interface IssueCollectionsRepositoryIssueIssue extends Schema.Struct.Type<typeof IssueCollectionsRepositoryIssueIssue.fields> {}
 
@@ -1085,5 +1085,120 @@ export declare namespace IssueCollections {
   export type Result = typeof IssueCollections.result.Type
 }
 
+/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
+export const BlockedByNodesIssue = Schema.Struct({
+  /** Identifies the issue number. */
+  number: Shared.Int,
+  /** Identifies the issue title. */
+  title: Schema.String,
+  /** The HTTP URL for this issue */
+  url: Shared.URI,
+  /** Identifies the state of the issue. */
+  state: GraphQL.enumLiterals(Shared.IssueState.literals),
+  /** Identifies the reason for the issue state. */
+  stateReason: Schema.NullOr(GraphQL.enumLiterals(Shared.IssueStateReason.literals)),
+  /** The repository associated with this node. */
+  repository: NodesRepositoryRepository
+})
+export interface BlockedByNodesIssue extends Schema.Struct.Type<typeof BlockedByNodesIssue.fields> {}
+
+/** The connection type for Issue. */
+export const IssueConnection = Schema.Struct({
+  /** Identifies the total count of items in the connection. */
+  totalCount: Shared.Int,
+  /** Information to aid in pagination. */
+  pageInfo: SearchPageInfoPageInfo,
+  /** A list of nodes. */
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(BlockedByNodesIssue)))
+})
+export interface IssueConnection extends Schema.Struct.Type<typeof IssueConnection.fields> {}
+
+/** Represents a Git commit. */
+export const Commit = Schema.Struct({
+  /** The Git object ID */
+  oid: Shared.GitObjectID
+})
+export interface Commit extends Schema.Struct.Type<typeof Commit.fields> {}
+
+/** A repository pull request. */
+export const IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest = Schema.Struct({
+  /** Identifies the pull request number. */
+  number: Shared.Int,
+  /** The HTTP URL for this pull request. */
+  url: Shared.URI,
+  /** Identifies the state of the pull request. */
+  state: GraphQL.enumLiterals(Shared.PullRequestState.literals),
+  /** The commit that was created when this pull request was merged. */
+  mergeCommit: Schema.NullOr(Commit)
+})
+export interface IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest extends Schema.Struct.Type<typeof IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest.fields> {}
+
+/** The connection type for PullRequest. */
+export const IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection = Schema.Struct({
+  /** Information to aid in pagination. */
+  pageInfo: SearchPageInfoPageInfo,
+  /** A list of nodes. */
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesNodesPullRequest)))
+})
+export interface IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection extends Schema.Struct.Type<typeof IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection.fields> {}
+
+/** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
+export const IssueDependenciesRepositoryIssueIssue = Schema.Struct({
+  /** Identifies the issue number. */
+  number: Shared.Int,
+  /** Identifies the issue title. */
+  title: Schema.String,
+  /** The HTTP URL for this issue */
+  url: Shared.URI,
+  /** Identifies the state of the issue. */
+  state: GraphQL.enumLiterals(Shared.IssueState.literals),
+  /** Identifies the reason for the issue state. */
+  stateReason: Schema.NullOr(GraphQL.enumLiterals(Shared.IssueStateReason.literals)),
+  /** A list of issues that are blocking this issue. */
+  blockedBy: IssueConnection,
+  /** List of open pull requests referenced from this issue */
+  closedByPullRequestsReferences: Schema.NullOr(IssueDependenciesRepositoryIssueClosedByPullRequestsReferencesPullRequestConnection)
+})
+export interface IssueDependenciesRepositoryIssueIssue extends Schema.Struct.Type<typeof IssueDependenciesRepositoryIssueIssue.fields> {}
+
+/** A repository contains the content for a project. */
+export const IssueDependenciesRepositoryRepository = Schema.Struct({
+  /** Returns a single issue from the current repository by number. */
+  issue: Schema.NullOr(IssueDependenciesRepositoryIssueIssue)
+})
+export interface IssueDependenciesRepositoryRepository extends Schema.Struct.Type<typeof IssueDependenciesRepositoryRepository.fields> {}
+
+/** `query IssueDependencies` */
+export const IssueDependencies = GraphQL.query("IssueDependencies", {
+  document: {
+    variables: [
+      { name: "owner", body: "String!" },
+      { name: "name", body: "String!" },
+      { name: "number", body: "Int!" },
+      { name: "blockersCursor", body: "String" },
+      { name: "changesCursor", body: "String" }
+    ],
+    selections: [
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){issue(number:$", "number", "){number title url state stateReason blockedBy(first:50 after:$", "blockersCursor", "){totalCount pageInfo{hasNextPage endCursor}nodes{number title url state stateReason repository{nameWithOwner}}}closedByPullRequestsReferences(first:50 after:$", "changesCursor", " includeClosedPrs:true){pageInfo{hasNextPage endCursor}nodes{number url state mergeCommit{oid}}}}}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    owner: Schema.String,
+    name: Schema.String,
+    number: Shared.Int,
+    blockersCursor: Schema.optional(Schema.NullOr(Schema.String)),
+    changesCursor: Schema.optional(Schema.NullOr(Schema.String))
+  },
+  result: Schema.Struct({
+    /** Lookup a given repository by the owner and repository name. */
+    repository: Schema.NullOr(IssueDependenciesRepositoryRepository)
+  })
+})
+export declare namespace IssueDependencies {
+  export type Variables = typeof IssueDependencies.variables.Type
+  export type Result = typeof IssueDependencies.result.Type
+}
+
 /** Every operation in issues.graphql. */
-export const IssuesGraphQLGroup = GraphQLGroup.make(IssueSearch, IssueDetail, IssueComments, IssueLinkMetadata, IssueNodeId, IssueCommentScope, IssueCandidates, IssueTemplates, IssueViewer, IssueCollections)
+export const IssuesGraphQLGroup = GraphQLGroup.make(IssueSearch, IssueDetail, IssueComments, IssueLinkMetadata, IssueNodeId, IssueCommentScope, IssueCandidates, IssueTemplates, IssueViewer, IssueCollections, IssueDependencies)

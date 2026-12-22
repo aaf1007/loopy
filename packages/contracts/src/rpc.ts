@@ -235,6 +235,14 @@ import {
   ThreadIssueKey,
 } from "./issue.ts";
 import {
+  IssueQueueActionInput,
+  IssueQueueError,
+  IssueQueueList,
+  IssueQueuePreview,
+  IssueQueuePreviewInput,
+  IssueQueueStartInput,
+} from "./issueQueue.ts";
+import {
   GuestShareCreateError,
   GuestShareCreateInput,
   GuestShareCreateResult,
@@ -775,6 +783,10 @@ export const WS_METHODS = {
   issuesSetState: "issues.setState",
   issuesReact: "issues.react",
   issuesLinkedThreads: "issues.linkedThreads",
+  issueQueuesPreview: "issueQueues.preview",
+  issueQueuesStart: "issueQueues.start",
+  issueQueuesAct: "issueQueues.act",
+  issueQueuesSubscribe: "issueQueues.subscribe",
   issueTrackersList: "issueTrackers.list",
   issueTrackersConnect: "issueTrackers.connect",
   issueTrackersBindProject: "issueTrackers.bindProject",
@@ -1573,6 +1585,33 @@ const WsIssuesReactRpc = Rpc.make(WS_METHODS.issuesReact, {
   payload: IssueReactionInput,
   success: Schema.Void,
   error: IssueRpcError,
+});
+
+const IssueQueueRpcError = Schema.Union([IssueQueueError, EnvironmentAuthorizationError]);
+
+const WsIssueQueuesPreviewRpc = Rpc.make(WS_METHODS.issueQueuesPreview, {
+  payload: IssueQueuePreviewInput,
+  success: IssueQueuePreview,
+  error: IssueQueueRpcError,
+});
+
+const WsIssueQueuesStartRpc = Rpc.make(WS_METHODS.issueQueuesStart, {
+  payload: IssueQueueStartInput,
+  success: Schema.Void,
+  error: IssueQueueRpcError,
+});
+
+const WsIssueQueuesActRpc = Rpc.make(WS_METHODS.issueQueuesAct, {
+  payload: IssueQueueActionInput,
+  success: Schema.Void,
+  error: IssueQueueRpcError,
+});
+
+const WsIssueQueuesSubscribeRpc = Rpc.make(WS_METHODS.issueQueuesSubscribe, {
+  payload: Schema.Struct({}),
+  success: IssueQueueList,
+  error: IssueQueueRpcError,
+  stream: true,
 });
 
 const IssueTrackerRpcError = Schema.Union([
@@ -2667,6 +2706,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssuesUpdateRpc,
   WsIssuesSetStateRpc,
   WsIssuesReactRpc,
+  WsIssueQueuesPreviewRpc,
+  WsIssueQueuesStartRpc,
+  WsIssueQueuesActRpc,
+  WsIssueQueuesSubscribeRpc,
   WsIssueTrackersListRpc,
   WsIssueTrackersConnectRpc,
   WsIssueTrackersBindProjectRpc,

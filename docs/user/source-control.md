@@ -449,6 +449,42 @@ work on with the `link_issue` tool.
 
 Writing to a tracker over a remote connection requires the `source-control:write` scope.
 
+### Work through dependent issues
+
+On GitHub, a queue starts an agent on each issue you choose, in an order that respects which issue
+is blocked by which. Nothing runs until you start it.
+
+1. On the Issues page, press **Queue** and check open issues from one repository.
+2. Press **Review queue**. It shows what starts first and what waits, read from GitHub's **Blocked
+   by** links. Add or remove links for this queue here; GitHub's own links do not change.
+3. Choose the base branch, how many issues run at the same time, the model, and the permissions
+   every agent gets, then start the queue.
+
+If issues wait for each other in a circle, remove one of the links to continue. If an issue waits for
+one your GitHub account cannot see, leave it out of the queue or ask for access.
+
+Each issue gets its own thread, branch and worktree, created from the base branch on the remote. An
+issue that waits for another starts only when that issue is closed as completed and every pull
+request for it that was not abandoned is merged, with its commit in the base branch. A closed issue
+or a finished agent alone is not enough. Agents are told to commit without pushing or merging, so
+review the work and merge it yourself; the queue notices within about a minute.
+
+The queue stays at the top of the Issues page and says why each issue waits. **Pause** stops new
+starts and lets running agents continue. **Cancel queue** stops them too, and keeps their threads
+and worktrees. If an issue fails, only the issues that depend on it wait; **Retry** starts it again
+in a new thread and worktree. A queue continues after the server restarts, and a paused one stays
+paused.
+
+Keep in mind:
+
+- If your base is not the repository's default branch, GitHub does not close the issue when the pull
+  request merges. Close it yourself.
+- An issue fixed by a direct commit, without a pull request, does not count as done. Remove the link
+  before you start the queue.
+- Links added on GitHub after you start are not picked up, and a merged change that is reverted later
+  still counts.
+- The mobile app does not show queues.
+
 ## GitHub stacks
 
 The Pull requests page shows each PR's position in its GitHub stack. Open the stack badge in a

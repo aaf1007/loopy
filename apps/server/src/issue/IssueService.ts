@@ -42,6 +42,7 @@ import {
   type IssueInvolvementFilter,
   type IssueTrackerApi,
   type StandaloneIssueTrackerApi,
+  type TrackerIssueDependencies,
   type TrackerIssueDetail,
   type TrackerIssueLink,
 } from "@t3tools/source-control-core/server/IssueTracker";
@@ -166,6 +167,15 @@ export class IssueService extends Context.Service<
     readonly list: (input: IssueListInput) => Effect.Effect<IssueListResult, IssueError>;
     readonly detail: (input: IssueRef) => Effect.Effect<IssueDetail, IssueError>;
     readonly linkMetadata: (input: IssueRef) => Effect.Effect<TrackerIssueLink, IssueError>;
+    /** What an issue waits for and the changes that close it. Fails where the tracker records neither. */
+    readonly dependencies: (input: IssueRef) => Effect.Effect<
+      TrackerIssueDependencies & {
+        readonly host: string;
+        readonly scope: string;
+        readonly writable: boolean;
+      },
+      IssueError
+    >;
     readonly comments: (
       input: IssueCommentsPageInput,
     ) => Effect.Effect<IssueCommentsPage, IssueError>;
@@ -408,6 +418,7 @@ const make = Effect.gen(function* () {
               host: project.host,
               projectCount: 1,
               capabilities: project.api.capabilities,
+              dependencies: project.api.getIssueDependencies !== undefined,
               configured: true,
               detail: null,
             }
@@ -570,6 +581,30 @@ const make = Effect.gen(function* () {
           Effect.mapError(toIssueError("detail")),
         );
       }),
+    );
+
+  const dependencies: IssueService["Service"]["dependencies"] = (input) =>
+    requireProject(input).pipe(
+      Effect.flatMap((project) =>
+        project.api.getIssueDependencies === undefined
+          ? Effect.fail(unsupported("dependencies", "links between issues"))
+          : project.api
+              .getIssueDependencies({
+                cwd: project.project.workspaceRoot,
+                host: project.host,
+                scope: project.scope,
+                key: input.key,
+              })
+              .pipe(
+                Effect.map((issue) => ({
+                  ...issue,
+                  host: project.host,
+                  scope: project.scope,
+                  writable: project.writable,
+                })),
+                Effect.mapError(toIssueError("dependencies")),
+              ),
+      ),
     );
 
   const comments: IssueService["Service"]["comments"] = (input) =>
@@ -882,6 +917,7 @@ const make = Effect.gen(function* () {
     list,
     detail: traced("detail", detail),
     linkMetadata: traced("linkMetadata", linkMetadata),
+    dependencies: traced("dependencies", dependencies),
     comments: traced("comments", comments),
     templates: traced("templates", templates),
     candidates: interactive(traced("candidates", candidates)),
