@@ -15,8 +15,6 @@ import {
   AuthRelayWriteScope,
   allowsPreviewTunnel,
   isManagedSettingPath,
-  type AuthClientSession,
-  type AuthPairingLink,
   type AuthPairingCredentialResult,
   type AdvertisedEndpoint,
   type DesktopServerExposureState,
@@ -118,6 +116,11 @@ import {
 } from "~/state/environments";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
+import {
+  CLOUD_CONNECT_SESSION_SUBJECT,
+  sortAuthorizedClients,
+  sortPairingLinks,
+} from "@t3tools/client-runtime/state/authorized-clients";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom, serverEnvironment } from "~/state/server";
@@ -128,9 +131,7 @@ import {
   type ServerUpdateTarget,
 } from "../ServerUpdateAction";
 import {
-  sortDesktopPairingLinks,
   summarizeAuthorizedClients,
-  sortDesktopClientSessions,
   toDesktopPairingLinkRecord,
   toDesktopClientSessionRecord,
   selectPairingEndpoint,
@@ -156,8 +157,6 @@ import {
   RevokeConnectDeviceDialog,
 } from "./RevokeConnectDeviceDialog";
 
-// Sessions T3 Connect minted for a device signed in to the linked account.
-const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 const EMPTY_ADVERTISED_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
 
@@ -476,19 +475,15 @@ function ConnectionsSettingsContent({
   const desktopPairingLinks = (() => {
     const event = authAccessChanges.data;
     if (event?.type !== "snapshot") return [];
-    return sortDesktopPairingLinks(
-      event.payload.pairingLinks.map((pairingLink: AuthPairingLink) =>
-        toDesktopPairingLinkRecord(pairingLink),
-      ),
+    return sortPairingLinks(event.payload.pairingLinks).map((pairingLink) =>
+      toDesktopPairingLinkRecord(pairingLink),
     );
   })();
   const desktopClientSessions = (() => {
     const event = authAccessChanges.data;
     if (event?.type !== "snapshot") return [];
-    return sortDesktopClientSessions(
-      event.payload.clientSessions.map((clientSession: AuthClientSession) =>
-        toDesktopClientSessionRecord(clientSession),
-      ),
+    return sortAuthorizedClients(event.payload.clientSessions).map((clientSession) =>
+      toDesktopClientSessionRecord(clientSession),
     );
   })();
   const isLocalBackendNetworkAccessible = desktopBridge
