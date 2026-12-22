@@ -45,7 +45,15 @@ async function openEditor(name: string) {
   const screen = stack.use(
     await render(
       <div style={{ display: "flex", width: 700, height: 400 }}>
-        <DiffEditor load={load} split={false} wrap={false} line={1} onDone={onDone} />
+        <DiffEditor
+          toolbar={null}
+          onFullFileChange={() => {}}
+          load={load}
+          split={false}
+          wrap={false}
+          line={1}
+          onDone={onDone}
+        />
       </div>,
     ),
   );
