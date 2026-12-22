@@ -5835,5 +5835,14 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "d5cfeb7b6bfb2c32": "Namn",
+  "1781648b58a315ed": "Innehåll",
+  "085926f04bcd3042": "Rad {line}: {text}",
+  "99ab4b9c352f4896": "Matcha versaler/gemener",
+  "c016508e99843b2e": "Matcha hela ord",
+  "ee02309150562d1c": "Använd reguljärt uttryck",
+  "4fc1bbbd387f353d": "Inga resultat hittades.",
+  "5189720b9436f98c": "Sökningen är begränsad till {count} tecken.",
+  "b3a25f644c1b74f3": "Ogiltigt reguljärt uttryck"
 }

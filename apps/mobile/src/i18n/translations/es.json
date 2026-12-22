@@ -5829,5 +5829,14 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "d5cfeb7b6bfb2c32": "Nombres",
+  "1781648b58a315ed": "Contenido",
+  "085926f04bcd3042": "Línea {line}: {text}",
+  "99ab4b9c352f4896": "Coincidir mayúsculas y minúsculas",
+  "c016508e99843b2e": "Coincidir palabra completa",
+  "ee02309150562d1c": "Usar expresión regular",
+  "4fc1bbbd387f353d": "No se encontraron resultados.",
+  "5189720b9436f98c": "La búsqueda está limitada a {count} caracteres.",
+  "b3a25f644c1b74f3": "Expresión regular no válida"
 }

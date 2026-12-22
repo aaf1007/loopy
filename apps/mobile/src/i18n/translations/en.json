@@ -5837,5 +5837,14 @@
   "ad208e3e32c85029": "Hide all",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "d5cfeb7b6bfb2c32": "Names",
+  "1781648b58a315ed": "Contents",
+  "085926f04bcd3042": "Line {line}: {text}",
+  "99ab4b9c352f4896": "Match case",
+  "c016508e99843b2e": "Match whole word",
+  "ee02309150562d1c": "Use regular expression",
+  "4fc1bbbd387f353d": "No results found.",
+  "5189720b9436f98c": "Search is limited to {count} characters.",
+  "b3a25f644c1b74f3": "Invalid regular expression"
 }

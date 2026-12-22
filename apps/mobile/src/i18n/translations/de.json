@@ -5835,5 +5835,14 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "d5cfeb7b6bfb2c32": "Namen",
+  "1781648b58a315ed": "Inhalte",
+  "085926f04bcd3042": "Zeile {line}: {text}",
+  "99ab4b9c352f4896": "Groß-/Kleinschreibung beachten",
+  "c016508e99843b2e": "Nur ganzes Wort",
+  "ee02309150562d1c": "Regulären Ausdruck verwenden",
+  "4fc1bbbd387f353d": "Keine Ergebnisse gefunden.",
+  "5189720b9436f98c": "Die Suche ist auf {count} Zeichen begrenzt.",
+  "b3a25f644c1b74f3": "Ungültiger regulärer Ausdruck"
 }

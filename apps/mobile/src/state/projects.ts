@@ -1,7 +1,8 @@
 import { createEnvironmentProjectAtoms } from "@t3tools/client-runtime/state/projects";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
-import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import { type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -46,3 +47,10 @@ export function projectFileSaved(
   registry.refresh(query);
   registry.update(savedFileCountAtom(environmentId), (count) => count + 1);
 }
+
+export const projectContentSearch = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:projects:search-contents",
+  tag: WS_METHODS.projectsSearchContents,
+  staleTimeMs: 5_000,
+  idleTtlMs: 60_000,
+});

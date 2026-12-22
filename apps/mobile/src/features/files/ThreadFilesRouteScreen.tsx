@@ -60,6 +60,11 @@ import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileEditor, fileEditBlock, type FileEditTarget, useFileEdit } from "./FileEditor";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
+import {
+  FileContentSearch,
+  FileSearchScopeControl,
+  type FileSearchScope,
+} from "./FileContentSearch";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
@@ -493,6 +498,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const gt = useGT();
   const { fileInspector } = useWorkspacePaneState();
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<FileSearchScope>("names");
   const { themeAppearance: highlightTheme } = useAppearancePreferences();
   const { cwd, environmentId, projectName, selectedThread, threadId } = useThreadFilesWorkspace(
     props.route.params,
@@ -516,7 +522,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const entriesQuery = useFileTreeEntries({
     environmentId,
     cwd: canReadFiles && !hasFileInspector ? cwd : null,
-    searchQuery,
+    searchQuery: searchScope === "names" ? searchQuery : "",
   });
   const handleReturnToThread = () => {
     if (navigation.canGoBack()) {
@@ -533,7 +539,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     }
   };
 
-  const handleSelectFile = (path: string) => {
+  const handleSelectFile = (path: string, line?: number) => {
     if (environmentId === null || cwd === null) {
       return;
     }
@@ -541,6 +547,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
       environmentId: String(environmentId),
       ...(threadId === null ? { cwd, projectName } : { threadId: String(threadId) }),
       path: path.split("/").filter((segment) => segment.length > 0),
+      ...(line === undefined ? {} : { line: String(line) }),
     };
     if (threadId === null) {
       navigation.navigate("NewTaskFile", params);
@@ -613,6 +620,10 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     );
   }
 
+  const scopeControl =
+    searchQuery.trim().length > 0 ? (
+      <FileSearchScopeControl value={searchScope} onChange={setSearchScope} />
+    ) : null;
   return (
     <View className="flex-1">
       <FilesBrowserHeader
@@ -623,28 +634,40 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
         onBack={handleReturnToThread}
       />
       <ScreenContent>
-        <FileTreeBrowser
-          key={JSON.stringify([environmentId, cwd])}
-          revealSelection={entriesQuery.revealSelection}
-          expandedPaths={entriesQuery.expandedPaths}
-          setExpandedPaths={entriesQuery.setExpandedPaths}
-          entries={entriesQuery.entries}
-          loadingDirectories={entriesQuery.loadingDirectories}
-          onLoadDirectory={entriesQuery.loadDirectory}
-          error={entriesQuery.error}
-          isPending={entriesQuery.isPending}
-          isRefreshing={entriesQuery.isRefreshing}
-          searchQuery={searchQuery}
-          searchResultPaths={entriesQuery.searchResultPaths}
-          searchTruncated={entriesQuery.searchTruncated}
-          selectedPath={entriesQuery.selectedPath}
-          onPreviewFile={handlePreviewFile}
-          onRefresh={entriesQuery.refresh}
-          onSelectFile={(path) => {
-            entriesQuery.selectPath(path);
-            handleSelectFile(path);
-          }}
-        />
+        {scopeControl !== null && searchScope === "contents" ? (
+          <FileContentSearch
+            key={JSON.stringify([environmentId, cwd])}
+            environmentId={environmentId}
+            cwd={cwd}
+            query={searchQuery}
+            header={scopeControl}
+            onOpen={handleSelectFile}
+          />
+        ) : (
+          <FileTreeBrowser
+            key={JSON.stringify([environmentId, cwd])}
+            revealSelection={entriesQuery.revealSelection}
+            expandedPaths={entriesQuery.expandedPaths}
+            setExpandedPaths={entriesQuery.setExpandedPaths}
+            entries={entriesQuery.entries}
+            loadingDirectories={entriesQuery.loadingDirectories}
+            onLoadDirectory={entriesQuery.loadDirectory}
+            error={entriesQuery.error}
+            isPending={entriesQuery.isPending}
+            isRefreshing={entriesQuery.isRefreshing}
+            header={scopeControl}
+            searchQuery={searchQuery}
+            searchResultPaths={entriesQuery.searchResultPaths}
+            searchTruncated={entriesQuery.searchTruncated}
+            selectedPath={entriesQuery.selectedPath}
+            onPreviewFile={handlePreviewFile}
+            onRefresh={entriesQuery.refresh}
+            onSelectFile={(path) => {
+              entriesQuery.selectPath(path);
+              handleSelectFile(path);
+            }}
+          />
+        )}
         <FilesToolbarBottomFade />
       </ScreenContent>
     </View>
@@ -826,12 +849,13 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     fileContents.length <= 1024 * 1024;
   const selectingText = canSelectText && textSelectionPath === relativePath;
 
-  const handleSelectFile = (path: string) => {
+  const handleSelectFile = (path: string, line?: number) => {
     const targetPath =
       directoryPath === null ? path : resolveWorkspaceFilePath(directoryPath, path);
     const segments = fileRoutePathSegments(
       resolveWorkspaceRelativeFilePath(cwd, targetPath) ?? targetPath,
     );
+    const lineParam = line === undefined ? {} : { line: String(line) };
     // A draft has no thread. `ThreadFile` would stringify null and then wait forever for a
     // thread to resolve, so a draft stays on its own route and carries its workspace along.
     if (threadId === null) {
@@ -841,6 +865,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           ...(cwd === null ? {} : { cwd }),
           projectName,
           path: segments,
+          ...lineParam,
         }),
       );
       return;
@@ -849,6 +874,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       environmentId: String(environmentId),
       threadId: String(threadId),
       path: segments,
+      ...lineParam,
     };
     if (directoryPath !== null) navigation.dispatch(StackActions.push("ThreadFile", destination));
     else if (fileEdit.edit === null) navigation.navigate("ThreadFile", destination);
@@ -864,9 +890,9 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         environmentId={environmentId}
         projectName={directoryPath ?? projectName}
         selectedPath={directoryPath === null ? relativePath : null}
-        onSelectFile={(path) => {
+        onSelectFile={(path, line) => {
           if (directoryPath !== null) entriesQuery.selectPath(path);
-          handleSelectFile(path);
+          handleSelectFile(path, line);
         }}
       />
     ) : undefined;

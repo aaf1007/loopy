@@ -10,6 +10,11 @@ import { SheetPane } from "../../components/ui/SheetPane";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import {
+  FileContentSearch,
+  FileSearchScopeControl,
+  type FileSearchScope,
+} from "./FileContentSearch";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
@@ -19,7 +24,7 @@ export function ThreadFileNavigatorPane(props: {
   readonly environmentId: EnvironmentId;
   readonly projectName: string;
   readonly selectedPath: string | null;
-  readonly onSelectFile: (path: string) => void;
+  readonly onSelectFile: (path: string, line?: number) => void;
 }) {
   const gt = useGT();
   const workspaceKey = JSON.stringify([props.environmentId, props.cwd]);
@@ -27,6 +32,7 @@ export function ThreadFileNavigatorPane(props: {
   const [search, setSearch] = useState({ workspaceKey, query: "" });
   const searchQuery = search.workspaceKey === workspaceKey ? search.query : "";
   const setSearchQuery = (query: string) => setSearch({ workspaceKey, query });
+  const [searchScope, setSearchScope] = useState<FileSearchScope>("names");
   const { themeAppearance: highlightTheme } = useAppearancePreferences();
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
@@ -46,7 +52,7 @@ export function ThreadFileNavigatorPane(props: {
   const entriesQuery = useFileTreeEntries({
     environmentId: props.environmentId,
     cwd: canReadFiles ? props.cwd : null,
-    searchQuery,
+    searchQuery: searchScope === "names" ? searchQuery : "",
   });
   const handlePreviewFile = (relativePath: string) => {
     preloadWorkspaceFileContents({
@@ -56,6 +62,10 @@ export function ThreadFileNavigatorPane(props: {
       theme: highlightTheme,
     });
   };
+  const scopeControl =
+    canReadFiles && searchQuery.trim().length > 0 ? (
+      <FileSearchScopeControl value={searchScope} onChange={setSearchScope} />
+    ) : null;
   const fileTree = (
     <FileTreeBrowser
       key={workspaceKey}
@@ -74,6 +84,7 @@ export function ThreadFileNavigatorPane(props: {
       }
       isPending={fileAccess.isPending || entriesQuery.isPending}
       isRefreshing={entriesQuery.isRefreshing}
+      header={scopeControl}
       searchQuery={searchQuery}
       searchResultPaths={entriesQuery.searchResultPaths}
       searchTruncated={entriesQuery.searchTruncated}
@@ -99,7 +110,20 @@ export function ThreadFileNavigatorPane(props: {
         }}
         refresh={{ accessibilityLabel: gt("Refresh files"), onPress: entriesQuery.refresh }}
       />
-      <ScreenContent insetHorizontal>{fileTree}</ScreenContent>
+      <ScreenContent insetHorizontal>
+        {scopeControl !== null && searchScope === "contents" ? (
+          <FileContentSearch
+            key={workspaceKey}
+            environmentId={props.environmentId}
+            cwd={props.cwd}
+            query={searchQuery}
+            header={scopeControl}
+            onOpen={props.onSelectFile}
+          />
+        ) : (
+          fileTree
+        )}
+      </ScreenContent>
     </SheetPane>
   );
 }
