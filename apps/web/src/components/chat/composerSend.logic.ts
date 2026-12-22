@@ -19,7 +19,9 @@ export function composerDraftContentChanged(
     !sameIds(before.files, after.files) ||
     before.terminalContexts !== after.terminalContexts ||
     before.previewAnnotations !== after.previewAnnotations ||
-    before.reviewComments !== after.reviewComments ||
+    // A diff refresh moves comments without the user editing them.
+    !sameIds(before.reviewComments, after.reviewComments) ||
+    before.reviewComments.some(({ text }, index) => text !== after.reviewComments[index]?.text) ||
     before.threadContexts !== after.threadContexts ||
     before.environmentContexts !== after.environmentContexts ||
     before.replyTo !== after.replyTo

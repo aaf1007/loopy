@@ -1,7 +1,7 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { reviewCommentRangeText } from "~/lib/composerContextRecords";
-import { MessageCircle, Trash2 } from "lucide-react";
+import { Check, MessageCircle, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -36,12 +36,15 @@ interface DiffCommentAnnotationProps {
   onTextChange?: (text: string) => void;
   onCancel: () => void;
   onComment: (text: string) => void;
+  /** Puts the comment aside without sending it. */
+  onResolve?: () => void;
   onDelete?: () => void;
   placeholder?: string;
   submitLabel?: string;
   pending?: boolean;
   secondaryAction?: DiffCommentSecondaryAction;
-  focusOnMount?: boolean;
+  /** `if-free` leaves the focus with whatever has it, for an editor that can mount again. */
+  focusOnMount?: boolean | "if-free";
   /** Set only for pull request comments, where `@` completes the repository's users. */
   completionScope?: PullRequestCompletionScope | null;
 }
@@ -56,6 +59,7 @@ export function DiffCommentAnnotation({
   onTextChange,
   onCancel,
   onComment,
+  onResolve,
   onDelete,
   placeholder,
   submitLabel,
@@ -75,6 +79,8 @@ export function DiffCommentAnnotation({
   useLayoutEffect(() => {
     if (kind !== "draft" || !focusOnMount) return;
     const frame = window.requestAnimationFrame(() => {
+      const hasFocus = document.activeElement !== null && document.activeElement !== document.body;
+      if (focusOnMount === "if-free" && hasFocus) return;
       textareaRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -97,6 +103,16 @@ export function DiffCommentAnnotation({
         </p>
         {onDelete ? (
           <span className="-my-1 -mr-1 flex shrink-0 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
+            {onResolve ? (
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={gt("Resolve comment")}
+                onClick={onResolve}
+              >
+                <Check className="size-3" />
+              </Button>
+            ) : null}
             <Button
               variant="ghost-muted"
               size="icon-xs"
@@ -135,7 +151,7 @@ export function DiffCommentAnnotation({
         ref={textareaRef}
         completionScope={completionScope}
         readOnly={speech?.freezesEditor}
-        autoFocus={focusOnMount}
+        autoFocus={focusOnMount === true}
         size="sm"
         value={displayedText}
         dir={textDirection(displayedText)}

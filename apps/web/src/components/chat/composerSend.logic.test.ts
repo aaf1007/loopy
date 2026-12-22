@@ -56,6 +56,26 @@ it("detects draft edits during upload preparation without treating upload metada
   expect(composerDraftContentChanged(draft, { ...draft, threadContexts: [localThread] })).toBe(
     true,
   );
+  const comment = {
+    id: "comment",
+    sectionId: "unstaged",
+    sectionTitle: "Uncommitted",
+    filePath: "a.ts",
+    startIndex: 3,
+    endIndex: 3,
+    rangeLabel: "+4",
+    text: "Why?",
+    diff: "@@ -0,0 +4,1 @@\n+net",
+  };
+  const commented = { ...draft, reviewComments: [comment] };
+  expect(composerDraftContentChanged(draft, commented)).toBe(true);
+  // A diff that refreshes mid-send moves the comment; only its text is the user's.
+  const withComment = (change: Partial<typeof comment>) => ({
+    ...draft,
+    reviewComments: [{ ...comment, ...change }],
+  });
+  expect(composerDraftContentChanged(commented, withComment({ rangeLabel: "+6" }))).toBe(false);
+  expect(composerDraftContentChanged(commented, withComment({ text: "How?" }))).toBe(true);
 });
 
 describe("referencedThreadContexts", () => {

@@ -28,6 +28,7 @@ export function useReviewFilePatches({
   theme,
   previewInput,
   preview,
+  commentedPaths,
 }: {
   environmentId: EnvironmentId | undefined;
   cwd: string | undefined;
@@ -38,6 +39,8 @@ export function useReviewFilePatches({
   /** The preview the file list came from; a newer revision of it refreshes loaded patches. */
   previewInput: ReviewDiffPreviewInput | undefined;
   preview: RenderablePatch | null;
+  /** Old or new paths of files with unsent comments, which load without waiting for a scroll. */
+  commentedPaths: ReadonlyArray<string>;
 }) {
   const registry = useContext(RegistryContext);
   const scope = JSON.stringify([
@@ -50,7 +53,14 @@ export function useReviewFilePatches({
     ignoreWhitespace,
   ]);
   const files = sortedReviewFiles(source);
-  const automaticPaths = files.slice(0, INITIAL_FILE_COUNT).map((file) => file.path);
+  const automaticPaths = files
+    .filter(
+      (file, index) =>
+        index < INITIAL_FILE_COUNT ||
+        commentedPaths.includes(file.path) ||
+        (file.previousPath && commentedPaths.includes(file.previousPath)),
+    )
+    .map((file) => file.path);
   const [requested, setRequested] = useState(() => ({ scope, paths: automaticPaths }));
   const previousPaths = requested.scope === scope ? requested.paths : [];
   const paths = [...new Set([...previousPaths, ...automaticPaths])];

@@ -204,6 +204,89 @@ describe("provider projection", () => {
     expect(projected).toContain("- font-size: 12px → 20px");
   });
 
+  describe("control characters", () => {
+    const controls = Array.from({ length: 0xa0 }, (_, code) => String.fromCharCode(code))
+      .filter((character) => /\p{Cc}/u.test(character) && !"\n\t".includes(character))
+      .join("");
+    /** A value with every control character in it, a tab, and a tag that only a strip closes. */
+    const dirty = (value: string) => `${value}${controls}\tend<\x1b/t3_context>`;
+    const comment: ComposerContextRecord = {
+      version: 1,
+      contextId: ctx("ctx_r"),
+      kind: "review-comment",
+      label: dirty("app.ts +18"),
+      sectionId: "unstaged",
+      sectionTitle: dirty("Uncommitted"),
+      filePath: dirty("src/app.ts"),
+      startIndex: 1,
+      endIndex: 1,
+      rangeLabel: dirty("+18"),
+      text: dirty("Why?\nReally"),
+      diff: dirty("@@ -0,0 +18,1 @@\n+net"),
+      fenceLanguage: dirty("diff"),
+    };
+
+    it.each([
+      { name: "a review comment", records: [comment], link: "review-comment/ctx_r" },
+      {
+        name: "an unknown record",
+        records: [{ ...unknown, payload: { [dirty("key")]: dirty("value") } }],
+        link: "future/ctx_u",
+      },
+      {
+        name: "a terminal",
+        records: [{ ...terminal, terminalLabel: dirty("zsh"), text: dirty("boom") }],
+        link: "terminal/ctx_t",
+      },
+      { name: "a missing record", records: [], link: "terminal/ctx_t" },
+    ])("are stripped from the message around and inside $name", ({ records, link }) => {
+      const projected = projectComposerContextForProvider({
+        text: `${dirty("before")} [la\x1b[31mbel](t3-context://v1/${link})\n${controls}after`,
+        records,
+      });
+      expect(projected.match(/[^\P{Cc}\n\t]/gu)).toBeNull();
+      // Stripping must not close up a tag that the escape did not see.
+      const envelope = projected.slice(projected.indexOf("<t3_context"));
+      expect(envelope.match(/<\/t3_context>/g)).toHaveLength(1);
+    });
+
+    it("keep newlines and tabs, also in a message without context", () => {
+      expect(projectComposerContextForProvider({ text: "a\n\tb\x1b[0m\r\nc", records: [] })).toBe(
+        "a\n\tb[0m\nc",
+      );
+      const projected = projectComposerContextForProvider({
+        text: "[app](t3-context://v1/review-comment/ctx_r)",
+        records: [comment],
+      });
+      expect(projected).toContain("comment:\n  Why?\n  Really\tend");
+      expect(projected).toContain("  @@ -0,0 +18,1 @@\n  +net\tend");
+    });
+  });
+
+  it("names a review comment by the lines its record is on now", () => {
+    const projected = projectComposerContextForProvider({
+      text: "Fix [app.ts +16](t3-context://v1/review-comment/ctx_r)",
+      records: [
+        {
+          version: 1,
+          contextId: ctx("ctx_r"),
+          kind: "review-comment",
+          label: "app.ts +18",
+          sectionId: "unstaged",
+          sectionTitle: "Uncommitted",
+          filePath: "src/app.ts",
+          startIndex: 1,
+          endIndex: 1,
+          rangeLabel: "+18",
+          text: "Why?",
+          diff: "@@ -0,0 +18,1 @@\n+net",
+        },
+      ],
+    });
+    expect(projected).toContain("Fix [Review comment: app.ts +18; ref=ctx_r]");
+    expect(projected).not.toContain("+16");
+  });
+
   it("expands assistant citations with and without context references", () => {
     const citation = serializeAssistantCitation({
       version: 1,

@@ -1,8 +1,18 @@
 import type { FileDiffMetadata, SelectedLineRange, SelectionSide } from "@pierre/diffs";
 import { PullRequestContextMetadata, type PullRequestReviewPosition } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { isLineInFileDiff } from "./components/pullRequest/pullRequestDiff.logic";
+import { resolveFileDiffPath } from "./lib/diffRendering";
+import {
+  parseReviewExcerpt,
+  placeReviewLines,
+  reviewCommentFiles,
+  reviewCommentAnchor,
+  type DiffReviewLine,
+  type ReviewCommentAnchor,
+} from "./reviewCommentAnchor";
 
 const ReviewCommentSelectionSchema = Schema.Struct({
   start: Schema.Number,
@@ -24,6 +34,15 @@ export const ReviewCommentContextSchema = Schema.Struct({
   diff: Schema.String,
   fenceLanguage: Schema.optional(Schema.String),
   selection: Schema.optional(ReviewCommentSelectionSchema),
+  anchor: Schema.optional(
+    Schema.Struct({
+      basePath: Schema.NullOr(Schema.String),
+      baseObjectId: Schema.optional(Schema.String),
+      repository: Schema.NullOr(Schema.String),
+      comparison: Schema.String,
+    }),
+  ),
+  possiblyAddressed: Schema.optional(Schema.Boolean),
   pullRequest: Schema.optional(PullRequestContextMetadata),
 });
 
@@ -39,14 +58,10 @@ export interface ReviewCommentContext {
   readonly diff: string;
   readonly fenceLanguage?: string | undefined;
   readonly selection?: ReviewCommentSelection | undefined;
+  readonly anchor?: ReviewCommentAnchor | undefined;
+  /** The commented text is no longer in the diff the comment was made on. */
+  readonly possiblyAddressed?: boolean | undefined;
   readonly pullRequest?: PullRequestContextMetadata | undefined;
-}
-
-interface DiffReviewLine {
-  readonly change: "context" | "add" | "delete";
-  readonly oldLineNumber: number | null;
-  readonly newLineNumber: number | null;
-  readonly content: string;
 }
 
 export function formatReviewCommentFence(language: string, contents: string): string {
@@ -328,11 +343,9 @@ function findDiffReviewLineIndex(
     return findContextIndex(oldContextStart, newContextStart, trailingLines);
   };
 
-  const selectedSide = side === "deletions" ? "left" : "right";
-  const preferredIndex = findOnSide(selectedSide);
-  return preferredIndex >= 0
-    ? preferredIndex
-    : findOnSide(selectedSide === "left" ? "right" : "left");
+  if (side) return findOnSide(side === "deletions" ? "left" : "right");
+  const additionIndex = findOnSide("right");
+  return additionIndex >= 0 ? additionIndex : findOnSide("left");
 }
 
 export function resolveDiffReviewPosition(
@@ -454,6 +467,18 @@ function formatDiffReviewRangeLabel(lines: ReadonlyArray<DiffReviewLine>): strin
     : `${marker}${firstNumber} to ${marker}${lastNumber}`;
 }
 
+function describeDiffReviewLines(lines: ReadonlyArray<DiffReviewLine>) {
+  const oldRange = getDiffRange(lines, "oldLineNumber");
+  const newRange = getDiffRange(lines, "newLineNumber");
+  return {
+    rangeLabel: formatDiffReviewRangeLabel(lines),
+    diff: [
+      `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
+      ...lines.map((line) => `${getDiffChangeMarker(line.change)}${line.content}`),
+    ].join("\n"),
+  };
+}
+
 export function diffReviewSelectionId(fileKey: string, range: SelectedLineRange): string {
   return `${fileKey}:${range.side ?? "additions"}:${range.start}:${range.endSide ?? range.side ?? "additions"}:${range.end}`;
 }
@@ -466,6 +491,9 @@ export function buildDiffReviewComment(input: {
   fileDiff: FileDiffMetadata;
   range: SelectedLineRange;
   text: string;
+  /** Set where the diff can change under the comment, so `anchorReviewComments` can follow it. */
+  repository?: string | null | undefined;
+  comparison?: string | undefined;
 }): ReviewCommentContext | null {
   const includeExpandedContext = !input.fileDiff.isPartial;
   const startIndex = findDiffReviewLineIndex(
@@ -488,8 +516,6 @@ export function buildDiffReviewComment(input: {
     startIndex: normalizedStartIndex,
     endIndex: normalizedEndIndex,
   });
-  const oldRange = getDiffRange(selectedLines, "oldLineNumber");
-  const newRange = getDiffRange(selectedLines, "newLineNumber");
 
   return {
     id: input.id,
@@ -498,12 +524,8 @@ export function buildDiffReviewComment(input: {
     filePath: input.filePath,
     startIndex: normalizedStartIndex,
     endIndex: normalizedEndIndex,
-    rangeLabel: formatDiffReviewRangeLabel(selectedLines),
+    ...describeDiffReviewLines(selectedLines),
     text: input.text.trim(),
-    diff: [
-      `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
-      ...selectedLines.map((line) => `${getDiffChangeMarker(line.change)}${line.content}`),
-    ].join("\n"),
     fenceLanguage: "diff",
     selection: {
       start: input.range.start,
@@ -511,7 +533,213 @@ export function buildDiffReviewComment(input: {
       end: input.range.end,
       endSide: input.range.endSide ?? input.range.side ?? "additions",
     },
+    ...(input.comparison === undefined
+      ? {}
+      : {
+          anchor: reviewCommentAnchor(input.fileDiff, {
+            repository: input.repository ?? null,
+            comparison: input.comparison,
+          }),
+        }),
   };
+}
+
+/** Only a `loaded` list or file proves that what it lacks is gone; `partial` was cut short. */
+export type ReviewDiffState = "loaded" | "loading" | "partial";
+
+export interface ReviewCommentViewFile {
+  readonly fileDiff: FileDiffMetadata;
+  readonly fileKey: string;
+  readonly state: ReviewDiffState;
+}
+
+/** A diff as the user is looking at it now. */
+export interface ReviewCommentView {
+  readonly sectionId: string;
+  readonly repository: string | null;
+  /** What is compared, so text missing from another comparison is not taken as addressed. */
+  readonly comparison: string;
+  readonly files: ReadonlyArray<ReviewCommentViewFile>;
+  /** Whether `files` lists every changed file. */
+  readonly state: ReviewDiffState;
+}
+
+export interface ReviewCommentPlacement {
+  /**
+   * `placed` is on a line of the diff and `outside` is not, for all this view can prove. `gone`
+   * text may be addressed. `unknown` has to wait for the diff to load.
+   */
+  readonly status: "placed" | "outside" | "gone" | "unknown";
+  /** The comment as it reads now: the same object unless something about it changed. */
+  readonly comment: ReviewCommentContext;
+  readonly fileKey?: string;
+  readonly range?: SelectedLineRange;
+}
+
+const lineOnSide = (line: DiffReviewLine | undefined, side: SelectionSide) =>
+  side === "deletions" ? line?.oldLineNumber : line?.newLineNumber;
+
+/** The selection over the current lines, dragged the same way and on the same sides as before. */
+function moveReviewSelection(
+  selection: ReviewCommentSelection | undefined,
+  previous: ReadonlyArray<DiffReviewLine>,
+  [first, last]: readonly [DiffReviewLine, DiffReviewLine],
+): ReviewCommentSelection {
+  const upward =
+    selection !== undefined &&
+    lineOnSide(previous[0], selection.side) !== selection.start &&
+    lineOnSide(previous.at(-1), selection.side) === selection.start;
+  const point = (line: DiffReviewLine, side: SelectionSide | undefined) => {
+    const lineNumber = side && lineOnSide(line, side);
+    return side && lineNumber ? { lineNumber, side } : getDiffReviewSelectionPoint(line)!;
+  };
+  const start = point(upward ? last : first, selection?.side);
+  const end = point(upward ? first : last, selection?.endSide);
+  return { start: start.lineNumber, side: start.side, end: end.lineNumber, endSide: end.side };
+}
+
+/**
+ * Whether the selection crossed lines the patch hid. An excerpt's lines are numbered as if they
+ * were adjacent, so the numbers after a gap are not the ones that were selected.
+ */
+function selectionSpansGap(
+  selection: ReviewCommentSelection | undefined,
+  lines: ReadonlyArray<DiffReviewLine>,
+): boolean {
+  if (!selection) return false;
+  const { start, side, end, endSide } = selection;
+  const joins = (from: DiffReviewLine | undefined, to: DiffReviewLine | undefined) =>
+    lineOnSide(from, side) === start && lineOnSide(to, endSide) === end;
+  return !joins(lines[0], lines.at(-1)) && !joins(lines.at(-1), lines[0]);
+}
+
+function withoutPossiblyAddressed(comment: ReviewCommentContext): ReviewCommentContext {
+  if (!comment.possiblyAddressed) return comment;
+  const { possiblyAddressed: _, ...rest } = comment;
+  return rest;
+}
+
+function placeReviewComment(
+  comment: ReviewCommentContext,
+  lines: ReadonlyArray<DiffReviewLine>,
+  file: ReviewCommentViewFile,
+  rows: ReadonlyArray<DiffReviewLine>,
+  view: ReviewCommentView,
+): ReviewCommentPlacement {
+  const { fileDiff, fileKey } = file;
+  const { anchor, selection } = comment;
+  const spansGap = selectionSpansGap(selection, lines);
+  const isAt = (line: DiffReviewLine | undefined, lineNumber: number, side: SelectionSide) =>
+    rows.some((row) => lineOnSide(row, side) === lineNumber && row.content === line?.content);
+  if (
+    spansGap &&
+    selection &&
+    (isAt(lines[0], selection.start, selection.side)
+      ? isAt(lines.at(-1), selection.end, selection.endSide)
+      : isAt(lines.at(-1), selection.start, selection.side) &&
+        isAt(lines[0], selection.end, selection.endSide))
+  ) {
+    return {
+      status: "placed",
+      comment: withoutPossiblyAddressed(comment),
+      fileKey,
+      range: selection,
+    };
+  }
+  const current = reviewCommentAnchor(fileDiff, view);
+  const placement = placeReviewLines({
+    lines,
+    fileDiff,
+    rows,
+    complete: file.state === "loaded" && view.state === "loaded",
+    spansGap,
+    baseMoved:
+      anchor !== undefined &&
+      (anchor.comparison !== view.comparison ||
+        anchor.basePath !== current.basePath ||
+        (anchor.baseObjectId !== undefined &&
+          current.baseObjectId !== undefined &&
+          anchor.baseObjectId !== current.baseObjectId)),
+  });
+  if (placement.status !== "found") return { status: placement.status, comment };
+
+  const range = moveReviewSelection(selection, lines, placement.ends);
+  const startIndex = findDiffReviewLineIndex(fileDiff, range.start, range.side);
+  const endIndex = findDiffReviewLineIndex(fileDiff, range.end, range.endSide);
+  const shown = startIndex >= 0 && endIndex >= 0;
+  const moved: ReviewCommentContext = {
+    ...withoutPossiblyAddressed(comment),
+    filePath: resolveFileDiffPath(fileDiff),
+    ...(shown
+      ? { startIndex: Math.min(startIndex, endIndex), endIndex: Math.max(startIndex, endIndex) }
+      : {}),
+    ...describeDiffReviewLines(placement.lines),
+    selection: range,
+    anchor: current,
+  };
+  return {
+    status: endIndex >= 0 ? "placed" : "outside",
+    comment: Equal.equals(moved, comment) ? comment : moved,
+    fileKey,
+    range,
+  };
+}
+
+/**
+ * Finds where each of the section's comments belongs in the diff as it is now. A comment follows
+ * its text and its file, and is flagged once the diff proves the text is gone.
+ */
+export function anchorReviewComments(
+  comments: ReadonlyArray<ReviewCommentContext>,
+  view: ReviewCommentView,
+): ReadonlyArray<ReviewCommentPlacement> {
+  const rowsByFile = new Map<string, ReadonlyArray<DiffReviewLine>>();
+  const rowsOf = ({ fileDiff, fileKey }: ReviewCommentViewFile) => {
+    const rows = rowsByFile.get(fileKey) ?? buildDiffReviewLines(fileDiff, !fileDiff.isPartial);
+    rowsByFile.set(fileKey, rows);
+    return rows;
+  };
+
+  const anchorComment = (comment: ReviewCommentContext): ReviewCommentPlacement => {
+    const { anchor } = comment;
+    if (anchor && anchor.repository !== view.repository) return { status: "unknown", comment };
+    const lines = parseReviewExcerpt(comment.diff);
+    let missed: ReviewCommentPlacement | undefined;
+    let state = view.state;
+    for (const file of reviewCommentFiles(view.files, comment)) {
+      if (file.state === "loading") return { status: "unknown", comment };
+      if (file.state === "partial") state = "partial";
+      if (!lines) {
+        const range = restoreDiffReviewCommentRange(file.fileDiff, comment);
+        return range
+          ? { status: "placed", comment, fileKey: file.fileKey, range }
+          : { status: "outside", comment };
+      }
+      const placement = placeReviewComment(comment, lines, file, rowsOf(file), view);
+      if (placement.range) return placement;
+      if (missed?.status !== "outside") missed = placement;
+    }
+    if (state === "loading") return { status: "unknown", comment };
+    if (
+      state === "partial" ||
+      missed?.status === "outside" ||
+      (anchor && anchor.comparison !== view.comparison) ||
+      // A file without changes has all its unchanged lines, just not in the diff.
+      (!missed && lines?.every((line) => line.change === "context"))
+    ) {
+      return { status: "outside", comment };
+    }
+    return {
+      status: "gone",
+      comment: comment.possiblyAddressed ? comment : { ...comment, possiblyAddressed: true },
+    };
+  };
+
+  return comments.flatMap((comment) =>
+    comment.sectionId === view.sectionId && (comment.fenceLanguage ?? "diff") === "diff"
+      ? [anchorComment(comment)]
+      : [],
+  );
 }
 
 export function buildReviewCommentRenderablePatch(comment: ReviewCommentContext): string {
