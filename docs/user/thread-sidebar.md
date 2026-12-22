@@ -375,6 +375,11 @@ Select a server to open it in the browser panel. **Stop** ends the server's job
 and keeps the agent, the terminal, and T3 Code running. Stop needs terminal
 access to the environment and is not available on Windows.
 
+On mobile, the same list is under **Servers** in the thread's Git overview. Tap a
+server to open its page on your device. If the environment has its preview tunnel
+turned off, the page opens in the thread's browser instead. Touch and hold a
+server to choose, or to stop it.
+
 To choose what the thread details card shows, right-click the card or open
 **Settings → Appearance → Thread details**. Hidden rows keep their keyboard
 shortcuts, such as Open in editor and project scripts. **Reset to default** brings

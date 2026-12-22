@@ -1934,6 +1934,13 @@
   "b00379f06c304b6a": "Ouvrir le navigateur, {title}",
   "149eba5f977b0549": "Ouvre l’onglet du navigateur en plein écran",
   "c2f0e285ba21bf0f": "Fermer l’aperçu flottant",
+  "51052c00ab1ac8cc": "Impossible d’ouvrir l’aperçu",
+  "0ccd37739f9cf2b6": "Impossible d’arrêter le serveur",
+  "a610a81c4061bb4c": "Serveurs",
+  "c950b14fcf61a50e": "Ouvrir dans le navigateur du fil",
+  "37d872a5b3197a9c": "Arrêter le serveur",
+  "bd1ca8ccb6d0b87c": "Agent",
+  "e25e045607262b40": "Terminal",
   "2f38f2e60ed18790": "{count, plural, =1 {Voir le navigateur} one {Voir {count} onglet du navigateur} other {Voir {count} onglets du navigateur}}",
   "50abaf3c0482c1fb": "Suivez et contrôlez les onglets du navigateur ouverts dans ce fil",
   "a210f8081a5d0e42": {

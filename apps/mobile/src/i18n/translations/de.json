@@ -1934,6 +1934,13 @@
   "b00379f06c304b6a": "Browser öffnen, {title}",
   "149eba5f977b0549": "Öffnet den Browser-Tab im Vollbild",
   "c2f0e285ba21bf0f": "Schwebende Vorschau schließen",
+  "51052c00ab1ac8cc": "Vorschau kann nicht geöffnet werden",
+  "0ccd37739f9cf2b6": "Server konnte nicht gestoppt werden",
+  "a610a81c4061bb4c": "Server",
+  "c950b14fcf61a50e": "Im Browser des Threads öffnen",
+  "37d872a5b3197a9c": "Server stoppen",
+  "bd1ca8ccb6d0b87c": "Agent",
+  "e25e045607262b40": "Terminal",
   "2f38f2e60ed18790": "{count, plural, =1 {Browser ansehen} other {{count} Browser-Tabs ansehen}}",
   "50abaf3c0482c1fb": "In diesem Thread geöffnete Browser-Tabs ansehen und steuern",
   "a210f8081a5d0e42": {

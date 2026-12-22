@@ -1934,6 +1934,13 @@
   "b00379f06c304b6a": "Öppna webbläsaren, {title}",
   "149eba5f977b0549": "Öppnar webbläsarfliken i helskärm",
   "c2f0e285ba21bf0f": "Stäng svävande förhandsvisning",
+  "51052c00ab1ac8cc": "Det gick inte att öppna förhandsvisningen",
+  "0ccd37739f9cf2b6": "Kunde inte stoppa servern",
+  "a610a81c4061bb4c": "Servrar",
+  "c950b14fcf61a50e": "Öppna i trådens webbläsare",
+  "37d872a5b3197a9c": "Stoppa servern",
+  "bd1ca8ccb6d0b87c": "Agent",
+  "e25e045607262b40": "Terminal",
   "2f38f2e60ed18790": "{count, plural, =1 {Visa webbläsaren} one {Visa {count} webbläsarflik} other {Visa {count} webbläsarflikar}}",
   "50abaf3c0482c1fb": "Följ och styr webbläsarflikar som är öppna i den här tråden",
   "a210f8081a5d0e42": {

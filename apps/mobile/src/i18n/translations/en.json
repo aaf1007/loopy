@@ -1934,6 +1934,13 @@
   "b00379f06c304b6a": "Open browser, {title}",
   "149eba5f977b0549": "Opens the browser tab full screen",
   "c2f0e285ba21bf0f": "Close floating preview",
+  "51052c00ab1ac8cc": "Unable to open preview",
+  "0ccd37739f9cf2b6": "Could not stop server",
+  "a610a81c4061bb4c": "Servers",
+  "c950b14fcf61a50e": "Open in the thread's browser",
+  "37d872a5b3197a9c": "Stop server",
+  "bd1ca8ccb6d0b87c": "Agent",
+  "e25e045607262b40": "Terminal",
   "2f38f2e60ed18790": "{count, plural, =1 {View browser} other {View {count} browser tabs}}",
   "50abaf3c0482c1fb": "Watch and control browser tabs open in this thread",
   "a210f8081a5d0e42": {
