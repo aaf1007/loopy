@@ -57,6 +57,7 @@ vi.mock("../../components/ui/Dialog", () => ({
     state.alerts.push({ title, buttons }),
   confirm: (dialog: { onConfirm: () => void }) => state.dialogs.push(dialog),
 }));
+vi.mock("./useThreadWorktreeRemoval", () => ({ useThreadWorktreeRemoval: () => async () => null }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
   refreshArchivedThreadsForEnvironment: (environmentId: string) => {
     state.archivedRefreshes.push(environmentId);

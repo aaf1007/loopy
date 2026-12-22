@@ -11,6 +11,7 @@ import { msg } from "gt-react-native";
 import { useRef } from "react";
 
 import { withThreadDismissal } from "./thread-dismissal";
+import { useThreadWorktreeRemoval } from "./useThreadWorktreeRemoval";
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -206,7 +207,7 @@ function useThreadActionExecutor(
 
 // Hookless use* functions skip compilation, leaving their returned handlers unstable.
 function confirmThreadDeletion(
-  executeAction: (action: ThreadListAction, thread: EnvironmentThreadShell) => Promise<boolean>,
+  deleteThread: (thread: EnvironmentThreadShell) => Promise<unknown>,
   thread: EnvironmentThreadShell,
 ) {
   if (!checkThreadOperationPermission(thread, actionFailureTitle("delete"))) return;
@@ -222,7 +223,7 @@ function confirmThreadDeletion(
     confirmText: m(msg("Delete", { $context: "verb, confirms deleting a thread" })),
     destructive: true,
     onConfirm: () => {
-      void executeAction("delete", thread);
+      void deleteThread(thread);
     },
   });
 }
@@ -248,6 +249,7 @@ export function useThreadListActions(): {
   readonly regenerateThreadTitle: (thread: EnvironmentThreadShell) => Promise<boolean>;
 } {
   const executeAction = useThreadActionExecutor();
+  const offerWorktreeRemoval = useThreadWorktreeRemoval();
   const snoozeMutation = useAtomCommand(threadEnvironment.snooze, { reportFailure: false });
   const unsnoozeMutation = useAtomCommand(threadEnvironment.unsnooze, { reportFailure: false });
   const pinMutation = useAtomCommand(threadEnvironment.pin, { reportFailure: false });
@@ -265,6 +267,10 @@ export function useThreadListActions(): {
   const titleRegenerationInFlightThreadKeys = useRef(new Set<string>());
 
   const archiveThread = (thread: EnvironmentThreadShell) => executeAction("archive", thread);
+  const deleteThread = async (thread: EnvironmentThreadShell) => {
+    const removeWorktree = await offerWorktreeRemoval(thread);
+    if (await executeAction("delete", thread)) await removeWorktree?.();
+  };
   const offerUndo = (
     thread: EnvironmentThreadShell,
     action: "Settled" | "Snoozed" | "Unpinned",
@@ -804,7 +810,7 @@ export function useThreadListActions(): {
   };
 
   const confirmDeleteThread = (thread: EnvironmentThreadShell) =>
-    confirmThreadDeletion(executeAction, thread);
+    confirmThreadDeletion(deleteThread, thread);
 
   // `moveThread` looks up its own row, and refuses while a list holds older rows.
   return {
@@ -837,7 +843,7 @@ export function useArchivedThreadListActions(
     void executeAction("unarchive", thread);
   };
   const confirmDeleteThread = (thread: EnvironmentThreadShell) =>
-    confirmThreadDeletion(executeAction, thread);
+    confirmThreadDeletion((target) => executeAction("delete", target), thread);
 
   return { unarchiveThread, confirmDeleteThread };
 }

@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProjectId, VcsCheckout } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId, VcsCheckout } from "@t3tools/contracts";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -237,4 +237,32 @@ export function groupWorktreeThreads<
     (busy ? shown : inactive).push(group);
   }
   return { root, roots, shown, inactive };
+}
+
+/** The worktree only this thread uses, which deleting the thread would leave behind. */
+export function getOrphanedWorktreePathForThread(
+  threads: ReadonlyArray<Pick<EnvironmentThreadShell, "id" | "worktreePath">>,
+  threadId: ThreadId,
+): string | null {
+  const targetThread = threads.find((thread) => thread.id === threadId);
+  if (!targetThread) {
+    return null;
+  }
+
+  const targetWorktreePath = targetThread.worktreePath?.trim();
+  if (!targetWorktreePath) {
+    return null;
+  }
+
+  // Threads can store one worktree as `/repo/wt` and `/repo/wt/`, and
+  // confirming deletion force-removes the checkout for every thread on it.
+  const targetKey = normalizeProjectPathForComparison(targetWorktreePath);
+  const isShared = threads.some(
+    (thread) =>
+      thread.id !== threadId &&
+      thread.worktreePath !== null &&
+      normalizeProjectPathForComparison(thread.worktreePath) === targetKey,
+  );
+
+  return isShared ? null : targetWorktreePath;
 }
