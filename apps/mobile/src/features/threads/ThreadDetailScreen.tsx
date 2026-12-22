@@ -222,6 +222,7 @@ import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { useThreadRewind } from "./useThreadRewind";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -522,6 +523,32 @@ function ThreadDetailBody(
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
+  const providers = props.serverConfig?.providers;
+  const conversationProvider =
+    providers?.find(
+      (provider) => provider.instanceId === props.selectedThread.runtime?.providerInstanceId,
+    ) ??
+    providers?.find(
+      (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
+    );
+  const supportsRewind =
+    props.canOperateThread &&
+    !isProviderSubagent &&
+    conversationProvider !== undefined &&
+    conversationProvider.supportsConversationRollback !== false;
+  const { rewinding, controls: rewind } = useThreadRewind({
+    ref: supportsRewind ? props.selectedThreadDetailRef : null,
+    draftKey: props.composerDraftKey,
+    worktreePath: props.selectedThread.worktreePath,
+    connected: props.connectionStateLabel === "connected",
+    environmentLabel: props.environmentLabel,
+    busy:
+      props.activeThreadBusy ||
+      props.runlessWorkActive === true ||
+      props.isCompacting ||
+      props.selectedThreadQueueCount > 0,
+    composerEditorRef,
+  });
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -1421,6 +1448,7 @@ function ThreadDetailBody(
     !composerSlotHidden &&
     !props.isSavingQueuedEdit &&
     !props.draftMode?.interactionLocked &&
+    !rewinding &&
     !(
       voiceInputSession.ownerKey === props.composerDraftKey &&
       voiceInputBlocksSubmission(voiceInputSession.controller.currentState)
@@ -1558,6 +1586,7 @@ function ThreadDetailBody(
                       ? null
                       : handleEditPendingMessage
                   }
+                  rewind={rewind}
                   contentPresentation={props.contentPresentation}
                   threadTitle={props.selectedThread.title}
                   latestRun={props.activityRun}
@@ -1981,9 +2010,11 @@ function ThreadDetailBody(
                             : props.creationState?.kind === "preparing" &&
                                 !props.creationState.serverOwned
                               ? gt("Starting the task…")
-                              : null
+                              : rewinding
+                                ? gt("Rewinding conversation")
+                                : null
                         }
-                        interactionLocked={props.draftMode?.interactionLocked}
+                        interactionLocked={props.draftMode?.interactionLocked || rewinding}
                         draftKey={props.composerDraftKey ?? undefined}
                         followUpBehavior={
                           props.activePendingApprovals.length > 0 &&

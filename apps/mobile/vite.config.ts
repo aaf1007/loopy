@@ -7,6 +7,7 @@ const reactTests = [
   "src/features/threads/ComposerUsageLimits.test.tsx",
   "src/features/issues/threadIssueLinks.test.tsx",
   "src/features/threads/StudioThreadControl.test.tsx",
+  "src/features/threads/useThreadRewind.test.tsx",
   "src/features/threads/LinkedThreadSheet.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
   "src/features/threads/useSubmitAfterNativeImages.test.tsx",
