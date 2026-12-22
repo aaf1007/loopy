@@ -25,6 +25,7 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { useDebouncedValue } from "~/state/queries";
+import { closeFindIntoCode } from "../files/closeFindIntoCode";
 import {
   changeFileSaveSession,
   flushFileSaveSession,
@@ -156,7 +157,7 @@ function WorkingFileEditor({
 
   const attached = useRef<Pick<
     Editor<EditorType>,
-    "getEditState" | "getViewState" | "getText"
+    "getEditState" | "getViewState" | "getText" | "setSelections" | "focus" | "blur"
   > | null>(null);
   const transfer = useRef<{
     document: TextDocument<EditorType, undefined>;
@@ -253,7 +254,9 @@ function WorkingFileEditor({
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
+      onClickCapture={(event) => closeFindIntoCode(event, attached.current)}
       onKeyDownCapture={(event) => {
+        closeFindIntoCode(event, attached.current);
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
           return;
         // Pierre consumes Escape for selection cleanup. Leave it to the find panel when open.

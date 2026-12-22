@@ -12,7 +12,7 @@ import { useBlocker } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { LinkIcon, PencilIcon } from "lucide-react";
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import { resolveDiffThemeName } from "~/lib/diffRendering";
@@ -20,6 +20,7 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { projectEnvironment } from "~/state/projects";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { closeFindIntoCode } from "../files/closeFindIntoCode";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { StudioSourceTarget } from "./StudioSource";
@@ -303,15 +304,25 @@ function SourceText({
   onEdit: (contents: string) => void;
 }) {
   const [initial] = useState({ name: path, contents: text });
+  const attached = useRef<Editor<"file", unknown, unknown> | null>(null);
   return (
-    <File
-      file={initial}
-      edit={editing}
-      options={options}
-      editorOptions={{
-        onAttach: (editor) => editor.focus({ lineNumber: 1 }),
-      }}
-      onEditChange={({ file }) => onEdit(file.contents)}
-    />
+    <div
+      className="contents"
+      onClickCapture={(event) => closeFindIntoCode(event, attached.current)}
+      onKeyDownCapture={(event) => closeFindIntoCode(event, attached.current)}
+    >
+      <File
+        file={initial}
+        edit={editing}
+        options={options}
+        editorOptions={{
+          onAttach: (editor) => {
+            attached.current = editor;
+            editor.focus({ lineNumber: 1 });
+          },
+        }}
+        onEditChange={({ file }) => onEdit(file.contents)}
+      />
+    </div>
   );
 }

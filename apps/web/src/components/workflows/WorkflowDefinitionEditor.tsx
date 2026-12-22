@@ -22,6 +22,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
+import { closeFindIntoCode } from "../files/closeFindIntoCode";
 import { useEditableAfterHighlight } from "../files/useEditableAfterHighlight";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -241,7 +242,12 @@ function Surface({
           : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      onClickCapture={(event) => closeFindIntoCode(event, editorRef.current)}
+      onKeyDownCapture={(event) => closeFindIntoCode(event, editorRef.current)}
+      onKeyDown={onKeyDown}
+    >
       {actions === null
         ? null
         : createPortal(

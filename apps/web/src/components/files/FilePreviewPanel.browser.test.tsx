@@ -262,7 +262,9 @@ describe("source file focus", () => {
     await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
     const panel = () => (
       <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
-        <div data-right-panel-surface-content>{filePreview("server.ts")}</div>
+        <div data-right-panel-surface-content>
+          {filePreview(state.file?.relativePath ?? "server.ts")}
+        </div>
       </div>
     );
     const editorHasFocus = () => expect(deepActiveElement()?.matches("[data-content]")).toBe(true);
@@ -300,6 +302,32 @@ describe("source file focus", () => {
     await vi.waitFor(() => expect(editor.textContent).toContain("xabconst server"));
     expect(findField.value).toBe("server");
     editorHasFocus();
+
+    findField.focus();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(editorHasFocus);
+    expect(findField.isConnected).toBe(false);
+    await userEvent.keyboard("c");
+    await vi.waitFor(() => expect(editor.textContent).toContain("xabcconst server"));
+
+    // Find also goes away with its file, which must not pull focus into the next one.
+    screen.container.tabIndex = -1;
+    await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
+    await vi.waitFor(() => expect(deepActiveElement()?.matches("[data-search]")).toBe(true));
+    screen.container.focus();
+    state.file = {
+      relativePath: "client.ts",
+      contents: "const client = 1;\n",
+      byteLength: 18,
+      truncated: false,
+    };
+    await screen.rerender(panel());
+    const code = () => screen.container.querySelector("diffs-container")?.shadowRoot;
+    await vi.waitFor(() =>
+      expect(code()?.querySelector("[contenteditable=true]")?.textContent).toContain("client"),
+    );
+    expect(code()?.querySelector("[data-search-panel]")).toBeNull();
+    expect(document.activeElement).toBe(screen.container);
   });
 
   it("focuses the editor when a file row is clicked or activated with Enter", async () => {
