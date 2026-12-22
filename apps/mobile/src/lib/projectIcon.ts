@@ -1,6 +1,11 @@
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts";
+import {
+  ProjectIconColor,
+  ProjectMonogramText,
+  type ProjectIconOverride,
+} from "@t3tools/contracts";
 import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
+import * as Schema from "effect/Schema";
 import type { AppSymbolName } from "../components/ui/AppSymbol";
 
 export type ProjectIconGlyph =
@@ -62,6 +67,33 @@ export function resolveProjectIconGlyph(
     case undefined:
       return null;
   }
+}
+
+const isMonogramText = Schema.is(ProjectMonogramText);
+const EMOJI_PART = String.raw`\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?[\u{E0020}-\u{E007F}]*`;
+const SINGLE_EMOJI = new RegExp(
+  String.raw`^(?:${EMOJI_PART}(?:\u200D${EMOJI_PART})*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$`,
+  "u",
+);
+
+/** Reads a typed icon: one emoji, or a monogram that keeps the color the project has now. */
+export function parseProjectIcon(
+  text: string,
+  project: { readonly title: string; readonly projectIcon?: ProjectIconOverride | null },
+): ProjectIconOverride | null {
+  const emoji = text.trim();
+  if (SINGLE_EMOJI.test(emoji)) return { kind: "emoji", emoji };
+  const monogram = emoji.normalize("NFKC").toUpperCase();
+  if (!isMonogramText(monogram) || countGlyphs(monogram) > 2) return null;
+  const current = project.projectIcon;
+  return {
+    kind: "monogram",
+    text: monogram,
+    color:
+      current != null && current.kind !== "emoji"
+        ? current.color
+        : projectMonogramColor(project.title),
+  };
 }
 
 const SYMBOL_BY_LUCIDE_NAME: Partial<Record<string, AppSymbolName>> = {

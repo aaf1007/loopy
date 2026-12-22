@@ -43,7 +43,8 @@ the server-setting pages, such as Threads, Source control & issues and Worktrees
 environments' defaults. Choosing a project edits its overrides on the selected
 environments. Use **Use defaults** in a page to remove that page's project overrides.
 Open **Settings → Projects** to rename the project across its selected
-connected checkouts and see where those checkouts live.
+connected checkouts and see where those checkouts live. In the thread list, hold a project's
+header to rename, pin, or remove it, copy its path, open its work, or change its icon.
 Settings that are environment-wide stay read-only while a project is selected. When selected
 targets disagree, a control shows **Mixed** until you choose one value. Appearance, keyboard,
 and other phone-only settings ignore the filter.
@@ -289,6 +290,8 @@ every checkout in the project group and appears on connected clients. Choose **A
 T3 Code detect an icon again.
 
 Choose **Monogram** in the icon picker to set one or two letters or numbers and a color.
+On mobile, type one emoji, or one or two letters or numbers. Icons from the library and image
+files are chosen on web or desktop.
 
 When no image is found, web and desktop show a two-character monogram with a color
 from the icon palette, derived from the saved project name. For example, `Nebula` becomes `NA`,
