@@ -232,6 +232,7 @@ export const make = Effect.gen(function* () {
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,
       issueTrackerAccounts: true,
+      delegatedWork: true,
       sideChats: true,
       vcsBranchStatus: true,
       bots: true,

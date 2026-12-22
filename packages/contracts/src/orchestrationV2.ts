@@ -64,7 +64,13 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { BotBinding, BotSelection } from "./bots.ts";
-import { DelegatedTaskModelSource, DelegatedTaskRole } from "./delegatedTask.ts";
+import {
+  DelegatedTaskFeedback,
+  DelegatedTaskModelSource,
+  DelegatedTaskRating,
+  DelegatedTaskRole,
+} from "./delegatedTask.ts";
+import { DelegatedWork, DelegatedWorkInput } from "./delegatedWork.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
@@ -1051,6 +1057,8 @@ export const OrchestrationV2Subagent = Schema.Struct({
   /** The role and model source of an app-owned task, as they were when it was requested. */
   role: ForwardCompatibleOptional(DelegatedTaskRole),
   modelSource: ForwardCompatibleOptional(DelegatedTaskModelSource),
+  /** Only `subagent.feedback-updated` changes it; other writers carry a copy that is ignored. */
+  feedback: ForwardCompatibleOptional(DelegatedTaskFeedback),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
@@ -1076,6 +1084,35 @@ export const OrchestrationV2Subagent = Schema.Struct({
   resultOmitted: DedupedBodyMarker,
 });
 export type OrchestrationV2Subagent = typeof OrchestrationV2Subagent.Type;
+
+export const OrchestrationV2SubagentFeedbackUpdated = Schema.Struct({
+  subagentId: NodeId,
+  /** Null removes it. */
+  feedback: Schema.NullOr(DelegatedTaskFeedback),
+});
+export type OrchestrationV2SubagentFeedbackUpdated =
+  typeof OrchestrationV2SubagentFeedbackUpdated.Type;
+
+/** `subagent.updated` never sets feedback, so a lifecycle write can't bring back a removed rating. */
+export function withRecordedSubagentFeedback(
+  recorded: OrchestrationV2Subagent | undefined,
+  next: OrchestrationV2Subagent,
+): OrchestrationV2Subagent {
+  if (recorded?.feedback === next.feedback) return next;
+  const { feedback: _feedback, ...rest } = next;
+  return recorded?.feedback === undefined ? rest : { ...rest, feedback: recorded.feedback };
+}
+
+export function applySubagentFeedback(
+  subagents: ReadonlyArray<OrchestrationV2Subagent>,
+  { subagentId, feedback }: OrchestrationV2SubagentFeedbackUpdated,
+): Array<OrchestrationV2Subagent> {
+  return subagents.map((subagent) => {
+    if (subagent.id !== subagentId) return subagent;
+    const { feedback: _feedback, ...rest } = subagent;
+    return feedback === null ? rest : { ...rest, feedback };
+  });
+}
 
 export function isOrchestrationV2WorkActive(
   status: OrchestrationV2ExecutionNode["status"],
@@ -2266,6 +2303,11 @@ export const OrchestrationV2DomainEvent = Schema.Union([
   }),
   Schema.Struct({
     ...OrchestrationV2EventBase.fields,
+    type: Schema.Literal("subagent.feedback-updated"),
+    payload: OrchestrationV2SubagentFeedbackUpdated,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2EventBase.fields,
     type: Schema.Literals(["provider-session.attached", "provider-session.updated"]),
     payload: OrchestrationV2ProviderSession,
   }),
@@ -3230,6 +3272,11 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
   }),
   Schema.Struct({
     ...OrchestrationV2JsonEventBaseFields,
+    type: Schema.Literal("subagent.feedback-updated"),
+    payload: OrchestrationV2SubagentFeedbackUpdated,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2JsonEventBaseFields,
     type: Schema.Literals(["provider-session.attached", "provider-session.updated"]),
     payload: OrchestrationV2ProviderSessionJson,
   }),
@@ -3821,6 +3868,15 @@ export const OrchestrationV2Command = Schema.Union([
     parentThreadId: ThreadId,
     taskId: NodeId,
   }),
+  // For clients only: no MCP tool sends it, so an agent can't rate delegated work.
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.feedback.set"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    /** Null removes the rating. */
+    rating: Schema.NullOr(DelegatedTaskRating),
+  }),
   Schema.Struct({
     type: Schema.Literal("thread.created.record"),
     commandId: CommandId,
@@ -4123,6 +4179,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getThreadProjection: "orchestration.getThreadProjection",
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
+  getDelegatedWork: "orchestration.getDelegatedWork",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
@@ -4837,6 +4894,10 @@ export const OrchestrationV2RpcSchemas = {
   getNativeChildWork: {
     input: OrchestrationV2GetNativeChildWorkInput,
     output: OrchestrationV2GetNativeChildWorkResult,
+  },
+  getDelegatedWork: {
+    input: DelegatedWorkInput,
+    output: DelegatedWork,
   },
   getTurnItem: {
     input: OrchestrationV2GetTurnItemInput,

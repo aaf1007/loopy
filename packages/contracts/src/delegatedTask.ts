@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { IsoDateTime } from "./baseSchemas.ts";
+
 export const DelegatedTaskRole = Schema.Literals([
   "implementation",
   "research",
@@ -54,3 +56,13 @@ export const delegatedTaskModelFields = <Field>(
   delegatedResearchModelSelection: field,
   delegatedDesignModelSelection: field,
 });
+
+export const DelegatedTaskRating = Schema.Literals(["accepted", "reworked", "rejected"]);
+export type DelegatedTaskRating = typeof DelegatedTaskRating.Type;
+
+/** What a person said about a finished task. Never derived from its status, usage or text. */
+export const DelegatedTaskFeedback = Schema.Struct({
+  rating: DelegatedTaskRating,
+  ratedAt: IsoDateTime,
+});
+export type DelegatedTaskFeedback = typeof DelegatedTaskFeedback.Type;

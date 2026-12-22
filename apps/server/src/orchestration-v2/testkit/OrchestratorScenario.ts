@@ -193,6 +193,7 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "delegated_task.wake-policy":
     case "delegated_task.completion-delivery.acknowledge":
     case "delegated_task.completion-delivery.dispose":
+    case "delegated_task.feedback.set":
     case "thread.created.record":
       return [command.parentThreadId];
     case "thread.fork":
