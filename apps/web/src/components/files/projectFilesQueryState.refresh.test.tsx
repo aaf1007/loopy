@@ -162,6 +162,29 @@ describe("project query refresh", () => {
     }
   });
 
+  it("reports the version on disk while a draft from an older one is open", async () => {
+    const registry = AtomRegistry.make();
+    atomHooks.registry = registry;
+    projectMocks.optimisticFile.mockReturnValue(
+      Atom.make({ saved: false, data: { ...file("draft"), revision: "opened" } }),
+    );
+    projectMocks.readFile.mockReturnValue(
+      Atom.make(AsyncResult.success({ ...file("on disk"), revision: "newer" })),
+    );
+    try {
+      const query = useProjectFileQuery(environmentId, "/repo", "src/preview.ts");
+      expect(query.data?.contents).toBe("draft");
+      expect(query.revision).toBe("newer");
+      expect(projectMocks.readFile).toHaveBeenCalledWith({
+        environmentId,
+        input: { cwd: "/repo", relativePath: "src/preview.ts", forEdit: true },
+      });
+    } finally {
+      registry.dispose();
+      atomHooks.registry = null;
+    }
+  });
+
   it("refetches a listing when the workspace mutation changes, not when it is first read", async () => {
     let fetches = 0;
     const listing = Atom.make(() => {

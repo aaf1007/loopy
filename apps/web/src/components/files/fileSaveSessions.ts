@@ -228,16 +228,30 @@ export function useFileSaveSession(
   onPendingChange: FilePendingListener,
 ): void {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the lease is a mount-scoped external resource; React runs every unmount cleanup before mount setups, so a surface switch flushes before the next surface recovers.
-  useEffect(
-    () => fileSaveSessions.acquire({ environmentId, cwd, relativePath, revision }, onPendingChange),
-    [environmentId, cwd, relativePath, revision, onPendingChange],
-  );
+  useEffect(() => {
+    // A resumed draft keeps the version it started from, so a newer one on disk is a conflict.
+    const draft = getUnsavedProjectFileQueryData(environmentId, cwd, relativePath);
+    return fileSaveSessions.acquire(
+      { environmentId, cwd, relativePath, revision: draft?.revision ?? revision },
+      onPendingChange,
+    );
+  }, [environmentId, cwd, relativePath, revision, onPendingChange]);
 }
 
 export const flushFileSaveSession = fileSaveSessions.flush;
 
 export function changeFileSaveSession(target: FileSaveTarget, contents: string): void {
   fileSaveSessions.change(target, contents);
+}
+
+/** The complete file and its version, or null when it cannot be edited. */
+export async function readWorkingFile({ environmentId, cwd, relativePath }: FileSaveTarget) {
+  const result = await runAtomCommand(appAtomRegistry, projectEnvironment.readFileForEdit, {
+    environmentId,
+    input: { cwd, relativePath, forEdit: true },
+  });
+  if (result._tag !== "Success" || result.value.truncated || !result.value.revision) return null;
+  return { contents: result.value.contents, revision: result.value.revision };
 }
 
 export function resolveFileSaveFailure(

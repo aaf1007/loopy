@@ -148,6 +148,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
   ...(await original()),
   useProjectFileQuery: () => ({
     data: state.file,
+    revision: state.file?.revision,
     error: null,
     isPending: false,
     readError: null,
@@ -274,6 +275,7 @@ describe("source file focus", () => {
     state.file = {
       relativePath: "server.ts",
       contents: "const server = 1;\n",
+      revision: "opened",
       byteLength: 18,
       truncated: false,
     };
@@ -281,6 +283,17 @@ describe("source file focus", () => {
     await vi.waitFor(editorHasFocus);
     await userEvent.keyboard("x");
     await vi.waitFor(() => expect(deepActiveElement()?.textContent).toContain("xconst server"));
+    await vi.waitFor(() =>
+      expect(state.writeFile).toHaveBeenCalledWith({
+        environmentId,
+        input: {
+          cwd: "/workspace",
+          relativePath: "server.ts",
+          contents: "xconst server = 1;\n",
+          expectedRevision: "opened",
+        },
+      }),
+    );
 
     (deepActiveElement() as HTMLElement).blur();
     expect(focus.focus("panel", false)).toBe(true);
@@ -603,7 +616,9 @@ describe("rendered Markdown task saves", () => {
 
   it("still toggles and saves tasks from a complete read", async () => {
     using _settings = setup();
-    await using screen = await render(markdownPreview(false));
+    const preview = markdownPreview(false);
+    state.file = { ...state.file!, revision: "opened" };
+    await using screen = await render(preview);
     // The virtualized list mounts its pieces after measuring the viewport.
     await expect.element(screen.getByRole("checkbox")).toBeInTheDocument();
     using _timers = fakeTimers();
@@ -618,6 +633,7 @@ describe("rendered Markdown task saves", () => {
         cwd: "/workspace",
         relativePath: "tasks.md",
         contents: "- [x] Keep the rest of this file\n",
+        expectedRevision: "opened",
       },
     });
   });
