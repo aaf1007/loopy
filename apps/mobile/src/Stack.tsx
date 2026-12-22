@@ -41,6 +41,7 @@ import { PullRequestFilterSearchScreen } from "./features/pull-requests/PullRequ
 import { IssueAssigneesScreen } from "./features/issues/IssueAssigneesScreen";
 import { IssueEditScreen } from "./features/issues/IssueEditScreen";
 import { IssueLabelsScreen } from "./features/issues/IssueLabelsScreen";
+import { IssueThreadsScreen } from "./features/issues/IssueThreadsScreen";
 import { IssueFilterSearchScreen } from "./features/issues/IssueFilterSearchScreen";
 import { IssueRouteScreen } from "./features/issues/IssueRouteScreen";
 import {
@@ -655,6 +656,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     IssueAssignees: createNativeStackScreen({
       screen: IssueAssigneesScreen,
+      options: SEARCH_SHEET_ROUTE,
+    }),
+    IssueThreads: createNativeStackScreen({
+      screen: IssueThreadsScreen,
       options: SEARCH_SHEET_ROUTE,
     }),
     IssueFilterSearch: createNativeStackScreen({

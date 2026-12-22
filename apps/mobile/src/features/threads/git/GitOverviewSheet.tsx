@@ -42,6 +42,8 @@ import {
   useThreadRepositoryPins,
 } from "../../../state/thread-repository-pins";
 import { useThreadSelection } from "../../../state/use-thread-selection";
+import type { IssueParams } from "../../issues/issueParams";
+import { LinkedIssuesSection } from "../../issues/LinkedIssueRows";
 import { useSelectedThreadGitActions } from "../../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../../state/use-selected-thread-git-state";
 import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-worktree";
@@ -335,6 +337,11 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     }
   };
 
+  const openIssue = (params: IssueParams) => {
+    if (presentation === "sheet") navigation.dispatch(StackActions.replace("Issue", params));
+    else presentRoute(() => navigation.dispatch(StackActions.push("Issue", params)));
+  };
+
   // Background refreshes also report pending; using that query flag would stick the RefreshControl spinner.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = async () => {
@@ -488,6 +495,15 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             />
           ))}
         </ListSection>
+      ) : null}
+
+      {repository === undefined ? (
+        <LinkedIssuesSection
+          environmentId={environmentId}
+          threadId={threadId}
+          links={selectedThread?.issues ?? []}
+          onOpen={openIssue}
+        />
       ) : null}
 
       {currentWorktreePath ? (
