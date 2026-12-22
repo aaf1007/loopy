@@ -410,6 +410,9 @@ export const layer: Layer.Layer<
           : {
               initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
             }),
+        ...(providerThread.nativeMetadata?.itemIdentityScope === undefined
+          ? {}
+          : { initialProviderItemIdentityScope: providerThread.nativeMetadata.itemIdentityScope }),
       });
 
       // Rolled-back turns remain in audit history but no longer exist in the provider conversation.

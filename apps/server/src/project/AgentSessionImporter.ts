@@ -574,6 +574,9 @@ const make = Effect.gen(function* () {
           : {
               initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
             }),
+        ...(providerThread.nativeMetadata?.itemIdentityScope === undefined
+          ? {}
+          : { initialProviderItemIdentityScope: providerThread.nativeMetadata.itemIdentityScope }),
       })
       .pipe(
         Effect.flatMap((session) => session.readThreadSnapshot({ providerThread })),

@@ -8,6 +8,9 @@ clients read declared capabilities, never provider names.
 
 - **App IDs are primary; provider IDs are refs.** Never match native provider IDs globally without
   provider/session/thread scope, and never let child provider turn completions close a parent run.
+  Native session ids are not unique either: a local agent can number its sessions from 1 in every
+  process. An app ID derived from one also needs a scope that is stored with that native session,
+  survives a reload, and changes when a new session replaces it, even in the same thread.
 - **Route by provider instance, not driver kind.** Session state, catalogs, and credentials belong
   to a provider instance so two accounts on the same driver cannot share mutable state. Strip
   ambient credentials the instance did not configure.

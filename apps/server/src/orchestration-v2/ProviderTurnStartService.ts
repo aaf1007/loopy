@@ -982,6 +982,11 @@ export const layer: Layer.Layer<
                 initialProviderItemIdentityVersion:
                   providerThread.nativeMetadata.itemIdentityVersion,
               }),
+          ...(providerThread.nativeMetadata?.itemIdentityScope === undefined
+            ? {}
+            : {
+                initialProviderItemIdentityScope: providerThread.nativeMetadata.itemIdentityScope,
+              }),
         }),
       );
       if (sessionResult._tag === "Failure") {
