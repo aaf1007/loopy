@@ -1,11 +1,11 @@
-import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
 import { EnvironmentId, ThreadId, type ProjectReadFileResult } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
+import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { isMacPlatform } from "~/lib/utils";
 import {
   createWorkspaceFocusController,
@@ -16,6 +16,8 @@ import {
 const state = vi.hoisted(() => ({
   file: null as ProjectReadFileResult | null,
   optimistic: null as ProjectReadFileResult | null,
+  fileListeners: new Set<() => void>(),
+  resolvedTheme: "dark" as "light" | "dark",
   writeFile: vi.fn(),
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
   assetResources: [] as Array<import("@t3tools/contracts").AssetResource>,
@@ -58,7 +60,7 @@ vi.mock(import("~/remoteOpen"), async (original) => ({
 }));
 vi.mock(import("~/hooks/useTheme"), async (original) => ({
   ...(await original()),
-  useTheme: () => ({ resolvedTheme: "dark" }) as never,
+  useTheme: () => ({ resolvedTheme: state.resolvedTheme }) as never,
 }));
 vi.mock(import("~/hooks/useWorkspaceMutationRefresh"), () => ({
   useWorkspaceMutationRefresh: vi.fn(),
@@ -147,7 +149,7 @@ vi.mock(import("../DiffWorkerPoolProvider"), () => ({
 vi.mock(import("./projectFilesQueryState"), async (original) => ({
   ...(await original()),
   useProjectFileQuery: () => ({
-    data: state.file,
+    data: useSyncExternalStore(subscribeToFile, () => state.file),
     error: null,
     isPending: false,
     readError: null,
@@ -166,11 +168,19 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     contents: string,
   ) => {
     state.optimistic = { relativePath, contents, truncated: false, byteLength: contents.length };
+    // The real query serves the draft from the moment it is typed.
+    state.file = state.optimistic;
+    for (const listener of state.fileListeners) listener();
   },
   confirmProjectFileQueryData: () => true,
 }));
 
 import FilePreviewPanel from "./FilePreviewPanel";
+
+function subscribeToFile(listener: () => void) {
+  state.fileListeners.add(listener);
+  return () => state.fileListeners.delete(listener);
+}
 
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
@@ -181,6 +191,7 @@ function setup() {
   localStorage.setItem(keys[1]!, "true");
   state.file = null;
   state.optimistic = null;
+  state.resolvedTheme = "dark";
   state.assetUrl = { _tag: "Loading" };
   state.assetResources = [];
   state.openedBrowserUrls = [];
@@ -260,7 +271,7 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const panel = () => (
       <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
         <div data-right-panel-surface-content>{filePreview("server.ts")}</div>
@@ -310,7 +321,7 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     state.file = {
       relativePath: "server.ts",
       contents: "const server = 1;\n",
@@ -346,6 +357,85 @@ describe("source file focus", () => {
   });
 });
 
+describe("source file appearance", () => {
+  it("keeps the selection, draft, scroll and undo history when the theme changes", async () => {
+    using _settings = setup();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    await getSyntaxHighlighterPromise("typescript");
+    const sourceFile = (relativePath: string, name: string) => {
+      const contents = Array.from({ length: 200 }, (_, i) => `let ${name}${i + 1} = 0;`).join("\n");
+      return { relativePath, contents, byteLength: contents.length, truncated: false };
+    };
+    const panel = (relativePath: string) => (
+      <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
+        <div
+          data-right-panel-surface-content
+          style={{ height: 400, display: "flex", flexDirection: "column" }}
+        >
+          {filePreview(relativePath)}
+        </div>
+      </div>
+    );
+    const original = sourceFile("summary.ts", "value").contents;
+    const withLine120 = (line: string) => original.split("\n").with(119, line).join("\n");
+    const undo = () => userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+
+    state.file = sourceFile("summary.ts", "value");
+    await using screen = await render(panel("summary.ts"));
+    using _focus = {
+      [Symbol.dispose]: startWorkspaceFocus({ subscribe: () => () => {} } as never),
+    };
+    const row = (line: number) =>
+      screen.container
+        .querySelector("diffs-container")!
+        .shadowRoot!.querySelector<HTMLElement>(`[data-line="${line}"]`)!;
+    const keywordColor = (line: number) => getComputedStyle(row(line).querySelector("span")!).color;
+    const scroller = () => screen.container.querySelector(".file-preview-virtualizer")!;
+    await vi.waitFor(() => expect(scroller().scrollHeight).toBeGreaterThan(3000));
+    scroller().scrollTop = 2200;
+    await vi.waitFor(() => expect(row(120)).not.toBeNull());
+
+    await userEvent.click(row(120));
+    await userEvent.keyboard("{End} // total{Shift>}{ArrowLeft>5/}{/Shift}");
+    expect(state.file.contents).toBe(withLine120("let value120 = 0; // total"));
+    const { scrollTop } = scroller();
+    const darkKeyword = keywordColor(119);
+    expect(keywordColor(120)).toBe(darkKeyword);
+
+    state.resolvedTheme = "light";
+    await screen.rerender(panel("summary.ts"));
+    await vi.waitFor(() => {
+      expect(keywordColor(119)).not.toBe(darkKeyword);
+      expect(keywordColor(120)).toBe(keywordColor(119));
+    });
+
+    await userEvent.keyboard("starting sum");
+    expect(state.file.contents).toBe(withLine120("let value120 = 0; // starting sum"));
+    expect(scroller().scrollTop).toBe(scrollTop);
+    await undo();
+    expect(state.file.contents).toBe(withLine120("let value120 = 0; // total"));
+    await undo();
+    expect(state.file.contents).toBe(original);
+
+    // Leaves an edit that undo in the next file must not reach.
+    await userEvent.keyboard("x");
+    expect(state.file.contents).not.toBe(original);
+    const other = sourceFile("other.ts", "other");
+    state.file = other;
+    await screen.rerender(panel("other.ts"));
+    await userEvent.click(row(1));
+    await userEvent.keyboard("{End}y");
+    expect(state.file.contents).toBe(other.contents.replace("\n", "y\n"));
+    await undo();
+    expect(state.file.contents).toBe(other.contents);
+    await undo();
+    expect(state.file.contents).toBe(other.contents);
+  });
+});
+
 describe("source file scroll", () => {
   it("returns a file tab to where it was scrolled after another file was shown", async () => {
     using _settings = setup();
@@ -353,7 +443,7 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const sourceFile = (relativePath: string, lines: number) => {
       const contents = Array.from({ length: lines }, (_, i) => `const line${i} = ${i};`).join("\n");
       state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
@@ -420,7 +510,7 @@ describe("source file scroll", () => {
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["markdown"] });
+      await getSyntaxHighlighterPromise("markdown");
 
       const lines = Array.from({ length: 400 }, (_, index) => `line ${index + 1} markdown content`);
       const contents = `${lines.join("\n")}\n`;
@@ -528,7 +618,7 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const wrapped = "wrap ".repeat(60);
     const lines = Array.from({ length: 800 }, (_, i) => `const line${i} = "${wrapped}";`);
     lines.push(

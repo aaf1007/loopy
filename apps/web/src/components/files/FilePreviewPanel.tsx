@@ -1912,7 +1912,8 @@ export default function FilePreviewPanel({
             ) : (
               <DiffWorkerPoolProvider>
                 <EditableFileSurface
-                  key={`${relativePath}:${resolvedTheme}`}
+                  // Not keyed on the theme: a remount would drop the selection and undo history.
+                  key={relativePath}
                   environmentId={environmentId}
                   projectId={projectId}
                   cwd={cwd}
