@@ -9,6 +9,7 @@ import {
   applyReviewDiffMetadata,
   buildReviewParsedDiff,
   filterReviewParsedDiffToFolder,
+  reviewFilePatchRequest,
   type ReviewParsedDiff,
   type ReviewRenderableFile,
   type ReviewSectionItem,
@@ -18,6 +19,7 @@ import type {
   EnvironmentId,
   OrchestrationMessageContext,
   ReviewDiffFileStat,
+  ReviewDiffPreviewInput,
   ReviewDiffPreviewSource,
 } from "@t3tools/contracts";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -147,7 +149,8 @@ const EMPTY_REVIEW_FILES: ReadonlyArray<ReviewRenderableFile> = [];
 export function useReviewDiffData(input: {
   readonly threadKey: string | null;
   readonly environmentId: EnvironmentId | undefined;
-  readonly cwd: string | null;
+  /** The query `selectedSection` was read with; null for a turn. */
+  readonly previewInput: ReviewDiffPreviewInput | null;
   readonly selectedSection: ReviewSectionItem | null;
   readonly draftMessage: string;
   readonly draftContext: OrchestrationMessageContext | undefined;
@@ -183,8 +186,8 @@ export function useReviewDiffData(input: {
     [sectionDiff, repositoryFolder, repositoryFolders],
   );
   const registry = useContext(RegistryContext);
-  const { environmentId, cwd } = input;
-  const scope = JSON.stringify([environmentId, cwd, lazySource?.kind, source?.baseRef]);
+  const { environmentId, previewInput } = input;
+  const scope = JSON.stringify([environmentId, previewInput, source?.baseRef]);
   const hideTestFilesPreference = useHideTestFilesPreference();
   const { hideTestFiles } = hideTestFilesPreference;
   const lazyFiles = lazySource?.files;
@@ -202,7 +205,7 @@ export function useReviewDiffData(input: {
   );
   const queries = useMemo(
     () =>
-      !environmentId || !cwd || !lazySource
+      !environmentId || !previewInput || !lazySource
         ? []
         : (lazySource.files ?? []).map((file, index) =>
             indices.has(index)
@@ -211,23 +214,13 @@ export function useReviewDiffData(input: {
                   input: {
                     cacheKey: scope,
                     // Newer preview revisions refresh patches read under an older one.
-                    preview: { cwd, sourceKind: lazySource.kind },
-                    request: {
-                      cwd,
-                      ...(lazySource.baseRef ? { baseRef: lazySource.baseRef } : {}),
-                      ...(lazySource.mergeBase ? { mergeBase: lazySource.mergeBase } : {}),
-                      file: {
-                        path: file.path,
-                        previousPath: file.previousPath,
-                        ...(file.changeType ? { changeType: file.changeType } : {}),
-                        sourceKind: lazySource.kind,
-                      },
-                    },
+                    preview: previewInput,
+                    request: reviewFilePatchRequest(previewInput, lazySource, file),
                   },
                 })
               : null,
           ),
-    [environmentId, cwd, lazySource, indices, scope],
+    [environmentId, previewInput, lazySource, indices, scope],
   );
   const parsedQuery = useMemo(
     () =>

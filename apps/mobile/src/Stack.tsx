@@ -57,6 +57,7 @@ import {
   HardwareKeyboardCommandOverlay,
   HardwareKeyboardCommandProvider,
 } from "./features/keyboard/HardwareKeyboardCommandProvider";
+import { ReviewBaseBranchScreen } from "./features/review/ReviewBaseBranchScreen";
 import { ReviewCommentComposerSheet } from "./features/review/ReviewCommentComposerSheet";
 import { ReviewSheet } from "./features/review/ReviewSheet";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
@@ -760,6 +761,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ReviewSheet,
       linking: `${THREAD_LINKING_PREFIX}/review`,
       options: pageRoute(),
+    }),
+    ThreadReviewBase: createNativeStackScreen({
+      screen: ReviewBaseBranchScreen,
+      options: SEARCH_SHEET_ROUTE,
     }),
     ThreadReviewComment: createNativeStackScreen({
       screen: ReviewCommentComposerSheet,

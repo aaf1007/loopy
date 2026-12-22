@@ -7,7 +7,11 @@ import {
   buildReviewParsedDiff,
   buildReviewSectionItems,
   filterReviewParsedDiffToFolder,
+  getReviewSectionIdForCommit,
   resolveReviewSelectedSectionId,
+  reviewFilePatchRequest,
+  reviewPreviewInput,
+  reviewSectionCommitSha,
   type ReviewRenderableFile,
   type ReviewSectionItem,
 } from "./reviewModel";
@@ -68,7 +72,7 @@ describe("buildReviewSectionItems", () => {
       ],
       gitSections: [],
       turnDiffById: {},
-      gitSectionStates: { "working-tree": null, "branch-range": null },
+      gitSectionStates: { "working-tree": null, "branch-range": null, commit: null },
     });
 
     expect(sections).toMatchObject([
@@ -380,17 +384,125 @@ describe("buildReviewSectionItems", () => {
       }).map((section) => [section.id, section.diff === null, section.isLoading]);
 
     expect(
-      build([source("working-tree")], { "working-tree": null, "branch-range": "failed" }),
+      build([source("working-tree")], {
+        "working-tree": null,
+        "branch-range": "failed",
+        commit: null,
+      }),
     ).toEqual([
       ["git:working-tree", false, false],
       ["git:branch-range", true, false],
     ]);
     expect(
-      build([source("branch-range")], { "working-tree": "loading", "branch-range": null }),
+      build([source("branch-range")], {
+        "working-tree": "loading",
+        "branch-range": null,
+        commit: null,
+      }),
     ).toEqual([
       ["git:working-tree", true, true],
       ["git:branch-range", false, false],
     ]);
+  });
+
+  it("gives the picked commit a section that stays selected while it loads or fails", () => {
+    const sectionId = getReviewSectionIdForCommit("abc1234def");
+    const build = (
+      commit: "loading" | "failed" | null,
+      gitSections: Parameters<typeof buildReviewSectionItems>[0]["gitSections"] = [],
+      commitSha: string | null = reviewSectionCommitSha(sectionId),
+    ) =>
+      buildReviewSectionItems({
+        checkpoints: [],
+        gitSections,
+        turnDiffById: {},
+        gitSectionStates: { "working-tree": null, "branch-range": "loading", commit },
+        commitSha,
+      });
+
+    for (const state of ["loading", "failed"] as const) {
+      const sections = build(state);
+      expect(resolveReviewSelectedSectionId(sections, sectionId)).toBe(sectionId);
+      expect(sections.at(-1)).toMatchObject({ kind: "commit", title: "Commit", diff: null });
+    }
+    expect(
+      build(null, [
+        {
+          id: "abc1234def",
+          kind: "commit",
+          title: "Commit abc1234",
+          commitSubject: "Fix the parser",
+          baseRef: "parent",
+          headRef: "abc1234def",
+          diff: "",
+          diffHash: "hash",
+          truncated: false,
+        },
+      ]).at(-1),
+    ).toMatchObject({ id: sectionId, title: "Fix the parser", subtitle: "abc1234" });
+    expect(build("loading", [], null).map((section) => section.kind)).toEqual(["branch-range"]);
+  });
+});
+
+describe("review comparisons", () => {
+  const comparison = { commitSha: null, baseRef: null, ignoreWhitespace: false };
+
+  it("asks only for what differs from the default comparison", () => {
+    expect(reviewPreviewInput("/work", "branch-range", comparison)).toEqual({
+      cwd: "/work",
+      sourceKind: "branch-range",
+    });
+    expect(reviewPreviewInput("/work", "commit", comparison)).toBeNull();
+
+    const picked = { commitSha: "abc", baseRef: "release", ignoreWhitespace: true };
+    expect(reviewPreviewInput("/work", "branch-range", picked)).toEqual({
+      cwd: "/work",
+      sourceKind: "branch-range",
+      baseRef: "release",
+      ignoreWhitespace: true,
+    });
+    // A base means nothing to the other two, so changing it must not reload them.
+    expect(reviewPreviewInput("/work", "working-tree", picked)).toEqual({
+      cwd: "/work",
+      sourceKind: "working-tree",
+      ignoreWhitespace: true,
+    });
+    expect(reviewPreviewInput("/work", "commit", picked)).toEqual({
+      cwd: "/work",
+      commitSha: "abc",
+      ignoreWhitespace: true,
+    });
+  });
+
+  it("reads a large diff's files from the comparison on screen", () => {
+    const file = { path: "a.ts", previousPath: null, additions: 1, deletions: 0 };
+    const source = {
+      id: "source",
+      title: "",
+      headRef: null,
+      diff: "",
+      diffHash: "hash",
+      truncated: true,
+    };
+    expect(
+      reviewFilePatchRequest(
+        { cwd: "/work", commitSha: "abc", ignoreWhitespace: true },
+        { ...source, kind: "commit", baseRef: "parent" },
+        file,
+      ),
+    ).toEqual({
+      cwd: "/work",
+      commitSha: "abc",
+      ignoreWhitespace: true,
+      file: { path: "a.ts", previousPath: null, sourceKind: "commit" },
+    });
+    expect(
+      reviewFilePatchRequest(
+        { cwd: "/work", sourceKind: "branch-range" },
+        { ...source, kind: "branch-range", baseRef: "main", mergeBase: "f00" },
+        file,
+      ),
+    ).toMatchObject({ baseRef: "main", mergeBase: "f00", file: { sourceKind: "branch-range" } });
   });
 });
 

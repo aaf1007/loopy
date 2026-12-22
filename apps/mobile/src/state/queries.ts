@@ -308,9 +308,10 @@ export function useBranches(input: {
 export function usePaginatedBranches(target: VcsRefTarget) {
   const resolve = useMessages();
   const query = target.query?.trim() ?? "";
+  const includeMatchingRemoteRefs = target.includeMatchingRemoteRefs === true;
   const targetKey =
     target.environmentId !== null && target.cwd !== null
-      ? JSON.stringify([target.environmentId, target.cwd, query])
+      ? JSON.stringify([target.environmentId, target.cwd, query, includeMatchingRemoteRefs])
       : null;
   const [pagination, setPagination] = useState<{
     readonly targetKey: string | null;
@@ -330,12 +331,13 @@ export function usePaginatedBranches(target: VcsRefTarget) {
                 cwd: target.cwd!,
                 ...(query.length > 0 ? { query } : {}),
                 ...(cursor === undefined ? {} : { cursor }),
+                ...(includeMatchingRemoteRefs ? { includeMatchingRemoteRefs } : {}),
                 limit: VCS_REF_LIST_LIMIT,
               },
             }),
           )
         : [],
-    [target.environmentId, target.cwd, query, cursors],
+    [target.environmentId, target.cwd, query, includeMatchingRemoteRefs, cursors],
   );
   const pagesAtom = useMemo(
     () =>
