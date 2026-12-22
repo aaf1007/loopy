@@ -51,6 +51,7 @@ const reactTests = [
   "src/features/settings/DefaultModelSettings.test.tsx",
   "src/features/settings/components/BranchNamingSettings.test.tsx",
   "src/features/settings/components/SettingsDragHandle.test.tsx",
+  "src/features/settings/SettingsProviderModelsRouteScreen.test.tsx",
   "src/features/threads/ThreadMarkdownImage.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",
   "src/features/threads/BotProjectThreadCard.test.tsx",

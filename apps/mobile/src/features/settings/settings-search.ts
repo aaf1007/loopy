@@ -146,6 +146,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg("sign in", { $context: "settings search keyword" }),
     msg("login", { $context: "settings search keyword" }),
     msg("auth", { $context: "settings search keyword" }),
+    msg("hide models", { $context: "settings search keyword" }),
+    msg("favorite models", { $context: "settings search keyword" }),
+    msg("model order", { $context: "settings search keyword" }),
   ],
   SettingsEnvironmentSourceControl: [
     "git",
