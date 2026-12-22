@@ -110,12 +110,45 @@ export const make = Effect.gen(function* () {
     return yield* git.getReviewBranchCommits(input);
   });
 
+  /** A diff limited to one path cannot see that Git staged it as a rename. */
+  const findStagedRename = Effect.fn("ReviewService.findStagedRename")(
+    function* (root: string, repositoryPath: string) {
+      const renames = yield* git.execute({
+        operation: "ReviewService.findStagedRename",
+        cwd: root,
+        args: [
+          "diff",
+          "--cached",
+          "--find-renames",
+          "--diff-filter=R",
+          "--name-status",
+          "-z",
+          "HEAD",
+          "--",
+        ],
+        allowNonZeroExit: true,
+      });
+      const fields = renames.exitCode === 0 ? renames.stdout.split("\0") : [];
+      // Each rename is a status, the old path and the new path.
+      for (let index = 0; index + 2 < fields.length; index += 3) {
+        if (fields[index + 2] === repositoryPath) return fields[index + 1] ?? null;
+      }
+      return null;
+    },
+    Effect.orElseSucceed(() => null),
+  );
+
   const getDiffPreview: ReviewService["Service"]["getDiffPreview"] = Effect.fn(
     "ReviewService.getDiffPreview",
   )(function* (input) {
     yield* assertWorkspaceBoundCwd("ReviewService.getDiffPreview", input.cwd);
 
-    const handle = yield* vcsRegistry.detect({ cwd: input.cwd, requestedKind: "auto" });
+    const file = input.file && path.isAbsolute(input.file.path) ? input.file : null;
+    // The repository that holds the file's folder may be nested in the workspace or contain it.
+    const folder = file ? path.dirname(file.path) : input.cwd;
+    if (file) yield* assertWorkspaceBoundCwd("ReviewService.getDiffPreview", folder);
+
+    const handle = yield* vcsRegistry.detect({ cwd: folder, requestedKind: "auto" });
     if (!handle) {
       return {
         cwd: input.cwd,
@@ -123,8 +156,29 @@ export const make = Effect.gen(function* () {
         sources: [],
       };
     }
+    if (!file) return yield* git.getReviewDiffPreview(input);
 
-    return yield* git.getReviewDiffPreview(input);
+    const root = yield* canonicalizePath(handle.repository.rootPath);
+    const repositoryPath = path
+      .relative(root, path.join(yield* canonicalizePath(folder), path.basename(file.path)))
+      .split(path.sep)
+      .join("/");
+    const read = (previousPath: string | null) =>
+      git
+        .getReviewDiffPreview({
+          ...input,
+          cwd: root,
+          file: { ...file, path: repositoryPath, previousPath },
+        })
+        .pipe(Effect.map((preview) => ({ ...preview, cwd: input.cwd })));
+
+    const preview = yield* read(file.previousPath);
+    const looksNew = preview.sources.some((source) =>
+      source.files?.some((entry) => entry.changeType === "new"),
+    );
+    if (file.previousPath !== null || !looksNew) return preview;
+    const renamedFrom = yield* findStagedRename(root, repositoryPath);
+    return renamedFrom === null ? preview : yield* read(renamedFrom);
   });
 
   const getDiffFileContents: ReviewService["Service"]["getDiffFileContents"] = Effect.fn(

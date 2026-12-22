@@ -39,6 +39,7 @@ import {
 } from "../files/projectFilesQueryState";
 import { Button } from "../ui/button";
 import { DiffEditorControls } from "./DiffEditorControls";
+import { diffLineMarks, LINE_MARKS_UNSAFE_CSS, paintLineMarks } from "./lineMarks";
 
 async function readWorkingFile({ environmentId, cwd, relativePath }: FileSaveTarget) {
   const result = await runAtomCommand(appAtomRegistry, projectEnvironment.readFileForEdit, {
@@ -107,28 +108,7 @@ export default function DiffEditor({
   return <WorkingFileEditor {...props} source={source} />;
 }
 
-const editorCss =
-  DIFF_SURFACE_THEME_UNSAFE_CSS +
-  `
-[data-column-number][data-change="added"] { box-shadow: inset 3px 0 var(--color-emerald-500); }
-[data-column-number][data-change="modified"] { box-shadow: inset 3px 0 var(--color-blue-500); }
-[data-column-number][data-change="removed"] { box-shadow: inset 3px -2px var(--color-red-500); }
-`;
-
-function changeMarkers(original: FileContents | null, file: FileContents) {
-  const markers = new Map<number, string>();
-  const diff = parseDiffFromFile(original, file);
-  for (const hunk of diff.hunks) {
-    for (const block of hunk.hunkContent) {
-      if (block.type !== "change") continue;
-      if (!block.additions) markers.set(Math.max(1, block.additionLineIndex), "removed");
-      for (let index = 0; index < block.additions; index++) {
-        markers.set(block.additionLineIndex + index + 1, block.deletions ? "modified" : "added");
-      }
-    }
-  }
-  return markers;
-}
+const editorCss = DIFF_SURFACE_THEME_UNSAFE_CSS + LINE_MARKS_UNSAFE_CSS;
 
 function WorkingFileEditor({
   source,
@@ -224,18 +204,13 @@ function WorkingFileEditor({
       ? parseDiffFromFile(original, view.file)
       : null;
   const markedContents = useDebouncedValue(diff ? null : latest, 300);
-  const markers =
+  const marks =
     markedContents === null
       ? null
-      : changeMarkers(original, { name: view.file.name, contents: markedContents });
-  const markGutter = (node: HTMLElement) => {
-    for (const cell of node.shadowRoot?.querySelectorAll<HTMLElement>("[data-column-number]") ??
-      []) {
-      const kind = markers?.get(Number(cell.dataset.columnNumber));
-      if (kind) cell.dataset.change = kind;
-      else delete cell.dataset.change;
-    }
-  };
+      : diffLineMarks(
+          parseDiffFromFile(original, { name: view.file.name, contents: markedContents }),
+        );
+  const markGutter = (node: HTMLElement) => paintLineMarks(node, marks);
   const compare = async () => {
     closing.current = false;
     const disk = await readWorkingFile(target);

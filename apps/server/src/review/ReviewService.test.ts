@@ -1,8 +1,11 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProjectId } from "@t3tools/contracts";
 
@@ -12,6 +15,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import * as ReviewService from "./ReviewService.ts";
 
@@ -26,6 +30,8 @@ function layer(input: {
   readonly trackedFolders?: ReadonlyArray<string>;
   readonly threadWorktrees?: ReadonlyArray<{ worktreePath: string; deleted?: boolean }>;
   readonly gitWorktrees?: ReadonlyArray<string>;
+  /** Runs Git on real repositories in place of the mocks. */
+  readonly realGit?: boolean;
 }) {
   const projectRoots = input.projectRoots ?? [];
   return ReviewService.layer.pipe(
@@ -79,20 +85,24 @@ function layer(input: {
       }),
     ),
     Layer.provide(
-      Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
-        get: () => Effect.die("unexpected VCS registry get"),
-        resolve: () => Effect.die("unexpected VCS registry resolve"),
-        detect: (request) =>
-          Effect.sync(() => {
-            input.detectCalls?.push({ cwd: request.cwd });
-            return null;
+      input.realGit
+        ? VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer))
+        : Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({
+            get: () => Effect.die("unexpected VCS registry get"),
+            resolve: () => Effect.die("unexpected VCS registry resolve"),
+            detect: (request) =>
+              Effect.sync(() => {
+                input.detectCalls?.push({ cwd: request.cwd });
+                return null;
+              }),
           }),
-      }),
     ),
     Layer.provide(
-      Layer.mock(GitVcsDriver.GitVcsDriver)({
-        listWorktreePaths: () => Effect.succeed([...(input.gitWorktrees ?? [])]),
-      }),
+      input.realGit
+        ? GitVcsDriver.layer
+        : Layer.mock(GitVcsDriver.GitVcsDriver)({
+            listWorktreePaths: () => Effect.succeed([...(input.gitWorktrees ?? [])]),
+          }),
     ),
     Layer.provide(
       ServerSettings.ServerSettingsService.layerTest({
@@ -101,7 +111,7 @@ function layer(input: {
       }),
     ),
     Layer.provide(ServerConfig.layerTest(input.workspaceRoot, input.baseDir)),
-    Layer.provideMerge(NodeServices.layer),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 }
 
@@ -315,4 +325,126 @@ describe("ReviewService", () => {
       assert.strictEqual(result.cwd, checkout);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  describe("a file named by its absolute path", () => {
+    const gitRepository = Effect.fnUntraced(function* (root: string) {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const git = (...args: ReadonlyArray<string>) =>
+        spawner.string(
+          ChildProcess.make(
+            "git",
+            ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+            { cwd: root },
+          ),
+        );
+      const write = Effect.fnUntraced(function* (file: string, contents: string) {
+        yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+        yield* fs.writeFileString(path.join(root, file), contents);
+      });
+      yield* fs.makeDirectory(root, { recursive: true });
+      yield* git("init", "--quiet");
+      return { root, git, write };
+    });
+    const reviewFile = Effect.fnUntraced(function* (cwd: string, file: string) {
+      const review = yield* ReviewService.ReviewService;
+      const preview = yield* review.getDiffPreview({
+        cwd,
+        sourceKind: "working-tree",
+        file: { path: file, previousPath: null, sourceKind: "working-tree" },
+      });
+      assert.strictEqual(preview.cwd, cwd);
+      return preview.sources[0];
+    });
+
+    it.effect("compares it with HEAD in the repository that holds it", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const base = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-file-" });
+        const repository = yield* gitRepository(`${base}/repository`);
+        yield* repository.write("notes.txt", "root\n");
+        yield* repository.write("app/notes.txt", "one\ntwo\nthree\n");
+        yield* repository.git("add", ".");
+        yield* repository.git("commit", "--quiet", "-m", "initial");
+        const nested = yield* gitRepository(`${repository.root}/app/nested`);
+        yield* nested.write("new.txt", "no commits yet\n");
+        yield* fs.symlink(`${repository.root}/app`, `${base}/linked`);
+        yield* fs.makeDirectory(`${base}/plain`);
+        yield* fs.writeFileString(`${base}/plain/notes.txt`, "not in git\n");
+
+        yield* Effect.gen(function* () {
+          const app = `${repository.root}/app`;
+          // The same name exists at the repository root; only the open file may answer.
+          yield* repository.write("notes.txt", "root changed\n");
+          assert.deepStrictEqual((yield* reviewFile(app, `${app}/notes.txt`))?.files, []);
+
+          yield* repository.write("app/notes.txt", "one\nTWO\nthree\n");
+          yield* repository.git("add", "app/notes.txt");
+          yield* repository.write("app/notes.txt", "one\nTWO\nthree\nfour\n");
+          for (const cwd of [app, `${base}/linked`]) {
+            const tracked = yield* reviewFile(cwd, `${cwd}/notes.txt`);
+            assert.include(tracked?.diff, "-two\n+TWO\n three\n+four\n");
+            assert.strictEqual(tracked?.files?.[0]?.path, "app/notes.txt");
+          }
+
+          yield* repository.write("app/new.txt", "untracked\n");
+          const untracked = yield* reviewFile(app, `${app}/new.txt`);
+          assert.strictEqual(untracked?.files?.[0]?.changeType, "new");
+          assert.include(untracked?.diff, "+untracked\n");
+
+          yield* repository.write(".gitignore", "secret.txt\n");
+          yield* repository.write("app/secret.txt", "ignored\n");
+          assert.strictEqual((yield* reviewFile(app, `${app}/secret.txt`))?.diff, "");
+
+          const unborn = yield* reviewFile(app, `${nested.root}/new.txt`);
+          assert.strictEqual(unborn?.files?.[0]?.path, "new.txt");
+          assert.include(unborn?.diff, "+no commits yet\n");
+
+          assert.isUndefined(yield* reviewFile(`${base}/plain`, `${base}/plain/notes.txt`));
+        }).pipe(
+          Effect.provide(layer({ workspaceRoot: base, baseDir: `${base}/state`, realGit: true })),
+        );
+      }).pipe(Effect.provide(NodeServices.layer)),
+    );
+
+    it.effect("follows a staged rename to the file's name in HEAD", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const base = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-file-" });
+        const repository = yield* gitRepository(`${base}/repository`);
+        yield* repository.write("before.txt", "one\ntwo\nthree\nfour\nfive\n");
+        yield* repository.git("add", ".");
+        yield* repository.git("commit", "--quiet", "-m", "initial");
+        yield* repository.git("mv", "before.txt", "after.txt");
+        yield* repository.write("after.txt", "one\ntwo\nTHREE\nfour\nfive\n");
+
+        const source = yield* reviewFile(repository.root, `${repository.root}/after.txt`).pipe(
+          Effect.provide(layer({ workspaceRoot: base, baseDir: `${base}/state`, realGit: true })),
+        );
+        assert.strictEqual(source?.files?.[0]?.previousPath, "before.txt");
+        assert.include(source?.diff, " two\n-three\n+THREE\n four\n");
+      }).pipe(Effect.provide(NodeServices.layer)),
+    );
+
+    it.effect("rejects a file whose folder is outside every known workspace", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-workspace-" });
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-base-" });
+        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-outside-" });
+        yield* fs.symlink(outside, `${workspaceRoot}/linked`);
+        const detectCalls: Array<{ readonly cwd: string }> = [];
+
+        for (const folder of [outside, `${workspaceRoot}/linked`]) {
+          const error = yield* reviewFile(workspaceRoot, `${folder}/secret.txt`).pipe(
+            Effect.flip,
+            Effect.provide(layer({ workspaceRoot, baseDir, detectCalls })),
+          );
+          assert.strictEqual(error._tag, "VcsRepositoryDetectionError");
+        }
+        assert.deepStrictEqual(detectCalls, []);
+      }).pipe(Effect.provide(NodeServices.layer)),
+    );
+  });
 });
