@@ -57,6 +57,8 @@ interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult>
   readonly isMissing: boolean;
   readonly isNotFile: boolean;
   readonly isFile: boolean;
+  /** The last disk read, without an unsaved or unconfirmed edit. */
+  readonly savedContents: string | null;
 }
 
 function getProjectEntriesQueryAtom(
@@ -342,6 +344,7 @@ export function useProjectFileQuery(
     isNotFile,
     // A folder error overrides cached contents retained across failed refreshes.
     isFile: !isNotFile && (data !== null || readError?.failure === "binary_file"),
+    savedContents: isMissing ? null : (readData?.contents ?? null),
     refresh,
   };
 }
