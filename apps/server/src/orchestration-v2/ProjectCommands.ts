@@ -42,6 +42,9 @@ export interface ProjectMetaUpdateCommand {
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
   readonly pinned?: boolean;
   readonly archived?: boolean;
+  /** Put back as they were, over `pinned` and `archived`, which take the current time. */
+  readonly pinnedAt?: string | null;
+  readonly archivedAt?: string | null;
 }
 
 export interface ProjectDeleteCommand {
@@ -226,6 +229,8 @@ export function planProjectCommand(input: {
           ...(command.archived === undefined
             ? {}
             : { archivedAt: command.archived ? (project.archivedAt ?? occurredAt) : null }),
+          ...(command.pinnedAt === undefined ? {} : { pinnedAt: command.pinnedAt }),
+          ...(command.archivedAt === undefined ? {} : { archivedAt: command.archivedAt }),
           updatedAt: occurredAt,
         },
       });

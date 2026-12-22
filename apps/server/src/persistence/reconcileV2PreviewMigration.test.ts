@@ -98,6 +98,7 @@ describe("V2 preview upgrade", () => {
         [116, "StudioAutomations"],
         [117, "GitHubStartFailures"],
         [118, "BotHomeIndexJsonValid"],
+        [119, "AgentSettingsChanges"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -239,6 +240,7 @@ describe("V2 preview upgrade", () => {
         [116, "StudioAutomations"],
         [117, "GitHubStartFailures"],
         [118, "BotHomeIndexJsonValid"],
+        [119, "AgentSettingsChanges"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

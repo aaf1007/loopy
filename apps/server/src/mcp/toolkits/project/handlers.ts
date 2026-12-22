@@ -16,6 +16,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
+import * as AgentSettingsChanges from "../../../agentSettings/AgentSettingsChanges.ts";
 import {
   homeLaunchRequestId,
   OrchestratorRuntimeModeAboveCeilingError,
@@ -742,9 +743,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   ),
   t3_project_update: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
-      const projects = yield* Project.ProjectService;
-      const updated = yield* projects
-        .update({ ...input, commandId: yield* newCommandId() })
+      const changes = yield* AgentSettingsChanges.AgentSettingsChanges;
+      const source = McpInvocationContext.settingsChangeSource(
+        yield* McpInvocationContext.McpInvocationContext,
+      );
+      const updated = yield* changes
+        .updateProject({ ...input, commandId: yield* newCommandId() }, source)
         .pipe(Effect.mapError(projectFailure));
       return (yield* withSavedProjectSettings)(updated);
     }),

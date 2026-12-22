@@ -17,6 +17,7 @@ import { isWslSharePath } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -24,6 +25,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -65,6 +67,22 @@ export interface ProjectUpdateInput extends ProjectUpdatePayload {
   /** Added to, and removed by path from, the list the project has when the update commits. */
   readonly trackFolders?: ReadonlyArray<ProjectTrackedFolder> | undefined;
   readonly untrackFolders?: ReadonlyArray<string> | undefined;
+  readonly pinnedAt?: string | null | undefined;
+  readonly archivedAt?: string | null | undefined;
+}
+
+/** A project's stored settings around one update, both read under the project's lock. */
+export interface ProjectSettingsCommit {
+  readonly before: ProjectStore.ProjectSettings;
+  readonly after: ProjectStore.ProjectSettings;
+}
+
+export interface ProjectRestoreInput {
+  readonly commandId: CommandId;
+  readonly projectId: ProjectId;
+  /** The settings to put back, and what each has to hold for that. Both have the same keys. */
+  readonly before: Partial<ProjectStore.ProjectSettings>;
+  readonly after: Partial<ProjectStore.ProjectSettings>;
 }
 
 export interface ProjectBootstrapInput extends ProjectCreateInput {}
@@ -154,7 +172,21 @@ export class ProjectService extends Context.Service<
       { readonly project: Project; readonly created: boolean },
       ProjectServiceError
     >;
-    readonly update: (input: ProjectUpdateInput) => Effect.Effect<Project, ProjectServiceError>;
+    readonly update: (
+      input: ProjectUpdateInput,
+      /** Runs before another update can, and can't be interrupted once the update commits. */
+      onCommitted?: (commit: ProjectSettingsCommit) => Effect.Effect<void>,
+    ) => Effect.Effect<Project, ProjectServiceError>;
+    /**
+     * Puts back settings that still hold `after`, in one update. The others are left as they are;
+     * the result names those that hold neither value.
+     */
+    readonly restore: (
+      input: ProjectRestoreInput,
+    ) => Effect.Effect<
+      { readonly changedSince: ReadonlyArray<keyof ProjectStore.ProjectSettings> },
+      ProjectServiceError
+    >;
     readonly delete: (input: ProjectDeleteInput) => Effect.Effect<Project, ProjectServiceError>;
     readonly getById: (
       projectId: ProjectId,
@@ -387,10 +419,11 @@ export const make = Effect.gen(function* () {
   const commit = Effect.fn("ProjectService.commit")(function* (
     initial: ProjectCommand,
     // Decides the command from the row as it is under the project's lock; null commits nothing.
-    // It must keep the command's type and workspace root, which pick the locks.
+    // It must keep the command's type and may not name another workspace root: they pick the locks.
     refine?: (
       current: ProjectStore.ProjectRow | undefined,
     ) => Effect.Effect<ProjectCommand | null, ProjectServiceError>,
+    onCommitted?: (commit: ProjectSettingsCommit) => Effect.Effect<void>,
   ) {
     const { projectId } = initial;
     const dispatchError = (cause: unknown) =>
@@ -424,13 +457,33 @@ export const make = Effect.gen(function* () {
         now,
       });
       if (Result.isSuccess(planned)) {
-        const { receipt } = yield* eventSink.commitProjectCommand({
-          commandId: command.commandId,
-          projectId,
-          commandType: command.type,
-          acceptedAt: now,
-          event: planned.success,
-        });
+        const { receipt } = yield* eventSink
+          .commitProjectCommand({
+            commandId: command.commandId,
+            projectId,
+            commandType: command.type,
+            acceptedAt: now,
+            event: planned.success,
+          })
+          .pipe(
+            Effect.tap(({ committed }) =>
+              onCommitted === undefined || !committed || project === undefined
+                ? Effect.void
+                : readRow(projectId, { includeDeleted: true }).pipe(
+                    Effect.flatMap(
+                      Option.match({
+                        onNone: () => Effect.void,
+                        onSome: (row) =>
+                          onCommitted({
+                            before: ProjectStore.projectSettings(project),
+                            after: ProjectStore.projectSettings(row),
+                          }),
+                      }),
+                    ),
+                  ),
+            ),
+            Effect.uninterruptible,
+          );
         return { receipt };
       }
       const receipt = yield* eventSink.commitRejectedProjectCommand({
@@ -562,88 +615,140 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  const update: ProjectService["Service"]["update"] = Effect.fn("ProjectService.update")(
-    function* (input) {
-      const existing = yield* readRow(input.projectId);
-      if (Option.isNone(existing)) {
-        return yield* new ProjectNotFoundError({ projectId: input.projectId });
-      }
-      const previousRoot = existing.value.workspaceRoot;
-      if (input.workspaceRoot !== undefined && input.workspaceRoot !== previousRoot) {
-        yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
-      }
-      const workspaceRoot =
-        input.workspaceRoot === undefined
-          ? previousRoot
-          : yield* normalizeWorkspaceRoot({
-              projectId: input.projectId,
-              workspaceRoot: input.workspaceRoot,
-            });
-      if (workspaceRoot !== previousRoot) {
-        yield* rejectWorktreeContainer(input.projectId, workspaceRoot);
-      }
-      const command = {
+  const applyUpdate = Effect.fn("ProjectService.applyUpdate")(function* (
+    input: ProjectUpdateInput,
+    options: {
+      /** Picks what to write from the row as it is under the lock; null writes nothing. */
+      readonly narrow?: (current: ProjectStore.ProjectRow) => ProjectUpdateInput | null;
+      readonly onCommitted?: ((commit: ProjectSettingsCommit) => Effect.Effect<void>) | undefined;
+    },
+  ) {
+    const existing = yield* readRow(input.projectId);
+    if (Option.isNone(existing)) {
+      return yield* new ProjectNotFoundError({ projectId: input.projectId });
+    }
+    const previousRoot = existing.value.workspaceRoot;
+    if (input.workspaceRoot !== undefined && input.workspaceRoot !== previousRoot) {
+      yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
+    }
+    const workspaceRoot =
+      input.workspaceRoot === undefined
+        ? previousRoot
+        : yield* normalizeWorkspaceRoot({
+            projectId: input.projectId,
+            workspaceRoot: input.workspaceRoot,
+          });
+    if (workspaceRoot !== previousRoot) {
+      yield* rejectWorktreeContainer(input.projectId, workspaceRoot);
+    }
+    const commandFor = (wanted: ProjectUpdateInput) =>
+      ({
         type: "project.meta.update",
         commandId: input.commandId,
         projectId: input.projectId,
-        ...(input.title === undefined ? {} : { title: input.title }),
-        ...(workspaceRoot === previousRoot ? {} : { workspaceRoot }),
-        ...(input.defaultModelSelection === undefined
+        ...(wanted.title === undefined ? {} : { title: wanted.title }),
+        ...(wanted.workspaceRoot === undefined || workspaceRoot === previousRoot
           ? {}
-          : { defaultModelSelection: input.defaultModelSelection }),
-        ...(input.autoPull === undefined ? {} : { autoPull: input.autoPull }),
-        ...(input.projectIcon === undefined ? {} : { projectIcon: input.projectIcon }),
-        ...(input.faviconPath === undefined ? {} : { faviconPath: input.faviconPath }),
-        ...(input.defaultThreadEnvMode === undefined
+          : { workspaceRoot }),
+        ...(wanted.defaultModelSelection === undefined
           ? {}
-          : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
-        ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
-        ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
-        ...(input.archived === undefined ? {} : { archived: input.archived }),
-      } as const;
-      // Checked against the row under the lock: an update that ran meanwhile may have moved the
-      // project's folder or changed what it tracks.
-      yield* commit(
-        command,
-        Effect.fnUntraced(function* (current) {
-          if (current === undefined || current.deletedAt !== null) return command;
-          const root = command.workspaceRoot ?? current.workspaceRoot;
-          // Moving the project's folder re-checks the folders it keeps tracking.
-          const untracked = new Set(
-            (input.untrackFolders ?? []).map((entry) => path.resolve(entry)),
-          );
-          const tracking = input.trackFolders ?? [];
-          if (
-            input.trackedFolders === undefined &&
-            untracked.size === 0 &&
-            tracking.length === 0 &&
-            root === current.workspaceRoot
-          )
-            return command;
-          const listed: ReadonlyArray<ProjectTrackedFolder> =
-            input.trackedFolders ?? current.trackedFolders;
-          const kept = listed.filter(
-            (folder) => folder.discovered !== true && !untracked.has(path.resolve(folder.path)),
-          );
-          const trackedFolders = yield* normalizeTrackedFolders(
-            input.projectId,
-            root,
-            [
-              ...kept,
-              ...tracking.filter(
-                (folder) =>
-                  !kept.some((entry) => path.resolve(entry.path) === path.resolve(folder.path)),
-              ),
-            ],
-            current.trackedFolders,
-          );
-          return { ...command, trackedFolders };
-        }),
-      );
-      if (workspaceRoot !== previousRoot || input.faviconPath !== undefined) {
-        yield* projectEnrichment.invalidate([previousRoot, workspaceRoot]);
-      }
+          : { defaultModelSelection: wanted.defaultModelSelection }),
+        ...(wanted.autoPull === undefined ? {} : { autoPull: wanted.autoPull }),
+        ...(wanted.projectIcon === undefined ? {} : { projectIcon: wanted.projectIcon }),
+        ...(wanted.faviconPath === undefined ? {} : { faviconPath: wanted.faviconPath }),
+        ...(wanted.defaultThreadEnvMode === undefined
+          ? {}
+          : { defaultThreadEnvMode: wanted.defaultThreadEnvMode }),
+        ...(wanted.scripts === undefined ? {} : { scripts: wanted.scripts }),
+        ...(wanted.pinned === undefined ? {} : { pinned: wanted.pinned }),
+        ...(wanted.archived === undefined ? {} : { archived: wanted.archived }),
+        ...(wanted.pinnedAt === undefined ? {} : { pinnedAt: wanted.pinnedAt }),
+        ...(wanted.archivedAt === undefined ? {} : { archivedAt: wanted.archivedAt }),
+      }) as const;
+    const command = commandFor(input);
+    // Checked against the row under the lock: an update that ran meanwhile may have moved the
+    // project's folder or changed what it tracks.
+    yield* commit(
+      command,
+      Effect.fnUntraced(function* (current) {
+        if (current === undefined || current.deletedAt !== null) return command;
+        const wanted = options.narrow === undefined ? input : options.narrow(current);
+        if (wanted === null) return null;
+        const refined = commandFor(wanted);
+        const root = refined.workspaceRoot ?? current.workspaceRoot;
+        // Moving the project's folder re-checks the folders it keeps tracking.
+        const untracked = new Set(
+          (wanted.untrackFolders ?? []).map((entry) => path.resolve(entry)),
+        );
+        const tracking = wanted.trackFolders ?? [];
+        if (
+          wanted.trackedFolders === undefined &&
+          untracked.size === 0 &&
+          tracking.length === 0 &&
+          root === current.workspaceRoot
+        )
+          return refined;
+        const listed: ReadonlyArray<ProjectTrackedFolder> =
+          wanted.trackedFolders ?? current.trackedFolders;
+        const kept = listed.filter(
+          (folder) => folder.discovered !== true && !untracked.has(path.resolve(folder.path)),
+        );
+        const trackedFolders = yield* normalizeTrackedFolders(
+          input.projectId,
+          root,
+          [
+            ...kept,
+            ...tracking.filter(
+              (folder) =>
+                !kept.some((entry) => path.resolve(entry.path) === path.resolve(folder.path)),
+            ),
+          ],
+          current.trackedFolders,
+        );
+        return { ...refined, trackedFolders };
+      }),
+      options.onCommitted,
+    );
+    if (workspaceRoot !== previousRoot || input.faviconPath !== undefined) {
+      yield* projectEnrichment.invalidate([previousRoot, workspaceRoot]);
+    }
+  });
+
+  const update: ProjectService["Service"]["update"] = Effect.fn("ProjectService.update")(
+    function* (input, onCommitted) {
+      yield* applyUpdate(input, { onCommitted });
       return yield* readCommitted(input.projectId);
+    },
+  );
+
+  const restore: ProjectService["Service"]["restore"] = Effect.fn("ProjectService.restore")(
+    function* ({ commandId, projectId, before, after }) {
+      const existing = yield* readRow(projectId);
+      if (Option.isNone(existing)) return yield* new ProjectNotFoundError({ projectId });
+      const keys = Struct.keys(before);
+      const { workspaceRoot, ...rest } = before;
+      // A folder is only checked, and its lock only taken, when the project may move back to it.
+      const movable =
+        workspaceRoot !== undefined && existing.value.workspaceRoot === after.workspaceRoot;
+      let changedSince: ReadonlyArray<keyof ProjectStore.ProjectSettings> = [];
+      yield* applyUpdate(
+        { commandId, projectId, ...rest, ...(movable ? { workspaceRoot } : {}) },
+        {
+          narrow: (row) => {
+            const current = ProjectStore.projectSettings(row);
+            const holds = (key: keyof ProjectStore.ProjectSettings, side: typeof before) =>
+              Equal.equals(current[key], side[key]);
+            const restorable = keys.filter(
+              (key) => holds(key, after) && (key !== "workspaceRoot" || movable),
+            );
+            changedSince = keys.filter((key) => !restorable.includes(key) && !holds(key, before));
+            return restorable.length === 0
+              ? null
+              : { commandId, projectId, ...Struct.pick(before, restorable) };
+          },
+        },
+      );
+      return { changedSince };
     },
   );
 
@@ -854,6 +959,7 @@ export const make = Effect.gen(function* () {
     create,
     bootstrap,
     update,
+    restore,
     delete: deleteProject,
     getById,
     getByWorkspaceRoot,
