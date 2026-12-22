@@ -1,7 +1,8 @@
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
-import { environmentSession } from "../../state/session";
+import { environmentSession, useEnvironmentScope } from "../../state/session";
 import {
   StackActions,
   useNavigation,
@@ -9,10 +10,18 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useContext, useId, useState } from "react";
 import { Platform, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { EnvironmentId, type ProjectReadFileResult, ThreadId } from "@t3tools/contracts";
+import {
+  AuthFilesystemWriteScope,
+  EnvironmentId,
+  ProjectReadFileError,
+  type ProjectReadFileResult,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
 import { videoMimeType } from "@t3tools/shared/video";
 import {
   isWorkspaceBrowserPreviewPath,
@@ -39,7 +48,7 @@ import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentPresentation } from "../../state/presentation";
-import { projectEnvironment } from "../../state/projects";
+import { projectEnvironment, projectFileSaved } from "../../state/projects";
 import type { AssetUrlFailureReason } from "../../state/asset-url-state";
 import {
   Inspector,
@@ -49,6 +58,7 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
+import { FileEditor, fileEditBlock, type FileEditTarget, useFileEdit } from "./FileEditor";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
@@ -75,6 +85,9 @@ import {
 } from "./filePath";
 import { useWorkspaceFileAssetUrlState } from "./workspaceFileAssetUrl";
 import { MOBILE_FULL_FILE_MAX_BYTES, useFullFileText } from "./useFullFileText";
+
+const isReadError = Schema.is(ProjectReadFileError);
+const NO_SAVED_FILE_ATOM = Atom.make(null);
 
 function FilesBrowserHeader(props: {
   readonly projectName: string;
@@ -115,6 +128,8 @@ function FileHeader(props: {
     readonly title: string;
     readonly icon: string;
     readonly inline: boolean;
+    readonly disabled?: boolean;
+    readonly subtitle?: string;
     readonly onPress: () => unknown;
   }>;
 }) {
@@ -723,7 +738,17 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         })
       : null,
   );
-  const fileData = fileQuery.data as ProjectReadFileResult | null;
+  const fileTarget: FileEditTarget | null =
+    environmentId !== null && cwd !== null && relativePath !== null
+      ? { environmentId, cwd, relativePath }
+      : null;
+  const savedFile = useAtomValue(
+    fileTarget === null ? NO_SAVED_FILE_ATOM : projectEnvironment.optimisticFile(fileTarget),
+  );
+  const fileData = (savedFile?.data ?? fileQuery.data) as ProjectReadFileResult | null;
+  const registry = useContext(RegistryContext);
+  const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
+  const fileEdit = useFileEdit();
   const [fileRefreshCount, setFileRefreshCount] = useState(0);
   const fullText = useFullFileText({
     environmentId,
@@ -826,7 +851,11 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
       path: segments,
     };
     if (directoryPath !== null) navigation.dispatch(StackActions.push("ThreadFile", destination));
-    else navigation.navigate("ThreadFile", destination);
+    else if (fileEdit.edit === null) navigation.navigate("ThreadFile", destination);
+    // Navigating to the same route keeps it mounted, which would skip the editor's leave guard.
+    else if (path !== fileEdit.edit.target.relativePath) {
+      navigation.dispatch(StackActions.replace("ThreadFile", destination));
+    }
   };
   const renderInspector = () =>
     fileInspector.supported && environmentId !== null && cwd !== null ? (
@@ -860,6 +889,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const fileMenuActions = (() => {
     if (relativePath === null) return [];
     const canToggleMode = canPreview && !isImageFile && !isVideoFile && !isAudioFile;
+    const editBlock = fileEditBlock({
+      relativePath,
+      canWrite: canWriteFiles,
+      binary: isReadError(fileQuery.failure) && fileQuery.failure.failure === "binary_file",
+      byteLength: fileData?.byteLength ?? metadata.data?.byteLength ?? 0,
+    });
     return [
       canToggleMode
         ? ({
@@ -881,6 +916,17 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             onPress: () => setModeOverride({ path: relativePath, mode: "source" }),
           } as const)
         : null,
+      {
+        id: "edit",
+        title: gt("Edit", { $context: "verb, menu action" }),
+        icon: "square.and.pencil",
+        inline: false,
+        disabled: editBlock !== null,
+        ...(editBlock === null ? {} : { subtitle: messages(editBlock) }),
+        onPress: () => {
+          if (fileTarget !== null) void fileEdit.open(fileTarget);
+        },
+      } as const,
       resolvedActiveMode === "source"
         ? ({
             id: "word-wrap",
@@ -1000,6 +1046,23 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     }
     handleReturnToThread();
   };
+
+  // Before every state below, so losing the connection or file access never unmounts a draft.
+  if (fileEdit.edit !== null) {
+    const { target } = fileEdit.edit;
+    return withInspector(
+      <FileEditor
+        edit={fileEdit.edit}
+        subtitle={fileHeaderSubtitle(projectName, target.relativePath)}
+        onClose={fileEdit.close}
+        onSaved={(contents) => {
+          projectFileSaved(registry, target, contents);
+          setPreviewRevision((current) => current + 1);
+          fileEdit.close();
+        }}
+      />,
+    );
+  }
 
   if (environmentId === null || (threadId !== null && selectedThread === null)) {
     return withInspector(

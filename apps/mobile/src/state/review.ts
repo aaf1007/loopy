@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { savedFileCountAtom } from "./projects";
 
 const EMPTY_GIT_SECTIONS = Object.freeze<ReadonlyArray<ReviewDiffPreviewSource>>([]);
 
@@ -21,6 +22,7 @@ export function lastReviewGitSectionsAtom(environmentId: EnvironmentId, cwd: str
 }
 
 export const reviewEnvironment = createReviewEnvironmentAtoms(connectionAtomRuntime, {
+  diffPreviewRefreshTrigger: savedFileCountAtom,
   onDiffPreviewAnswer: (target, value, registry) =>
     Effect.sync(() => {
       const atom = lastReviewGitSectionsAtom(target.environmentId, target.input.cwd);

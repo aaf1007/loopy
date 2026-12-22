@@ -431,6 +431,12 @@ File links refer to the environment's machine, including when you connect remote
 Previews use the original file, even outside the workspace. Moving or deleting it
 can break the preview, so save a copy if you need to keep it.
 
+## Edit a workspace file on mobile
+
+Open the file and choose **Edit** in its menu. Nothing is written until you choose **Save**, and
+closing the app loses edits you have not saved. If the file changed on the computer after you
+opened it, you choose which version to keep. Files over 64 KB can only be read.
+
 ## Files outside the workspace
 
 Follow an agent's file link to read a report or other file outside the workspace.
