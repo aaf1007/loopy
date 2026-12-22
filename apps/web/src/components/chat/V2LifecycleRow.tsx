@@ -549,6 +549,8 @@ function SubagentTimelineLink(props: {
           elapsed={agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null}
           model={agent?.model ?? null}
           modelSelection={agent?.modelSelection}
+          role={agent?.role}
+          modelSource={agent?.modelSource}
           status={liveStatus}
           result={agent?.result ?? props.result}
           progress={agent?.progress ?? props.progress}
@@ -562,6 +564,8 @@ function SubagentTimelineTooltip(
   props: Parameters<typeof SubagentTimelineLink>[0] & {
     model: string | null;
     modelSelection: OrchestrationV2Subagent["modelSelection"];
+    role: OrchestrationV2Subagent["role"];
+    modelSource: OrchestrationV2Subagent["modelSource"];
     elapsed: ReactNode;
   },
 ) {
@@ -584,6 +588,8 @@ function SubagentTimelineTooltip(
       providerInstanceId={props.providerInstanceId}
       origin={props.origin}
       modelSelection={props.modelSelection}
+      role={props.role}
+      modelSource={props.modelSource}
       provider={providers.find((provider) => provider.instanceId === props.providerInstanceId)}
       providers={providers}
       driver={props.driver}

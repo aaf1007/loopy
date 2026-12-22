@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  isDelegatedTaskModelSettingKey,
   PROJECT_FILE_BACKED_SETTINGS,
   type ProjectFileBackedSettingKey,
   resolveEnvironmentMachineKind,
@@ -62,9 +63,11 @@ function formatValue(
             ? resolve(msg("Text generation model"))
             : key === "reviewGuideModelSelection"
               ? resolve(msg("Source control writer model"))
-              : key === "defaultThreadEnvMode" || key === "worktreeSubmodules"
-                ? resolve(msg("Inherit"))
-                : resolve(msg("Not set"));
+              : isDelegatedTaskModelSettingKey(key)
+                ? resolve(msg("Parent thread's model"))
+                : key === "defaultThreadEnvMode" || key === "worktreeSubmodules"
+                  ? resolve(msg("Inherit"))
+                  : resolve(msg("Not set"));
   }
   if (typeof value === "boolean") {
     return value

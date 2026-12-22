@@ -14,6 +14,7 @@ import {
   type ModelSelection,
   NodeId,
   type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -1489,6 +1490,7 @@ const seedRestartCancelledChild = (input: {
   readonly continuationPending: boolean;
   readonly runStatus?: "cancelled" | "completed" | "interrupted";
   readonly lostWork?: OrchestrationV2Run["restartCancelledBackgroundWork"];
+  readonly delegation?: Pick<OrchestrationV2Subagent, "modelSelection" | "role" | "modelSource">;
   readonly now: DateTime.Utc;
 }) =>
   Effect.gen(function* () {
@@ -1556,6 +1558,7 @@ const seedRestartCancelledChild = (input: {
             prompt: `Run ${input.name}.`,
             title: null,
             model: null,
+            ...input.delegation,
             completionWake: input.completionWake,
             status: "running",
             result: null,
@@ -3730,6 +3733,68 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.length,
           tasksBefore + 1,
         );
+      }),
+    );
+
+    it.effect.each([
+      {
+        name: "keeps the default a follow-up still runs on",
+        key: "followup-source-kept",
+        model: undefined,
+      },
+      {
+        name: "drops the default once a follow-up runs on another model",
+        key: "followup-source-dropped",
+        model: "gpt-5.4-mini",
+      },
+    ])("$name", ({ key, model }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make(`thread:${key}-parent`);
+        const projectId = ProjectId.make(`project:${key}`);
+        const parentRunId = RunId.make(`run:${key}-parent`);
+        const rootNodeId = NodeId.make(`node:${key}-parent`);
+        yield* seedParentWithTerminalTask({
+          threadId: parentThreadId,
+          projectId,
+          runId: parentRunId,
+          rootNodeId,
+          taskId: NodeId.make(`node:${key}-seed`),
+          deliveryState: "acknowledged",
+          now,
+        });
+        const child = yield* seedRestartCancelledChild({
+          parentThreadId,
+          projectId,
+          parentRunId,
+          rootNodeId,
+          name: `${key}-child`,
+          completionWake: "always",
+          continuationPending: false,
+          runStatus: "completed",
+          delegation: { modelSelection, role: "review", modelSource: "project" },
+          now,
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`command:${key}-send`),
+          threadId: child.childThreadId,
+          messageId: MessageId.make(`message:${key}-send`),
+          text: "Look again.",
+          attachments: [],
+          ...(model === undefined ? {} : { modelSelection: { ...modelSelection, model } }),
+          dispatchMode: { type: "start_immediately" },
+        });
+
+        const { subagents } = yield* orchestrator.getThreadProjection(parentThreadId);
+        const followup = subagents.find((task) => task.prompt === "Look again.");
+        assert.equal(followup?.modelSelection?.model, model ?? modelSelection.model);
+        assert.equal(followup?.role, "review");
+        assert.equal(followup?.modelSource, model === undefined ? "project" : undefined);
       }),
     );
 

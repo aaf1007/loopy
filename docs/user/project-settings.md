@@ -215,6 +215,32 @@ Submodules still follow **Submodules** above, also under excluded paths; set it 
 them empty. The first sparse worktree turns on Git's `extensions.worktreeConfig` for the repository.
 This needs Git 2.35 or newer.
 
+## Models for delegated tasks
+
+An agent that hands work to a subagent with `delegate_task` can say what kind of work it is:
+implementation, testing, review, research or design. **Settings → Threads → Delegated tasks** sets the
+model for each kind, such as a high-effort model for implementation and an inexpensive one for testing
+and review. Turn a kind on, then pick its model and options. All start off, which uses the parent
+thread's model.
+
+What a task runs on is decided in this order:
+
+1. A provider, model or option named for that task. The defaults then don't apply at all.
+2. The project's own default for that kind. Choose the project at the top of the page to set it. Turning
+   a kind off there keeps that project on the parent's model even when the environment has a default.
+3. The environment's default for that kind.
+4. The parent thread's model. A task with no kind, or a general one, always uses it.
+
+The layers icon beside each kind shows which value wins before you start. Afterwards, hover a subagent,
+or look at its row on mobile, to see its kind and where its model came from.
+
+If a default can't run, because its provider is off for the project or signed out, or its model is gone,
+the task is refused and the agent is told to ask you. It never moves to another model by itself. Changing
+a default affects new tasks only.
+
+These defaults don't apply to tasks sent to a [linked machine](remote-access.md) or to subagents a provider
+starts with its own tools. Set them on web or desktop.
+
 ## Worktree location
 
 New worktrees go in the `worktrees` folder of the T3 home directory. To put them somewhere else,

@@ -27,6 +27,7 @@ export * from "./checkpointDiff.ts";
 export * from "./model.ts";
 export * from "./keybindings.ts";
 export * from "./server.ts";
+export * from "./delegatedTask.ts";
 export * from "./settings.ts";
 export * from "./themeDither.ts";
 export * from "./managedPolicy.ts";
