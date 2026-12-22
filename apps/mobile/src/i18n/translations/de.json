@@ -2338,7 +2338,7 @@
   "830fb38db7411c94": "Der Arbeitsbereich ist leer.",
   "d7cc941298fa5884": "Dateien nicht verfügbar",
   "4d8592f80d61f581": "Keine Dateien gefunden",
-  "d216d32115efd570": "Text auswählen",
+  "7ae5d9bf5418b16a": "Fügt dieser Zeile einen Kommentar hinzu",
   "0894d32c42fe7e31": "Nur Text",
   "5908f35a13be4eff": "Dateien",
   "67e51fb7f3d0c0c0": "Dateien durchsuchen",
@@ -2348,6 +2348,8 @@
   "a177dccbd55e69f3": "Zurück zum Chat",
   "b02de315ad057c3e": "Datei-Navigator ausblenden",
   "d6af7bb203281c3e": "Datei-Navigator anzeigen",
+  "d216d32115efd570": "Text auswählen",
+  "f86d95ceb14aa55b": "Zeilen kommentieren",
   "5de8dc0e829170d1": "Vorschau auf das erste 1 MB einer gekürzten Datei begrenzt.",
   "31517273213e83f6": "Dateien nicht verfügbar",
   "2b77786327d07d44": "Dieser Thread hat keinen aktiven Arbeitsbereichspfad.",
@@ -2363,6 +2365,7 @@
   "599a3ae7036f71a2": "Aktualisieren",
   "1d4c0ae44d9cb778": "Datei wird geöffnet...",
   "1d4b53cce950c66f": "Dieser Dateipfad ist ungültig.",
+  "4276743ee60a3c62": "{count, plural, one {{count} Kommentar} other {{count} Kommentare}}",
   "b9cbbb289391d07e": "Vollbildvorschau von {name} öffnen",
   "3b44b1b198514ed5": "Das Bild konnte nicht dargestellt werden.",
   "db6b3b2fddbb9c08": "Bild nicht verfügbar",
@@ -2427,6 +2430,9 @@
       ]
     }
   ],
+  "79ddfdfdcc8167b4": "Kommentar zu {range}",
+  "f7fa9530d297073d": "Ende des Bereichs auswählen",
+  "20115319b0bbe453": "Anfang des Bereichs auswählen",
   "5189720b9436f98c": "Die Suche ist auf {count} Zeichen begrenzt.",
   "b3a25f644c1b74f3": "Ungültiger regulärer Ausdruck",
   "17d363d5ff1f038f": "{seconds, plural, one {Noch etwa {seconds} Sekunde} other {Noch etwa {seconds} Sekunden}}",
@@ -3297,7 +3303,6 @@
   "fa9012d7acfe1205": "Konflikte auflösen",
   "6e45b380d5850b5c": "{term, select, mr {MR beobachten} cr {Änderungsanfrage beobachten} other {PR beobachten}}",
   "77c61ac22770f619": "Video",
-  "4276743ee60a3c62": "{count, plural, one {{count} Kommentar} other {{count} Kommentare}}",
   "a5b611e6548652c1": "Alte Zeile {line}",
   "e4bc1643eb024e23": "Zeile {line}",
   "b29eea552b16d20a": "{count, plural, one {{count} Kommentar · Zum Öffnen tippen} other {{count} Kommentare · Zum Öffnen tippen}}",
@@ -3439,8 +3444,6 @@
   "e4567373dd1514b8": "Patch konnte nicht geparst werden. Roher Patch wird angezeigt.",
   "58a16051d54149ab": "Diese Vorschau überschreitet die Größenbegrenzung. Die angezeigten Änderungen sind unvollständig. Die Zahlen umfassen alle Änderungen.",
   "426e2415dc84148d": "Diese Vorschau überschreitet das Größenlimit. Die angezeigten Änderungen sind unvollständig.",
-  "79ddfdfdcc8167b4": "Kommentar zu {range}",
-  "f7fa9530d297073d": "Ende des Bereichs auswählen",
   "daf0eb3d002f12b6": "Die Dateivorschau überschreitet die Größenbegrenzung. Die Zahlen umfassen alle Änderungen.",
   "b66a5b040e86abca": "Die Dateivorschau konnte nicht angezeigt werden.",
   "afe66cd793e306a8": "Diff konnte nicht geladen werden. Wähle die Datei, um es erneut zu versuchen.",
@@ -6051,8 +6054,5 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "7ae5d9bf5418b16a": "Fügt dieser Zeile einen Kommentar hinzu",
-  "f86d95ceb14aa55b": "Zeilen kommentieren",
-  "20115319b0bbe453": "Anfang des Bereichs auswählen"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }
