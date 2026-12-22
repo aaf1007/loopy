@@ -5845,5 +5845,20 @@
   "ee02309150562d1c": "Usar expressão regular",
   "4fc1bbbd387f353d": "Nenhum resultado encontrado.",
   "5189720b9436f98c": "A pesquisa é limitada a {count} caracteres.",
-  "b3a25f644c1b74f3": "Expressão regular inválida"
+  "b3a25f644c1b74f3": "Expressão regular inválida",
+  "96adc8bf3106015d": "Desafixar ({count})",
+  "8af746628aa06e30": "Concluir ({count})",
+  "c12debf08e59743e": "Adiar ({count})",
+  "6523a0ca24b57fde": "Gerar títulos novamente ({count})",
+  "2fe0da9dd046d7e4": "Excluir ({count})",
+  "fd5affd1025ff33c": "Cancelar seleção",
+  "ff20848905a163e9": "{count, plural, one {{count} selecionado} other {{count} selecionados}}",
+  "f5ef473bc47aa678": "{total, plural, =1 {Não foi possível concluir a thread} other {Não foi possível concluir {failed} de {total} threads}}",
+  "aad7b31f2b78e566": "{total, plural, =1 {Não foi possível adiar a thread} other {Não foi possível adiar {failed} de {total} threads}}",
+  "ec5120fcfeecb11c": "{total, plural, =1 {Não foi possível desafixar a thread} other {Não foi possível desafixar {failed} de {total} threads}}",
+  "85106cf8f902f4e4": "{total, plural, =1 {Não foi possível regenerar o título} other {Não foi possível regenerar {failed} de {total} títulos}}",
+  "d88f8c9d9c0cc103": "{total, plural, =1 {Não foi possível excluir a thread} other {Não foi possível excluir {failed} de {total} threads}}",
+  "8d59f1cbf0e2bad2": "{count, plural, one {Excluir {count} thread?} other {Excluir {count} threads?}}",
+  "a1e95451f9afe978": "Isso apaga permanentemente o histórico de conversa dessas threads.",
+  "f59f6c8b9342a711": "Selecionar"
 }

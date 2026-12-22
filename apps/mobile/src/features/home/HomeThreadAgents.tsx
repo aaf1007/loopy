@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { cn } from "../../lib/cn";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells, threadFamilies } from "../../state/threads";
@@ -15,6 +16,8 @@ import {
   resolveThreadListV2Status,
 } from "../threads/threadListV2";
 import { groupHomeAgents } from "./homeThreadList";
+import { SelectableThreadRow } from "./SelectableThreadRow";
+import { useThreadsSelecting } from "./thread-selection";
 
 const agentsByParent = Atom.make((get) =>
   groupHomeAgents(get(environmentThreadShells.quietThreadShellsAtom)),
@@ -35,7 +38,7 @@ export function HomeConversation({
   const parent = item.item.thread;
   const conversation = (
     <>
-      {children}
+      <SelectableThreadRow thread={parent}>{children}</SelectableThreadRow>
       <HomeThreadAgents key={item.key} parent={parent} onSelect={onSelect} />
     </>
   );
@@ -61,6 +64,7 @@ function HomeThreadAgents({
   readonly onSelect: (thread: EnvironmentThreadShell) => void;
 }) {
   const gt = useGT();
+  const selecting = useThreadsSelecting();
   const [expanded, setExpanded] = useState(false);
   const agents = useAtomValue(agentsFor(scopedThreadKey(parent.environmentId, parent.id))) ?? [];
   const count = Math.max(parent.source.subagentThreadCount ?? 0, agents.length);
@@ -86,7 +90,14 @@ function HomeThreadAgents({
   });
   const working = rows.filter((row) => row.working).length;
   return (
-    <View className="ml-6 border-l border-foreground/10 pl-3 pr-4">
+    <View
+      className={cn(
+        "ml-6 border-l border-foreground/10 pl-3 pr-4",
+        // Subagents go with their parent, so they cannot be picked, or opened by a stray tap.
+        selecting && "opacity-45",
+      )}
+      pointerEvents={selecting ? "none" : "auto"}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}

@@ -5853,5 +5853,20 @@
   "ee02309150562d1c": "Use regular expression",
   "4fc1bbbd387f353d": "No results found.",
   "5189720b9436f98c": "Search is limited to {count} characters.",
-  "b3a25f644c1b74f3": "Invalid regular expression"
+  "b3a25f644c1b74f3": "Invalid regular expression",
+  "96adc8bf3106015d": "Unpin ({count})",
+  "8af746628aa06e30": "Settle ({count})",
+  "c12debf08e59743e": "Snooze ({count})",
+  "6523a0ca24b57fde": "Regenerate titles ({count})",
+  "2fe0da9dd046d7e4": "Delete ({count})",
+  "fd5affd1025ff33c": "Cancel selection",
+  "ff20848905a163e9": "{count, plural, one {{count} selected} other {{count} selected}}",
+  "f5ef473bc47aa678": "{total, plural, =1 {Could not settle thread} other {Could not settle {failed} of {total} threads}}",
+  "aad7b31f2b78e566": "{total, plural, =1 {Could not snooze thread} other {Could not snooze {failed} of {total} threads}}",
+  "ec5120fcfeecb11c": "{total, plural, =1 {Could not unpin thread} other {Could not unpin {failed} of {total} threads}}",
+  "85106cf8f902f4e4": "{total, plural, =1 {Could not regenerate title} other {Could not regenerate {failed} of {total} titles}}",
+  "d88f8c9d9c0cc103": "{total, plural, =1 {Could not delete thread} other {Could not delete {failed} of {total} threads}}",
+  "8d59f1cbf0e2bad2": "{count, plural, one {Delete {count} thread?} other {Delete {count} threads?}}",
+  "a1e95451f9afe978": "This permanently clears conversation history for these threads.",
+  "f59f6c8b9342a711": "Select"
 }

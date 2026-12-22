@@ -5851,5 +5851,20 @@
   "ee02309150562d1c": "Regulären Ausdruck verwenden",
   "4fc1bbbd387f353d": "Keine Ergebnisse gefunden.",
   "5189720b9436f98c": "Die Suche ist auf {count} Zeichen begrenzt.",
-  "b3a25f644c1b74f3": "Ungültiger regulärer Ausdruck"
+  "b3a25f644c1b74f3": "Ungültiger regulärer Ausdruck",
+  "96adc8bf3106015d": "Loslösen ({count})",
+  "8af746628aa06e30": "Erledigen ({count})",
+  "c12debf08e59743e": "Zurückstellen ({count})",
+  "6523a0ca24b57fde": "Titel neu erzeugen ({count})",
+  "2fe0da9dd046d7e4": "Löschen ({count})",
+  "fd5affd1025ff33c": "Auswahl abbrechen",
+  "ff20848905a163e9": "{count, plural, one {{count} ausgewählt} other {{count} ausgewählt}}",
+  "f5ef473bc47aa678": "{total, plural, =1 {Thread konnte nicht erledigt werden} other {{failed} von {total} Threads konnten nicht erledigt werden}}",
+  "aad7b31f2b78e566": "{total, plural, =1 {Thread konnte nicht zurückgestellt werden} other {{failed} von {total} Threads konnten nicht zurückgestellt werden}}",
+  "ec5120fcfeecb11c": "{total, plural, =1 {Thread konnte nicht losgelöst werden} other {{failed} von {total} Threads konnten nicht losgelöst werden}}",
+  "85106cf8f902f4e4": "{total, plural, =1 {Titel konnte nicht neu generiert werden} other {{failed} von {total} Titeln konnten nicht neu generiert werden}}",
+  "d88f8c9d9c0cc103": "{total, plural, =1 {Thread konnte nicht gelöscht werden} other {{failed} von {total} Threads konnten nicht gelöscht werden}}",
+  "8d59f1cbf0e2bad2": "{count, plural, one {{count} Thread löschen?} other {{count} Threads löschen?}}",
+  "a1e95451f9afe978": "Dadurch wird der Gesprächsverlauf dieser Threads dauerhaft gelöscht.",
+  "f59f6c8b9342a711": "Auswählen"
 }

@@ -5851,5 +5851,20 @@
   "ee02309150562d1c": "Använd reguljärt uttryck",
   "4fc1bbbd387f353d": "Inga resultat hittades.",
   "5189720b9436f98c": "Sökningen är begränsad till {count} tecken.",
-  "b3a25f644c1b74f3": "Ogiltigt reguljärt uttryck"
+  "b3a25f644c1b74f3": "Ogiltigt reguljärt uttryck",
+  "96adc8bf3106015d": "Lossa ({count})",
+  "8af746628aa06e30": "Markera som klar ({count})",
+  "c12debf08e59743e": "Snooza ({count})",
+  "6523a0ca24b57fde": "Generera om titlar ({count})",
+  "2fe0da9dd046d7e4": "Ta bort ({count})",
+  "fd5affd1025ff33c": "Avbryt markering",
+  "ff20848905a163e9": "{count, plural, one {{count} markerad} other {{count} markerade}}",
+  "f5ef473bc47aa678": "{total, plural, =1 {Kunde inte markera tråden som klar} other {Kunde inte markera {failed} av {total} trådar som klara}}",
+  "aad7b31f2b78e566": "{total, plural, =1 {Kunde inte snooza tråden} other {Kunde inte snooza {failed} av {total} trådar}}",
+  "ec5120fcfeecb11c": "{total, plural, =1 {Kunde inte lossa tråden} other {Kunde inte lossa {failed} av {total} trådar}}",
+  "85106cf8f902f4e4": "{total, plural, =1 {Kunde inte generera om titeln} other {Kunde inte generera om {failed} av {total} titlar}}",
+  "d88f8c9d9c0cc103": "{total, plural, =1 {Kunde inte ta bort tråden} other {Kunde inte ta bort {failed} av {total} trådar}}",
+  "8d59f1cbf0e2bad2": "{count, plural, one {Ta bort {count} tråd?} other {Ta bort {count} trådar?}}",
+  "a1e95451f9afe978": "Det här rensar konversationshistoriken för de här trådarna permanent.",
+  "f59f6c8b9342a711": "Markera"
 }

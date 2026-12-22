@@ -5845,5 +5845,20 @@
   "ee02309150562d1c": "Usar expresión regular",
   "4fc1bbbd387f353d": "No se encontraron resultados.",
   "5189720b9436f98c": "La búsqueda está limitada a {count} caracteres.",
-  "b3a25f644c1b74f3": "Expresión regular no válida"
+  "b3a25f644c1b74f3": "Expresión regular no válida",
+  "96adc8bf3106015d": "Desfijar ({count})",
+  "8af746628aa06e30": "Resolver ({count})",
+  "c12debf08e59743e": "Posponer ({count})",
+  "6523a0ca24b57fde": "Regenerar títulos ({count})",
+  "2fe0da9dd046d7e4": "Eliminar ({count})",
+  "fd5affd1025ff33c": "Cancelar selección",
+  "ff20848905a163e9": "{count, plural, one {{count} seleccionado} other {{count} seleccionados}}",
+  "f5ef473bc47aa678": "{total, plural, =1 {No se pudo resolver el hilo} other {No se pudieron resolver {failed} de {total} hilos}}",
+  "aad7b31f2b78e566": "{total, plural, =1 {No se pudo posponer el hilo} other {No se pudieron posponer {failed} de {total} hilos}}",
+  "ec5120fcfeecb11c": "{total, plural, =1 {No se pudo desfijar el hilo} other {No se pudieron desfijar {failed} de {total} hilos}}",
+  "85106cf8f902f4e4": "{total, plural, =1 {No se pudo regenerar el título} other {No se pudieron regenerar {failed} de {total} títulos}}",
+  "d88f8c9d9c0cc103": "{total, plural, =1 {No se pudo eliminar el hilo} other {No se pudieron eliminar {failed} de {total} hilos}}",
+  "8d59f1cbf0e2bad2": "{count, plural, one {¿Eliminar {count} hilo?} other {¿Eliminar {count} hilos?}}",
+  "a1e95451f9afe978": "Esto borra de forma permanente el historial de conversación de estos hilos.",
+  "f59f6c8b9342a711": "Seleccionar"
 }

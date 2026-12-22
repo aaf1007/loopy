@@ -5845,5 +5845,20 @@
   "ee02309150562d1c": "Utiliser une expression régulière",
   "4fc1bbbd387f353d": "Aucun résultat trouvé.",
   "5189720b9436f98c": "La recherche est limitée à {count} caractères.",
-  "b3a25f644c1b74f3": "Expression régulière non valide"
+  "b3a25f644c1b74f3": "Expression régulière non valide",
+  "96adc8bf3106015d": "Désépingler ({count})",
+  "8af746628aa06e30": "Clore ({count})",
+  "c12debf08e59743e": "Reporter ({count})",
+  "6523a0ca24b57fde": "Régénérer les titres ({count})",
+  "2fe0da9dd046d7e4": "Supprimer ({count})",
+  "fd5affd1025ff33c": "Annuler la sélection",
+  "ff20848905a163e9": "{count, plural, one {{count} sélectionné} other {{count} sélectionnés}}",
+  "f5ef473bc47aa678": "{total, plural, =1 {Impossible de clore le fil} other {Impossible de clore {failed} fils sur {total}}}",
+  "aad7b31f2b78e566": "{total, plural, =1 {Impossible de reporter le fil} other {Impossible de reporter {failed} fils sur {total}}}",
+  "ec5120fcfeecb11c": "{total, plural, =1 {Impossible de désépingler le fil} other {Impossible de désépingler {failed} fils sur {total}}}",
+  "85106cf8f902f4e4": "{total, plural, =1 {Impossible de régénérer le titre} other {Impossible de régénérer {failed} titres sur {total}}}",
+  "d88f8c9d9c0cc103": "{total, plural, =1 {Impossible de supprimer le fil} other {Impossible de supprimer {failed} fils sur {total}}}",
+  "8d59f1cbf0e2bad2": "{count, plural, one {Supprimer {count} fil ?} other {Supprimer {count} fils ?}}",
+  "a1e95451f9afe978": "Cela efface définitivement l’historique de conversation de ces fils.",
+  "f59f6c8b9342a711": "Sélectionner"
 }
