@@ -464,6 +464,7 @@ function MiniPlayerShell({
   const canvas = useChatCanvas();
   const gestureRef = useRef<PreviewMiniPlayerGesture | null>(null);
   const captureRef = useRef<HTMLElement | null>(null);
+  const [gestureActive, setGestureActive] = useState(false);
   // Touch toggles the pill after the tap's click so that click cannot land on the newly opened pill.
   const [pillOpen, setPillOpen] = useState(false);
   const handleTappedRef = useRef(false);
@@ -495,6 +496,7 @@ function MiniPlayerShell({
     const gesture = gestureRef.current;
     if (!gesture) return null;
     gestureRef.current = null;
+    setGestureActive(false);
     handleTappedRef.current = false;
     const handle = captureRef.current;
     captureRef.current = null;
@@ -558,6 +560,7 @@ function MiniPlayerShell({
       useHeldSourceSize.setState({ key: heldSourceKey, source: sourceSize }, true);
     }
     event.currentTarget.setPointerCapture(event.pointerId);
+    setGestureActive(true);
     event.preventDefault();
     event.stopPropagation();
   };
@@ -602,6 +605,10 @@ function MiniPlayerShell({
 
   return (
     <div className="pointer-events-none absolute inset-0">
+      {/* Electron guests can take the pointer mid-drag even after setPointerCapture. */}
+      {gestureActive && frame ? (
+        <div aria-hidden="true" className="pointer-events-auto absolute inset-0 z-[49]" />
+      ) : null}
       {frame ? (
         <section
           aria-label={label}

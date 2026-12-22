@@ -60,6 +60,7 @@ function Harness({ threadRef = defaultThreadRef }: { readonly threadRef?: Scoped
 }
 
 it("holds its frame through a source change and stops when the gesture is interrupted", async () => {
+  await page.viewport(1200, 800);
   using _state = vi
     .spyOn(deviceEnvironment, "state")
     .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
@@ -100,9 +101,15 @@ it("holds its frame through a source change and stops when the gesture is interr
     );
   const viewId = screen.getByTestId("stream").element().getAttribute("data-view-id")!;
   const portrait = rect();
+  const surfaceAtCenter = () => {
+    const { x, y } = centerOf(player);
+    return document.elementFromPoint(x, y)?.getAttribute("data-view-id");
+  };
+  expect(surfaceAtCenter()).toBe(viewId);
 
   // Held without moving while the device rotates: the frame waits for the release.
   await point(handle("northwest"), "pointerdown", portrait.left, portrait.top, 1);
+  expect(surfaceAtCenter()).not.toBe(viewId);
   await act(() =>
     appAtomRegistry.set(deviceStreamScreenAtom(viewId), {
       width: 1_000,
@@ -115,6 +122,7 @@ it("holds its frame through a source change and stops when the gesture is interr
   // The release never arrived, so the next buttonless move ends the gesture where it was held.
   await point(handle("northwest"), "pointermove", portrait.left - 200, portrait.top - 200, 0);
   const landscape = rect();
+  expect(surfaceAtCenter()).toBe(viewId);
   expect({ right: landscape.right, bottom: landscape.bottom }).toEqual({
     right: portrait.right,
     bottom: portrait.bottom,
@@ -124,7 +132,9 @@ it("holds its frame through a source change and stops when the gesture is interr
   expect(rect()).toEqual(landscape);
 
   await point(handle("west"), "pointerdown", landscape.left, landscape.top + 10, 1);
+  expect(surfaceAtCenter()).not.toBe(viewId);
   await act(() => window.dispatchEvent(new Event("blur")));
+  expect(surfaceAtCenter()).toBe(viewId);
   await point(handle("west"), "pointermove", landscape.left - 100, landscape.top + 10, 1);
   expect(rect()).toEqual(landscape);
 });
