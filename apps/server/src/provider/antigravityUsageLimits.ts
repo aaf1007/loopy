@@ -2,6 +2,7 @@ import * as NodeModule from "node:module";
 
 import type { AntigravitySettings, ServerProviderUsageWindow } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { antigravityGeminiTier } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
@@ -297,14 +298,17 @@ function modelWindows(models: typeof Models.Type) {
             ? "GPT"
             : undefined;
     if (!family) continue;
+    const tier = family === "Gemini" ? antigravityGeminiTier(modelId) : undefined;
+    const pool = tier ? `gemini-${tier.toLowerCase()}` : family.toLowerCase();
+    const label = tier ? `Gemini ${tier}` : family;
     for (const [suffix, quota] of [
       ["quota", model.quotaInfo],
       ["weekly", model.weeklyQuotaInfo],
     ] as const) {
       if (!quota) continue;
       const window = quotaWindow(
-        `${family.toLowerCase()}-${suffix}`,
-        `${family} · ${suffix === "weekly" ? "Weekly" : "Reported quota"}`,
+        `${pool}-${suffix}`,
+        `${label} · ${suffix === "weekly" ? "Weekly" : "Reported quota"}`,
         quota,
         suffix === "weekly" ? "weekly" : "other",
         suffix === "weekly" ? 7 * 24 * 60 : undefined,
@@ -374,11 +378,11 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       }
       const { token } = yield* decodeCliToken(stored);
       if (!(Date.parse(token.expiry ?? "") > now + 60_000)) {
+        // A failed probe keeps the last reading. Only the CLI can renew this sign-in.
         return makeUnavailableUsageLimits({
           checkedAt,
-          reason: "probeFailed",
-          message:
-            "Antigravity's saved sign-in has expired. Start an Antigravity turn to renew it, then refresh limits.",
+          reason: "unsupported",
+          message: "Start an Antigravity turn to renew the saved sign-in, then refresh limits.",
         });
       }
       accessToken = token.access_token;

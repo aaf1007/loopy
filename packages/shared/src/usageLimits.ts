@@ -48,18 +48,8 @@ export function exhaustedUsageWindow(
       const auto = exhausted.find((window) => window.id === "autoPercentUsed");
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
-    case "antigravity": {
-      const family = model.match(/^(gemini|claude|gpt)-/)?.[1];
-      return exhausted.find((window) => {
-        const pool = window.id.match(/^(gemini|claude|gpt|3p)-/)?.[1];
-        return (
-          pool === undefined ||
-          family === undefined ||
-          pool === family ||
-          (pool === "3p" && (family === "claude" || family === "gpt"))
-        );
-      });
-    }
+    case "antigravity":
+      return exhausted.find((window) => antigravityWindowLimitsModel(window, model));
     case "codex": {
       // Seat-based plans spend credits only past their plan windows, so the credit cap blocks only plans without them.
       const hasPlanWindows = windows.some(
@@ -900,22 +890,29 @@ export function instanceHubs(
   return endpoint === undefined ? [] : sources.filter((source) => source.origin === endpoint);
 }
 
-// Antigravity meters Gemini Argon, Gemini Carbon, other Gemini, and Claude/GPT models apart.
-function antigravityQuotaFamily(id: string) {
-  if (!id.startsWith("gemini")) return "shared";
-  return id.includes("argon") ? "argon" : id.includes("carbon") ? "carbon" : "gemini";
+// Antigravity meters Gemini Argon, Gemini Carbon, and other Gemini models apart.
+export function antigravityGeminiTier(id: string) {
+  if (/-argon\b/.test(id)) return "Argon";
+  if (/-carbon\b/.test(id)) return "Carbon";
+  return undefined;
 }
 
-/** Each Antigravity quota blocks only the models it meters. */
+/** Unknown aliases may route to any pool, so every quota holds them back. */
 export function antigravityWindowLimitsModel(
   window: Pick<ServerProviderUsageWindow, "id">,
   model: string | null,
 ): boolean {
   // A hub can prefix model ids, such as "ag/gemini-3.1-pro".
-  const base = model?.slice(model.lastIndexOf("/") + 1);
-  // An alias such as "fast" may route to either quota, so both hold it back.
-  if (base === undefined || !/^(gemini|claude|gpt)/.test(base)) return true;
-  return antigravityQuotaFamily(window.id) === antigravityQuotaFamily(base);
+  const base = model?.slice(model.lastIndexOf("/") + 1) ?? "";
+  const family = base.match(/^(gemini|claude|gpt)(?:-|$)/)?.[1];
+  const pool = window.id.match(/^(gemini|claude|gpt|3p)-/)?.[1];
+  if (family === undefined || pool === undefined) return true;
+  if (pool === "3p") return family !== "gemini";
+  if (pool !== family) return false;
+  if (family !== "gemini") return true;
+  // These names do not say which Gemini model they run.
+  if (/^gemini-(default|pro-orchestrator(?!-neon))/.test(base)) return true;
+  return antigravityGeminiTier(window.id) === antigravityGeminiTier(base);
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */

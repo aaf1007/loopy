@@ -1,6 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -615,19 +618,66 @@ describe("Antigravity subscription limits", () => {
               modelProvider: "MODEL_PROVIDER_GOOGLE",
               quotaInfo: { remainingFraction: 0.6, resetTime: "2026-10-10T12:00:00Z" },
             },
+            "gemini-4-argon": { quotaInfo: { remainingFraction: 0 } },
             "claude-a": { quotaInfo: { remainingFraction: 0.2 } },
+            "gpt-oss-120b-medium": { quotaInfo: { remainingFraction: 0.5 } },
           },
         },
       });
       const limits = yield* probe;
-      expect(limits.windows).toHaveLength(2);
-      expect(limits.windows.find((window) => window.id === "gemini-quota")?.usedPercent).toBe(40);
+      const byId = new Map(limits.windows.map((window) => [window.id, window]));
+      expect(byId.get("gemini-quota")?.usedPercent).toBe(40);
+      expect(byId.get("gemini-argon-quota")).toMatchObject({
+        label: "Gemini Argon · Reported quota",
+        usedPercent: 100,
+      });
+      expect(byId.get("claude-quota")?.usedPercent).toBe(80);
+      expect(byId.get("gpt-quota")?.usedPercent).toBe(50);
       expect(
         limits.windows.every(
           (window) => window.kind === "other" && window.windowDurationMins === undefined,
         ),
       ).toBe(true);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "fallback quotas block only their own model group even with a single weekly window",
+    () =>
+      Effect.gen(function* () {
+        const { probe } = yield* fixture({
+          summaryStatus: 404,
+          models: {
+            models: {
+              "gemini-4-carbon": { weeklyQuotaInfo: { remainingFraction: 0 } },
+            },
+          },
+        });
+        const usageLimits = yield* probe;
+        const blockedBy = (model: string) =>
+          exhaustedUsageWindow(
+            {
+              instanceId: ProviderInstanceId.make("antigravity"),
+              driver: ProviderDriverKind.make("antigravity"),
+              enabled: true,
+              installed: true,
+              version: null,
+              status: "ready",
+              auth: { status: "authenticated" },
+              checkedAt: usageLimits.checkedAt,
+              models: [],
+              slashCommands: [],
+              skills: [],
+              usageLimits,
+            },
+            0,
+            model,
+          )?.id;
+        expect(blockedBy("gemini-4-carbon")).toBe("gemini-carbon-weekly");
+        expect(blockedBy("gemini-4-argon")).toBeUndefined();
+        expect(blockedBy("gemini-3.1-pro")).toBeUndefined();
+        expect(blockedBy("claude-opus-4-6-thinking")).toBeUndefined();
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it.effect("skips disabled and missing fractions and clamps valid percentages", () =>
@@ -722,7 +772,12 @@ describe("Antigravity subscription limits", () => {
         missingToken: true,
         keyringSecret: keyringSecret("2026-10-09T12:00:30Z"),
       });
-      expect((yield* expired.probe).unavailable?.reason).toBe("probeFailed");
+      const afterExpiry = resolveUsageLimitsAfterProbe({
+        published: limits,
+        probed: yield* expired.probe,
+      });
+      expect(afterExpiry?.windows).toEqual([]);
+      expect(afterExpiry?.unavailable?.message).toContain("Start an Antigravity turn");
       expect(expired.requests).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
