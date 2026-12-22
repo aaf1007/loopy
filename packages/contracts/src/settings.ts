@@ -32,6 +32,7 @@ import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
+import { ImplementationReviewer } from "./implementationReview.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import { ThemeDitherOverride } from "./themeDither.ts";
 import {
@@ -1248,6 +1249,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "reviewGuideModelSelection",
   "reviewGuideInstructions",
   ...Object.values(DELEGATED_TASK_MODEL_SETTINGS),
+  "implementationReviewModelSelection",
   "sourceControlWritingStyle",
   "removeAgentCreditsOnMerge",
   "branchNamingMode",
@@ -1287,6 +1289,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
   ...delegatedTaskModelFields(Schema.optionalKey(Schema.NullOr(ModelSelection))),
+  implementationReviewModelSelection: Schema.optionalKey(Schema.NullOr(ImplementationReviewer)),
   sourceControlWritingStyle: Schema.optionalKey(SourceControlWritingStyleSetting),
   removeAgentCreditsOnMerge: Schema.optionalKey(Schema.Boolean),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),
@@ -1328,6 +1331,7 @@ const NULLABLE_PROJECT_SETTINGS_OVERRIDES: ReadonlySet<ProjectScopedServerSettin
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
   ...Object.values(DELEGATED_TASK_MODEL_SETTINGS),
+  "implementationReviewModelSelection",
   "pullRequestMergeMethod",
   "sidebarAutoSettleAfterDays",
 ]);
@@ -1638,6 +1642,13 @@ export const ServerSettings = Schema.Struct({
   ),
   /** One whole value: a patch replaces it. */
   delegatedTaskReserve: Schema.NullOr(DelegatedTaskReserve).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /**
+   * The reviewer approved to read finished implementation tasks. It counts only as a project's own
+   * override: read it with `resolveImplementationReviewer`, never as a default.
+   */
+  implementationReviewModelSelection: Schema.NullOr(ImplementationReviewer).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
 
@@ -2040,6 +2051,7 @@ export const ServerSettingsPatch = Schema.Struct({
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
   ...delegatedTaskModelFields(Schema.optionalKey(Schema.NullOr(ModelSelection))),
   delegatedTaskReserve: Schema.optionalKey(Schema.NullOr(DelegatedTaskReserve)),
+  implementationReviewModelSelection: Schema.optionalKey(Schema.NullOr(ImplementationReviewer)),
   pullRequestMergeMethod: Schema.optionalKey(Schema.NullOr(PullRequestMergeMethod)),
   observability: Schema.optionalKey(
     Schema.Struct({

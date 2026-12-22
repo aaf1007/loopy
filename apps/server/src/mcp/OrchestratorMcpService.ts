@@ -75,6 +75,7 @@ import {
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { resolveImplementationReviewer } from "@t3tools/shared/implementationReview";
 import {
   resolveDelegatedTaskModelDefault,
   resolveProjectSettings,
@@ -3191,6 +3192,15 @@ const make = Effect.gen(function* () {
         }
         workspaceStrategy = { type: "worktree", baseRef: base.commitSha, startFromOrigin: false };
       }
+      // Approval is recorded with the task, so turning reviews on never shares work already under
+      // way. Bots and linked environments act without the user who approved it.
+      const automaticReviewer =
+        input.role === "implementation" &&
+        parent.thread.bot === undefined &&
+        parent.thread.linkOrigin == null &&
+        parent.thread.delegatedFrom == null
+          ? resolveImplementationReviewer(yield* readServerSettings, parent.thread.projectId)
+          : null;
       const parentNodeId = parentRun.rootNodeId;
       // The command commits the child's preparing run, which only this call
       // prepares, so a caller that goes away must not stop it in between.
@@ -3214,6 +3224,7 @@ const make = Effect.gen(function* () {
               modelSelection: target.modelSelection,
               modelSource: target.modelSource,
               ...(target.reserveCheck === undefined ? {} : { reserveCheck: target.reserveCheck }),
+              ...(automaticReviewer === null ? {} : { automaticReviewer }),
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),

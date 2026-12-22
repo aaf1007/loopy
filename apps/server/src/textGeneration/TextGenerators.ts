@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import { textGeneratorReviewDestination } from "@t3tools/shared/implementationReview";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -87,11 +88,19 @@ export const make = Effect.gen(function* () {
   const runnerFor =
     (config: TextGeneratorConfig): TextGenerationOperations.Runner =>
     (request) => {
+      if (
+        request.sealed !== undefined &&
+        request.sealed.destination !== textGeneratorReviewDestination(config).id
+      ) {
+        return Effect.fail(TextGenerationOperations.destinationNotApproved(request.operation));
+      }
       const driver = TEXT_GENERATOR_DRIVERS[config.kind];
       const label = generatorLabel(config);
       return connect(config).pipe(
         Effect.flatMap((connection) =>
-          driver.generate(connection, request.modelSelection.model, request.prompt),
+          driver.generate(connection, request.modelSelection.model, request.prompt, {
+            exactModel: request.sealed !== undefined,
+          }),
         ),
         Effect.provideService(HttpClient.HttpClient, http),
         Effect.mapError(

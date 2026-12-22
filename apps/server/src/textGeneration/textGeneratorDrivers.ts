@@ -1,4 +1,8 @@
-import type { TextGeneratorKind, TextGeneratorModel } from "@t3tools/contracts";
+import {
+  ForwardCompatibleOptional,
+  type TextGeneratorKind,
+  type TextGeneratorModel,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -22,12 +26,18 @@ export class TextGeneratorRequestError extends Schema.TaggedError<TextGeneratorR
   { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
+export interface TextGeneratorRequestOptions {
+  /** Fail unless the reply says the requested model wrote it. */
+  readonly exactModel?: boolean;
+}
+
 export interface TextGeneratorDriver {
   readonly kind: TextGeneratorKind;
   readonly generate: (
     connection: TextGeneratorConnection,
     model: string,
     prompt: string,
+    options?: TextGeneratorRequestOptions,
   ) => Effect.Effect<string, TextGeneratorRequestError, HttpClient.HttpClient>;
   readonly listModels: (
     connection: TextGeneratorConnection,
@@ -59,6 +69,39 @@ const describeStatus = (label: string, status: number, message: string | undefin
   const detail = message?.trim().slice(0, 300);
   return `${label} ${reason}${detail ? `: ${detail}` : "."}`;
 };
+
+/** Whether a reply's model is the requested one: the same name, or a dated release of it. */
+function isRequestedModel(requested: string, reported: string): boolean {
+  const name = (model: string) =>
+    model
+      .trim()
+      .toLowerCase()
+      .replace(/:[^/:]*$/, "");
+  const withoutVendor = (model: string) => model.slice(model.lastIndexOf("/") + 1);
+  const [wanted, answered] = [name(requested), name(reported)];
+  const bothNameVendors = wanted.includes("/") && answered.includes("/");
+  const [left, right] = bothNameVendors
+    ? [wanted, answered]
+    : [withoutVendor(wanted), withoutVendor(answered)];
+  return right === left || right.replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2})$/, "") === left;
+}
+
+const requireExactModel = (
+  label: string,
+  requested: string,
+  reported: string | undefined,
+  options: TextGeneratorRequestOptions | undefined,
+) =>
+  options?.exactModel !== true || (reported !== undefined && isRequestedModel(requested, reported))
+    ? Effect.void
+    : Effect.fail(
+        new TextGeneratorRequestError({
+          detail:
+            reported === undefined
+              ? `${label} did not say which model answered.`
+              : `${label} answered with ${reported} instead of ${requested}.`,
+        }),
+      );
 
 const endpoint = (connection: TextGeneratorConnection, path: string) =>
   `${connection.baseUrl.replace(/\/+$/, "")}${path}`;
@@ -123,7 +166,9 @@ const readModel = (entry: { readonly id: string; readonly name?: string | undefi
   return id ? { id, name: entry.name?.trim() || id } : undefined;
 };
 
+const ReportedModel = ForwardCompatibleOptional(Schema.String);
 const ChatCompletion = Schema.Struct({
+  model: ReportedModel,
   choices: Schema.Array(
     Schema.Struct({
       finish_reason: Schema.NullOr(Schema.String),
@@ -137,13 +182,14 @@ const OpenAIModelList = Schema.Struct({
 
 const openAICompatible: TextGeneratorDriver = {
   kind: "openaiCompatible",
-  generate: (connection, model, prompt) => {
+  generate: (connection, model, prompt, options) => {
     const { label } = connection;
     let request = HttpClientRequest.post(endpoint(connection, "/chat/completions")).pipe(
       HttpClientRequest.bodyJsonUnsafe({ model, messages: [{ role: "user", content: prompt }] }),
     );
     if (connection.apiKey) request = HttpClientRequest.bearerToken(request, connection.apiKey);
     return sendJson(label, request, ChatCompletion).pipe(
+      Effect.tap((completion) => requireExactModel(label, model, completion.model, options)),
       Effect.flatMap((completion) => {
         const choice = completion.choices[0];
         const text = choice?.message.content?.trim();
@@ -172,6 +218,7 @@ const openAICompatible: TextGeneratorDriver = {
 
 const ANTHROPIC_VERSION = "2023-06-01";
 const AnthropicMessage = Schema.Struct({
+  model: ReportedModel,
   stop_reason: Schema.NullOr(Schema.String),
   content: Schema.Array(
     Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
@@ -193,7 +240,7 @@ const anthropicRequest = (request: HttpClientRequest.HttpClientRequest, apiKey: 
 
 const anthropic: TextGeneratorDriver = {
   kind: "anthropic",
-  generate: (connection, model, prompt) => {
+  generate: (connection, model, prompt, options) => {
     const { label } = connection;
     const request = anthropicRequest(
       HttpClientRequest.post(endpoint(connection, "/messages")).pipe(
@@ -206,6 +253,7 @@ const anthropic: TextGeneratorDriver = {
       connection.apiKey,
     );
     return sendJson(label, request, AnthropicMessage).pipe(
+      Effect.tap((message) => requireExactModel(label, model, message.model, options)),
       Effect.flatMap((message) => {
         if (message.stop_reason === "max_tokens") {
           return Effect.fail(

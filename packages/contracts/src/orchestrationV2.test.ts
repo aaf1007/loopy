@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import {
   EnvironmentId,
   NodeId,
+  ProviderInstanceId,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
@@ -34,6 +35,7 @@ const decodeOrchestrationV2TurnItemJson = Schema.decodeUnknownSync(Orchestration
 const encodeOrchestrationV2TurnItemJson = Schema.encodeSync(OrchestrationV2TurnItemJson);
 const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Subagent);
 const decodeCheckpointFileSummary = Schema.decodeSync(OrchestrationV2CheckpointFileSummary);
+const decodeOrchestrationV2SubagentJson = Schema.decodeUnknownSync(OrchestrationV2SubagentJson);
 const encodeOrchestrationV2SubagentJson = Schema.encodeSync(OrchestrationV2SubagentJson);
 const decodeOrchestrationV2ProviderThreadJson = Schema.decodeUnknownSync(
   OrchestrationV2ProviderThreadJson,
@@ -408,6 +410,55 @@ describe("orchestration V2 contracts", () => {
       }
     },
   );
+
+  it("keeps a task's review in stored and wire JSON", () => {
+    const review = {
+      attemptId: "attempt-1",
+      trigger: "automatic" as const,
+      reviewer: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-review" },
+      status: "findings" as const,
+      snapshot: { id: "a1b2c3", files: 1, additions: 2, deletions: 0, bytes: 64 },
+      stale: true,
+      findings: [
+        { priority: "high" as const, path: "src/a.ts", line: 3, title: "Off by one", detail: "" },
+      ],
+      requestedAt: "2026-12-22T00:00:00.000Z",
+      completedAt: "2026-12-22T00:01:00.000Z",
+    };
+    const subagent = {
+      ...decodeOrchestrationV2Subagent({
+        id: "task-1",
+        threadId: "thread-1",
+        runId: "run-1",
+        parentNodeId: "node-root-1",
+        origin: "app_owned",
+        createdBy: "agent",
+        driver: "codex",
+        providerInstanceId: "codex",
+        providerThreadId: null,
+        childThreadId: "thread-2",
+        nativeTaskRef: null,
+        prompt: "Implement it",
+        title: null,
+        model: null,
+        status: "completed",
+        result: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+      }),
+      review,
+    };
+    // Each reader drops an optional field it cannot decode, so a mismatch would lose the review.
+    for (const codec of [
+      OrchestrationV2SubagentJson,
+      Schema.toCodecJson(OrchestrationV2Subagent),
+    ]) {
+      const json: unknown = JSON.parse(JSON.stringify(Schema.encodeSync(codec)(subagent)));
+      expect(Schema.decodeUnknownSync(codec)(json).review).toEqual(review);
+      expect(decodeOrchestrationV2SubagentJson(json).review).toEqual(review);
+    }
+  });
 
   it.each([" leading.ts", "src/trailing.ts "])(
     "decodes the checkpoint file path %j exactly",

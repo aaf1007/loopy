@@ -14,6 +14,7 @@ import type { ProviderTextGeneration } from "./textGeneration.ts";
 import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
+  buildImplementationReviewPrompt,
   buildPrContentPrompt,
   buildReviewGuidePrompt,
   buildThreadTitlePrompt,
@@ -37,9 +38,22 @@ export interface Request<S extends Schema.Top> {
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
   /** Investigate cwd with read-only tools across turns; fail if the runner cannot guarantee read-only access. */
   readonly investigate?: { readonly timeoutMs: number } | undefined;
+  /**
+   * Answer from the prompt alone: no tools, no files, no project configuration, and only from
+   * the exact model asked for, at the approved `destination`. A runner that sets `sealed` must
+   * fail when it cannot prove that, and compare `destination` with the settings it sends with.
+   */
+  readonly sealed?: { readonly timeoutMs: number; readonly destination: string } | undefined;
 }
 
 const INVESTIGATION_TIMEOUT_MS = 15 * 60_000;
+const SEALED_TIMEOUT_MS = 10 * 60_000;
+
+export const destinationNotApproved = (operation: Operation) =>
+  new TextGenerationError({
+    operation,
+    detail: "This reviewer no longer sends to the address you approved. Nothing was sent.",
+  });
 
 export const investigationUnsupported = (operation: Operation, provider: string) =>
   new TextGenerationError({
@@ -89,7 +103,12 @@ export const generatedThreadTitle = (raw: string) => {
     : Effect.succeed(title);
 };
 
-export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
+export function fromRunner(
+  name: string,
+  run: Runner,
+  /** Set `sealed` only for a runner that honors `Request.sealed`; others must not offer reviews. */
+  capabilities: { readonly sealed?: true } = {},
+): ProviderTextGeneration {
   const generateCommitMessage: ProviderTextGeneration["generateCommitMessage"] = Effect.fn(
     `${name}.generateCommitMessage`,
   )(function* (input) {
@@ -199,7 +218,21 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
     });
   });
 
+  const generateImplementationReview: NonNullable<
+    ProviderTextGeneration["generateImplementationReview"]
+  > = Effect.fn(`${name}.generateImplementationReview`)(function* (input) {
+    return yield* run({
+      operation: "generateImplementationReview",
+      // A sealed runner picks its own empty directory; the checkout's path never reaches it.
+      cwd: "",
+      modelSelection: input.modelSelection,
+      sealed: { timeoutMs: SEALED_TIMEOUT_MS, destination: input.destination },
+      ...buildImplementationReviewPrompt(input),
+    });
+  });
+
   return {
+    ...(capabilities.sealed === true ? { generateImplementationReview } : {}),
     generateStudioProposal: (input) =>
       run({
         operation: "generateStudioProposal",

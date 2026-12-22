@@ -126,6 +126,10 @@ vi.mock(import("./DelegatedTaskModelSettings"), async (original) => ({
   ...(await original()),
   DelegatedTaskModelSettings: (() => null) as never,
 }));
+vi.mock(import("./ImplementationReviewSettings"), async (original) => ({
+  ...(await original()),
+  ImplementationReviewSettings: (() => null) as never,
+}));
 vi.mock(import("./ProjectActionsSettings"), async (original) => ({
   ...(await original()),
   ProjectActionsSettings: (() => null) as never,

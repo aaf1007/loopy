@@ -68,6 +68,7 @@ import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { InlineButton } from "../ui/button";
 import { LoopyMark } from "../LoopyMark";
 import { CreatedThreadSummary } from "./BotProjectThreadCard";
+import { ImplementationReviewControl } from "./ImplementationReviewControl";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 
@@ -517,7 +518,7 @@ function SubagentTimelineLink(props: {
   );
   const className =
     "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
-  return (
+  const row = (
     <Tooltip>
       <TooltipTrigger
         delay={200}
@@ -558,6 +559,13 @@ function SubagentTimelineLink(props: {
         />
       </ThreadHoverCardPopup>
     </Tooltip>
+  );
+  if (agent?.origin !== "app_owned") return row;
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      {row}
+      <ImplementationReviewControl parentRef={props.parentRef} task={agent} />
+    </div>
   );
 }
 

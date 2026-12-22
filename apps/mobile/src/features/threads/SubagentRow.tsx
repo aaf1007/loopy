@@ -9,6 +9,11 @@ import {
   resolveSubagentMetadata,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
+import {
+  implementationReviewLabel,
+  implementationReviewTone,
+  type ImplementationReviewTone,
+} from "@t3tools/client-runtime/state/implementation-review";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
 import { msg, T, useMessages, Var } from "gt-react-native";
@@ -32,6 +37,7 @@ type SubagentRowSubagent = Pick<
   | "role"
   | "modelSource"
   | "reserveCheck"
+  | "review"
   | "driver"
   | "providerInstanceId"
   | "title"
@@ -41,6 +47,14 @@ type SubagentRowSubagent = Pick<
   | "result"
   | "remoteChild"
 >;
+
+const REVIEW_TONE_CLASS: Record<ImplementationReviewTone, string> = {
+  active: SUBAGENT_TONE_TEXT_CLASS.working,
+  clean: SUBAGENT_TONE_TEXT_CLASS.completed,
+  attention: "text-foreground",
+  failed: SUBAGENT_TONE_TEXT_CLASS.failed,
+  muted: "text-foreground-muted",
+};
 
 export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
@@ -103,6 +117,17 @@ export function SubagentRow(props: {
         {modelNote ? (
           <Text numberOfLines={3} className="text-xs text-foreground-muted">
             {modelNote}
+          </Text>
+        ) : null}
+        {props.subagent.review ? (
+          <Text
+            numberOfLines={1}
+            className={cn(
+              "text-xs",
+              REVIEW_TONE_CLASS[implementationReviewTone(props.subagent.review)],
+            )}
+          >
+            {implementationReviewLabel(props.subagent.review, messages)}
           </Text>
         ) : null}
         {detail ? (

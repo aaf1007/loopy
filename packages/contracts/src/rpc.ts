@@ -195,6 +195,12 @@ import {
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
 } from "./review.ts";
+import {
+  ImplementationReviewError,
+  ImplementationReviewPreview,
+  ImplementationReviewStartInput,
+  ImplementationReviewTaskInput,
+} from "./implementationReview.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
@@ -593,6 +599,9 @@ export const WS_METHODS = {
   gitResolvePullRequest: "git.resolvePullRequest",
   gitPreparePullRequestThread: "git.preparePullRequestThread",
 
+  implementationReviewPreview: "implementationReview.preview",
+  implementationReviewStart: "implementationReview.start",
+  implementationReviewStop: "implementationReview.stop",
   reviewGetBranchCommits: "review.getBranchCommits",
   reviewGetDiffPreview: "review.getDiffPreview",
   reviewGetDiffFileContents: "review.getDiffFileContents",
@@ -1985,6 +1994,22 @@ const WsVcsInitRpc = Rpc.make(WS_METHODS.vcsInit, {
   error: Schema.Union([VcsError, EnvironmentAuthorizationError]),
 });
 
+const WsImplementationReviewPreviewRpc = Rpc.make(WS_METHODS.implementationReviewPreview, {
+  payload: ImplementationReviewTaskInput,
+  success: ImplementationReviewPreview,
+  error: Schema.Union([ImplementationReviewError, EnvironmentAuthorizationError]),
+});
+
+const WsImplementationReviewStartRpc = Rpc.make(WS_METHODS.implementationReviewStart, {
+  payload: ImplementationReviewStartInput,
+  error: Schema.Union([ImplementationReviewError, EnvironmentAuthorizationError]),
+});
+
+const WsImplementationReviewStopRpc = Rpc.make(WS_METHODS.implementationReviewStop, {
+  payload: ImplementationReviewTaskInput,
+  error: Schema.Union([ImplementationReviewError, EnvironmentAuthorizationError]),
+});
+
 const WsReviewGetBranchCommitsRpc = Rpc.make(WS_METHODS.reviewGetBranchCommits, {
   payload: ReviewBranchCommitsInput,
   success: ReviewBranchCommitsResult,
@@ -2877,6 +2902,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsVcsCreateRefRpc,
   WsVcsSwitchRefRpc,
   WsVcsInitRpc,
+  WsImplementationReviewPreviewRpc,
+  WsImplementationReviewStartRpc,
+  WsImplementationReviewStopRpc,
   WsReviewGetBranchCommitsRpc,
   WsReviewGetDiffPreviewRpc,
   WsReviewGetDiffFileContentsRpc,

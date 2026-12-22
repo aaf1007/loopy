@@ -655,7 +655,9 @@ export function applyServerSettingsPatch(
     // Whole selections: deepMerge would keep the previous model's options.
     ...Object.fromEntries(
       Object.entries(patch).filter(
-        ([key, value]) => value !== undefined && isDelegatedTaskModelSettingKey(key),
+        ([key, value]) =>
+          value !== undefined &&
+          (isDelegatedTaskModelSettingKey(key) || key === "implementationReviewModelSelection"),
       ),
     ),
     ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),

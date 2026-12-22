@@ -69,6 +69,11 @@ import {
   DelegatedTaskReserveCheck,
   DelegatedTaskRole,
 } from "./delegatedTask.ts";
+import {
+  ImplementationReview,
+  ImplementationReviewer,
+  ImplementationReviewStatus,
+} from "./implementationReview.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
@@ -1056,6 +1061,8 @@ export const OrchestrationV2Subagent = Schema.Struct({
   role: ForwardCompatibleOptional(DelegatedTaskRole),
   modelSource: ForwardCompatibleOptional(DelegatedTaskModelSource),
   reserveCheck: ForwardCompatibleOptional(DelegatedTaskReserveCheck),
+  /** The latest review of this task's changes by another provider. */
+  review: ForwardCompatibleOptional(ImplementationReview),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
@@ -3800,6 +3807,8 @@ export const OrchestrationV2Command = Schema.Union([
     modelSelection: ModelSelection,
     modelSource: Schema.optional(DelegatedTaskModelSource),
     reserveCheck: Schema.optional(DelegatedTaskReserveCheck),
+    /** The reviewer the project had approved when this was requested. */
+    automaticReviewer: Schema.optional(ImplementationReviewer),
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
@@ -3990,6 +3999,20 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
+  }),
+  /**
+   * Moves a task's review on. `expected` names the attempt and status this follows, or null for
+   * no review yet. A mismatch is refused, so a late result cannot replace a stop or a rerun.
+   */
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.review.record"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    expected: Schema.NullOr(
+      Schema.Struct({ attemptId: TrimmedNonEmptyString, status: ImplementationReviewStatus }),
+    ),
+    review: ImplementationReview,
   }),
   Schema.Struct({
     type: Schema.Literal("checkpoint.rollback.fail"),

@@ -148,6 +148,18 @@ export function createReviewEnvironmentAtoms<R, E>(
           }),
         ),
     }),
+    implementationReviewPreview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:implementation-review:preview",
+      tag: WS_METHODS.implementationReviewPreview,
+    }),
+    startImplementationReview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:implementation-review:start",
+      tag: WS_METHODS.implementationReviewStart,
+    }),
+    stopImplementationReview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:implementation-review:stop",
+      tag: WS_METHODS.implementationReviewStop,
+    }),
     diffFileContents: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:review:diff-file-contents",
       tag: WS_METHODS.reviewGetDiffFileContents,

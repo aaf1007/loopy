@@ -1492,7 +1492,7 @@ const seedRestartCancelledChild = (input: {
   readonly lostWork?: OrchestrationV2Run["restartCancelledBackgroundWork"];
   readonly delegation?: Pick<
     OrchestrationV2Subagent,
-    "modelSelection" | "role" | "modelSource" | "reserveCheck"
+    "modelSelection" | "role" | "modelSource" | "reserveCheck" | "review"
   >;
   readonly now: DateTime.Utc;
 }) =>
@@ -3777,7 +3777,20 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           completionWake: "always",
           continuationPending: false,
           runStatus: "completed",
-          delegation: { modelSelection, role: "review", modelSource: "project", reserveCheck },
+          delegation: {
+            modelSelection,
+            role: "review",
+            modelSource: "project",
+            reserveCheck,
+            review: {
+              attemptId: "attempt",
+              trigger: "manual",
+              reviewer: modelSelection,
+              status: "clean",
+              requestedAt: DateTime.formatIso(now),
+              completedAt: DateTime.formatIso(now),
+            },
+          },
           now,
         });
         yield* orchestrator.recoverDelegatedTasks;
@@ -3800,6 +3813,9 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         assert.equal(followup?.role, "review");
         assert.equal(followup?.modelSource, model === undefined ? "project" : undefined);
         assert.deepEqual(followup?.reserveCheck, model === undefined ? reserveCheck : undefined);
+        // A review belongs to the task whose change it read.
+        assert.isUndefined(followup?.review);
+        assert.equal(subagents.find(({ id }) => id === child.taskId)?.review?.status, "clean");
       }),
     );
 
