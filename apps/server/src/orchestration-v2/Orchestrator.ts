@@ -10569,7 +10569,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (original === undefined) return;
     // Only the parent's agent asking for more work answers to the limit. People are not agents, and
     // a refused wake or requeued steer would lose work already accepted; what they start counts.
-    // A held run starts nothing until a person releases it.
+    // A held run starts nothing yet, and what later releases it is a person or a finished run.
     if (
       command.createdBy === "agent" &&
       command.senderThreadId === parentThreadId &&
