@@ -851,6 +851,25 @@ it("replays earlier capability results with the model under test as the caller",
   }
 });
 
+it("replays another MCP server's earlier call, but no unknown T3 or native tool", () => {
+  const base = buildBase(template, { model: "claude-opus-5-5", keepUserInstructions: false });
+  const replay = (tool: string) => {
+    const toolCalls = [{ tool, input: {}, result: { error: "502 Bad Gateway" } }];
+    const setup = { role: "top" as const, priorTurns: [{ role: "assistant" as const, toolCalls }] };
+    const sample = makeSample({ ...childCase, setup }, base);
+    const blocks = buildMessages(sample).flatMap((message) => message.content);
+    return { sample, blocks };
+  };
+  const { sample, blocks } = replay("mcp__linear__get_issue");
+  assert.isTrue(sample.tools.some((tool) => tool.name === "mcp__linear__get_issue"));
+  assert.isTrue(
+    blocks.some((block) => block.type === "tool_use" && block.name === "mcp__linear__get_issue"),
+  );
+  for (const tool of ["mcp__t3-code__no_such_tool", "no_such_tool", "NoSuchTool"]) {
+    assert.throws(() => replay(tool), `unknown prior tool ${tool}`);
+  }
+});
+
 it("lists and reads world PRs in their own state, with the diff when asked", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const prs = [

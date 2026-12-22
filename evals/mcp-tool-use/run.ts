@@ -707,6 +707,7 @@ const t3ContextReport = (model: Model) => {
 };
 
 const stringProperty = (description: string) => ({ type: "string", description });
+const OPEN_SCHEMA = { type: "object", additionalProperties: true };
 const NATIVE_SCHEMAS: Readonly<Record<string, Omit<ApiTool, "name">>> = {
   WebFetch: {
     description: "Fetches content from a URL and answers the prompt about it.",
@@ -802,9 +803,8 @@ export const buildBase = (
   const gitStatusAt = reminders.findIndex((value) => value.includes("# gitStatus"));
   // Claude Code sends no schema for tools it only names. Web tools get their usual one, the
   // rest load open.
-  const open = { type: "object", additionalProperties: true };
   const nativeSchema = (name: string) =>
-    NATIVE_SCHEMAS[name] ?? { description: name, input_schema: open };
+    NATIVE_SCHEMAS[name] ?? { description: name, input_schema: OPEN_SCHEMA };
   return {
     model,
     system: system.map(text),
@@ -1194,9 +1194,15 @@ const gitStatus = ({ setup }: McpToolUseCase) => {
   ].join("\n");
 };
 
-const findTool = (base: Base, bare: string) =>
-  [...base.nativeTools, ...base.deferred].find((tool) => normalizeToolName(tool.name) === bare) ??
-  (base.codex ? { name: bare } : undefined);
+const findTool = (base: Base, bare: string): ApiTool | undefined => {
+  const tools = [...base.nativeTools, ...base.deferred];
+  const known = tools.find((tool) => normalizeToolName(tool.name) === bare);
+  if (known || base.codex) return known ?? { name: bare };
+  // The template was captured without other MCP servers, so a case brings their tools itself.
+  return bare.startsWith("mcp__") && !isT3Name(bare)
+    ? { name: bare, description: bare, input_schema: OPEN_SCHEMA }
+    : undefined;
+};
 
 /** Adds deferred schemas to `tools` and returns the ToolSearch result Claude Code sends. */
 const loadTools = (tools: Array<ApiTool>, id: string, found: ReadonlyArray<ApiTool>): Block => {
