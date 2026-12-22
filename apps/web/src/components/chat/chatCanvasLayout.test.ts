@@ -121,6 +121,11 @@ describe("chat canvas layout", () => {
     expect(result.chat).toEqual(resolve(1000, null).chat);
     expect(result.frame!.x).toBe(12);
     expect(result.frame!.y + result.frame!.height).toBeLessThanOrEqual(708);
+
+    // Remembered from a wider canvas.
+    const offscreen = resolve(1000, { ...preview, position: { x: 1500, y: 850 } }).frame!;
+    expect(offscreen.x + offscreen.width).toBe(988);
+    expect(offscreen.y + offscreen.height).toBeLessThanOrEqual(708);
   });
   it("restores the preferred width when the container grows again", () => {
     const player = { ...preview, width: 480 };
