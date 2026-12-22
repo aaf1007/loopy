@@ -354,6 +354,11 @@ its brief details. Select a terminal excerpt to open its captured output, or sel
 comment, picked element, or preview annotation to open its full details. Chips read as "Terminal
 excerpt, Terminal 1 lines 3-4" and similar to screen readers.
 
+A review comment on a diff stays with the code it is about. If the lines move or the file is renamed
+before you send, the comment and its chip follow. If the code is gone, the comment is marked
+**Possibly addressed** and listed above the diff. Resolve a comment to leave it out of your message
+without deleting it. Resolved comments are kept above the diff too, where you can reopen them.
+
 A pull request appears as its icon and number. Its color reflects whether it was open, draft,
 merged, or closed when it was attached. Select it to inspect the captured title and branches,
 then choose **Open pull request** to visit the pull request. On web and desktop, type `#` to browse the newest

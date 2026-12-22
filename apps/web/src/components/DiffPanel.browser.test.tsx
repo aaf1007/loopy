@@ -132,6 +132,7 @@ vi.mock("./files/ProjectFilePicker", () => ({
 vi.mock("./DiffFilePathCopyButton", () => ({ DiffFilePathCopyButton: () => null }));
 
 import DiffPanel from "./DiffPanel";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
@@ -166,6 +167,7 @@ function setup(failedBaseRef: string | null) {
       branchBaseRefByThreadKey: {},
     });
     useDiffPanelSessionStore.setState({ collapsedFileKeysByScopeKey: {} });
+    useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
     useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
   };
   reset();
@@ -276,6 +278,65 @@ it.each([
     });
   },
 );
+
+it("flags an unsent comment once the loaded diff lacks its file, and clears it when it is back", async () => {
+  using context = setup("origin/orphan");
+  const metadata = Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewResult, Error>>(
+    AsyncResult.initial(true),
+  );
+  state.previews.set("main", metadata);
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+  useComposerDraftStore.getState().addReviewComment(context.threadRef, {
+    id: "comment",
+    sectionId: "branch",
+    sectionTitle: "Changes",
+    filePath: "app.ts",
+    startIndex: 1,
+    endIndex: 1,
+    rangeLabel: "+1",
+    text: "Why?",
+    diff: "@@ -0,0 +1,1 @@\n+net",
+  });
+  const comment = () =>
+    useComposerDraftStore.getState().getComposerDraft(context.threadRef)?.reviewComments[0];
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByText("Loading changes...")).toBeVisible();
+  const flag = screen.getByText("Possibly addressed");
+  await expect.element(flag).not.toBeInTheDocument();
+
+  await act(() => context.registry.set(metadata, AsyncResult.success(preview())));
+  await expect.element(screen.getByText("No net changes in this selection.")).toBeVisible();
+  await expect.element(flag).toBeVisible();
+  await expect.element(screen.getByText("Why?")).toBeVisible();
+
+  const source = {
+    ...preview().sources[0]!,
+    files: [{ path: "app.ts", previousPath: null, additions: 2, deletions: 1 }],
+  };
+  await act(() =>
+    context.registry.set(metadata, AsyncResult.success({ ...preview(), sources: [source] })),
+  );
+  // The file is back in the list, but its lines have yet to load.
+  await expect.element(flag).toBeVisible();
+  await act(() =>
+    context.registry.set(
+      context.patch,
+      AsyncResult.success({
+        ...source,
+        diff: "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1 +1,2 @@\n-old\n+above\n+net\n",
+      }),
+    ),
+  );
+  await expect.element(flag).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(comment()).toMatchObject({ rangeLabel: "+2" }));
+  expect(comment()).not.toHaveProperty("possiblyAddressed");
+});
 
 it("opens a repository-relative file from a nested project without a remote", async () => {
   using context = setup("origin/orphan");

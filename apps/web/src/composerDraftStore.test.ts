@@ -93,6 +93,7 @@ import {
   type ComposerImageAttachment,
   composerFileNeedsReattach,
   hydrateImagesFromPersisted,
+  composerDraftHasUserContent,
   partializeComposerDraftStoreState,
   useComposerDraftStore,
   DraftId,
@@ -2591,6 +2592,63 @@ describe("composerDraftStore inline context references", () => {
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`look ${reviewLink} `);
     store.removeReviewComment(threadRef, "rc-1");
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("look");
+  });
+
+  it("moves comments in place without touching the prompt, and ignores ones that left", () => {
+    const store = useComposerDraftStore.getState();
+    const second = { ...reviewComment, id: "rc-2" };
+    store.addReviewComment(threadRef, reviewComment);
+    store.addReviewComment(threadRef, second);
+    const before = draftFor(threadId, TEST_ENVIRONMENT_ID)!;
+
+    const moved = { ...before.reviewComments[0]!, rangeLabel: "L6" };
+    store.updateReviewComments(threadRef, [moved, { ...reviewComment, id: "sent" }]);
+    const after = draftFor(threadId, TEST_ENVIRONMENT_ID)!;
+    expect(after.reviewComments).toEqual([moved, second]);
+    expect(after.prompt).toBe(before.prompt);
+
+    const state = useComposerDraftStore.getState();
+    store.updateReviewComments(threadRef, after.reviewComments);
+    expect(useComposerDraftStore.getState()).toBe(state);
+  });
+
+  it("keeps a resolved comment out of the message, through a send and a reload, until reopened", () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(threadRef, "look");
+    store.addReviewComment(threadRef, { ...reviewComment, possiblyAddressed: true });
+    store.resolveReviewComment(threadRef, "rc-1");
+    const resolved = [{ ...reviewComment, possiblyAddressed: true }];
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toMatchObject({
+      prompt: "look",
+      reviewComments: [],
+      resolvedReviewComments: resolved,
+    });
+
+    store.clearComposerContent(threadRef);
+    expect(composerDraftHasUserContent(draftFor(threadId, TEST_ENVIRONMENT_ID))).toBe(false);
+    const merge = useComposerDraftStore.persist.getOptions().merge!;
+    useComposerDraftStore.setState(
+      merge(
+        JSON.parse(
+          JSON.stringify(partializeComposerDraftStoreState(useComposerDraftStore.getState())),
+        ),
+        useComposerDraftStore.getInitialState(),
+      ),
+    );
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.resolvedReviewComments).toEqual(resolved);
+
+    store.reopenReviewComment(threadRef, "rc-1");
+    const reopened = draftFor(threadId, TEST_ENVIRONMENT_ID);
+    expect(reopened).toMatchObject({ prompt: `${reviewLink} `, reviewComments: resolved });
+    expect(reopened?.resolvedReviewComments).toBeUndefined();
+  });
+
+  it("drops the draft with its last resolved comment", () => {
+    const store = useComposerDraftStore.getState();
+    store.addReviewComment(threadRef, reviewComment);
+    store.resolveReviewComment(threadRef, "rc-1");
+    store.removeResolvedReviewComment(threadRef, "rc-1");
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBeUndefined();
   });
 
   it("keeps bulk-set review records and their inline references in sync", () => {

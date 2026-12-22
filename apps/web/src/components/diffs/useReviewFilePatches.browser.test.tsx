@@ -44,7 +44,13 @@ function source(paths: string[], hash: string): ReviewDiffPreviewSource {
   };
 }
 
-function Probe({ source }: { source: ReviewDiffPreviewSource }) {
+function Probe({
+  source,
+  commentedPaths = [],
+}: {
+  source: ReviewDiffPreviewSource;
+  commentedPaths?: ReadonlyArray<string>;
+}) {
   const files = useReviewFilePatches({
     environmentId: EnvironmentId.make("environment"),
     cwd: "/project",
@@ -54,6 +60,7 @@ function Probe({ source }: { source: ReviewDiffPreviewSource }) {
     theme: "dark",
     previewInput: { cwd: "/project", metadataOnly: true },
     preview: null,
+    commentedPaths,
   });
   return (
     <>
@@ -125,6 +132,26 @@ it("retains automatic and explicitly opened files through metadata insertion, re
   await expect.element(screen.getByText("f.txt:loaded")).toBeVisible();
   await act(() => registry.set(atom, loaded));
   await expect.element(screen.getByText("f.txt:loaded")).toBeVisible();
+});
+
+it("loads files with unsent comments, by either path, without a scroll", async () => {
+  state.patches.clear();
+  const registry = AtomRegistry.make();
+  using _registry = { [Symbol.dispose]: () => registry.dispose() };
+  const metadata = source(["a", "b", "c", "d", "e", "f", "g"], "commented");
+  const renamed = {
+    ...metadata,
+    files: metadata.files!.map((file) =>
+      file.path === "f" ? { ...file, previousPath: "old" } : file,
+    ),
+  };
+  await using _screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <Probe source={renamed} commentedPaths={["g", "old"]} />
+    </RegistryContext.Provider>,
+  );
+  const requested = [...state.patches.keys()].map((key) => JSON.parse(key)[1]);
+  expect(requested.toSorted()).toEqual(["a", "b", "c", "d", "f", "g"]);
 });
 
 it("preserves deletion and addition patches for a file replaced by a symlink", async () => {

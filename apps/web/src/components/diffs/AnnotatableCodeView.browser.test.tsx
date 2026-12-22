@@ -3,10 +3,11 @@ import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import { StrictMode, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileDiffIdentityKey } from "~/lib/diffRendering";
+import type { ReviewCommentView } from "~/reviewCommentContext";
 
 type ViewerProps = Omit<ComponentProps<typeof StyledDiffCodeView<unknown>>, "options"> & {
   options: {
@@ -48,6 +49,7 @@ vi.mock("./StyledDiffCodeView", () => ({
 }));
 
 import { AnnotatableCodeView } from "./AnnotatableCodeView";
+import { ReviewCommentTray } from "./ReviewCommentTray";
 import type { StyledDiffCodeView } from "./StyledDiffCodeView";
 
 const target = DraftId.make("diff-draft-test");
@@ -59,9 +61,10 @@ function file(
   fileVersion = 1,
   type: FileDiffMetadata["type"] = "change",
   prevName?: string,
+  added = ["new"],
 ) {
   const fileDiff = parsePatchFiles(
-    `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-old\n+new\n`,
+    `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1,${added.length} @@\n-old\n${added.map((line) => `+${line}\n`).join("")}`,
     { cacheKeyPrefix: name },
   )[0]!.files[0]!;
   fileDiff.type = type;
@@ -80,13 +83,27 @@ function view(
   codeViewKey = "initial",
   pendingFiles: FileDiffMetadata[] = [],
 ) {
+  const reviewView: ReviewCommentView = {
+    sectionId: "unstaged",
+    repository: null,
+    comparison: "main",
+    files: [
+      ...files.map(({ fileDiff, fileKey }) => ({ fileDiff, fileKey, state: "loaded" as const })),
+      ...pendingFiles.map((fileDiff) => ({
+        fileDiff,
+        fileKey: buildFileDiffIdentityKey(fileDiff),
+        state: "loading" as const,
+      })),
+    ],
+    state: "loaded",
+  };
   return (
     <StrictMode>
+      <ReviewCommentTray composerDraftTarget={target} reviewView={reviewView} />
       <AnnotatableCodeView
         codeViewKey={codeViewKey}
         files={files}
-        pendingFiles={pendingFiles}
-        sectionId="unstaged"
+        reviewView={reviewView}
         sectionTitle="Uncommitted"
         composerDraftTarget={target}
         options={{}}
@@ -100,7 +117,7 @@ function view(
 
 function click(label: string) {
   const button = Array.from(container.querySelectorAll("button")).find(
-    (node) => node.textContent === label,
+    (node) => node.textContent === label || node.ariaLabel === label,
   );
   if (!button) throw new Error(`Missing button: ${label}`);
   return act(() => button.click());
@@ -120,6 +137,12 @@ function typeComment(text: string) {
     );
     editor().dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+function saved() {
+  const draft = useComposerDraftStore.getState().getComposerDraft(target);
+  if (!draft) throw new Error("There is no draft");
+  return draft;
 }
 
 function setup(): Disposable {
@@ -146,7 +169,9 @@ describe("diff comment drafts", () => {
         { ...refreshed.fileDiff, type: "rename-changed", hunks: [], cacheKey: "shared:pending" },
       ]),
     );
-    expect(container.querySelector("textarea")).toBeNull();
+    // The placeholder has no lines to hold the editor, but the text stays within reach.
+    expect(editor().value).toBe("Keep this draft");
+    expect(container.querySelector("section textarea")).toBeNull();
     await screen.rerender(view([refreshed], "loaded"));
     expect(editor().value).toBe("Keep this draft");
     expect(container.querySelector("mark")?.textContent).toBe("Line 1");
@@ -159,5 +184,92 @@ describe("diff comment drafts", () => {
       }),
     ]);
     expect(container.querySelector("p")?.textContent).toBe("Keep this draft");
+  });
+
+  it("moves the open editor with its line and saves the lines it was opened on", async () => {
+    using _drafts = setup();
+    await using screen = await render(view([file("a.ts")]), { container });
+    await click("Comment on a.ts");
+    await typeComment("Why?");
+    await screen.rerender(view([file("a.ts", 2, "change", undefined, ["one", "two", "new"])]));
+    expect(editor().value).toBe("Why?");
+    expect(container.querySelector("mark")?.textContent).toBe("Line 3");
+
+    // The line goes away before the comment is saved.
+    await screen.rerender(view([file("a.ts", 3, "change", undefined, ["one", "two"])]));
+    expect(editor().value).toBe("Why?");
+    expect(container.querySelector("mark")).toBeNull();
+    await click("Comment");
+    expect(saved().reviewComments).toMatchObject([
+      { text: "Why?", rangeLabel: "+3", diff: "@@ -0,0 +3,1 @@\n+new", possiblyAddressed: true },
+    ]);
+  });
+});
+
+it("keeps the focus where it is when the open editor's line moves or goes away", async () => {
+  using _drafts = setup();
+  const elsewhere = document.createElement("input");
+  document.body.append(container, elsewhere);
+  using _attached = {
+    [Symbol.dispose]: () => {
+      elsewhere.remove();
+      container.remove();
+    },
+  };
+  await using screen = await render(view([file("a.ts")]), { container });
+  // The editor asks for the focus one frame after it mounts.
+  using _timers = fakeTimers();
+  const frame = () => act(() => vi.advanceTimersByTime(20));
+  await click("Comment on a.ts");
+  await frame();
+  expect(document.activeElement).toBe(editor());
+
+  const moved = view([file("a.ts", 2, "change", undefined, ["one", "new"])]);
+  const gone = view([file("a.ts", 3, "change", undefined, ["one"])]);
+  // Someone typing in the comment keeps typing there.
+  for (const next of [moved, gone]) {
+    await screen.rerender(next);
+    await frame();
+    expect(document.activeElement).toBe(editor());
+  }
+  elsewhere.focus();
+  for (const next of [moved, gone]) {
+    await screen.rerender(next);
+    await frame();
+    expect(document.activeElement).toBe(elsewhere);
+  }
+});
+
+describe("saved diff comments", () => {
+  it("follow the code, are listed once it is gone, and can be resolved and reopened", async () => {
+    using _drafts = setup();
+    await using screen = await render(view([file("a.ts")]), { container });
+    await click("Comment on a.ts");
+    await typeComment("Why?");
+    await click("Comment");
+
+    await screen.rerender(view([file("a.ts", 2, "change", undefined, ["above", "new"])]));
+    expect(saved().reviewComments).toMatchObject([{ rangeLabel: "+2", selection: { start: 2 } }]);
+    expect(screen.container.textContent).not.toContain("Possibly addressed");
+
+    // The whole file leaves the diff.
+    await screen.rerender(view([]));
+    expect(container.textContent).toContain("Possibly addressed");
+    expect(container.textContent).toContain("Why?");
+    expect(saved().reviewComments).toMatchObject([{ possiblyAddressed: true }]);
+
+    await screen.rerender(view([file("a.ts")]));
+    expect(container.textContent).not.toContain("Possibly addressed");
+    expect(saved().reviewComments[0]).not.toHaveProperty("possiblyAddressed");
+
+    await click("Resolve comment");
+    expect(saved()).toMatchObject({ prompt: "", reviewComments: [] });
+    expect(container.textContent).not.toContain("Why?");
+    await click("Resolved comments (1)");
+    expect(container.textContent).toContain("Why?");
+    await click("Reopen comment");
+    expect(saved().reviewComments).toMatchObject([{ text: "Why?", rangeLabel: "+1" }]);
+    expect(saved().prompt).toContain("a.ts");
+    expect(container.textContent).not.toContain("Resolved comments");
   });
 });

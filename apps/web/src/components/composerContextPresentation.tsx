@@ -349,11 +349,13 @@ function ReviewCommentContextChip(props: {
   detailsMode: ContextPresentationCapability["details"];
   kind: ContextChipKind;
 }) {
+  const gt = useGT();
   const messages = useMessages();
+  const label = reviewCommentContextLabel(props.record, messages);
   return (
     <ContextChip
       icon={props.isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
-      label={reviewCommentContextLabel(props.record, messages)}
+      label={props.record.possiblyAddressed ? `${label} · ${gt("possibly addressed")}` : label}
       kindLabel={
         props.isPullRequest
           ? pullRequestContextKindLabel(props.record, messages)
