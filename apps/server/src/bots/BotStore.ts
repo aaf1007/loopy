@@ -114,7 +114,8 @@ export const makeBotStore = Effect.gen(function* () {
     const rows = yield* sql<{ id: string; thread_id: string }>`
       SELECT json_extract(payload_json, '$.bot.id') AS id, thread_id
       FROM orchestration_v2_projection_threads
-      WHERE deleted_at IS NULL AND json_extract(payload_json, '$.bot.home') = 1
+      WHERE deleted_at IS NULL
+        AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.bot.home') = 1 ELSE 0 END
     `;
     return new Map(rows.map((row) => [row.id, ThreadId.make(row.thread_id)]));
   }, Effect.mapError(storageError));

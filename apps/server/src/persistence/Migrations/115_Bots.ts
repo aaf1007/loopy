@@ -27,6 +27,7 @@ export default Effect.gen(function* () {
   yield* sql`CREATE INDEX bot_thread_turns ON bot_turns(thread_id)`;
   yield* sql`
     CREATE UNIQUE INDEX bot_home ON orchestration_v2_projection_threads(json_extract(payload_json, '$.bot.id'))
-    WHERE deleted_at IS NULL AND json_extract(payload_json, '$.bot.home') = 1
+    WHERE deleted_at IS NULL
+      AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.bot.home') = 1 ELSE 0 END
   `;
 });
