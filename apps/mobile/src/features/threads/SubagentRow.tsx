@@ -5,6 +5,7 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
+  delegatedTaskModelNote,
   resolveSubagentMetadata,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -28,6 +29,8 @@ type SubagentRowSubagent = Pick<
   | "childThreadId"
   | "model"
   | "modelSelection"
+  | "role"
+  | "modelSource"
   | "driver"
   | "providerInstanceId"
   | "title"
@@ -52,6 +55,7 @@ export function SubagentRow(props: {
     messages,
   );
   const detail = subagentCardDetail(presentation.detail);
+  const modelNote = delegatedTaskModelNote(props.subagent, messages);
   return (
     <View className="flex-row gap-3">
       <View className="h-5 justify-center">
@@ -95,6 +99,11 @@ export function SubagentRow(props: {
           ) : null}
         </View>
         <SubagentMetadata environmentId={props.environmentId} subagent={props.subagent} />
+        {modelNote ? (
+          <Text numberOfLines={1} className="text-xs text-foreground-muted">
+            {modelNote}
+          </Text>
+        ) : null}
         {detail ? (
           <Text
             numberOfLines={3}

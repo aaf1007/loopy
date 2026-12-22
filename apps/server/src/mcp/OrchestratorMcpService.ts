@@ -1,5 +1,8 @@
 import {
   CommandId,
+  DELEGATED_TASK_MODEL_ROLES,
+  type DelegatedTaskModelSource,
+  type DelegatedTaskRole,
   type RunId,
   idleCompactionOf,
   isProviderAvailable,
@@ -70,7 +73,10 @@ import {
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import {
+  resolveDelegatedTaskModelDefault,
+  resolveProjectSettings,
+} from "@t3tools/shared/projectSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import {
@@ -156,6 +162,8 @@ const TASK_WAKE_EVENTS = [
   { thread: "child", eventType: "runtime-request.updated" },
 ] as const;
 const SECRET_REQUEST_POLL_INTERVAL_MS = 500;
+const ROLE_DEFAULTS_USE =
+  "The user's model for each kind of delegated task. Pass that `role` to `delegate_task` and leave out provider, model and options to use it.";
 const MAX_LISTED_TASKS = 10;
 const DEFAULT_THREAD_LIST_LIMIT = 10;
 const DEFAULT_THREAD_READ_LIMIT = 10;
@@ -1350,12 +1358,14 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const readServerSettings = serverSettings.getSettings.pipe(
+    Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+  );
+
   const projectDefaultModelSelection = Effect.fn(
     "OrchestratorMcpService.projectDefaultModelSelection",
   )(function* (project: Effect.Success<ReturnType<typeof requireProject>>) {
-    const settings = yield* serverSettings.getSettings.pipe(
-      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
-    );
+    const settings = yield* readServerSettings;
     const selection = resolveProjectSettings(settings, project.id, project).settings
       .defaultModelSelection;
     if (selection === null)
@@ -1822,6 +1832,68 @@ const make = Effect.gen(function* () {
     };
   });
 
+  /**
+   * The model a delegated task runs on. The user's default for its role applies only when the call
+   * chooses nothing itself, and refuses the task when it cannot run: another model would be one
+   * nobody chose.
+   */
+  const resolveDelegatedTarget = Effect.fn("OrchestratorMcpService.resolveDelegatedTarget")(
+    function* (
+      input: Omit<Parameters<typeof resolveTargetRechecking>[0], "skipProjectEnablementFilter"> & {
+        readonly role: DelegatedTaskRole | undefined;
+        readonly commandId: CommandId;
+        /** The accepted request keeps its model, whatever the defaults are now. */
+        readonly isRetryOfAcceptedDelegation: boolean;
+      },
+    ): Effect.fn.Return<
+      ResolvedTarget & { readonly modelSource: DelegatedTaskModelSource },
+      OrchestratorMcpFailure
+    > {
+      const { parent, target, role, isRetryOfAcceptedDelegation } = input;
+      const requested =
+        target?.providerInstanceId !== undefined ||
+        target?.driverKind !== undefined ||
+        target?.model !== undefined ||
+        target?.options !== undefined;
+      const roleDefault =
+        requested || isRetryOfAcceptedDelegation || role === undefined || role === "general"
+          ? null
+          : resolveDelegatedTaskModelDefault(
+              yield* readServerSettings,
+              parent.thread.projectId,
+              role,
+            );
+      if (roleDefault === null) {
+        const resolved = yield* resolveTargetRechecking({
+          ...input,
+          skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
+        });
+        return { ...resolved, modelSource: requested ? "requested" : "parent" };
+      }
+      const { selection, source } = roleDefault;
+      return yield* resolveTargetRechecking({
+        ...input,
+        // Stands in for the parent's selection, whose options would otherwise fill in what this one
+        // leaves at the model's default.
+        parent: { thread: { ...parent.thread, modelSelection: selection } },
+        target: {
+          providerInstanceId: selection.instanceId,
+          model: selection.model,
+          options: selection.options,
+        },
+      }).pipe(
+        Effect.tap((resolved) => assertTargetEnabledForProject(parent, input.commandId, resolved)),
+        Effect.map((resolved) => ({ ...resolved, modelSource: source })),
+        Effect.mapError((error) =>
+          failure(
+            error.code,
+            `The user's ${source} default for ${role} tasks, ${selection.model} on ${selection.instanceId}, cannot run: ${error.message} No task started. Do not pick another model yourself. Ask the user to name one for this task or to change the default in Settings → Threads → Delegated tasks${source === "project" ? " with this project selected" : ""}.`,
+          ),
+        ),
+      );
+    },
+  );
+
   const requestKey = (clientRequestId: string | undefined): Effect.Effect<string> =>
     clientRequestId === undefined ? random.uuidV4() : Effect.succeed(clientRequestId);
 
@@ -2020,6 +2092,7 @@ const make = Effect.gen(function* () {
       model: modelSelection.model,
       executedModel: runExecutedModel(childControls, executionRun),
       options: modelSelection.options ?? [],
+      ...(task.modelSource === undefined ? {} : { modelSource: task.modelSource }),
       summary: derivedResult,
       resultContextTransferId,
       latestTerminalRunId: terminalRun?.id ?? null,
@@ -2787,10 +2860,29 @@ const make = Effect.gen(function* () {
         cwd,
       );
       const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
-      const settings = yield* serverSettings.getSettings.pipe(
-        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
-      );
+      const settings = yield* readServerSettings;
       const inherited = parent?.thread.modelSelection;
+      const roleDefaults =
+        parent === undefined
+          ? []
+          : DELEGATED_TASK_MODEL_ROLES.flatMap((role) => {
+              const preference = resolveDelegatedTaskModelDefault(
+                settings,
+                parent.thread.projectId,
+                role,
+              );
+              if (preference === null) return [];
+              const { instanceId, model, options } = preference.selection;
+              return [
+                {
+                  role,
+                  providerInstanceId: instanceId,
+                  model,
+                  ...(options === undefined ? {} : { options }),
+                  source: preference.source,
+                },
+              ];
+            });
       const searchTerms = input.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
       return {
         parentThreadId: parent?.thread.id ?? null,
@@ -2804,6 +2896,9 @@ const make = Effect.gen(function* () {
               ?.models.find((model) => model.slug === inherited?.model)?.capabilities
               ?.optionDescriptors,
           ) ?? [],
+        ...(roleDefaults.length === 0
+          ? {}
+          : { roleDefaults: { use: ROLE_DEFAULTS_USE, roles: roleDefaults } }),
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
         providers: providers.map((provider) => {
@@ -2922,14 +3017,18 @@ const make = Effect.gen(function* () {
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
       const resolveChild = Effect.fnUntraced(function* () {
-        const target = yield* resolveTargetRechecking({
+        const target = yield* resolveDelegatedTarget({
           parent,
           target: input.target,
+          role: input.role,
           providers: yield* loadProviders,
           cwd: yield* parentWorkspaceCwd(parent),
+          commandId,
+          isRetryOfAcceptedDelegation,
         });
         return {
           modelSelection: target.modelSelection,
+          modelSource: target.modelSource,
           runtimeMode: yield* resolveRuntimeMode(
             parent.thread.runtimeMode,
             input.runtimeMode,
@@ -2943,9 +3042,10 @@ const make = Effect.gen(function* () {
       });
       // A retry only replays its receipt, so checks for new work must not refuse it.
       // Dispatch ignores the rest of a replayed command; the parent's values just fill it in.
-      const { modelSelection, runtimeMode, interactionMode } = isRetryOfAcceptedDelegation
-        ? parent.thread
-        : yield* resolveChild();
+      const { modelSelection, modelSource, runtimeMode, interactionMode } =
+        isRetryOfAcceptedDelegation
+          ? { ...parent.thread, modelSource: "parent" as const }
+          : yield* resolveChild();
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
@@ -3008,7 +3108,9 @@ const make = Effect.gen(function* () {
               parentNodeId,
               task: taskPrompt(input),
               ...(input.title === undefined ? {} : { title: input.title }),
+              ...(input.role === undefined ? {} : { role: input.role }),
               modelSelection,
+              modelSource,
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),

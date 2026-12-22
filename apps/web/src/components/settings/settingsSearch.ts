@@ -332,6 +332,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "delegated-task-models",
+    title: msg("Delegated tasks"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [
+      msg(
+        "subagent model role implementation testing review research design effort delegate default",
+      ),
+    ],
+  },
+  {
     id: "default-permissions",
     title: msg("Permissions"),
     to: "/settings/threads",

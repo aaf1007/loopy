@@ -1,4 +1,6 @@
 import {
+  DELEGATED_TASK_MODEL_SETTINGS,
+  type DelegatedTaskModelRole,
   type ModelSelection,
   PROJECT_FILE_BACKED_SETTINGS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
@@ -226,6 +228,23 @@ export function clearProjectSettingsOverrides(
   const next = { ...current };
   for (const key of keys) delete next[key];
   return Object.keys(next).length === 0 ? null : next;
+}
+
+/**
+ * The user's default model for a delegated task's role, or null when the task runs on its parent's
+ * model. The selection may be unusable: callers must refuse the task then, never pick another model.
+ */
+export function resolveDelegatedTaskModelDefault(
+  settings: ServerSettings,
+  projectId: ProjectId,
+  role: DelegatedTaskModelRole,
+): { readonly selection: ModelSelection; readonly source: "project" | "environment" } | null {
+  const key = DELEGATED_TASK_MODEL_SETTINGS[role];
+  const resolved = resolveProjectSettings(settings, projectId);
+  const selection = resolved.settings[key];
+  return selection === null
+    ? null
+    : { selection, source: resolved.sources[key] === "project" ? "project" : "environment" };
 }
 
 export function resolveWorktreeCleanup(

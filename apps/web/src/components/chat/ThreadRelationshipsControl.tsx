@@ -564,6 +564,8 @@ export function ThreadRelationshipsPanel(props: {
           providerInstanceId: subagent.providerInstanceId,
           origin: subagent.origin,
           modelSelection: subagent.modelSelection,
+          delegatedRole: subagent.role,
+          modelSource: subagent.modelSource,
         },
       ]),
   );
@@ -872,6 +874,8 @@ export function ThreadRelationshipsPanel(props: {
         providerInstanceId={agent.providerInstanceId}
         origin={agent.origin}
         modelSelection={agent.modelSelection}
+        role={agent.delegatedRole}
+        modelSource={agent.modelSource}
         provider={provider}
         providers={providers}
         driver={providerDriver}

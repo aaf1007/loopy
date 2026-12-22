@@ -4,6 +4,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Struct from "effect/Struct";
 
 import { AuthMcpClientAccess } from "./auth.ts";
+import { DelegatedTaskModelSource, DelegatedTaskRole } from "./delegatedTask.ts";
 import {
   ContextTransferId,
   EnvironmentId,
@@ -139,16 +140,6 @@ export const OrchestratorMcpInteractionMode = Schema.Union([
 ]);
 export type OrchestratorMcpInteractionMode = typeof OrchestratorMcpInteractionMode.Type;
 
-export const OrchestratorMcpTaskRole = Schema.Literals([
-  "implementation",
-  "research",
-  "review",
-  "design",
-  "test",
-  "general",
-]);
-export type OrchestratorMcpTaskRole = typeof OrchestratorMcpTaskRole.Type;
-
 export const OrchestratorMcpDelegatedTaskStatus = Schema.Literals([
   "queued",
   "starting",
@@ -177,7 +168,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     Schema.Union([OrchestratorMcpTarget, Schema.fromJsonString(OrchestratorMcpTarget)]),
   ),
   title: Schema.optional(OrchestratorMcpTitle),
-  role: Schema.optional(OrchestratorMcpTaskRole),
+  role: Schema.optional(DelegatedTaskRole),
   baseRef: Schema.optional(
     GitRefName.annotate({
       description: "Worktree branch or SHA. Default: parent HEAD.",
@@ -251,6 +242,8 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
   options: Schema.optional(Schema.Array(ProviderOptionSelection)),
+  /** What picked the model; absent when an older server or a linked environment started it. */
+  modelSource: Schema.optional(DelegatedTaskModelSource),
   summary: Schema.NullOr(Schema.String),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
@@ -719,6 +712,21 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
   inheritedProviderInstanceId: Schema.NullOr(ProviderInstanceId),
   inheritedModel: Schema.NullOr(Schema.String),
   inheritedOptions: Schema.optional(Schema.Array(ProviderOptionSelection)),
+  /** Present only when the user set a default for at least one role. */
+  roleDefaults: Schema.optional(
+    Schema.Struct({
+      use: Schema.String,
+      roles: Schema.Array(
+        Schema.Struct({
+          role: DelegatedTaskRole,
+          providerInstanceId: ProviderInstanceId,
+          model: Schema.String,
+          options: Schema.optional(Schema.Array(ProviderOptionSelection)),
+          source: DelegatedTaskModelSource,
+        }),
+      ),
+    }),
+  ),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   providers: Schema.Array(OrchestratorMcpProviderCapability),

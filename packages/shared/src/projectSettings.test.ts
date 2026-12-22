@@ -9,6 +9,7 @@ import { createModelSelection } from "./model.ts";
 import {
   clearProjectSettingsOverrides,
   hasProjectSettingsOverrides,
+  resolveDelegatedTaskModelDefault,
   resolveNewThreadEnvMode,
   resolveProjectSettings,
   resolveSendEnvMode,
@@ -184,6 +185,58 @@ describe("resolveProjectSettings", () => {
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
     ).toBe(codexWork);
+  });
+});
+
+describe("resolveDelegatedTaskModelDefault", () => {
+  const codex = ProviderInstanceId.make("codex");
+  const strong = createModelSelection(codex, "gpt-5.6-sol", [
+    { id: "reasoningEffort", value: "high" },
+  ]);
+  const cheap = createModelSelection(codex, "gpt-5.6-terra");
+
+  it("resolves each role on its own, with a project's null turning only that role off", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      delegatedImplementationModelSelection: strong,
+      delegatedReviewModelSelection: cheap,
+      delegatedTestModelSelection: cheap,
+      projectSettingsOverrides: {
+        [projectId]: { delegatedReviewModelSelection: strong, delegatedTestModelSelection: null },
+      },
+    });
+    const resolve = (role: "implementation" | "review" | "test" | "design", id = projectId) =>
+      resolveDelegatedTaskModelDefault(settings, id, role);
+    expect(resolve("implementation")).toEqual({ selection: strong, source: "environment" });
+    expect(resolve("review")).toEqual({ selection: strong, source: "project" });
+    expect(resolve("test")).toBeNull();
+    expect(resolve("design")).toBeNull();
+    expect(resolve("test", otherProjectId)).toEqual({ selection: cheap, source: "environment" });
+  });
+
+  it("keeps a default on a turned-off provider so callers can refuse it", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      delegatedReviewModelSelection: cheap,
+      projectSettingsOverrides: {
+        [projectId]: {
+          delegatedReviewModelSelection: strong,
+          providerInstances: { [codex]: { enabled: false } },
+        },
+      },
+    });
+    expect(resolveDelegatedTaskModelDefault(settings, projectId, "review")).toEqual({
+      selection: strong,
+      source: "project",
+    });
+  });
+
+  it("replaces a default whole, so the old model's options do not stay", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      delegatedReviewModelSelection: strong,
+    });
+    expect(
+      applyServerSettingsPatch(settings, { delegatedReviewModelSelection: cheap })
+        .delegatedReviewModelSelection,
+    ).toEqual(cheap);
   });
 });
 
