@@ -175,6 +175,8 @@ export default defineConfig({
           name: "unit",
           include: [...defaultInclude, "../../native/kde-snap-shot/src/*.test.ts"],
           exclude: ["**/node_modules/**", ...domTests],
+          // Mocks of "electron" only reach Clerk's real bridge when Vitest transforms it.
+          server: { deps: { inline: [/@clerk[\\/]electron[\\/]/] } },
           setupFiles: [
             "../../packages/shared/src/testing/longTempDir.ts",
             "../../packages/shared/src/testing/providerEnv.ts",
