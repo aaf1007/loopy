@@ -5888,6 +5888,7 @@
   "568fe377ef7fed33": "Run cleanup on {environments}?",
   "d9a1ba4c90eb9ed9": "The cleanup rules that are on decide what is deleted. Branches and thread history are kept.",
   "dedbe2e53ad42127": "Keep worktrees with local changes",
+  "dd16aadb29570418": "Folders of threads without a project can be deleted with all their files, which cannot be recovered.",
   "09688748bad5da1c": "Delete now",
   "e34367e495289538": "Cleanup",
   "9f0ff9f8f6205221": "Turn on a cleanup rule to use this.",
