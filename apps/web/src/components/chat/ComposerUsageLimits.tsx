@@ -147,7 +147,7 @@ function UsageLimitsBannerBody({
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">
               {report.accounts.length > 1 ? (
-                <span className="truncate text-xs text-muted-foreground">
+                <span className="truncate text-xs text-foreground">
                   <AccountSummary account={account} />
                 </span>
               ) : null}
@@ -155,7 +155,6 @@ function UsageLimitsBannerBody({
                 <span className="text-xs text-muted-foreground">{notice}</span>
               ) : (
                 <LimitWindows
-                  compact
                   driver={account.driver}
                   accentColor={account.accentColor}
                   windows={account.limits.windows}
