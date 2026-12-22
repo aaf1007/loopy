@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import * as Layer from "effect/Layer";
@@ -771,7 +772,12 @@ describe("Antigravity subscription limits", () => {
         missingToken: true,
         keyringSecret: keyringSecret("2026-10-09T12:00:30Z"),
       });
-      expect((yield* expired.probe).unavailable?.reason).toBe("probeFailed");
+      const afterExpiry = resolveUsageLimitsAfterProbe({
+        published: limits,
+        probed: yield* expired.probe,
+      });
+      expect(afterExpiry?.windows).toEqual([]);
+      expect(afterExpiry?.unavailable?.message).toContain("Start an Antigravity turn");
       expect(expired.requests).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );

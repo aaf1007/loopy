@@ -378,11 +378,11 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       }
       const { token } = yield* decodeCliToken(stored);
       if (!(Date.parse(token.expiry ?? "") > now + 60_000)) {
+        // A failed probe keeps the last reading. Only the CLI can renew this sign-in.
         return makeUnavailableUsageLimits({
           checkedAt,
-          reason: "probeFailed",
-          message:
-            "Antigravity's saved sign-in has expired. Start an Antigravity turn to renew it, then refresh limits.",
+          reason: "unsupported",
+          message: "Start an Antigravity turn to renew the saved sign-in, then refresh limits.",
         });
       }
       accessToken = token.access_token;
