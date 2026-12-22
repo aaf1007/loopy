@@ -268,7 +268,8 @@ export function hubPoolResetAt(
       (window) =>
         window.usedPercent >= 100 &&
         windowLimitsModel(window, model) &&
-        (account.driver !== "antigravity" || antigravityWindowLimitsModel(window, model)),
+        (account.driver !== "antigravity" ||
+          antigravityWindowLimitsModel(window, model, account.usageLimits.windows)),
     );
     if (spent.length === 0) return null;
     const resets = spent.map((window) => Date.parse(window.resetsAt ?? ""));

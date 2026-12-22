@@ -69,8 +69,8 @@ function hubPool(
             ...account,
             usageLimits: {
               ...account.usageLimits,
-              windows: account.usageLimits.windows.filter((window) =>
-                antigravityWindowLimitsModel(window, model),
+              windows: account.usageLimits.windows.filter((window, _index, windows) =>
+                antigravityWindowLimitsModel(window, model, windows),
               ),
             },
           }

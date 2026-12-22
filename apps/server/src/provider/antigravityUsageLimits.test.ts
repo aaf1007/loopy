@@ -1,6 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -627,6 +629,47 @@ describe("Antigravity subscription limits", () => {
           (window) => window.kind === "other" && window.windowDurationMins === undefined,
         ),
       ).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect("fallback quotas block every model they were merged from and no other provider's", () =>
+    Effect.gen(function* () {
+      const { probe } = yield* fixture({
+        summaryStatus: 404,
+        models: {
+          models: {
+            "gemini-4-carbon": {
+              quotaInfo: { remainingFraction: 0.5 },
+              weeklyQuotaInfo: { remainingFraction: 0 },
+            },
+            "claude-opus-4-6-thinking": { quotaInfo: { remainingFraction: 0 } },
+            "gpt-oss-120b-medium": { quotaInfo: { remainingFraction: 0.5 } },
+          },
+        },
+      });
+      const usageLimits = yield* probe;
+      const blockedBy = (model: string) =>
+        exhaustedUsageWindow(
+          {
+            instanceId: ProviderInstanceId.make("antigravity"),
+            driver: ProviderDriverKind.make("antigravity"),
+            enabled: true,
+            installed: true,
+            version: null,
+            status: "ready",
+            auth: { status: "authenticated" },
+            checkedAt: usageLimits.checkedAt,
+            models: [],
+            slashCommands: [],
+            skills: [],
+            usageLimits,
+          },
+          0,
+          model,
+        )?.id;
+      expect(blockedBy("gemini-4-carbon")).toBe("gemini-weekly");
+      expect(blockedBy("claude-opus-4-6-thinking")).toBe("claude-quota");
+      expect(blockedBy("gpt-oss-120b-medium")).toBeUndefined();
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
