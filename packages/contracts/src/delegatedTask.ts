@@ -1,5 +1,9 @@
 import * as Schema from "effect/Schema";
 
+import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
+
 export const DelegatedTaskRole = Schema.Literals([
   "implementation",
   "research",
@@ -16,6 +20,7 @@ export const DelegatedTaskModelSource = Schema.Literals([
   "project",
   "environment",
   "parent",
+  "fallback",
 ]);
 export type DelegatedTaskModelSource = typeof DelegatedTaskModelSource.Type;
 
@@ -54,3 +59,34 @@ export const delegatedTaskModelFields = <Field>(
   delegatedResearchModelSelection: field,
   delegatedDesignModelSelection: field,
 });
+
+/**
+ * Subscription capacity the user keeps back from delegated tasks, and the only models those tasks
+ * may move to, in order. Instances signed in to one account share the highest reserve set on them.
+ */
+export const DelegatedTaskReserve = Schema.Struct({
+  enabled: Schema.Boolean,
+  /** Percent of every plan limit to keep. */
+  accounts: Schema.Record(
+    ProviderInstanceId,
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 })),
+  ),
+  fallbacks: Schema.Array(ModelSelection),
+});
+export type DelegatedTaskReserve = typeof DelegatedTaskReserve.Type;
+
+/** What the reserve check read when it moved a task, or when it could not decide. */
+export const DelegatedTaskReserveCheck = Schema.Struct({
+  /** Display name of the account the task would have used. */
+  account: TrimmedNonEmptyString,
+  reservePercent: Schema.Int,
+  /** The limit that moved the task. Absent when usage was unknown, so the task stayed. */
+  limit: Schema.optional(
+    Schema.Struct({
+      label: TrimmedNonEmptyString,
+      remainingPercent: Schema.Int,
+      resetsAt: Schema.optional(IsoDateTime),
+    }),
+  ),
+});
+export type DelegatedTaskReserveCheck = typeof DelegatedTaskReserveCheck.Type;

@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
+  type DelegatedTaskReserve,
   EnvironmentId,
   MessageId,
   type ModelSelection,
@@ -12,13 +13,17 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  type ServerProviderUsageLimits,
   type ServerSettings as ServerSettingsValue,
   ThreadId,
 } from "@t3tools/contracts";
 import type { DeepPartial } from "@t3tools/shared/Struct";
+import { SUBSCRIPTION_READING_MAX_AGE_MS } from "@t3tools/shared/subscriptionReserve";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
@@ -43,6 +48,7 @@ const parentThreadId = ThreadId.make("thread:role-defaults-parent");
 const projectId = ProjectId.make("project:role-defaults");
 const codex = ProviderInstanceId.make("codex");
 const codexWork = ProviderInstanceId.make("codex-work");
+const codexSpare = ProviderInstanceId.make("codex-spare");
 const driver = ProviderDriverKind.make("codex");
 const decodeTarget = Schema.decodeUnknownEffect(OrchestratorMcpTarget);
 
@@ -116,6 +122,7 @@ const withParent = <A, E>(
   options: {
     readonly settings?: DeepPartial<ServerSettingsValue>;
     readonly providers?: ReadonlyArray<ServerProvider>;
+    readonly registry?: Partial<ProviderRegistry.ProviderRegistry["Service"]>;
     readonly remoteDelegation?: Partial<RemoteDelegation.RemoteDelegation["Service"]>;
   },
   use: Effect.Effect<
@@ -131,7 +138,7 @@ const withParent = <A, E>(
     provider(codexWork, ["gpt-5.5"]),
   ];
   const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(
-    [codex, codexWork].map((instanceId) => ({
+    [codex, codexWork, codexSpare].map((instanceId) => ({
       instanceId,
       driver,
       getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
@@ -149,6 +156,7 @@ const withParent = <A, E>(
     providerInstances: {
       [codex]: { driver: "codex", enabled: true },
       [codexWork]: { driver: "codex", enabled: true },
+      [codexSpare]: { driver: "codex", enabled: true },
     },
     ...options.settings,
   });
@@ -173,6 +181,7 @@ const withParent = <A, E>(
         Layer.mock(ProviderRegistry.ProviderRegistry)({
           getProviders: Effect.succeed(providers),
           refreshInstance: () => Effect.succeed(providers),
+          ...options.registry,
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
         Layer.mock(SecretRequests.SecretRequests)({}),
@@ -513,5 +522,310 @@ describe("delegated task role defaults", () => {
         ]);
       }),
     ),
+  );
+});
+
+describe("delegated task subscription reserve", () => {
+  const startedAt = Date.parse("2026-12-22T12:00:00.000Z");
+  const hours = (count: number) => count * 3_600_000;
+  const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+  const resetsAt = iso(startedAt + hours(24));
+  const spare = { instanceId: codexSpare, model: "gpt-5.6" } satisfies ModelSelection;
+  const reserve = (change: Partial<DelegatedTaskReserve> = {}) => ({
+    delegatedTaskReserve: {
+      enabled: true,
+      accounts: { [codex]: 20 },
+      fallbacks: [strong, spare],
+      ...change,
+    },
+  });
+  const held = {
+    account: "Personal",
+    reservePercent: 20,
+    limit: { label: "Weekly", remainingPercent: 8, resetsAt },
+  };
+
+  /** Three subscriptions whose weekly limit each test sets, by percent left. */
+  const accounts = (
+    left: { readonly codex?: number; readonly work?: number; readonly spare?: number } = {},
+  ) => {
+    const account = (
+      instanceId: ProviderInstanceId,
+      displayName: string,
+      models: ReadonlyArray<string>,
+      remaining: number,
+    ) => ({
+      ...provider(instanceId, models),
+      displayName,
+      auth: { status: "authenticated" as const, type: "chatgpt", email: `${instanceId}@test` },
+      usageLimits: {
+        checkedAt: iso(startedAt),
+        windows: [
+          {
+            id: "secondary",
+            kind: "weekly" as const,
+            label: "Weekly",
+            usedPercent: 100 - remaining,
+            resetsAt,
+          },
+        ],
+      } satisfies ServerProviderUsageLimits,
+    });
+    return [
+      account(codex, "Personal", ["gpt-5.4", "gpt-5.4-mini"], left.codex ?? 8),
+      account(codexWork, "Work", ["gpt-5.5"], left.work ?? 90),
+      account(codexSpare, "Spare", ["gpt-5.6"], left.spare ?? 90),
+    ] as const;
+  };
+
+  const reread = (checkedAt: number): ReadonlyArray<ServerProvider> =>
+    accounts().map((account) => ({
+      ...account,
+      usageLimits: { ...account.usageLimits, checkedAt: iso(checkedAt) },
+    }));
+
+  const withAccounts = <A, E>(...[options, use]: Parameters<typeof withParent<A, E>>) =>
+    TestClock.setTime(startedAt).pipe(
+      Effect.andThen(withParent({ providers: accounts(), ...options }, use)),
+    );
+
+  const run = Effect.fn("test.run")(function* (input: Partial<OrchestratorMcpDelegateTaskInput>) {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const before = yield* taskCount;
+    const result = yield* delegate(input);
+    assert.equal(yield* taskCount, before + 1);
+    const { subagents } = yield* orchestrator.getThreadProjection(parentThreadId);
+    const task = subagents.find((candidate) => candidate.id === result.taskId)!;
+    assert.deepEqual(result.reserveCheck, task.reserveCheck);
+    return [task.modelSelection?.instanceId, task.modelSource, task.reserveCheck] as const;
+  });
+
+  it.effect("moves inherited and role-default tasks to the first approved fallback with room", () =>
+    withAccounts(
+      { settings: { ...reserve(), delegatedReviewModelSelection: cheap } },
+      Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        assert.deepEqual(yield* run({}), [codexWork, "fallback", held]);
+        assert.deepEqual(yield* run({ role: "review" }), [codexWork, "fallback", held]);
+        yield* settings.updateSettings(reserve({ fallbacks: [spare, strong] }));
+        assert.deepEqual(yield* run({}), [codexSpare, "fallback", held]);
+      }),
+    ),
+  );
+
+  it.effect("stays off until configured and returns to normal when turned off", () =>
+    withAccounts(
+      {},
+      Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const normal = [codex, "parent", undefined] as const;
+        assert.deepEqual(yield* run({}), normal);
+        yield* settings.updateSettings(reserve({ accounts: {} }));
+        assert.deepEqual(yield* run({}), normal);
+        yield* settings.updateSettings(reserve());
+        assert.equal((yield* run({}))[1], "fallback");
+        yield* settings.updateSettings(reserve({ enabled: false }));
+        assert.deepEqual(yield* run({}), normal);
+        yield* settings.updateSettings({ delegatedTaskReserve: null });
+        assert.deepEqual(yield* run({}), normal);
+      }),
+    ),
+  );
+
+  it.effect("never moves a task whose provider, model or options were named", () =>
+    withAccounts(
+      { settings: reserve() },
+      Effect.gen(function* () {
+        for (const target of [
+          { providerInstanceId: codex },
+          { driverKind: driver },
+          { model: "gpt-5.4-mini" },
+          { options: { reasoningEffort: "low" } },
+        ]) {
+          assert.deepEqual(
+            yield* run({ target: yield* decodeTarget(target) }),
+            [codex, "requested", undefined],
+            JSON.stringify(target),
+          );
+        }
+      }),
+    ),
+  );
+
+  it.effect("returns to the account when the held limit resets", () => {
+    let providers: ReadonlyArray<ServerProvider> = accounts();
+    return withAccounts(
+      { settings: reserve(), registry: { getProviders: Effect.sync(() => providers) } },
+      Effect.gen(function* () {
+        // The last reading before the reset still shows 8% left afterwards.
+        yield* TestClock.setTime(startedAt + hours(24) - 1);
+        providers = reread(startedAt + hours(24) - 1);
+        assert.equal((yield* run({}))[1], "fallback");
+        yield* TestClock.adjust(1);
+        assert.deepEqual(yield* run({}), [codex, "parent", undefined]);
+      }),
+    );
+  });
+
+  it.effect(
+    "rereads a stale account once, then decides from the new reading or says unknown",
+    () => {
+      const refreshed: Array<ProviderInstanceId> = [];
+      let providers: ReadonlyArray<ServerProvider> = accounts();
+      let answer = providers;
+      return withAccounts(
+        {
+          settings: reserve({ fallbacks: [strong] }),
+          registry: {
+            getProviders: Effect.sync(() => providers),
+            refreshInstance: (instanceId) =>
+              Effect.sync(() => {
+                refreshed.push(instanceId);
+                providers = answer;
+                return providers;
+              }),
+          },
+        },
+        Effect.gen(function* () {
+          yield* TestClock.adjust(SUBSCRIPTION_READING_MAX_AGE_MS + 1);
+          // The provider cannot be read, so the old 8% decides nothing.
+          assert.deepEqual(yield* run({}), [
+            codex,
+            "parent",
+            { account: "Personal", reservePercent: 20 },
+          ]);
+          assert.deepEqual(refreshed, [codex]);
+
+          answer = reread(startedAt + SUBSCRIPTION_READING_MAX_AGE_MS);
+          assert.deepEqual(yield* run({}), [codexWork, "fallback", held]);
+          assert.deepEqual(refreshed, [codex, codex]);
+        }),
+      );
+    },
+  );
+
+  const [personal, work, extra] = accounts();
+  const change = (account: ServerProvider, changes: Partial<ServerProvider>) => ({
+    ...account,
+    ...changes,
+  });
+  it.effect.each([
+    { name: "is out of plan capacity", providers: accounts({ work: 0 }), reason: "Weekly has 0%" },
+    {
+      name: "is at a reserve of its own",
+      providers: accounts({ work: 30 }),
+      settings: reserve({ accounts: { [codex]: 20, [codexWork]: 30 } }),
+      reason: "Weekly has 30% left",
+    },
+    {
+      name: "is another sign-in to the held account",
+      providers: [personal, change(accounts({ work: 8 })[1], { auth: personal.auth }), extra],
+      reason: "Weekly has 8% left",
+    },
+    {
+      name: "pays by API key",
+      providers: [
+        personal,
+        change(work, { auth: { status: "authenticated", type: "apiKey" } }),
+        extra,
+      ],
+      reason: "Its subscription usage is unknown.",
+    },
+    {
+      name: "reports no usage",
+      providers: [personal, change(work, { usageLimits: undefined }), extra],
+      reason: "Its subscription usage is unknown.",
+    },
+    {
+      name: "is off for the project",
+      settings: {
+        ...reserve(),
+        projectSettingsOverrides: {
+          [projectId]: { providerInstances: { [codexWork]: { enabled: false } } },
+        },
+      },
+      reason: "disabled",
+    },
+    {
+      name: "is signed out",
+      providers: [personal, change(work, { auth: { status: "unauthenticated" } }), extra],
+      reason: "Provider is not authenticated.",
+    },
+    {
+      name: "cannot run in the requested mode",
+      providers: [personal, change(work, { supportedRuntimeModes: ["full-access"] }), extra],
+      input: { runtimeMode: "auto-accept-edits" as const },
+      reason: "does not offer runtime mode",
+    },
+  ])("skips a fallback that $name, and starts nothing when it was the last", (testCase) =>
+    withAccounts(
+      {
+        settings: testCase.settings ?? reserve(),
+        ...(testCase.providers === undefined ? {} : { providers: testCase.providers }),
+      },
+      Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        assert.deepEqual(yield* run(testCase.input ?? {}), [codexSpare, "fallback", held]);
+
+        const { delegatedTaskReserve } = yield* settings.getSettings;
+        yield* settings.updateSettings({
+          delegatedTaskReserve: { ...delegatedTaskReserve!, fallbacks: [strong] },
+        });
+        const error = yield* delegate(testCase.input ?? {}).pipe(Effect.flip);
+        assert.equal(yield* taskCount, 1);
+        assert.include(
+          error.message,
+          `The user keeps 20% of Personal in reserve, and Weekly has 8% left and resets at ${resetsAt}.`,
+        );
+        assert.include(error.message, "gpt-5.5 on codex-work: ");
+        assert.include(error.message, testCase.reason);
+        assert.include(error.message, "No task started. Do not retry");
+      }),
+    ),
+  );
+
+  it.effect("lets the user name an account for a refused task, under the same request id", () =>
+    withAccounts(
+      { settings: reserve({ fallbacks: [] }) },
+      Effect.gen(function* () {
+        const request = { clientRequestId: "refused-once" };
+        const error = yield* delegate(request).pipe(Effect.flip);
+        assert.include(error.message, "They approved no fallback.");
+        assert.equal(yield* taskCount, 0);
+        const target = yield* decodeTarget({ providerInstanceId: codex });
+        assert.deepEqual(yield* run({ ...request, target }), [codex, "requested", undefined]);
+      }),
+    ),
+  );
+
+  it.effect(
+    "returns the original task on a retry, whatever the quota and settings are by then",
+    () => {
+      let providers: ReadonlyArray<ServerProvider> = accounts({ codex: 90 });
+      return withAccounts(
+        { settings: reserve(), registry: { getProviders: Effect.sync(() => providers) } },
+        Effect.gen(function* () {
+          const settings = yield* ServerSettings.ServerSettingsService;
+          const stayed = yield* delegate({ clientRequestId: "stayed" });
+          providers = accounts();
+          const moved = yield* delegate({ clientRequestId: "moved" });
+          assert.deepEqual([stayed.modelSource, moved.modelSource], ["parent", "fallback"]);
+          for (const next of [reserve({ fallbacks: [] }), { delegatedTaskReserve: null }]) {
+            yield* settings.updateSettings(next);
+            for (const first of [stayed, moved]) {
+              const retry = yield* delegate({
+                clientRequestId: first === stayed ? "stayed" : "moved",
+              });
+              assert.equal(retry.childThreadId, first.childThreadId);
+              assert.deepEqual(
+                [retry.model, retry.reserveCheck],
+                [first.model, first.reserveCheck],
+              );
+            }
+          }
+          assert.equal(yield* taskCount, 2);
+        }),
+      );
+    },
   );
 });

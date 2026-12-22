@@ -1490,7 +1490,10 @@ const seedRestartCancelledChild = (input: {
   readonly continuationPending: boolean;
   readonly runStatus?: "cancelled" | "completed" | "interrupted";
   readonly lostWork?: OrchestrationV2Run["restartCancelledBackgroundWork"];
-  readonly delegation?: Pick<OrchestrationV2Subagent, "modelSelection" | "role" | "modelSource">;
+  readonly delegation?: Pick<
+    OrchestrationV2Subagent,
+    "modelSelection" | "role" | "modelSource" | "reserveCheck"
+  >;
   readonly now: DateTime.Utc;
 }) =>
   Effect.gen(function* () {
@@ -3764,6 +3767,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           deliveryState: "acknowledged",
           now,
         });
+        const reserveCheck = { account: "Codex", reservePercent: 20 };
         const child = yield* seedRestartCancelledChild({
           parentThreadId,
           projectId,
@@ -3773,7 +3777,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           completionWake: "always",
           continuationPending: false,
           runStatus: "completed",
-          delegation: { modelSelection, role: "review", modelSource: "project" },
+          delegation: { modelSelection, role: "review", modelSource: "project", reserveCheck },
           now,
         });
         yield* orchestrator.recoverDelegatedTasks;
@@ -3795,6 +3799,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         assert.equal(followup?.modelSelection?.model, model ?? modelSelection.model);
         assert.equal(followup?.role, "review");
         assert.equal(followup?.modelSource, model === undefined ? "project" : undefined);
+        assert.deepEqual(followup?.reserveCheck, model === undefined ? reserveCheck : undefined);
       }),
     );
 

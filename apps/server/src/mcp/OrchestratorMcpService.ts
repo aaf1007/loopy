@@ -2,6 +2,8 @@ import {
   CommandId,
   DELEGATED_TASK_MODEL_ROLES,
   type DelegatedTaskModelSource,
+  type DelegatedTaskReserve,
+  type DelegatedTaskReserveCheck,
   type DelegatedTaskRole,
   type RunId,
   idleCompactionOf,
@@ -77,6 +79,7 @@ import {
   resolveDelegatedTaskModelDefault,
   resolveProjectSettings,
 } from "@t3tools/shared/projectSettings";
+import { accountReservePercent, subscriptionCapacity } from "@t3tools/shared/subscriptionReserve";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import {
@@ -177,6 +180,28 @@ interface ResolvedTarget {
   readonly modelSelection: ModelSelection;
   readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
 }
+
+interface DelegatedTargetInput {
+  readonly parent: Pick<OrchestrationV2ThreadProjection, "thread">;
+  readonly target: OrchestratorMcpTarget | undefined;
+  readonly role: DelegatedTaskRole | undefined;
+  readonly runtimeMode: OrchestratorMcpDelegateTaskInput["runtimeMode"];
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly cwd: string | undefined;
+  readonly commandId: CommandId;
+  /** The accepted request keeps its model, whatever the settings are now. */
+  readonly isRetryOfAcceptedDelegation: boolean;
+}
+
+interface DelegatedTarget extends ResolvedTarget {
+  readonly modelSource: DelegatedTaskModelSource;
+  readonly reserveCheck?: DelegatedTaskReserveCheck;
+}
+
+const describeLimit = (limit: NonNullable<DelegatedTaskReserveCheck["limit"]>) =>
+  `${limit.label} has ${limit.remainingPercent}% left and ${
+    limit.resetsAt === undefined ? "reports no reset time" : `resets at ${limit.resetsAt}`
+  }`;
 
 type TerminalTaskStatus = Extract<
   OrchestratorMcpDelegateTaskResult["status"],
@@ -1831,6 +1856,108 @@ const make = Effect.gen(function* () {
     };
   });
 
+  /** Checks a model the user saved in settings as if this task had named it. */
+  const resolveSavedSelection = (
+    input: Omit<DelegatedTargetInput, "role" | "isRetryOfAcceptedDelegation">,
+    selection: ModelSelection,
+  ) =>
+    resolveTargetRechecking({
+      ...input,
+      // Stands in for the parent's selection, whose options would otherwise fill in what this one
+      // leaves at the model's default.
+      parent: { thread: { ...input.parent.thread, modelSelection: selection } },
+      target: {
+        providerInstanceId: selection.instanceId,
+        model: selection.model,
+        options: selection.options,
+      },
+    }).pipe(
+      Effect.tap((resolved) =>
+        assertTargetEnabledForProject(input.parent, input.commandId, resolved),
+      ),
+    );
+
+  /** Reads the account's plan limits, once more from the provider when the last reading is stale. */
+  const readReserve = Effect.fn("OrchestratorMcpService.readReserve")(function* (
+    accounts: DelegatedTaskReserve["accounts"],
+    { instanceId, model }: ModelSelection,
+  ) {
+    const read = Effect.fnUntraced(function* (providers: ReadonlyArray<ServerProvider>) {
+      const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+      const reservePercent = accountReservePercent(accounts, providers, instanceId);
+      const now = yield* Clock.currentTimeMillis;
+      return {
+        account: provider?.displayName ?? instanceId,
+        reservePercent,
+        capacity: subscriptionCapacity({ provider, model, reservePercent, now }),
+      };
+    });
+    const cached = yield* read(yield* loadProviders);
+    return cached.capacity.status === "stale"
+      ? yield* read(yield* providerRegistry.refreshInstance(instanceId))
+      : cached;
+  });
+
+  /**
+   * Moves a task nobody chose a model for off an account that is down to the user's reserve. Only a
+   * current reading moves it, only onto a fallback the user approved, and only when that one's own
+   * reading shows plan capacity: unknown usage could mean paid API use.
+   */
+  const applyReserve = Effect.fn("OrchestratorMcpService.applyReserve")(function* (
+    input: DelegatedTargetInput,
+    preferred: DelegatedTarget,
+  ): Effect.fn.Return<DelegatedTarget, OrchestratorMcpFailure> {
+    const { delegatedTaskReserve: reserve } = yield* readServerSettings;
+    if (!reserve?.enabled) return preferred;
+    const { instanceId } = preferred.modelSelection;
+    if (accountReservePercent(reserve.accounts, yield* loadProviders, instanceId) === 0) {
+      return preferred;
+    }
+    const { account, reservePercent, capacity } = yield* readReserve(
+      reserve.accounts,
+      preferred.modelSelection,
+    );
+    if (capacity.status === "available") return preferred;
+    if (capacity.status !== "reserved") {
+      return { ...preferred, reserveCheck: { account, reservePercent } };
+    }
+    const { limit } = capacity;
+    const checkFallback = Effect.fnUntraced(function* (selection: ModelSelection) {
+      const target = yield* resolveSavedSelection(input, selection);
+      yield* resolveRuntimeMode(input.parent.thread.runtimeMode, input.runtimeMode, target);
+      const fallback = yield* readReserve(reserve.accounts, selection);
+      if (fallback.capacity.status === "available") return target;
+      return yield* failure(
+        "provider_unavailable",
+        fallback.capacity.status === "reserved"
+          ? `${describeLimit(fallback.capacity.limit)}.`
+          : "Its subscription usage is unknown.",
+      );
+    });
+    const skipped: Array<string> = [];
+    for (const selection of reserve.fallbacks) {
+      const checked = yield* Effect.result(checkFallback(selection));
+      if (checked._tag === "Success") {
+        return {
+          ...checked.success,
+          modelSource: "fallback",
+          reserveCheck: { account, reservePercent, limit },
+        };
+      }
+      skipped.push(`${selection.model} on ${selection.instanceId}: ${checked.failure.message}`);
+    }
+    return yield* failure(
+      "provider_unavailable",
+      [
+        `The user keeps ${reservePercent}% of ${account} in reserve, and ${describeLimit(limit)}.`,
+        skipped.length === 0
+          ? "They approved no fallback."
+          : `No approved fallback can take this task. ${skipped.join(" ")}`,
+        "No task started. Do not retry or pick another model yourself. Ask the user whether to wait for the reset, name a provider and model for this task, cancel it, or change Settings → Threads → Subscription reserve.",
+      ].join(" "),
+    );
+  });
+
   /**
    * The model a delegated task runs on. The user's default for its role applies only when the call
    * chooses nothing itself, and refuses the task when it cannot run: another model would be one
@@ -1838,16 +1965,8 @@ const make = Effect.gen(function* () {
    */
   const resolveDelegatedTarget = Effect.fn("OrchestratorMcpService.resolveDelegatedTarget")(
     function* (
-      input: Omit<Parameters<typeof resolveTargetRechecking>[0], "skipProjectEnablementFilter"> & {
-        readonly role: DelegatedTaskRole | undefined;
-        readonly commandId: CommandId;
-        /** The accepted request keeps its model, whatever the defaults are now. */
-        readonly isRetryOfAcceptedDelegation: boolean;
-      },
-    ): Effect.fn.Return<
-      ResolvedTarget & { readonly modelSource: DelegatedTaskModelSource },
-      OrchestratorMcpFailure
-    > {
+      input: DelegatedTargetInput,
+    ): Effect.fn.Return<DelegatedTarget, OrchestratorMcpFailure> {
       const { parent, target, role, isRetryOfAcceptedDelegation } = input;
       const requested =
         target?.providerInstanceId !== undefined ||
@@ -1867,22 +1986,13 @@ const make = Effect.gen(function* () {
           ...input,
           skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         });
-        return { ...resolved, modelSource: requested ? "requested" : "parent" };
+        if (requested || isRetryOfAcceptedDelegation) {
+          return { ...resolved, modelSource: requested ? "requested" : "parent" };
+        }
+        return yield* applyReserve(input, { ...resolved, modelSource: "parent" });
       }
       const { selection, source } = roleDefault;
-      return yield* resolveTargetRechecking({
-        ...input,
-        // Stands in for the parent's selection, whose options would otherwise fill in what this one
-        // leaves at the model's default.
-        parent: { thread: { ...parent.thread, modelSelection: selection } },
-        target: {
-          providerInstanceId: selection.instanceId,
-          model: selection.model,
-          options: selection.options,
-        },
-      }).pipe(
-        Effect.tap((resolved) => assertTargetEnabledForProject(parent, input.commandId, resolved)),
-        Effect.map((resolved) => ({ ...resolved, modelSource: source })),
+      const preferred = yield* resolveSavedSelection(input, selection).pipe(
         Effect.mapError((error) =>
           failure(
             error.code,
@@ -1890,6 +2000,7 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
+      return yield* applyReserve(input, { ...preferred, modelSource: source });
     },
   );
 
@@ -2092,6 +2203,7 @@ const make = Effect.gen(function* () {
       executedModel: runExecutedModel(childControls, executionRun),
       options: modelSelection.options ?? [],
       ...(task.modelSource === undefined ? {} : { modelSource: task.modelSource }),
+      ...(task.reserveCheck === undefined ? {} : { reserveCheck: task.reserveCheck }),
       summary: derivedResult,
       resultContextTransferId,
       latestTerminalRunId: terminalRun?.id ?? null,
@@ -3020,6 +3132,7 @@ const make = Effect.gen(function* () {
         parent,
         target: input.target,
         role: input.role,
+        runtimeMode: input.runtimeMode,
         providers,
         cwd: yield* parentWorkspaceCwd(parent),
         commandId,
@@ -3028,7 +3141,7 @@ const make = Effect.gen(function* () {
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
-        // A retry starts nothing, and its first call may have run on a role default's provider.
+        // A retry starts nothing, and its first call may have run on another provider.
         isRetryOfAcceptedDelegation ? undefined : target,
       );
       const interactionMode = yield* resolveInteractionMode(
@@ -3100,6 +3213,7 @@ const make = Effect.gen(function* () {
               ...(input.role === undefined ? {} : { role: input.role }),
               modelSelection: target.modelSelection,
               modelSource: target.modelSource,
+              ...(target.reserveCheck === undefined ? {} : { reserveCheck: target.reserveCheck }),
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),

@@ -1094,3 +1094,37 @@ export function collectProviderUsageLimits(
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
 }
+
+const CLAUDE_SCOPED_WINDOW_PREFIX = "seven_day_";
+const claudeScopeToken = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+
+export function claudeScopedWindowId(displayName: string): string {
+  return `${CLAUDE_SCOPED_WINDOW_PREFIX}${claudeScopeToken(displayName)}`;
+}
+
+/** A model-scoped weekly allowance blocks only its own model; an unknown model is not blocked. */
+export function claudeWindowLimitsModel(
+  window: Pick<ServerProviderUsageWindow, "id">,
+  model: string | null,
+): boolean {
+  if (!window.id.startsWith(CLAUDE_SCOPED_WINDOW_PREFIX)) return true;
+  return (
+    model !== null &&
+    claudeScopeToken(model).includes(window.id.slice(CLAUDE_SCOPED_WINDOW_PREFIX.length))
+  );
+}
+
+/** The enabled instances signed in to the same account as this one, itself included. */
+export function instancesOnSameAccount(
+  providers: readonly ServerProvider[],
+  instanceId: ProviderInstanceId,
+): readonly ProviderInstanceId[] {
+  const enabled = providers.filter((provider) => provider.enabled);
+  const resolveKey = accountKeyResolver(enabled.map(nativeReport));
+  const own = enabled.find((provider) => provider.instanceId === instanceId);
+  const key = own ? resolveKey(nativeReport(own)) : null;
+  if (key === null) return [instanceId];
+  return enabled
+    .filter((provider) => resolveKey(nativeReport(provider)) === key)
+    .map((provider) => provider.instanceId);
+}

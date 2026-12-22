@@ -235,11 +235,39 @@ The layers icon beside each kind shows which value wins before you start. Afterw
 or look at its row on mobile, to see its kind and where its model came from.
 
 If a default can't run, because its provider is off for the project or signed out, or its model is gone,
-the task is refused and the agent is told to ask you. It never moves to another model by itself. Changing
-a default affects new tasks only.
+the task is refused and the agent is told to ask you. It never moves to another model unless you set up a
+[subscription reserve](#subscription-reserve). Changing a default affects new tasks only.
 
 These defaults don't apply to tasks sent to a [linked machine](remote-access.md) or to subagents a provider
 starts with its own tools. Set them on web or desktop.
+
+## Subscription reserve
+
+Delegated tasks can use up a subscription you need for your own work. To hold part of it back, turn on
+**Settings → Threads → Subscription reserve**, set the percent to keep on each account, and add the
+models you approve as fallbacks, in order. It is off until you turn it on. Turning it off keeps your
+percentages and fallbacks but stops using them.
+
+When a new task would start on an account that has your percent or less left in any limit that applies to
+its model, it starts on the first fallback that has room instead. A limit whose reset time has passed
+counts as full again. To see why a task moved, hover the subagent, or look at its row on mobile.
+
+These always stay where they are:
+
+- Tasks where a provider, model or option was named.
+- Work that is already running. The reserve is checked only when a task starts, so running tasks, or
+  several started together, can still use some of it.
+- Tasks on an account whose usage can't be read or is more than 15 minutes old after checking again. The
+  subagent then shows the usage as unknown.
+
+A fallback is used only when its subscription reports room above its own reserve. API keys, custom
+endpoints, spending caps and credits never count as room, so a task doesn't move to paid API use. When no
+fallback qualifies, the task doesn't start. The agent is told the limit, when it resets and why each
+fallback was skipped, and to ask you whether to wait, name a model, cancel, or change the setting.
+
+The reserve belongs to an environment and covers every project on it. Two providers signed in to the same
+account share the higher of their percentages. It doesn't cover tasks sent to a linked machine or
+subagents a provider starts with its own tools. Set it on web or desktop.
 
 ## Worktree location
 
