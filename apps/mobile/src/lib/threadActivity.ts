@@ -1150,6 +1150,17 @@ export function failedFeedRunIds(
   return failed;
 }
 
+/** The id the server's thread find gives this row: a message's, or a plan's item. */
+export function threadFindEntryId(entry: {
+  readonly type: string;
+  readonly id: string;
+  readonly activities?: ReadonlyArray<ThreadFeedActivity>;
+}): string | null {
+  if (entry.type === "message") return entry.id;
+  const item = entry.activities?.[0]?.projectedItem.item;
+  return item?.type === "proposed_plan" ? item.id : null;
+}
+
 /**
  * The key a run fold uses for the message `entryId`: its run, or for an
  * imported message with no run, the runless key of the user message before
@@ -1706,7 +1717,7 @@ function liveAnswerPreview(feed: ReadonlyArray<ThreadFeedEntry>): string | null 
 
 export interface ThreadFeedDisplay {
   readonly toolCallVisibility: ToolCallVisibility;
-  readonly revealedMessageId: MessageId | null;
+  readonly revealedMessageId: string | null;
 }
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {

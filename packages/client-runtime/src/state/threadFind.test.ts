@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { nextThreadFindAnnouncement, type ThreadFindAnnouncement } from "./threadFind";
+import { nextThreadFindAnnouncement, type ThreadFindAnnouncement } from "./threadFind.ts";
 
 type Step = Omit<ThreadFindAnnouncement, "provisional"> & { readonly provisional?: boolean };
 

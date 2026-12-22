@@ -121,6 +121,7 @@ import {
   threadRouteIsHydrating,
   threadRouteOpensDraft,
 } from "./thread-route-hydration";
+import { openThreadFind } from "./threadFind";
 import { ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "./resume-thread";
 import {
@@ -1053,6 +1054,14 @@ function ThreadRouteContent(
                 hasThreadCwd={selectedThreadCwd !== null}
                 inspectorMode={inspectorMode}
                 onOpenFilesInspector={handleOpenFilesInspector}
+                onFind={
+                  serverConfig?.threadFind === true
+                    ? () =>
+                        openThreadFind(
+                          scopedThreadKey(selectedThread.environmentId, selectedThread.id),
+                        )
+                    : undefined
+                }
                 onReturnToThread={props.onReturnToThread}
               />
             )

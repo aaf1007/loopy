@@ -8,7 +8,7 @@ import {
   formatThreadFindCount,
   nextThreadFindAnnouncement,
   type ThreadFindAnnouncement,
-} from "./threadFind";
+} from "@t3tools/client-runtime/state/thread-find";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 
 interface ThreadFindBarProps {

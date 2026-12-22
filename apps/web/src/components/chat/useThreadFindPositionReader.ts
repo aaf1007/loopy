@@ -7,7 +7,7 @@ import {
   type MessagesTimelineRow,
   type TimelineLatestRun,
 } from "./MessagesTimeline.logic";
-import type { ThreadFindPositionReader } from "./threadFind";
+import type { ThreadFindPositionReader } from "@t3tools/client-runtime/state/thread-find";
 import { attachThreadFindTimeline } from "./threadFindStore";
 import { readThreadFindPosition } from "./threadFindPosition";
 

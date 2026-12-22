@@ -53,6 +53,7 @@ import {
   useVisibleThreadShells,
 } from "../../state/entities";
 import { useThreadSearch } from "../../state/queries";
+import { openThreadFind, useFindableThreadKey } from "../threads/threadFind";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { threadEnvironment } from "../../state/threads";
@@ -99,6 +100,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
   archive: "archivebox",
+  findInThread: "magnifyingglass",
   files: "doc.text",
   terminal: "terminal",
   review: PullRequestGlyph.pullRequest,
@@ -292,6 +294,7 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
+  const findableThreadKey = useFindableThreadKey(props.pathname);
   const contentMatchByKey = new Map(
     search.matches
       .filter((match) => match.source === "user" || match.source === "assistant")
@@ -397,6 +400,15 @@ export function CommandPalette(props: {
           }),
       });
     }
+    if (findableThreadKey !== null) {
+      actions.push({
+        key: "findInThread",
+        kind: "action",
+        title: gt("Find in current thread"),
+        searchTerms: ["find", "search", "messages", "plans"],
+        run: () => openThreadFind(findableThreadKey),
+      });
+    }
     if (activeThreadRef) {
       const threadActions = [
         ["files", gt("Go to file"), ["open", "files", "browse", "search"]],
@@ -500,6 +512,7 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
+    findableThreadKey,
     navigation,
     projects,
     runCommand,

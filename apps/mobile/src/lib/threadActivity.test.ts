@@ -25,6 +25,7 @@ import {
   createThreadFeedCache,
   deriveThreadFeedPresentation,
   messageFoldRunId,
+  threadFindEntryId,
   type ThreadFeedCache,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
@@ -115,6 +116,7 @@ it("keeps historical plan detail accessible from its paged turn item", () => {
   expect(activity?.getFullDetail()).toBe("Full historical plan text");
   expect(activity?.getCopyText()).toBe("Full historical plan text\n");
   expect(activity?.prominent).toBe(true);
+  expect(entries.map(threadFindEntryId)).toEqual(["historical-plan"]);
   const presented = deriveThreadFeedPresentation(
     buildThreadFeed([
       projected(userMessage(), 0),

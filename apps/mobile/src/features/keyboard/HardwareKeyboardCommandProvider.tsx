@@ -25,6 +25,7 @@ import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
 import { useThreadShell } from "../../state/entities";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
+import { openThreadFind, useFindableThreadKey } from "../threads/threadFind";
 import { CommandPalette } from "./CommandPalette";
 import {
   dispatchHardwareKeyboardCommand,
@@ -60,6 +61,7 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   const activeThread = useThreadShell(activeThreadRef);
+  const findableThreadKey = useFindableThreadKey(pathname);
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -120,6 +122,7 @@ export function HardwareKeyboardCommandProvider({
       }
     }
     if (pathname !== "/" || navigation.canGoBack()) commands.add("back");
+    if (findableThreadKey !== null) commands.add("focusSearch");
     if (activeThreadRef !== null) {
       commands.add("files");
       commands.add("terminal");
@@ -128,12 +131,17 @@ export function HardwareKeyboardCommandProvider({
     }
     return [...commands];
     // oxlint-disable-next-line react/memo-dependencies -- registrationVersion invalidates the snapshot of the external keyboard-command registry.
-  }, [activeThreadRef, pathname, registrationVersion, navigation]);
+  }, [activeThreadRef, findableThreadKey, pathname, registrationVersion, navigation]);
 
   const onCommand = useCallback(
     (command: HardwareKeyboardCommand) => {
       if (command === "commandPalette") {
         setPaletteOpen(true);
+        return;
+      }
+      // A list beside the thread also takes this command; the open thread wins, as on web.
+      if (command === "focusSearch" && findableThreadKey !== null) {
+        openThreadFind(findableThreadKey);
         return;
       }
       if (dispatchHardwareKeyboardCommand(command)) return;
@@ -188,7 +196,7 @@ export function HardwareKeyboardCommandProvider({
         navigation.navigate("ThreadReview", thread);
       }
     },
-    [copyTarget, navigation, pathname, showCopyFeedback],
+    [copyTarget, findableThreadKey, navigation, pathname, showCopyFeedback],
   );
 
   const palette = useMemo(

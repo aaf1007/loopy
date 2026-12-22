@@ -8,7 +8,11 @@ import { useThreadProjection } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
 import type { ThemeAppearance } from "~/themePalette";
-import { type ThreadFindMatch, type ThreadFindStart, stepThreadFindIndex } from "./threadFind";
+import {
+  type ThreadFindMatch,
+  type ThreadFindStart,
+  stepThreadFindIndex,
+} from "@t3tools/client-runtime/state/thread-find";
 import {
   CLOSED_THREAD_FIND,
   closeThreadFind,

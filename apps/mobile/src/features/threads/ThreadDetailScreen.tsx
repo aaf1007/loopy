@@ -82,14 +82,7 @@ import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 import * as Haptics from "expo-haptics";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useGT, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import {
@@ -155,11 +148,9 @@ import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { useThreadServerBrowserTabs } from "../../state/preview";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import {
-  finishThreadMessageJump,
-  pendingThreadMessageJump,
-  subscribeThreadMessageJump,
-} from "./threadMessageJump";
+import { closeThreadFind, THREAD_FIND_BAR_HEIGHT, threadFindAtom } from "./threadFind";
+import { ThreadFindBar } from "./ThreadFindBar";
+import { finishThreadMessageJump, useThreadMessageJump } from "./threadMessageJump";
 import {
   clearThreadComposerError,
   threadComposerErrorsAtom,
@@ -926,38 +917,12 @@ function ThreadDetailBody(
     devicePreviews.length > 0 ||
     browserTabs.tabs.length > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
-  // A palette message result opens the thread at that message: earlier
-  // history loads until the message is in the feed, which then scrolls to it.
-  const jumpMessageId = useSyncExternalStore(subscribeThreadMessageJump, () =>
-    pendingThreadMessageJump(selectedThreadKey),
-  );
-  const jumpMessageLoaded =
-    jumpMessageId !== null &&
-    selectedThreadFeed.some((entry) => entry.type === "message" && entry.id === jumpMessageId);
-  const historyForJump = props.historyControls;
-  // History down to the message in one request; another page if it is not
-  // there yet.
-  const loadEarlierForJump = useEffectEvent(() => {
-    if (jumpMessageId !== null) historyForJump?.onLoadThrough(jumpMessageId);
+  const jumpEntryId = useThreadMessageJump({
+    threadKey: selectedThreadKey,
+    feed: selectedThreadFeed,
+    ready: contentPresentationKind === "ready",
+    historyControls: props.historyControls,
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests earlier history from the server until the jump target message loads, or ends the jump
-  useEffect(() => {
-    if (jumpMessageId === null || jumpMessageLoaded || contentPresentationKind !== "ready") return;
-    if (historyForJump?.loading) return;
-    if (!historyForJump?.hasMoreHistory || historyForJump.error !== null) {
-      finishThreadMessageJump(selectedThreadKey);
-      return;
-    }
-    loadEarlierForJump();
-  }, [
-    contentPresentationKind,
-    historyForJump?.error,
-    historyForJump?.hasMoreHistory,
-    historyForJump?.loading,
-    jumpMessageId,
-    jumpMessageLoaded,
-    selectedThreadKey,
-  ]);
   // A queued-run edit, question or approval owns the composer, and its send carries no fresh session.
   const freshSessionAvailable =
     !props.draftMode &&
@@ -1207,8 +1172,8 @@ function ThreadDetailBody(
       ),
     [userInputCoverageApplies],
   );
-  // A jump this thread never reached lets go when it closes.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the thread scope, clears its timers and ends a pending message jump when the thread changes
+  // A jump this thread never reached lets go when it closes, and so does find.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the thread scope, clears its timers and ends find and a pending message jump when the thread changes
   useEffect(() => {
     if (threadScope.current.signal.aborted) threadScope.current = new AbortController();
     const scope = threadScope.current;
@@ -1216,6 +1181,7 @@ function ThreadDetailBody(
       scope.abort();
       if (composerHeightSettle.current !== null) clearTimeout(composerHeightSettle.current);
       finishThreadMessageJump(selectedThreadKey);
+      closeThreadFind(selectedThreadKey);
     };
   }, [selectedThreadKey]);
   const handleToggleUserInputCollapsed = () => {
@@ -1230,6 +1196,9 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
+  const openFind = useAtomValue(threadFindAtom);
+  const find =
+    showContent && !props.draftMode && openFind?.threadKey === selectedThreadKey ? openFind : null;
   // Showing the thread counts as viewing it, before its live shell arrives too.
   useAtomMount(
     threadVisitTracker(
@@ -1488,6 +1457,7 @@ function ThreadDetailBody(
   const handleFeedTouchEnd = () => {
     if (feedTouchStartRef.current) {
       collapseComposer();
+      if (find) Keyboard.dismiss();
     }
     feedTouchStartRef.current = null;
   };
@@ -1566,7 +1536,8 @@ function ThreadDetailBody(
                   listRef={listRef}
                   freeze={freeze}
                   anchorMessageId={anchorMessageId}
-                  jumpToMessageId={jumpMessageLoaded ? jumpMessageId : null}
+                  jumpToMessageId={jumpEntryId}
+                  findEntryId={find?.entryId ?? null}
                   onJumpedToMessage={() => finishThreadMessageJump(selectedThreadKey)}
                   contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
                   keyboardOffset={composerKeyboardOffset}
@@ -1604,8 +1575,24 @@ function ThreadDetailBody(
           threadId={props.selectedThread.id}
           tabs={browserTabs.tabs}
           loaded={browserTabs.loaded}
-          top={navigationHeaderHeight + 8}
+          top={navigationHeaderHeight + 8 + (find ? THREAD_FIND_BAR_HEIGHT + 8 : 0)}
           onOpen={openBrowserPreview}
+        />
+      ) : null}
+
+      {find ? (
+        <ThreadFindBar
+          key={`find:${selectedThreadKey}`}
+          thread={{ environmentId: props.environmentId, threadId: props.selectedThread.id }}
+          progressive={props.serverConfig?.threadFindProgressive === true}
+          skills={selectedProviderSkills}
+          feed={selectedThreadFeed}
+          listRef={listRef}
+          historyControls={props.historyControls}
+          focusRequestId={find.focusRequestId}
+          top={navigationHeaderHeight + 8}
+          sideInsets={deriveContentSideInsets(nativeMetrics)}
+          onInputFocusChange={handleOwnedInputFocusChange}
         />
       ) : null}
 

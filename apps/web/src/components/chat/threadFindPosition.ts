@@ -1,4 +1,4 @@
-import type { ThreadFindStart } from "./threadFind";
+import type { ThreadFindStart } from "@t3tools/client-runtime/state/thread-find";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 
 export function readThreadFindPosition(

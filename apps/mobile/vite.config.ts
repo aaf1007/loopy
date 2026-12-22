@@ -4,6 +4,9 @@ import { defineConfig, normalizePath } from "vite-plus";
 import "vite-plus/test/config";
 
 const reactTests = [
+  "src/features/threads/ThreadFindBar.test.tsx",
+  "src/features/keyboard/CommandPalette.find.test.tsx",
+  "src/features/keyboard/HardwareKeyboardCommandProvider.test.tsx",
   "src/features/threads/StudioThreadControl.test.tsx",
   "src/features/threads/LinkedThreadSheet.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
