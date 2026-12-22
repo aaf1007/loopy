@@ -31,6 +31,7 @@ import {
   RunId,
   SourceControlRepositoryError,
   WS_METHODS,
+  ORCHESTRATION_V2_WS_METHODS,
   WsRpcGroup,
   WsServerRefreshProvidersRpc,
   WsSubscribeServerConfigRpc,
@@ -2848,5 +2849,68 @@ it.effect("a session that can only read sees a workflow run but cannot steer it"
       Array.from({ length: 6 }, () => "EnvironmentAuthorizationError"),
     );
     assert.deepEqual(calls, []);
+  }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
+);
+
+const worktreeThreadsRpc = WsRpcGroup.omit(
+  ...[...WsRpcGroup.requests.keys()].filter(
+    (
+      tag,
+    ): tag is Exclude<
+      keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+      typeof ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds
+    > => tag !== ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds,
+  ),
+);
+it.effect("a worktree's threads include archived ones, which can still return to it", () =>
+  Effect.gen(function* () {
+    const scopes = [AuthOrchestrationReadScope];
+    const worktreePath = "/repo/.worktrees/feature";
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
+      Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+      Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
+        latestApplicationSequence: Effect.succeed(7),
+      }),
+      Layer.mock(ThreadManagement.ThreadManagementService)({
+        readShellSnapshot: (options) =>
+          Effect.succeed(
+            Effect.succeed({
+              schemaVersion: 1,
+              snapshotSequence: 7,
+              threads: options?.location === "archive" ? [] : [{ id: "open" }],
+              archivedThreads: options?.location === "active" ? [] : [{ id: "archived" }],
+            } as never),
+          ),
+      }),
+    );
+    const client = yield* RpcTest.makeClient(worktreeThreadsRpc).pipe(
+      Effect.provide(
+        layerWsRpc(
+          {
+            sessionId: AuthSessionId.make("worktree-test"),
+            subject: "worktree-test",
+            method: "browser-session-cookie",
+            scopes,
+          },
+          {},
+          yield* ServerBrowser.ServerBrowser,
+          () => Effect.void,
+          { secretReferences: true },
+        ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
+      ),
+    );
+    assert.deepEqual(
+      yield* client[ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds]({ worktreePath }),
+      { threadIds: [ThreadId.make("open"), ThreadId.make("archived")] },
+    );
   }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
 );
