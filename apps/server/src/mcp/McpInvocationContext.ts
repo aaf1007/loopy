@@ -1,5 +1,6 @@
 import {
   type AgentFeedbackMode,
+  type AgentSettingsChangeSource,
   type AuthMcpClientAccess,
   type EnvironmentId,
   McpCapabilityUnavailableError,
@@ -188,6 +189,15 @@ export class McpInvocationContext extends Context.Service<
   McpInvocationContext,
   McpInvocationScope
 >()("t3/mcp/McpInvocationContext") {}
+
+/** Who a settings change is shown as coming from. */
+export const settingsChangeSource = ({
+  thread,
+  client,
+}: McpInvocationScope): AgentSettingsChangeSource =>
+  thread === undefined
+    ? { type: "client", label: client?.label ?? "" }
+    : { type: "thread", threadId: thread.threadId };
 
 /**
  * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.

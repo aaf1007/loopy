@@ -252,6 +252,12 @@ function ensureProviderInstanceMutationAllowed(
   return Effect.void;
 }
 
+/** The stored settings around one write: never an administrator's locked values. */
+export interface SettingsCommit {
+  readonly before: ServerSettings;
+  readonly after: ServerSettings;
+}
+
 export class ServerSettingsService extends Context.Service<
   ServerSettingsService,
   {
@@ -266,6 +272,15 @@ export class ServerSettingsService extends Context.Service<
 
     readonly updateSettings: (
       patch: ServerSettingsPatch,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+
+    /**
+     * Writes the patch `decide` picks from the stored settings, under the lock every write takes.
+     * Null writes nothing. `onCommitted` runs before the next write can, and can't be interrupted.
+     */
+    readonly updateSettingsFrom: (
+      decide: (current: ServerSettings) => ServerSettingsPatch | null,
+      onCommitted?: (commit: SettingsCommit) => Effect.Effect<void>,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
     readonly updateProviderInstance: (
@@ -329,6 +344,20 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     updateSettings: (patch) =>
       updateTestSettings((currentSettings) =>
         Effect.succeed(applyServerSettingsPatch(currentSettings, patch)),
+      ),
+    updateSettingsFrom: (decide, onCommitted) =>
+      writeSemaphore.withPermits(1)(
+        Effect.gen(function* () {
+          const before = yield* Ref.get(currentSettingsRef);
+          const patch = decide(before);
+          if (patch === null) return yield* getSettings;
+          const after = yield* normalizeServerSettings(applyServerSettingsPatch(before, patch));
+          yield* Ref.set(currentSettingsRef, after).pipe(
+            Effect.andThen(onCommitted?.({ before, after }) ?? Effect.void),
+            Effect.uninterruptible,
+          );
+          return resolveTextGenerationProvider(after);
+        }),
       ),
     updateProviderInstance: (mutation, patch = {}) =>
       updateTestSettings((currentSettings) =>
@@ -1216,8 +1245,12 @@ const make = Effect.gen(function* () {
   };
 
   const updateAndPersistSettings = (
-    patch: ServerSettingsPatch,
-    update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+    requested: ServerSettingsPatch | ((current: ServerSettings) => ServerSettingsPatch | null),
+    update: (
+      current: ServerSettings,
+      patch: ServerSettingsPatch,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError>,
+    onCommitted?: (commit: SettingsCommit) => Effect.Effect<void>,
   ): Effect.Effect<ServerSettings, ServerSettingsError> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
@@ -1229,11 +1262,13 @@ const make = Effect.gen(function* () {
             cause: parseFailure.value,
           });
         }
+        const patch = typeof requested === "function" ? requested(current) : requested;
+        if (patch === null) return yield* getMaterializedSettings;
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withoutRedirectedSimlockTokens(
           current,
-          withEchoedSecretReferences(current, yield* update(current)),
+          withEchoedSecretReferences(current, yield* update(current, patch)),
         );
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
@@ -1283,6 +1318,7 @@ const make = Effect.gen(function* () {
               yield* rollbackSecretChanges;
               return yield* Effect.failCause(writeExit.cause);
             }
+            if (onCommitted !== undefined) yield* onCommitted({ before: current, after: next });
             return materializedExit.value;
           }).pipe(Effect.ensuring(invalidateMaterialized)),
         );
@@ -1435,17 +1471,19 @@ const make = Effect.gen(function* () {
     yield* Deferred.succeed(startedDeferred, undefined).pipe(Effect.orDie);
   });
 
+  const applyPatch = (current: ServerSettings, patch: ServerSettingsPatch) =>
+    ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
+      Effect.as(applyServerSettingsPatch(current, patch)),
+    );
+
   return {
     managedPolicy,
     start,
     ready: Deferred.await(startedDeferred),
     getSettings: getMaterializedSettings,
-    updateSettings: (patch) =>
-      updateAndPersistSettings(patch, (current) =>
-        ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
-          Effect.as(applyServerSettingsPatch(current, patch)),
-        ),
-      ),
+    updateSettings: (patch) => updateAndPersistSettings(patch, applyPatch),
+    updateSettingsFrom: (decide, onCommitted) =>
+      updateAndPersistSettings(decide, applyPatch, onCommitted),
     updateProviderInstance: (mutation, patch = {}) =>
       updateAndPersistSettings(patch, (current) =>
         Effect.gen(function* () {

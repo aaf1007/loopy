@@ -501,6 +501,12 @@ import {
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
+  AgentSettingsChangeError,
+  AgentSettingsChangeInput,
+  AgentSettingsChangeList,
+  AgentSettingsUndoResult,
+} from "./agentSettingsChange.ts";
+import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -792,6 +798,10 @@ export const WS_METHODS = {
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
   subscribeProjectClones: "subscribeProjectClones",
+
+  agentSettingsChangesSubscribe: "agentSettingsChanges.subscribe",
+  agentSettingsChangesUndo: "agentSettingsChanges.undo",
+  agentSettingsChangesKeep: "agentSettingsChanges.keep",
 
   subscribeVcsStatus: "subscribeVcsStatus",
   subscribeVcsBranch: "subscribeVcsBranch",
@@ -1684,6 +1694,24 @@ const WsSubscribeProjectClonesRpc = Rpc.make(WS_METHODS.subscribeProjectClones, 
   success: ProjectCloneListEvent,
   error: EnvironmentAuthorizationError,
   stream: true,
+});
+
+const WsAgentSettingsChangesSubscribeRpc = Rpc.make(WS_METHODS.agentSettingsChangesSubscribe, {
+  payload: Schema.Struct({}),
+  success: AgentSettingsChangeList,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsAgentSettingsChangesUndoRpc = Rpc.make(WS_METHODS.agentSettingsChangesUndo, {
+  payload: AgentSettingsChangeInput,
+  success: AgentSettingsUndoResult,
+  error: Schema.Union([AgentSettingsChangeError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentSettingsChangesKeepRpc = Rpc.make(WS_METHODS.agentSettingsChangesKeep, {
+  payload: AgentSettingsChangeInput,
+  error: Schema.Union([AgentSettingsChangeError, EnvironmentAuthorizationError]),
 });
 
 const WsSourceControlPublishRepositoryRpc = Rpc.make(WS_METHODS.sourceControlPublishRepository, {
@@ -2830,6 +2858,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,
   WsSubscribeProjectClonesRpc,
+  WsAgentSettingsChangesSubscribeRpc,
+  WsAgentSettingsChangesUndoRpc,
+  WsAgentSettingsChangesKeepRpc,
   WsProjectsListEntriesRpc,
   WsProjectsListIgnoredFilesRpc,
   WsProjectsReadFileRpc,

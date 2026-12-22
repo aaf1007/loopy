@@ -50,6 +50,37 @@ export const ProjectRow = Schema.Struct({
 });
 export type ProjectRow = typeof ProjectRow.Type;
 
+/** What an update can change on a project, as stored. */
+export const ProjectSettings = Schema.Struct({
+  title: ProjectRow.fields.title,
+  workspaceRoot: ProjectRow.fields.workspaceRoot,
+  defaultModelSelection: ProjectRow.fields.defaultModelSelection,
+  defaultThreadEnvMode: ProjectRow.fields.defaultThreadEnvMode,
+  autoPull: ProjectRow.fields.autoPull,
+  faviconPath: ProjectRow.fields.faviconPath,
+  projectIcon: ProjectRow.fields.projectIcon,
+  scripts: ProjectRow.fields.scripts,
+  /** Only the folders someone added; the server keeps the discovered ones in step with the disk. */
+  trackedFolders: ProjectRow.fields.trackedFolders,
+  pinnedAt: ProjectRow.fields.pinnedAt,
+  archivedAt: ProjectRow.fields.archivedAt,
+});
+export type ProjectSettings = typeof ProjectSettings.Type;
+
+export const projectSettings = (row: ProjectRow): ProjectSettings => ({
+  title: row.title,
+  workspaceRoot: row.workspaceRoot,
+  defaultModelSelection: row.defaultModelSelection,
+  defaultThreadEnvMode: row.defaultThreadEnvMode,
+  autoPull: row.autoPull,
+  faviconPath: row.faviconPath,
+  projectIcon: row.projectIcon,
+  scripts: row.scripts,
+  trackedFolders: row.trackedFolders.filter((folder) => folder.discovered !== true),
+  pinnedAt: row.pinnedAt,
+  archivedAt: row.archivedAt,
+});
+
 const ProjectDbRow = Schema.Struct({
   ...ProjectRow.fields,
   defaultModelSelection: Schema.NullOr(Schema.fromJsonString(ModelSelection)),

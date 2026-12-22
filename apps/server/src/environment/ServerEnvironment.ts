@@ -283,6 +283,7 @@ export const make = Effect.gen(function* () {
       ignoredFileListing: true,
       ignoredFileSearch: true,
       triage: true,
+      agentSettingsChanges: true,
       oneTimeSchedules: true,
       freshContext: true,
       scheduledTaskThreadModes: true,
