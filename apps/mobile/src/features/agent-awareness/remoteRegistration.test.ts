@@ -252,7 +252,10 @@ const layerPersistenceTest = Layer.merge(
           try: () => saveAgentAwarenessRegistrationRecord(record),
           catch: storageFailure,
         }),
-      clearAgentAwarenessRegistrationRecord: unexpectedStorage(),
+      clearAgentAwarenessRegistrationRecord: Effect.tryPromise({
+        try: () => clearAgentAwarenessRegistrationRecord(),
+        catch: storageFailure,
+      }),
       loadRecentThreadShortcuts: unexpectedStorage(),
       saveRecentThreadShortcuts: unexpectedStorage,
     }),
@@ -687,6 +690,56 @@ describe("makeRelayDeviceRegistrationRequest", () => {
       expect(getAgentAwarenessRegistrationStatus()).toBe("registered");
       expect(saveAgentAwarenessRegistrationRecord).not.toHaveBeenCalled();
     }).pipe(Effect.provide(layerRelayTest));
+  });
+
+  it.effect("sends muted alerts to the relay and resends them after a lost reply", () => {
+    const registrations: Array<unknown> = [];
+    let loseReply = false;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (request.url.endsWith("/v1/client/dpop-token")) {
+        return Response.json({
+          access_token: "relay-dpop-token",
+          issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          token_type: "DPoP",
+          expires_in: 300,
+          scope: "mobile:registration",
+        });
+      }
+      const body = (await request.json()) as { readonly preferences: unknown };
+      registrations.push(body.preferences);
+      if (loseReply) throw new TypeError("Network request failed");
+      return Response.json({ ok: true });
+    });
+    Constants.expoConfig!.extra = { relay: { url: "https://relay.example.test" } };
+    setAgentAwarenessRelayTokenProvider(() => Promise.resolve("clerk-token-user-a"), "user-a");
+    const everyAlert = {
+      notifyOnApproval: true,
+      notifyOnInput: true,
+      notifyOnCompletion: true,
+      notifyOnFailure: true,
+    };
+
+    return Effect.gen(function* () {
+      yield* runBackgroundOperations();
+      expect(registrations).toMatchObject([everyAlert]);
+
+      loseReply = true;
+      const muted = yield* Effect.exit(
+        updateAgentAwarenessRegistrationPreferences({ notifyOnCompletion: false }),
+      );
+      expect(Exit.isFailure(muted)).toBe(true);
+      expect(registrations.at(-1)).toMatchObject({ ...everyAlert, notifyOnCompletion: false });
+
+      // The relay may hold the muted value, so the unchanged stored one has to be sent again.
+      loseReply = false;
+      registrations.length = 0;
+      yield* refreshAgentAwarenessRegistration();
+      expect(registrations).toMatchObject([everyAlert]);
+    }).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
+      Effect.provide(layerRelayTest),
+    );
   });
 
   it.effect("continues queued device registration after a failed auth lookup", () => {

@@ -441,10 +441,21 @@ const registerDeviceWithRelay = Effect.fn("remoteRegistration.registerDeviceWith
   }
 
   const client = yield* ManagedRelay.ManagedRelayClient;
-  yield* client.registerDevice({
-    clerkToken: token,
-    payload,
-  });
+  yield* client.registerDevice({ clerkToken: token, payload }).pipe(
+    // The relay may have applied a request whose reply was lost. Forget the last accepted
+    // registration so the next one is sent instead of skipped as unchanged.
+    Effect.tapError(() =>
+      expectedGeneration === deviceRegistrationGeneration
+        ? storage.clearAgentAwarenessRegistrationRecord.pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                logRegistrationError("clear registration record failed", error);
+              }),
+            ),
+          )
+        : Effect.void,
+    ),
+  );
   if (expectedGeneration !== deviceRegistrationGeneration) {
     // Signed out while the request was in flight: the sign-out path already
     // reset the status and cleared the record for the next account, so a

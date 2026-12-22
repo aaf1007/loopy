@@ -49,6 +49,7 @@ import {
   getAgentAwarenessRegistrationStatus,
   refreshAgentAwarenessRegistration,
   subscribeAgentAwarenessRegistrationStatus,
+  updateAgentAwarenessRegistrationPreferences,
 } from "../agent-awareness/remoteRegistration";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import {
@@ -98,6 +99,41 @@ const updateEnvironmentPreference = Effect.fn("updateEnvironmentPreference")(fun
   return yield* toCloudEnvironmentLinkError(
     Cause.squash(exit.cause),
     resolveMessage(msg("Could not update the environment's Live Activity preference.")),
+  );
+});
+
+const AGENT_ALERTS = [
+  {
+    key: "notifyOnCompletion",
+    icon: "checkmark.circle",
+    label: msg("Completions", { $context: "notification setting, a thread finished" }),
+  },
+  {
+    key: "notifyOnFailure",
+    icon: "exclamationmark.triangle",
+    label: msg("Failures", { $context: "notification setting, a thread failed" }),
+  },
+  {
+    key: "notifyOnApproval",
+    icon: "exclamationmark.shield",
+    label: msg("Approval requests", { $context: "notification setting" }),
+  },
+  {
+    key: "notifyOnInput",
+    icon: "questionmark.bubble",
+    label: msg("Input requests", {
+      $context: "notification setting, an agent asks the user",
+    }),
+  },
+] as const;
+
+const setAgentAlertEnabled = Effect.fn("setAgentAlertEnabled")(function* (
+  key: (typeof AGENT_ALERTS)[number]["key"],
+  enabled: boolean,
+) {
+  yield* saveMobilePreferences.run(appAtomRegistry, { [key]: enabled });
+  yield* updateAgentAwarenessRegistrationPreferences({ [key]: enabled }).pipe(
+    Effect.tapError(() => saveMobilePreferences.run(appAtomRegistry, { [key]: !enabled })),
   );
 });
 
@@ -239,7 +275,9 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       : liveActivityStatusFrom(isLoaded, isSignedIn, preferencesResult);
   const setLiveActivityStatus = (status: LiveActivityStatus) =>
     setLiveActivityOverride({ status, basis: liveActivityBasis });
-  const liveActivityWriteInFlight = useRef(false);
+  // Each registration sends every device preference, so overlapping writes could undo each other.
+  const preferenceWriteInFlight = useRef(false);
+  const [savingAgentAlert, setSavingAgentAlert] = useState(false);
   const deviceRegistered = useDeviceRegistered();
   const notificationsReady = useNotificationsReady();
   const liveActivitiesPreferenceEnabled = AsyncResult.isSuccess(preferencesResult)
@@ -532,12 +570,12 @@ function ConfiguredSettingsNotificationsRouteScreen() {
 
   // Both writers settle their own failures, so awaiting them never throws.
   const handleLiveActivitiesChange = async (enabled: boolean) => {
-    if (liveActivityWriteInFlight.current) return;
+    if (preferenceWriteInFlight.current) return;
     if (!enabled) {
-      liveActivityWriteInFlight.current = true;
+      preferenceWriteInFlight.current = true;
       setLiveActivityStatus("linking");
       await disableLiveActivities();
-      liveActivityWriteInFlight.current = false;
+      preferenceWriteInFlight.current = false;
       return;
     }
 
@@ -546,9 +584,31 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       return;
     }
 
-    liveActivityWriteInFlight.current = true;
+    preferenceWriteInFlight.current = true;
     await linkEnvironments();
-    liveActivityWriteInFlight.current = false;
+    preferenceWriteInFlight.current = false;
+  };
+
+  const handleAgentAlertChange = async (
+    key: (typeof AGENT_ALERTS)[number]["key"],
+    enabled: boolean,
+  ) => {
+    if (preferenceWriteInFlight.current) return;
+    preferenceWriteInFlight.current = true;
+    setSavingAgentAlert(true);
+    const result = await settleAsyncResult(() =>
+      runtime.runPromiseExit(setAgentAlertEnabled(key, enabled)),
+    );
+    preferenceWriteInFlight.current = false;
+    setSavingAgentAlert(false);
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    Dialog.alert(
+      gt("Could not save settings"),
+      error instanceof Error
+        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        : gt("Could not update this device's notification settings."),
+    );
   };
 
   return (
@@ -583,6 +643,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
               !agentAwarenessPlatform.supported ||
               !agentAwarenessPushAvailable ||
               !isLoaded ||
+              savingAgentAlert ||
               liveActivityStatus === "checking" ||
               liveActivityStatus === "linking"
             }
@@ -626,6 +687,31 @@ function ConfiguredSettingsNotificationsRouteScreen() {
               }}
             />
           ) : null}
+        </SettingsSection>
+        <SettingsSection
+          title={gt("Notify me about")}
+          footer={gt(
+            "Choose which thread updates can alert you on this device. Agent activity cards and widgets still show every update.",
+          )}
+        >
+          {AGENT_ALERTS.map(({ key, icon, label }) => (
+            <SettingsSwitchRow
+              key={key}
+              icon={icon}
+              label={m(label)}
+              disabled={
+                !agentAwarenessPlatform.supported ||
+                !agentAwarenessPushAvailable ||
+                !AsyncResult.isSuccess(preferencesResult) ||
+                savingAgentAlert ||
+                liveActivityStatus === "linking"
+              }
+              value={
+                !AsyncResult.isSuccess(preferencesResult) || preferencesResult.value[key] !== false
+              }
+              onValueChange={(enabled) => void handleAgentAlertChange(key, enabled)}
+            />
+          ))}
         </SettingsSection>
       </ScrollView>
     </SettingsScreen>
