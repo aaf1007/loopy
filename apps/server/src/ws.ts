@@ -244,6 +244,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
+import * as ImplementationReviews from "./review/ImplementationReviews.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ThreadReviewComments from "./review/ThreadReviewComments.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
@@ -1590,6 +1591,7 @@ export const layerWsRpc = (
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
       const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
+      const implementationReviews = yield* ImplementationReviews.ImplementationReviews;
       const review = yield* ReviewService.ReviewService;
       const reviewComments = yield* ThreadReviewComments.ThreadReviewComments;
       const vcsProvisioning = yield* VcsProvisioningService.VcsProvisioningService;
@@ -3470,6 +3472,9 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.vcsInit]: (input) =>
           vcsProvisioning.initRepository(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
+        [WS_METHODS.implementationReviewPreview]: (input) => implementationReviews.preview(input),
+        [WS_METHODS.implementationReviewStart]: (input) => implementationReviews.start(input),
+        [WS_METHODS.implementationReviewStop]: (input) => implementationReviews.stop(input),
         [WS_METHODS.reviewGetBranchCommits]: (input) => review.getBranchCommits(input),
         [WS_METHODS.reviewGetDiffPreview]: (input) => review.getDiffPreview(input),
         [WS_METHODS.reviewGetDiffFileContents]: (input) => review.getDiffFileContents(input),

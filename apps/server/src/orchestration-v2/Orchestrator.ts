@@ -753,6 +753,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "delegated_task.remote.complete":
     case "delegated_task.remote.stop":
     case "delegated_task.wake-policy":
+    case "delegated_task.review.record":
     case "delegated_task.completion-delivery.acknowledge":
     case "delegated_task.completion-delivery.dispose":
     case "delegated_task.feedback.set":
@@ -10388,6 +10389,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.role === undefined ? {} : { role: command.role }),
         ...(command.modelSource === undefined ? {} : { modelSource: command.modelSource }),
         ...(command.reserveCheck === undefined ? {} : { reserveCheck: command.reserveCheck }),
+        ...(command.automaticReviewer === undefined
+          ? {}
+          : {
+              review: {
+                attemptId: taskNodeId,
+                trigger: "automatic" as const,
+                reviewer: command.automaticReviewer,
+                status: "waiting" as const,
+                requestedAt: DateTime.formatIso(now),
+                completedAt: null,
+              },
+            }),
         ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
         status: "running",
         result: null,
@@ -10679,6 +10692,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(Equal.equals(run.modelSelection, original.modelSelection)
         ? {}
         : { modelSource: undefined, reserveCheck: undefined }),
+      // The review read the original task's change, and its approval covered that task only.
+      review: undefined,
       prompt: command.text,
       title: child.title,
       completionWake: "always",
@@ -11148,6 +11163,54 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         },
         updatedAt: now,
       },
+    });
+  });
+
+  // Holds the parent dispatch lock shared with finalization, which writes the same row.
+  const dispatchDelegatedTaskReviewRecord = Effect.fn(
+    "orchestrationV2.dispatch.delegatedTaskReviewRecord",
+  )(function* (
+    command: Extract<
+      OrchestrationV2InternalCommand,
+      { readonly type: "delegated_task.review.record" }
+    >,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const { subagents } = yield* projectionStore
+      .getThreadRecords(command.parentThreadId, ["subagents"], { subagentIds: [command.taskId] })
+      .pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+        ),
+      );
+    const task = subagents.find(
+      (candidate) => candidate.id === command.taskId && candidate.origin === "app_owned",
+    );
+    const { expected } = command;
+    if (
+      task === undefined ||
+      task.review?.attemptId !== expected?.attemptId ||
+      task.review?.status !== expected?.status
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `The review of delegated task ${command.taskId} has moved on.`,
+      });
+    }
+    const now = yield* DateTime.now;
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "subagent.updated",
+      threadId: command.parentThreadId,
+      ...(task.runId === null ? {} : { runId: task.runId }),
+      nodeId: task.id,
+      driver: task.driver,
+      providerInstanceId: task.providerInstanceId,
+      occurredAt: now,
+      payload: { ...task, review: command.review, updatedAt: now },
     });
   });
 
@@ -16730,6 +16793,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "delegated_task.remote.stop":
         yield* dispatchRemoteDelegatedTaskStop(command, events);
+        break;
+      case "delegated_task.review.record":
+        yield* dispatchDelegatedTaskReviewRecord(command, events);
         break;
       case "delegated_task.wake-policy":
         updateDelegatedCompletionOnlyRunId = yield* dispatchDelegatedTaskWakePolicy(

@@ -1,6 +1,7 @@
 import type {
   BranchNamingOptions,
   ChatAttachment,
+  ImplementationReviewPriority,
   ModelSelection,
   ProjectId,
   PullRequestReviewGuide,
@@ -115,7 +116,36 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface ImplementationReviewGenerationInput {
+  task: string;
+  patch: string;
+  maxFindings: number;
+  modelSelection: ModelSelection;
+  /** The approved `implementationReviewDestination` id. The provider refuses to send elsewhere. */
+  destination: string;
+  projectId?: ProjectId | null | undefined;
+}
+
+export interface ImplementationReviewGenerationResult {
+  readonly verdict: "clean" | "findings";
+  readonly findings: ReadonlyArray<{
+    readonly priority: ImplementationReviewPriority;
+    readonly path: string;
+    readonly line: number | null;
+    readonly title: string;
+    readonly detail: string;
+  }>;
+}
+
 export interface ProviderTextGeneration {
+  /**
+   * Present only where the provider can prove the review ran sealed: no tools, no checkout, no
+   * project configuration, and an answer from exactly the requested model.
+   */
+  readonly generateImplementationReview?: (
+    input: ImplementationReviewGenerationInput,
+  ) => Effect.Effect<ImplementationReviewGenerationResult, TextGenerationError>;
+
   readonly generateStudioProposal: (input: {
     cwd: string;
     prompt: string;

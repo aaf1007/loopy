@@ -62,6 +62,7 @@ export * from "./workspaceFolders.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";
 export * from "./assets.ts";
+export * from "./implementationReview.ts";
 export * from "./review.ts";
 export * from "./reviewComments.ts";
 export * from "./mcpApps.ts";

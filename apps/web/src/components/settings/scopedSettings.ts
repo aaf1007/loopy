@@ -352,6 +352,7 @@ export function planScopedSettingsPatch(
                     key === "sourceControlWriterModelSelection" ||
                     key === "reviewGuideModelSelection" ||
                     isDelegatedTaskModelSettingKey(key) ||
+                    key === "implementationReviewModelSelection" ||
                     key === "textGenerationModelSelection") &&
                   (value.instanceId !== undefined || value.model !== undefined)
                 ) {

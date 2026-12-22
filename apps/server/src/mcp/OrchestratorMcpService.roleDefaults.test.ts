@@ -7,6 +7,7 @@ import {
   EnvironmentId,
   MessageId,
   type ModelSelection,
+  type OrchestrationV2Command,
   type OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpTarget,
   ProjectId,
@@ -124,6 +125,7 @@ const withParent = <A, E>(
     readonly providers?: ReadonlyArray<ServerProvider>;
     readonly registry?: Partial<ProviderRegistry.ProviderRegistry["Service"]>;
     readonly remoteDelegation?: Partial<RemoteDelegation.RemoteDelegation["Service"]>;
+    readonly parent?: Partial<Extract<OrchestrationV2Command, { type: "thread.create" }>>;
   },
   use: Effect.Effect<
     A,
@@ -207,6 +209,7 @@ const withParent = <A, E>(
       interactionMode: "default",
       branch: null,
       worktreePath: null,
+      ...options.parent,
     });
     yield* orchestrator.dispatch({
       type: "message.dispatch",
@@ -827,5 +830,77 @@ describe("delegated task subscription reserve", () => {
         }),
       );
     },
+  );
+});
+
+describe("automatic review approval", () => {
+  const reviewer = {
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-review-test",
+  } satisfies ModelSelection;
+  const approved = {
+    projectSettingsOverrides: { [projectId]: { implementationReviewModelSelection: reviewer } },
+  };
+  /** The approval each of three requests carries, by role. */
+  const reviews = Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* delegate({ role: "implementation" });
+    yield* delegate({ role: "test" });
+    yield* delegate({ task: "Implement it." });
+    const { subagents } = yield* orchestrator.getThreadProjection(parentThreadId);
+    return Object.fromEntries(
+      subagents.map(({ role, review }) => [
+        role ?? "none",
+        review === undefined
+          ? null
+          : { status: review.status, trigger: review.trigger, reviewer: review.reviewer },
+      ]),
+    );
+  });
+  const nothing = { implementation: null, test: null, none: null };
+
+  it.effect("covers implementation tasks requested while the project approves a reviewer", () =>
+    withParent(
+      { settings: approved },
+      Effect.gen(function* () {
+        assert.deepEqual(yield* reviews, {
+          ...nothing,
+          implementation: { status: "waiting", trigger: "automatic", reviewer },
+        });
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { name: "nobody approved a reviewer", settings: {}, parent: {} },
+    {
+      name: "only the environment names one",
+      settings: { implementationReviewModelSelection: reviewer },
+      parent: {},
+    },
+    {
+      name: "a bot asked",
+      settings: approved,
+      parent: {
+        bot: {
+          id: "00000000-0000-4000-8000-000000000001",
+          home: false,
+          revision: 1,
+          projectId,
+        },
+      },
+    },
+    {
+      name: "a linked environment asked",
+      settings: approved,
+      parent: { linkOrigin: { sessionId: "mcp-session:linked", label: "Linked laptop" } },
+    },
+  ])("covers nothing when $name", ({ settings, parent }) =>
+    withParent(
+      { settings, parent },
+      Effect.gen(function* () {
+        assert.deepEqual(yield* reviews, nothing);
+      }),
+    ),
   );
 });

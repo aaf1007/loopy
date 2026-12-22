@@ -41,6 +41,7 @@ import {
 } from "./ProjectFaviconPickerDialog";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { DelegatedTaskModelSettings } from "./DelegatedTaskModelSettings";
+import { ImplementationReviewSettings } from "./ImplementationReviewSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
 import {
@@ -617,6 +618,7 @@ function ProjectDetail({
         </SettingsSection>
         <ProjectDefaultsSettings category="project" />
         <DelegatedTaskModelSettings />
+        <ImplementationReviewSettings />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
         {checkoutChoices}

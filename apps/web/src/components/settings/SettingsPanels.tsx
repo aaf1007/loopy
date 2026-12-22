@@ -77,6 +77,7 @@ import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeConte
 import { scopedIdleCompaction } from "./scopedSettings";
 import { DelegatedTaskModelSettings } from "./DelegatedTaskModelSettings";
 import { DelegatedTaskReserveSettings } from "./DelegatedTaskReserveSettings";
+import { ImplementationReviewSettings } from "./ImplementationReviewSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow } from "./SnoozePresetsSettings";
@@ -2145,6 +2146,7 @@ export function ThreadsSettingsPanel() {
       <ProjectDefaultsSettings category="general" />
       <DelegatedTaskModelSettings />
       <DelegatedTaskReserveSettings />
+      <ImplementationReviewSettings />
 
       {!isProjectScope ? (
         <SettingsSection id="snooze" title={gt("Snooze")}>

@@ -660,6 +660,17 @@ const resolveClaudeConfigDirPath = Effect.fn("resolveClaudeConfigDirPath")(funct
   return path.join(home, ".claude");
 });
 
+// Each has Claude Code send its requests to a cloud provider, a gateway or a local proxy.
+const REROUTES = {
+  CLAUDE_CODE_USE_BEDROCK: Schema.optional(Schema.Unknown),
+  CLAUDE_CODE_USE_MANTLE: Schema.optional(Schema.Unknown),
+  CLAUDE_CODE_USE_ANTHROPIC_AWS: Schema.optional(Schema.Unknown),
+  CLAUDE_CODE_USE_VERTEX: Schema.optional(Schema.Unknown),
+  CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: Schema.optional(Schema.Unknown),
+  CLAUDE_CODE_USE_FOUNDRY: Schema.optional(Schema.Unknown),
+  CLAUDE_CODE_USE_GATEWAY: Schema.optional(Schema.Unknown),
+  ANTHROPIC_UNIX_SOCKET: Schema.optional(Schema.Unknown),
+};
 const SettingsEnv = Schema.Struct({
   ANTHROPIC_BASE_URL: Schema.optional(Schema.String),
   CLAUDE_CODE_ENTRYPOINT: Schema.optional(Schema.String),
@@ -667,6 +678,7 @@ const SettingsEnv = Schema.Struct({
   // Unquoted JSON values must not fail the decode and drop ANTHROPIC_BASE_URL with them.
   CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: Schema.optional(Schema.Unknown),
   CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: Schema.optional(Schema.Unknown),
+  ...REROUTES,
 });
 const decodeSettingsEnv = Schema.decodeUnknownEffect(
   fromLenientJson(Schema.Struct({ env: Schema.optional(SettingsEnv) })),
@@ -709,6 +721,19 @@ export function customClaudeApiEndpointHost(baseUrl: string | undefined): string
     endpoint.hostname !== "api.anthropic.com"
     ? endpoint.hostname
     : undefined;
+}
+
+/** Whether these variables may send Claude's requests anywhere but Anthropic's own API. */
+export function leavesAnthropicApi(environment: Readonly<Record<string, unknown>>): boolean {
+  const read = (name: string) =>
+    String(environment[name] ?? "")
+      .trim()
+      .toLowerCase();
+  const baseUrl = read("ANTHROPIC_BASE_URL");
+  return (
+    (baseUrl !== "" && URL.parse(baseUrl)?.hostname !== "api.anthropic.com") ||
+    Object.keys(REROUTES).some((name) => !["", "0", "false", "no", "off"].includes(read(name)))
+  );
 }
 
 // Claude's --add-dir is repeatable and variadic; parseCliArgs keeps only one value.

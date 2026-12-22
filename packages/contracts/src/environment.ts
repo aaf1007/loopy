@@ -156,6 +156,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadPullRequests: Schema.optionalKey(Schema.Boolean),
   threadPullRequestWatch: Schema.optionalKey(Schema.Boolean),
   pullRequestStackActions: Schema.optionalKey(Schema.Boolean),
+  /** Reviews a delegated task's change with another provider the project approved. */
+  implementationReviews: Schema.optionalKey(Schema.Boolean),
   serverSelfUpdate: Schema.optionalKey(ServerSelfUpdateCapability),
   studioChoices: Schema.optionalKey(Schema.Boolean),
   studioRuns: Schema.optionalKey(Schema.Boolean),

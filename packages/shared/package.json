@@ -189,6 +189,10 @@
       "types": "./src/projectScripts.ts",
       "import": "./src/projectScripts.ts"
     },
+    "./implementationReview": {
+      "types": "./src/implementationReview.ts",
+      "import": "./src/implementationReview.ts"
+    },
     "./projectSettings": {
       "types": "./src/projectSettings.ts",
       "import": "./src/projectSettings.ts"

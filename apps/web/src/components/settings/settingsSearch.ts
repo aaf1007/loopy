@@ -353,6 +353,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "implementation-review",
+    title: msg("Reviews by another provider"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("automatic code review reviewer subagent delegate second opinion")],
+  },
+  {
     id: "default-permissions",
     title: msg("Permissions"),
     to: "/settings/threads",

@@ -27,6 +27,8 @@ export type {
   BranchNameGenerationResult,
   CommitMessageGenerationInput,
   CommitMessageGenerationResult,
+  ImplementationReviewGenerationInput,
+  ImplementationReviewGenerationResult,
   PrContentGenerationInput,
   PrContentGenerationResult,
   ReviewGuideGenerationInput,
@@ -48,6 +50,7 @@ type TextGenerationOp =
   | "generateThreadTitle"
   | "generateStudioProposal"
   | "generateReviewGuide"
+  | "generateImplementationReview"
   | "generateTranscriptionPostProcessing";
 
 const resolveInstance = (
@@ -95,7 +98,8 @@ export const make = Effect.gen(function* () {
       textGenerator !== undefined && operation === "generateReviewGuide";
     if (textGenerator !== undefined && !textGeneratorCannotRun) {
       return yield* invoke(
-        TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
+        // A text generator sends one HTTP request without tools, so its reviews are sealed.
+        TextGenerationOperations.fromRunner("TextGenerator", textGenerator, { sealed: true }),
         selection,
       );
     }
@@ -182,6 +186,24 @@ export const make = Effect.gen(function* () {
     );
   });
   return TextGeneration.of({
+    generateImplementationReview: Effect.fn("TextGeneration.generateImplementationReview")(
+      function (input) {
+        return generate(
+          "generateImplementationReview",
+          input.modelSelection,
+          input.projectId,
+          (service, modelSelection) =>
+            service.generateImplementationReview?.({ ...input, modelSelection }) ??
+            Effect.fail(
+              new TextGenerationError({
+                operation: "generateImplementationReview",
+                detail: "This provider cannot review a change without access to tools.",
+              }),
+            ),
+          true,
+        );
+      },
+    ),
     generateCommitMessage: Effect.fn("TextGeneration.generateCommitMessage")(function (input) {
       return generate(
         "generateCommitMessage",
