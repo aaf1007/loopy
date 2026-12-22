@@ -639,6 +639,24 @@ describe("thread action undo", () => {
   });
 });
 
+it("tells the screen showing a thread once it is archived or deleted, and never before", async () => {
+  const onRemoved = vi.fn();
+  const actions = useThreadListActions(onRemoved);
+  await actions.settleThread(makeThread());
+  state.scopes.get(primaryEnvironmentId)!.clear();
+  await actions.archiveThread(makeThread());
+  expect(onRemoved).not.toHaveBeenCalled();
+
+  state.scopes.get(primaryEnvironmentId)!.add(AuthOrchestrationOperateScope);
+  await actions.archiveThread(makeThread());
+  expect(onRemoved).toHaveBeenCalledTimes(1);
+
+  actions.confirmDeleteThread(makeThread());
+  expect(onRemoved).toHaveBeenCalledTimes(1);
+  state.dialogs.at(-1)?.onConfirm?.();
+  await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(2));
+});
+
 describe("thread archive guard", () => {
   it("keeps active provider runs out of the archive", async () => {
     const thread = makeThread({

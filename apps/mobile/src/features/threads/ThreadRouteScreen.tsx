@@ -1048,10 +1048,12 @@ function ThreadRouteContent(
           header={
             props.inspectorPresentation ? null : (
               <ThreadHeader
+                thread={selectedThread}
+                threadExists={selectedThreadCreation === null}
+                threadCwd={selectedThreadCwd}
                 title={homeBot ? gt("{name} · Home", { name: homeBot.name }) : selectedThread.title}
                 subtitle={threadStatusLabel ?? headerSubtitle}
                 gitControls={threadGitControlProps}
-                hasThreadCwd={selectedThreadCwd !== null}
                 inspectorMode={inspectorMode}
                 onOpenFilesInspector={handleOpenFilesInspector}
                 onFind={
