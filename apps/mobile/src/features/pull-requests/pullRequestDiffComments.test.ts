@@ -11,6 +11,7 @@ const data: NativeReviewDiffData = {
   files: [{ id: "f", path: "a.ts", language: "typescript", additions: 1, deletions: 1 }],
   commentTargetsByRowId: new Map(),
   rowIdByCommentLineId: new Map(),
+  contextGapsByRowId: new Map(),
   additions: 1,
   deletions: 1,
 };

@@ -56,6 +56,10 @@ export interface ReviewRenderableHunkRow {
   readonly id: string;
   readonly header: string;
   readonly context: string | null;
+  /** Lines of each side above the hunk, and how many of them the diff leaves out just above it. */
+  readonly oldLinesBefore: number;
+  readonly newLinesBefore: number;
+  readonly hiddenBefore: number;
 }
 
 export interface ReviewRenderableLineRow {
@@ -358,6 +362,11 @@ function fallbackHunkHeader(hunk: FileDiffMetadata["hunks"][number]): string {
   return `@@ -${hunk.deletionStart},${hunk.deletionCount} +${hunk.additionStart},${hunk.additionCount} @@`;
 }
 
+/** A side without lines names the line it follows; any other side names its first line. */
+function linesBeforeHunkSide(start: number, count: number): number {
+  return count === 0 ? start : start - 1;
+}
+
 function buildRenderableRows(
   file: FileDiffMetadata,
   fileId: string,
@@ -371,6 +380,9 @@ function buildRenderableRows(
       id: `${fileId}:hunk:${hunkIndex}`,
       header: fallbackHunkHeader(hunk),
       context: hunk.hunkContext ? stripTrailingNewline(hunk.hunkContext) : null,
+      oldLinesBefore: linesBeforeHunkSide(hunk.deletionStart, hunk.deletionCount),
+      newLinesBefore: linesBeforeHunkSide(hunk.additionStart, hunk.additionCount),
+      hiddenBefore: hunk.collapsedBefore,
     });
 
     let deletionLineNumber = hunk.deletionStart;

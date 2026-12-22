@@ -118,10 +118,17 @@ export function useReviewCommentSelectionController(input: {
       return;
     }
 
-    if (pendingRange && pendingRange.filePath === target.filePath) {
+    // Lines revealed since the range started move its first line, but not that line's row id.
+    const rangeStart =
+      pendingRange && nativeReviewDiffData.commentTargetsByRowId.get(pendingRange.rowId);
+    if (pendingRange && rangeStart && pendingRange.filePath === target.filePath) {
       completeReviewCommentRange(
         scope,
-        buildReviewCommentTarget(pendingRange, pendingRange.lineIndex, target.lineIndex),
+        buildReviewCommentTarget(
+          { ...pendingRange, lines: target.lines },
+          rangeStart.lineIndex,
+          target.lineIndex,
+        ),
       );
       return;
     }
