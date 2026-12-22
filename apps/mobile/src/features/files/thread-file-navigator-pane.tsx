@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SheetPane } from "../../components/ui/SheetPane";
 
 import { useEnvironmentQuery } from "../../state/query";
@@ -12,6 +12,7 @@ import { useEnvironmentPresentation } from "../../state/presentation";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
   FileContentSearch,
+  type FileContentSearchHandle,
   FileSearchScopeControl,
   type FileSearchScope,
 } from "./FileContentSearch";
@@ -54,6 +55,7 @@ export function ThreadFileNavigatorPane(props: {
     cwd: canReadFiles ? props.cwd : null,
     searchQuery: searchScope === "names" ? searchQuery : "",
   });
+  const contentSearch = useRef<FileContentSearchHandle>(null);
   const handlePreviewFile = (relativePath: string) => {
     preloadWorkspaceFileContents({
       cwd: props.cwd,
@@ -108,11 +110,15 @@ export function ThreadFileNavigatorPane(props: {
           onChangeText: setSearchQuery,
           placeholder: gt("Search files"),
         }}
-        refresh={{ accessibilityLabel: gt("Refresh files"), onPress: entriesQuery.refresh }}
+        refresh={{
+          accessibilityLabel: gt("Refresh files"),
+          onPress: () => (contentSearch.current ?? entriesQuery).refresh(),
+        }}
       />
       <ScreenContent insetHorizontal>
         {scopeControl !== null && searchScope === "contents" ? (
           <FileContentSearch
+            ref={contentSearch}
             key={workspaceKey}
             environmentId={props.environmentId}
             cwd={props.cwd}
