@@ -109,7 +109,8 @@ aside without breaking it, settle the thread; see [Settle or archive](thread-sid
 
 You can edit, pause, resume, run immediately, or delete a task from the list.
 Webhook tasks only run when their URL is called, so they can't be run
-immediately.
+immediately. Tasks that post into a thread are also under **Automations** in that
+thread's Git overview: open **More** from its Git menu.
 Leaving an edited form asks before discarding unsaved changes.
 
 ## Webhook automations

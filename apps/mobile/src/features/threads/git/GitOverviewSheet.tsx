@@ -7,7 +7,7 @@ import {
   requiresDefaultBranchConfirmation,
 } from "@t3tools/client-runtime/state/vcs";
 import type { ThreadRepositorySection } from "@t3tools/client-runtime/state/thread-repositories";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type ScheduledTask } from "@t3tools/contracts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../../lib/changeRequestTerm";
 import {
@@ -42,6 +42,9 @@ import {
   useThreadRepositoryPins,
 } from "../../../state/thread-repository-pins";
 import { useThreadSelection } from "../../../state/use-thread-selection";
+import { startScheduledTaskEditor } from "../../settings/scheduled-task-editor-state";
+import { editDraft } from "../../settings/scheduledTaskDraft";
+import { openSettings } from "../../settings/settings-navigation";
 import { useSelectedThreadGitActions } from "../../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../../state/use-selected-thread-git-state";
 import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-worktree";
@@ -53,6 +56,7 @@ import {
   linkedPullRequestKey,
   useLinkedPullRequestLines,
 } from "../LinkedPullRequestList";
+import { ThreadAutomationsSection } from "../ThreadAutomationsSection";
 import { useLinkedPullRequestActions } from "../useLinkedPullRequestActions";
 
 type GitOverviewSheetProps = StaticScreenProps<
@@ -88,8 +92,12 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     closeInspectorSheet ? closeInspectorSheet(present) : present();
   const environmentId = EnvironmentId.make(props.route.params.environmentId);
   const threadId = ThreadId.make(props.route.params.threadId);
-  const { selectedThread, selectedThreadProject, selectedEnvironmentRuntime } =
-    useThreadSelection();
+  const {
+    selectedThread,
+    selectedThreadProject,
+    selectedEnvironmentConnection,
+    selectedEnvironmentRuntime,
+  } = useThreadSelection();
   const openPullRequest = useOpenPullRequest({
     replace: presentation === "sheet",
     context: selectedThread ?? undefined,
@@ -335,6 +343,20 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     }
   };
 
+  const editAutomation = (task: ScheduledTask) => {
+    startScheduledTaskEditor({
+      environmentId,
+      environmentLabel: selectedEnvironmentConnection?.environmentLabel ?? "",
+      draft: editDraft(task),
+    });
+    // Pushed over the thread rather than opened in Settings, so Back returns to the thread.
+    if (presentation === "sheet") {
+      navigation.dispatch(StackActions.replace("SettingsScheduledTaskEdit"));
+    } else {
+      presentRoute(() => navigation.dispatch(StackActions.push("SettingsScheduledTaskEdit")));
+    }
+  };
+
   // Background refreshes also report pending; using that query flag would stick the RefreshControl spinner.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = async () => {
@@ -488,6 +510,15 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             />
           ))}
         </ListSection>
+      ) : null}
+
+      {repository === undefined ? (
+        <ThreadAutomationsSection
+          environmentId={environmentId}
+          threadId={threadId}
+          onEdit={editAutomation}
+          onManage={() => presentRoute(() => openSettings(navigation, "SettingsScheduledTasks"))}
+        />
       ) : null}
 
       {currentWorktreePath ? (
