@@ -2,6 +2,11 @@ import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-pr
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { AnyRouter } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  type NotificationState,
+  type NotificationStates,
+} from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -16,6 +21,7 @@ import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.lo
 const state = vi.hoisted(() => ({
   mode: "notifications",
   inApp: false,
+  states: {} as unknown as NotificationStates,
   toast: vi.fn(),
   closeToast: vi.fn(),
   shells: null as unknown as { set: (id: string, value: unknown) => void },
@@ -80,7 +86,7 @@ vi.mock(import("../state/threads"), async (original) => {
     ...actual,
     environmentThreadShells: {
       ...actual.environmentThreadShells,
-      pendingSubagentRequestsAtom: (() => noRequestsAtom) as never,
+      pendingSubagentRequestsAtom: (() => subagentRequestsAtom) as never,
       get delegatedUnderParentAtom() {
         return noDelegatedAtom as never;
       },
@@ -96,6 +102,7 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
   getClientSettings: (() => ({
     ...fixtures.settings,
     notificationMode: state.mode,
+    notificationStates: state.states,
     inAppNotificationsEnabled: state.inApp,
   })) as never,
 }));
@@ -117,7 +124,7 @@ const drainNotifications = () => navigator.locks.request(NOTIFICATION_RECEIPTS_K
 let registry: AtomRegistry.AtomRegistry;
 const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
 const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
-const noRequestsAtom = Atom.make(new Map());
+const subagentRequestsAtom = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive);
 const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
 state.shells = { set: (id, value) => registry.set(shellAtom(id), value) };
 
@@ -146,6 +153,8 @@ const thread = {
   hasPendingApprovals: false,
   hasPendingUserInput: false,
   pendingRequestId: "request-1",
+  pendingGuestMessageCount: 0,
+  lastErrorClass: null as string | null,
   session: null as { status: string } | null,
   latestTurn: { turnId: "turn", state: "running", completedAt: null as string | null },
 };
@@ -190,6 +199,8 @@ function toV2ThreadShell(input: typeof thread) {
       : input.hasPendingApprovals
         ? { id: input.pendingRequestId, kind: "command", createdAt: SHELL_NOW }
         : null,
+    pendingGuestMessageCount: input.pendingGuestMessageCount,
+    lastErrorClass: input.lastErrorClass,
     latestVisibleMessage: null,
     latestUserMessageAt: null,
     hasActionableProposedPlan: false,
@@ -232,6 +243,7 @@ function setup() {
   stack.defer(() => testRegistry.dispose());
   state.mode = "notifications";
   state.inApp = false;
+  state.states = DEFAULT_CLIENT_SETTINGS.notificationStates;
   state.settingsListeners.clear();
   registry.set(environmentIdsAtom, ["one", "two"]);
   state.shells.set("one", shell());
@@ -725,4 +737,170 @@ it("keeps desktop permission and sound preferences independent of Focus", async 
   await drainNotifications();
   expect(state.sound).toHaveBeenCalledExactlyOnceWith("input", expect.any(Function));
   expect(TestNotification.sent).toHaveLength(0);
+});
+
+const FAILED = { turnId: "turn", state: "error", completedAt: "2026-09-13T07:00:01.000Z" };
+const ALERTS = {
+  completion: { title: "Thread completed", change: completion("turn") },
+  failed: { title: "Thread failed", change: { latestTurn: FAILED } },
+  approval: { title: "Approval needed", change: { hasPendingApprovals: true } },
+  input: { title: "Input needed", change: { hasPendingUserInput: true } },
+  limited: {
+    title: "Usage limit reached",
+    change: { latestTurn: FAILED, lastErrorClass: "usage_limit" },
+  },
+  request: { title: "Guest request", change: { pendingGuestMessageCount: 1 } },
+} satisfies Record<NotificationState, { title: string; change: Partial<typeof thread> }>;
+const mute = (...muted: NotificationState[]) => {
+  state.states = {
+    ...DEFAULT_CLIENT_SETTINGS.notificationStates,
+    ...Object.fromEntries(muted.map((name) => [name, false])),
+  };
+};
+
+it.each(Object.keys(ALERTS) as NotificationState[])(
+  "keeps only %s quiet when it is turned off, in every channel",
+  async (muted) => {
+    await using app = setup();
+    mute(muted);
+    state.mode = "notifications-and-sound";
+    const alerts = Object.entries(ALERTS);
+    const calm = shell(...alerts.map(([id]) => ({ id })));
+    const alerting = shell(...alerts.map(([id, { change }]) => ({ id, ...change })));
+    const heard = alerts.filter(([id]) => id !== muted).map(([, { title }]) => title);
+    state.shells.set("one", calm);
+    state.shells.set("two", calm);
+    app.start();
+    state.shells.set("one", alerting);
+    await drainNotifications();
+    expect(TestNotification.sent.map(({ title }) => title)).toEqual(heard);
+    expect(state.sound).toHaveBeenCalledTimes(heard.length);
+    expect(state.badge).toHaveBeenLastCalledWith(heard.length);
+
+    state.mode = "off";
+    state.inApp = true;
+    focused = true;
+    app.changeSettings();
+    state.shells.set("two", alerting);
+    await drainNotifications();
+    expect(state.toast.mock.calls.map(([toast]) => toast.title)).toEqual(heard);
+  },
+);
+
+it("drops an alert and its loading sound when the state is turned off first", async () => {
+  await using app = setup();
+  state.mode = "notifications-and-sound";
+  app.start();
+  state.shells.set("one", shell(ALERTS.approval.change));
+  await drainNotifications();
+  const shouldPlay: () => boolean = state.sound.mock.calls[0]![1];
+  expect(shouldPlay()).toBe(true);
+
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const held = navigator.locks.request(NOTIFICATION_RECEIPTS_KEY, () => promise);
+  state.shells.set("two", shell(ALERTS.approval.change));
+  mute("approval");
+  resolve();
+  await held;
+  await drainNotifications();
+  expect(shouldPlay()).toBe(false);
+  expect(TestNotification.sent).toHaveLength(1);
+  expect(state.sound).toHaveBeenCalledTimes(1);
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+});
+
+it.each([
+  { change: "off during", before: [], during: ["completion"] },
+  { change: "back on during", before: ["completion"], during: [] },
+] satisfies { change: string; before: NotificationState[]; during: NotificationState[] }[])(
+  "stays quiet when completions turn $change a background completion's grace",
+  async ({ before, during }) => {
+    await using app = setup();
+    using _timers = fakeTimers();
+    mute(...before);
+    app.start();
+    const wake = {
+      ...toV2ThreadShell({ ...thread, ...completion("wake") }),
+      latestRunBackgroundWake: true,
+    };
+    state.shells.set("one", { status: "live", snapshot: Option.some({ threads: [wake] }) });
+    mute(...during);
+    vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
+    await drainNotifications();
+    expect(TestNotification.sent).toHaveLength(0);
+  },
+);
+
+it("still announces what a turned-off request would hide", async () => {
+  await using app = setup();
+  mute("approval", "request");
+  app.start();
+  const titles = () => TestNotification.sent.map(({ title }) => title);
+  const guest = { pendingGuestMessageCount: 1 };
+  state.shells.set("one", shell(guest));
+  state.shells.set("one", shell({ ...guest, ...completion("turn") }));
+  await drainNotifications();
+  expect(titles()).toEqual(["Thread completed"]);
+
+  registry.set(subagentRequestsAtom, new Map([["thread", "approval"]]));
+  // Each question keeps its own ID instead of the subagent request's missing one.
+  for (const pendingRequestId of ["question-1", "question-2"]) {
+    state.shells.set("two", shell({ hasPendingUserInput: true, pendingRequestId }));
+  }
+  await drainNotifications();
+  expect(titles()).toEqual(["Thread completed", "Input needed", "Input needed"]);
+});
+
+it.each([false, true])(
+  "does not replay earlier alerts when a state is turned on or off (disconnected: %s)",
+  async (disconnected) => {
+    await using app = setup();
+    mute("approval");
+    const waiting = (turnId: string, pendingRequestId: string) =>
+      shell({
+        hasPendingApprovals: true,
+        pendingRequestId,
+        latestTurn: { turnId, state: "running", completedAt: null },
+      });
+    const done = shell({ ...completion("turn"), pendingGuestMessageCount: 1 });
+    state.shells.set("two", done);
+    app.start();
+    state.shells.set("one", waiting("turn-1", "request-1"));
+    if (disconnected) {
+      state.shells.set("one", { ...waiting("turn-1", "request-1"), status: "cached" });
+      state.shells.set("two", { ...done, status: "cached" });
+    }
+    mute("request");
+    app.changeSettings();
+    state.shells.set("one", waiting("turn-2", "request-1"));
+    state.shells.set("two", shell({ ...completion("turn"), pendingGuestMessageCount: 1 }));
+    await drainNotifications();
+    expect(TestNotification.sent).toHaveLength(0);
+
+    state.shells.set("one", waiting("turn-2", "request-2"));
+    await drainNotifications();
+    expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Approval needed"]);
+  },
+);
+
+it("keeps a background completion's grace when another state changes, even offline", async () => {
+  await using app = setup();
+  using _timers = fakeTimers();
+  app.start();
+  const wake = {
+    ...toV2ThreadShell({ ...thread, ...completion("wake") }),
+    latestRunBackgroundWake: true,
+  };
+  const live = { status: "live", snapshot: Option.some({ threads: [wake] }) };
+  state.shells.set("one", live);
+  state.shells.set("one", { ...live, status: "cached" });
+  mute("failed");
+  app.changeSettings();
+  vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
+  await drainNotifications();
+  expect(TestNotification.sent).toHaveLength(0);
+  state.shells.set("one", live);
+  vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
+  await drainNotifications();
+  expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
 });

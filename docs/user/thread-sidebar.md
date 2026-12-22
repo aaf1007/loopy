@@ -437,6 +437,18 @@ unarchiving the thread brings them back.
 On mobile, a thread lists its side chats above the composer. Tap one to open it and
 answer its questions.
 
+## Choose which alerts you get
+
+On web or desktop, open **Settings → General → Notifications → Notify me about** to
+turn completions, failures, approvals, input requests, usage limits and guest
+requests on or off. All are on by default. A state you turn off sends no desktop
+alert, sound or in-app notification on this device. The thread still shows it in the
+sidebar. Turning a state back on won't replay missed alerts.
+
+This only filters alerts: **Thread notifications** and **In-app notifications** still
+decide how you hear about the rest, and Profile focus still applies. Phone alerts
+have their own [mobile notification settings](./mobile-notifications.md).
+
 ## Focus notifications on a profile
 
 On web or desktop, open **Settings → General → Notifications → Profile focus** and

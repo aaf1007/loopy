@@ -1,5 +1,8 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { useGT, useMessages } from "gt-react";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import * as Record from "effect/Record";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import {
@@ -11,11 +14,14 @@ import {
   hasDesktopNotifications,
   hasNotificationSound,
   NOTIFICATION_MODE_LABELS,
+  NOTIFICATION_STATE_LABELS,
   unlockNotificationAudio,
 } from "../../threadNotifications";
 import { useUiStateStore } from "../../uiStateStore";
+import { Button } from "../ui/button";
+import { Menu, MenuCheckboxItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { SettingsRow } from "./settingsLayout";
+import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
@@ -23,8 +29,72 @@ export function NotificationSettings() {
   return (
     <>
       <ThreadNotificationSettings />
+      <NotificationStatesSettings />
       <NotificationFocusSettings />
     </>
+  );
+}
+
+const NOTIFICATION_STATES = Record.keys(NOTIFICATION_STATE_LABELS);
+
+function NotificationStatesSettings() {
+  const gt = useGT();
+  const m = useMessages();
+  const setting = useSearchableSetting()("notification-states");
+  const states = useScopedSettings((settings) => settings.notificationStates);
+  const updateSettings = useUpdateScopedSettings();
+  const enabled = NOTIFICATION_STATES.filter((state) => states[state]).length;
+  const total = NOTIFICATION_STATES.length;
+
+  return (
+    <SettingsRow
+      {...setting}
+      description={gt(
+        "Choose which thread updates can send system alerts, sounds and in-app notifications on this device.",
+      )}
+      resetAction={
+        enabled === total ? null : (
+          <SettingResetButton
+            ariaLabel={gt("Reset {title} to default", { title: setting.title })}
+            onClick={() =>
+              updateSettings({ notificationStates: DEFAULT_UNIFIED_SETTINGS.notificationStates })
+            }
+          />
+        )
+      }
+      control={
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-between sm:w-56"
+                aria-label={gt("Notify me about: {enabled} of {total} on", { enabled, total })}
+              />
+            }
+          >
+            <T>
+              <Var>{enabled}</Var> of <Var>{total}</Var> on
+            </T>
+            <ChevronDownIcon aria-hidden />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            {NOTIFICATION_STATES.map((state) => (
+              <MenuCheckboxItem
+                key={state}
+                checked={states[state]}
+                onCheckedChange={(checked) =>
+                  updateSettings({ notificationStates: { ...states, [state]: checked } })
+                }
+              >
+                {m(NOTIFICATION_STATE_LABELS[state])}
+              </MenuCheckboxItem>
+            ))}
+          </MenuPopup>
+        </Menu>
+      }
+    />
   );
 }
 
