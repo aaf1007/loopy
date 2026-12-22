@@ -115,6 +115,7 @@ import {
   remapFileCommentAnnotations,
   promptFileCommentEntries,
 } from "./fileCommentAnnotations";
+import { closeFindIntoCode } from "./closeFindIntoCode";
 import { installFileEditorDismissal } from "./fileEditorDismissal";
 import {
   FILE_LINK_REVEAL_ATTRIBUTE,
@@ -1103,7 +1104,12 @@ function EditableFileSurface({
 
   return (
     <EditProvider createEditor={createFileEditor}>
-      <div ref={surfaceRef} className="flex min-h-0 flex-1">
+      <div
+        ref={surfaceRef}
+        className="flex min-h-0 flex-1"
+        onClickCapture={(event) => closeFindIntoCode(event, editorRef.current)}
+        onKeyDownCapture={(event) => closeFindIntoCode(event, editorRef.current)}
+      >
         <Virtualizer
           className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
           config={{
