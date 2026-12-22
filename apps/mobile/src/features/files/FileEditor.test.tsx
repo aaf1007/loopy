@@ -171,6 +171,10 @@ vi.mock("./FilePreviewFeedback", () => ({
 vi.mock("./DelimitedFilePreview", () => ({ DelimitedFilePreview: () => null }));
 vi.mock("./AudioFilePreview", () => ({ AudioFilePreview: () => null }));
 vi.mock("./FileMarkdownPreview", () => ({ FileMarkdownPreview: () => null }));
+vi.mock("./FileContentSearch", () => ({
+  FileContentSearch: () => null,
+  FileSearchScopeControl: () => null,
+}));
 vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: () => null }));
 vi.mock("./useFileTreeEntries", () => ({ useFileTreeEntries: () => ({}) }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => undefined }));

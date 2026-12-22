@@ -80,6 +80,7 @@ function Review(props: {
     threadId,
     selectedSection: props.section,
     nativeReviewDiffData: data,
+    viewerPath: () => null,
   });
   const press = (rowId: string, gesture: "tap" | "longPress") =>
     comments.onPressLine({ nativeEvent: { rowId, gesture } } as Parameters<
