@@ -103,6 +103,7 @@ import { SettingsNavigationRouteScreen } from "./features/settings/SettingsNavig
 import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppearanceRouteScreen";
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
+import { DefaultModelPickerRouteScreen } from "./features/settings/DefaultModelSettings";
 import { SettingsProviderAccountsRouteScreen } from "./features/settings/SettingsProviderAccountsRouteScreen";
 import { SettingsAuthRouteScreen } from "./features/settings/SettingsAuthRouteScreen";
 import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/SettingsEnvironmentDetailRouteScreen";
@@ -308,6 +309,10 @@ const SETTINGS_SCREENS = {
     screen: SettingsThreadsRouteScreen,
     linking: "settings/thread-preferences",
     options: settingsPage(),
+  }),
+  SettingsDefaultModel: createNativeStackScreen({
+    screen: DefaultModelPickerRouteScreen,
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsAbout: createNativeStackScreen({
     screen: SettingsAboutRouteScreen,

@@ -107,6 +107,8 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsThreads: [
     msg("new threads", { $context: "settings search keyword" }),
+    msg("default model", { $context: "settings search keyword" }),
+    msg("fallback model", { $context: "settings search keyword" }),
     msg("default workspace", { $context: "settings search keyword" }),
     msg("default permissions", { $context: "settings search keyword" }),
     msg("access", { $context: "settings search keyword" }),
@@ -115,6 +117,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("browser access", { $context: "settings search keyword" }),
     msg("auto-settle", { $context: "settings search keyword" }),
     msg("settle", { $context: "settings search keyword" }),
+    msg("pull requests", { $context: "settings search keyword" }),
     msg("snooze", { $context: "settings search keyword" }),
     msg("usage limits", { $context: "settings search keyword" }),
     msg("auto-resume", { $context: "settings search keyword" }),
@@ -134,6 +137,8 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsProviderAccounts: [
     msg("provider accounts", { $context: "settings search keyword" }),
+    msg("enable provider", { $context: "settings search keyword" }),
+    msg("disable provider", { $context: "settings search keyword" }),
     "codex",
     "claude",
     "cursor",
