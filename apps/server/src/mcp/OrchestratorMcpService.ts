@@ -2914,7 +2914,6 @@ const make = Effect.gen(function* () {
           "Delegated tasks require an active run owned by this MCP provider session.",
         );
       }
-      const providers = yield* loadProviders;
       const key = yield* requestKey(input.clientRequestId);
       const commandId = stableCommandId({
         scope,
@@ -2922,22 +2921,31 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
-      const target = yield* resolveTargetRechecking({
-        parent,
-        target: input.target,
-        providers,
-        cwd: yield* parentWorkspaceCwd(parent),
-        skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
+      const resolveChild = Effect.fnUntraced(function* () {
+        const target = yield* resolveTargetRechecking({
+          parent,
+          target: input.target,
+          providers: yield* loadProviders,
+          cwd: yield* parentWorkspaceCwd(parent),
+        });
+        return {
+          modelSelection: target.modelSelection,
+          runtimeMode: yield* resolveRuntimeMode(
+            parent.thread.runtimeMode,
+            input.runtimeMode,
+            target,
+          ),
+          interactionMode: yield* resolveInteractionMode(
+            parent.thread.interactionMode,
+            input.interactionMode,
+          ),
+        };
       });
-      const runtimeMode = yield* resolveRuntimeMode(
-        parent.thread.runtimeMode,
-        input.runtimeMode,
-        target,
-      );
-      const interactionMode = yield* resolveInteractionMode(
-        parent.thread.interactionMode,
-        input.interactionMode,
-      );
+      // A retry only replays its receipt, so checks for new work must not refuse it.
+      // Dispatch ignores the rest of a replayed command; the parent's values just fill it in.
+      const { modelSelection, runtimeMode, interactionMode } = isRetryOfAcceptedDelegation
+        ? parent.thread
+        : yield* resolveChild();
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
@@ -3000,7 +3008,7 @@ const make = Effect.gen(function* () {
               parentNodeId,
               task: taskPrompt(input),
               ...(input.title === undefined ? {} : { title: input.title }),
-              modelSelection: target.modelSelection,
+              modelSelection,
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),

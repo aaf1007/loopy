@@ -3600,6 +3600,175 @@ describe("OrchestratorMcpService provider resolution", () => {
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
+  it.effect.each([
+    {
+      change: "its provider is disabled",
+      after: { enabled: false },
+      parentRuntimeMode: "full-access",
+      refusal: "provider_unavailable",
+    },
+    {
+      change: "its model is withdrawn",
+      after: {
+        models: [{ slug: "gpt-5.6", name: "gpt-5.6", isCustom: false, capabilities: null }],
+      },
+      parentRuntimeMode: "full-access",
+      refusal: "model_unavailable",
+    },
+    {
+      change: "its mode is unsupported",
+      after: { supportedRuntimeModes: ["approval-required"] },
+      parentRuntimeMode: "full-access",
+      refusal: "invalid_request",
+    },
+    {
+      change: "its parent is restricted",
+      after: {},
+      parentRuntimeMode: "approval-required",
+      refusal: "runtime_mode_escalation_denied",
+    },
+  ] as const)(
+    "a repeated delegation returns its task after $change, and a new one is refused",
+    ({ after, parentRuntimeMode, refusal }) =>
+      Effect.gen(function* () {
+        const altInstanceId = ProviderInstanceId.make("codex-alt");
+        const driver = ProviderDriverKind.make("codex");
+        const parentProvider = providerSnapshot({
+          instanceId: codexInstanceId,
+          driver,
+          model: "gpt-5.4",
+        });
+        const childProvider = providerSnapshot({
+          instanceId: altInstanceId,
+          driver,
+          model: "gpt-5.5",
+        });
+        const providers = yield* Ref.make<ReadonlyArray<ServerProvider>>([
+          parentProvider,
+          childProvider,
+        ]);
+        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(
+          [codexInstanceId, altInstanceId].map((instanceId) => ({
+            instanceId,
+            driver,
+            getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+            planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+            openSession: () => Effect.die("The child never starts: the effect worker is off."),
+          })),
+        );
+        const layerDatabase = SqlitePersistence.layerMemory;
+        const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+          { name: "mcp-delegate-retry" },
+          layerRegistry,
+          { databaseLayer: layerDatabase, runEffectWorker: false },
+        );
+        const layerSettings = ServerSettings.layerTest({
+          providerInstances: {
+            [codexInstanceId]: { driver: "codex", enabled: true },
+            [altInstanceId]: { driver: "codex", enabled: true },
+          },
+        });
+        const layerThreads = ThreadManagementService.layer.pipe(
+          Layer.provideMerge(layerOrchestrator),
+          Layer.provide(
+            LegacyV1ThreadImporter.layer.pipe(
+              Layer.provide(layerOrchestrator),
+              Layer.provide(layerDatabase),
+            ),
+          ),
+          Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+          Layer.provideMerge(layerSettings),
+        );
+        const layerTest = layerOrchestratorService.pipe(
+          Layer.provideMerge(layerThreads),
+          Layer.provide(
+            Layer.mergeAll(
+              NodeServices.layer,
+              NodeCrypto.layer,
+              layerRegistry,
+              layerSettings,
+              Layer.mock(ProviderRegistry.ProviderRegistry)({
+                getProviders: Ref.get(providers),
+                refreshInstance: () => Ref.get(providers),
+              }),
+              Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+              Layer.mock(SecretRequests.SecretRequests)({}),
+              Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+              Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+            ),
+          ),
+        );
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const settings = yield* ServerSettings.ServerSettingsService;
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("parent:create"),
+            threadId: parentThreadId,
+            projectId,
+            title: "MCP parent",
+            modelSelection: { instanceId: codexInstanceId, model: "gpt-5.4" },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          });
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("parent:start"),
+            threadId: parentThreadId,
+            messageId: MessageId.make("parent:message"),
+            text: "Delegate a review.",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+          });
+          const request = {
+            task: "Review the change.",
+            target: { providerInstanceId: altInstanceId, model: "gpt-5.5" },
+            runtimeMode: "full-access",
+            mode: "async",
+            clientRequestId: "accepted",
+          } as const;
+          const first = yield* service.delegateTask(scope, request);
+
+          yield* Ref.set(providers, [parentProvider, { ...childProvider, ...after }]);
+          yield* settings.updateSettings({
+            providerInstances: {
+              [codexInstanceId]: { driver, enabled: true },
+              [altInstanceId]: { driver, enabled: !("enabled" in after) },
+            },
+          });
+          yield* orchestrator.dispatch({
+            type: "thread.runtime-mode.set",
+            commandId: CommandId.make("parent:runtime-mode"),
+            threadId: parentThreadId,
+            runtimeMode: parentRuntimeMode,
+          });
+
+          assert.deepEqual(yield* service.delegateTask(scope, request), first);
+          const refused = yield* service
+            .delegateTask(scope, { ...request, clientRequestId: "new" })
+            .pipe(Effect.flip);
+          assert.equal(refused.code, refusal);
+
+          const parent = yield* orchestrator.getThreadProjection(parentThreadId);
+          assert.deepEqual(
+            parent.subagents.map(({ id }) => id),
+            [first.taskId],
+          );
+          const child = yield* orchestrator.getThreadProjection(first.childThreadId!);
+          assert.equal(child.runs.length, 1);
+          assert.equal(child.thread.modelSelection.instanceId, altInstanceId);
+          assert.equal(child.thread.runtimeMode, "full-access");
+        }).pipe(Effect.provide(layerTest));
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
   it.effect.each(["local", "remote"] as const)(
     "a blocking %s delegation cancelled mid-wait wakes its parent like an async task",
     (placement) =>
