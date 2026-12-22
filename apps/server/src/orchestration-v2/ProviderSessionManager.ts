@@ -255,6 +255,7 @@ export interface ProviderSessionManagerV2Shape {
     readonly resumeFromSession?: OrchestrationV2ProviderSession;
     readonly initialNativeThreadId?: string;
     readonly initialProviderItemIdentityVersion?: 2;
+    readonly initialProviderItemIdentityScope?: string;
   }) => Effect.Effect<
     ProviderAdapter.ProviderAdapterV2SessionRuntime,
     ProviderSessionManagerV2Error
@@ -3392,6 +3393,11 @@ export const layerWithOptions = (
                       : {
                           initialProviderItemIdentityVersion:
                             input.initialProviderItemIdentityVersion,
+                        }),
+                    ...(input.initialProviderItemIdentityScope === undefined
+                      ? {}
+                      : {
+                          initialProviderItemIdentityScope: input.initialProviderItemIdentityScope,
                         }),
                   }),
                 )

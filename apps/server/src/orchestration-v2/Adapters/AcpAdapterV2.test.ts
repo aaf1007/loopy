@@ -186,6 +186,13 @@ const bundleAgents = Effect.gen(function* () {
 const ACP_TEST_DRIVER = ProviderDriverKind.make("acp-test");
 const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
+/** The native id part of an id that a turn on this provider thread stores. */
+const storedNativeId = (providerThread: OrchestrationV2ProviderThread, nativeId: string) =>
+  acpScopedNativeId(
+    providerThread.providerInstanceId,
+    `${providerThread.nativeMetadata!.itemIdentityScope!}:${nativeId}`,
+  );
+
 describe("acpPerTurnPromptUsage", () => {
   it("maps a per-turn sample straight onto TurnTokenUsage", () => {
     assert.deepEqual(
@@ -1518,7 +1525,7 @@ describe("AcpAdapterV2", () => {
           providerThread,
           providerTurnId: idAllocator.derive.providerTurn({
             driver: ACP_TEST_DRIVER,
-            nativeTurnId: acpScopedNativeId(instanceId, `${watchedSessions[3]}:turn:4`),
+            nativeTurnId: storedNativeId(providerThread, `${watchedSessions[3]}:turn:4`),
           }),
         }),
       );
@@ -1712,7 +1719,7 @@ describe("AcpAdapterV2", () => {
       yield* Deferred.await(wireSettled);
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       yield* runtime.interruptTurn({ providerThread, providerTurnId });
       const completed = Array.from(
@@ -1826,7 +1833,7 @@ describe("AcpAdapterV2", () => {
       yield* Deferred.await(dispatched);
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       // Force stop finalizes the turn without waiting for the gated prompt response.
       yield* runtime.interruptTurn({
@@ -5166,9 +5173,12 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.live(
-    "loads the persisted ACP session during startup without creating a throwaway session",
-    () =>
+  it.live.each([
+    { stored: "unversioned", initialProviderItemIdentityVersion: undefined },
+    { stored: "unscoped", initialProviderItemIdentityVersion: 2 },
+  ] as const)(
+    "keeps stored ids when a persisted $stored session loads during startup",
+    ({ initialProviderItemIdentityVersion }) =>
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -5202,6 +5212,9 @@ describe("AcpAdapterV2", () => {
           modelSelection,
           runtimePolicy,
           initialNativeThreadId: "persisted-session",
+          ...(initialProviderItemIdentityVersion === undefined
+            ? {}
+            : { initialProviderItemIdentityVersion }),
         });
         const providerThread = yield* runtime.ensureThread({
           threadId,
@@ -5210,7 +5223,12 @@ describe("AcpAdapterV2", () => {
         });
 
         assert.equal(providerThread.nativeThreadRef?.nativeId, "persisted-session");
-        assert.isNull(providerThread.nativeMetadata);
+        assert.deepEqual(
+          providerThread.nativeMetadata,
+          initialProviderItemIdentityVersion === undefined
+            ? null
+            : { itemIdentityVersion: initialProviderItemIdentityVersion },
+        );
         const startupMethods = yield* pollProtocolMethods(protocolEvents);
         assert.include(startupMethods, "session/resume");
         assert.notInclude(startupMethods, "session/new");
@@ -5243,7 +5261,10 @@ describe("AcpAdapterV2", () => {
           terminal?.providerTurnId,
           idAllocator.derive.providerTurn({
             driver: ACP_TEST_DRIVER,
-            nativeTurnId: "persisted-session:turn:1",
+            nativeTurnId:
+              initialProviderItemIdentityVersion === undefined
+                ? "persisted-session:turn:1"
+                : acpScopedNativeId(instanceId, "persisted-session:turn:1"),
           }),
         );
       }).pipe(Effect.provide(layerTest)),
@@ -5645,6 +5666,248 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  describe("agents that reuse native session ids", () => {
+    const makeReusedSessionIdHarness = Effect.fnUntraced(function* (
+      name: string,
+      environment: (runtimeOrdinal: number) => Readonly<Record<string, string>> = () => ({}),
+    ) {
+      const instanceId = ProviderInstanceId.make(`acp-test-${name}`);
+      const extensions = new Map<
+        AcpAdapterV2ExtensionContext["runtime"],
+        AcpAdapterV2ExtensionContext
+      >();
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          registerExtensions: (context) =>
+            Effect.sync(() => {
+              extensions.set(context.runtime, context);
+            }),
+          extractSubagentUpdate: (toolCall) =>
+            toolCall.toolCallId === "task-1"
+              ? {
+                  nativeTaskId: "task-1",
+                  prompt: "Check the inventory",
+                  title: "Inventory",
+                  model: null,
+                  status: "completed",
+                  childSessionId: "mock-child-session-1",
+                  result: "Checked",
+                  suppressNormalTool: true,
+                }
+              : undefined,
+          makeRuntime: makeMockRuntime({
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            mockAgentPath: yield* bundledMockAgentPath,
+            environment: (runtimeOrdinal) => ({
+              T3_ACP_EMIT_INTERLEAVED_ASSISTANT_TOOL_CALLS: "1",
+              ...environment(runtimeOrdinal),
+            }),
+            wrapRuntime: (runtime) => {
+              let update: Parameters<typeof runtime.handleSessionUpdate>[0] = () => Effect.void;
+              const wrapped: typeof runtime = {
+                ...runtime,
+                handleSessionUpdate: (handler) => {
+                  update = handler;
+                  return runtime.handleSessionUpdate(handler);
+                },
+                prompt: (payload) =>
+                  update({
+                    sessionId: "mock-session-1",
+                    update: {
+                      sessionUpdate: "tool_call",
+                      toolCallId: "task-1",
+                      title: "Inventory",
+                      kind: "other",
+                      status: "completed",
+                    },
+                  }).pipe(
+                    Effect.andThen(
+                      extensions.get(wrapped)!.captureProposedPlan({ planMarkdown: "# Plan" }),
+                    ),
+                    Effect.andThen(runtime.prompt(payload)),
+                  ),
+              };
+              return wrapped;
+            },
+          }),
+        },
+        selfInvocation: yield* resolveSelfInvocation(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const open = (threadId: ThreadId, stored?: OrchestrationV2ProviderThread) =>
+        adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make(`provider-session-${threadId}`),
+          modelSelection,
+          runtimePolicy,
+          ...(stored === undefined
+            ? {}
+            : {
+                initialNativeThreadId: stored.nativeThreadRef!.nativeId!,
+                initialProviderItemIdentityVersion: stored.nativeMetadata!.itemIdentityVersion!,
+                initialProviderItemIdentityScope: stored.nativeMetadata!.itemIdentityScope!,
+              }),
+        });
+      /** Every id the turn stores, and the provider thread it leaves behind. */
+      const runTurn = Effect.fnUntraced(function* (
+        runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+        threadId: ThreadId,
+        providerThread: OrchestrationV2ProviderThread,
+        ordinal: number,
+      ) {
+        yield* runtime.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal,
+          }),
+        );
+        const events = Array.from(
+          yield* runtime.events.pipe(
+            Stream.takeUntil((event) => event.type === "turn.terminal"),
+            Stream.runCollect,
+          ),
+        );
+        const ids = {
+          threads: new Set<string>(),
+          providerThreads: new Set<string>(),
+          providerTurns: new Set<string>(),
+          nodes: new Set<string>(),
+          messages: new Set<string>(),
+          turnItems: new Set<string>(),
+        };
+        const turnItems: Array<OrchestrationV2TurnItem> = [];
+        let stored = providerThread;
+        for (const event of events) {
+          if (event.type === "app_thread.created") ids.threads.add(event.appThread.id);
+          else if (event.type === "provider_thread.updated") {
+            if (event.providerThread.appThreadId === threadId) stored = event.providerThread;
+            else ids.providerThreads.add(event.providerThread.id);
+          } else if (event.type === "provider_turn.updated")
+            ids.providerTurns.add(event.providerTurn.id);
+          else if (event.type === "node.updated") ids.nodes.add(event.node.id);
+          else if (event.type === "message.updated") ids.messages.add(event.message.id);
+          else if (event.type === "turn_item.updated") {
+            ids.turnItems.add(event.turnItem.id);
+            turnItems.push(event.turnItem);
+          }
+        }
+        for (const [kind, values] of Object.entries(ids)) assert.isNotEmpty([...values], kind);
+        for (const type of ["assistant_message", "command_execution", "proposed_plan", "subagent"])
+          assert.isTrue(
+            turnItems.some((item) => item.type === type),
+            `${type} in ${turnItems.map((item) => item.type).join()}`,
+          );
+        return { ids, stored };
+      });
+      type StoredIds = Effect.Success<ReturnType<typeof runTurn>>["ids"];
+      const sharedIds = (left: StoredIds, right: StoredIds) =>
+        Object.entries(left).flatMap(([kind, values]) =>
+          [...values].filter((id) => right[kind as keyof StoredIds].has(id)),
+        );
+      return { modelSelection, runtimePolicy, open, runTurn, sharedIds };
+    });
+
+    it.live("keeps two threads' history apart", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeReusedSessionIdHarness("reused-id-threads");
+        const start = Effect.fnUntraced(function* (threadId: ThreadId) {
+          const runtime = yield* harness.open(threadId);
+          const providerThread = yield* runtime.ensureThread({ threadId, ...harness });
+          return { providerThread, runtime, threadId };
+        });
+        const first = yield* start(ThreadId.make("thread-acp-reused-id-first"));
+        const second = yield* start(ThreadId.make("thread-acp-reused-id-second"));
+        assert.equal(first.providerThread.nativeThreadRef?.nativeId, "mock-session-1");
+        assert.equal(second.providerThread.nativeThreadRef?.nativeId, "mock-session-1");
+
+        const firstTurn = yield* harness.runTurn(
+          first.runtime,
+          first.threadId,
+          first.providerThread,
+          1,
+        );
+        const secondTurn = yield* harness.runTurn(
+          second.runtime,
+          second.threadId,
+          second.providerThread,
+          1,
+        );
+        assert.deepEqual(harness.sharedIds(firstTurn.ids, secondTurn.ids), []);
+        assert.notEqual(first.providerThread.id, second.providerThread.id);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+    );
+
+    it.live("keeps ids across a reload and separates the session that replaces it", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeReusedSessionIdHarness("reused-id-replacement");
+        const threadId = ThreadId.make("thread-acp-reused-id-replacement");
+        const original = yield* harness.open(threadId);
+        const first = yield* harness.runTurn(
+          original,
+          threadId,
+          yield* original.ensureThread({ threadId, ...harness }),
+          1,
+        );
+
+        const reopened = yield* harness.open(threadId, first.stored);
+        const resumed = yield* reopened.resumeThread({ providerThread: first.stored, ...harness });
+        assert.deepEqual(resumed.nativeMetadata, first.stored.nativeMetadata);
+        const second = yield* harness.runTurn(reopened, threadId, resumed, 2);
+        // The same session can still update the tool and subagent it reported before the reload.
+        assert.deepEqual(second.ids.threads, first.ids.threads);
+        assert.deepEqual(second.ids.providerThreads, first.ids.providerThreads);
+
+        const { providerThread: replacement } = yield* reopened.rollbackThread({
+          providerThread: second.stored,
+          providerThreadTurns: [],
+          target: {
+            type: "thread_start",
+            checkpointId: CheckpointId.make("checkpoint-acp-reused-id"),
+            appRunOrdinal: 0,
+          },
+        });
+        assert.equal(replacement.id, first.stored.id);
+        assert.equal(replacement.nativeThreadRef?.nativeId, "mock-session-1");
+        const third = yield* harness.runTurn(reopened, threadId, replacement, 3);
+        assert.deepEqual(harness.sharedIds(second.ids, third.ids), []);
+        assert.deepEqual(third.stored.nativeMetadata, replacement.nativeMetadata);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+    );
+
+    it.live("separates a fresh session that takes the id of one that failed to load", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeReusedSessionIdHarness("reused-id-stale", (runtimeOrdinal) =>
+          runtimeOrdinal === 2 ? { T3_ACP_FAIL_LOAD_SESSION: "1" } : {},
+        );
+        const threadId = ThreadId.make("thread-acp-reused-id-stale");
+        const original = yield* harness.open(threadId);
+        const first = yield* harness.runTurn(
+          original,
+          threadId,
+          yield* original.ensureThread({ threadId, ...harness }),
+          1,
+        );
+
+        const reopened = yield* harness.open(threadId, first.stored);
+        const resumed = yield* reopened.resumeThread({ providerThread: first.stored, ...harness });
+        const second = yield* harness.runTurn(reopened, threadId, resumed, 2);
+        assert.deepEqual(harness.sharedIds(first.ids, second.ids), []);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
+    );
+  });
+
   it.live("preserves new-session fallback when an eager ACP session load is stale", () =>
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -5734,8 +5997,8 @@ describe("AcpAdapterV2", () => {
         terminal?.providerTurnId,
         idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(
-            instanceId,
+          nativeTurnId: storedNativeId(
+            preservedReplacement,
             `${preservedReplacement.nativeThreadRef?.nativeId}:turn:1`,
           ),
         }),
@@ -6057,10 +6320,7 @@ describe("AcpAdapterV2", () => {
       yield* Deferred.await(rejected);
       const providerTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(
-          ProviderInstanceId.make("acp-prompt-inactivity"),
-          "mock-session-1:turn:2",
-        ),
+        nativeTurnId: storedNativeId(harness.providerThread, "mock-session-1:turn:2"),
       });
       const interrupt = yield* harness.runtime
         .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
@@ -6863,7 +7123,7 @@ describe("AcpAdapterV2", () => {
         providerThread,
         providerTurnId: idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         }),
       });
       assert.isTrue(Exit.isFailure(yield* Fiber.join(call)));
@@ -7288,7 +7548,7 @@ describe("AcpAdapterV2", () => {
       }
       const firstProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, `${firstSessionId}:turn:1`),
+        nativeTurnId: storedNativeId(providerThread, `${firstSessionId}:turn:1`),
       });
       while (true) {
         const event = yield* Queue.take(events);
@@ -7342,8 +7602,8 @@ describe("AcpAdapterV2", () => {
       );
       const secondProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(
-          instanceId,
+        nativeTurnId: storedNativeId(
+          rolledBack.providerThread,
           `${rolledBack.providerThread.nativeThreadRef?.nativeId}:turn:2`,
         ),
       });
@@ -8242,7 +8502,7 @@ describe("AcpAdapterV2", () => {
       );
       const secondProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
       });
       yield* runtime.interruptTurn({
         providerThread,
@@ -9084,7 +9344,7 @@ describe("AcpAdapterV2", () => {
       );
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       yield* runtime.interruptTurn({
         providerThread,
@@ -9192,7 +9452,7 @@ describe("AcpAdapterV2", () => {
 
         const firstProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
         yield* runtime.interruptTurn({ providerThread, providerTurnId: firstProviderTurnId });
 
@@ -9224,7 +9484,7 @@ describe("AcpAdapterV2", () => {
         );
         const secondProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
         });
         let carriedItemStatus: string | null = null;
         let secondTerminalStatus: string | null = null;
@@ -9426,7 +9686,7 @@ describe("AcpAdapterV2", () => {
 
           const providerTurnId = idAllocator.derive.providerTurn({
             driver: ACP_TEST_DRIVER,
-            nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+            nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
           });
           let completedSubagentUpdates = 0;
           let rootTerminalStatus: string | null = null;
@@ -9662,7 +9922,7 @@ describe("AcpAdapterV2", () => {
 
       const firstProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       let firstTerminalStatus: string | null = null;
       while (firstTerminalStatus === null) {
@@ -9892,7 +10152,7 @@ describe("AcpAdapterV2", () => {
 
         const firstProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
         yield* runtime.interruptTurn({ providerThread, providerTurnId: firstProviderTurnId });
 
@@ -9991,7 +10251,7 @@ describe("AcpAdapterV2", () => {
 
         const userProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
         });
         let userTurnTerminal: string | null = null;
         let completedSubagentTurnItems = 0;
@@ -10045,7 +10305,7 @@ describe("AcpAdapterV2", () => {
         yield* TestClock.adjust("3 seconds");
         const continuationProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:3"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:3"),
         });
         let continuationTerminal: string | null = null;
         let bufferedTextSeenInContinuation = false;
@@ -10169,7 +10429,7 @@ describe("AcpAdapterV2", () => {
 
         const firstProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
         yield* runtime.interruptTurn({ providerThread, providerTurnId: firstProviderTurnId });
         assert.isFalse(
@@ -10205,7 +10465,7 @@ describe("AcpAdapterV2", () => {
         );
         const secondProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
         });
         let carriedItemStatus: string | null = null;
         let secondTerminalStatus: string | null = null;
@@ -10293,7 +10553,7 @@ describe("AcpAdapterV2", () => {
       );
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       const interruptExit = yield* runtime
         .interruptTurn({ providerThread, providerTurnId })
@@ -10414,7 +10674,7 @@ describe("AcpAdapterV2", () => {
 
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       yield* runtime.interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true });
       let terminalStatus: string | null = null;
@@ -10527,7 +10787,7 @@ describe("AcpAdapterV2", () => {
         );
         const providerTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
 
         let terminalStatus: string | null = null;
@@ -10672,7 +10932,7 @@ describe("AcpAdapterV2", () => {
       );
       const firstProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       let firstTerminalStatus: string | null = null;
       while (firstTerminalStatus === null) {
@@ -10722,7 +10982,7 @@ describe("AcpAdapterV2", () => {
 
       const userProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
       });
       let userTerminalStatus: string | null = null;
       while (userTerminalStatus === null) {
@@ -10753,7 +11013,7 @@ describe("AcpAdapterV2", () => {
       yield* TestClock.adjust("3 seconds");
       const continuationProviderTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:3"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:3"),
       });
       let continuationTerminalStatus: string | null = null;
       let bufferedTextSeen = false;
@@ -10944,7 +11204,7 @@ describe("AcpAdapterV2", () => {
         yield* Deferred.succeed(promptGate, { stopReason: "end_turn" });
         const providerTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
         let terminalStatus: string | null = null;
         while (terminalStatus === null) {
@@ -11203,7 +11463,7 @@ describe("AcpAdapterV2", () => {
         yield* Deferred.succeed(promptGates[0]!, { stopReason: "end_turn" });
         const firstProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
         let firstTerminal: string | null = null;
         while (firstTerminal === null) {
@@ -11338,7 +11598,7 @@ describe("AcpAdapterV2", () => {
         yield* Deferred.succeed(promptGates[1]!, { stopReason: "end_turn" });
         const secondProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
         });
         let secondTerminal: string | null = null;
         while (secondTerminal === null) {
@@ -11433,7 +11693,7 @@ describe("AcpAdapterV2", () => {
         Effect.gen(function* () {
           const providerTurnId = idAllocator.derive.providerTurn({
             driver: ACP_TEST_DRIVER,
-            nativeTurnId: acpScopedNativeId(instanceId, `mock-session-1:turn:${ordinal}`),
+            nativeTurnId: storedNativeId(providerThread, `mock-session-1:turn:${ordinal}`),
           });
           while (true) {
             const event = yield* Queue.take(events);
@@ -12141,7 +12401,7 @@ describe("AcpAdapterV2", () => {
       );
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       const interruptExit = yield* runtime
         .interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true })
@@ -12230,7 +12490,7 @@ describe("AcpAdapterV2", () => {
       yield* Effect.yieldNow;
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       yield* pollProtocolMethods(protocolEvents);
       const interruptFiber = yield* runtime
@@ -12331,7 +12591,7 @@ describe("AcpAdapterV2", () => {
         .pipe(Effect.forkScoped);
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ACP_TEST_DRIVER,
-        nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+        nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
       });
       yield* pollProtocolMethods(protocolEvents);
       const interruptFiber = yield* runtime
@@ -12440,7 +12700,7 @@ describe("AcpAdapterV2", () => {
 
         const firstProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:1"),
         });
         yield* runtime.interruptTurn({
           providerThread,
@@ -12476,7 +12736,7 @@ describe("AcpAdapterV2", () => {
         );
         const secondProviderTurnId = idAllocator.derive.providerTurn({
           driver: ACP_TEST_DRIVER,
-          nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
+          nativeTurnId: storedNativeId(providerThread, "mock-session-1:turn:2"),
         });
         let carriedCompleted = false;
         let secondTerminalStatus: string | null = null;
@@ -12783,8 +13043,8 @@ describe("AcpAdapterV2", () => {
             providerThread,
             providerTurnId: idAllocator.derive.providerTurn({
               driver: ACP_TEST_DRIVER,
-              nativeTurnId: acpScopedNativeId(
-                instanceId,
+              nativeTurnId: storedNativeId(
+                providerThread,
                 `${sessionId}:turn:${interruptedOrdinal}`,
               ),
             }),
@@ -12882,7 +13142,7 @@ describe("AcpAdapterV2", () => {
             providerThread,
             providerTurnId: idAllocator.derive.providerTurn({
               driver: ACP_TEST_DRIVER,
-              nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${restartOrdinal}`),
+              nativeTurnId: storedNativeId(providerThread, `${sessionId}:turn:${restartOrdinal}`),
             }),
             requestRuntimeRestart: true,
           })
@@ -12990,7 +13250,7 @@ describe("AcpAdapterV2", () => {
         const providerTurnIdFor = (ordinal: number) =>
           idAllocator.derive.providerTurn({
             driver: ACP_TEST_DRIVER,
-            nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${ordinal}`),
+            nativeTurnId: storedNativeId(providerThread, `${sessionId}:turn:${ordinal}`),
           });
         const steer = (ordinal: number, text: string, note: string) =>
           runtime.steerTurn({
@@ -13246,7 +13506,7 @@ describe("AcpAdapterV2", () => {
         const providerTurnIdFor = (ordinal: number) =>
           idAllocator.derive.providerTurn({
             driver: ACP_TEST_DRIVER,
-            nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${ordinal}`),
+            nativeTurnId: storedNativeId(providerThread, `${sessionId}:turn:${ordinal}`),
           });
         const steer = (ordinal: number, text: string, note: string) =>
           runtime.steerTurn({

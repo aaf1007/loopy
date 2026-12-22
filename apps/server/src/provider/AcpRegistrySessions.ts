@@ -225,6 +225,7 @@ const make = Effect.gen(function* () {
             },
             metadata: {
               itemIdentityVersion: 2,
+              itemIdentityScope: yield* random.uuidV4(),
               ...(input.title === undefined ? {} : { title: input.title }),
               ...(input.updatedAt === undefined ? {} : { updatedAt: input.updatedAt }),
             },
