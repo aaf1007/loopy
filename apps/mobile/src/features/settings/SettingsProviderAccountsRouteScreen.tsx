@@ -38,6 +38,7 @@ import { SettingsSection } from "./components/SettingsSection";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
 import { CLAUDE_DRIVER } from "./claude-accounts";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
+import { ProviderModelsSections } from "./ProviderModelsSections";
 
 export function SettingsProviderAccountsRouteScreen() {
   const gt = useGT();
@@ -82,6 +83,7 @@ export function SettingsProviderAccountsRouteScreen() {
             </SettingsSection>
           ))
         )}
+        <ProviderModelsSections />
       </ScreenScrollView>
     </SettingsScreen>
   );

@@ -55,6 +55,10 @@
       "types": "./src/locales.ts",
       "default": "./src/locales.ts"
     },
+    "./model-ordering": {
+      "types": "./src/modelOrdering.ts",
+      "default": "./src/modelOrdering.ts"
+    },
     "./model-search": {
       "types": "./src/modelSearch.ts",
       "default": "./src/modelSearch.ts"
