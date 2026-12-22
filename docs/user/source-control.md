@@ -41,8 +41,8 @@ line in the working copy or select the pencil beside a file name. In split view,
 To edit a file that hasn’t changed yet, choose **Open file** in the Diff toolbar and search for
 its name. It opens in **File** view and appears in Changes after your first saved edit.
 
-Switch between **Diff** and **File** to see more context without losing your selection or undo
-history. Choose **Done** or press Escape to return to review.
+Switch between **Diff** and **File** to see more context without losing your place, selection or
+undo history. Choose **Done** or press Escape to return to review.
 
 Changes save automatically to the working copy. If another editor or agent changes the file before
 a save, autosave pauses. Choose **Compare changes** to see the version on disk alongside your
