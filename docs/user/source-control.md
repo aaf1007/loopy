@@ -225,7 +225,9 @@ folders. You can still change the destination before cloning.
 
 For a local Git repository without a remote, **Publish Repository** creates a hosted repository,
 adds it as `origin`, and pushes your commits. If there are no commits yet, it creates the remote;
-make your first commit before pushing.
+make your first commit before pushing. If the project folder isn't a Git repository yet, choose
+**Initialize Git** first. On mobile, both are in the thread's Git overview: open **More** from the
+thread's Git menu.
 
 ## Create a pull request
 
