@@ -135,6 +135,23 @@ describe("ClientSettings terminal close confirmation", () => {
   });
 });
 
+describe("ServerSettings delegation limits", () => {
+  it("defaults to three levels and eight live children, and rejects values out of range", () => {
+    expect(decodeServerSettings({})).toMatchObject({
+      delegateTaskMaxDepth: 3,
+      delegateTaskMaxLiveChildren: 8,
+    });
+    for (const patch of [
+      { delegateTaskMaxDepth: 0 },
+      { delegateTaskMaxDepth: 11 },
+      { delegateTaskMaxLiveChildren: 0 },
+      { delegateTaskMaxLiveChildren: 65 },
+    ]) {
+      expect(() => decodeServerSettingsPatch(patch)).toThrow();
+    }
+  });
+});
+
 describe("ServerSettings usage price overrides", () => {
   const prices = { inputCostPerMillionTokens: 2, outputCostPerMillionTokens: 8 };
 

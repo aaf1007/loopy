@@ -920,6 +920,24 @@ const delegateToBox = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>)
       }),
     );
 
+/** Records a live task of the parent's that nothing follows, to hold one of its slots. */
+const recordFiller = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>, index: number) =>
+  laptopEnv.orchestrator.dispatch({
+    type: "delegated_task.remote.request",
+    commandId: CommandId.make(`command:fill:${index}`),
+    parentThreadId,
+    parentRunId,
+    parentNodeId: parentRootNode,
+    task: "Fill a slot.",
+    driver: ProviderDriverKind.make("remote"),
+    modelSelection,
+    remoteChild: {
+      environmentId: box.environmentId,
+      threadId: ThreadId.make(`thread:fill:${index}`),
+      label: "Box",
+    },
+  });
+
 /** Waits until the task here has the result its thread there ended with. */
 const taskResult = (laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>, taskId: NodeId) =>
   laptopEnv.orchestrator
@@ -995,6 +1013,7 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
         environmentId: laptop.environmentId,
         threadId: parentThreadId,
         title: "Laptop parent",
+        depth: 1,
       });
       // A retry with the same key launches nothing new and records nothing new.
       const retried = yield* delegateToBox(a);
@@ -1329,6 +1348,49 @@ it.effect("a task naming another driver there never runs its model on the parent
       expect((yield* Ref.get(thread.launchedWith))?.modelSelection.instanceId).toBe(
         boxClaude.instanceId,
       );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("a task launching there holds the last live child slot against other calls", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers);
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedParent(a);
+      for (let index = 0; index < 7; index++) yield* recordFiller(a, index);
+
+      const launches = yield* Ref.make(0);
+      const launching = yield* Deferred.make<void>();
+      const answer = yield* Deferred.make<void>();
+      yield* Effect.addFinalizer(() => Deferred.succeed(answer, undefined));
+      yield* Ref.set(
+        thread.afterLaunch,
+        Ref.updateAndGet(launches, (count) => count + 1).pipe(
+          Effect.tap(Deferred.succeed(launching, undefined)),
+          Effect.flatMap((count) => (count === 1 ? Deferred.await(answer) : Effect.void)),
+        ),
+      );
+      const last = yield* delegateToBox(a).pipe(Effect.forkChild);
+      yield* Deferred.await(launching);
+      const refused = yield* a.call("delegate_task", {
+        task: "One too many.",
+        target: { environmentId: box.environmentId, providerInstanceId: instanceId },
+      });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toMatch(
+        /\(8\).*task_cancel.*delegateTaskMaxLiveChildren/,
+      );
+      yield* Deferred.succeed(answer, undefined);
+      yield* Fiber.join(last);
+      expect(yield* Ref.get(launches)).toBe(1);
+      expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(8);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -2564,6 +2626,74 @@ it.effect("a follow-up sent after the parent's own run ended is still a task", (
         Stream.runHead,
       );
       expect(Option.isSome(offered)).toBe(true);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("a follow-up there waits for a live child slot before it is sent", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers);
+      yield* a.remote.start();
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedParent(a);
+      const delegated = yield* delegateToBox(a);
+      yield* Ref.set(thread.status, "completed");
+      yield* Deferred.succeed(thread.finished, undefined);
+      yield* taskResult(a, delegated.taskId);
+      const tasks = a.orchestrator
+        .getThreadProjection(parentThreadId)
+        .pipe(Effect.map((parent) => parent.subagents));
+      const fill = (index: number) => recordFiller(a, index);
+      const finishFiller = (index: number) =>
+        Effect.gen(function* () {
+          const filler = (yield* tasks).find(
+            (task) => task.remoteChild?.threadId === `thread:fill:${index}`,
+          )!;
+          yield* a.orchestrator.dispatch({
+            type: "delegated_task.remote.complete",
+            commandId: CommandId.make(`command:fill-done:${index}`),
+            parentThreadId,
+            taskId: filler.id,
+            status: "completed",
+            result: "Done.",
+            stoppedThere: "ran-out",
+          });
+        });
+      yield* Effect.forEach(
+        Array.from({ length: 8 }, (_, index) => index),
+        fill,
+      );
+
+      const followUp = a.call("t3_thread_send", {
+        environmentId: box.environmentId,
+        threadId: delegated.remoteChild.threadId,
+        message: "Now run the slow suite too.",
+        clientRequestId: "slow-suite",
+      });
+      const refused = yield* followUp;
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toMatch(/\(8\).*delegateTaskMaxLiveChildren/);
+      expect(yield* Ref.get(thread.sent)).toEqual([]);
+      expect(yield* tasks).toHaveLength(9);
+
+      yield* finishFiller(0);
+      const sent = yield* followUp;
+      expect(sent.isError, JSON.stringify(sent.content)).toBe(false);
+      const { taskId } = sent.structuredContent as { taskId: NodeId };
+      yield* Deferred.succeed(thread.laterFinished, undefined);
+      yield* taskResult(a, taskId);
+
+      // At the limit again, a retry of the accepted follow-up still answers with its task.
+      yield* fill(8);
+      expect((yield* followUp).structuredContent).toMatchObject({ taskId });
+      expect(yield* tasks).toHaveLength(11);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

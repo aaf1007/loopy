@@ -147,6 +147,13 @@ export const OrchestrationV2DelegatedFrom = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   title: Schema.String,
+  /**
+   * How many delegations deep this thread is, counted across environments; absent when an older
+   * one delegated it. Read-only, as servers set it: tools never advertise it to agents.
+   */
+  depth: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ readOnly: true }),
+  ),
 });
 export type OrchestrationV2DelegatedFrom = typeof OrchestrationV2DelegatedFrom.Type;
 
