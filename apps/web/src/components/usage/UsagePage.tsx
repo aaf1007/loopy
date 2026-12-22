@@ -339,13 +339,12 @@ export function UsagePage() {
     ) {
       setWindowSelection({ days: windowDays, window: nextWindow });
     }
-    if (showingTasks) {
-      void refreshDelegatedWork(selectedEnvironmentIds, delegatedWorkInput(nextWindow));
-      return;
-    }
     refreshingRef.current = true;
     setIsRefreshing(true);
-    void refresh(nextWindow).finally(() => {
+    const pending = showingTasks
+      ? refreshDelegatedWork(selectedEnvironmentIds, delegatedWorkInput(nextWindow))
+      : refresh(nextWindow);
+    void pending.finally(() => {
       refreshingRef.current = false;
       setIsRefreshing(false);
     });
