@@ -21,6 +21,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   defaultInstanceIdForDriver,
+  isManagedSettingPath,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
   PROVIDER_DISPLAY_NAMES,
@@ -857,6 +858,7 @@ export function EnvironmentProviderSettings({
       const shouldClearTextGen =
         isDisabling &&
         resolveAppModelSelectionState(settings, serverProviders).instanceId === instanceId &&
+        !isManagedSettingPath(managedPolicy, "textGenerationModelSelection") &&
         readEnvironmentScope(environmentId, AuthSettingsWriteScope);
       return persistInstance(
         instanceId,
