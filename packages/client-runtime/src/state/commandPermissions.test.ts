@@ -10,6 +10,8 @@ import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthOrchestrationReadScope,
@@ -22,6 +24,7 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   ScheduledTaskId,
   WS_METHODS,
+  type AuthEnvironmentScope,
   type AuthSessionState,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
@@ -99,6 +102,26 @@ describe("command permissions", () => {
       expect((yield* refresh.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
         "EnvironmentAuthorizationError",
       );
+    }),
+  );
+
+  it.effect("requires the destination file grant to write a file", () =>
+    Effect.gen(function* () {
+      const registry = yield* setup;
+      const write = createCommandPermissions(runtime, WS_METHODS.projectsWriteFile);
+      const connect = (scope: AuthEnvironmentScope) =>
+        registry.set(
+          sessions(env),
+          AsyncResult.success({ ...grant(false), scopes: [scope], permissions: [scope] }),
+        );
+      connect(AuthFilesystemReadScope);
+      expect(registry.get(write.permissionAtom(env))).toBe(false);
+      expect((yield* write.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
+        "EnvironmentAuthorizationError",
+      );
+      connect(AuthFilesystemWriteScope);
+      expect(registry.get(write.permissionAtom(env))).toBe(true);
+      yield* write.authorize(registry, env);
     }),
   );
 
