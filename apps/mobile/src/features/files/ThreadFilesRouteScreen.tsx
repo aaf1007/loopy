@@ -12,6 +12,7 @@ import {
 import { useGT, useMessages } from "gt-react-native";
 import { type ComponentProps, type ReactNode, useContext, useId, useRef, useState } from "react";
 import { Platform, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import {
   AuthFilesystemWriteScope,
@@ -77,6 +78,8 @@ import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
+import { ReviewSelectionActionBar } from "../review/ReviewSheet";
+import { useFileCommentSelection } from "./useFileCommentSelection";
 import {
   basename,
   fileHeaderSubtitle,
@@ -232,14 +235,26 @@ function defaultViewMode(path: string | null): FileViewMode {
     : "source";
 }
 
+const SELECTION_BAR_INSET = 96;
+
 // Android numbered rows are separate text views, so a long-press opens the whole file as one
 // selectable text at that line. Back returns to the numbered rows at the same line.
-function FileSourceSurface(props: ComponentProps<typeof SourceFileSurface>) {
+function FileSourceSurface({
+  comments,
+  ...props
+}: ComponentProps<typeof SourceFileSurface> & {
+  readonly comments: ReturnType<typeof useFileCommentSelection>;
+}) {
+  const gt = useGT();
   const navigation = useNavigation();
   const [selection, setSelection] = useState<{
     readonly line: number;
     readonly active: boolean;
   } | null>(null);
+  // Picking lines for a comment needs the numbered rows back.
+  if (selection?.active === true && comments.action !== null) {
+    setSelection({ ...selection, active: false });
+  }
   usePreventRemove(selection?.active === true, ({ data }) => {
     setSelection((value) => value && { ...value, active: false });
     // The re-dispatched action skips this guard, so "Return to chat" still leaves in one tap.
@@ -252,9 +267,20 @@ function FileSourceSurface(props: ComponentProps<typeof SourceFileSurface>) {
       {...props}
       initialLine={selection?.line ?? props.initialLine}
       selectable={props.selectable === true || selection?.active === true}
+      selectedLines={comments.selectedLines}
+      bottomInset={comments.action === null ? 0 : SELECTION_BAR_INSET}
+      onPressLine={comments.available ? comments.pressLine : undefined}
       onLongPressLine={
-        Platform.OS === "android" ? (line) => setSelection({ line, active: true }) : undefined
+        Platform.OS === "android"
+          ? (line) => {
+              comments.clear();
+              setSelection({ line, active: true });
+            }
+          : comments.available
+            ? comments.startRange
+            : undefined
       }
+      longPressLabel={Platform.OS === "android" ? gt("Select text") : gt("Comment on lines")}
     />
   );
 }
@@ -277,6 +303,7 @@ function FileContent(props: {
   readonly truncated: boolean;
   /** Renders Markdown in lazily parsed chunks; set for files past the 1 MB preview. */
   readonly selectable: boolean;
+  readonly comments: ReturnType<typeof useFileCommentSelection>;
   readonly onRefresh?: () => Promise<void> | void;
 }) {
   const gt = useGT();
@@ -380,6 +407,7 @@ function FileContent(props: {
           initialLine={props.initialLine}
           headerInsetTop={props.truncated ? 0 : undefined}
           selectable={props.selectable}
+          comments={props.comments}
           onRefresh={props.onRefresh}
         />
       )}
@@ -851,6 +879,16 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     // One selectable view lays out the whole text; past the 1 MB preview that stalls.
     fileContents.length <= 1024 * 1024;
   const selectingText = canSelectText && textSelectionPath === relativePath;
+  const insets = useSafeAreaInsets();
+  const comments = useFileCommentSelection({
+    environmentId,
+    threadId,
+    path: relativePath,
+    contents:
+      resolvedActiveMode === "source" && !selectingText && !fileTruncated && fileEdit.edit === null
+        ? fileContents
+        : null,
+  });
 
   const handleSelectFile = (path: string, line?: number) => {
     const targetPath =
@@ -953,9 +991,19 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         disabled: editBlock !== null,
         ...(editBlock === null ? {} : { subtitle: messages(editBlock) }),
         onPress: () => {
+          comments.clear();
           if (fileTarget !== null) void fileEdit.open(fileTarget);
         },
       } as const,
+      comments.available
+        ? ({
+            id: "comment-lines",
+            title: gt("Comment on lines"),
+            icon: "text.bubble",
+            inline: false,
+            onPress: comments.start,
+          } as const)
+        : null,
       resolvedActiveMode === "source"
         ? ({
             id: "word-wrap",
@@ -971,7 +1019,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             title: selectingText ? gt("Done selecting") : gt("Select text"),
             icon: "character.cursor.ibeam",
             inline: false,
-            onPress: () => setTextSelectionPath(selectingText ? null : relativePath),
+            onPress: () => {
+              comments.clear();
+              setTextSelectionPath(selectingText ? null : relativePath);
+            },
           } as const)
         : null,
       ...(mediaSource
@@ -1169,7 +1220,16 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     );
   }
 
-  const headerSubtitle = fileHeaderSubtitle(projectName, relativePath);
+  const headerSubtitle = [
+    fileHeaderSubtitle(projectName, relativePath),
+    comments.count > 0
+      ? gt("{count, plural, one {{count} comment} other {{count} comments}}", {
+          count: comments.count,
+        })
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return withInspector(
     <View className="flex-1 bg-sheet">
@@ -1201,10 +1261,17 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           threadId={threadId}
           truncated={fileTruncated}
           selectable={selectingText}
+          comments={comments}
           onRefresh={() => {
             setFileRefreshCount((count) => count + 1);
             return fileQuery.refresh();
           }}
+        />
+        <ReviewSelectionActionBar
+          bottomInset={insets.bottom}
+          title={comments.action?.title ?? null}
+          onOpenComment={comments.action?.onOpenComment ?? null}
+          onClear={comments.clear}
         />
       </ScreenContent>
       <FilePreviewModal

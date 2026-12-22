@@ -5,6 +5,7 @@ import {
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
+import { buildFileReviewComment, clampContextText } from "@t3tools/shared/fileReviewComment";
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -16,6 +17,7 @@ import {
 import {
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   COMPOSER_CONTEXT_MAX_RECORDS,
+  COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   ComposerContextId,
   type ComposerContextRecord,
@@ -174,6 +176,25 @@ export function pullRequestComposerContext(
     ),
     diff: "",
     pullRequest: metadata,
+  };
+}
+
+/** The record web builds for a comment on lines of a file. */
+export function fileCommentComposerContext(
+  input: Parameters<typeof buildFileReviewComment>[0],
+): ReviewCommentContextRecord {
+  const { id, ...comment } = buildFileReviewComment(input);
+  const name = comment.filePath.split(/[\\/]/).at(-1) ?? comment.filePath;
+  return {
+    ...comment,
+    version: 1,
+    kind: "review-comment",
+    contextId: ComposerContextId.make(id),
+    label: sanitizeComposerContextLabel(`${name} ${comment.rangeLabel}`, "review-comment"),
+    // The record schema caps this below the longest path it accepts.
+    sectionId: comment.sectionId.slice(0, 255).trim(),
+    text: clampContextText(comment.text, COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS),
+    diff: clampContextText(comment.diff, COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
   };
 }
 

@@ -272,12 +272,13 @@ const ReviewNotice = function ReviewNotice(props: { readonly notice: string }) {
   );
 };
 
-function ReviewSelectionActionBar(props: {
+export function ReviewSelectionActionBar(props: {
   readonly bottomInset: number;
   readonly title: string | null;
   readonly onOpenComment: (() => void) | null;
   readonly onClear: () => void;
 }) {
+  const gt = useGT();
   if (!props.title) {
     return null;
   }
@@ -290,7 +291,9 @@ function ReviewSelectionActionBar(props: {
         tintColorClassName="accent-primary-foreground"
         type="monochrome"
       />
-      <Text className="text-base font-t3-bold text-primary-foreground">{props.title}</Text>
+      <Text className="shrink text-center text-base font-t3-bold text-primary-foreground">
+        {props.title}
+      </Text>
     </>
   );
 
@@ -309,19 +312,26 @@ function ReviewSelectionActionBar(props: {
     >
       {props.onOpenComment ? (
         <Pressable
-          className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5"
+          className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5"
+          accessibilityRole="button"
           onPress={props.onOpenComment}
         >
           {content}
         </Pressable>
       ) : (
-        <View className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5">
+        <View
+          accessible
+          accessibilityLiveRegion="polite"
+          className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5"
+        >
           {content}
         </View>
       )}
 
       <Pressable
         className="h-12 w-12 items-center justify-center rounded-full bg-primary"
+        accessibilityRole="button"
+        accessibilityLabel={gt("Cancel")}
         onPress={props.onClear}
       >
         <SymbolView
