@@ -273,6 +273,21 @@ describe("Delete now", () => {
     expect(state.run.mock.calls).toEqual([[{ environmentId: "a", input: {} }]]);
   });
 
+  it.each([
+    [{ worktreeSettledAfterDays: 0, worktreeKeepWhen: "tracked-changes" }, true],
+    [{ worktreeOnDelete: true, worktreeKeepWhen: "tracked-changes" }, true],
+    // Folders without a repository are never merged, and other choices keep any that hold files.
+    [{ worktreeOnMerge: true, worktreeKeepWhen: "tracked-changes" }, false],
+    [{ worktreeAfterDays: 8, worktreeKeepWhen: "uncommitted-changes" }, false],
+  ] as const)(
+    "warns when %j can delete files nothing can bring back: %s",
+    (storageCleanup, warns) => {
+      show(<StorageCleanupSection environments={[environment("a", { storageCleanup })]} />);
+      press("Delete now");
+      expect(dialog().message?.includes("cannot be recovered")).toBe(warns);
+    },
+  );
+
   it("runs only where a rule is on and this connection may, and names just those", async () => {
     const rule = { storageCleanup: { logsAfterDays: 8 } };
     show(

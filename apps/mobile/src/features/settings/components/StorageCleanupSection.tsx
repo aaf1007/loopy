@@ -69,10 +69,17 @@ export function StorageCleanupSection(props: { readonly environments: readonly S
     );
   };
   const confirmDelete = () => {
-    const keepWhen = new Set(
-      runnable.flatMap(({ serverConfig }) =>
-        activeWorktreeCleanupRules(serverConfig.settings).map((rules) => rules.worktreeKeepWhen),
-      ),
+    const rules = runnable.flatMap(({ serverConfig }) =>
+      activeWorktreeCleanupRules(serverConfig.settings),
+    );
+    const keepWhen = new Set(rules.map(({ worktreeKeepWhen }) => worktreeKeepWhen));
+    // Those folders have no repository, so every file in them counts as untracked.
+    const deletesFoldersWithoutProject = rules.some(
+      (rule) =>
+        rule.worktreeKeepWhen === "tracked-changes" &&
+        (rule.worktreeOnDelete ||
+          rule.worktreeAfterDays !== null ||
+          rule.worktreeSettledAfterDays !== null),
     );
     Dialog.confirm({
       title: gt("Run cleanup on {environments}?", {
@@ -88,6 +95,13 @@ export function StorageCleanupSection(props: { readonly environments: readonly S
                 gt("Keep worktrees with local changes"),
                 ...[...keepWhen].map((value) => keepWhenText(value, messages)),
               ].join("\n"),
+            ]
+          : []),
+        ...(deletesFoldersWithoutProject
+          ? [
+              gt(
+                "Folders of threads without a project can be deleted with all their files, which cannot be recovered.",
+              ),
             ]
           : []),
       ].join("\n\n"),
