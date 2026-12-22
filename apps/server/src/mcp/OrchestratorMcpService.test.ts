@@ -5318,6 +5318,34 @@ describe("OrchestratorMcpService thread lookup", () => {
     }),
   );
 
+  it.effect("tells the agent which limit refused its follow-up to a finished child", () =>
+    Effect.gen(function* () {
+      const sent = yield* Ref.make(0);
+      const error = yield* Effect.gen(function* () {
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+        return yield* mcp
+          .sendToThread(client, { threadId: launched.id, message: "Go on." })
+          .pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          service([launched], sent, {
+            getProjectThreadRecords: () => Effect.succeed(idleThreadProjection(launched)),
+            sendToThread: (input) =>
+              Effect.fail(
+                new Orchestrator.OrchestratorLiveDelegatedTaskLimitError({
+                  commandId: input.commandId,
+                  parentThreadId: ThreadId.make("thread:parent"),
+                  maxLiveChildren: 1,
+                }),
+              ),
+          }),
+        ),
+      );
+      assert.equal(error.code, "invalid_request");
+      assert.match(error.message, /^This thread .*\(1\).*delegateTaskMaxLiveChildren/);
+    }),
+  );
+
   it.effect("records the linked environment's thread that sent a message", () =>
     Effect.gen(function* () {
       const target = liveThreadShell(ThreadId.make("thread:target"));

@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   EventId,
   MessageId,
+  type OrchestrationV2Command,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2Run,
   ProjectId,
@@ -147,6 +148,38 @@ const reserve = Effect.fnUntraced(function* (parentThreadId: ThreadId, id: strin
     commandId: CommandId.make(`delegate:${id}`),
     parentThreadId,
   });
+});
+
+type MessageCommand = Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
+
+/** A `t3_thread_send` from the parent's agent to its child, unless `sender` says otherwise. */
+const followUp = Effect.fnUntraced(function* (
+  parentThreadId: ThreadId,
+  childThreadId: ThreadId,
+  id: string,
+  sender: Partial<MessageCommand> = { senderThreadId: parentThreadId },
+) {
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  return yield* orchestrator.dispatch({
+    type: "message.dispatch",
+    commandId: CommandId.make(`follow-up:${id}`),
+    threadId: childThreadId,
+    messageId: MessageId.make(`message:follow-up:${id}`),
+    text: id,
+    attachments: [],
+    dispatchMode: { type: "start_immediately" },
+    createdBy: "agent",
+    creationSource: "mcp",
+    ...sender,
+  });
+});
+
+/** Delegates a task and finishes it, so its child is idle and holds no slot. */
+const finishedChild = Effect.fnUntraced(function* (parentThreadId: ThreadId, id: string) {
+  const { childThreadId } = yield* delegate(parentThreadId, id);
+  yield* endRun(childThreadId, "completed");
+  yield* awaitEnded(parentThreadId, childThreadId);
+  return childThreadId;
 });
 
 const tasksOf = Effect.fnUntraced(function* (parentThreadId: ThreadId) {
@@ -318,6 +351,82 @@ it.layer(oneChild)("configured delegation limits", (it) => {
         yield* awaitEnded(parent, childThreadId);
         yield* delegate(parent, `release-${ending}-2`);
       }),
+  );
+
+  it.effect("refuses a follow-up to a finished child until a slot opens, then starts it once", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const parent = yield* startParent("reopen");
+      const first = yield* finishedChild(parent, "reopen-1");
+      const second = (yield* delegate(parent, "reopen-2")).childThreadId;
+      const before = yield* orchestrator.getThreadProjection(first);
+
+      assert.equal(
+        yield* refusal(followUp(parent, first, "reopen-1-again")),
+        "OrchestratorLiveDelegatedTaskLimitError",
+      );
+      assert.deepEqual(yield* orchestrator.getThreadProjection(first), before);
+      assert.equal((yield* tasksOf(parent)).length, 2);
+
+      yield* endRun(second, "completed");
+      yield* awaitEnded(parent, second);
+      assert.isUndefined((yield* followUp(parent, first, "reopen-1-again")).replayed);
+      assert.isTrue((yield* followUp(parent, first, "reopen-1-again")).replayed);
+      assert.equal((yield* orchestrator.getThreadProjection(first)).runs.length, 2);
+      assert.equal((yield* tasksOf(parent)).length, 3);
+      assert.equal(
+        yield* refusal(delegate(parent, "reopen-3")),
+        "OrchestratorLiveDelegatedTaskLimitError",
+      );
+    }),
+  );
+
+  it.effect("gives the last slot to one of two simultaneous follow-ups", () =>
+    Effect.gen(function* () {
+      const parent = yield* startParent("race");
+      const children = [
+        yield* finishedChild(parent, "race-1"),
+        yield* finishedChild(parent, "race-2"),
+      ];
+      const results = yield* Effect.forEach(
+        children,
+        (child) => Effect.result(followUp(parent, child, `race:${child}`)),
+        { concurrency: "unbounded" },
+      );
+      assert.deepEqual(results.map(Result.isSuccess).toSorted(), [false, true]);
+      assert.equal((yield* tasksOf(parent)).length, 3);
+    }),
+  );
+
+  it.effect("at the limit, still delivers to a live child, from people and from wakes", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const parent = yield* startParent("exempt");
+      const typedInto = yield* finishedChild(parent, "exempt-1");
+      const woken = yield* finishedChild(parent, "exempt-2");
+      const live = (yield* delegate(parent, "exempt-3")).childThreadId;
+
+      yield* followUp(parent, live, "exempt-live", {
+        senderThreadId: parent,
+        dispatchMode: { type: "queue_after_active" },
+      });
+      yield* followUp(parent, typedInto, "exempt-user", {
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* followUp(parent, woken, "exempt-wake", {
+        creationSource: "server",
+        dispatchMode: { type: "queue_after_active" },
+        notification: {
+          source: { kind: "background_task" },
+          outcome: "completed",
+          summary: "Background work finished",
+        },
+      });
+      for (const child of [live, typedInto, woken]) {
+        assert.equal((yield* orchestrator.getThreadProjection(child)).runs.length, 2);
+      }
+    }),
   );
 
   it.effect("a task in a linked environment holds a slot from before its launch to its end", () =>

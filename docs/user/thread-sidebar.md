@@ -360,7 +360,9 @@ Stop on a thread also stops the subagents it delegated to.
 Before archiving the parent, wait for its delegated tasks to finish or cancel them.
 
 An agent can delegate three levels deep and keep eight delegated tasks running in
-one thread. An agent that reaches a limit is told which one. To change them, set
+one thread. A message it sends to a finished subagent counts as a running task
+again; your own messages to a subagent are never refused. An agent that reaches a
+limit is told which one. To change them, set
 `delegateTaskMaxDepth` (1 to 10) or `delegateTaskMaxLiveChildren` (1 to 64) in
 `settings.json` in the server's `userdata` directory, such as
 `~/.loopy/userdata/settings.json`.

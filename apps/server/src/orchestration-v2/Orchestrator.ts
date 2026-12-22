@@ -374,7 +374,7 @@ export class OrchestratorLiveDelegatedTaskLimitError extends Schema.TaggedError<
   { commandId: CommandId, parentThreadId: ThreadId, maxLiveChildren: Schema.Int },
 ) {
   override get message(): string {
-    return `This thread has reached the limit of delegated tasks running at once (${this.maxLiveChildren}). Wait for one to finish or stop one with task_cancel, then delegate again. The user can raise delegateTaskMaxLiveChildren in this server's settings.`;
+    return `This thread has reached the limit of delegated tasks running at once (${this.maxLiveChildren}). Wait for one to finish or stop one with task_cancel, then try again. The user can raise delegateTaskMaxLiveChildren in this server's settings.`;
   }
 }
 
@@ -460,10 +460,12 @@ export interface OrchestratorV2Shape {
    * Holds one of the parent's live child slots for a task whose thread launches in a linked
    * environment before `delegated_task.remote.request` records it, until the scope closes. Fails
    * as `delegated_task.request` does at a limit. A request already recorded holds nothing more.
+   * `followsUp` names the child there that a message is about to start again.
    */
   readonly reserveDelegatedTask: (request: {
     readonly commandId: CommandId;
     readonly parentThreadId: ThreadId;
+    readonly followsUp?: Pick<OrchestrationV2RemoteTaskChild, "environmentId" | "threadId">;
   }) => Effect.Effect<{ readonly childDepth: number }, OrchestratorV2Error, Scope.Scope>;
   readonly delegatedTaskResultPending: (
     childThreadId: ThreadId,
@@ -10134,20 +10136,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // hold. Concurrent calls for one request share a hold.
   const delegatedTaskReservations = new Map<
     NodeId,
-    { readonly parentThreadId: ThreadId; readonly holders: number }
+    { readonly parentThreadId: ThreadId; readonly childKey: string; readonly holders: number }
   >();
 
-  /** Callers hold the parent's lock, so concurrent delegations are counted one at a time. */
+  /**
+   * Callers hold the parent's lock, so concurrent delegations are counted one at a time. A follow-up
+   * passes its child's `childKey`: it adds no level, and a child already live keeps its one slot.
+   */
   const admitDelegatedTask = Effect.fn("Orchestrator.admitDelegatedTask")(function* ({
     commandId,
     parentThreadId,
+    childKey,
   }: {
     readonly commandId: CommandId;
     readonly parentThreadId: ThreadId;
+    readonly childKey?: string | undefined;
   }) {
     const { delegateTaskMaxDepth: maxDepth, delegateTaskMaxLiveChildren: maxLiveChildren } =
       yield* serverSettings.getSettings.pipe(Effect.orDie);
-    if ((yield* delegationDepth(parentThreadId)) >= maxDepth) {
+    if (childKey === undefined && (yield* delegationDepth(parentThreadId)) >= maxDepth) {
       return yield* new OrchestratorDelegationDepthLimitError({
         commandId,
         parentThreadId,
@@ -10165,9 +10172,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const recorded = new Set(live.map((task) => task.taskId));
     for (const [taskId, reservation] of delegatedTaskReservations) {
       if (reservation.parentThreadId === parentThreadId && !recorded.has(taskId)) {
-        children.add(taskId);
+        children.add(reservation.childKey);
       }
     }
+    if (childKey !== undefined && children.has(childKey)) return;
     if (children.size >= maxLiveChildren) {
       return yield* new OrchestratorLiveDelegatedTaskLimitError({
         commandId,
@@ -10180,8 +10188,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const reserveDelegatedTask: OrchestratorV2Shape["reserveDelegatedTask"] = Effect.fn(
     "OrchestratorV2.reserveDelegatedTask",
   )(function* (request) {
-    const { commandId, parentThreadId } = request;
+    const { commandId, parentThreadId, followsUp } = request;
     const taskId = idAllocator.derive.delegatedTaskNode({ commandId });
+    const childKey =
+      followsUp === undefined ? undefined : `${followsUp.environmentId}/${followsUp.threadId}`;
     yield* Effect.acquireRelease(
       threadDispatch.withLock(
         parentThreadId,
@@ -10195,17 +10205,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             );
           if (Option.isSome(receipt)) return false;
           const holders = delegatedTaskReservations.get(taskId)?.holders ?? 0;
-          if (holders === 0) yield* admitDelegatedTask(request);
-          delegatedTaskReservations.set(taskId, { parentThreadId, holders: holders + 1 });
+          if (holders === 0) yield* admitDelegatedTask({ commandId, parentThreadId, childKey });
+          delegatedTaskReservations.set(taskId, {
+            parentThreadId,
+            childKey: childKey ?? taskId,
+            holders: holders + 1,
+          });
           return true;
         }),
       ),
       (reserved) =>
         Effect.sync(() => {
           if (!reserved) return;
-          const holders = (delegatedTaskReservations.get(taskId)?.holders ?? 1) - 1;
-          if (holders === 0) delegatedTaskReservations.delete(taskId);
-          else delegatedTaskReservations.set(taskId, { parentThreadId, holders });
+          const held = delegatedTaskReservations.get(taskId);
+          if (held === undefined || held.holders === 1) delegatedTaskReservations.delete(taskId);
+          else delegatedTaskReservations.set(taskId, { ...held, holders: held.holders - 1 });
         }),
     );
     return { childDepth: (yield* delegationDepth(parentThreadId)) + 1 };
@@ -10552,7 +10566,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         task.childThreadId === child.id &&
         task.id === (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined),
     );
-    if (original === undefined || original.result === null) return;
+    if (original === undefined) return;
+    // Only the parent's agent asking for more work answers to the limit. People are not agents, and
+    // a refused wake or requeued steer would lose work already accepted; what they start counts.
+    // A held run starts nothing until a person releases it.
+    if (
+      command.createdBy === "agent" &&
+      command.senderThreadId === parentThreadId &&
+      command.notification === undefined &&
+      command.steerFollowUpOfRunId === undefined &&
+      run.queueHeld !== true
+    ) {
+      yield* admitDelegatedTask({
+        commandId: command.commandId,
+        parentThreadId,
+        childKey: child.id,
+      });
+    }
+    if (original.result === null) return;
     const openFollowup = parent.subagents.find(
       (task) =>
         task.id === latestFollowupId &&
@@ -16435,7 +16466,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 context: { version: 1 as const, records: [], guest: guestSend.guest },
               };
         cancelUnsettledEffects = yield* dispatchMessage(dispatched, events, effects);
-        yield* recordSubagentFollowup(dispatched, events).pipe(mapDispatchError(command));
+        yield* recordSubagentFollowup(dispatched, events).pipe(
+          Effect.mapError((cause) =>
+            isOrchestratorDelegationLimitError(cause)
+              ? cause
+              : new OrchestratorDispatchError({
+                  commandId: command.commandId,
+                  commandType: command.type,
+                  cause,
+                }),
+          ),
+        );
         break;
       }
       case "notification.delivery.accept":
