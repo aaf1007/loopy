@@ -1,13 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthDiagnosticsReadScope,
+  AuthOrchestrationReadScope,
+  type SessionGrantInput,
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { refreshUsage, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
+import {
+  projectUsageSummaryInput,
+  refreshUsage,
+  usageSummaryInput,
+} from "@t3tools/client-runtime/state/usage";
 import { resolveUsageAccess } from "@t3tools/client-runtime/state/usage-access";
+import { selectUsageByProject } from "@t3tools/client-runtime/state/usage-profile";
 import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useMessages } from "gt-react-native";
@@ -22,6 +29,8 @@ import { environmentSession, readEnvironmentScope } from "./session";
 export interface EnvironmentUsageStatus {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  /** Set only on answers that name projects. */
+  readonly session?: SessionGrantInput | undefined;
   readonly isPending: boolean;
   readonly isConnected: boolean;
   readonly canReadDiagnostics: boolean;
@@ -36,20 +45,32 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
 
     const statuses: EnvironmentUsageStatus[] = [];
     for (const [environmentId, presentation] of presentations) {
+      const isConnected = presentation.connection.phase === "connected";
       const sessionResult = get(environmentSession.sessionStateAtom(environmentId));
+      const session = AsyncResult.getOrElse(sessionResult, () => null);
       const access = resolveUsageAccess(
         {
           connectionPhase: presentation.connection.phase,
-          session: AsyncResult.getOrElse(sessionResult, () => null),
+          session,
           hasSessionError: sessionResult._tag === "Failure",
         },
         keepMarked,
       );
-      if (!access.canReadDiagnostics) {
+      const modelFilter = access.canReadDiagnostics
+        ? get(serverEnvironment.usageModelFilterAtom(environmentId))
+        : undefined;
+      const queryInput = input.includeProjectUsage
+        ? projectUsageSummaryInput({ input, modelFilter, session })
+        : usageSummaryInput(input, modelFilter);
+      if (
+        !access.canReadDiagnostics ||
+        !queryInput ||
+        (input.includeProjectUsage && (!isConnected || !queryInput.includeProjectUsage))
+      ) {
         statuses.push({
           environmentId,
           label: presentation.entry.target.label,
-          isConnected: presentation.connection.phase === "connected",
+          isConnected,
           ...access,
           summary: null,
         });
@@ -58,18 +79,16 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
       const result = get(
         serverEnvironment.usageSummary({
           environmentId,
-          input: usageSummaryInput(
-            input,
-            get(serverEnvironment.usageModelFilterAtom(environmentId)),
-          ),
+          input: queryInput,
         }),
       );
       const summary = AsyncResult.getOrElse(result, () => null);
       statuses.push({
         environmentId,
         label: presentation.entry.target.label,
+        session: input.includeProjectUsage ? (session ?? undefined) : undefined,
         isPending: result.waiting,
-        isConnected: presentation.connection.phase === "connected",
+        isConnected,
         canReadDiagnostics: true,
         error: result._tag === "Failure" ? msg("This environment could not report usage.") : null,
         summary,
@@ -103,15 +122,15 @@ export interface UsageView {
   readonly refresh: (input?: UsageSummaryInput) => Promise<void>;
 }
 
-export function useUsage(
+function useUsageEnvironments(
   input: UsageSummaryInput,
-  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
-  /** Off, it lists the environments without loading their usage. */
-  load = true,
-): UsageView {
+  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
+  load: boolean,
+) {
   const windowKey = useMemo(
     () =>
       JSON.stringify({
+        includeProjectUsage: input.includeProjectUsage,
         sinceDay: input.sinceDay,
         untilDay: input.untilDay,
         timeZone: input.timeZone,
@@ -120,6 +139,7 @@ export function useUsage(
         untilTime: input.untilTime,
       }),
     [
+      input.includeProjectUsage,
       input.sinceDay,
       input.untilDay,
       input.timeZone,
@@ -160,12 +180,50 @@ export function useUsage(
           .filter(
             (environment) =>
               environment.canReadDiagnostics &&
-              readEnvironmentScope(environment.environmentId, AuthDiagnosticsReadScope),
+              readEnvironmentScope(environment.environmentId, AuthDiagnosticsReadScope) &&
+              (!input.includeProjectUsage ||
+                (environment.isConnected &&
+                  readEnvironmentScope(environment.environmentId, AuthOrchestrationReadScope))),
           )
           .map(({ environmentId }) => environmentId),
-        input: nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput),
+        input: {
+          ...(nextInput ?? (JSON.parse(windowKey) as UsageSummaryInput)),
+          ...(input.includeProjectUsage ? { includeProjectUsage: true } : {}),
+        },
       }),
-    [selectedEnvironments, windowKey],
+    [input.includeProjectUsage, selectedEnvironments, windowKey],
+  );
+
+  return { environments, selectedEnvironments, refresh };
+}
+
+/** How usage splits between projects. It asks only environments that let this device list them. */
+export function useProjectUsage(
+  input: UsageSummaryInput,
+  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
+  load: boolean,
+) {
+  const { selectedEnvironments, refresh } = useUsageEnvironments(
+    { ...input, includeProjectUsage: true },
+    selectedEnvironmentIds,
+    load,
+  );
+  const usage = useMemo(() => selectUsageByProject(selectedEnvironments), [selectedEnvironments]);
+  return { usage, refresh };
+}
+
+export type ProjectUsage = ReturnType<typeof useProjectUsage>["usage"];
+
+export function useUsage(
+  input: UsageSummaryInput,
+  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
+  /** Off, it lists the environments without loading their usage. */
+  load = true,
+): UsageView {
+  const { environments, selectedEnvironments, refresh } = useUsageEnvironments(
+    input,
+    selectedEnvironmentIds,
+    load,
   );
 
   const merged = useMemo(() => {
