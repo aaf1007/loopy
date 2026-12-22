@@ -3283,6 +3283,7 @@
   "c752acb0b7088295": "Connecté",
   "ec8d754031dc72fd": "Dernière connexion à {time}",
   "b7406be04f4d7735": "Pas encore connecté.",
+  "8293d5f186e9adc7": "L’appareil doit être approuvé ici avant de pouvoir se reconnecter.",
   "f4dddbc99e3a747e": "Ce client aura besoin d’un nouveau lien d’appairage avant de se reconnecter.",
   "f0289c9a9258fc11": "Impossible de révoquer l’accès du client",
   "a0e93cca71d0417e": "Clients autorisés",

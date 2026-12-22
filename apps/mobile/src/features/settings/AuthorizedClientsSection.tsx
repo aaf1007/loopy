@@ -168,7 +168,9 @@ function AuthorizedClients({ environmentId }: { readonly environmentId: Environm
         current: session.current,
         confirm: {
           title: gt("Revoke {name}?", { name }),
-          message: gt("This client will need a new pairing link before reconnecting."),
+          message: isConnectDevice(session)
+            ? gt("The device has to be approved here before it can connect again.")
+            : gt("This client will need a new pairing link before reconnecting."),
           failure: gt("Could not revoke client access"),
           connectDevice: isConnectDevice(session),
           revoke: () => revokeClient({ environmentId, input: { sessionId: session.sessionId } }),
