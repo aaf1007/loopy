@@ -123,6 +123,15 @@ describe("pinning a project", () => {
     ]);
   });
 
+  it("shows a pin that only a hidden machine has", () => {
+    const [scope] = buildHomeProjectScopes({
+      projects: [projects[0]!, { ...projects[1]!, pinnedAt: "2026-06-02T00:00:00.000Z" }],
+      environmentId: laptop,
+      projectGroupingMode: "repository",
+    });
+    expect(scope!.pinned).toBe(true);
+  });
+
   it("writes nothing while one of its machines is offline", async () => {
     connect(laptop);
     await useProjectActions().setPinned(scopeFor(laptop), true);

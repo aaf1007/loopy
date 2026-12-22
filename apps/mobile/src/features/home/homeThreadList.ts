@@ -80,14 +80,16 @@ export function buildHomeProjectScopes(
           input.projects.filter((project) => project.environmentId === input.environmentId),
         );
   return groups.map((group) => {
+    // A pin belongs to the whole project, so a hidden machine's counts too.
+    const whole = allGroupsByKey.get(group.key) ?? group;
     return {
       key: group.key,
       title: group.label,
       representative: group.representative,
       projects: group.members.map((member) => member.project),
-      allProjects: (allGroupsByKey.get(group.key) ?? group).members.map((member) => member.project),
+      allProjects: whole.members.map((member) => member.project),
       projectRefs: group.memberProjectRefs,
-      pinned: group.pinned,
+      pinned: whole.pinned,
       archived: group.archived,
     };
   });
