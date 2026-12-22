@@ -583,6 +583,9 @@ describe("a save that does not finish", () => {
     screen.computer.loseNextReply = true;
     screen.tap("Save");
     await screen.failedSave();
+    // The computer may hold "mine" by now, so typing the opened text back is still a change.
+    await screen.type("one");
+    expect(screen.button("Save").disabled).toBe(false);
     await screen.type("mine, more");
     screen.tap("Save");
     await vi.waitFor(() => expect(screen.viewer()).toBe("mine, more"));

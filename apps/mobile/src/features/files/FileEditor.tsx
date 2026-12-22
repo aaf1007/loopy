@@ -142,7 +142,8 @@ export function FileEditor(props: {
   const base = file !== null && "contents" in file ? file : null;
   const original = base === null ? "" : toEditorText(base.contents);
   const text = typed ?? original;
-  const dirty = text !== original;
+  // After a save without an answer the computer may hold that text, whatever is typed since.
+  const dirty = text !== original || unconfirmed !== null;
 
   const save = async (contents: string, expectedRevision: string): Promise<void> => {
     const { environmentId, cwd, relativePath } = target;
@@ -189,6 +190,7 @@ export function FileEditor(props: {
                 onPress: () => {
                   setReloaded(latest);
                   setTyped(null);
+                  setUnconfirmed(null);
                 },
               },
               {
