@@ -11,9 +11,19 @@ import {
   ProjectId,
   ThreadId,
 } from "./baseSchemas.ts";
-import { DelegatedTaskFeedback, DelegatedTaskRole } from "./delegatedTask.ts";
+import { DelegatedTaskRole } from "./delegatedTask.ts";
 import { ProviderDriverKind } from "./providerInstance.ts";
 import { PullRequestChecksState, PullRequestState } from "./pullRequest.ts";
+
+export const DelegatedTaskRating = Schema.Literals(["accepted", "reworked", "rejected"]);
+export type DelegatedTaskRating = typeof DelegatedTaskRating.Type;
+
+/** What a person said about a finished task. Never derived from its status, usage or text. */
+export const DelegatedTaskFeedback = Schema.Struct({
+  rating: DelegatedTaskRating,
+  ratedAt: IsoDateTime,
+});
+export type DelegatedTaskFeedback = typeof DelegatedTaskFeedback.Type;
 
 /** The newest tasks an answer holds; an answer that left some out says so. */
 export const DELEGATED_WORK_MAX_TASKS = 500;

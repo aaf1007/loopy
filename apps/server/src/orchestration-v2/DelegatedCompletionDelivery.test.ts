@@ -3857,6 +3857,20 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         assert.equal(rated?.feedback?.rating, "rejected");
         assert.equal(rated?.status, "completed");
         assert.deepEqual((yield* parent).updatedAt, ended.updatedAt);
+        // A rating leaves the stored row equal to what a writer that read it expects.
+        const { committed } = yield* (yield* EventSink.EventSinkV2).writeIfSubagentUnchanged({
+          expected: rated!,
+          events: [
+            {
+              id: EventId.make("event:task-feedback-unchanged"),
+              type: "subagent.updated",
+              threadId: parentThreadId,
+              occurredAt: now,
+              payload: rated!,
+            },
+          ],
+        });
+        assert.isTrue(committed);
 
         yield* orchestrator.dispatch({
           type: "message.dispatch",

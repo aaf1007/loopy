@@ -64,14 +64,14 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { BotBinding, BotSelection } from "./bots.ts";
+import { DelegatedTaskModelSource, DelegatedTaskRole } from "./delegatedTask.ts";
+import { ModelSelection } from "./modelSelection.ts";
 import {
   DelegatedTaskFeedback,
-  DelegatedTaskModelSource,
   DelegatedTaskRating,
-  DelegatedTaskRole,
-} from "./delegatedTask.ts";
-import { DelegatedWork, DelegatedWorkInput } from "./delegatedWork.ts";
-import { ModelSelection } from "./modelSelection.ts";
+  DelegatedWork,
+  DelegatedWorkInput,
+} from "./delegatedWork.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
   ThreadLinkedPullRequest,
@@ -1057,8 +1057,6 @@ export const OrchestrationV2Subagent = Schema.Struct({
   /** The role and model source of an app-owned task, as they were when it was requested. */
   role: ForwardCompatibleOptional(DelegatedTaskRole),
   modelSource: ForwardCompatibleOptional(DelegatedTaskModelSource),
-  /** Only `subagent.feedback-updated` changes it; other writers carry a copy that is ignored. */
-  feedback: ForwardCompatibleOptional(DelegatedTaskFeedback),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
@@ -1082,6 +1080,11 @@ export const OrchestrationV2Subagent = Schema.Struct({
   /** Same as this subagent's previous record on this stream: its snapshot or `subagent.updated`. */
   promptOmitted: DedupedBodyMarker,
   resultOmitted: DedupedBodyMarker,
+  /**
+   * Only `subagent.feedback-updated` changes it; other writers carry a copy that is ignored.
+   * Last, because SQLite appends it to the stored JSON that `writeIfSubagentUnchanged` compares.
+   */
+  feedback: ForwardCompatibleOptional(DelegatedTaskFeedback),
 });
 export type OrchestrationV2Subagent = typeof OrchestrationV2Subagent.Type;
 
