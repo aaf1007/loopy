@@ -70,8 +70,9 @@ back from the device after a change.
 
 When an agent opens a device, it floats over the chat in web and desktop clients
 connected to the thread, the same way an agent-driven browser does. Drag the grip
-in its corner to move it; later floating previews on that client open where you
-left it. Turn off **Auto-show floating preview** in **Settings → Browser** to
+in its corner to move it. Later previews on that client remember where you
+dragged it and adjust to fit the available space.
+Turn off **Auto-show floating preview** in **Settings → Browser** to
 open a right-panel tab instead. In the mobile app, open the agent's thread and tap the
 device button above the composer to watch the live screen and control it.
 On iOS layouts with an inspector, the device opens beside the thread. Maximize

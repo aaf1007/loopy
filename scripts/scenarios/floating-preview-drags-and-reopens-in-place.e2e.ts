@@ -58,16 +58,21 @@ test(
       await browser.mouse.move(handle.x, handle.y);
       await browser.mouse.down();
       for (let step = 1; step <= 8; step += 1) {
-        await browser.mouse.move(handle.x, handle.y - step * 12);
+        await browser.mouse.move(handle.x - step * 28, handle.y - step * 19);
       }
       await browser.mouse.up();
       await app.screenshot("after-drag");
+      const drop = { left: start.left - 224, top: start.top - 152 };
       const dropped = await box();
-      expect(dropped).toEqual({ ...start, top: start.top - 96 });
+      expect(dropped?.left).toBe(drop.left);
+      expect(dropped?.top).toBe(drop.top);
 
       await screen.getByRole("button", "Close floating preview").tap();
       await screen.getByRole("button", "Toggle right panel").tap();
-      expect(await float()).toEqual(dropped);
+      // The streamed page can change aspect ratio when the panel opens again.
+      const reopened = await float();
+      expect(reopened.left).toBe(drop.left);
+      expect(reopened.top).toBe(drop.top);
       await app.screenshot("after-reopen");
     } finally {
       await new Promise((resolve) => server.close(resolve));
