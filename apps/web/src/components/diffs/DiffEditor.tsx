@@ -116,9 +116,8 @@ export default function DiffEditor({
   return <WorkingFileEditor {...props} source={source} />;
 }
 
-const fileEditorCss =
+const editorCss =
   DIFF_SURFACE_THEME_UNSAFE_CSS +
-  FILE_EDITOR_UNSAFE_CSS +
   `
 [data-column-number][data-change="added"] { box-shadow: inset 3px 0 var(--color-emerald-500); }
 [data-column-number][data-change="modified"] { box-shadow: inset 3px 0 var(--color-blue-500); }
@@ -163,6 +162,8 @@ interface Place {
   /** Set only while the caret is on screen. */
   readonly caretLine: number | undefined;
 }
+
+const fileEditorCss = editorCss + FILE_EDITOR_UNSAFE_CSS;
 
 function WorkingFileEditor({
   source,
@@ -305,6 +306,10 @@ function WorkingFileEditor({
     setProjectFileQueryData(environmentId, cwd, relativePath, file.contents, target.revision);
     changeFileSaveSession(target, file.contents);
   };
+  const showComparison = (disk: typeof comparison) => {
+    setComparison(disk);
+    onFullFileChange(!disk && view.mode === "file");
+  };
   const options = {
     disableFileHeader: true,
     useTokenTransformer: true,
@@ -331,10 +336,6 @@ function WorkingFileEditor({
       if (kind) cell.dataset.change = kind;
       else delete cell.dataset.change;
     }
-  };
-  const showComparison = (disk: typeof comparison) => {
-    setComparison(disk);
-    onFullFileChange(!disk && view.mode === "file");
   };
   const compare = async () => {
     closing.current = false;

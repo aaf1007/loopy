@@ -36,13 +36,15 @@ test(
     await browser.keyboard.type("new ");
     await expect.poll(read).toBe("new working\n");
     await app.screenshot("inline");
+    await button("Split diff view").tap();
     await button("File").tap();
     await expect.poll(focused).toBe(true);
     await browser.keyboard.press("ControlOrMeta+z");
     await expect.poll(read).toBe("working\n");
     await app.screenshot("full-file");
-    await button("Split diff view").tap();
+    await expect(button("Split diff view")).not.toBeVisible();
     await button("Diff").last().tap();
+    await expect(button("Split diff view")).toBeVisible();
     await expect.poll(focused).toBe(true);
     await write("agent update\n");
     await browser.keyboard.type("mine ");
