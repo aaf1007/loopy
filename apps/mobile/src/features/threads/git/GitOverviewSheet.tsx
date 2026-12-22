@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/vcs";
 import type { ThreadRepositorySection } from "@t3tools/client-runtime/state/thread-repositories";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../../lib/changeRequestTerm";
 import {
@@ -50,6 +51,8 @@ import { useSelectedThreadGitActions } from "../../../state/use-selected-thread-
 import { useSelectedThreadGitState } from "../../../state/use-selected-thread-git-state";
 import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-worktree";
 import { vcsEnvironment } from "../../../state/vcs";
+import { RepositorySetupSection } from "./RepositorySetupSection";
+import { repositorySetupAction } from "./RepositorySetupSection.logic";
 import { menuItemIconName, statusSummary } from "./gitSheetComponents";
 import { ThreadRepositoryRows } from "./ThreadRepositoryRows";
 import {
@@ -197,6 +200,24 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             m,
           ),
   }));
+
+  const serverConfig = selectedEnvironmentRuntime?.serverConfig ?? null;
+  const setupAction = repositorySetupAction({
+    gitStatus: gitStatus.data,
+    canWriteSourceControl,
+    threadFolder:
+      repository !== undefined
+        ? null
+        : {
+            isScratch:
+              selectedThreadProject === null || serverConfig === null
+                ? null
+                : isScratchProject(selectedThreadProject, serverConfig.scratchWorkspaceRoot),
+            tracksRepositories: projectRepositoryCount > 0,
+            worktreePath: selectedThreadWorktreePath,
+            taskFolder,
+          },
+  });
 
   const term = changeRequestTermKind(
     sourceControlClients.get(gitStatus.data?.sourceControlProvider?.kind).changeRequest,
@@ -407,6 +428,24 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             />
           ) : null}
         </ListSection>
+      ) : null}
+
+      {setupAction !== null ? (
+        <RepositorySetupSection
+          action={setupAction}
+          repository={repository}
+          canWriteSourceControl={canWriteSourceControl}
+          busy={busy}
+          onPublish={() =>
+            presentRoute(() =>
+              navigation.navigate("GitPublish", {
+                environmentId: String(environmentId),
+                threadId: String(threadId),
+                ...repositoryParams,
+              }),
+            )
+          }
+        />
       ) : null}
 
       {listsRepositories ? (
