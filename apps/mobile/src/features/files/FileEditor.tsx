@@ -172,34 +172,36 @@ export function FileEditor(props: {
       return save(contents, latest.revision);
     }
     setSaving(null);
+    const title = gt("File changed on the computer");
+    const keep = { text: gt("Keep editing"), style: "cancel" as const };
+    if ("error" in latest) {
+      Dialog.alert(title, latest.error, [keep]);
+      return;
+    }
+    const reload = {
+      text: gt("Reload"),
+      style: "destructive" as const,
+      onPress: () => {
+        setReloaded(latest);
+        setTyped(null);
+        setUnconfirmed(null);
+      },
+    };
+    const overwrite = {
+      text: gt("Overwrite", { $context: "verb, replaces the file on the computer" }),
+      style: "destructive" as const,
+      onPress: () => void save(contents, latest.revision),
+    };
+    if (latest.byteLength > MOBILE_FILE_EDIT_MAX_BYTES) {
+      Dialog.alert(title, messages(FILE_TOO_LARGE_TO_EDIT), [keep, overwrite]);
+      return;
+    }
     Dialog.alert(
-      gt("File changed on the computer"),
-      "error" in latest
-        ? latest.error
-        : gt(
-            "It changed after you opened it. Reloading discards your edits. Overwriting replaces the computer's version.",
-          ),
-      [
-        { text: gt("Keep editing"), style: "cancel" },
-        ...("error" in latest
-          ? []
-          : [
-              {
-                text: gt("Reload"),
-                style: "destructive" as const,
-                onPress: () => {
-                  setReloaded(latest);
-                  setTyped(null);
-                  setUnconfirmed(null);
-                },
-              },
-              {
-                text: gt("Overwrite", { $context: "verb, replaces the file on the computer" }),
-                style: "destructive" as const,
-                onPress: () => void save(contents, latest.revision),
-              },
-            ]),
-      ],
+      title,
+      gt(
+        "It changed after you opened it. Reloading discards your edits. Overwriting replaces the computer's version.",
+      ),
+      [keep, reload, overwrite],
     );
   };
 
@@ -265,6 +267,7 @@ export function FileEditor(props: {
               style={{
                 fontFamily: REVIEW_MONO_FONT_FAMILY,
                 fontSize: codeSurface.fontSize,
+                lineHeight: codeSurface.rowHeight,
                 paddingBottom: Math.max(insets.bottom, 16),
               }}
               accessibilityLabel={name}

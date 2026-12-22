@@ -160,7 +160,7 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ appearance: { codeWordBreak: true } }),
 }));
 vi.mock("../settings/appearance/useAppearanceCodeSurface", () => ({
-  useAppearanceCodeSurface: () => ({ codeSurface: { fontSize: 17 } }),
+  useAppearanceCodeSurface: () => ({ codeSurface: { fontSize: 17, rowHeight: 28 } }),
 }));
 vi.mock("../review/reviewDiffRendering", () => ({ REVIEW_MONO_FONT_FAMILY: "mono" }));
 vi.mock("../threads/ThreadRouteScreen", () => ({ ThreadRouteScreen: () => null }));
@@ -466,7 +466,7 @@ describe("editing", () => {
       autoCorrect: false,
       spellCheck: false,
       smartInsertDelete: false,
-      style: { fontFamily: "mono", fontSize: 17 },
+      style: { fontFamily: "mono", fontSize: 17, lineHeight: 28 },
     });
 
     await screen.type("one\nTWO");
@@ -517,14 +517,14 @@ describe("editing", () => {
 });
 
 describe("a file changed on the computer", () => {
-  const conflict = async () => {
+  const conflict = async (theirs = "theirs") => {
     const screen = await openFile({ "a.ts": "one" });
     await screen.edit();
     await screen.type("mine");
-    screen.computer.disk.set("a.ts", "theirs");
+    screen.computer.disk.set("a.ts", theirs);
     screen.tap("Save");
     await vi.waitFor(() => expect(fixture.dialog?.title).toBe("File changed on the computer"));
-    expect(screen.computer.disk.get("a.ts")).toBe("theirs");
+    expect(screen.computer.disk.get("a.ts")).toBe(theirs);
     return screen;
   };
 
@@ -545,6 +545,13 @@ describe("a file changed on the computer", () => {
     await screen.type("theirs, edited");
     screen.tap("Save");
     await vi.waitFor(() => expect(screen.viewer()).toBe("theirs, edited"));
+  });
+
+  it("does not reload a version that outgrew the size limit, but can overwrite it", async () => {
+    using screen = await conflict("x".repeat(64 * 1024 + 1));
+    await expect(screen.choose("Reload")).rejects.toThrow("No Reload");
+    await screen.choose("Overwrite");
+    await vi.waitFor(() => expect(screen.viewer()).toBe("mine"));
   });
 
   it("overwrites only the version the person was told about", async () => {
