@@ -343,6 +343,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "subscription-reserve",
+    title: msg("Subscription reserve"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("subagent delegate quota usage limit weekly keep percent account fallback order"),
+    ],
+    environmentOnly: true,
+  },
+  {
     id: "default-permissions",
     title: msg("Permissions"),
     to: "/settings/threads",

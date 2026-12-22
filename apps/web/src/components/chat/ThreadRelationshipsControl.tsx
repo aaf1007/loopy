@@ -566,6 +566,7 @@ export function ThreadRelationshipsPanel(props: {
           modelSelection: subagent.modelSelection,
           delegatedRole: subagent.role,
           modelSource: subagent.modelSource,
+          reserveCheck: subagent.reserveCheck,
         },
       ]),
   );
@@ -876,6 +877,7 @@ export function ThreadRelationshipsPanel(props: {
         modelSelection={agent.modelSelection}
         role={agent.delegatedRole}
         modelSource={agent.modelSource}
+        reserveCheck={agent.reserveCheck}
         provider={provider}
         providers={providers}
         driver={providerDriver}

@@ -551,6 +551,7 @@ function SubagentTimelineLink(props: {
           modelSelection={agent?.modelSelection}
           role={agent?.role}
           modelSource={agent?.modelSource}
+          reserveCheck={agent?.reserveCheck}
           status={liveStatus}
           result={agent?.result ?? props.result}
           progress={agent?.progress ?? props.progress}
@@ -566,6 +567,7 @@ function SubagentTimelineTooltip(
     modelSelection: OrchestrationV2Subagent["modelSelection"];
     role: OrchestrationV2Subagent["role"];
     modelSource: OrchestrationV2Subagent["modelSource"];
+    reserveCheck: OrchestrationV2Subagent["reserveCheck"];
     elapsed: ReactNode;
   },
 ) {
@@ -590,6 +592,7 @@ function SubagentTimelineTooltip(
       modelSelection={props.modelSelection}
       role={props.role}
       modelSource={props.modelSource}
+      reserveCheck={props.reserveCheck}
       provider={providers.find((provider) => provider.instanceId === props.providerInstanceId)}
       providers={providers}
       driver={props.driver}

@@ -22,7 +22,11 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
-import { DELEGATED_TASK_MODEL_SETTINGS, delegatedTaskModelFields } from "./delegatedTask.ts";
+import {
+  DELEGATED_TASK_MODEL_SETTINGS,
+  DelegatedTaskReserve,
+  delegatedTaskModelFields,
+} from "./delegatedTask.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
@@ -1661,6 +1665,10 @@ export const ServerSettings = Schema.Struct({
   ...delegatedTaskModelFields(
     Schema.NullOr(ModelSelection).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   ),
+  /** One whole value: a patch replaces it. */
+  delegatedTaskReserve: Schema.NullOr(DelegatedTaskReserve).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
 
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -2062,6 +2070,7 @@ export const ServerSettingsPatch = Schema.Struct({
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
   ...delegatedTaskModelFields(Schema.optionalKey(Schema.NullOr(ModelSelection))),
+  delegatedTaskReserve: Schema.optionalKey(Schema.NullOr(DelegatedTaskReserve)),
   pullRequestMergeMethod: Schema.optionalKey(Schema.NullOr(PullRequestMergeMethod)),
   observability: Schema.optionalKey(
     Schema.Struct({

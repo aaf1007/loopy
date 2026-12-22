@@ -10340,6 +10340,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         modelSelection: command.modelSelection,
         ...(command.role === undefined ? {} : { role: command.role }),
         ...(command.modelSource === undefined ? {} : { modelSource: command.modelSource }),
+        ...(command.reserveCheck === undefined ? {} : { reserveCheck: command.reserveCheck }),
         ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
         status: "running",
         result: null,
@@ -10628,9 +10629,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       model: run.modelSelection.model,
       modelSelection: run.modelSelection,
       // The original request does not explain a model chosen in the child since.
-      modelSource: Equal.equals(run.modelSelection, original.modelSelection)
-        ? original.modelSource
-        : undefined,
+      ...(Equal.equals(run.modelSelection, original.modelSelection)
+        ? {}
+        : { modelSource: undefined, reserveCheck: undefined }),
       prompt: command.text,
       title: child.title,
       completionWake: "always",

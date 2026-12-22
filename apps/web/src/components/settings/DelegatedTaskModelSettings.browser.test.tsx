@@ -44,12 +44,14 @@ vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => state.save) as never,
 }));
+vi.mock(import("../../hooks/useNowMinute"), () => ({ useNowMinute: () => "2026-12-22T00:00" }));
 vi.mock(import("../files/projectFilesQueryState"), async (original) => ({
   ...(await original()),
   getProjectFileQueryAtom: () => missingProjectFile,
 }));
 
 import { DelegatedTaskModelSettings } from "./DelegatedTaskModelSettings";
+import { DelegatedTaskReserveSettings } from "./DelegatedTaskReserveSettings";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 
@@ -85,12 +87,28 @@ function Panel({ project }: { readonly project: boolean }) {
       onChange={() => {}}
     >
       <DelegatedTaskModelSettings />
+      <DelegatedTaskReserveSettings />
     </SettingsScopeProvider>
   );
 }
 
-async function setup(options: { readonly settings?: ServerSettingsPatch; project?: boolean }) {
-  state.settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, options.settings ?? {});
+async function setup(options: {
+  readonly settings?: ServerSettingsPatch;
+  readonly providers?: readonly ServerProvider[];
+  readonly project?: boolean;
+}) {
+  state.settings = applyServerSettingsPatch(
+    {
+      ...DEFAULT_SERVER_SETTINGS,
+      providerInstances: Object.fromEntries(
+        (options.providers ?? []).map(({ instanceId, driver }) => [
+          instanceId,
+          { driver, enabled: true },
+        ]),
+      ),
+    },
+    options.settings ?? {},
+  );
   state.providers = [
     {
       instanceId: codex,
@@ -110,6 +128,7 @@ async function setup(options: { readonly settings?: ServerSettingsPatch; project
       slashCommands: [],
       skills: [],
     },
+    ...(options.providers ?? []),
   ];
   state.projects = [
     {
@@ -199,5 +218,132 @@ describe("delegated task model settings", () => {
       .toBeVisible();
     await expect.element(separateModel("Review")).toBeChecked();
     expect(state.settings.delegatedReviewModelSelection).toEqual(gone);
+  });
+});
+
+describe("subscription reserve settings", () => {
+  const toggle = page.getByRole("switch", { name: "Keep a reserve from delegated tasks" });
+  const percent = (account: string) =>
+    page.getByRole("textbox", { name: `Percent of ${account} to keep` });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+
+  const account = (
+    id: string,
+    model: string,
+    left: number,
+    overrides: Partial<ServerProvider> = {},
+  ): ServerProvider => {
+    const checkedAt = "2026-12-22T00:00:00.000Z";
+    return {
+      instanceId: ProviderInstanceId.make(id),
+      driver: ProviderDriverKind.make("codex"),
+      displayName: id,
+      enabled: true,
+      installed: true,
+      version: "test",
+      status: "ready",
+      auth: { status: "authenticated", type: "chatgpt", email: `${id}@example.com` },
+      checkedAt,
+      models: [{ slug: model, name: model, isCustom: false, capabilities: null }],
+      slashCommands: [],
+      skills: [],
+      usageLimits: {
+        checkedAt,
+        windows: [{ id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 100 - left }],
+      },
+      ...overrides,
+    };
+  };
+  const personal = account("personal", "gpt-5.5", 8);
+  const work = account("work", "gpt-5.6", 90);
+  const fallback = (provider: ServerProvider) => ({
+    instanceId: provider.instanceId,
+    model: provider.models[0]!.slug,
+  });
+
+  it("starts off, then saves a reserve and keeps it when turned off again", async () => {
+    await using _screen = await setup({ providers: [personal, work] });
+    await expect.element(toggle).not.toBeChecked();
+    await expect.element(percent("personal")).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    await expect.element(page.getByText("Weekly: 8% left")).toBeVisible();
+    // The default account in this fixture reports no usage, so there is nothing to keep of it.
+    await expect.element(percent("Codex")).not.toBeInTheDocument();
+    await userEvent.fill(percent("personal"), "20");
+    await userEvent.tab();
+    await expect.element(percent("personal")).toHaveValue("20");
+    await expect
+      .poll(() => state.settings.delegatedTaskReserve)
+      .toEqual({ enabled: true, accounts: { personal: 20 }, fallbacks: [] });
+
+    await userEvent.fill(percent("personal"), "0");
+    await userEvent.tab();
+    await expect.poll(() => state.settings.delegatedTaskReserve?.accounts).toEqual({});
+
+    await userEvent.fill(percent("personal"), "20");
+    await userEvent.tab();
+    await expect
+      .poll(() => state.settings.delegatedTaskReserve?.accounts)
+      .toEqual({ personal: 20 });
+    await userEvent.click(toggle);
+    await expect.element(percent("personal")).not.toBeInTheDocument();
+    expect(state.settings.delegatedTaskReserve).toEqual({
+      enabled: false,
+      accounts: { personal: 20 },
+      fallbacks: [],
+    });
+  });
+
+  it("adds, reorders and removes fallbacks, and says why one is skipped", async () => {
+    const gone = { instanceId: ProviderInstanceId.make("gone"), model: "opus" };
+    await using _screen = await setup({
+      providers: [personal, work],
+      settings: {
+        delegatedTaskReserve: {
+          enabled: true,
+          accounts: { [personal.instanceId]: 20 },
+          fallbacks: [gone, fallback(personal), { instanceId: codex, model: cheap.model }],
+        },
+      },
+    });
+    const saved = () => state.settings.delegatedTaskReserve?.fallbacks;
+    await expect
+      .element(
+        page.getByText(
+          "This provider is not available on this environment. Skipped until that changes.",
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Weekly has 8% left. Skipped until it resets."))
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByText("No subscription limit is reported for this model, so it is never used."),
+      )
+      .toBeVisible();
+    await expect.element(button("Move fallback 1 up")).toBeDisabled();
+    await expect.element(button("Move fallback 3 down")).toBeDisabled();
+
+    await userEvent.click(button("Remove fallback 1"));
+    await userEvent.click(button("Remove fallback 2"));
+    await expect.poll(saved).toEqual([fallback(personal)]);
+
+    await userEvent.click(button("Add a fallback"));
+    await userEvent.fill(page.getByPlaceholder(/Search models/), "gpt-5.6");
+    await userEvent.click(page.getByRole("option", { name: /gpt-5\.6/ }));
+    await expect.poll(saved).toEqual([fallback(personal), fallback(work)]);
+
+    await userEvent.click(button("Move fallback 2 up"));
+    await expect.poll(saved).toEqual([fallback(work), fallback(personal)]);
+    await expect.element(page.getByText("Fallback 1 · work")).toBeVisible();
+    await expect.element(page.getByText("Fallback 2 · personal")).toBeVisible();
+  });
+
+  it("is not offered for a project, whose tasks use the environment's accounts", async () => {
+    await using _screen = await setup({ providers: [personal], project: true });
+    await expect.element(separateModel("Review")).toBeVisible();
+    await expect.element(toggle).not.toBeInTheDocument();
   });
 });

@@ -31,6 +31,7 @@ type SubagentRowSubagent = Pick<
   | "modelSelection"
   | "role"
   | "modelSource"
+  | "reserveCheck"
   | "driver"
   | "providerInstanceId"
   | "title"
@@ -100,7 +101,7 @@ export function SubagentRow(props: {
         </View>
         <SubagentMetadata environmentId={props.environmentId} subagent={props.subagent} />
         {modelNote ? (
-          <Text numberOfLines={1} className="text-xs text-foreground-muted">
+          <Text numberOfLines={3} className="text-xs text-foreground-muted">
             {modelNote}
           </Text>
         ) : null}

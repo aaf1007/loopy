@@ -4,7 +4,11 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Struct from "effect/Struct";
 
 import { AuthMcpClientAccess } from "./auth.ts";
-import { DelegatedTaskModelSource, DelegatedTaskRole } from "./delegatedTask.ts";
+import {
+  DelegatedTaskModelSource,
+  DelegatedTaskReserveCheck,
+  DelegatedTaskRole,
+} from "./delegatedTask.ts";
 import {
   ContextTransferId,
   EnvironmentId,
@@ -244,6 +248,8 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   options: Schema.optional(Schema.Array(ProviderOptionSelection)),
   /** What picked the model; absent when an older server or a linked environment started it. */
   modelSource: Schema.optional(DelegatedTaskModelSource),
+  /** Present only when the user's reserve moved the task or could not be checked. */
+  reserveCheck: Schema.optional(DelegatedTaskReserveCheck),
   summary: Schema.NullOr(Schema.String),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({

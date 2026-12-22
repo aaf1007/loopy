@@ -1,5 +1,6 @@
 import type {
   DelegatedTaskModelSource,
+  DelegatedTaskReserveCheck,
   DelegatedTaskRole,
   ModelSelection,
   OrchestrationV2TurnItemStatus,
@@ -162,13 +163,34 @@ const DELEGATED_TASK_MODEL_SOURCE_LABELS: Record<DelegatedTaskModelSource, strin
   project: msg("Model from project default"),
   environment: msg("Model from environment default"),
   parent: msg("Same model as parent"),
+  fallback: msg("Approved fallback model"),
 };
 
-/** A delegated task's role and what picked its model; null for subagents a provider started itself. */
+function reserveCheckNote(
+  { account, reservePercent, limit }: DelegatedTaskReserveCheck,
+  resolve: MFunctionType,
+): string {
+  return limit === undefined
+    ? resolve(msg("{account} usage unknown, reserve not applied", { account }))
+    : resolve(
+        msg("{account} {limit} had {left}% left, {reserve}% reserved", {
+          account,
+          limit: limit.label,
+          left: limit.remainingPercent,
+          reserve: reservePercent,
+        }),
+      );
+}
+
+/**
+ * A delegated task's role, what picked its model and which limit moved it; null for subagents a
+ * provider started itself.
+ */
 export function delegatedTaskModelNote(
   task: {
     readonly role?: DelegatedTaskRole | undefined;
     readonly modelSource?: DelegatedTaskModelSource | undefined;
+    readonly reserveCheck?: DelegatedTaskReserveCheck | undefined;
   },
   resolve: MFunctionType = mFallback,
 ): string | null {
@@ -178,6 +200,7 @@ export function delegatedTaskModelNote(
       ...(task.modelSource === undefined
         ? []
         : [resolve(DELEGATED_TASK_MODEL_SOURCE_LABELS[task.modelSource])]),
+      ...(task.reserveCheck === undefined ? [] : [reserveCheckNote(task.reserveCheck, resolve)]),
     ].join(" · ") || null
   );
 }

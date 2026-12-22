@@ -64,7 +64,11 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { BotBinding, BotSelection } from "./bots.ts";
-import { DelegatedTaskModelSource, DelegatedTaskRole } from "./delegatedTask.ts";
+import {
+  DelegatedTaskModelSource,
+  DelegatedTaskReserveCheck,
+  DelegatedTaskRole,
+} from "./delegatedTask.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
@@ -1058,6 +1062,7 @@ export const OrchestrationV2Subagent = Schema.Struct({
   /** The role and model source of an app-owned task, as they were when it was requested. */
   role: ForwardCompatibleOptional(DelegatedTaskRole),
   modelSource: ForwardCompatibleOptional(DelegatedTaskModelSource),
+  reserveCheck: ForwardCompatibleOptional(DelegatedTaskReserveCheck),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
@@ -3801,6 +3806,7 @@ export const OrchestrationV2Command = Schema.Union([
     role: Schema.optional(DelegatedTaskRole),
     modelSelection: ModelSelection,
     modelSource: Schema.optional(DelegatedTaskModelSource),
+    reserveCheck: Schema.optional(DelegatedTaskReserveCheck),
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),

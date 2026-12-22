@@ -251,7 +251,12 @@ it("says what kind of task a subagent has and where its model came from", async 
         title: "Reviewer",
         model: "gpt-5.4-mini",
         role: "review",
-        modelSource: "project",
+        modelSource: "fallback",
+        reserveCheck: {
+          account: "Claude",
+          reservePercent: 20,
+          limit: { label: "Weekly", remainingPercent: 8 },
+        },
         status: "completed",
         result: null,
         startedAt: null,
@@ -270,7 +275,11 @@ it("says what kind of task a subagent has and where its model came from", async 
   );
   await screen.getByRole("button", { name: /Previous agents/ }).click();
   await userEvent.hover(screen.getByRole("button", { name: /Reviewer/ }));
-  await expect.element(page.getByText("Review · Model from project default")).toBeVisible();
+  await expect
+    .element(
+      page.getByText("Review · Approved fallback model · Claude Weekly had 8% left, 20% reserved"),
+    )
+    .toBeVisible();
 });
 
 it("keeps focus on the list when Show more pages reveal the last rows", async () => {

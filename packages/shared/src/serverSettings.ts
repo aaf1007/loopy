@@ -649,6 +649,9 @@ export function applyServerSettingsPatch(
     ...(patch.reviewGuideModelSelection !== undefined
       ? { reviewGuideModelSelection: patch.reviewGuideModelSelection }
       : {}),
+    ...(patch.delegatedTaskReserve !== undefined
+      ? { delegatedTaskReserve: patch.delegatedTaskReserve }
+      : {}),
     // Whole selections: deepMerge would keep the previous model's options.
     ...Object.fromEntries(
       Object.entries(patch).filter(
