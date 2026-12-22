@@ -140,7 +140,7 @@ const connectionAtom = Atom.make(Option.some({ httpBaseUrl: "https://host.test" 
 const historyAtom = Atom.make({ hasMoreHistory: false });
 
 function thread(): OrchestrationV2ThreadProjection {
-  const ordinals = [1, 2, 3];
+  const ordinals = [1, 2, 3, 4];
   return {
     ...v2Projection,
     thread: { ...v2Projection.thread, activeProviderThreadId: providerThreadId },
@@ -151,7 +151,7 @@ function thread(): OrchestrationV2ThreadProjection {
         providerSessionId: ProviderSessionId.make("session"),
         appThreadId: v2ThreadId,
         ownerNodeId: null,
-        lastRunOrdinal: 3,
+        lastRunOrdinal: 4,
       },
     ],
     runs: ordinals.map((ordinal) => ({
@@ -196,7 +196,7 @@ const quietThreadAtom = Atom.make((get) => ({
 
 function setRuns(
   patch: (run: { readonly ordinal: number }) => object,
-  lastRunOrdinal: number | null = 3,
+  lastRunOrdinal: number | null = 4,
 ) {
   const current = Option.getOrThrow(appAtomRegistry.get(detailAtom).data);
   appAtomRegistry.set(detailAtom, {
@@ -216,6 +216,28 @@ const file = (name: string) => ({
   mimeType: "text/plain",
   sizeBytes: 3,
 });
+const base = { version: 1 } as const;
+const annotated = {
+  id: "message-4" as MessageId,
+  text: "Fix [app.ts:3](t3-context://v1/review-comment/comment-1) [Terminal 1:4](t3-context://v1/terminal/terminal-1) [Button](t3-context://v1/preview-annotation/annotation-1)",
+  context: {
+    version: 1,
+    records: [
+      { ...base, kind: "review-comment", contextId: "comment-1", text: "Keep it configurable." },
+      { ...base, kind: "terminal", contextId: "terminal-1", text: "ls" },
+      {
+        ...base,
+        kind: "preview-annotation",
+        contextId: "annotation-1",
+        screenshotContextId: "image-1",
+      },
+      { ...base, kind: "image", contextId: "image-1", attachmentId: "shot" },
+    ],
+  },
+  attachments: [
+    { type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 3 },
+  ],
+};
 const messages: ReadonlyArray<RewindableMessage> = [
   { id: "message-1" as MessageId, text: "First" },
   {
@@ -228,6 +250,7 @@ const messages: ReadonlyArray<RewindableMessage> = [
     ],
   },
   { id: "message-3" as MessageId, text: "", attachments: [file("only.log")] },
+  annotated as unknown as RewindableMessage,
 ];
 
 let root: Root;
@@ -388,7 +411,7 @@ it("rewinds nothing when a turn starts while the confirmation is open", async ()
   await render();
   await openConfirmation("message-2");
   await act(async () =>
-    setRuns((run) => (run.ordinal === 3 ? { status: "running", completedAt: null } : {})),
+    setRuns((run) => (run.ordinal === 4 ? { status: "running", completedAt: null } : {})),
   );
   await choose("Revert and keep changes");
   await vi.waitFor(() =>
@@ -407,6 +430,52 @@ it("shows the server's reason and leaves the draft alone when the rewind is refu
   expect(getComposerDraftSnapshot(draftKey).text).toBe("Half-written reply");
   expect(mocks.deleted).toHaveLength(2);
   expect(mocks.focus).not.toHaveBeenCalled();
+});
+
+it("puts the message in the draft when the connection drops before the rewind is confirmed", async () => {
+  setComposerDraftText(draftKey, "Half-written reply");
+  mocks.revert.mockResolvedValue(
+    AsyncResult.fail({ _tag: "RpcClientError", message: "socket closed" }),
+  );
+  await render();
+  await openConfirmation("message-2");
+  await choose("Revert and keep changes");
+  await vi.waitFor(() => expect(composerError()).toMatch(/^Could not confirm the rewind\./));
+  const draft = getComposerDraftSnapshot(draftKey);
+  expect(draft.text.startsWith(`Half-written reply\n\n${messages[1]!.text} `)).toBe(true);
+  expect(draft.attachments).toHaveLength(2);
+  expect(mocks.deleted).toEqual([]);
+  expect(mocks.focus).not.toHaveBeenCalled();
+});
+
+it("puts the message in the draft when the rewind takes too long to confirm", async () => {
+  mocks.revert.mockResolvedValue(AsyncResult.success(undefined));
+  await render();
+  await openConfirmation("message-1");
+  vi.useFakeTimers();
+  try {
+    await choose("Revert and keep changes");
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(composerError()).toMatch(/^Could not confirm the rewind\./);
+  expect(getComposerDraftSnapshot(draftKey).text).toBe("First");
+  expect(editButton("message-1")!.disabled).toBe(false);
+});
+
+it("brings back code comments, terminal text and an annotation with its screenshot", async () => {
+  await render();
+  await openConfirmation("message-4");
+  await choose("Revert and keep changes");
+  await vi.waitFor(() => expect(mocks.focus).toHaveBeenCalled());
+  const draft = getComposerDraftSnapshot(draftKey);
+  expect(draft.text).toBe(annotated.text);
+  const [shot] = draft.attachments;
+  expect(draft.context?.records).toEqual([
+    ...annotated.context.records.slice(0, 3),
+    { ...annotated.context.records[3], attachmentId: shot!.id },
+  ]);
 });
 
 it("disables editing while working or rewinding and hides it without a checkpoint", async () => {

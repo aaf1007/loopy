@@ -1749,6 +1749,7 @@
   "164ccef2f6f8f0e0": "Schaffe im Eingabefeld Platz für die Anhänge dieser Nachricht, bevor du zurückspulst.",
   "a1a6c1ef08a738c3": "Einige Repositorys wurden nicht zurückgespult",
   "a2bc145cd8bf6c29": "{count, plural, one {{repositories} hatte keinen Snapshot von vor diesen Runden und behält daher die Änderungen. Prüfe dort die nicht committeten Änderungen.} other {{repositories} hatten keinen Snapshot von vor diesen Runden und behalten daher die Änderungen. Prüfe dort die nicht committeten Änderungen.}}",
+  "681fbbf713a8a130": "Das Zurückspulen konnte nicht bestätigt werden. Deine Nachricht ist wieder im Eingabefeld.",
   "52d1d17102318779": "Thread-Zustand konnte nicht zurückgesetzt werden.",
   "2c550c1d3c7bb8ba": "Entferne Anhänge aus dem Entwurf, bevor du diese Nachricht wiederherstellst. Nachrichten können höchstens {max} Anhänge enthalten.",
   "6112d1a87300d1d0": "Die nicht gesendete Nachricht konnte nicht wiederhergestellt werden.",

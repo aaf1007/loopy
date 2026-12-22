@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { recallableComposerPrompt } from "./composerRecall.ts";
+import type { OrchestrationMessageContext } from "@t3tools/contracts";
+
+import {
+  recallableComposerPrompt,
+  recallComposerMessage,
+  recallComposerMessageWithContext,
+} from "./composerRecall.ts";
 
 describe("recallableComposerPrompt", () => {
   it.each([
@@ -62,5 +68,71 @@ describe("recallableComposerPrompt", () => {
       "Look at [Terminal](t3-context://v1/terminal/term-1) please\n    indented  code\n![image](t3-context://v1/image/img-1)";
     expect(recallableComposerPrompt(sent)).toBe("Look at please\n    indented  code");
     expect(recallableComposerPrompt("![image](t3-context://v1/image/img-1)")).toBe("");
+  });
+});
+
+describe("recallComposerMessageWithContext", () => {
+  const comment = {
+    version: 1,
+    kind: "review-comment",
+    contextId: "comment-1",
+    label: "app.ts:3",
+    sectionId: "unstaged",
+    sectionTitle: "Unstaged",
+    filePath: "src/app.ts",
+    startIndex: 0,
+    endIndex: 0,
+    rangeLabel: "3",
+    text: "Keep this configurable.",
+    diff: "+const limit = 3;",
+  };
+  const terminal = {
+    version: 1,
+    kind: "terminal",
+    contextId: "terminal-1",
+    label: "Terminal 1:4",
+    terminalId: "term-1",
+    terminalLabel: "Terminal 1",
+    lineStart: 4,
+    lineEnd: 4,
+    text: "ls",
+  };
+  const image = {
+    version: 1,
+    kind: "image",
+    contextId: "image-1",
+    label: "shot.png",
+    attachmentId: "shot",
+    name: "shot.png",
+    mimeType: "image/png",
+    sizeBytes: 3,
+  };
+  const message = {
+    text: "Fix [app.ts:3](t3-context://v1/review-comment/comment-1) and [Terminal 1:4](t3-context://v1/terminal/terminal-1) ![shot.png](t3-context://v1/image/image-1)",
+    context: {
+      version: 1,
+      records: [comment, terminal, image, { ...terminal, contextId: "terminal-unused" }],
+    } as unknown as OrchestrationMessageContext,
+  };
+
+  it("keeps comments and terminal text, and leaves attachments and unused records out", () => {
+    expect(recallComposerMessageWithContext(message)).toEqual({
+      prompt:
+        "Fix [app.ts:3](t3-context://v1/review-comment/comment-1) and [Terminal 1:4](t3-context://v1/terminal/terminal-1)",
+      records: [comment, terminal],
+    });
+    // Prompt history still recalls the words and mentions alone.
+    expect(recallComposerMessage(message)).toEqual({
+      prompt: "Fix and",
+      mentions: { threadContexts: [], environmentContexts: [] },
+    });
+  });
+
+  it("turns context an older version wrote into the text back into chips", () => {
+    const recalled = recallComposerMessageWithContext({
+      text: "Investigate this\n\n<terminal_context>\n- Terminal 1 lines 12-13:\n  12 | git status\n  13 | On branch main\n</terminal_context>",
+    });
+    expect(recalled.prompt).toMatch(/^Investigate this[\s\S]*t3-context:\/\/v1\/terminal\//);
+    expect(recalled.records).toMatchObject([{ kind: "terminal", lineStart: 12, lineEnd: 13 }]);
   });
 });

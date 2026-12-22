@@ -1749,6 +1749,7 @@
   "164ccef2f6f8f0e0": "Abra espaço para os anexos desta mensagem no editor de mensagens antes de voltar.",
   "a1a6c1ef08a738c3": "Alguns repositórios não foram revertidos",
   "a2bc145cd8bf6c29": "{count, plural, one {{repositories} não tinha snapshot de antes destes turnos, então mantém as alterações. Verifique as alterações sem commit lá.} other {{repositories} não tinham snapshot de antes destes turnos, então mantêm as alterações. Verifique as alterações sem commit lá.}}",
+  "681fbbf713a8a130": "Não foi possível confirmar a volta. Sua mensagem voltou para o editor de mensagens.",
   "52d1d17102318779": "Falha ao reverter o estado da thread.",
   "2c550c1d3c7bb8ba": "Remova os anexos do rascunho antes de restaurar esta mensagem. As mensagens podem conter no máximo {max} anexos.",
   "6112d1a87300d1d0": "Não foi possível restaurar a mensagem não enviada.",

@@ -1749,6 +1749,7 @@
   "164ccef2f6f8f0e0": "Make room for this message's attachments in the composer before rewinding.",
   "a1a6c1ef08a738c3": "Some repositories were not rewound",
   "a2bc145cd8bf6c29": "{count, plural, one {{repositories} had no snapshot from before these turns, so it keeps the changes. Check the uncommitted changes there.} other {{repositories} had no snapshot from before these turns, so they keep the changes. Check the uncommitted changes there.}}",
+  "681fbbf713a8a130": "Could not confirm the rewind. Your message is back in the composer.",
   "52d1d17102318779": "Failed to revert thread state.",
   "2c550c1d3c7bb8ba": "Remove attachments from the draft before restoring this message. Messages can contain at most {max} attachments.",
   "6112d1a87300d1d0": "The unsent message could not be restored.",
