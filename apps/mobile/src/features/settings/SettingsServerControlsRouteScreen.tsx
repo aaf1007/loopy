@@ -33,6 +33,8 @@ import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { IssueTrackerSection } from "./components/IssueTrackerSection";
 import { SourceControlProvidersSection } from "./components/SourceControlProvidersSection";
+import { StorageCleanupSection } from "./components/StorageCleanupSection";
+import { WorktreeCleanupSection } from "./components/WorktreeCleanupSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
 import { SnoozeOptionsSection } from "./components/SnoozeOptionsSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
@@ -552,6 +554,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   }}
                   onChange={write}
                 />
+                {projectSelected ? null : (
+                  <WorktreeCleanupSection
+                    targets={displayTargets}
+                    disabled={disabled}
+                    onChange={write}
+                  />
+                )}
               </>
             ) : null}
 
@@ -565,6 +574,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     )}
                   />
                 ) : null}
+                {!projectSelected ? <StorageCleanupSection environments={selectedTargets} /> : null}
                 {!projectSelected ? (
                   <SettingsSection title={gt("Manage environments")}>
                     {selectedTargets.map((target) => (

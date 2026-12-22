@@ -54,6 +54,7 @@ const reactTests = [
   "src/features/settings/components/SnoozeOptionsSection.test.tsx",
   "src/features/settings/components/SettingsDragHandle.test.tsx",
   "src/features/settings/SettingsProviderModelsRouteScreen.test.tsx",
+  "src/features/settings/components/StorageCleanup.test.tsx",
   "src/features/threads/ThreadMarkdownImage.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",
   "src/features/threads/BotProjectThreadCard.test.tsx",

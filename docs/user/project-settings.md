@@ -365,7 +365,9 @@ server waits for sessions and terminals to stop and retries skipped worktrees af
 Existing prompts for deleting a worktree manually remain available when this policy is off.
 
 Choose **Delete now** to run the enabled rules immediately. The latest results show which
-worktrees were removed or kept and why, plus any failures.
+worktrees were removed or kept and why, plus any failures. On mobile, both are in
+**Settings → Maintenance**. The rules set in days, **Keep worktrees with local changes** and
+project rules are changed on web or desktop.
 Results also list folders in the worktree folder that no thread uses, with their sizes; cleanup never removes them, so remove them manually if you want.
 
 The inactive and settled retention periods also apply to the folders of

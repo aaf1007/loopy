@@ -103,6 +103,7 @@ import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
 import { SettingsNavigationRouteScreen } from "./features/settings/SettingsNavigationRouteScreen";
 import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppearanceRouteScreen";
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
+import { SettingsStorageCleanupRouteScreen } from "./features/settings/SettingsStorageCleanupRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
 import { DefaultModelPickerRouteScreen } from "./features/settings/DefaultModelSettings";
 import { SettingsProviderAccountsRouteScreen } from "./features/settings/SettingsProviderAccountsRouteScreen";
@@ -187,6 +188,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   SettingsProviderAccounts: msg("Providers"),
   SettingsProviderModels: msg("Models"),
   SettingsEnvironmentMaintenance: msg("Maintenance"),
+  SettingsStorageCleanup: msg("Last run"),
   SettingsNotifications: msg("Notifications"),
   SettingsThreads: msg("Threads"),
   SettingsAbout: msg("About"),
@@ -305,6 +307,11 @@ const SETTINGS_SCREENS = {
   SettingsEnvironmentMaintenance: createNativeStackScreen({
     screen: SettingsEnvironmentMaintenanceRouteScreen,
     linking: "settings/maintenance",
+    options: settingsPage(),
+  }),
+  SettingsStorageCleanup: createNativeStackScreen({
+    screen: SettingsStorageCleanupRouteScreen,
+    linking: "settings/maintenance/:environmentId",
     options: settingsPage(),
   }),
   SettingsNotifications: createNativeStackScreen({
