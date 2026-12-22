@@ -1,8 +1,9 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { recallComposerMessage } from "@t3tools/client-runtime/composer-recall";
+import { recallComposerMessageWithContext } from "@t3tools/client-runtime/composer-recall";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { parseThreadKey } from "@t3tools/client-runtime/state/entities";
 import {
+  isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
@@ -13,6 +14,7 @@ import {
 import {
   deriveThreadRewindTurnCounts,
   findRevertCheckpoint,
+  isThreadRewindTimeoutError,
   waitForThreadRewind,
 } from "@t3tools/client-runtime/state/thread-rewind";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
@@ -40,6 +42,7 @@ import { msg } from "gt-react-native";
 import * as Dialog from "../components/ui/Dialog";
 import { m } from "../i18n/messages";
 import { downloadAttachmentForPreview } from "../lib/attachmentDownload";
+import { referencedComposerContext, uploadedComposerContext } from "../lib/composerContext";
 import {
   composerStripAttachments,
   createRestoredComposerAttachment,
@@ -54,6 +57,7 @@ import { hasComposerDraftOperation } from "./composerDraftOperations";
 import { environmentSession, readEnvironmentScope } from "./session";
 import { clearThreadComposerError, setThreadComposerError } from "./thread-composer-error";
 import { threadOutboxManager } from "./thread-outbox";
+import { shouldRetryThreadOutboxDelivery } from "./thread-outbox-model";
 import { environmentThreadDetails } from "./threads";
 import {
   appendComposerDraftAttachments,
@@ -206,11 +210,19 @@ function restoreMessageToDraft(
   message: RewindableMessage,
   attachments: ReadonlyArray<DraftComposerAttachment>,
 ): void {
-  const { prompt, mentions } = recallComposerMessage(message);
+  const { prompt, records: recalled } = recallComposerMessageWithContext(message);
   const draft = getComposerDraftSnapshot(draftKey);
   if (prompt.length > 0) {
     appendComposerDraftText(draftKey, draft.text.length > 0 ? `\n\n${prompt}` : prompt);
-    const records = [...mentions.threadContexts, ...mentions.environmentContexts];
+    // An annotation shows its screenshot through that image's own record.
+    const rebound = uploadedComposerContext(
+      message.context,
+      message.attachments ?? [],
+      attachments,
+    )?.records.filter((record) => "attachmentId" in record);
+    const records =
+      referencedComposerContext(prompt, { version: 1, records: [...recalled, ...(rebound ?? [])] })
+        ?.records ?? [];
     if (records.length > 0) {
       const restoredIds = new Set<string>(records.map((record) => record.contextId));
       setComposerDraftContext(draftKey, {
@@ -239,9 +251,10 @@ function restoreMessageToDraft(
 }
 
 /**
- * Reverts the thread to before `message` and puts that message's text, mentions and attachments
+ * Reverts the thread to before `message` and puts that message's text, context and attachments
  * back in the draft. Reads the thread live, because the confirmation can stay open while it moves.
- * On failure the draft is untouched and the thread shows the error; resolves whether it rewound.
+ * A refused rewind leaves the draft untouched. One that was never confirmed may still have removed
+ * the message, so it fills the draft too. Both show the error; resolves whether it rewound.
  */
 export async function rewindThreadToMessage(input: {
   readonly ref: ScopedThreadRef;
@@ -268,6 +281,13 @@ export async function rewindThreadToMessage(input: {
     appAtomRegistry.set(rewindingThreadKeysAtom, keys);
   };
   let attachments: ReadonlyArray<DraftComposerAttachment> = [];
+  let connectionLost = false;
+  const restoreToDraft = () => {
+    const restored = attachments;
+    // The draft owns the files from here, so a later failure must not delete them.
+    attachments = [];
+    restoreMessageToDraft(draftKey, message, restored);
+  };
   setRewinding(true);
   clearThreadComposerError(threadKey);
   try {
@@ -321,15 +341,16 @@ export async function rewindThreadToMessage(input: {
                 : { checkpointId: checkpoint.id, scopeId: checkpoint.scopeId }),
             },
           });
-          if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+          if (result._tag !== "Failure") return;
+          const error = squashAtomCommandFailure(result);
+          connectionLost =
+            isAtomCommandInterrupted(result) || shouldRetryThreadOutboxDelivery(error);
+          throw error;
         },
       },
       m,
     );
-    const restored = attachments;
-    // The draft owns the files from here, so a later failure must not delete them.
-    attachments = [];
-    restoreMessageToDraft(draftKey, message, restored);
+    restoreToDraft();
     if (unrestored.length > 0) {
       Dialog.alert(
         m(msg("Some repositories were not rewound")),
@@ -343,6 +364,14 @@ export async function rewindThreadToMessage(input: {
     }
     return true;
   } catch (error) {
+    if (connectionLost || isThreadRewindTimeoutError(error)) {
+      restoreToDraft();
+      setThreadComposerError(
+        threadKey,
+        m(msg("Could not confirm the rewind. Your message is back in the composer.")),
+      );
+      return false;
+    }
     await discardAttachments(attachments);
     setThreadComposerError(
       threadKey,

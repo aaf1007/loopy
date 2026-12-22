@@ -10,6 +10,7 @@ import type {
   RunId,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { Atom, AtomRegistry } from "effect/reactivity";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -176,6 +177,13 @@ export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | nu
   return available;
 }
 
+/** The server never refused the rewind, so it may still have happened. */
+export class ThreadRewindTimeoutError extends Schema.TaggedError<ThreadRewindTimeoutError>()(
+  "ThreadRewindTimeoutError",
+  { message: Schema.String },
+) {}
+export const isThreadRewindTimeoutError = Schema.is(ThreadRewindTimeoutError);
+
 /**
  * Runs `revert` and resolves once the projection shows the thread at `turnCount`, with the
  * repositories the server could not restore. Rejects with the projected failure.
@@ -257,7 +265,11 @@ export async function waitForThreadRewind(
     };
     unsubscribe = registry.subscribe(threadAtom, inspect);
     timeout = globalThis.setTimeout(() => {
-      finish(new Error(resolveMessage(msg("Timed out waiting for the thread to rewind."))));
+      finish(
+        new ThreadRewindTimeoutError({
+          message: resolveMessage(msg("Timed out waiting for the thread to rewind.")),
+        }),
+      );
     }, timeoutMs);
     Promise.resolve()
       .then(revert)

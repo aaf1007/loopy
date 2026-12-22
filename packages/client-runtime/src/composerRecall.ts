@@ -1,8 +1,10 @@
 import {
+  type ComposerContextRecord,
   EnvironmentContextRecord,
   type OrchestrationMessageContext,
   ThreadContextRecord,
 } from "@t3tools/contracts";
+import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   collectComposerContextReferences,
@@ -107,27 +109,51 @@ export function recallableComposerPrompt(
   return trimmed;
 }
 
+function recallWithRecords<Record extends ComposerContextRecord>(
+  text: string,
+  records: ReadonlyArray<Record>,
+): { readonly prompt: string; readonly records: ReadonlyArray<Record> } {
+  const prompt = recallableComposerPrompt(text, new Set(records.map((record) => record.contextId)));
+  // A record whose chip is gone from the text would put the chip back when written to the draft.
+  const referenced = new Set<string>(
+    collectComposerContextReferences(prompt).map((reference) => reference.contextId),
+  );
+  return { prompt, records: records.filter((record) => referenced.has(record.contextId)) };
+}
+
 /** A sent message's text as the composer can hold it, with the mention records its chips need. */
 export function recallComposerMessage(message: {
   readonly text: string;
   readonly context?: OrchestrationMessageContext | undefined;
 }): { readonly prompt: string; readonly mentions: ComposerPromptHistoryMentions } {
-  const records = message.context?.records ?? [];
-  const threadRecords = records.filter(isThreadContextRecord);
-  const environmentRecords = records.filter(isEnvironmentContextRecord);
-  const prompt = recallableComposerPrompt(
+  const { prompt, records } = recallWithRecords(
     message.text,
-    new Set([...threadRecords, ...environmentRecords].map((record) => record.contextId)),
-  );
-  // A record whose chip is gone from the text would put the chip back when written to the draft.
-  const referenced = new Set<string>(
-    collectComposerContextReferences(prompt).map((reference) => reference.contextId),
+    (message.context?.records ?? []).filter(
+      (record) => isThreadContextRecord(record) || isEnvironmentContextRecord(record),
+    ),
   );
   return {
     prompt,
     mentions: {
-      threadContexts: threadRecords.filter((record) => referenced.has(record.contextId)),
-      environmentContexts: environmentRecords.filter((record) => referenced.has(record.contextId)),
+      threadContexts: records.filter(isThreadContextRecord),
+      environmentContexts: records.filter(isEnvironmentContextRecord),
     },
   };
+}
+
+/**
+ * A sent message with every record its chips need, for a draft that replaces the message.
+ * Attachment chips are left out: their files return to the draft on their own.
+ */
+export function recallComposerMessageWithContext(message: {
+  readonly text: string;
+  readonly context?: OrchestrationMessageContext | undefined;
+}): { readonly prompt: string; readonly records: ReadonlyArray<ComposerContextRecord> } {
+  const { text, records } = message.context
+    ? { text: message.text, records: message.context.records }
+    : upgradeLegacyContextMessage(message.text);
+  return recallWithRecords(
+    text,
+    records.filter((record) => !("attachmentId" in record)),
+  );
 }
