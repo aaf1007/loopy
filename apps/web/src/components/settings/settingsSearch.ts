@@ -771,6 +771,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
   {
+    id: "notification-states",
+    title: msg("Notify me about"),
+    to: "/settings/general",
+    searchTerms: [
+      msg(
+        "notification filter mute states alert sound toast completion failure error approval input question usage limit guest request",
+      ),
+    ],
+  },
+  {
     id: "notification-focus",
     title: msg("Profile focus", { $context: "notification setting" }),
     to: "/settings/general",

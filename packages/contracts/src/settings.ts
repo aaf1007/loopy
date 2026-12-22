@@ -299,6 +299,22 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+// Each key defaults on its own, so a state added later starts on for saved settings that lack it.
+const NotificationStateEnabled = Schema.Boolean.pipe(
+  Schema.withDecodingDefault(Effect.succeed(true)),
+);
+/** Which thread states may alert on this device, through any channel `NotificationMode` allows. */
+export const NotificationStates = Schema.Struct({
+  completion: NotificationStateEnabled,
+  failed: NotificationStateEnabled,
+  approval: NotificationStateEnabled,
+  input: NotificationStateEnabled,
+  limited: NotificationStateEnabled,
+  request: NotificationStateEnabled,
+});
+export type NotificationStates = typeof NotificationStates.Type;
+export type NotificationState = keyof NotificationStates;
+
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
@@ -440,6 +456,7 @@ export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
+  notificationStates: NotificationStates.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
@@ -2114,6 +2131,7 @@ export function requiredScopesForProjectMutation(
 
 export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),
+  notificationStates: Schema.optionalKey(NotificationStates),
   inAppNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
   chatWidth: Schema.optionalKey(ChatWidth),

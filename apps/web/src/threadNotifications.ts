@@ -1,5 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { ClientSettings, NotificationState } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 
 import completionUrl from "./assets/notification-completion.mp3";
@@ -12,6 +12,15 @@ export const NOTIFICATION_MODE_LABELS = {
   sound: msg("Sound only"),
   "notifications-and-sound": msg("Notifications with sound"),
 } satisfies Record<NotificationMode, string>;
+
+export const NOTIFICATION_STATE_LABELS = {
+  completion: msg("Completions", { $context: "notification setting, a thread finished" }),
+  failed: msg("Failures", { $context: "notification setting, a thread failed" }),
+  approval: msg("Approval requests", { $context: "notification setting" }),
+  input: msg("Input requests", { $context: "notification setting, an agent asks the user" }),
+  limited: msg("Usage limits", { $context: "notification setting, a thread hit its limit" }),
+  request: msg("Guest requests", { $context: "notification setting, a guest sent a message" }),
+} satisfies Record<NotificationState, string>;
 
 export function hasNotificationSound(mode: NotificationMode) {
   return mode === "sound" || mode === "notifications-and-sound";

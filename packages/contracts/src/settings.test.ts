@@ -347,6 +347,22 @@ describe("ClientSettings notifications", () => {
     expect(decodeClientSettingsPatch({})).not.toHaveProperty("inAppNotificationsEnabled");
     expect(decodeClientSettingsPatch({})).not.toHaveProperty("notificationMode");
   });
+
+  it("keeps every thread state on unless saved settings turn it off", () => {
+    const allOn = {
+      completion: true,
+      failed: true,
+      approval: true,
+      input: true,
+      limited: true,
+      request: true,
+    };
+    expect(decodeClientSettings({}).notificationStates).toEqual(allOn);
+    expect(
+      decodeClientSettings({ notificationStates: { completion: false } }).notificationStates,
+    ).toEqual({ ...allOn, completion: false });
+    expect(decodeClientSettingsPatch({})).not.toHaveProperty("notificationStates");
+  });
 });
 
 describe("ClientSettings quit confirmation", () => {
