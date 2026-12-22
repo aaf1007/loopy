@@ -1,4 +1,5 @@
 import {
+  type EnvironmentId,
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
   type SentReviewComment,
@@ -40,6 +41,8 @@ export function createReviewEnvironmentAtoms<R, E>(
       ReviewDiffPreviewInput,
       ReviewDiffPreviewResult
     >;
+    /** Each change of the returned signal re-reads the environment's previews and their patches. */
+    readonly diffPreviewRefreshTrigger?: (environmentId: EnvironmentId) => Atom.Atom<unknown>;
   } = {},
 ) {
   const patchReads = Semaphore.makeUnsafe(4);
@@ -78,6 +81,7 @@ export function createReviewEnvironmentAtoms<R, E>(
       return yield* request(WS_METHODS.reviewGetDiffPreview, input);
     }),
     ...(options.onDiffPreviewAnswer === undefined ? {} : { onAnswer: options.onDiffPreviewAnswer }),
+    refreshTrigger: ({ environmentId }) => options.diffPreviewRefreshTrigger?.(environmentId),
   });
   // A file patch is a slice of the comparison its preview generated, so a preview revision
   // requested after the patch was read makes it stale. A read that overlaps the revision's own
