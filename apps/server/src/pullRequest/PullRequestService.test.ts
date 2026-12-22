@@ -177,6 +177,74 @@ it.effect("refuses maintainer edits on a host without the capability", () =>
   }),
 );
 
+it.effect("stores media where the host takes it, and reads the description past the cache", () =>
+  Effect.gen(function* () {
+    let body = "First";
+    const calls: Array<unknown> = [];
+    const github = SourceControlProviderKind.make("github");
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "web", workspaceRoot: "/w", repository: "acme/web" }),
+        project({
+          id: "p2",
+          title: "api",
+          workspaceRoot: "/a",
+          repository: "acme/api",
+          host: "acme.ghe.com",
+        }),
+        project({
+          id: "p3",
+          title: "lab",
+          workspaceRoot: "/l",
+          repository: "acme/lab",
+          provider: "gitlab",
+        }),
+      ],
+      providers: [
+        fakePullRequestProvider(github, {
+          getChangeRequest: () => Effect.sync(() => hostedChangeRequest(body)),
+          media: {
+            servesHost: (host) => host === "github.com",
+            open: (input) =>
+              Effect.succeed({
+                put: ({ number }) =>
+                  Effect.sync(() => {
+                    calls.push([input, number]);
+                    return "https://media.test/1.png";
+                  }),
+              }),
+          },
+        }),
+        fakePullRequestProvider(SourceControlProviderKind.make("gitlab"), {}),
+      ],
+    });
+    const ref = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
+    yield* service.detail(ref);
+    body = "Second";
+    assert.strictEqual(yield* service.currentBody(ref), "Second");
+
+    const store = yield* service.openMedia(ref);
+    const file = {
+      number: 1,
+      bytes: new Uint8Array(),
+      sha256: "00",
+      extension: "png",
+      contentType: "image/png",
+    };
+    assert.strictEqual(yield* store.put(file), "https://media.test/1.png");
+    assert.deepStrictEqual(calls, [[{ cwd: "/w", repository: "acme/web", host: "github.com" }, 1]]);
+    for (const [projectId, repository, host] of [
+      ["p2", "acme/api", "acme.ghe.com"],
+      ["p3", "acme/lab", "gitlab.com"],
+    ] as const) {
+      const error = yield* service
+        .openMedia({ projectId: projectId as ProjectId, repository, host })
+        .pipe(Effect.flip);
+      assert.include(error.message, `not on ${host}`);
+    }
+  }),
+);
+
 it.effect("does not wait for an in-flight detail read to display a preview", () =>
   Effect.gen(function* () {
     const detailStarted = yield* Deferred.make<void>();

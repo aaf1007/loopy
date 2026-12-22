@@ -242,6 +242,22 @@ Choose how commit messages and pull request titles and descriptions are written 
 project's instructions and recent commit subjects. **Custom instructions** applies your own
 instructions to commits and pull requests.
 
+### Show screenshots and recordings
+
+Ask an agent to put screenshots or a short recording in a pull request, either when it opens one or
+later. The files are uploaded to GitHub and added to the end of the description, never committed.
+Images appear in the description and recordings appear as links.
+
+This works for repositories on github.com that have a published pre-release tagged `pr-assets`.
+Create it once on GitHub, with **Set as a pre-release** selected; you need write access to upload to
+it. Anyone who can see the repository can see the files, and they stay in that release until you
+delete them there.
+
+Each call takes up to 10 files: PNG, JPEG, GIF, or WebP images up to 10 MiB, and MP4, MOV, or WebM
+recordings up to 50 MiB. They have to be in the thread's checkout, attached to the thread, or
+screenshots the agent took in the browser panel. If some uploads fail, ask the agent to try again:
+files that are already in the description are not added twice.
+
 ## Review and merge
 
 Open **Pull requests** to review changes and comments, request reviewers, check out a branch,

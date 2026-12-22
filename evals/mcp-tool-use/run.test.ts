@@ -1251,7 +1251,7 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
     const world = { ...childCase.setup.world, branch: "feature", prs: [] };
     const sample = makeSample({ ...childCase, setup: { ...childCase.setup, world } }, base);
-    for (const name of ["pull_request_read", "pull_request_create"]) {
+    for (const name of ["pull_request_read", "pull_request_create", "pull_request_update"]) {
       sample.tools.push({ name: `mcp__t3-code__${name}` });
     }
     const config = {
@@ -1272,6 +1272,10 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
     sample.tools.push({ name: "mcp__t3-code__ci_logs" });
     assert.isTrue((yield* call("a2", "ci_logs", {})).is_error);
     yield* call("b", "pull_request_create", { title: "Feature", body: "Body" });
+    const media = [{ path: "evidence/after.png", alt: "After" }];
+    const updated = yield* call("b1", "pull_request_update", { media });
+    assert.include(String(updated.content), "evidence/after.png");
+    assert.include(String(updated.content), "attached");
     assert.isNotTrue((yield* call("c", "pull_request_read", {})).is_error);
 
     // A stack's next layer, checked out in the shell, opens its own PR once.

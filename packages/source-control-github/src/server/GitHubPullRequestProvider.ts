@@ -16,12 +16,14 @@ import type {
 
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
+import * as GitHubReleaseMedia from "./gitHubReleaseMedia.ts";
 import {
   PullRequestProviderError,
   type PullRequestProviderFailure,
   type ProviderChangeRequestActivity,
   type ProviderChangeRequestDetail,
   type PullRequestProviderApi,
+  type ProviderMediaUpload,
   type ProviderRepositoryRef,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 import type { GitHubCredentialSource } from "./GitHubCredentials.ts";
@@ -762,6 +764,18 @@ export const make = Effect.gen(function* () {
           ...(input.body === undefined ? {} : { body: input.body }),
         })
         .pipe(Effect.mapError(fail("updateChangeRequest"))),
+
+    media: {
+      servesHost: GitHubReleaseMedia.servesHost,
+      open: ({ host, repository }) =>
+        cli.openReleaseMedia({ host, repository }).pipe(
+          Effect.map((store) => ({
+            put: (file: ProviderMediaUpload) =>
+              store.put(file).pipe(Effect.mapError(fail("putMedia"))),
+          })),
+          Effect.mapError(fail("openMedia")),
+        ),
+    },
 
     comment: (input) => cli.commentOnPullRequest(input).pipe(Effect.mapError(fail("comment"))),
 

@@ -32,6 +32,7 @@ import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as GitManager from "../../../git/GitManager.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as PullRequestMedia from "../../../pullRequest/PullRequestMedia.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import {
   PullRequestUrlInvalidError,
@@ -209,6 +210,35 @@ const PullRequestIdentity = {
 /** A delegated child's report is how its parent learns the PR, so the link result asks for it. */
 export const CHILD_PULL_REQUEST_REPORT_NEXT =
   "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
+
+export const RETRY_PULL_REQUEST_MEDIA_NEXT =
+  "Some media is not in the description. Fix what each detail names, then pass only those files to pull_request_update.";
+
+const PullRequestMediaText = TrimmedNonEmptyString.check(Schema.isMaxLength(300));
+
+const PullRequestMediaFiles = Schema.Array(
+  Schema.Struct({
+    path: TrimmedNonEmptyString,
+    alt: PullRequestMediaText,
+    caption: Schema.optional(PullRequestMediaText),
+  }),
+)
+  .check(Schema.isMaxLength(10))
+  .annotate({
+    description:
+      "Screenshots or short recordings on disk to upload and add to the end of the description. Do not commit them.",
+  });
+
+const PullRequestMediaResults = Schema.optional(
+  Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      status: Schema.Literals(["attached", "already-attached", "failed"]),
+      url: Schema.optional(Schema.String),
+      detail: Schema.optional(Schema.String),
+    }),
+  ),
+);
 
 export const LinkPullRequestResult = Schema.Struct({
   ...PullRequestIdentity,
@@ -614,9 +644,17 @@ export const CreatePullRequestResult = Schema.Struct({
   created: Schema.Boolean.annotate({
     description: "False when the branch already had an open PR.",
   }),
+  media: PullRequestMediaResults,
   next: Schema.optional(Schema.String),
 });
 export type CreatePullRequestResult = typeof CreatePullRequestResult.Type;
+
+export const UpdatePullRequestResult = Schema.Struct({
+  ...PullRequestIdentity,
+  media: PullRequestMediaResults,
+  next: Schema.optional(Schema.String),
+});
+export type UpdatePullRequestResult = typeof UpdatePullRequestResult.Type;
 
 export const RespondToPullRequestResult = Schema.Struct({
   ...PullRequestIdentity,
@@ -689,10 +727,11 @@ const CreatePullRequestTool = Tool.make("pull_request_create", {
       description:
         "Visible to writers only; the branch never reaches origin. Fails on a host without private PRs.",
     }),
+    media: Schema.optional(PullRequestMediaFiles),
   }),
   success: CreatePullRequestResult,
   failure: PullRequestToolError,
-  dependencies: [...forgeDependencies, GitManager.GitManager],
+  dependencies: [...forgeDependencies, GitManager.GitManager, PullRequestMedia.PullRequestMedia],
 })
   .annotate(Tool.Title, "Create pull request")
   .annotate(Tool.Readonly, false)
@@ -708,7 +747,7 @@ const UpdateNames = Schema.Array(TrimmedNonEmptyString).check(
 
 const UpdatePullRequestTool = Tool.make("pull_request_update", {
   description:
-    "Edit a PR's title, body, labels, or reviewers, close or reopen it, or set ready (false: back to draft).",
+    "Edit a PR's title, body, media, labels, or reviewers, close or reopen it, or set ready (false: back to draft).",
   parameters: Schema.Struct({
     ...ThreadPullRequestInput.fields,
     title: Schema.optional(TrimmedNonEmptyString),
@@ -720,10 +759,11 @@ const UpdatePullRequestTool = Tool.make("pull_request_update", {
     requestReviewers: Schema.optional(
       UpdateNames.annotate({ description: "Logins, or org/team for a team." }),
     ),
+    media: Schema.optional(PullRequestMediaFiles),
   }),
-  success: Schema.Struct(PullRequestIdentity),
+  success: UpdatePullRequestResult,
   failure: PullRequestToolError,
-  dependencies: forgeDependencies,
+  dependencies: [...forgeDependencies, PullRequestMedia.PullRequestMedia],
 })
   .annotate(Tool.Title, "Update pull request")
   .annotate(Tool.Readonly, false)

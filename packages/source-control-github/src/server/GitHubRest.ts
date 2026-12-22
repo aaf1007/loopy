@@ -15,6 +15,8 @@ import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 
 const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+// Fixed rather than read from a release's `upload_url`, so no answer picks where the credential goes.
+const UPLOADS_URL = "https://uploads.github.com";
 const { gitHubApiUrls } = GitHubRequestPolicy;
 type GitHubApiError = GitHubRequestPolicy.GitHubApiError;
 
@@ -34,6 +36,8 @@ export interface GitHubRestInput {
   /** Relative to the API root, including query string. */
   readonly path: string;
   readonly body?: unknown;
+  /** Raw bytes instead of a JSON `body`, sent to github.com's upload host under the same `path`. */
+  readonly upload?: { readonly bytes: Uint8Array; readonly contentType: string };
   /** Defaults to `application/vnd.github+json`. */
   readonly accept?: string;
   /** Revalidate cached answers; 304 returns successfully without spending quota. */
@@ -181,7 +185,7 @@ export const make = Effect.gen(function* () {
   });
 
   const rest: GitHubRest["Service"]["rest"] = (input) => {
-    const url = `${gitHubApiUrls(input.host).rest}/${input.path.replace(/^\/+/, "")}`;
+    const url = `${input.upload === undefined ? gitHubApiUrls(input.host).rest : UPLOADS_URL}/${input.path.replace(/^\/+/, "")}`;
     const base = HttpClientRequest.make(input.method ?? "GET")(url).pipe(
       HttpClientRequest.setHeader("accept", input.accept ?? "application/vnd.github+json"),
     );
@@ -190,9 +194,13 @@ export const make = Effect.gen(function* () {
         ? base
         : base.pipe(HttpClientRequest.setHeader("if-none-match", input.ifNoneMatch));
     const request =
-      input.body === undefined
-        ? withEtag
-        : withEtag.pipe(HttpClientRequest.bodyJsonUnsafe(input.body));
+      input.upload !== undefined
+        ? withEtag.pipe(
+            HttpClientRequest.bodyUint8Array(input.upload.bytes, input.upload.contentType),
+          )
+        : input.body === undefined
+          ? withEtag
+          : withEtag.pipe(HttpClientRequest.bodyJsonUnsafe(input.body));
     return SourceControlRateLimit.Interactive.pipe(
       Effect.flatMap((interactive) =>
         send({

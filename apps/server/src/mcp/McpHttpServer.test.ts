@@ -106,6 +106,9 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-http-server-test-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
+const serverConfigTest = ServerConfig.layerTest(process.cwd(), {
+  prefix: "t3-mcp-pull-requests-test-",
+}).pipe(Layer.provide(NodeServices.layer));
 const layerPullRequestsTest = McpHttpServer.layerPullRequestsToolkit.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
@@ -117,6 +120,7 @@ const layerPullRequestsTest = McpHttpServer.layerPullRequestsToolkit.pipe(
       Layer.mock(GitManager.GitManager)({}),
       Layer.mock(Orchestrator.OrchestratorV2)({}),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+      serverConfigTest,
       NodeServices.layer,
       NodeCrypto.layer,
     ),
@@ -1904,6 +1908,7 @@ it.effect(
                     projectId: ProjectId.make(threadId.replace("thread-", "project-")),
                   } as never),
               }),
+              serverConfigTest,
               NodeServices.layer,
               NodeCrypto.layer,
             ),

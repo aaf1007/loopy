@@ -52,6 +52,7 @@ import {
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubPullRequestEvents from "./gitHubPullRequestEvents.ts";
+import * as GitHubReleaseMedia from "./gitHubReleaseMedia.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import { PullRequestBatchesGraphQLGroup } from "./pullRequestBatches.graphql.ts";
@@ -138,6 +139,7 @@ import {
   type ProviderCheckReference,
   type ProviderCheckRerun,
   type ProviderListCursor,
+  type ProviderMediaUpload,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 
 export class GitHubPullRequestReadError extends Schema.TaggedError<GitHubPullRequestReadError>()(
@@ -318,6 +320,7 @@ export type GitHubPullRequestApiError =
   | GitHubBranchDeletionRefusedError
   | GitHubStackActionError
   | GitHubRequestPolicy.GitHubApiError
+  | GitHubReleaseMedia.GitHubReleaseMediaError
   | GitHubPullRequestReadError
   | GitHubDiffCursorError
   | GitHubDiffCommitError
@@ -849,6 +852,19 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly body?: string | undefined;
     }) => Effect.Effect<void, GitHubPullRequestApiError>;
 
+    /** The release a repository keeps pull request media in. Fails when it has none. */
+    readonly openReleaseMedia: (input: {
+      readonly host: string;
+      readonly repository: string;
+    }) => Effect.Effect<
+      {
+        readonly put: (
+          file: ProviderMediaUpload,
+        ) => Effect.Effect<string, GitHubPullRequestApiError>;
+      },
+      GitHubPullRequestApiError
+    >;
+
     readonly updateComment: (input: {
       readonly cwd: string;
       readonly repository: string;
@@ -1079,6 +1095,7 @@ export const make = Effect.gen(function* () {
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
   const fileSystem = yield* FileSystem.FileSystem;
   const revalidateChecks = yield* makeChecksRevalidator;
+  const openReleaseMedia = yield* GitHubReleaseMedia.make;
   const client = yield* GraphQLClient.make(PullRequestGraphQLGroup).pipe(
     Effect.provide(GitHubGraphQlClient.layer),
   );
@@ -3272,6 +3289,8 @@ export const make = Effect.gen(function* () {
         Effect.asVoid,
       );
     }),
+
+    openReleaseMedia,
 
     updateComment: Effect.fn("GitHubPullRequestApi.updateComment")(function (input) {
       return subjectBelongsToPullRequest({
