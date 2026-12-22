@@ -499,6 +499,12 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
+import {
+  SentReviewComment,
+  SentReviewCommentError,
+  SentReviewCommentsInput,
+  SetReviewCommentResolvedInput,
+} from "./reviewComments.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   ProjectCloneActionInput,
@@ -596,6 +602,8 @@ export const WS_METHODS = {
   reviewGetBranchCommits: "review.getBranchCommits",
   reviewGetDiffPreview: "review.getDiffPreview",
   reviewGetDiffFileContents: "review.getDiffFileContents",
+  reviewCommentsSubscribe: "reviewComments.subscribe",
+  reviewCommentsSetResolved: "reviewComments.setResolved",
 
   terminalOpen: "terminal.open",
   terminalAttach: "terminal.attach",
@@ -2003,6 +2011,18 @@ const WsReviewGetDiffFileContentsRpc = Rpc.make(WS_METHODS.reviewGetDiffFileCont
   error: Schema.Union([ReviewDiffPreviewError, EnvironmentAuthorizationError]),
 });
 
+const WsReviewCommentsSubscribeRpc = Rpc.make(WS_METHODS.reviewCommentsSubscribe, {
+  payload: SentReviewCommentsInput,
+  success: Schema.Array(SentReviewComment),
+  error: Schema.Union([SentReviewCommentError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsReviewCommentsSetResolvedRpc = Rpc.make(WS_METHODS.reviewCommentsSetResolved, {
+  payload: SetReviewCommentResolvedInput,
+  error: Schema.Union([SentReviewCommentError, EnvironmentAuthorizationError]),
+});
+
 const WsTerminalOpenRpc = Rpc.make(WS_METHODS.terminalOpen, {
   payload: TerminalOpenInput,
   success: TerminalSessionSnapshot,
@@ -2880,6 +2900,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsReviewGetBranchCommitsRpc,
   WsReviewGetDiffPreviewRpc,
   WsReviewGetDiffFileContentsRpc,
+  WsReviewCommentsSubscribeRpc,
+  WsReviewCommentsSetResolvedRpc,
   WsTerminalOpenRpc,
   WsTerminalAttachRpc,
   WsTerminalObserveRpc,

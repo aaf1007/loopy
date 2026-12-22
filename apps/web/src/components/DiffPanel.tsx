@@ -39,6 +39,7 @@ import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import type { ReviewCommentView } from "../reviewCommentContext";
+import { placeSentReviewComments } from "../sentReviewComments";
 import { useEnvironmentScope } from "../state/session";
 import type { loadDiffEditor } from "./diffs/DiffEditor";
 import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "../diffFileActions";
@@ -84,6 +85,7 @@ import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./Dif
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { ReviewCommentTray } from "./diffs/ReviewCommentTray";
+import { useSentReviewComments } from "./diffs/useSentReviewComments";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { WorkspaceFilePicker } from "./files/ProjectFilePicker";
 import { CommandDialog, CommandDialogPopup } from "./ui/command";
@@ -716,7 +718,11 @@ export default function DiffPanel({
     ...(baseRefQuery.trim().length === 0 ? [AUTOMATIC_BASE_REF] : []),
     ...matchingBaseRefChoices.map(valueForBaseRefChoice),
   ];
-  const commentedPaths = useComposerDraftStore(
+  const { sentComments, setResolved: setSentCommentResolved } = useSentReviewComments(
+    visible ? routeThreadRef : null,
+    composerDraftTarget,
+  );
+  const draftCommentedPaths = useComposerDraftStore(
     useShallow((store) =>
       (store.getComposerDraft(composerDraftTarget)?.reviewComments ?? []).flatMap((comment) =>
         comment.sectionId === reviewSectionId
@@ -725,6 +731,14 @@ export default function DiffPanel({
       ),
     ),
   );
+  const commentedPaths = [
+    ...draftCommentedPaths,
+    ...sentComments.flatMap(({ record, resolved }) =>
+      record.sectionId === reviewSectionId && !resolved
+        ? [record.filePath, ...(record.anchor?.basePath ? [record.anchor.basePath] : [])]
+        : [],
+    ),
+  ];
   const {
     isPending: areFilePatchesPending,
     fileStates,
@@ -900,6 +914,8 @@ export default function DiffPanel({
           ? "partial"
           : "loaded",
   };
+
+  const placedSentComments = placeSentReviewComments(sentComments, reviewView);
 
   // A tracked repository's file is named from the thread's folder; on disk it belongs to the
   // repository's own folder, which may sit outside the thread's.
@@ -1833,7 +1849,12 @@ export default function DiffPanel({
                 )}
               </p>
             )}
-            <ReviewCommentTray composerDraftTarget={composerDraftTarget} reviewView={reviewView} />
+            <ReviewCommentTray
+              composerDraftTarget={composerDraftTarget}
+              reviewView={reviewView}
+              sentComments={placedSentComments}
+              onSentCommentResolved={setSentCommentResolved}
+            />
             {selectedPatchError && !renderablePatch && (
               <div className="px-3">
                 <p className="mb-2 text-2xs text-error/80">{selectedPatchError}</p>
@@ -1958,6 +1979,8 @@ export default function DiffPanel({
                     reviewView={reviewView}
                     sectionTitle={reviewSectionTitle}
                     composerDraftTarget={composerDraftTarget}
+                    sentComments={placedSentComments}
+                    onSentCommentResolved={setSentCommentResolved}
                     renderHeaderFilenameSuffix={(fileDiff) => {
                       const path = resolveFileDiffPath(fileDiff);
                       const state = fileStates.get(path);

@@ -15,6 +15,7 @@ import {
   type ReviewDiffPreviewResult,
   type ReviewDiffPreviewSource,
   type ScopedThreadRef,
+  type SentReviewComment,
   type VcsListRefsResult,
   type VcsStatusResult,
 } from "@t3tools/contracts";
@@ -47,6 +48,8 @@ const state = vi.hoisted(() => ({
   remoteRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
   checkpoints: [] as unknown[],
+  sentComments: null as unknown as Atom.Writable<ReadonlyArray<SentReviewComment>>,
+  canResolve: null as unknown as Atom.Atom<boolean>,
   checkpointDiff: null as Partial<OrchestrationGetTurnDiffResult> | null,
   canWriteFiles: false,
 }));
@@ -75,6 +78,8 @@ vi.mock("~/state/review", () => ({
     branchCommits: () => state.commits,
     diffFilePatch: () => state.patch,
     diffFileContents: {},
+    sentComments: () => state.sentComments,
+    setCommentResolved: { permissionAtom: () => state.canResolve },
   },
 }));
 vi.mock("~/state/vcs", () => ({
@@ -95,7 +100,10 @@ vi.mock("~/state/filesystem", () => ({
   useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
   filesystemEnvironment: {},
 }));
-vi.mock("~/hooks/useThreadRouteTarget", () => ({ useThreadRouteRef: () => state.threadRef }));
+vi.mock("~/hooks/useThreadRouteTarget", () => ({
+  useThreadRouteRef: () => state.threadRef,
+  useThreadRouteTarget: () => null,
+}));
 vi.mock("~/hooks/useSettings", () => ({
   useClientSettings: (select: (settings: ClientSettings) => unknown) =>
     select({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: state.diffFilesCollapsed }),
@@ -133,6 +141,8 @@ vi.mock("./DiffFilePathCopyButton", () => ({ DiffFilePathCopyButton: () => null 
 
 import DiffPanel from "./DiffPanel";
 import { useComposerDraftStore } from "~/composerDraftStore";
+import { reviewCommentContextRecord } from "~/lib/composerContextRecords";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
@@ -197,6 +207,8 @@ function setup(failedBaseRef: string | null) {
   state.previews.set("main", Atom.make(AsyncResult.success(preview())));
   state.previews.set(failedBaseRef, Atom.make(AsyncResult.fail(new Error(errorMessage))));
   state.config = Atom.make(null);
+  state.sentComments = Atom.make<ReadonlyArray<SentReviewComment>>([]);
+  state.canResolve = Atom.make(true);
   state.status = Atom.make(
     AsyncResult.success({
       isRepo: true,
@@ -336,6 +348,47 @@ it("flags an unsent comment once the loaded diff lacks its file, and clears it w
   await expect.element(flag).not.toBeInTheDocument();
   await vi.waitFor(() => expect(comment()).toMatchObject({ rangeLabel: "+2" }));
   expect(comment()).not.toHaveProperty("possiblyAddressed");
+});
+
+it("says what came of a sent comment on an empty diff, unless the composer holds it again", async () => {
+  using context = setup("origin/orphan");
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+  const comment: ReviewCommentContext = {
+    id: "comment",
+    sectionId: "branch",
+    sectionTitle: "Changes",
+    filePath: "app.ts",
+    startIndex: 1,
+    endIndex: 1,
+    rangeLabel: "+1",
+    text: "Why?",
+    diff: "@@ -0,0 +1,1 @@\n+net",
+    anchor: {
+      basePath: "app.ts",
+      repository: null,
+      comparison: JSON.stringify(["main", DEFAULT_CLIENT_SETTINGS.diffIgnoreWhitespace]),
+    },
+  };
+  context.registry.set(state.sentComments, [
+    {
+      record: reviewCommentContextRecord(comment),
+      runId: RunId.make("run"),
+      runFinished: true,
+      resolved: false,
+    },
+  ]);
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(screen.getByText("No net changes in this selection.")).toBeVisible();
+  await expect.element(screen.getByText("Sent, possibly addressed")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Resolve comment" })).toBeVisible();
+
+  await act(() => useComposerDraftStore.getState().addReviewComment(context.threadRef, comment));
+  await expect.element(screen.getByText("Sent, possibly addressed")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Why?")).toBeVisible();
 });
 
 it("opens a repository-relative file from a nested project without a remote", async () => {

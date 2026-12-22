@@ -33,10 +33,12 @@ interface DiffCommentAnnotationProps {
   kind: "draft" | "comment";
   rangeLabel: string;
   text: string;
+  /** Shown beside a saved comment. */
+  status?: ReactNode;
   onTextChange?: (text: string) => void;
   onCancel: () => void;
   onComment: (text: string) => void;
-  /** Puts the comment aside without sending it. */
+  /** Puts the comment aside. */
   onResolve?: () => void;
   onDelete?: () => void;
   placeholder?: string;
@@ -56,6 +58,7 @@ export function DiffCommentAnnotation({
   kind,
   rangeLabel,
   text,
+  status,
   onTextChange,
   onCancel,
   onComment,
@@ -101,7 +104,8 @@ export function DiffCommentAnnotation({
         >
           {displayedText}
         </p>
-        {onDelete ? (
+        {status}
+        {onResolve || onDelete ? (
           <span className="-my-1 -mr-1 flex shrink-0 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
             {onResolve ? (
               <Button
@@ -113,14 +117,16 @@ export function DiffCommentAnnotation({
                 <Check className="size-3" />
               </Button>
             ) : null}
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              aria-label={gt("Delete comment")}
-              onClick={onDelete}
-            >
-              <Trash2 className="size-3" />
-            </Button>
+            {onDelete ? (
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={gt("Delete comment")}
+                onClick={onDelete}
+              >
+                <Trash2 className="size-3" />
+              </Button>
+            ) : null}
           </span>
         ) : null}
       </div>

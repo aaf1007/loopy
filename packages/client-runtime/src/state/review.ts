@@ -1,6 +1,7 @@
 import {
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
+  type SentReviewComment,
   VcsUnsupportedOperationError,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -16,9 +17,13 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentQueryAtomFamily,
   createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentRpcSubscriptionAtomFamily,
   type QueryAnswerHandler,
 } from "./runtime.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { createEnvironmentSessionAtoms } from "./session.ts";
+
+const NO_SENT_COMMENTS: ReadonlyArray<SentReviewComment> = [];
 
 interface PreviewRevisionState {
   readonly key: string | null;
@@ -110,7 +115,31 @@ export function createReviewEnvironmentAtoms<R, E>(
       return revision;
     });
   };
+  const sessions = createEnvironmentSessionAtoms(runtime);
+  const liveSentComments = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:review:sent-comments",
+    tag: WS_METHODS.reviewCommentsSubscribe,
+  });
+  const sentComments = Atom.family((target: Parameters<typeof liveSentComments>[0]) =>
+    Atom.make((get) => {
+      const config = get(sessions.initialConfigValueAtom(target.environmentId));
+      return config?.environment.capabilities.sentReviewComments === true
+        ? Option.getOrElse(AsyncResult.value(get(liveSentComments(target))), () => NO_SENT_COMMENTS)
+        : NO_SENT_COMMENTS;
+    }),
+  );
   return {
+    /** A thread's sent diff comments; none on a server that does not track them. */
+    sentComments,
+    setCommentResolved: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:review:set-comment-resolved",
+      tag: WS_METHODS.reviewCommentsSetResolved,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.threadId, input.contextId]),
+      },
+    }),
     branchCommits: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:review:branch-commits",
       tag: WS_METHODS.reviewGetBranchCommits,

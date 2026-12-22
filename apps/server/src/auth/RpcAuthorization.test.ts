@@ -83,6 +83,15 @@ describe("RPC authorization scopes", () => {
     );
   });
 
+  it("lets thread readers see sent review comments and only operators resolve them", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.reviewCommentsSubscribe)).toBe(
+      AuthOrchestrationReadScope,
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.reviewCommentsSetResolved)).toBe(
+      AuthOrchestrationOperateScope,
+    );
+  });
+
   it("keeps triage, which seeds an agent that reads logs and the database, behind operate scope", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.serverPrepareTriage)).toBe(
       AuthOrchestrationOperateScope,

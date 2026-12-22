@@ -7,6 +7,7 @@ import {
   COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
+  ReviewCommentContextRecord,
 } from "@t3tools/contracts";
 import type {
   ChatFileAttachment,
@@ -23,11 +24,11 @@ import type {
   PreviewAnnotationContextRecord,
   PreviewAnnotationPayload,
   ResponseContextRecord,
-  ReviewCommentContextRecord,
   TerminalContextRecord,
   ThreadContextRecord,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { decodeMsg, msg } from "gt-react";
 import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -417,8 +418,37 @@ export function reviewCommentContextRecord(
     text: clampContextText(comment.text, COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS),
     diff: clampContextText(comment.diff, COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
     ...(comment.fenceLanguage !== undefined ? { fenceLanguage: comment.fenceLanguage } : {}),
+    ...reviewCommentPosition(comment),
     ...(comment.pullRequest !== undefined ? { pullRequest: comment.pullRequest } : {}),
   };
+}
+
+const isReviewCommentPosition = Schema.is(
+  Schema.Struct({
+    selection: ReviewCommentContextRecord.fields.selection,
+    anchor: ReviewCommentContextRecord.fields.anchor,
+  }),
+);
+
+/** A position the record cannot hold is left out, since an invalid record loses the whole comment. */
+function reviewCommentPosition({
+  selection,
+  anchor,
+}: ReviewCommentContext): Pick<ReviewCommentContextRecord, "selection" | "anchor"> {
+  const position = {
+    ...(selection ? { selection } : {}),
+    ...(anchor
+      ? {
+          anchor: {
+            basePath: anchor.basePath,
+            ...(anchor.baseObjectId !== undefined ? { baseObjectId: anchor.baseObjectId } : {}),
+            repository: anchor.repository,
+            comparison: anchor.comparison,
+          },
+        }
+      : {}),
+  };
+  return isReviewCommentPosition(position) ? position : {};
 }
 
 // Stored in the record and read by the agent, so it stays English.
@@ -665,6 +695,8 @@ export function reviewCommentFromRecord(record: ReviewCommentContextRecord): Rev
     text: record.text,
     diff: record.diff,
     ...(record.fenceLanguage !== undefined ? { fenceLanguage: record.fenceLanguage } : {}),
+    ...(record.selection !== undefined ? { selection: record.selection } : {}),
+    ...(record.anchor !== undefined ? { anchor: record.anchor } : {}),
     ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
   };
 }

@@ -29,6 +29,7 @@ import {
   reviewCommentContextLabel,
   selectedMessageContextFragment,
   reviewCommentContextRecord,
+  reviewCommentFromRecord,
   terminalContextRecord,
   terminalContextReference,
   terminalContextDraftFromRecord,
@@ -290,6 +291,31 @@ describe("composerContextRecords", () => {
     const prompt = `prose ${formatInlineContextReference(reference)} tail`;
     expect(removeInlineContextReference(prompt, context.id).prompt).toBe(prompt);
     expect(removeInlineContextReference(prompt, reference.contextId).prompt).toBe("prose tail");
+  });
+
+  it("keeps where a review comment sits, unless that would cost the comment", () => {
+    const comment = (basePath: string) => ({
+      id: "rc-anchored",
+      sectionId: "unstaged",
+      sectionTitle: "Uncommitted",
+      filePath: "a/b.ts",
+      startIndex: 1,
+      endIndex: 1,
+      rangeLabel: "+2",
+      text: "Why?",
+      diff: "@@ -0,0 +2,1 @@\n+two",
+      fenceLanguage: "diff",
+      selection: { start: 2, side: "additions", end: 2, endSide: "additions" } as const,
+      anchor: { basePath, repository: null, comparison: "[null,false]" },
+    });
+    const anchored = reviewCommentContextRecord(comment("a/b.ts"));
+    expect(decodeMessageContext({ version: 1, records: [anchored] }).records).toEqual([anchored]);
+    expect(reviewCommentFromRecord(anchored)).toEqual(comment("a/b.ts"));
+
+    const { selection: _, anchor: __, ...unanchored } = comment("");
+    expect(
+      reviewCommentFromRecord(reviewCommentContextRecord(comment("d/".repeat(2_000)))),
+    ).toEqual(unanchored);
   });
 
   it("clamps oversized review and terminal selections so the records still encode", () => {
