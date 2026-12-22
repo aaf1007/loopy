@@ -578,6 +578,13 @@ export interface ProjectionStoreV2Shape {
     limit: number,
   ) => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly getSubagentCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
+  /** The thread's unfinished `delegate_task` tasks. Tasks that follow up on one child share its `childKey`. */
+  readonly getLiveDelegatedTasks: (
+    threadId: ThreadId,
+  ) => Effect.Effect<
+    ReadonlyArray<{ readonly taskId: NodeId; readonly childKey: string }>,
+    ProjectionStoreV2Error
+  >;
   readonly getRunCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
   /** Child threads of the thread's app-owned tasks, in task order, without decoding the tasks. */
   readonly listAppOwnedChildThreadIds: (
@@ -6794,6 +6801,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         Effect.map((rows) => rows[0]?.count ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
+    const getLiveDelegatedTasks: ProjectionStoreV2Shape["getLiveDelegatedTasks"] = (threadId) =>
+      sql<{ readonly subagent_id: string; readonly child_key: string }>`SELECT subagent_id,
+          COALESCE(
+            child_thread_id,
+            json_extract(payload_json, '$.remoteChild.environmentId') || '/' ||
+              json_extract(payload_json, '$.remoteChild.threadId'),
+            subagent_id
+          ) AS child_key
+        FROM orchestration_v2_projection_subagents
+        WHERE thread_id = ${threadId} AND origin = 'app_owned'
+          AND status IN ('pending', 'running', 'waiting')`.pipe(
+        Effect.map((rows) =>
+          rows.map((row) => ({ taskId: NodeId.make(row.subagent_id), childKey: row.child_key })),
+        ),
+        Effect.mapError(controlReadError(threadId)),
+      );
     const listAppOwnedChildThreadIds: ProjectionStoreV2Shape["listAppOwnedChildThreadIds"] = (
       threadId,
     ) =>
@@ -9951,6 +9974,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       getMessageCount: readOnReader(getMessageCount),
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),
+      getLiveDelegatedTasks: readOnReader(getLiveDelegatedTasks),
       getRunCount: readOnReader(getRunCount),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       hasPendingDelegatedCompletion: readOnReader(hasPendingDelegatedCompletion),

@@ -995,6 +995,7 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
         environmentId: laptop.environmentId,
         threadId: parentThreadId,
         title: "Laptop parent",
+        depth: 1,
       });
       // A retry with the same key launches nothing new and records nothing new.
       const retried = yield* delegateToBox(a);
@@ -1329,6 +1330,65 @@ it.effect("a task naming another driver there never runs its model on the parent
       expect((yield* Ref.get(thread.launchedWith))?.modelSelection.instanceId).toBe(
         boxClaude.instanceId,
       );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("a task launching there holds the last live child slot against other calls", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers);
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedParent(a);
+      for (let index = 0; index < 7; index++) {
+        yield* a.orchestrator.dispatch({
+          type: "delegated_task.remote.request",
+          commandId: CommandId.make(`command:fill:${index}`),
+          parentThreadId,
+          parentRunId,
+          parentNodeId: parentRootNode,
+          task: "Fill a slot.",
+          driver: ProviderDriverKind.make("remote"),
+          modelSelection,
+          remoteChild: {
+            environmentId: box.environmentId,
+            threadId: ThreadId.make(`thread:fill:${index}`),
+            label: "Box",
+          },
+        });
+      }
+
+      const launches = yield* Ref.make(0);
+      const launching = yield* Deferred.make<void>();
+      const answer = yield* Deferred.make<void>();
+      yield* Effect.addFinalizer(() => Deferred.succeed(answer, undefined));
+      yield* Ref.set(
+        thread.afterLaunch,
+        Ref.update(launches, (count) => count + 1).pipe(
+          Effect.andThen(Deferred.succeed(launching, undefined)),
+          Effect.andThen(Deferred.await(answer)),
+        ),
+      );
+      const last = yield* delegateToBox(a).pipe(Effect.forkChild);
+      yield* Deferred.await(launching);
+      const refused = yield* a.call("delegate_task", {
+        task: "One too many.",
+        target: { environmentId: box.environmentId, providerInstanceId: instanceId },
+      });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toMatch(
+        /\(8\).*task_cancel.*delegateTaskMaxLiveChildren/,
+      );
+      yield* Deferred.succeed(answer, undefined);
+      yield* Fiber.join(last);
+      expect(yield* Ref.get(launches)).toBe(1);
+      expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(8);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

@@ -2179,7 +2179,9 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
       "target_thread_id",
     ]);
     addHistory("runs", "run_id");
-    // The history's runs have ended; only the parent's own run is still going.
+    // The history's tasks and runs have ended; only the parent's own run is still going.
+    copy.exec(`UPDATE orchestration_v2_projection_subagents
+      SET status = 'completed' WHERE subagent_id LIKE '%:history:%'`);
     copy.exec(`UPDATE orchestration_v2_projection_runs
       SET status = 'completed', completed_at = requested_at WHERE run_id LIKE '%:history:%'`);
     addHistory("run_attempts", "attempt_id", ["run_id"]);

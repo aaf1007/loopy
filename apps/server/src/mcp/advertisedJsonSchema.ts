@@ -25,6 +25,9 @@ const SAFE_INTEGER_BOUNDS: Record<string, number> = {
 const isNonStringEnum = (key: string, value: Json) =>
   key === "enum" && Array.isArray(value) && value.some((item) => typeof item !== "string");
 
+// Servers fill these in when they call each other's tools.
+const isReadOnly = (value: Json) => Predicate.isObject(value) && value.readOnly === true;
+
 const tagOf = (branch: JsonObject, key: string): Json => {
   const property = Predicate.isObject(branch.properties) ? branch.properties[key] : undefined;
   return Predicate.isObject(property) && Array.isArray(property.enum) && property.enum.length === 1
@@ -83,10 +86,9 @@ const compact = (schema: Json, optional: boolean): Json => {
     result[key] =
       key === "properties" && Predicate.isObject(value)
         ? Object.fromEntries(
-            Object.entries(value).map(([name, property]) => [
-              name,
-              compact(property, !required.has(name)),
-            ]),
+            Object.entries(value)
+              .map(([name, property]) => [name, compact(property, !required.has(name))] as const)
+              .filter(([, property]) => !isReadOnly(property)),
           )
         : compact(value, false);
   }
@@ -102,10 +104,9 @@ const compact = (schema: Json, optional: boolean): Json => {
 };
 
 /**
- * The input schema T3 advertises for a tool. Drops JSON noise that every thread pays for:
- * `additionalProperties: true`, safe-integer bounds, nested `anyOf`, JSON-string fallbacks, and
- * the `null` branch of optional properties. A tagged union of objects becomes one object.
- * Decoding still uses the full schema, so each tag's own required fields still apply.
+ * The input schema T3 advertises for a tool, without read-only properties or JSON noise that every
+ * thread pays for. A tagged union of objects becomes one object. Decoding still uses the full
+ * schema, so each tag's own required fields still apply.
  */
 export const advertisedJsonSchema = (tool: Tool.Any) =>
   compact(Tool.getJsonSchema(tool), false) as ReturnType<typeof Tool.getJsonSchema>;

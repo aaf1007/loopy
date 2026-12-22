@@ -1410,6 +1410,12 @@ const UsageHistoryRetentionDays = Schema.Union([
   Schema.Literal("unlimited"),
 ]);
 
+export const MAX_DELEGATION_DEPTH = 10;
+const DelegateTaskMaxDepth = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_DELEGATION_DEPTH }),
+);
+const DelegateTaskMaxLiveChildren = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 }));
+
 const CloudSpeechCredential = SettingsSecretValue.pipe(
   Schema.withDecodingDefault(Effect.succeed("")),
 );
@@ -1545,6 +1551,12 @@ export const ServerSettings = Schema.Struct({
   linkedEnvironmentsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Beta: durable workflows from the workflows folder of the T3 home. Off runs none of them. */
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** How many levels of `delegate_task` children may sit below a top-level thread. */
+  delegateTaskMaxDepth: DelegateTaskMaxDepth.pipe(Schema.withDecodingDefault(Effect.succeed(3))),
+  /** How many `delegate_task` children of one thread may be unfinished at once. */
+  delegateTaskMaxLiveChildren: DelegateTaskMaxLiveChildren.pipe(
+    Schema.withDecodingDefault(Effect.succeed(8)),
+  ),
   /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
@@ -1983,6 +1995,8 @@ export const ServerSettingsPatch = Schema.Struct({
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
+  delegateTaskMaxDepth: Schema.optionalKey(DelegateTaskMaxDepth),
+  delegateTaskMaxLiveChildren: Schema.optionalKey(DelegateTaskMaxLiveChildren),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({

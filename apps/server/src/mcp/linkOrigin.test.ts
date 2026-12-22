@@ -341,9 +341,10 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
 
       // A link's delegated task names its parent there; only a link's launch may.
       const delegatedFrom = {
-        environmentId: "environment-laptop",
-        threadId: "thread:laptop-parent",
+        environmentId: EnvironmentId.make("environment-laptop"),
+        threadId: ThreadId.make("thread:laptop-parent"),
         title: "Laptop parent",
+        depth: 2,
       };
       const task = yield* launch(laptop, "Delegated from the laptop", { delegatedFrom });
       assert.deepEqual((yield* projections.getThreadShell(task))?.delegatedFrom, delegatedFrom);

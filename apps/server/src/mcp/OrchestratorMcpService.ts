@@ -102,6 +102,7 @@ import {
   DispatchModeLimit,
   type DispatchModeRefusal,
 } from "../orchestration-v2/DispatchModeLimit.ts";
+import { isOrchestratorDelegationLimitError } from "../orchestration-v2/Orchestrator.ts";
 import type {
   ProjectionRecordField,
   ProjectionRecordFilter,
@@ -3012,10 +3013,12 @@ const make = Effect.gen(function* () {
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
                   ? threadManagementFailure(error)
-                  : failure(
-                      "orchestration_error",
-                      `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                    ),
+                  : isOrchestratorDelegationLimitError(error)
+                    ? failure("invalid_request", error.message)
+                    : failure(
+                        "orchestration_error",
+                        `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                      ),
               ),
             );
           const taskEvent = result.storedEvents.find(

@@ -71,6 +71,7 @@ import {
   parseGoalCommand,
   orchestrationV2RunWorkStartedAt,
   ProviderInstanceId,
+  MAX_DELEGATION_DEPTH,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   ProviderInteractionMode,
   isRuntimeModeAbove,
@@ -115,6 +116,7 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
@@ -358,6 +360,30 @@ export class OrchestratorRuntimeModeAboveCeilingError extends Schema.TaggedError
   }
 }
 
+export class OrchestratorDelegationDepthLimitError extends Schema.TaggedError<OrchestratorDelegationDepthLimitError>()(
+  "OrchestratorDelegationDepthLimitError",
+  { commandId: CommandId, parentThreadId: ThreadId, maxDepth: Schema.Int },
+) {
+  override get message(): string {
+    return `This thread has reached the delegation depth limit (${this.maxDepth}), so it cannot delegate further. Do the work in this thread, or report back to the thread that delegated it. The user can raise delegateTaskMaxDepth in this server's settings.`;
+  }
+}
+
+export class OrchestratorLiveDelegatedTaskLimitError extends Schema.TaggedError<OrchestratorLiveDelegatedTaskLimitError>()(
+  "OrchestratorLiveDelegatedTaskLimitError",
+  { commandId: CommandId, parentThreadId: ThreadId, maxLiveChildren: Schema.Int },
+) {
+  override get message(): string {
+    return `This thread has reached the limit of delegated tasks running at once (${this.maxLiveChildren}). Wait for one to finish or stop one with task_cancel, then delegate again. The user can raise delegateTaskMaxLiveChildren in this server's settings.`;
+  }
+}
+
+const OrchestratorDelegationLimitError = Schema.Union([
+  OrchestratorDelegationDepthLimitError,
+  OrchestratorLiveDelegatedTaskLimitError,
+]);
+export const isOrchestratorDelegationLimitError = Schema.is(OrchestratorDelegationLimitError);
+
 export class OrchestratorCommandPreviouslyRejectedError extends Schema.TaggedError<OrchestratorCommandPreviouslyRejectedError>()(
   "OrchestratorCommandPreviouslyRejectedError",
   {
@@ -398,6 +424,8 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorThreadAboveModeLimitError,
   OrchestratorProviderSelectionBusyError,
   OrchestratorRuntimeModeAboveCeilingError,
+  OrchestratorDelegationDepthLimitError,
+  OrchestratorLiveDelegatedTaskLimitError,
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 
@@ -428,6 +456,15 @@ export interface OrchestratorV2Shape {
       dispatch: OrchestratorV2Shape["dispatch"],
     ) => Effect.Effect<void, E, R>;
   }) => Effect.Effect<void, E | OrchestratorV2Error, R>;
+  /**
+   * Holds one of the parent's live child slots for a task whose thread launches in a linked
+   * environment before `delegated_task.remote.request` records it, until the scope closes. Fails
+   * as `delegated_task.request` does at a limit. A request already recorded holds nothing more.
+   */
+  readonly reserveDelegatedTask: (request: {
+    readonly commandId: CommandId;
+    readonly parentThreadId: ThreadId;
+  }) => Effect.Effect<{ readonly childDepth: number }, OrchestratorV2Error, Scope.Scope>;
   readonly delegatedTaskResultPending: (
     childThreadId: ThreadId,
     taskId?: NodeId,
@@ -10072,6 +10109,108 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
+  /**
+   * How many delegations deep a thread is, counted up to the highest limit. Lineage never changes
+   * and deleted threads keep theirs, so ended ancestors count. A fork starts over, as a thread of
+   * its own.
+   */
+  const delegationDepth = Effect.fn("Orchestrator.delegationDepth")(function* (threadId: ThreadId) {
+    let depth = 0;
+    let thread = yield* findThread(threadId);
+    while (thread !== null && depth < MAX_DELEGATION_DEPTH) {
+      // MCP-launched threads store `delegatedFrom: null`.
+      if (thread.delegatedFrom != null) {
+        return Math.min(MAX_DELEGATION_DEPTH, depth + (thread.delegatedFrom.depth ?? 1));
+      }
+      const { parentThreadId, relationshipToParent } = thread.lineage;
+      if (relationshipToParent !== "subagent" || parentThreadId === null) break;
+      depth += 1;
+      thread = yield* findThread(parentThreadId);
+    }
+    return depth;
+  });
+
+  // Tasks whose thread is launching in a linked environment. A restart ends the launch with its
+  // hold. Concurrent calls for one request share a hold.
+  const delegatedTaskReservations = new Map<
+    NodeId,
+    { readonly parentThreadId: ThreadId; readonly holders: number }
+  >();
+
+  /** Callers hold the parent's lock, so concurrent delegations are counted one at a time. */
+  const admitDelegatedTask = Effect.fn("Orchestrator.admitDelegatedTask")(function* ({
+    commandId,
+    parentThreadId,
+  }: {
+    readonly commandId: CommandId;
+    readonly parentThreadId: ThreadId;
+  }) {
+    const { delegateTaskMaxDepth: maxDepth, delegateTaskMaxLiveChildren: maxLiveChildren } =
+      yield* serverSettings.getSettings.pipe(Effect.orDie);
+    if ((yield* delegationDepth(parentThreadId)) >= maxDepth) {
+      return yield* new OrchestratorDelegationDepthLimitError({
+        commandId,
+        parentThreadId,
+        maxDepth,
+      });
+    }
+    const live = yield* projectionStore
+      .getLiveDelegatedTasks(parentThreadId)
+      .pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: parentThreadId, cause }),
+        ),
+      );
+    const children = new Set(live.map((task) => task.childKey));
+    const recorded = new Set(live.map((task) => task.taskId));
+    for (const [taskId, reservation] of delegatedTaskReservations) {
+      if (reservation.parentThreadId === parentThreadId && !recorded.has(taskId)) {
+        children.add(taskId);
+      }
+    }
+    if (children.size >= maxLiveChildren) {
+      return yield* new OrchestratorLiveDelegatedTaskLimitError({
+        commandId,
+        parentThreadId,
+        maxLiveChildren,
+      });
+    }
+  });
+
+  const reserveDelegatedTask: OrchestratorV2Shape["reserveDelegatedTask"] = Effect.fn(
+    "OrchestratorV2.reserveDelegatedTask",
+  )(function* (request) {
+    const { commandId, parentThreadId } = request;
+    const taskId = idAllocator.derive.delegatedTaskNode({ commandId });
+    yield* Effect.acquireRelease(
+      threadDispatch.withLock(
+        parentThreadId,
+        Effect.gen(function* () {
+          const receipt = yield* commandReceipts
+            .getByCommandId(commandId)
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestratorProjectionError({ threadId: parentThreadId, cause }),
+              ),
+            );
+          if (Option.isSome(receipt)) return false;
+          const holders = delegatedTaskReservations.get(taskId)?.holders ?? 0;
+          if (holders === 0) yield* admitDelegatedTask(request);
+          delegatedTaskReservations.set(taskId, { parentThreadId, holders: holders + 1 });
+          return true;
+        }),
+      ),
+      (reserved) =>
+        Effect.sync(() => {
+          if (!reserved) return;
+          const holders = (delegatedTaskReservations.get(taskId)?.holders ?? 1) - 1;
+          if (holders === 0) delegatedTaskReservations.delete(taskId);
+          else delegatedTaskReservations.set(taskId, { parentThreadId, holders });
+        }),
+    );
+    return { childDepth: (yield* delegationDepth(parentThreadId)) + 1 };
+  });
+
   const dispatchDelegatedTaskRequest = Effect.fn("orchestrationV2.dispatch.delegatedTaskRequest")(
     function* (
       command: Extract<OrchestrationV2Command, { readonly type: "delegated_task.request" }>,
@@ -10119,6 +10258,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Parent node ${command.parentNodeId} is not part of active run ${parentRun.id}.`,
         });
       }
+      yield* admitDelegatedTask(command);
 
       const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
@@ -16662,10 +16802,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
       Effect.catch((cause) =>
         Effect.gen(function* () {
-          // Refusals depend on modes the user can change; a recorded rejection would block the retry.
+          // Refusals depend on modes the user can change, or on tasks that end; a recorded
+          // rejection would block the retry.
           if (
             cause._tag === "OrchestratorThreadAboveModeLimitError" ||
-            cause._tag === "OrchestratorRuntimeModeAboveCeilingError"
+            cause._tag === "OrchestratorRuntimeModeAboveCeilingError" ||
+            isOrchestratorDelegationLimitError(cause)
           ) {
             return yield* cause;
           }
@@ -17466,6 +17608,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     recoverDelegatedTasks,
     recoverDelegatedTask,
     cancelDelegatedTask,
+    reserveDelegatedTask,
     delegatedTaskResultPending,
     restartContinuationPending: Effect.fn("OrchestratorV2.restartContinuationPending")(
       function (run) {
