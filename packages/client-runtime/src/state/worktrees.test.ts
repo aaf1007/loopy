@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import {
+  getOrphanedWorktreePathForThread,
   groupWorktreeThreads,
   staleInventoryTargets,
   unsettledCheckoutThreads,
@@ -143,3 +144,23 @@ it("refreshes only the inventory whose threads changed checkout or branch", () =
     [],
   );
 });
+
+it.each([
+  ["its own path", "/wt/a", "/wt/a", null],
+  ["a trailing slash", "/wt/a", "/wt/a/", null],
+  ["several trailing slashes", "/wt/a", "/wt/a//", null],
+  ["another Windows spelling", "C:\\wt\\a", "c:/wt/a/", null],
+  ["another case on POSIX", "/wt/A", "/wt/a", "/wt/A"],
+  ["another worktree", "/wt/a", "/wt/b", "/wt/a"],
+  ["no worktree", "/wt/a", null, "/wt/a"],
+])(
+  "finds a worktree left behind when the other thread stores %s",
+  (_name, worktreePath, otherPath, expected) => {
+    const id = ThreadId.make("thread");
+    const threads = [
+      { id, worktreePath },
+      { id: ThreadId.make("other"), worktreePath: otherPath },
+    ];
+    assert.equal(getOrphanedWorktreePathForThread(threads, id), expected);
+  },
+);
