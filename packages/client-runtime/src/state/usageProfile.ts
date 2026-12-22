@@ -49,6 +49,83 @@ function addRow(target: ReturnType<typeof emptyTotals>, row: ProjectUsageRow): v
   target.unpricedRecords += row.unpricedRecords;
 }
 
+function emptyExclusions() {
+  return {
+    unattributed: emptyTotals(),
+    unsupported: emptyTotals(),
+    unavailable: emptyTotals(),
+    truncated: emptyTotals(),
+  };
+}
+
+function readPermittedUsage(permitted: readonly ProfileEnvironment[]) {
+  return readProjectUsage(
+    permitted.flatMap((environment) =>
+      environment.summary && !environment.error
+        ? [{ ...environment, summary: environment.summary, session: environment.session ?? null }]
+        : [],
+    ),
+  );
+}
+
+function isAwaitingUsage(host: ProfileEnvironment): boolean {
+  return host.isPending || (!host.error && !host.summary);
+}
+
+function hasPartialCoverage(
+  { environmentId, summary }: ProfileEnvironment,
+  hiddenProviders?: ReadonlySet<UsageProviderKind>,
+): boolean {
+  return (
+    summary !== null &&
+    (summary.projectUsage?.environmentId !== environmentId ||
+      summary.projectUsage.status !== "available" ||
+      !summary.sources.some((source) => source.status !== "missing") ||
+      summary.sources.some(
+        (source) =>
+          !hiddenProviders?.has(source.fingerprint.provider) &&
+          (source.status === "partial" ||
+            source.status === "failed" ||
+            source.malformedRecords > 0),
+      ))
+  );
+}
+
+/** Splits all usage between projects. Projects plus `excluded` add up to the same usage unsplit. */
+export function selectUsageByProject(environments: readonly ProfileEnvironment[]) {
+  const permitted = environments.filter(canReadUsageProfile);
+  const { rows, contractMismatches } = readPermittedUsage(permitted);
+  const excluded = emptyExclusions();
+  const projects = new Map<
+    string,
+    { readonly ref: ScopedProjectRef } & ReturnType<typeof emptyTotals>
+  >();
+  for (const row of rows) {
+    if (row.attribution !== "attributed") {
+      addRow(excluded[row.attribution], row);
+      continue;
+    }
+    if (!row.project) continue;
+    const key = scopedProjectKey(row.project);
+    const project = projects.get(key) ?? { ref: row.project, ...emptyTotals() };
+    addRow(project, row);
+    projects.set(key, project);
+  }
+  return {
+    projects: [...projects.values()],
+    excluded,
+    pending:
+      permitted.some(isAwaitingUsage) ||
+      environments.some((host) => host.isPending && !host.session),
+    failed: permitted.some((host) => host.error !== null),
+    incomplete:
+      contractMismatches.length > 0 ||
+      environments.some((host) =>
+        canReadUsageProfile(host) ? hasPartialCoverage(host) : !host.isPending,
+      ),
+  };
+}
+
 export function selectProfileUsage({
   environments,
   projectRefs,
@@ -67,20 +144,9 @@ export function selectProfileUsage({
   const memberHosts = new Set(members.map((ref) => ref.environmentId));
   const reporting = permitted.filter(({ environmentId }) => memberHosts.has(environmentId));
   // Choose owners across the whole selection before filtering by membership, just like All projects.
-  const { rows, contractMismatches } = readProjectUsage(
-    permitted.flatMap((environment) =>
-      environment.summary && !environment.error
-        ? [{ ...environment, summary: environment.summary, session: environment.session ?? null }]
-        : [],
-    ),
-  );
+  const { rows, contractMismatches } = readPermittedUsage(permitted);
   const totals = emptyTotals();
-  const excluded = {
-    unattributed: emptyTotals(),
-    unsupported: emptyTotals(),
-    unavailable: emptyTotals(),
-    truncated: emptyTotals(),
-  };
+  const excluded = emptyExclusions();
   const reported = emptyTotals();
   const estimated = emptyTotals();
   const byProject = new Map<string, ReturnType<typeof emptyTotals>>();
@@ -123,25 +189,12 @@ export function selectProfileUsage({
     estimated,
     byProject,
     models: [...models.values()],
-    pending: reporting.some((host) => host.isPending || (!host.error && !host.summary)),
+    pending: reporting.some(isAwaitingUsage),
     failed: reporting.some((host) => host.error !== null),
     incomplete:
       members.length !== projectRefs.length ||
       contractMismatches.some(({ environmentId }) => memberHosts.has(environmentId)) ||
-      reporting.some(
-        ({ environmentId, summary }) =>
-          summary !== null &&
-          (summary.projectUsage?.environmentId !== environmentId ||
-            summary.projectUsage.status !== "available" ||
-            !summary.sources.some((source) => source.status !== "missing") ||
-            summary.sources.some(
-              (source) =>
-                !hiddenProviders.has(source.fingerprint.provider) &&
-                (source.status === "partial" ||
-                  source.status === "failed" ||
-                  source.malformedRecords > 0),
-            )),
-      ),
+      reporting.some((host) => hasPartialCoverage(host, hiddenProviders)),
   };
 }
 
