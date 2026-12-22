@@ -2,7 +2,7 @@ import { msg, useLocale, useMessages } from "gt-react-native";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 
-import { parseReviewInlineComments } from "./reviewCommentSelection";
+import { isFileComment, parseReviewInlineComments } from "./reviewCommentSelection";
 import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter";
 import { getCachedReviewParsedDiff } from "./reviewState";
 import {
@@ -306,7 +306,9 @@ export function useReviewDiffData(input: {
     parsedDiff: fileFilter.parsed,
     comments: selectedSectionInlineComments,
   });
-  const pendingReviewCommentCount = inlineReviewComments.length;
+  const pendingReviewCommentCount = inlineReviewComments.filter(
+    (comment) => !isFileComment(comment),
+  ).length;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records review perf marks and diagnostic logs once a parsed diff has committed
   useEffect(() => {

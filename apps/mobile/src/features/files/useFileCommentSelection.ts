@@ -9,6 +9,7 @@ import {
   clearReviewCommentTarget,
   completeReviewCommentRange,
   formatReviewSelectedRangeLabel,
+  isFileComment,
   isSameScope,
   nextReviewSheetId,
   parseReviewInlineComments,
@@ -140,7 +141,7 @@ export function useFileCommentSelection(input: {
     available: scope !== null,
     /** Comments on this file waiting in the thread's draft. */
     count: parseReviewInlineComments(draft.text, draft.context).filter(
-      (comment) => comment.filePath === path && comment.sectionId.startsWith("file:"),
+      (comment) => comment.filePath === path && isFileComment(comment),
     ).length,
     selectedLines,
     action:
