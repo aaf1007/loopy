@@ -1,4 +1,5 @@
 import type { FileDiffMetadata } from "@pierre/diffs";
+import * as Equal from "effect/Equal";
 
 import { resolveFileDiffPath, resolveFileDiffPreviousPath } from "./lib/diffRendering";
 
@@ -182,14 +183,6 @@ export function placeReviewLines(input: {
   const removedRows = rows.filter((row) => row.change === "delete");
   const keptRows = rows.filter((row) => row.change !== "delete");
   const shownOldLines = new Set(rows.map((row) => row.oldLineNumber));
-  // A truncated patch may hide a nearer copy of the same text, such as a closing brace.
-  if (
-    fileDiff.isPartial &&
-    !complete &&
-    kept.some((line) => line.change === "context" && !shownOldLines.has(line.oldLineNumber))
-  ) {
-    return { status: "outside" };
-  }
   const hiddenLineNumber = (line: DiffReviewLine) =>
     fileDiff.isPartial &&
     complete &&
@@ -217,6 +210,9 @@ export function placeReviewLines(input: {
   const current = lines.map((line) =>
     line.change === "delete" ? foundRemoved[removedIndex++]! : foundKept[keptIndex++]!,
   );
+  // A cut-off patch can confirm the original selection, but may hide a nearer copy of its text.
+  if (!complete && fileDiff.isPartial && !Equal.equals(current, lines))
+    return { status: "outside" };
   return {
     status: "found",
     lines: current,

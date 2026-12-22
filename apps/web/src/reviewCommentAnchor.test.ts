@@ -425,7 +425,7 @@ describe("absence that proves nothing", () => {
   it.each([
     { name: "file", state: "loaded" as const, file: "partial" as const },
     { name: "whole diff", state: "partial" as const, file: "loaded" as const },
-  ])("does not guess where an unchanged line went when the $name was cut short", (cut) => {
+  ])("does not guess where a line went when the $name was cut short", (cut) => {
     // Two lines are added above it, but the patch that says so did not arrive.
     const unchanged = commentOn(change(5, "a", "b"), added(9));
     expect(unchanged.rangeLabel).toBe("9");
@@ -433,6 +433,15 @@ describe("absence that proves nothing", () => {
     const placement = anchor(unchanged, view([], { files, state: cut.state }));
     expect(placement.status).toBe("outside");
     expect(placement.comment).toBe(unchanged);
+
+    const truncated = (fileDiff: FileDiffMetadata) =>
+      view([], { state: cut.state, files: [{ fileDiff, fileKey: "0", state: cut.file }] });
+    const addedBrace = commentOn(change(10, "}"), added(11));
+    expect(anchor(addedBrace, truncated(change(39, "}")))).toEqual({
+      status: "outside",
+      comment: addedBrace,
+    });
+    expect(anchor(addedBrace, truncated(change(10, "}"))).status).toBe("placed");
   });
 
   it("leaves another repository's and another section's comments alone", () => {
