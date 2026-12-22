@@ -143,4 +143,23 @@ describe("resolveUsageLimitsAfterProbe", () => {
     expect(resolveUsageLimitsAfterProbe({ published, probed: unsupported })).toBe(unsupported);
     expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
   });
+
+  it("never lends one login's windows to another", () => {
+    const mine = { ...published, credentialFingerprint: "login-a" };
+    const failed = { checkedAt, windows: [], unavailable: { reason: "probeFailed" as const } };
+    const failedAs = (credentialFingerprint: string) => ({ ...failed, credentialFingerprint });
+    const other = failedAs("login-b");
+    expect(resolveUsageLimitsAfterProbe({ published: mine, probed: other })).toBe(other);
+    expect(resolveUsageLimitsAfterProbe({ published: mine, probed: failedAs("login-a") })).toBe(
+      mine,
+    );
+    // Providers that cannot name the login of a failed read keep their windows.
+    expect(resolveUsageLimitsAfterProbe({ published: mine, probed: failed })).toBe(mine);
+
+    const later = { ...mine, checkedAt: "2026-09-03T12:00:05.000Z" };
+    const otherReading = { checkedAt, windows: [weekly], credentialFingerprint: "login-b" };
+    expect(resolveUsageLimitsAfterProbe({ published: later, probed: otherReading })).toBe(
+      otherReading,
+    );
+  });
 });
