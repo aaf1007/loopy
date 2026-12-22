@@ -101,7 +101,6 @@ import {
   DAYS,
   formatRunAtDate,
   formatRunAtTime,
-  formatTime,
   isWeekdays,
   repeatLabel,
   weekdayLabel,

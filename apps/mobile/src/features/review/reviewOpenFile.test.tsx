@@ -68,6 +68,7 @@ vi.mock("../../components/ComposerAttachmentStrip", () => ({
   ComposerAttachmentStrip: () => null,
 }));
 vi.mock("../../lib/composerImages", () => ({}));
+vi.mock("../../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("../../lib/useNativePaste", () => ({ useNativePaste: () => () => {} }));
 vi.mock("../../state/use-composer-drafts", () => ({
   scheduleUnusedComposerAttachmentCleanup: () => {},
