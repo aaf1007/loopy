@@ -6,7 +6,7 @@ import {
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -14,6 +14,7 @@ import { render } from "../../../test/render";
 import { ComposerBannerStack } from "../chat/ComposerBannerStack";
 import { usageLimitsBannerItem } from "../chat/ComposerUsageLimits";
 import { ThreadDetailsUsage } from "../chat/ThreadDetailsUsage";
+import { useUsageLimitsPanel } from "../chat/useUsageLimitsPanel";
 
 const now = Date.parse("2026-10-25T16:00:00.000Z");
 const driver = ProviderDriverKind.make("antigravity");
@@ -156,4 +157,80 @@ it.each([
   for (const element of fixture.container.querySelectorAll("span, [role=img]")) {
     expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right);
   }
+});
+
+const signIn = (id: string, usedPercent: number): ServerProvider => ({
+  ...provider,
+  instanceId: ProviderInstanceId.make(id),
+  displayName: "Antigravity",
+  auth: { status: "authenticated", type: "oauth", label: "Google AI Pro" },
+  usageLimits: {
+    checkedAt,
+    credentialFingerprint: id,
+    windows: [quota("gemini-5h", "Gemini · 5-hour", usedPercent, 300)],
+  },
+});
+const personal = signIn("antigravity", 11);
+const work = signIn("antigravity_work", 36);
+
+function LimitsPanel({ providers }: { readonly providers: readonly ServerProvider[] }) {
+  const { banner, open } = useUsageLimitsPanel({
+    environmentId: EnvironmentId.make("environment"),
+    threadKey: "thread",
+    panelKey: `thread:${work.instanceId}`,
+    providerInstanceId: work.instanceId,
+    model: "gemini-3.1-pro",
+    providerDriver: driver,
+    providers,
+    sources: [],
+  });
+  return (
+    <>
+      <button type="button" onClick={() => open()}>
+        Open limits
+      </button>
+      <ComposerBannerStack items={banner ? [banner] : []} />
+    </>
+  );
+}
+
+it.each([
+  { surface: "desktop", width: 608, fontSize: 16 },
+  { surface: "phone with large text", width: 336, fontSize: 20 },
+])("keeps the thread's own login first and marked in the open $surface banner", async (input) => {
+  await using fixture = await setup(input.width, input.fontSize);
+  await using screen = await render(<LimitsPanel providers={[personal, work]} />, {
+    container: fixture.container,
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Open limits" }));
+  await expect.element(screen.getByText("64% left", { exact: true })).toBeVisible();
+  const text = () => fixture.container.textContent;
+  const expectMarkedFirst = async (reading: string) => {
+    expect(text().indexOf(reading)).toBeLessThan(text().indexOf("89% left"));
+    const mark = screen.getByText("This thread", { exact: true });
+    await expect.element(mark).toBeVisible();
+    expect(mark.elements()).toHaveLength(1);
+    expect(text().indexOf("This thread")).toBeLessThan(text().indexOf(reading));
+    const badge = mark.element();
+    expect(badge.scrollWidth).toBeLessThanOrEqual(badge.clientWidth);
+    expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(
+      fixture.container.getBoundingClientRect().right,
+    );
+  };
+  await expectMarkedFirst("64% left");
+
+  const { usageLimits: _cleared, ...account } = work;
+  const signedOut: ServerProvider = {
+    ...account,
+    status: "warning",
+    auth: { status: "unauthenticated" },
+  };
+  await screen.rerender(<LimitsPanel providers={[personal, signedOut]} />);
+  await expect.element(screen.getByText("Could not read limits.", { exact: true })).toBeVisible();
+  expect(text()).not.toContain("64% left");
+  await expectMarkedFirst("Could not read limits.");
+
+  await screen.rerender(<LimitsPanel providers={[work]} />);
+  await expect.element(screen.getByText("64% left", { exact: true })).toBeVisible();
+  expect(text()).not.toContain("This thread");
 });

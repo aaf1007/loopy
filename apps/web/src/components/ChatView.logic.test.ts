@@ -725,14 +725,15 @@ describe("resolveComposerProviderSelection", () => {
       });
 
       expect(lockedProvider).not.toBeNull();
-      expect(
-        resolveComposerProviderSelection({
-          entries,
-          candidateInstanceIds: [other.instanceId, imported.instanceId],
-          lockedProvider,
-          lockedInstanceId: imported.instanceId,
-        }).selectedProviderEntry,
-      ).toBeUndefined();
+      const selection = resolveComposerProviderSelection({
+        entries,
+        candidateInstanceIds: [other.instanceId, imported.instanceId],
+        lockedProvider,
+        lockedInstanceId: imported.instanceId,
+      });
+      expect(selection.selectedProviderEntry).toBeUndefined();
+      // The usage limits panel reports this instance as unavailable.
+      expect(selection.unavailableProviderInstanceId).toBe(imported.instanceId);
     },
   );
 

@@ -155,6 +155,8 @@ export const UsageLimitsReport = Schema.Struct({
       resetCreditInput: Schema.optional(ProviderConsumeResetCreditInput),
       displayName: Schema.optional(Schema.String),
       accentColor: Schema.optional(Schema.String),
+      /** The account the thread's own instance uses. Set on one account, and only beside others. */
+      active: Schema.optional(Schema.Boolean),
       limits: ServerProviderUsageLimits,
     }),
   ),
