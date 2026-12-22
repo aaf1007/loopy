@@ -186,6 +186,21 @@ describe("anchoring unsent review comments", () => {
     });
     const undone = gitDiff({ path, before: base, after: withAfter(10, "unrelated") });
     expect(anchor(comment, view([undone])).status).toBe("gone");
+
+    const deletion = gitDiff({ path, before: base, after: without(10) });
+    const mixed = commentOn(deletion, {
+      start: 10,
+      side: "deletions",
+      end: 10,
+      endSide: "additions",
+    });
+    const restored = gitDiff({ path, before: base, after: withAfter(15, "unrelated") });
+    const flagged = anchor(mixed, view([restored]));
+    expect(flagged).toMatchObject({
+      status: "gone",
+      comment: { ...mixed, possiblyAddressed: true },
+    });
+    expect(anchor(flagged.comment, view([deletion])).comment).toEqual(mixed);
   });
 
   it.each([
@@ -439,7 +454,10 @@ describe("absence that proves nothing", () => {
         ]),
       });
     const brace = commentOn(patch([11, "near"]), added(10));
-    const placement = anchor(brace, view([patch([2, "top"], [41, "far"])]));
+    const shifted = patch([2, "top"], [41, "far"]);
+    const cut = view([], { files: [{ fileDiff: shifted, fileKey: "0", state: "partial" }] });
+    expect(anchor(brace, cut)).toEqual({ status: "outside", comment: brace });
+    const placement = anchor(brace, view([shifted]));
     expect(placement).toMatchObject({ status: "outside", range: added(11) });
     expect(placement.comment).toMatchObject({ rangeLabel: "11", diff: "@@ -10,1 +11,1 @@\n }" });
     expect(anchor(brace, view([])).status).toBe("outside");

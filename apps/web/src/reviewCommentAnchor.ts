@@ -182,6 +182,14 @@ export function placeReviewLines(input: {
   const removedRows = rows.filter((row) => row.change === "delete");
   const keptRows = rows.filter((row) => row.change !== "delete");
   const shownOldLines = new Set(rows.map((row) => row.oldLineNumber));
+  // A truncated patch may hide a nearer copy of the same text, such as a closing brace.
+  if (
+    fileDiff.isPartial &&
+    !complete &&
+    kept.some((line) => line.change === "context" && !shownOldLines.has(line.oldLineNumber))
+  ) {
+    return { status: "outside" };
+  }
   const hiddenLineNumber = (line: DiffReviewLine) =>
     fileDiff.isPartial &&
     complete &&
@@ -192,26 +200,26 @@ export function placeReviewLines(input: {
       : null;
 
   const foundRemoved =
-    removed.length > 0 ? findNearestRows(removed, removedRows, "oldLineNumber") : null;
+    removed.length > 0 ? findNearestRows(removed, removedRows, "oldLineNumber") : [];
   const foundKept =
     kept.length === 0
-      ? null
+      ? []
       : spansGap
         ? findNearestRows(kept, keptRows, "newLineNumber")
         : findNearestRun(kept, keptRows, hiddenLineNumber);
-  if (kept.length > 0 ? foundKept : foundRemoved) {
-    let keptIndex = 0;
-    let removedIndex = 0;
-    const current = lines.map((line) =>
-      line.change === "delete" ? foundRemoved?.[removedIndex++] : foundKept![keptIndex++],
-    );
-    const found = current.filter((line) => line !== undefined);
-    return {
-      status: "found",
-      lines: lines.map((line, index) => current[index] ?? line),
-      ends: [found[0]!, found.at(-1)!],
-    };
+  if (!foundKept || !foundRemoved || lines.length === 0) {
+    return spansGap || (fileDiff.isPartial && baseMoved)
+      ? { status: "outside" }
+      : { status: "gone" };
   }
-  // Every changed line is in the patch, and unchanged ones were looked up above.
-  return spansGap || (fileDiff.isPartial && baseMoved) ? { status: "outside" } : { status: "gone" };
+  let keptIndex = 0;
+  let removedIndex = 0;
+  const current = lines.map((line) =>
+    line.change === "delete" ? foundRemoved[removedIndex++]! : foundKept[keptIndex++]!,
+  );
+  return {
+    status: "found",
+    lines: current,
+    ends: [current[0]!, current.at(-1)!],
+  };
 }
