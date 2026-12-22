@@ -1,5 +1,6 @@
 import type { CodeViewDiffItem, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
+import { RunId, type SentReviewComment } from "@t3tools/contracts";
 import { StrictMode, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -7,7 +8,10 @@ import { act, fakeTimers, render } from "../../../test/render";
 
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileDiffIdentityKey } from "~/lib/diffRendering";
+import { reviewCommentContextRecord } from "~/lib/composerContextRecords";
 import type { ReviewCommentView } from "~/reviewCommentContext";
+import { placeSentReviewComments } from "~/sentReviewComments";
+import type { SetSentCommentResolved } from "./useSentReviewComments";
 
 type ViewerProps = Omit<ComponentProps<typeof StyledDiffCodeView<unknown>>, "options"> & {
   options: {
@@ -82,6 +86,8 @@ function view(
   files: ReturnType<typeof file>[],
   codeViewKey = "initial",
   pendingFiles: FileDiffMetadata[] = [],
+  sent: ReadonlyArray<SentReviewComment> = [],
+  onSentCommentResolved: SetSentCommentResolved | null = null,
 ) {
   const reviewView: ReviewCommentView = {
     sectionId: "unstaged",
@@ -97,15 +103,20 @@ function view(
     ],
     state: "loaded",
   };
+  const sentProps = {
+    sentComments: placeSentReviewComments(sent, reviewView),
+    onSentCommentResolved,
+  };
   return (
     <StrictMode>
-      <ReviewCommentTray composerDraftTarget={target} reviewView={reviewView} />
+      <ReviewCommentTray composerDraftTarget={target} reviewView={reviewView} {...sentProps} />
       <AnnotatableCodeView
         codeViewKey={codeViewKey}
         files={files}
         reviewView={reviewView}
         sectionTitle="Uncommitted"
         composerDraftTarget={target}
+        {...sentProps}
         options={{}}
         renderHeaderFilenameSuffix={() => null}
         renderHeaderPrefix={() => null}
@@ -272,4 +283,61 @@ describe("saved diff comments", () => {
     expect(saved().prompt).toContain("a.ts");
     expect(container.textContent).not.toContain("Resolved comments");
   });
+});
+
+it("shows sent comments apart from the draft, and leaves the draft alone when they are resolved", async () => {
+  using _drafts = setup();
+  await using screen = await render(view([file("a.ts")]), { container });
+  await click("Comment on a.ts");
+  await typeComment("Fix this");
+  await click("Comment");
+  const sent: SentReviewComment = {
+    record: reviewCommentContextRecord(saved().reviewComments[0]!),
+    runId: RunId.make("run"),
+    runFinished: false,
+    resolved: false,
+  };
+  await act(() => useComposerDraftStore.getState().clearComposerContent(target));
+  const onResolved = vi.fn<SetSentCommentResolved>();
+  const show = (
+    lines: string[],
+    comment: SentReviewComment,
+    setResolved: SetSentCommentResolved | null = onResolved,
+  ) =>
+    screen.rerender(
+      view([file("a.ts", 1, "change", undefined, lines)], "initial", [], [comment], setResolved),
+    );
+  const label = (name: string) => container.querySelector(`[aria-label="${name}"]`);
+
+  await show(["new"], sent);
+  expect(container.querySelector("section p")?.textContent).toBe("Fix this");
+  expect(container.querySelector('[data-slot="badge"]')?.textContent).toBe("Sent");
+  expect(label("Delete comment")).toBeNull();
+
+  const finished = { ...sent, runFinished: true };
+  await show(["above", "new"], finished);
+  expect(container.querySelector('[data-slot="badge"]')?.textContent).toBe("Sent, still open");
+  expect(label("Comments not shown in the diff")).toBeNull();
+
+  await show(["fixed"], finished);
+  expect(label("Comments not shown in the diff")?.textContent).toContain(
+    "Sent, possibly addressed",
+  );
+  await click("Resolve comment");
+  expect(onResolved).toHaveBeenLastCalledWith(sent.record.contextId, true);
+
+  await show(["fixed"], { ...finished, resolved: true });
+  expect(container.textContent).not.toContain("Fix this");
+  await click("Resolved comments (1)");
+  await click("Reopen comment");
+  expect(onResolved).toHaveBeenLastCalledWith(sent.record.contextId, false);
+  expect(useComposerDraftStore.getState().getComposerDraft(target)).toBeNull();
+
+  // A read-only session sees the same comments without the controls.
+  await show(["fixed"], { ...finished, resolved: true }, null);
+  expect(container.textContent).toContain("Fix this");
+  expect(label("Reopen comment")).toBeNull();
+  await show(["new"], finished, null);
+  expect(container.textContent).toContain("Sent, still open");
+  expect(label("Resolve comment")).toBeNull();
 });

@@ -20,9 +20,12 @@ import {
   type ReviewCommentContext,
   type ReviewCommentView,
 } from "~/reviewCommentContext";
+import type { PlacedSentReviewComment } from "~/sentReviewComments";
 
 import { nextFileCommentId } from "../files/fileCommentAnnotations";
 import { DiffCommentAnnotation } from "./DiffCommentAnnotation";
+import { SentCommentBadge } from "./SentCommentBadge";
+import type { SetSentCommentResolved } from "./useSentReviewComments";
 import { StyledDiffCodeView, type StyledDiffCodeViewOptions } from "./StyledDiffCodeView";
 
 interface DiffCommentAnnotationEntry {
@@ -30,6 +33,8 @@ interface DiffCommentAnnotationEntry {
   kind: "draft" | "comment";
   rangeLabel: string;
   text: string;
+  /** Set on a comment that was already sent. */
+  sent?: PlacedSentReviewComment;
 }
 
 interface DiffCommentAnnotationGroup {
@@ -88,6 +93,8 @@ interface AnnotatableCodeViewProps {
   reviewView: ReviewCommentView;
   sectionTitle: string;
   composerDraftTarget: ScopedThreadRef | DraftId;
+  sentComments: ReadonlyArray<PlacedSentReviewComment>;
+  onSentCommentResolved: SetSentCommentResolved | null;
   options: StyledDiffCodeViewOptions<DiffCommentAnnotationGroup>;
   viewerRef?: Ref<AnnotatableCodeViewHandle>;
   onScroll?: CodeViewProps<DiffCommentAnnotationGroup, undefined>["onScroll"];
@@ -116,6 +123,8 @@ export function AnnotatableCodeView({
   reviewView,
   sectionTitle,
   composerDraftTarget,
+  sentComments,
+  onSentCommentResolved,
   options,
   viewerRef,
   onScroll,
@@ -151,16 +160,24 @@ export function AnnotatableCodeView({
   const items: CodeViewDiffItem<DiffCommentAnnotationGroup>[] = files.map(
     ({ fileDiff, fileKey, fileVersion, collapsed }) => {
       const annotations = [
-        ...placements.map((placement) => ({ ...placement, kind: "comment" as const })),
-        ...(draftFile && draftPlacement ? [{ ...draftPlacement, kind: "draft" as const }] : []),
+        ...sentComments.map((sent) => ({ ...sent, kind: "comment" as const, sent })),
+        ...placements.map((placement) => ({
+          ...placement,
+          kind: "comment" as const,
+          sent: undefined,
+        })),
+        ...(draftFile && draftPlacement
+          ? [{ ...draftPlacement, kind: "draft" as const, sent: undefined }]
+          : []),
       ].reduce<DiffCommentLineAnnotation[]>(
-        (current, { comment, kind, range, ...placement }) =>
+        (current, { comment, kind, range, sent, ...placement }) =>
           range && placement.fileKey === fileKey
             ? appendAnnotationEntry(current, range, {
                 id: comment.id,
                 kind,
                 rangeLabel: comment.rangeLabel,
                 text: comment.text,
+                ...(sent ? { sent } : {}),
               })
             : current,
         [],
@@ -175,7 +192,8 @@ export function AnnotatableCodeView({
           `${fileVersion}:${collapsed ? "1" : "0"}:${annotations
             .flatMap(({ side, lineNumber, metadata }) =>
               metadata.entries.map(
-                (entry) => `${entry.id}:${side}:${lineNumber}:${entry.rangeLabel}:${entry.text}`,
+                (entry) =>
+                  `${entry.id}:${entry.sent?.progress ?? entry.kind}:${side}:${lineNumber}:${entry.rangeLabel}:${entry.text}`,
               ),
             )
             .join(":")}`,
@@ -216,6 +234,21 @@ export function AnnotatableCodeView({
     setDraftText("");
     setDraft(comment);
   };
+
+  const renderSentEntry = (entry: DiffCommentAnnotationEntry, sent: PlacedSentReviewComment) => (
+    <DiffCommentAnnotation
+      key={entry.id}
+      kind="comment"
+      rangeLabel={entry.rangeLabel}
+      text={entry.text}
+      status={<SentCommentBadge progress={sent.progress} />}
+      onCancel={closeDraft}
+      onComment={submitDraft}
+      {...(onSentCommentResolved
+        ? { onResolve: () => onSentCommentResolved(sent.contextId, true) }
+        : {})}
+    />
+  );
 
   const renderEntry = (entry: DiffCommentAnnotationEntry) => (
     <DiffCommentAnnotation
@@ -296,7 +329,9 @@ export function AnnotatableCodeView({
             <div
               className={hasDraft ? "py-1" : "divide-y divide-border/30 border-y border-border/30"}
             >
-              {annotation.metadata.entries.map(renderEntry)}
+              {annotation.metadata.entries.map((entry) =>
+                entry.sent ? renderSentEntry(entry, entry.sent) : renderEntry(entry),
+              )}
             </div>
           );
         }}

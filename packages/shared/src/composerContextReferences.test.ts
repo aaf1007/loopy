@@ -287,6 +287,35 @@ describe("provider projection", () => {
     expect(projected).not.toContain("+16");
   });
 
+  it("tells the agent nothing about how clients follow a review comment", () => {
+    const comment: ComposerContextRecord = {
+      version: 1,
+      contextId: ctx("ctx_r"),
+      kind: "review-comment",
+      label: "app.ts +18",
+      sectionId: "unstaged",
+      sectionTitle: "Uncommitted",
+      filePath: "src/app.ts",
+      startIndex: 1,
+      endIndex: 1,
+      rangeLabel: "+18",
+      text: "Why?",
+      diff: "@@ -0,0 +18,1 @@\n+net",
+    };
+    const project = (record: ComposerContextRecord) =>
+      projectComposerContextForProvider({
+        text: "[app](t3-context://v1/review-comment/ctx_r)",
+        records: [record],
+      });
+    expect(
+      project({
+        ...comment,
+        selection: { start: 18, side: "additions", end: 18, endSide: "additions" },
+        anchor: { basePath: "src/old.ts", repository: "/home/user/lib", comparison: "main" },
+      }),
+    ).toBe(project(comment));
+  });
+
   it("expands assistant citations with and without context references", () => {
     const citation = serializeAssistantCitation({
       version: 1,

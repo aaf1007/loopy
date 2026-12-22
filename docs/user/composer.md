@@ -359,6 +359,13 @@ before you send, the comment and its chip follow. If the code is gone, the comme
 **Possibly addressed** and listed above the diff. Resolve a comment to leave it out of your message
 without deleting it. Resolved comments are kept above the diff too, where you can reopen them.
 
+Comments you sent stay in the diff you made them on, marked **Sent**. When the agent's turn ends,
+comments on uncommitted or branch changes show whether they are still open or possibly addressed.
+Check the change, then resolve the comment. Resolving is only for your own tracking and does not
+message the agent. Everyone connected to the environment on web or desktop sees the same status.
+Committing the agent's changes empties the uncommitted diff, so its comments then read as possibly
+addressed. Comments sent from the mobile app are not tracked.
+
 A pull request appears as its icon and number. Its color reflects whether it was open, draft,
 merged, or closed when it was attached. Select it to inspect the captured title and branches,
 then choose **Open pull request** to visit the pull request. On web and desktop, type `#` to browse the newest

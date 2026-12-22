@@ -179,6 +179,9 @@ export const PreviewAnnotationContextRecord = Schema.Struct({
 });
 export type PreviewAnnotationContextRecord = typeof PreviewAnnotationContextRecord.Type;
 
+const ReviewCommentAnchorString = BoundedString(2_048);
+const ReviewCommentSide = Schema.Literals(["additions", "deletions"]);
+
 export const ReviewCommentContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("review-comment"),
@@ -191,6 +194,23 @@ export const ReviewCommentContextRecord = Schema.Struct({
   text: BoundedString(COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS),
   diff: BoundedString(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
   fenceLanguage: Schema.optionalKey(BoundedString(64)),
+  /** Where the comment sits in the diff it was made on. Clients follow it there; agents do not see it. */
+  selection: Schema.optionalKey(
+    Schema.Struct({
+      start: NonNegativeInt,
+      side: ReviewCommentSide,
+      end: NonNegativeInt,
+      endSide: ReviewCommentSide,
+    }),
+  ),
+  anchor: Schema.optionalKey(
+    Schema.Struct({
+      basePath: Schema.NullOr(ReviewCommentAnchorString),
+      baseObjectId: Schema.optionalKey(ReviewCommentAnchorString),
+      repository: Schema.NullOr(ReviewCommentAnchorString),
+      comparison: ReviewCommentAnchorString,
+    }),
+  ),
   pullRequest: Schema.optionalKey(PullRequestContextMetadata),
 }).check(Schema.makeFilter((record) => record.endIndex >= record.startIndex));
 export type ReviewCommentContextRecord = typeof ReviewCommentContextRecord.Type;

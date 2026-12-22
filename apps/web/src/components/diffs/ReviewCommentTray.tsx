@@ -13,20 +13,28 @@ import {
   type ReviewCommentContext,
   type ReviewCommentView,
 } from "~/reviewCommentContext";
+import type { PlacedSentReviewComment } from "~/sentReviewComments";
 import { textDirection } from "~/textDirection";
+
+import { SentCommentBadge } from "./SentCommentBadge";
+import type { SetSentCommentResolved } from "./useSentReviewComments";
 
 const EMPTY_REVIEW_COMMENTS: ReadonlyArray<ReviewCommentContext> = [];
 
 /**
- * Keeps the draft's comments on the lines the diff has now, and lists the ones it cannot show:
- * those whose text is gone or elsewhere, and those that were resolved.
+ * Keeps the draft's comments on the lines the diff has now, and lists the ones it cannot show,
+ * unsent or sent: those whose text is gone or elsewhere, and those that were resolved.
  */
 export function ReviewCommentTray({
   composerDraftTarget,
   reviewView,
+  sentComments,
+  onSentCommentResolved,
 }: {
   composerDraftTarget: ScopedThreadRef | DraftId;
   reviewView: ReviewCommentView;
+  sentComments: ReadonlyArray<PlacedSentReviewComment>;
+  onSentCommentResolved: SetSentCommentResolved | null;
 }) {
   const gt = useGT();
   const [showsResolved, setShowsResolved] = useState(false);
@@ -57,14 +65,30 @@ export function ReviewCommentTray({
   const unplaced = placements.filter(
     ({ status, comment }) => status === "outside" || comment.possiblyAddressed,
   );
-  if (unplaced.length === 0 && resolved.length === 0) return null;
+  const sentUnplaced = sentComments.filter(
+    ({ placed, progress }) => !placed && progress !== "resolved",
+  );
+  const sentResolved = sentComments.filter(({ progress }) => progress === "resolved");
+  const resolvedCount = resolved.length + sentResolved.length;
+  if (unplaced.length + sentUnplaced.length + resolvedCount === 0) return null;
   return (
     <section
       aria-label={gt("Comments not shown in the diff")}
       className="max-h-48 shrink-0 overflow-y-auto border-b border-border/70 bg-muted/40 px-3 py-1.5 text-xs"
     >
-      {unplaced.length > 0 ? (
+      {unplaced.length + sentUnplaced.length > 0 ? (
         <ul>
+          {sentUnplaced.map(({ contextId, comment, progress }) => (
+            <TrayComment
+              key={contextId}
+              comment={comment}
+              status={<SentCommentBadge progress={progress} />}
+            >
+              {onSentCommentResolved ? (
+                <ResolveButton onClick={() => onSentCommentResolved(contextId, true)} />
+              ) : null}
+            </TrayComment>
+          ))}
           {unplaced.map(({ comment }) => (
             <TrayComment
               key={comment.id}
@@ -82,19 +106,14 @@ export function ReviewCommentTray({
               }
               onDelete={() => removeReviewComment(composerDraftTarget, comment.id)}
             >
-              <Button
-                variant="ghost-muted"
-                size="icon-xs"
-                aria-label={gt("Resolve comment")}
+              <ResolveButton
                 onClick={() => resolveReviewComment(composerDraftTarget, comment.id)}
-              >
-                <Check className="size-3" />
-              </Button>
+              />
             </TrayComment>
           ))}
         </ul>
       ) : null}
-      {resolved.length > 0 ? (
+      {resolvedCount > 0 ? (
         <>
           <Button
             variant="ghost-muted"
@@ -103,24 +122,26 @@ export function ReviewCommentTray({
             onClick={() => setShowsResolved((shown) => !shown)}
           >
             <ChevronRight className={showsResolved ? "size-3 rotate-90" : "size-3"} />
-            {gt("Resolved comments ({count})", { count: resolved.length })}
+            {gt("Resolved comments ({count})", { count: resolvedCount })}
           </Button>
           {showsResolved ? (
             <ul>
+              {sentResolved.map(({ contextId, comment }) => (
+                <TrayComment key={contextId} comment={comment}>
+                  {onSentCommentResolved ? (
+                    <ReopenButton onClick={() => onSentCommentResolved(contextId, false)} />
+                  ) : null}
+                </TrayComment>
+              ))}
               {resolved.map((comment) => (
                 <TrayComment
                   key={comment.id}
                   comment={comment}
                   onDelete={() => removeResolvedReviewComment(composerDraftTarget, comment.id)}
                 >
-                  <Button
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    aria-label={gt("Reopen comment")}
+                  <ReopenButton
                     onClick={() => reopenReviewComment(composerDraftTarget, comment.id)}
-                  >
-                    <Undo2 className="size-3" />
-                  </Button>
+                  />
                 </TrayComment>
               ))}
             </ul>
@@ -128,6 +149,34 @@ export function ReviewCommentTray({
         </>
       ) : null}
     </section>
+  );
+}
+
+function ResolveButton({ onClick }: { onClick: () => void }) {
+  const gt = useGT();
+  return (
+    <Button
+      variant="ghost-muted"
+      size="icon-xs"
+      aria-label={gt("Resolve comment")}
+      onClick={onClick}
+    >
+      <Check className="size-3" />
+    </Button>
+  );
+}
+
+function ReopenButton({ onClick }: { onClick: () => void }) {
+  const gt = useGT();
+  return (
+    <Button
+      variant="ghost-muted"
+      size="icon-xs"
+      aria-label={gt("Reopen comment")}
+      onClick={onClick}
+    >
+      <Undo2 className="size-3" />
+    </Button>
   );
 }
 
@@ -139,7 +188,7 @@ function TrayComment({
 }: {
   comment: ReviewCommentContext;
   status?: ReactNode;
-  onDelete: () => void;
+  onDelete?: () => void;
   children: ReactNode;
 }) {
   const gt = useGT();
@@ -156,14 +205,16 @@ function TrayComment({
         </Tooltip>
         <span className="ms-auto flex shrink-0">
           {children}
-          <Button
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label={gt("Delete comment")}
-            onClick={onDelete}
-          >
-            <Trash2 className="size-3" />
-          </Button>
+          {onDelete ? (
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={gt("Delete comment")}
+              onClick={onDelete}
+            >
+              <Trash2 className="size-3" />
+            </Button>
+          ) : null}
         </span>
       </div>
       <p className="whitespace-pre-wrap wrap-break-word" dir={textDirection(comment.text)}>

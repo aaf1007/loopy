@@ -39,7 +39,7 @@ export function useReviewFilePatches({
   /** The preview the file list came from; a newer revision of it refreshes loaded patches. */
   previewInput: ReviewDiffPreviewInput | undefined;
   preview: RenderablePatch | null;
-  /** Old or new paths of files with unsent comments, which load without waiting for a scroll. */
+  /** Old or new paths of files with open comments, which load without waiting for a scroll. */
   commentedPaths: ReadonlyArray<string>;
 }) {
   const registry = useContext(RegistryContext);
