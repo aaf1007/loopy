@@ -125,7 +125,11 @@ vi.mock("./uuid", () => ({
   uuidv4: () => "attachment-id",
 }));
 
-import { convertPastedImagesToAttachments, persistComposerAttachmentFile } from "./composerImages";
+import {
+  convertPastedImagesToAttachments,
+  createRestoredComposerAttachment,
+  persistComposerAttachmentFile,
+} from "./composerImages";
 
 const STORED = "file:///documents/t3-composer-attachments/attachment-id";
 
@@ -381,5 +385,28 @@ describe("composerStripAttachments", () => {
 
     expect(composerStripAttachments([oversizedImage], () => undefined)).toEqual([oversizedImage]);
     expect(isComposerImageAttachment(oversizedImage)).toBe(false);
+  });
+});
+
+describe("createRestoredComposerAttachment", () => {
+  beforeEach(() => files.clear());
+
+  it.each([
+    { type: "image" as const, name: "shot.png", mimeType: "image/png" },
+    { type: "file" as const, name: "server.log", mimeType: "text/plain" },
+  ])("copies a downloaded $type out of the cache into a draft of its own", async (sent) => {
+    const uri = `file:///cache/${sent.name}`;
+    files.set(uri, { base64: "aGVsbG8=", deleted: false });
+
+    const restored = await createRestoredComposerAttachment({
+      uri,
+      attachment: { ...sent, id: "sent-id", sizeBytes: 5 },
+    });
+
+    const fileUri = `${STORED}-${sent.name}`;
+    expect(restored).toMatchObject({ ...sent, id: "attachment-id", sizeBytes: 5, fileUri });
+    // The caller disposes of the download; the draft keeps its own copy.
+    files.get(uri)!.deleted = true;
+    expect(files.get(fileUri)).toMatchObject({ base64: "aGVsbG8=", deleted: false });
   });
 });

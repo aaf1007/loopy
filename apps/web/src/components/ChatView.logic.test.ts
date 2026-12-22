@@ -1,5 +1,6 @@
 import { rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
+import { deriveAvailableRevertTurnCounts } from "@t3tools/client-runtime/state/thread-rewind";
 import {
   environmentContextRecord,
   environmentContextReference,
@@ -15,7 +16,6 @@ import {
   deriveTimelineWorking,
   snapshotComposerSend,
   withMessageContext,
-  deriveAvailableRevertTurnCounts,
   deriveThreadPendingBackgroundTasks,
   resolveProactiveTurnDiffAction,
 } from "./ChatView.logic";

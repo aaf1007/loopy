@@ -8,6 +8,8 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  type ChatFileAttachment,
+  type ChatImageAttachment,
   type EnvironmentId,
   type PastedTextAttachmentSource,
   type UploadChatImageAttachment,
@@ -307,6 +309,29 @@ export async function createComposerFileAttachment(input: {
     await removePersistedComposerAttachmentFile(fileUri);
     throw error;
   }
+}
+
+/** A sent attachment's downloaded file as a new draft attachment. */
+export async function createRestoredComposerAttachment(input: {
+  readonly uri: string;
+  readonly attachment: ChatImageAttachment | ChatFileAttachment;
+}): Promise<DraftComposerAttachment> {
+  const { name, mimeType, sizeBytes } = input.attachment;
+  if (input.attachment.type === "file") {
+    return createComposerFileAttachment({
+      uri: input.uri,
+      name,
+      mimeType,
+      sizeBytes,
+      maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+    });
+  }
+  const fileUri = await persistComposerAttachmentFile(
+    input.uri,
+    name,
+    PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  );
+  return ownedComposerImageAttachment({ fileUri, name, mimeType });
 }
 
 export async function pickComposerFiles(input: {

@@ -5,8 +5,8 @@ import {
   resolveComposerDispatchMode,
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
+import type { ComposerPromptHistoryMentions } from "@t3tools/client-runtime/composer-recall";
 import {
-  type ComposerPromptHistoryMentions,
   type ComposerPromptHistoryPosition,
   buildComposerPromptHistoryEntries,
   stepComposerPromptHistory,
