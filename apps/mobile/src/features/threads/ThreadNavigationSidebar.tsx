@@ -60,6 +60,8 @@ import {
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { usePendingTaskListActions } from "../home/usePendingTaskListActions";
 import { useThreadListActions } from "../home/useThreadListActions";
+import { useThreadsSelecting } from "../home/thread-selection";
+import { ThreadSelectionBar, THREAD_SELECTION_BAR_CLEARANCE } from "../home/ThreadSelectionBar";
 import { useFabScroll } from "../home/FabScrollContext";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { WorkspaceSidebarColumn } from "../layout/workspace/WorkspaceSidebarColumn";
@@ -137,6 +139,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const selectionClearance = useThreadsSelecting() ? THREAD_SELECTION_BAR_CLEARANCE : 0;
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const sidebarScrollGesture = useNativeGesture();
   const {
@@ -680,7 +683,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 contentContainerStyle={[
                   styles.threadListContent,
                   {
-                    paddingBottom: Math.max(insets.bottom, 16) + 16,
+                    paddingBottom: Math.max(insets.bottom, 16) + 16 + selectionClearance,
                     paddingTop: 6,
                   },
                 ]}
@@ -696,6 +699,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             </GestureDetector>
           </SwipeableScrollGateProvider>
           <ThreadUndoNotice visible={props.visible} />
+          <ThreadSelectionBar items={threadListV2Items} visible={props.visible} />
         </View>
       </>
     );
@@ -732,9 +736,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 keyExtractor={(item) => item.key}
                 renderItem={renderListItem}
                 contentContainerStyle={{
-                  paddingBottom: floatingTabsEnabled
-                    ? FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
-                    : Math.max(insets.bottom, 16) + fabClearance - insets.bottom,
+                  paddingBottom:
+                    selectionClearance +
+                    (floatingTabsEnabled
+                      ? FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
+                      : Math.max(insets.bottom, 16) + fabClearance - insets.bottom),
                   paddingTop: 6,
                 }}
                 keyboardDismissMode="on-drag"
@@ -752,6 +758,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       </View>
       {header}
       <ThreadUndoNotice visible={props.visible} />
+      <ThreadSelectionBar items={threadListV2Items} visible={props.visible} />
     </View>
   );
 }

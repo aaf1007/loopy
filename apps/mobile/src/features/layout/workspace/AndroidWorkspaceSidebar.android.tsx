@@ -15,6 +15,7 @@ import { IssuesScreen } from "../../issues/IssuesScreen";
 import { selectedIssueKey } from "../../issues/issueParams";
 import { selectedPullRequestKey } from "../../pull-requests/pullRequestSelection";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
+import { useThreadsSelecting } from "../../home/thread-selection";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
 import { WorkspaceTabsContext, useWorkspaceTabs } from "./WorkspaceTabsContext";
@@ -40,6 +41,7 @@ export function AndroidWorkspaceSidebar() {
     ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
     : 16;
   const context = { ...workspace, bottomClearance };
+  const selecting = useThreadsSelecting();
   if (enabled.length === 0) return <WorkspaceNoTabs />;
   return (
     <WorkspaceAppBarScope>
@@ -48,7 +50,11 @@ export function AndroidWorkspaceSidebar() {
         selected={workspace.state.selectedTab}
         renderTab={(tab) =>
           tab === "threads" ? (
-            <AndroidHomeFabLayout sidebar disabled={coveredByPage} onStartNewTask={startNewTask}>
+            <AndroidHomeFabLayout
+              sidebar
+              disabled={coveredByPage || selecting}
+              onStartNewTask={startNewTask}
+            >
               <WorkspaceThreadSidebar />
             </AndroidHomeFabLayout>
           ) : tab === "usage" || tab === "workflows" ? (

@@ -144,6 +144,10 @@ or **Settled** to drag a parked thread back into either live section. Each drop 
 **Move up** and **Move down** are also available in the thread menu. The server
 saves the order, so it survives a refresh and appears on your other connected devices.
 
+To act on several threads at once on mobile, open a thread's menu and choose **Select**, then
+tap the others. **Actions** can unpin, settle, snooze, retitle, or delete all of them. Threads
+that could not be changed stay selected so you can try again.
+
 On web and desktop, the list also animates section changes made with thread actions such as
 **Pin**, **Settle**, and **Snooze**. These transitions respect your system's reduced-motion
 preference. While dragging, rows follow the insertion gap without replaying a second transition
