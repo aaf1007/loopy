@@ -85,17 +85,37 @@ export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHos
     : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__,
 );
 
-function createDesktopClerkBridge(stateDir: string, isDevelopment: boolean, userDataPath: string) {
+// Only the Mac Preview package claims this scheme. Its page keeps the shared loopy://app origin,
+// because moving it would strand the browser storage saved there.
+const MAC_PREVIEW_CALLBACK = {
+  scheme: "loopy-preview",
+  // Clerk registers its scheme after ours, and Electron gives pages only the latest non-empty
+  // secure, CORS and fetch lists. Granting nothing here leaves those privileges with the page.
+  privileges: {
+    standard: false,
+    secure: false,
+    supportFetchAPI: false,
+    corsEnabled: false,
+    stream: false,
+  },
+};
+
+function createDesktopClerkBridge(
+  environment: DesktopEnvironment.DesktopEnvironment["Service"],
+  userDataPath: string,
+) {
   return createClerkBridge({
     storage: openClerkTokenStorage(
-      stateDir,
+      environment.stateDir,
       (directory) => storage({ path: directory }),
       userDataPath,
     ),
     manageSingleInstanceLock: false,
     passkeys: true,
     renderer: {
-      scheme: ElectronProtocol.getDesktopScheme(isDevelopment),
+      ...(environment.isPreview && environment.platform === "darwin"
+        ? MAC_PREVIEW_CALLBACK
+        : { scheme: ElectronProtocol.getDesktopScheme(environment.isDevelopment) }),
       host: ElectronProtocol.DESKTOP_HOST,
     },
   });
@@ -141,8 +161,7 @@ export const make = Effect.gen(function* () {
 
   yield* Effect.acquireRelease(
     Effect.try({
-      try: () =>
-        createDesktopClerkBridge(environment.stateDir, environment.isDevelopment, userDataPath),
+      try: () => createDesktopClerkBridge(environment, userDataPath),
       catch: (cause) =>
         new DesktopClerkBridgeInitializationError({
           stateDir: environment.stateDir,
