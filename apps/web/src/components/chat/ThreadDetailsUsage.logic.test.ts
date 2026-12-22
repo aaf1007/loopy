@@ -132,6 +132,30 @@ describe("resolveThreadDetailsLimits", () => {
     });
   });
 
+  it("reads the selected login only, never another login of the same provider", () => {
+    const login = (id: string, usageLimits?: ServerProviderUsageLimits): ServerProvider => ({
+      ...claudeInstance(limitsAt(0)),
+      instanceId: ProviderInstanceId.make(id),
+      auth: { status: usageLimits ? "authenticated" : "unauthenticated" },
+      usageLimits: usageLimits && { ...usageLimits, credentialFingerprint: id },
+    });
+    const card = (selected: ServerProvider) =>
+      resolveThreadDetailsLimits(
+        selected.instanceId,
+        null,
+        [login("personal", limitsAt(11)), selected],
+        [],
+        now,
+      );
+    expect(card(login("work", limitsAt(36)))).toMatchObject({
+      limits: { windows: [{ usedPercent: 36 }] },
+    });
+    expect(card(login("work"))).toMatchObject({
+      kind: "instance",
+      limits: { windows: [], unavailable: { reason: "probeFailed" } },
+    });
+  });
+
   it("pools only the accounts the hub routes the model to, even of another driver", () => {
     const sources = [
       hub("Hub", [

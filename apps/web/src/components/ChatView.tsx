@@ -1437,17 +1437,18 @@ export default function ChatView(props: ChatViewProps) {
     activeProject?.id ?? null,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
-  const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
-    entries: providerInstanceEntries,
-    candidateInstanceIds: [
-      selectedProviderByThreadId,
-      activeRuntime?.providerInstanceId,
-      activeThreadModelInstanceId,
-      activeProjectDefaultModelSelection?.instanceId,
-    ],
-    lockedProvider,
-    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
-  });
+  const { selectedProviderEntry, requestedDriverKind, unavailableProviderInstanceId } =
+    resolveComposerProviderSelection({
+      entries: providerInstanceEntries,
+      candidateInstanceIds: [
+        selectedProviderByThreadId,
+        activeRuntime?.providerInstanceId,
+        activeThreadModelInstanceId,
+        activeProjectDefaultModelSelection?.instanceId,
+      ],
+      lockedProvider,
+      lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
+    });
   const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
   const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
   const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
@@ -1508,13 +1509,18 @@ export default function ChatView(props: ChatViewProps) {
   const onHeldRequestIdsChange = useStableCallback((requestIds: ReadonlySet<string>) => {
     setHeldApprovalRequestIds((current) => (shallow(current, requestIds) ? current : requestIds));
   });
+  // The composer deselects a disabled or unavailable instance; its limits panel must still say so.
+  const usageLimitsProvider =
+    activeProviderStatus ??
+    providerStatuses.find((status) => status.instanceId === unavailableProviderInstanceId) ??
+    null;
   // Answering an approval or question on any client resumes quota spending, so include it in the key.
   const usageLimitsKey =
-    activeProviderInstanceId === null || (isServerThread && activeThread === undefined)
+    usageLimitsProvider === null || (isServerThread && activeThread === undefined)
       ? null
       : [
           routeThreadKey,
-          activeProviderInstanceId,
+          usageLimitsProvider.instanceId,
           activeThread?.latestRun?.runId ?? "",
           activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? "",
         ].join(":");
@@ -1527,9 +1533,9 @@ export default function ChatView(props: ChatViewProps) {
     environmentId,
     threadKey: routeThreadKey,
     panelKey: usageLimitsKey,
-    providerInstanceId: activeProviderInstanceId,
+    providerInstanceId: usageLimitsProvider?.instanceId ?? null,
     model: activeUsageModel,
-    providerDriver: activeProviderStatus?.driver ?? null,
+    providerDriver: usageLimitsProvider?.driver ?? null,
     providers: providerStatuses,
     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
   });

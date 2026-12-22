@@ -1014,13 +1014,27 @@ export function collectProviderUsageLimits(
       return key && limits.windows.length && !limits.unavailable ? [key] : [];
     }),
   );
-  const accounts: Array<UsageLimitsReport["accounts"][number]> = [];
+  type ReportAccount = UsageLimitsReport["accounts"][number];
+  const connection = (provider: ServerProvider) => ({
+    driver: provider.driver,
+    label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
+    instanceId: provider.instanceId,
+    ...(provider.displayName ? { displayName: provider.displayName } : {}),
+    ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
+  });
+  // A hub picks an account per request, so only a direct connection has one login in use.
+  const direct = hubs.length === 0;
+  const selectedKey = resolveKey(nativeReport(selected));
+  const own: ReportAccount[] = [];
+  const others: ReportAccount[] = [];
   const notices: string[] = [];
   for (const {
     usage: { provider, limits },
     credits,
   } of native) {
     const key = resolveKey(nativeReport(provider));
+    const isOwn =
+      direct && (key === null ? provider.instanceId === instanceId : key === selectedKey);
     // Only a hub this instance reaches may redeem a credit for its thread.
     const hubCredits = shownHubs
       .flatMap((source) => source.accounts.map((account) => ({ source, account })))
@@ -1044,12 +1058,11 @@ export function collectProviderUsageLimits(
     const shownCredits = showHubCredits
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
-    accounts.push({
+    (isOwn ? own : others).push({
       id: provider.instanceId,
-      driver: provider.driver,
-      label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
+      // A fresher alias of the same login supplies the reading, not the connection's name.
+      ...connection(isOwn ? selected : provider),
       ...(provider.auth.label ? { plan: provider.auth.label } : {}),
-      instanceId: provider.instanceId,
       resetCreditInput:
         hubCreditId && hubCredits
           ? {
@@ -1058,8 +1071,6 @@ export function collectProviderUsageLimits(
               creditId: hubCreditId,
             }
           : { instanceId: credits?.provider.instanceId ?? provider.instanceId },
-      ...(provider.displayName ? { displayName: provider.displayName } : {}),
-      ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
       ...(provider.auth.email ? { email: provider.auth.email } : {}),
       limits: shownCredits ? { ...limits, resetCredits: shownCredits } : limits,
     });
@@ -1069,7 +1080,7 @@ export function collectProviderUsageLimits(
     for (const account of matching) {
       const key = resolveKey(account);
       if (key && nativeAccountKeys.has(key)) continue;
-      accounts.push({
+      (direct && key !== null && key === selectedKey ? own : others).push({
         id: `${source.id}:${account.id}`,
         driver: account.driver,
         label: `${source.label} · ${hubAccountName(account)}`,
@@ -1092,5 +1103,30 @@ export function collectProviderUsageLimits(
       notices.push(`${source.label}: ${source.error}`);
     }
   }
+  // A usable instance without a reading may still reach a hub through an address we cannot see.
+  const mayUseHub =
+    selected.enabled &&
+    selected.installed &&
+    isProviderAvailable(selected) &&
+    selected.auth.status !== "unauthenticated";
+  if (
+    direct &&
+    own.length === 0 &&
+    others.some((account) => account.instanceId !== undefined || !mayUseHub)
+  ) {
+    own.push({
+      id: selected.instanceId,
+      ...connection(selected),
+      limits: {
+        checkedAt: selected.checkedAt,
+        windows: [],
+        unavailable: { reason: "probeFailed" },
+      },
+    });
+  }
+  // A hub can repeat the login, so only its leading row is marked.
+  const accounts = [...own, ...others].map((account) =>
+    account === own[0] && others.length > 0 ? { ...account, active: true } : account,
+  );
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
 }
