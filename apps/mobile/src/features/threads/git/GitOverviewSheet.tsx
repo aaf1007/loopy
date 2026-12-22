@@ -343,6 +343,8 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   const openIssue = (params: IssueParams) => {
     if (presentation === "sheet") navigation.dispatch(StackActions.replace("Issue", params));
     else presentRoute(() => navigation.dispatch(StackActions.push("Issue", params)));
+  };
+
   const openBrowserTab = (tabId: string) => {
     const params = { ...threadRef, tabId };
     if (presentation === "sheet") {

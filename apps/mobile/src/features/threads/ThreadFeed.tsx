@@ -245,6 +245,7 @@ import {
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   messageFoldRunId,
+  threadFindEntryId,
 } from "../../lib/threadActivity";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { type ThreadWorkGroupScrollPosition } from "./thread-feed-scroll-position";
@@ -267,6 +268,7 @@ import {
   type ThreadFeedRow,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
+import { THREAD_FIND_BAR_HEIGHT } from "./threadFind";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
@@ -390,9 +392,11 @@ export interface ThreadFeedProps {
   readonly listRef: RefObject<LegendListRef | null>;
   readonly freeze: SharedValue<boolean>;
   readonly anchorMessageId: MessageId | null;
-  /** A message to scroll to once it is in the feed; see `onJumpedToMessage`. */
-  readonly jumpToMessageId?: MessageId | null;
+  /** A message or plan to scroll to once it is in the feed; see `onJumpedToMessage`. */
+  readonly jumpToMessageId?: string | null;
   readonly onJumpedToMessage?: () => void;
+  /** The message or plan holding the current find match: marked, and opened if collapsed. */
+  readonly findEntryId?: string | null;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
   readonly sendingWithKeyboard?: boolean;
@@ -2925,7 +2929,7 @@ function useThreadFeedPresentation(
   props: ThreadFeedProps,
   expandedTurnIds: ReadonlySet<RunId>,
   expandedWorkGroups: Record<string, boolean>,
-  revealedMessageId: MessageId | null,
+  revealedMessageId: string | null,
 ) {
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
@@ -3093,7 +3097,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     readonly expandedWorkGroups: Record<string, boolean>;
     readonly expandedWorkRows: Record<string, boolean>;
     readonly expandedTurnIds: ReadonlySet<RunId>;
-    readonly revealedMessageId: MessageId | null;
+    readonly revealedMessageId: string | null;
   }>({
     copiedRowId: null,
     expandedWorkGroups: {},
@@ -3708,6 +3712,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     contentWidth,
     skills: props.skills,
     workflowOpening,
+    findEntryId: props.findEntryId,
   };
   const reportHeaderMaterialVisibility = (visible: boolean) => {
     if (headerMaterialVisibleRef.current === visible) {
@@ -3779,6 +3784,28 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   if (jumpReady && revealedMessageId !== jumpToMessageId) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
+  const findEntry = props.findEntryId
+    ? props.feed.find((entry) => threadFindEntryId(entry) === props.findEntryId)
+    : undefined;
+  const foundEntryId = findEntry?.id ?? null;
+  const [openedFindEntryId, setOpenedFindEntryId] = useState<string | null>(null);
+  if (foundEntryId !== openedFindEntryId) {
+    setOpenedFindEntryId(foundEntryId);
+    if (findEntry) {
+      // A long prompt, an agent's or automation's message and a plan each collapse under their own key.
+      const rowIds =
+        findEntry.type === "activity-group"
+          ? findEntry.activities.map((activity) => activity.id)
+          : ["message", "agent", "automation"].map((kind) => `${kind}:${findEntry.id}`);
+      setInteractionState((current) => ({
+        ...current,
+        expandedWorkRows: {
+          ...current.expandedWorkRows,
+          ...Object.fromEntries(rowIds.map((rowId) => [rowId, true])),
+        },
+      }));
+    }
+  }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
   const presentedFeed = appendGuestPendingMessages(
     appendPendingTurn(
@@ -3792,8 +3819,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
-    jumpReady &&
-    !presentedFeed.some((entry) => entry.type === "message" && entry.id === jumpToMessageId)
+    jumpReady && !presentedFeed.some((entry) => threadFindEntryId(entry) === jumpToMessageId)
       ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed)
       : null;
   if (jumpRunId && !expandedTurnIds.has(jumpRunId)) {
@@ -3829,14 +3855,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (list && bottom > 0) list.reportContentInset({ bottom });
   };
   const jumpIndex = jumpReady
-    ? presentedFeed.findIndex((entry) => entry.type === "message" && entry.id === jumpToMessageId)
+    ? presentedFeed.findIndex((entry) => threadFindEntryId(entry) === jumpToMessageId)
     : null;
   const landJump = useEffectEvent((index: number) => {
     const list = listRef.current;
     if (!list) return;
     let cancelled = false;
+    // A tall match would otherwise start beneath the find bar.
+    const position =
+      props.findEntryId === jumpToMessageId
+        ? { viewPosition: 0, viewOffset: topContentInset + THREAD_FIND_BAR_HEIGHT + 20 }
+        : { viewPosition: 0.2 };
     const positioning =
-      index === -1 ? undefined : list.scrollToIndex({ index, viewPosition: 0.2, animated: false });
+      index === -1 ? undefined : list.scrollToIndex({ index, ...position, animated: false });
     void Promise.resolve(positioning).then(() => {
       if (!cancelled && listRef.current === list) props.onJumpedToMessage?.();
     });
@@ -4143,6 +4174,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         workspaceRoot={props.workspaceRoot}
       >
         <ThreadMediaVisibility rowId={info.item.id} setRetainedRowId={setRetainedMediaRowId}>
+          {props.findEntryId && threadFindEntryId(info.item) === props.findEntryId ? (
+            <View
+              pointerEvents="none"
+              className="absolute -left-2 -right-2 bottom-0 top-0 rounded-2xl border border-primary bg-primary/10"
+            />
+          ) : null}
           {info.item.type === "message" &&
           info.item.message.projectedItem?.item.type === "user_message" &&
           info.item.message.projectedItem.item.freshContext ? (

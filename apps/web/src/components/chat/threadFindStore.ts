@@ -11,7 +11,10 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import { create } from "zustand";
 import type { ThemeAppearance } from "~/themePalette";
-import type { ThreadFindPositionReader, ThreadFindStart } from "./threadFind";
+import type {
+  ThreadFindPositionReader,
+  ThreadFindStart,
+} from "@t3tools/client-runtime/state/thread-find";
 
 export interface ThreadFindLocalSelection {
   readonly theme: ThemeAppearance;
