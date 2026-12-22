@@ -162,6 +162,13 @@ export function IssueQueueDialog({
               branch. You decide what is pushed and merged.
             </T>
           </DialogDescription>
+          {failure === null ? null : (
+            <div className="max-h-[20dvh] overflow-auto">
+              <Alert variant="error">
+                <AlertDescription>{failure}</AlertDescription>
+              </Alert>
+            </div>
+          )}
         </DialogHeader>
         <DialogPanel>
           <div className="flex flex-col gap-5" aria-busy={review.isPending}>
@@ -316,11 +323,6 @@ export function IssueQueueDialog({
                 onChange={(event) => setInstructions(event.target.value)}
               />
             </div>
-            {failure === null ? null : (
-              <Alert variant="error">
-                <AlertDescription>{failure}</AlertDescription>
-              </Alert>
-            )}
             {canStart ? null : (
               <p className="text-sm text-muted-foreground">
                 <T>This connection cannot start threads.</T>

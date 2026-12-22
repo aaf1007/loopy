@@ -1,10 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-export default Effect.gen(function* () {
+// The shared migrator skips every number below its high-water mark. Creating local queue
+// tables here keeps a queue-only upgrade from skipping a later upstream migration.
+export const ensureIssueQueueTables = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    CREATE TABLE issue_queues (
+    CREATE TABLE IF NOT EXISTS loopy_issue_queues (
       queue_id TEXT PRIMARY KEY,
       project_id TEXT NOT NULL,
       tracker TEXT NOT NULL,
@@ -23,7 +25,7 @@ export default Effect.gen(function* () {
     ) WITHOUT ROWID
   `;
   yield* sql`
-    CREATE TABLE issue_queue_tasks (
+    CREATE TABLE IF NOT EXISTS loopy_issue_queue_tasks (
       queue_id TEXT NOT NULL,
       task_id TEXT NOT NULL,
       position INTEGER NOT NULL,

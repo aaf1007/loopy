@@ -63,6 +63,7 @@ import {
   issueQueueWaitOf,
   parseIssueQueueNodeId,
 } from "./issueQueueGraph.ts";
+import { ensureIssueQueueTables } from "./issueQueueTables.ts";
 import * as IssueService from "./IssueService.ts";
 
 /** Trackers count requests, and a merge is worth no more hurry than this. */
@@ -221,6 +222,7 @@ function promptOf(queue: QueueRow, task: TaskRow, landed: ReadonlyArray<Issue>) 
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  yield* ensureIssueQueueTables;
   const issues = yield* IssueService.IssueService;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const projects = yield* ProjectService.ProjectService;
@@ -239,12 +241,12 @@ const make = Effect.gen(function* () {
   const nextLook = new Map<string, number>();
 
   const readQueue = Effect.fnUntraced(function* (queueId: string) {
-    const [row] = yield* sql`SELECT * FROM issue_queues WHERE queue_id = ${queueId}`;
+    const [row] = yield* sql`SELECT * FROM loopy_issue_queues WHERE queue_id = ${queueId}`;
     if (row === undefined) return yield* failed("This queue no longer exists.");
     return yield* decodeQueue(row);
   });
   const readTasks = (queueId: string) =>
-    sql`SELECT * FROM issue_queue_tasks WHERE queue_id = ${queueId} ORDER BY position`.pipe(
+    sql`SELECT * FROM loopy_issue_queue_tasks WHERE queue_id = ${queueId} ORDER BY position`.pipe(
       Effect.flatMap(decodeTasks),
     );
   const shellOf = (task: TaskRow) =>
@@ -326,7 +328,8 @@ const make = Effect.gen(function* () {
     );
   });
 
-  // A dialog asks again after every edit; only what the user changed on the tracker is worth a read.
+  // Reuse tracker reads while editing the graph. Start must recheck links and access before
+  // saving the queue, even when the dialog was open for less than the cache lifetime.
   const reviewed = yield* Cache.makeWith(
     (ref: ReviewKey) =>
       issues
@@ -345,8 +348,8 @@ const make = Effect.gen(function* () {
     except?: string,
   ) {
     const rows = yield* sql<{ task_id: IssueQueueNodeId }>`
-      SELECT DISTINCT t.task_id FROM issue_queue_tasks t
-      JOIN issue_queues q ON q.queue_id = t.queue_id
+      SELECT DISTINCT t.task_id FROM loopy_issue_queue_tasks t
+      JOIN loopy_issue_queues q ON q.queue_id = t.queue_id
       WHERE q.status != 'cancelled' AND q.host = ${host}
         AND t.state IN ('waiting', 'starting', 'started')
         AND q.queue_id != ${except ?? ""} AND t.task_id IN ${sql.in(ids)}
@@ -355,7 +358,7 @@ const make = Effect.gen(function* () {
   });
 
   const inspect = Effect.fn("IssueQueueService.inspect")(
-    function* (input: IssueQueuePreviewInput) {
+    function* (input: IssueQueuePreviewInput, phase: "preview" | "start") {
       const cwd = yield* projectRoot(input.projectId);
       const refOf = (scope: string, key: string): IssueRef => ({
         projectId: input.projectId,
@@ -364,11 +367,12 @@ const make = Effect.gen(function* () {
         scope,
         key,
       });
+      const loadIssue = phase === "start" ? Cache.refresh : Cache.get;
       const readAll = (refs: ReadonlyArray<IssueRef>) =>
         Effect.forEach(
           refs,
           (ref) =>
-            Cache.get(reviewed, new ReviewKey(ref)).pipe(
+            loadIssue(reviewed, new ReviewKey(ref)).pipe(
               Effect.result,
               Effect.map((read) => ({ id: issueQueueNodeId(ref.scope, ref.key), ref, read })),
             ),
@@ -507,16 +511,16 @@ const make = Effect.gen(function* () {
   );
 
   const preview: IssueQueueService["Service"]["preview"] = Effect.fn("IssueQueueService.preview")(
-    (input) => inspect(input).pipe(Effect.map((inspected) => inspected.preview)),
+    (input) => inspect(input, "preview").pipe(Effect.map((inspected) => inspected.preview)),
   );
 
   const start: IssueQueueService["Service"]["start"] = Effect.fn("IssueQueueService.start")(
     function* (input) {
-      const exists = sql`SELECT 1 FROM issue_queues WHERE queue_id = ${input.queueId}`.pipe(
+      const exists = sql`SELECT 1 FROM loopy_issue_queues WHERE queue_id = ${input.queueId}`.pipe(
         Effect.map((rows) => rows.length > 0),
       );
       if (yield* exists) return;
-      const { host, baseRemote, preview } = yield* inspect(input);
+      const { host, baseRemote, preview } = yield* inspect(input, "start");
       if (preview.problems.length > 0) {
         return yield* failed("These issues cannot be queued as they are. Review them again.");
       }
@@ -541,7 +545,7 @@ const make = Effect.gen(function* () {
           return yield* failed("One of these issues is already in another queue.");
         }
         yield* sql`
-          INSERT INTO issue_queues (queue_id, project_id, tracker, host, scope, base_remote,
+          INSERT INTO loopy_issue_queues (queue_id, project_id, tracker, host, scope, base_remote,
             base_branch, max_running, model_json, runtime_mode, instructions, external_json, status, created_at)
           VALUES (${input.queueId}, ${input.projectId}, ${input.tracker}, ${host}, ${input.scope},
             ${baseRemote}, ${preview.baseBranch}, ${input.maxRunning}, ${encodeModel(input.modelSelection)},
@@ -550,7 +554,7 @@ const make = Effect.gen(function* () {
         `;
         for (const [position, node] of queued.entries()) {
           yield* sql`
-            INSERT INTO issue_queue_tasks (queue_id, task_id, position, issue_json,
+            INSERT INTO loopy_issue_queue_tasks (queue_id, task_id, position, issue_json,
               waits_for_json, state, waits_json, attempt)
             VALUES (${input.queueId}, ${node.id}, ${position}, ${issueOf(node)},
               ${encodeJson(node.waitsFor)}, 'waiting', ${encodeJson(unverified(node.waitsFor))}, 0)
@@ -583,7 +587,7 @@ const make = Effect.gen(function* () {
       Effect.catch((cause) =>
         Effect.logWarning("Could not stop a cancelled queue task", { threadId, cause }).pipe(
           Effect.andThen(sql`
-            UPDATE issue_queue_tasks
+            UPDATE loopy_issue_queue_tasks
             SET error = 'The agent could not be stopped. Stop it in its thread.'
             WHERE queue_id = ${queue.queue_id} AND task_id = ${task.task_id}
               AND thread_id = ${threadId} AND state = 'cancelled'
@@ -601,7 +605,7 @@ const make = Effect.gen(function* () {
     error: string | null = null,
   ) =>
     sql`
-      UPDATE issue_queue_tasks SET state = ${to}, error = ${error}
+      UPDATE loopy_issue_queue_tasks SET state = ${to}, error = ${error}
       WHERE queue_id = ${queueId} AND task_id = ${task.task_id}
         AND attempt = ${task.attempt} AND state = ${from}
       RETURNING task_id
@@ -611,7 +615,7 @@ const make = Effect.gen(function* () {
     function* (input) {
       const { queueId } = input;
       const setStatus = (status: QueueRow["status"]) =>
-        sql`UPDATE issue_queues SET status = ${status} WHERE queue_id = ${queueId}`;
+        sql`UPDATE loopy_issue_queues SET status = ${status} WHERE queue_id = ${queueId}`;
       const stopping = yield* Effect.gen(function* () {
         const queue = yield* readQueue(queueId);
         const tasks = yield* readTasks(queueId);
@@ -638,8 +642,8 @@ const make = Effect.gen(function* () {
             if (outcomes.some((status) => ["waiting", "starting", "running"].includes(status))) {
               return yield* failed("Cancel this queue before you remove it.");
             }
-            yield* sql`DELETE FROM issue_queue_tasks WHERE queue_id = ${queueId}`;
-            yield* sql`DELETE FROM issue_queues WHERE queue_id = ${queueId}`;
+            yield* sql`DELETE FROM loopy_issue_queue_tasks WHERE queue_id = ${queueId}`;
+            yield* sql`DELETE FROM loopy_issue_queues WHERE queue_id = ${queueId}`;
             return [];
           }
           case "cancel-task":
@@ -664,7 +668,7 @@ const make = Effect.gen(function* () {
               return yield* failed("This issue is already in another queue.");
             }
             yield* sql`
-              UPDATE issue_queue_tasks SET state = 'waiting', thread_id = NULL, branch = NULL,
+              UPDATE loopy_issue_queue_tasks SET state = 'waiting', thread_id = NULL, branch = NULL,
                 base_commit = NULL, error = NULL,
                 waits_json = ${encodeJson(unverified(task.waits_for_json))}
               WHERE queue_id = ${queueId} AND task_id = ${task.task_id}
@@ -794,11 +798,11 @@ const make = Effect.gen(function* () {
     const threadId = ThreadId.make(`${THREAD_PREFIX}${queueId}:${key}:${attempt}`);
     const branch = `issue-${key}-${queueId.replaceAll("-", "").slice(0, 8).toLowerCase()}${attempt > 1 ? `-${attempt}` : ""}`;
     const claimed = yield* sql`
-      UPDATE issue_queue_tasks SET state = 'starting', attempt = ${attempt},
+      UPDATE loopy_issue_queue_tasks SET state = 'starting', attempt = ${attempt},
         thread_id = ${threadId}, branch = ${branch}, base_commit = ${baseCommit}, error = NULL
       WHERE queue_id = ${queueId} AND task_id = ${task.task_id} AND state = 'waiting'
         AND attempt = ${task.attempt}
-        AND EXISTS (SELECT 1 FROM issue_queues WHERE queue_id = ${queueId} AND status = 'active')
+        AND EXISTS (SELECT 1 FROM loopy_issue_queues WHERE queue_id = ${queueId} AND status = 'active')
       RETURNING task_id
     `.pipe(deciding.withPermits(1));
     if (claimed.length === 0) return null;
@@ -825,7 +829,7 @@ const make = Effect.gen(function* () {
         continue;
       }
       yield* sql`
-        UPDATE issue_queue_tasks SET state = 'waiting', attempt = attempt - 1, thread_id = NULL,
+        UPDATE loopy_issue_queue_tasks SET state = 'waiting', attempt = attempt - 1, thread_id = NULL,
           branch = NULL, base_commit = NULL
         WHERE queue_id = ${queueId} AND task_id = ${task.task_id} AND state = 'starting'
       `;
@@ -910,7 +914,7 @@ const make = Effect.gen(function* () {
       encodeJson(waits) === encodeJson(task.waits_json)
         ? Effect.void
         : sql`
-            UPDATE issue_queue_tasks SET waits_json = ${encodeJson(waits)}
+            UPDATE loopy_issue_queue_tasks SET waits_json = ${encodeJson(waits)}
             WHERE queue_id = ${queueId} AND task_id = ${task.task_id} AND state = 'waiting'
           `.pipe(Effect.andThen(changed));
 
@@ -957,16 +961,16 @@ const make = Effect.gen(function* () {
 
   const setError = (queueId: string, error: string | null) =>
     sql`
-      UPDATE issue_queues SET error = ${error}
+      UPDATE loopy_issue_queues SET error = ${error}
       WHERE queue_id = ${queueId} AND error IS NOT ${error} RETURNING queue_id
     `.pipe(Effect.flatMap((rows) => (rows.length > 0 ? changed : Effect.void)));
 
   const sweep: IssueQueueService["Service"]["sweep"] = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     const rows = yield* sql<{ queue_id: string }>`
-      SELECT q.queue_id FROM issue_queues q
+      SELECT q.queue_id FROM loopy_issue_queues q
       WHERE q.status != 'cancelled' AND EXISTS (
-        SELECT 1 FROM issue_queue_tasks t WHERE t.queue_id = q.queue_id
+        SELECT 1 FROM loopy_issue_queue_tasks t WHERE t.queue_id = q.queue_id
           AND (t.state = 'starting' OR (t.state = 'waiting' AND q.status = 'active'))
       )
     `;
@@ -1039,7 +1043,7 @@ const make = Effect.gen(function* () {
     };
     return view;
   });
-  const list = sql`SELECT * FROM issue_queues ORDER BY created_at DESC, queue_id`.pipe(
+  const list = sql`SELECT * FROM loopy_issue_queues ORDER BY created_at DESC, queue_id`.pipe(
     Effect.flatMap((rows) =>
       Effect.forEach(rows, (row) =>
         viewOf(row).pipe(

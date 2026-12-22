@@ -29,7 +29,6 @@ import * as ServerConfig from "../config.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import { runMigrations } from "../persistence/Migrations.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -203,7 +202,6 @@ const world = Effect.gen(function* () {
   const database = yield* Layer.build(
     NodeSqliteClient.layer({ filename: yield* fs.makeTempFileScoped() }),
   );
-  yield* runMigrations().pipe(Effect.provide(database));
   const serve = <A, E>(
     use: (service: {
       readonly queues: IssueQueueService.IssueQueueService["Service"];
@@ -436,6 +434,15 @@ it.layer(layerGit)("IssueQueueService", (it) => {
             expect(
               (yield* Effect.flip(w.begin(queues, [6], { fingerprint: "older" }))).detail,
             ).toMatch(/changed since/);
+
+            const reviewed = yield* queues.preview(w.request([7]));
+            w.issue(7, { blockedBy: [4] });
+            expect(
+              (yield* Effect.flip(w.begin(queues, [7], { fingerprint: reviewed.fingerprint })))
+                .detail,
+            ).toMatch(/changed since/);
+            expect((yield* queues.preview(w.request([7]))).nodes[0]?.waitsFor).toEqual([id(4)]);
+            expect(yield* view).toBeUndefined();
 
             // Dropping one link by hand resolves the cycle.
             yield* w.begin(queues, [], {
