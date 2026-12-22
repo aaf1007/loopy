@@ -27,6 +27,11 @@ const SETTINGS_SEARCH_TERMS = {
     msg("alerts", { $context: "settings search keyword" }),
     msg("live activity", { $context: "settings search keyword" }),
     msg("agent activity", { $context: "settings search keyword" }),
+    msg("notify me about", { $context: "settings search keyword" }),
+    msg("completions", { $context: "settings search keyword" }),
+    msg("failures", { $context: "settings search keyword" }),
+    msg("approval requests", { $context: "settings search keyword" }),
+    msg("input requests", { $context: "settings search keyword" }),
   ],
   SettingsAppearance: [
     msg("theme", { $context: "settings search keyword" }),
