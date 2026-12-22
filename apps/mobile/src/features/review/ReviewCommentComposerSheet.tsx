@@ -1,4 +1,4 @@
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { TextInputWrapper } from "expo-paste-input";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
@@ -26,6 +26,7 @@ import {
   getSelectedReviewCommentLines,
   useReviewCommentTarget,
 } from "./reviewCommentSelection";
+import { fileRoutePathSegments } from "../files/filePath";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { changeTone, DiffTokenText, ReviewChangeBar } from "./reviewDiffRendering";
@@ -38,6 +39,8 @@ const NO_HIGHLIGHTS: ReturnType<typeof highlightReviewSelectedLines> = {};
 type ReviewCommentComposerSheetProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  /** Where the file viewer finds the commented file; null when it cannot show it. */
+  readonly viewerPath?: string | null;
 }>;
 
 export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProps) {
@@ -47,7 +50,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   const { themeAppearance: selectedTheme } = useAppearancePreferences();
   const target = useReviewCommentTarget();
   const { codeSurface } = useAppearanceCodeSurface();
-  const { environmentId, threadId } = props.route.params;
+  const { environmentId, threadId, viewerPath } = props.route.params;
   const [commentText, setCommentText] = useState("");
   const [attachments, setAttachments] = useState<ReadonlyArray<DraftComposerImageAttachment>>([]);
   const attachmentsRef = useRef(attachments);
@@ -114,6 +117,19 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
     clearReviewCommentTarget();
     navigation.goBack();
   };
+  const openFile = () => {
+    if (!viewerPath) return;
+    const line = selectedLines.find((candidate) => candidate.newLineNumber !== null)?.newLineNumber;
+    clearReviewCommentTarget();
+    navigation.dispatch(
+      StackActions.replace("ThreadFile", {
+        environmentId: String(environmentId),
+        threadId: String(threadId),
+        path: fileRoutePathSegments(viewerPath),
+        ...(line ? { line: String(line) } : {}),
+      }),
+    );
+  };
   const handleNativePaste = useNativePaste((uris) => {
     void (async () => {
       const result = await convertPastedImagesToAttachments({
@@ -157,7 +173,23 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
 
   return (
     <View className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Add Comment")} onClose={dismissComposer} />
+      <SheetHeader
+        title={gt("Add Comment")}
+        onClose={dismissComposer}
+        actions={
+          target && viewerPath
+            ? [
+                {
+                  accessibilityLabel: gt("Open file"),
+                  icon: "doc.text",
+                  // Leaving closes the sheet, which would drop what was written.
+                  disabled: commentText.trim().length > 0 || attachments.length > 0,
+                  onPress: openFile,
+                },
+              ]
+            : undefined
+        }
+      />
       <KeyboardSheetBody
         toolbar={
           target ? (
