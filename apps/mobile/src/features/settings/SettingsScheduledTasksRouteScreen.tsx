@@ -62,6 +62,7 @@ import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { formatTimeOfDay, timeOfDayDate } from "../../lib/timeOfDay";
 import { usePreparedConnection } from "../../state/session";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
@@ -143,18 +144,10 @@ function describeSchedule(
     ? repeatLabel(task.schedule.weekdays, resolve, locale)
     : resolve(msg("Every day"));
   const zone = scheduleTimeZoneLabel(timeZone, task.nextRunAt);
-  const time = formatTime(task.schedule.timeOfDay);
+  const time = formatTimeOfDay(task.schedule.timeOfDay);
   return zone === undefined
     ? resolve(msg("{days} at {time}", { days, time }))
     : resolve(msg("{days} at {time} {zone}", { days, time, zone }));
-}
-
-function formatTime(value: string): string {
-  const [hours, minutes] = value.split(":").map(Number);
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return value;
-  const time = new Date();
-  time.setHours(hours ?? 9, minutes ?? 0, 0, 0);
-  return time.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function formatRunAtDate(value: Date): string {
@@ -163,18 +156,6 @@ function formatRunAtDate(value: Date): string {
 
 function formatRunAtTime(value: Date): string {
   return value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
-function timePickerValue(value: string): Date {
-  const [hours, minutes] = value.split(":").map(Number);
-  const time = new Date();
-  time.setHours(
-    Number.isInteger(hours) ? (hours ?? 9) : 9,
-    Number.isInteger(minutes) ? (minutes ?? 0) : 0,
-    0,
-    0,
-  );
-  return time;
 }
 
 function isWeekdays(weekdays: ReadonlyArray<number>): boolean {
@@ -1196,10 +1177,10 @@ function TaskForm({
                 accessibilityLabel={
                   runAtZone
                     ? gt("Time, {time} {zone}", {
-                        time: formatTime(draft.schedule.timeOfDay),
+                        time: formatTimeOfDay(draft.schedule.timeOfDay),
                         zone: runAtZone,
                       })
-                    : gt("Time, {time}", { time: formatTime(draft.schedule.timeOfDay) })
+                    : gt("Time, {time}", { time: formatTimeOfDay(draft.schedule.timeOfDay) })
                 }
                 onPress={() => setTimePickerOpen((open) => !open)}
                 className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
@@ -1211,7 +1192,7 @@ function TaskForm({
                   textRole="footnote"
                   className="min-w-0 flex-1 text-right text-foreground-muted"
                 >
-                  {formatTime(draft.schedule.timeOfDay)}
+                  {formatTimeOfDay(draft.schedule.timeOfDay)}
                   {runAtZone ? ` ${runAtZone}` : ""}
                 </Text>
                 <SymbolView
@@ -1223,7 +1204,7 @@ function TaskForm({
               </Pressable>
               {timePickerOpen ? (
                 <DateTimePicker
-                  value={timePickerValue(draft.schedule.timeOfDay)}
+                  value={timeOfDayDate(draft.schedule.timeOfDay)}
                   mode="time"
                   display={Platform.OS === "ios" ? "spinner" : "default"}
                   onDismiss={() => setTimePickerOpen(false)}

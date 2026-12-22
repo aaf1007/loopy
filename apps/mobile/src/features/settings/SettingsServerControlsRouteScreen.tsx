@@ -14,6 +14,7 @@ import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
 } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +33,7 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { IssueTrackerSection } from "./components/IssueTrackerSection";
 import { SourceControlProvidersSection } from "./components/SourceControlProvidersSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
+import { SnoozeOptionsSection } from "./components/SnoozeOptionsSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useSettingsWriter } from "./useSettingsWriter";
 import {
@@ -218,7 +220,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   // `uniform` folds a real null into "mixed"; nullable keys need the distinction.
   const isMixed = (key: keyof ServerSettings) =>
     reference === null ||
-    displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
+    displayTargets.some((entry) => !Equal.equals(entry.settings[key], reference.settings[key]));
   const writeSettings = useSettingsWriter();
   const write = (patch: ServerSettingsPatch) => {
     if (writeInFlight.current) {
@@ -408,6 +410,25 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   />
                 </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
+                <SnoozeOptionsSection
+                  options={reference.settings.snoozePresets}
+                  mixed={isMixed("snoozePresets")}
+                  trailing={
+                    pendingWrites === 0 && isMixed("snoozePresets") ? (
+                      <MixedValuesLabel projectSelected={projectSelected} />
+                    ) : null
+                  }
+                  footer={
+                    managed("snoozePresets") ??
+                    (projectSelected
+                      ? gt("Environment-wide setting. Select All projects to change it.")
+                      : gt(
+                          "Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.",
+                        ))
+                  }
+                  disabled={disabledFor("snoozePresets")}
+                  onChange={(snoozePresets) => write({ snoozePresets })}
+                />
               </>
             ) : null}
 
