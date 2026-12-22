@@ -1288,6 +1288,20 @@ export const unlinkThreadIssue = Effect.fn("EnvironmentCommands.unlinkThreadIssu
     commandId: yield* allocateCommandId(input),
   });
 });
+export type RateDelegatedTaskInput = Omit<
+  Extract<OrchestrationV2Command, { type: "delegated_task.feedback.set" }>,
+  "type" | "commandId"
+> &
+  CommandMetadata;
+export const rateDelegatedTask = Effect.fn("EnvironmentCommands.rateDelegatedTask")(function* (
+  input: RateDelegatedTaskInput,
+) {
+  return yield* dispatch({
+    ...input,
+    type: "delegated_task.feedback.set",
+    commandId: yield* allocateCommandId(input),
+  });
+});
 export type WatchThreadPullRequestInput = Omit<
   Extract<OrchestrationV2Command, { type: "thread.pull-request.watch" }>,
   "type" | "commandId"

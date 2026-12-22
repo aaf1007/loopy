@@ -233,6 +233,7 @@ export const make = Effect.gen(function* () {
       sentReviewComments: true,
       issueLinkedThreads: true,
       issueTrackerAccounts: true,
+      delegatedWork: true,
       sideChats: true,
       vcsBranchStatus: true,
       bots: true,

@@ -1,5 +1,11 @@
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
-import { applyOrchestrationV2ThreadVisit, pendingGuestMessageCount } from "@t3tools/contracts";
+import {
+  applyOrchestrationV2ThreadVisit,
+  applySubagentFeedback,
+  DelegatedTaskFeedback,
+  pendingGuestMessageCount,
+  withRecordedSubagentFeedback,
+} from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
 import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Stream from "effect/Stream";
@@ -1149,11 +1155,20 @@ export function applyToProjection(
         ...base,
         subagents: upsertById(
           base.subagents,
-          preserveCompletionDelivery(
+          withRecordedSubagentFeedback(
             base.subagents.find((task) => task.id === event.payload.id),
-            event.payload,
+            preserveCompletionDelivery(
+              base.subagents.find((task) => task.id === event.payload.id),
+              event.payload,
+            ),
           ),
         ),
+      };
+    // A rating is about old work, so it leaves the thread's activity time alone.
+    case "subagent.feedback-updated":
+      return {
+        ...projection,
+        subagents: applySubagentFeedback(projection.subagents, event.payload),
       };
     case "provider-session.attached":
     case "provider-session.updated":
@@ -1374,6 +1389,7 @@ const encodeRestartCancelledBackgroundWork = Schema.encodeEffect(
 const encodeRunOutput = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.output),
 );
+const encodeSubagentFeedback = Schema.encodeEffect(Schema.fromJsonString(DelegatedTaskFeedback));
 const encodeRunAttemptPayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunAttemptJsonSchema),
 );
@@ -2435,6 +2451,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         ELSE ${payload}
       END
     `;
+    // Matches withRecordedSubagentFeedback.
+    const keepRecordedSubagentFeedback = (payload: Statement.Fragment) => sql`
+      CASE
+        WHEN json_type(orchestration_v2_projection_subagents.payload_json, '$.feedback') IS NOT NULL
+        THEN json_set(
+          ${payload},
+          '$.feedback',
+          json_extract(orchestration_v2_projection_subagents.payload_json, '$.feedback')
+        )
+        WHEN json_type(excluded.payload_json, '$.feedback') IS NOT NULL
+        THEN json_remove(${payload}, '$.feedback')
+        ELSE ${payload}
+      END
+    `;
     // Only a submission sets the output; a lifecycle write carries it as it was when read.
     const keepRecordedRunOutput = (payload: Statement.Fragment) => sql`
       CASE
@@ -2829,7 +2859,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   excluded.completion_delivery_state,
                   orchestration_v2_projection_subagents.completion_delivery_state
                 ),
-                payload_json = CASE
+                payload_json = ${keepRecordedSubagentFeedback(sql`CASE
                   WHEN json_type(excluded.payload_json, '$.completionDelivery') IS NULL
                     AND json_type(orchestration_v2_projection_subagents.payload_json, '$.completionDelivery') IS NOT NULL
                   THEN json_set(
@@ -2841,7 +2871,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                     )
                   )
                   ELSE excluded.payload_json
-                END
+                END`)}
+            `;
+              break;
+            }
+            case "subagent.feedback-updated": {
+              const { subagentId, feedback } = event.payload;
+              const payload =
+                feedback === null
+                  ? sql`json_remove(payload_json, '$.feedback')`
+                  : sql`json_set(payload_json, '$.feedback', json(${yield* encodeSubagentFeedback(feedback)}))`;
+              yield* sql`
+              UPDATE orchestration_v2_projection_subagents
+              SET payload_json = ${payload}
+              WHERE subagent_id = ${subagentId} AND thread_id = ${event.threadId}
             `;
               break;
             }
@@ -3406,7 +3449,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             event.type !== "thread.interaction-mode-updated" &&
             event.type !== "thread.model-selection-updated" &&
             event.type !== "thread.provider-switched" &&
-            event.type !== "thread.guest-share-updated"
+            event.type !== "thread.guest-share-updated" &&
+            event.type !== "subagent.feedback-updated"
           ) {
             const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
             if (batch !== undefined) batch.threadTouches.set(event.threadId, updatedAt);

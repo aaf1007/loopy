@@ -110,6 +110,38 @@ Expand **Source conversations** to open a permitted conversation behind a count.
 explain the activity. Costs are attributed to projects, so a conversation link cannot establish
 the cost of an individual run.
 
+## Compare delegated work
+
+On web and desktop, open **Usage → Tasks** to compare how models did on work your agents handed
+to other agents. Tasks are grouped by kind, such as review or testing, then by provider and the
+model that ran. Filter by kind or project, or turn on **Split by project**. The period,
+environment and provider filters apply too.
+
+Each request counts once in the period it started in, and a follow-up to the same agent is a
+request of its own. The parent thread's own work is never counted. Select a model to see its tasks
+and open the threads behind them.
+
+Read these facts separately. None of them is a quality score:
+
+- **Outcome** says how the run ended. Completed means it ran to its end, not that the work was
+  right. Cancelled and interrupted tasks are not failures.
+- **Linked PR checks** shows the checks of pull requests linked to the agent's own thread, as they
+  were last read. They count for the newest request in that thread. Tests an agent ran locally are
+  not counted, so **not recorded** does not mean nothing was tested.
+- **Your ratings** holds only what you choose: **Accepted**, **Reworked** or **Rejected**. Choose
+  another rating to correct it, or **Remove rating** to clear it. Anyone who can work in the
+  environment can change a rating.
+- **Median time** and **Median tokens** cover completed tasks that recorded them.
+
+**Limited evidence** marks a model with fewer than five completed tasks. **Not specified** holds
+tasks whose agent named no kind, including older ones. When a provider does not report which model
+ran, the task is listed under the model that was asked for and says so. Tasks sent to a linked
+environment show no tokens or checks here.
+
+Deleting a parent thread removes its tasks from this view, and deleting an agent's thread removes
+its tokens and checks. Up to 500 of the newest tasks per environment are counted, with a note when
+there were more.
+
 ## Set custom model prices
 
 On web or desktop, select **All projects** if a profile is active. Open the environment dropdown
@@ -257,6 +289,6 @@ Session, Weekly, or both for each provider. Reopen T3 to refresh expired reading
 On web and desktop, open Usage from the command palette. While on Usage,
 press `C`, `T`, or `L` for Cost, Tokens, or Limits while not typing in a field.
 Use `Ctrl+Shift+1/2/3/4` (`Cmd+Shift+1/2/3/4` on macOS) for the past
-24 hours, 7 days, 30 days, or 90 days. Period shortcuts do nothing on Limits.
+24 hours, 7 days, 30 days, or 90 days. Period shortcuts do nothing on Limits. Tasks has no shortcut.
 Press `Escape` to return to the previous page. Customize these shortcuts in
 **Settings → Keybindings**.

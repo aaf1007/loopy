@@ -5,6 +5,7 @@ import {
   EnvironmentId,
   EventId,
   CommandId,
+  type DelegatedTaskFeedback,
   CheckpointId,
   ContextTransferId,
   CheckpointRef,
@@ -8159,6 +8160,19 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         payload: { runId, output },
       });
 
+      const rate = (name: string, feedback: DelegatedTaskFeedback | null) =>
+        projectionStore.apply({
+          id: EventId.make(`event:projection-delegated-completion:${name}`),
+          type: "subagent.feedback-updated",
+          threadId,
+          runId,
+          nodeId: taskId,
+          occurredAt: now,
+          payload: { subagentId: taskId, feedback },
+        });
+      const feedback = { rating: "rejected" as const, ratedAt: "2026-11-11T00:00:00.000Z" };
+      yield* rate("rated", feedback);
+
       // Lifecycle writers hold the run as it was when the turn started.
       const { delegatedCompletion: _delegatedCompletion, ...staleRun } = run;
       const { completionDelivery: _completionDelivery, ...staleTask } = task;
@@ -8189,6 +8203,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         occurredAt: later,
         payload: {
           ...staleTask,
+          feedback: { rating: "accepted", ratedAt: "2026-11-10T00:00:00.000Z" },
           status: "interrupted",
           completedAt: later,
           updatedAt: later,
@@ -8199,6 +8214,23 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       assert.deepEqual(projection.runs[0]?.delegatedCompletion, run.delegatedCompletion);
       assert.deepEqual(projection.runs[0]?.output, output);
       assert.deepEqual(projection.subagents[0]?.completionDelivery, task.completionDelivery);
+      assert.deepEqual(projection.subagents[0]?.feedback, feedback);
+
+      yield* rate("unrated", null);
+      yield* projectionStore.apply({
+        id: EventId.make("event:projection-delegated-completion:stale-rating"),
+        type: "subagent.updated",
+        threadId,
+        runId,
+        nodeId: taskId,
+        driver,
+        providerInstanceId,
+        occurredAt: later,
+        payload: { ...task, feedback, status: "interrupted", completedAt: later, updatedAt: later },
+      });
+      const unrated = yield* projectionStore.getThreadProjection(threadId);
+      assert.equal(unrated.subagents[0]?.status, "interrupted");
+      assert.isUndefined(unrated.subagents[0]?.feedback);
       assert.deepEqual(
         (yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
           omitSettledSubagents: true,
