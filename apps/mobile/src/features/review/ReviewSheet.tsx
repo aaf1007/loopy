@@ -8,7 +8,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import type { ReviewSectionItem } from "./reviewModel";
 import { useReviewHeaderPresentation } from "./useReviewHeaderPresentation";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { type Ref, type ReactElement, useImperativeHandle, useRef, useState } from "react";
 import { Pressable, ScrollView, type NativeSyntheticEvent, StyleSheet, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -29,7 +29,9 @@ import {
 import { PaneListItem } from "../../components/ui/PaneListItem";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
+import { saveMobilePreferences } from "../../state/preferences";
 import { useEnvironmentPresentation } from "../../state/presentation";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
@@ -56,7 +58,7 @@ import { useNativeReviewDiffBridge } from "./useNativeReviewDiffBridge";
 import { useReviewCommentSelectionController } from "./useReviewCommentSelectionController";
 import { resolveReviewAvailability } from "./reviewAvailability";
 import { resolveSelectedReviewFileId } from "./reviewPaneSelection";
-import { buildReviewSectionMenu } from "./review-section-menu";
+import { buildReviewCommitMenuItems, buildReviewSectionMenu } from "./review-section-menu";
 import { reportShowcaseSceneRendered } from "../showcase/showcaseRenderSignal";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { usePullRequestFileFilter } from "../pull-requests/usePullRequestFileFilter";
@@ -69,6 +71,12 @@ function ReviewHeader(
     readonly selectedRepositoryKey: string | null;
     readonly onSelectRepository: (key: string | null) => void;
     readonly fileFilter: ReturnType<typeof usePullRequestFileFilter>;
+    readonly ignoreWhitespace: boolean;
+    readonly onToggleIgnoreWhitespace: () => void;
+    readonly branchCommits: ReturnType<typeof useReviewSections>["branchCommits"];
+    /** Null compares Changes against the automatic base. */
+    readonly baseRef: string | null;
+    readonly onChooseBase: (() => void) | null;
     readonly onSelectSection: (sectionId: string) => void;
     readonly onReturnToThread: () => void;
   },
@@ -77,6 +85,8 @@ function ReviewHeader(
   const { panes } = useWorkspacePaneState();
   const presentation = useReviewHeaderPresentation(props);
   const gt = useGT();
+  const messages = useMessages();
+  const comparedBase = props.sectionMenu.branchChanges?.source?.baseRef ?? props.baseRef;
   const sectionAction = (section: ReviewSectionItem | null, title: string): AppBarMenuItem => ({
     id: section ? `section:${section.id}` : `unavailable:${title}`,
     title,
@@ -141,8 +151,43 @@ function ReviewHeader(
                         selected: props.fileFilter.hideTestFiles,
                         onPress: props.fileFilter.toggle,
                       },
+                      {
+                        id: "hide-whitespace",
+                        title: gt("Hide whitespace changes"),
+                        icon: "text.word.spacing",
+                        selected: props.ignoreWhitespace,
+                        onPress: props.onToggleIgnoreWhitespace,
+                      },
                     ],
                   },
+                  ...(props.onChooseBase
+                    ? [
+                        {
+                          id: "base",
+                          inline: true,
+                          items: [
+                            {
+                              id: "base-branch",
+                              title: gt("Base branch"),
+                              subtitle: comparedBase ?? undefined,
+                              icon: "arrow.triangle.branch",
+                              onPress: props.onChooseBase,
+                            },
+                          ],
+                        },
+                        {
+                          id: "commits",
+                          title: gt("Commits"),
+                          items: buildReviewCommitMenuItems({
+                            commits: props.branchCommits.data,
+                            error: props.branchCommits.error,
+                            selectedSectionId: props.selectedSection?.id ?? null,
+                            onSelectSection: props.onSelectSection,
+                            resolve: messages,
+                          }),
+                        },
+                      ]
+                    : []),
                   ...(props.sectionMenu.turns.length > 0
                     ? [
                         {
@@ -418,6 +463,10 @@ export function ReviewSheet(props: ReviewSheetProps) {
     error,
     reviewSections,
     selectedSection,
+    selectedPreviewInput,
+    ignoreWhitespace,
+    branchCommits,
+    canReadFiles,
     refreshSelectedSection,
     selectSection,
     isSelectedSectionPending,
@@ -454,7 +503,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   } = useReviewDiffData({
     threadKey: reviewCache.threadKey,
     environmentId,
-    cwd: selectedThreadCwd,
+    previewInput: selectedPreviewInput,
     selectedSection,
     draftMessage,
     draftContext,
@@ -604,6 +653,17 @@ export function ReviewSheet(props: ReviewSheetProps) {
     hasCachedSelectedDiff,
     hasAnyCachedDiff,
   });
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  // A base and commits mean nothing without a Git repository, which has a Changes section.
+  const handleChooseBase =
+    canReadFiles && selectedThreadCwd !== null && sectionMenu.branchChanges !== null
+      ? () =>
+          navigation.navigate("ThreadReviewBase", {
+            environmentId,
+            threadId,
+            cwd: selectedThreadCwd,
+          })
+      : null;
   const handleRetryEnvironment = () => {
     void retryEnvironment(environmentId);
   };
@@ -617,8 +677,14 @@ export function ReviewSheet(props: ReviewSheetProps) {
       params: { environmentId: String(environmentId), threadId: String(threadId) },
     });
   };
+  // The automatic base is what Changes means anyway; a picked one is easy to forget.
+  const pickedBase =
+    selectedSection?.kind === "branch-range" && reviewCache.baseRef !== null
+      ? `→ ${reviewCache.baseRef}`
+      : null;
   const androidHeaderSubtitle = [
     selectedSection?.title,
+    pickedBase,
     selectedRepository?.name,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
@@ -686,6 +752,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
     return <>{children}</>;
   })();
   const headerSubtitle = [
+    pickedBase,
     selectedRepository?.name,
     headerDiffSummary.additions,
     headerDiffSummary.deletions,
@@ -721,6 +788,14 @@ export function ReviewSheet(props: ReviewSheetProps) {
         selectedRepositoryKey={selectedRepository?.key ?? null}
         onSelectRepository={handleSelectRepository}
         fileFilter={fileFilter}
+        ignoreWhitespace={ignoreWhitespace}
+        onToggleIgnoreWhitespace={() => {
+          commentSelection.clearSelection();
+          void savePreferences({ diffIgnoreWhitespace: !ignoreWhitespace });
+        }}
+        branchCommits={branchCommits}
+        baseRef={reviewCache.baseRef}
+        onChooseBase={handleChooseBase}
         onRefresh={handlePullToRefresh}
         onSelectSection={selectSection}
         onReturnToThread={handleReturnToThread}
@@ -836,7 +911,11 @@ export function ReviewSheet(props: ReviewSheetProps) {
               ) : parsedDiff.kind === "empty" ? (
                 <ContentStatus
                   title={gt("No changes")}
-                  detail={selectedSection.subtitle ?? gt("This diff is empty.")}
+                  detail={
+                    ignoreWhitespace
+                      ? gt("Whitespace changes are hidden.")
+                      : (selectedSection.subtitle ?? gt("This diff is empty."))
+                  }
                 />
               ) : parsedDiff.kind === "raw" ? (
                 <ContentBand spacing="roomy">

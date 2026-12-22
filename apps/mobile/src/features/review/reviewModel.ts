@@ -2,7 +2,11 @@ import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { ChangeTypes, FileDiffMetadata } from "@pierre/diffs/types";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { turnChanges, turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
-import type { ReviewDiffPreviewSource } from "@t3tools/contracts";
+import type {
+  ReviewDiffFileStat,
+  ReviewDiffPreviewInput,
+  ReviewDiffPreviewSource,
+} from "@t3tools/contracts";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
@@ -11,15 +15,16 @@ import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-export type ReviewSectionKind = "turn" | "working-tree" | "branch-range";
+export type ReviewSectionKind = "turn" | "working-tree" | "branch-range" | "commit";
 export type ReviewGitSectionKind = Exclude<ReviewSectionKind, "turn">;
 type ReviewGitSource = ReviewDiffPreviewSource & { readonly kind: ReviewGitSectionKind };
 
-const CHANGES_SECTION_ID = "git:branch-range";
-const GIT_SECTION_KINDS = ["working-tree", "branch-range"] as const;
+export const CHANGES_SECTION_ID = "git:branch-range";
+const COMMIT_SECTION_PREFIX = "commit:";
 const GIT_PLACEHOLDER_TITLES = {
   "working-tree": msg("Uncommitted", { $context: "diff section: working tree" }),
   "branch-range": msg("Changes", { $context: "diff section: branch changes" }),
+  commit: msg("Commit", { $context: "a git commit" }),
 } as const satisfies Record<ReviewGitSectionKind, unknown>;
 const UNCOMMITTED_SUBTITLE = msg("Staged, unstaged, and untracked files");
 
@@ -187,6 +192,9 @@ const readyCheckpointOrder = Order.make<ThreadCheckpointSummary>(
 function gitSubtitle(section: ReviewDiffPreviewSource, resolve: MessageResolver): string | null {
   if (section.kind === "working-tree") {
     return resolve(UNCOMMITTED_SUBTITLE);
+  }
+  if (section.kind === "commit") {
+    return section.id.slice(0, 7);
   }
   if (section.baseRef) {
     return `${section.baseRef} ... ${section.headRef ?? "HEAD"}`;
@@ -547,6 +555,67 @@ export function getReviewSectionIdForCheckpoint(
   return `turn:${checkpoint.checkpointTurnCount}`;
 }
 
+export function getReviewSectionIdForCommit(sha: string): string {
+  return `${COMMIT_SECTION_PREFIX}${sha}`;
+}
+
+export function reviewSectionCommitSha(sectionId: string | null): string | null {
+  return sectionId?.startsWith(COMMIT_SECTION_PREFIX)
+    ? sectionId.slice(COMMIT_SECTION_PREFIX.length)
+    : null;
+}
+
+export interface ReviewComparison {
+  readonly commitSha: string | null;
+  /** Null compares against the branch the server resolves. */
+  readonly baseRef: string | null;
+  readonly ignoreWhitespace: boolean;
+}
+
+/** Defaults are left out, so the same comparison is always the same cached query. */
+export function reviewPreviewInput(
+  cwd: string,
+  kind: ReviewGitSectionKind,
+  comparison: ReviewComparison,
+): ReviewDiffPreviewInput | null {
+  const whitespace = comparison.ignoreWhitespace ? { ignoreWhitespace: true } : {};
+  switch (kind) {
+    case "commit":
+      return comparison.commitSha === null
+        ? null
+        : { cwd, commitSha: comparison.commitSha, ...whitespace };
+    case "branch-range":
+      return {
+        cwd,
+        sourceKind: kind,
+        ...(comparison.baseRef === null ? {} : { baseRef: comparison.baseRef }),
+        ...whitespace,
+      };
+    case "working-tree":
+      return { cwd, sourceKind: kind, ...whitespace };
+  }
+}
+
+/** Reads one file of the comparison `preview` listed, from the base it resolved. */
+export function reviewFilePatchRequest(
+  preview: ReviewDiffPreviewInput,
+  source: ReviewDiffPreviewSource,
+  file: ReviewDiffFileStat,
+) {
+  return {
+    ...preview,
+    // A commit is compared with its parent, which the server resolves again.
+    ...(source.baseRef && source.kind !== "commit" ? { baseRef: source.baseRef } : {}),
+    ...(source.mergeBase ? { mergeBase: source.mergeBase } : {}),
+    file: {
+      path: file.path,
+      previousPath: file.previousPath,
+      ...(file.changeType ? { changeType: file.changeType } : {}),
+      sourceKind: source.kind,
+    },
+  };
+}
+
 export function getReadyReviewCheckpoints(
   checkpoints: ReadonlyArray<ThreadCheckpointSummary>,
 ): ReadonlyArray<ThreadCheckpointSummary> {
@@ -575,6 +644,8 @@ export function buildReviewSectionItems(input: {
   readonly gitSections: ReadonlyArray<ReviewDiffPreviewSource>;
   readonly turnDiffById: Readonly<Record<string, string | undefined>>;
   readonly gitSectionStates: Readonly<Record<ReviewGitSectionKind, "loading" | "failed" | null>>;
+  /** The commit picked for review; it gets a section only while it is picked. */
+  readonly commitSha?: string | null;
   /** Names the thread folder's own files beside its repositories. */
   readonly rootName?: string;
   readonly resolve?: MessageResolver;
@@ -600,16 +671,24 @@ export function buildReviewSectionItems(input: {
     },
   );
 
-  const gitItems = GIT_SECTION_KINDS.flatMap<ReviewSectionItem>((kind) => {
+  const commitSha = input.commitSha ?? null;
+  const gitKinds: ReadonlyArray<{ readonly kind: ReviewGitSectionKind; readonly id: string }> = [
+    { kind: "working-tree", id: "git:working-tree" },
+    { kind: "branch-range", id: CHANGES_SECTION_ID },
+    ...(commitSha === null
+      ? []
+      : [{ kind: "commit" as const, id: getReviewSectionIdForCommit(commitSha) }]),
+  ];
+  const gitItems = gitKinds.flatMap<ReviewSectionItem>(({ kind, id }) => {
     const section = input.gitSections.find(
       (candidate): candidate is ReviewGitSource => candidate.kind === kind,
     );
     if (section) {
       return [
         {
-          id: `git:${kind}`,
+          id,
           kind,
-          title: section.title,
+          title: section.commitSubject ?? section.title,
           subtitle: gitSubtitle(section, resolve),
           diff: section.diff,
           source: section,
@@ -624,7 +703,7 @@ export function buildReviewSectionItems(input: {
       ? []
       : [
           {
-            id: `git:${kind}`,
+            id,
             kind,
             title: resolve(GIT_PLACEHOLDER_TITLES[kind]),
             subtitle: null,

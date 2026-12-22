@@ -445,7 +445,7 @@ export function NewTaskRepositoriesPickerRouteScreen() {
 
 export function BranchPickerScreen(props: {
   readonly title: string;
-  readonly project: EnvironmentProject | null;
+  readonly project: Pick<EnvironmentProject, "environmentId" | "workspaceRoot"> | null;
   readonly branches: readonly VcsRef[];
   readonly selectedBranchName: string | null;
   readonly query: string;
@@ -458,6 +458,8 @@ export function BranchPickerScreen(props: {
   readonly onLoadMore: () => void;
   readonly selectionDisabled?: boolean;
   readonly onSelect: (branch: VcsRef) => void;
+  /** A first row for no branch in particular, selected while `selectedBranchName` is null. */
+  readonly automatic?: { readonly onSelect: () => void };
   readonly worktree?: {
     readonly startFromOrigin: boolean;
     readonly onChangeStartFromOrigin: (value: boolean) => void;
@@ -477,11 +479,12 @@ export function BranchPickerScreen(props: {
     compactToolbar: true,
   };
   const searchToolbarInset = useSearchToolbarInset(search);
-  const selectedBranchName =
-    props.selectedBranchName ??
-    props.branches.find((branch) => branch.current)?.name ??
-    props.branches.find((branch) => branch.isDefault)?.name ??
-    null;
+  const selectedBranchName = props.automatic
+    ? props.selectedBranchName
+    : (props.selectedBranchName ??
+      props.branches.find((branch) => branch.current)?.name ??
+      props.branches.find((branch) => branch.isDefault)?.name ??
+      null);
   const branchListContentStyle = {
     paddingBottom: searchToolbarInset
       ? searchToolbarInset + 16
@@ -516,6 +519,18 @@ export function BranchPickerScreen(props: {
         onValueChange={props.worktree.onChangeStartFromOrigin}
         title={gt("Start from remote")}
         value={props.worktree.startFromOrigin}
+      />
+    </View>
+  ) : props.automatic && props.query.trim().length === 0 ? (
+    <View className="pb-3">
+      <SelectionRow
+        icon="arrow.triangle.branch"
+        disabled={props.selectionDisabled ?? false}
+        isFirst
+        isLast
+        onPress={props.automatic.onSelect}
+        selected={props.selectedBranchName === null}
+        title={gt("Automatic", { $context: "compare against the default base ref" })}
       />
     </View>
   ) : null;
