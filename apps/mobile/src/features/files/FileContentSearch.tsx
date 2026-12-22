@@ -1,7 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
-import { useState, type ReactElement } from "react";
+import { useImperativeHandle, useState, type ReactElement, type Ref } from "react";
 import { Pressable, View } from "react-native";
 
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
@@ -16,6 +16,10 @@ import { fileContentExcerpt, type FileContentRow } from "./fileContentRows";
 import { useFileContentSearch, type FileContentSearchOptions } from "./useFileContentSearch";
 
 export type FileSearchScope = "names" | "contents";
+
+export interface FileContentSearchHandle {
+  readonly refresh: () => void;
+}
 
 /** Chooses what a file search looks at. Shown only while there is a query. */
 export function FileSearchScopeControl(props: {
@@ -100,10 +104,14 @@ function ContentRow(props: {
 }
 
 /** Lines of the workspace's files that contain the query. */
-export function FileContentSearch(props: {
+export function FileContentSearch({
+  ref,
+  ...props
+}: {
   readonly environmentId: EnvironmentId;
   readonly cwd: string;
   readonly query: string;
+  readonly ref?: Ref<FileContentSearchHandle>;
   readonly header: ReactElement;
   readonly onOpen: (path: string, line?: number) => void;
 }) {
@@ -114,6 +122,8 @@ export function FileContentSearch(props: {
     useRegex: false,
   });
   const search = useFileContentSearch({ ...props, options });
+  const { refresh } = search;
+  useImperativeHandle(ref, () => ({ refresh }), [refresh]);
   const top = useContentTopInset();
   const bottom = useContentBottomInset();
   const option = (key: keyof FileContentSearchOptions, label: string) => (

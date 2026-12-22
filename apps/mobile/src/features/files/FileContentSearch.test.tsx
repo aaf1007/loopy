@@ -1,5 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { act, type ReactNode } from "react";
+import { act, createRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   searches: [] as unknown[],
   result: { data: null, error: null, isPending: false } as object,
   opened: [] as unknown[],
+  refresh: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -62,11 +63,11 @@ vi.mock("../../state/queries", () => ({ useDebouncedValue: (value: unknown) => v
 vi.mock("../../state/query", () => ({
   useEnvironmentQuery: (query: Input | null) => {
     state.searches.push(query);
-    return { refresh: () => {}, ...state.result };
+    return { refresh: state.refresh, ...state.result };
   },
 }));
 
-import { FileContentSearch } from "./FileContentSearch";
+import { FileContentSearch, type FileContentSearchHandle } from "./FileContentSearch";
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,9 +78,11 @@ beforeEach(() => {
 async function render(query: string) {
   const container = document.createElement("div");
   const root = createRoot(container);
+  const ref = createRef<FileContentSearchHandle>();
   await act(async () =>
     root.render(
       <FileContentSearch
+        ref={ref}
         environmentId={EnvironmentId.make("env")}
         cwd="/repo"
         query={query}
@@ -89,6 +92,7 @@ async function render(query: string) {
     ),
   );
   return {
+    refresh: () => ref.current!.refresh(),
     text: () => container.textContent,
     press: (label: string) =>
       act(async () =>
@@ -127,6 +131,8 @@ it("searches the text as typed and opens a result at its line", async () => {
   expect(state.opened).toEqual([["src/a.ts", 12], ["src/a.ts"]]);
   await screen.press("Match case");
   expect(state.searches.at(-1)).toMatchObject({ caseSensitive: true, wholeWord: false });
+  screen.refresh();
+  expect(state.refresh).toHaveBeenCalledOnce();
 });
 
 it("says why there is nothing to show", async () => {

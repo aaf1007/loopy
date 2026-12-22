@@ -1,9 +1,10 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, type Ref, useImperativeHandle } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const queries = vi.hoisted(() => [] as { cwd: string | null; searchQuery: string }[]);
+const refreshed = vi.hoisted(() => [] as string[]);
 
 vi.mock("@t3tools/client-runtime/state/filesystem", () => ({
   resolveFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false }),
@@ -24,14 +25,19 @@ vi.mock("./FileContentSearch", () => ({
   FileSearchScopeControl: (props: { onChange: (scope: string) => void }) => (
     <button type="button" onClick={() => props.onChange("contents")} />
   ),
-  FileContentSearch: (props: { query: string; onOpen: (path: string, line: number) => void }) => (
-    <a onClick={() => props.onOpen("src/a.ts", 7)}>{props.query}</a>
-  ),
+  FileContentSearch: (props: {
+    ref: Ref<{ refresh: () => void }>;
+    query: string;
+    onOpen: (path: string, line: number) => void;
+  }) => {
+    useImperativeHandle(props.ref, () => ({ refresh: () => refreshed.push("contents") }));
+    return <a onClick={() => props.onOpen("src/a.ts", 7)}>{props.query}</a>;
+  },
 }));
 vi.mock("./useFileTreeEntries", () => ({
   useFileTreeEntries: (input: { cwd: string | null; searchQuery: string }) => {
     queries.push({ cwd: input.cwd, searchQuery: input.searchQuery });
-    return { refresh: () => {}, selectPath: () => {} };
+    return { refresh: () => refreshed.push("names"), selectPath: () => {} };
   },
 }));
 vi.mock("../../components/ui/SheetPane", () => ({
@@ -41,11 +47,17 @@ vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("../../components/ui/AppBar", () => ({
-  AppBar: (props: { search: { value: string; onChangeText: (value: string) => void } }) => (
-    <input
-      value={props.search.value}
-      onChange={(event) => props.search.onChangeText(event.target.value)}
-    />
+  AppBar: (props: {
+    search: { value: string; onChangeText: (value: string) => void };
+    refresh: { onPress: () => void };
+  }) => (
+    <>
+      <input
+        value={props.search.value}
+        onChange={(event) => props.search.onChangeText(event.target.value)}
+      />
+      <hr onClick={props.refresh.onPress} />
+    </>
   ),
 }));
 
@@ -111,4 +123,20 @@ it("searches inside files on request and opens a result at its line", () => {
 
   pane.search("");
   expect(pane.container.querySelector("a")).toBeNull();
+});
+
+it("refreshes the results it is showing", () => {
+  using pane = mountPane();
+  const refresh = () => {
+    refreshed.length = 0;
+    act(() => pane.container.querySelector("hr")!.click());
+    return [...refreshed];
+  };
+  pane.render("/repo");
+  pane.search("alpha");
+  expect(refresh()).toEqual(["names"]);
+  act(() => pane.container.querySelector("button")!.click());
+  expect(refresh()).toEqual(["contents"]);
+  pane.search("");
+  expect(refresh()).toEqual(["names"]);
 });

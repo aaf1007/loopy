@@ -9,7 +9,7 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { EnvironmentId, type ProjectReadFileResult, ThreadId } from "@t3tools/contracts";
@@ -52,6 +52,7 @@ import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import {
   FileContentSearch,
+  type FileContentSearchHandle,
   FileSearchScopeControl,
   type FileSearchScope,
 } from "./FileContentSearch";
@@ -509,6 +510,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     cwd: canReadFiles && !hasFileInspector ? cwd : null,
     searchQuery: searchScope === "names" ? searchQuery : "",
   });
+  const contentSearch = useRef<FileContentSearchHandle>(null);
   const handleReturnToThread = () => {
     if (navigation.canGoBack()) {
       navigation.goBack();
@@ -615,12 +617,13 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
         projectName={projectName}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
-        onRefresh={entriesQuery.refresh}
+        onRefresh={() => (contentSearch.current ?? entriesQuery).refresh()}
         onBack={handleReturnToThread}
       />
       <ScreenContent>
         {scopeControl !== null && searchScope === "contents" ? (
           <FileContentSearch
+            ref={contentSearch}
             key={JSON.stringify([environmentId, cwd])}
             environmentId={environmentId}
             cwd={cwd}
