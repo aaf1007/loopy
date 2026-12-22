@@ -35,21 +35,25 @@ export function useSettingsWriter() {
     const outcomes = await Promise.all(
       writes.map(async ({ environmentId, ...input }) => {
         const result = await updateSettings({ environmentId, input });
-        if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
+        if (result._tag !== "Failure") return { saved: true, failure: null };
+        if (isAtomCommandInterrupted(result)) return { saved: false, failure: null };
         const label =
           targets.find((target) => target.environment.environmentId === environmentId)?.environment
             .label ?? environmentId;
         const error = squashAtomCommandFailure(result);
-        return gt("{environment}: {error}", {
-          environment: label,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        return {
+          saved: false,
+          failure: gt("{environment}: {error}", {
+            environment: label,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        };
       }),
     );
-    const failures = outcomes.filter((outcome) => outcome !== null);
+    const failures = outcomes.flatMap(({ failure }) => (failure === null ? [] : [failure]));
     if (failures.length > 0) {
       Dialog.alert(gt("Could not save settings"), failures.join("\n\n"));
     }
-    return failures.length === 0;
+    return outcomes.every(({ saved }) => saved);
   };
 }

@@ -181,7 +181,7 @@ export function DefaultModelPickerRouteScreen({
     }
     setDraft(selection);
     queued.current = selection;
-    closeWhenSaved.current ||= close;
+    if (close) closeWhenSaved.current = true;
     if (writing.current) return;
     writing.current = true;
     setSaving(true);

@@ -193,4 +193,16 @@ describe("DefaultModelPickerRouteScreen", () => {
     expect(picker().selectedModel).toEqual(codex("small"));
     expect(mocks.goBack).not.toHaveBeenCalled();
   });
+
+  it("does not close as saved when the save is interrupted", async () => {
+    connect("local", ["small", "large"], { defaultModelSelection: codex("small") });
+    mocks.updateSettings.mockResolvedValue(AsyncResult.failure(Cause.interrupt()));
+    open("defaultModelSelection");
+
+    await act(async () => void picker().onSelectModel(option("large")));
+
+    expect(picker().selectedModel).toEqual(codex("small"));
+    expect(mocks.goBack).not.toHaveBeenCalled();
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
 });
