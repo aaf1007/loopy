@@ -153,6 +153,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("branch prefix", { $context: "settings search keyword" }),
     msg("submodules", { $context: "settings search keyword" }),
     msg("start from remote", { $context: "settings search keyword" }),
+    msg("cleanup", { $context: "settings search keyword" }),
   ],
   SettingsLabs: [
     msg("beta", { $context: "settings search keyword" }),
@@ -167,6 +168,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("provider updates", { $context: "settings search keyword" }),
     msg("restart", { $context: "settings search keyword" }),
     msg("manage environments", { $context: "settings search keyword" }),
+    msg("cleanup", { $context: "settings search keyword" }),
+    msg("storage", { $context: "settings search keyword" }),
   ],
   SettingsAbout: [
     msg("version", { $context: "settings search keyword" }),

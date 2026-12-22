@@ -260,3 +260,31 @@ export function resolveWorktreeCleanup(
     worktreeUnchanged,
   };
 }
+
+/** The worktree rules that can delete something: the machine's own, then each project's. */
+export function activeWorktreeCleanupRules(
+  settings: ServerSettings,
+): readonly WorktreeCleanupRules[] {
+  return [
+    resolveWorktreeCleanup(settings, null),
+    ...Object.values(settings.projectSettingsOverrides).flatMap(({ worktreeCleanup }) =>
+      worktreeCleanup?.mode === "custom" ? [worktreeCleanup.rules] : [],
+    ),
+  ].filter(
+    (rules) =>
+      rules.worktreeAfterDays !== null ||
+      rules.worktreeSettledAfterDays !== null ||
+      rules.worktreeOnMerge ||
+      rules.worktreeOnDelete ||
+      rules.worktreeUnchanged,
+  );
+}
+
+/** Whether a cleanup run can delete anything on this machine. */
+export function hasStorageCleanupRules(settings: ServerSettings): boolean {
+  return (
+    settings.storageCleanup.browserArtifactsAfterDays !== null ||
+    settings.storageCleanup.logsAfterDays !== null ||
+    activeWorktreeCleanupRules(settings).length > 0
+  );
+}
