@@ -34,6 +34,7 @@ import {
   v2PullRequestThread,
 } from "../../../orchestration-v2/testkit/pullRequestFixtures.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as PullRequestMedia from "../../../pullRequest/PullRequestMedia.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../../../pullRequest/PullRequestService.ts";
@@ -42,7 +43,11 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import { listThreadPullRequests } from "./handlers.ts";
 import * as PullRequestsHandlers from "./handlers.ts";
-import { CHILD_PULL_REQUEST_REPORT_NEXT, PullRequestsToolkit } from "./tools.ts";
+import {
+  CHILD_PULL_REQUEST_REPORT_NEXT,
+  PullRequestsToolkit,
+  RETRY_PULL_REQUEST_MEDIA_NEXT,
+} from "./tools.ts";
 
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
@@ -155,6 +160,7 @@ interface HarnessOptions {
   >;
   readonly pullRequests?: Partial<PullRequestService.PullRequestService["Service"]>;
   readonly git?: Partial<GitManager.GitManager["Service"]>;
+  readonly media?: Partial<PullRequestMedia.PullRequestMedia["Service"]>;
 }
 
 const NO_GUIDE: PullRequestReviewGuideResult = { guide: null, run: null, currentHeadSha: "head-1" };
@@ -212,6 +218,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
       ...options.pullRequests,
     }),
     Layer.mock(GitManager.GitManager)(options.git ?? {}),
+    Layer.mock(PullRequestMedia.PullRequestMedia)(options.media ?? {}),
     Layer.succeed(SecureRandom.SecureRandom, testCrypto),
     McpToolAccessTestkit.liveThreadsLayer,
   );
@@ -1265,6 +1272,164 @@ describe("source control tools", () => {
       expect(opened).toEqual([{ cwd: "/workspace/worktree", draft: true, private: true }]);
       expect(yield* Ref.get(harness.commands)).toMatchObject([
         { type: "thread.pull-request.link", number: 43, source: "created" },
+      ]);
+    }),
+  );
+
+  const createdPullRequest: GitManager.GitManager["Service"]["createPullRequest"] = (input) =>
+    Effect.succeed({
+      status: "created",
+      url: "https://github.com/t3tools/t3code/pull/43",
+      number: 43,
+      baseBranch: "main",
+      headBranch: "tools",
+      title: input.title,
+    });
+  const shot = { path: "shots/after.png", alt: "After" };
+
+  it.effect("attaches media to the PR it opened, from the thread's worktree", () =>
+    Effect.gen(function* () {
+      const calls: Array<unknown> = [];
+      const harness = yield* makeHarness({
+        thread: { ...makeThread([]), worktreePath: "/workspace/worktree" },
+        git: {
+          createPullRequest: (input) =>
+            Effect.sync(() => calls.push(["create", input.body])).pipe(
+              Effect.andThen(createdPullRequest(input)),
+            ),
+        },
+        media: {
+          check: ({ thread, media, ref }) =>
+            Effect.sync(() => {
+              calls.push(["check", thread.worktreePath, ref]);
+              return media.map((file) => ({ ...file, realPath: `/real/${file.path}` }));
+            }),
+          attach: ({ ref, media }) =>
+            Effect.sync(() => {
+              calls.push(["attach", ref, media.map(({ realPath }) => realPath)]);
+              return [
+                { path: shot.path, status: "attached" as const, url: "https://media.test/1" },
+              ];
+            }),
+        },
+      });
+      const result = yield* harness.call("pull_request_create", {
+        title: "Add tools",
+        body: "Adds tools.",
+        media: [shot],
+      });
+      expect(result).toEqual({
+        host: "github.com",
+        repository: "t3tools/t3code",
+        number: 43,
+        url: "https://github.com/t3tools/t3code/pull/43",
+        created: true,
+        media: [{ path: shot.path, status: "attached", url: "https://media.test/1" }],
+      });
+      expect(calls).toEqual([
+        ["check", "/workspace/worktree", undefined],
+        ["create", "Adds tools."],
+        [
+          "attach",
+          { projectId: PROJECT_ID, host: "github.com", repository: "t3tools/t3code", number: 43 },
+          ["/real/shots/after.png"],
+        ],
+      ]);
+    }),
+  );
+
+  it.effect(
+    "opens nothing for media it cannot use, and still reports a PR whose media failed",
+    () =>
+      Effect.gen(function* () {
+        const refused = new PullRequestOperationError({
+          operation: "openMedia",
+          detail: "No room.",
+        });
+        const attach = () => Effect.fail(refused);
+        let opened = 0;
+        const git = {
+          createPullRequest: (input: Parameters<typeof createdPullRequest>[0]) =>
+            Effect.suspend(() => {
+              opened += 1;
+              return createdPullRequest(input);
+            }),
+        };
+        const input = { title: "Add tools", body: "Adds tools.", media: [shot] };
+        const unusable = yield* makeHarness({ git, media: { check: attach } });
+        const error = yield* unusable.call("pull_request_create", input).pipe(Effect.flip);
+        expect(error.message).toContain("No room.");
+        expect(opened).toBe(0);
+
+        const harness = yield* makeHarness({
+          git,
+          media: { check: () => Effect.succeed([{ ...shot, realPath: "/real" }]), attach },
+        });
+        const result = yield* harness.call("pull_request_create", input);
+        expect(result).toMatchObject({
+          number: 43,
+          created: true,
+          media: [
+            { path: shot.path, status: "failed", detail: expect.stringContaining("No room.") },
+          ],
+          next: RETRY_PULL_REQUEST_MEDIA_NEXT,
+        });
+        expect(yield* Ref.get(harness.commands)).toMatchObject([
+          { type: "thread.pull-request.link", number: 43 },
+        ]);
+      }),
+  );
+
+  it.effect("leaves the media service alone when no files are passed", () =>
+    Effect.gen(function* () {
+      const updates: Array<unknown> = [];
+      const harness = yield* makeHarness({
+        thread: branchThread,
+        git: { createPullRequest: createdPullRequest },
+        pullRequests: {
+          update: ({ title, body }) => Effect.sync(() => void updates.push({ title, body })),
+        },
+      });
+      const created = yield* harness.call("pull_request_create", {
+        title: "Add tools",
+        body: "",
+        media: [],
+      });
+      expect(Object.keys(created)).toEqual(["host", "repository", "number", "url", "created"]);
+      const updated = yield* harness.call("pull_request_update", { title: "New", media: [] });
+      expect(Object.keys(updated)).toEqual(["host", "repository", "number", "url"]);
+      expect(updates).toEqual([{ title: "New", body: undefined }]);
+      const error = yield* harness.call("pull_request_update", { media: [] }).pipe(Effect.flip);
+      expect(error._tag).toBe("PullRequestNothingToDoError");
+    }),
+  );
+
+  it.effect("adds media to an existing PR in the same edit as its title", () =>
+    Effect.gen(function* () {
+      const attached: Array<unknown> = [];
+      const harness = yield* makeHarness({
+        thread: branchThread,
+        media: {
+          check: ({ ref, media }) =>
+            Effect.sync(() => {
+              attached.push(["check", ref?.number]);
+              return media.map((file) => ({ ...file, realPath: "/real" }));
+            }),
+          attach: ({ ref, title, body }) =>
+            Effect.sync(() => {
+              attached.push(["attach", ref.number, title, body]);
+              return [{ path: shot.path, status: "failed" as const, detail: "Too slow." }];
+            }),
+        },
+      });
+      const result = yield* harness.call("pull_request_update", { title: "New", media: [shot] });
+      expect(result).toMatchObject({
+        media: [{ path: shot.path, status: "failed", detail: "Too slow." }],
+        next: RETRY_PULL_REQUEST_MEDIA_NEXT,
+      });
+      expect(attached).toEqual([
+        ["check", result.number],
+        ["attach", result.number, "New", undefined],
       ]);
     }),
   );

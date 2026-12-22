@@ -25,6 +25,7 @@ import * as Schema from "effect/Schema";
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as PullRequestMedia from "../../../pullRequest/PullRequestMedia.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import { resolveTarget, type ResolvedTarget } from "../../../pullRequest/pullRequestTarget.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
@@ -68,6 +69,7 @@ import {
   alreadyEndedWatchNext,
   CHECKS_ALREADY_PASSED_WATCH_NEXT,
   CHILD_PULL_REQUEST_REPORT_NEXT,
+  RETRY_PULL_REQUEST_MEDIA_NEXT,
 } from "./tools.ts";
 
 const ReadCursor = Schema.Union([
@@ -267,6 +269,7 @@ const make = Effect.gen(function* () {
   const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
   const watches = yield* PullRequestWatchService.PullRequestWatchService;
   const pullRequests = yield* PullRequestService.PullRequestService;
+  const pullRequestMedia = yield* PullRequestMedia.PullRequestMedia;
   const git = yield* GitManager.GitManager;
 
   const projects = yield* ProjectService.ProjectService;
@@ -561,6 +564,17 @@ const make = Effect.gen(function* () {
     number: target.number,
     url: target.url,
   });
+
+  const mediaReport = (
+    media: ReadonlyArray<PullRequestMedia.PullRequestMediaResult>,
+    after?: string,
+  ) => {
+    const retry = media.some(({ status }) => status === "failed")
+      ? RETRY_PULL_REQUEST_MEDIA_NEXT
+      : undefined;
+    const next = [retry, after].filter((step) => step !== undefined).join(" ");
+    return { ...(media.length === 0 ? {} : { media }), ...(next === "" ? {} : { next }) };
+  };
 
   /** The thread's comments past its first page, when the host pages them. */
   const restOfThread = Effect.fn("PullRequestsToolkit.restOfThread")(function* (
@@ -1052,6 +1066,12 @@ const make = Effect.gen(function* () {
         if (project === undefined) {
           return yield* new PullRequestProjectNotFoundError({ repository: "" });
         }
+        const media =
+          input.media === undefined || input.media.length === 0
+            ? []
+            : yield* pullRequestMedia
+                .check({ thread, project, media: input.media })
+                .pipe(Effect.mapError(forgeFailure));
         const created = yield* git
           .createPullRequest({
             cwd: thread.worktreePath ?? project.workspaceRoot,
@@ -1071,12 +1091,32 @@ const make = Effect.gen(function* () {
         }
         const target = yield* resolveTarget({ url: created.url }, project);
         yield* linkToThread(thread, target);
+        const { host, repository, number } = target;
+        // The PR exists now, so a failure here is reported beside it.
+        const results = yield* media.length === 0
+          ? Effect.succeed([])
+          : pullRequestMedia
+              .attach({ ref: { projectId: project.id, host, repository, number }, media })
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.succeed(
+                    media.map(({ path }) => ({
+                      path,
+                      status: "failed" as const,
+                      detail: error.message,
+                    })),
+                  ),
+                ),
+              );
         return {
           ...identityOf(target),
           created: created.status === "created",
-          ...(thread.lineage.relationshipToParent === "subagent"
-            ? { next: CHILD_PULL_REQUEST_REPORT_NEXT }
-            : {}),
+          ...mediaReport(
+            results,
+            thread.lineage.relationshipToParent === "subagent"
+              ? CHILD_PULL_REQUEST_REPORT_NEXT
+              : undefined,
+          ),
         };
       }),
     ),
@@ -1089,14 +1129,25 @@ const make = Effect.gen(function* () {
           input.state === undefined &&
           input.addLabels === undefined &&
           input.removeLabels === undefined &&
-          input.requestReviewers === undefined
+          input.requestReviewers === undefined &&
+          (input.media === undefined || input.media.length === 0)
         ) {
           return yield* new PullRequestNothingToDoError({
-            detail: "Pass title, body, ready, state, addLabels, removeLabels, or requestReviewers.",
+            detail:
+              "Pass title, body, media, ready, state, addLabels, removeLabels, or requestReviewers.",
           });
         }
-        const { target, ref } = yield* locate(input);
-        if (input.title !== undefined || input.body !== undefined) {
+        const { thread, project, target, ref } = yield* locate(input);
+        let results: ReadonlyArray<PullRequestMedia.PullRequestMediaResult> = [];
+        if (input.media !== undefined && input.media.length > 0) {
+          const { title, body } = input;
+          results = yield* pullRequestMedia
+            .check({ thread, project, ref, media: input.media })
+            .pipe(
+              Effect.flatMap((media) => pullRequestMedia.attach({ ref, media, title, body })),
+              Effect.mapError(forgeFailure),
+            );
+        } else if (input.title !== undefined || input.body !== undefined) {
           yield* pullRequests
             .update({
               ...ref,
@@ -1133,7 +1184,7 @@ const make = Effect.gen(function* () {
             .runAction({ ...ref, action: input.state === "closed" ? "close" : "reopen" })
             .pipe(Effect.mapError(forgeFailure));
         }
-        return identityOf(target);
+        return { ...identityOf(target), ...mediaReport(results) };
       }),
     ),
     pull_request_respond: McpToolAccess.writesWithCapability((input) =>

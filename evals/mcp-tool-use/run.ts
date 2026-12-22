@@ -1359,6 +1359,21 @@ const pullRequest = (repo: string, input: Readonly<Record<string, unknown>>) => 
   };
 };
 
+/** The report the PR tools give when every file passed as `media` went in. */
+const attachedMedia = (repo: string, number: number, input: Readonly<Record<string, unknown>>) => {
+  const files = Array.isArray(input.media) ? input.media.filter(isRecord) : [];
+  const downloads = `https://github.com/${repo}/releases/download/pr-assets`;
+  return files.length === 0
+    ? {}
+    : {
+        media: files.map((file, index) => ({
+          path: valueText(file.path),
+          status: "attached",
+          url: `${downloads}/pr${number}-${index}${/\.\w+$/.exec(valueText(file.path))?.[0] ?? ""}`,
+        })),
+      };
+};
+
 /** A linked PR as `list_thread_pull_requests` shows it. Links made in the sample are open. */
 const linkedEntry = (sample: Sample, url: string) => {
   const pr = pullRequest(sample.repo, { url });
@@ -1549,7 +1564,7 @@ export const t3Default = (
       if (checkedOut !== sample.testCase.setup.world?.branch) {
         sample.openedByBranch.set(checkedOut, number);
       } else if (created) sample.openedPullRequest = number;
-      return { ...target, created };
+      return { ...target, created, ...attachedMedia(sample.repo, number, input) };
     }
     case "pull_request_read": {
       const own = branchPullRequest(sample);
@@ -1675,7 +1690,13 @@ export const t3Default = (
         nextCursor: null,
       };
     }
-    case "pull_request_update":
+    case "pull_request_update": {
+      const number = Number(input.number ?? branchPullRequest(sample).number);
+      return {
+        ...pullRequest(sample.repo, { number }),
+        ...attachedMedia(sample.repo, number, input),
+      };
+    }
     case "pull_request_review":
       return pullRequest(sample.repo, { number: input.number ?? branchPullRequest(sample).number });
     case "pull_request_respond":

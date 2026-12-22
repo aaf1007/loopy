@@ -345,6 +345,22 @@ export interface ProviderFilterOptionPage<A> {
   readonly truncated: boolean;
 }
 
+/** One screenshot or recording for a change request, read and checked by the caller. */
+export interface ProviderMediaUpload {
+  readonly number: number;
+  readonly bytes: Uint8Array;
+  /** Lowercase hex. Names the stored file, so a repeated upload finds the first. */
+  readonly sha256: string;
+  /** Without the dot, from the file's content rather than its name. */
+  readonly extension: string;
+  readonly contentType: string;
+}
+
+export interface ProviderMediaStore {
+  /** Stores the file, or finds the copy an earlier attempt stored, and returns its link. */
+  readonly put: (file: ProviderMediaUpload) => Effect.Effect<string, PullRequestProviderError>;
+}
+
 export interface ProviderRepositoryRef {
   readonly cwd: string;
   readonly repository: string;
@@ -595,6 +611,19 @@ export interface PullRequestProviderApi {
       readonly body?: string | undefined;
     },
   ) => Effect.Effect<void, PullRequestProviderError>;
+
+  /**
+   * Keeps screenshots and recordings for a change request's description, outside the repository's
+   * Git history. Absent where the host offers no such place.
+   */
+  readonly media?: {
+    /** False for a host of this kind that takes no uploads. */
+    readonly servesHost: (host: string) => boolean;
+    /** Fails when the repository has nowhere to put media, before any file is sent. */
+    readonly open: (
+      input: ProviderRepositoryRef,
+    ) => Effect.Effect<ProviderMediaStore, PullRequestProviderError>;
+  };
 
   readonly comment: (
     input: ProviderRepositoryRef & { readonly number: number; readonly body: string },

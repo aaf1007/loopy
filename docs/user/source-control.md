@@ -242,6 +242,23 @@ Choose how commit messages and pull request titles and descriptions are written 
 project's instructions and recent commit subjects. **Custom instructions** applies your own
 instructions to commits and pull requests.
 
+### Show screenshots and recordings
+
+Ask an agent to add screenshots or a short recording when it opens a pull request or updates an
+existing one. Loopy appends the images and links to recordings at the end of the description. The
+files stay out of Git history.
+
+The repository receiving the pull request needs a published GitHub prerelease tagged `pr-assets`.
+You need write access to upload files. Anyone who can see the repository can see them. Removing a
+link from the description leaves the file in the release.
+
+Choose files in this thread's checkout, attachments in this thread, or screenshots saved in this
+thread's Browser panel. Each request can include up to 10 files. PNG, JPEG, GIF and WebP images can
+be up to 10 MiB each. MP4, MOV and WebM recordings can be up to 50 MiB each.
+
+If an upload fails, ask the agent to retry the missing files on the same pull request. Loopy
+reuses successful uploads and skips links already in the description.
+
 ## Review and merge
 
 Open **Pull requests** to review changes and comments, request reviewers, check out a branch,

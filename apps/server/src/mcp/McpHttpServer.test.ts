@@ -50,6 +50,7 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import { browserScreenshotPrefix } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerHttp from "../http.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -106,6 +107,9 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-http-server-test-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
+const serverConfigTest = ServerConfig.layerTest(process.cwd(), {
+  prefix: "t3-mcp-pull-requests-test-",
+}).pipe(Layer.provide(NodeServices.layer));
 const layerPullRequestsTest = McpHttpServer.layerPullRequestsToolkit.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
@@ -117,6 +121,7 @@ const layerPullRequestsTest = McpHttpServer.layerPullRequestsToolkit.pipe(
       Layer.mock(GitManager.GitManager)({}),
       Layer.mock(Orchestrator.OrchestratorV2)({}),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+      serverConfigTest,
       NodeServices.layer,
       NodeCrypto.layer,
     ),
@@ -552,6 +557,7 @@ it.effect("saves the uncapped screenshot while the agent sees the capped one", (
           Effect.provideService(McpSchema.McpServerClient, client),
         );
       const { screenshotPath } = snapshot.structuredContent as { readonly screenshotPath: string };
+      expect(screenshotPath).toContain(browserScreenshotPrefix(threadId));
       const saved = yield* (yield* FileSystem.FileSystem).readFile(screenshotPath);
 
       expect(Buffer.from(saved).toString("base64")).toBe(full);
@@ -1904,6 +1910,7 @@ it.effect(
                     projectId: ProjectId.make(threadId.replace("thread-", "project-")),
                   } as never),
               }),
+              serverConfigTest,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
