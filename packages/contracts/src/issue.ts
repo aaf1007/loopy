@@ -315,6 +315,8 @@ export const IssueTrackerSummary = Schema.Struct({
   host: TrimmedNonEmptyString,
   projectCount: PositiveInt,
   capabilities: Schema.NullOr(IssueCapabilities),
+  /** The tracker records which issues block which, so its issues can be queued. */
+  dependencies: Schema.optionalKey(Schema.Boolean),
   /** False when the tracker's tool or credentials are missing, with `detail` saying which. */
   configured: Schema.Boolean,
   detail: Schema.NullOr(TrimmedNonEmptyString),

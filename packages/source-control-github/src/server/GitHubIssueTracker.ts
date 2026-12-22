@@ -19,17 +19,20 @@ import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
-import { IssuesGraphQLGroup } from "./issues.graphql.ts";
+import { IssuesGraphQLGroup, type IssueDependencies } from "./issues.graphql.ts";
 import { AddReaction, RemoveReaction } from "./pullRequestMutations.graphql.ts";
 import { gitHubReactionContent } from "./gitHubPullRequestJson.ts";
 import {
   ISSUE_STATES,
   decodeCreatedIssueJson,
   decodeIssueMetadataJson,
+  toIssueBlocker,
   toIssueCandidates,
+  toIssueChange,
   toIssueComments,
   toIssueDetail,
   toIssueSearch,
+  toIssueState,
 } from "./gitHubIssueJson.ts";
 
 const KIND = IssueTrackerKind.make("github");
@@ -46,6 +49,8 @@ const CAPABILITIES: IssueCapabilities = {
   events: true,
   search: true,
 };
+
+const MAX_DEPENDENCY_PAGES = 5;
 
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/;
 
@@ -345,6 +350,51 @@ export const make = Effect.gen(function* () {
       const found = result.repository?.issue;
       if (found == null) return yield* notFound("getIssue");
       return { displayKey: `#${found.number}`, title: found.title, url: found.url };
+    }),
+
+    getIssueDependencies: Effect.fn("GitHubIssueTracker.getIssueDependencies")(function* (input) {
+      const operation = "getIssueDependencies";
+      const { owner, name, number } = yield* issue(input, operation);
+      const blockedBy: ReturnType<typeof toIssueBlocker>[] = [];
+      const changes = new Map<string, ReturnType<typeof toIssueChange>>();
+      let blockersCursor: string | null = null;
+      let changesCursor: string | null = null;
+      for (let page = 0; page < MAX_DEPENDENCY_PAGES; page++) {
+        const result: IssueDependencies.Result = yield* client
+          .IssueDependencies({ owner, name, number, blockersCursor, changesCursor })
+          .pipe(graphql(input.host, operation));
+        const found = result.repository?.issue;
+        if (found == null) return yield* notFound(operation);
+        const closing = found.closedByPullRequestsReferences;
+        // Unknown changes must not read as none: something else starts on the answer.
+        if (closing === null || (closing.nodes ?? []).includes(null)) {
+          return yield* invalid(operation, "GitHub did not return every linked pull request.");
+        }
+        const seen = new Set(blockedBy.map((blocker) => blocker.url));
+        for (const node of found.blockedBy.nodes ?? []) {
+          if (node !== null && !seen.has(node.url)) blockedBy.push(toIssueBlocker(node));
+        }
+        for (const node of closing.nodes ?? []) {
+          if (node !== null) changes.set(node.url, toIssueChange(node));
+        }
+        const more = found.blockedBy.pageInfo.hasNextPage || closing.pageInfo.hasNextPage;
+        if (!more) {
+          return {
+            key: String(found.number),
+            displayKey: `#${found.number}`,
+            title: found.title,
+            url: found.url,
+            state: toIssueState(found.state, found.stateReason),
+            blockedBy,
+            hiddenBlockers: Math.max(0, found.blockedBy.totalCount - blockedBy.length),
+            changes: [...changes.values()],
+          };
+        }
+        // A finished list keeps its last cursor, so its next page is empty.
+        blockersCursor = found.blockedBy.pageInfo.endCursor ?? blockersCursor;
+        changesCursor = closing.pageInfo.endCursor ?? changesCursor;
+      }
+      return yield* invalid(operation, "GitHub lists more dependencies than can be read.");
     }),
 
     getComments: (input) =>

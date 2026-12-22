@@ -429,3 +429,52 @@ query IssueCollections(
     }
   }
 }
+
+query IssueDependencies(
+  $owner: String!
+  $name: String!
+  $number: Int!
+  $blockersCursor: String
+  $changesCursor: String
+) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      number
+      title
+      url
+      state
+      stateReason
+      blockedBy(first: 50, after: $blockersCursor) {
+        totalCount
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          number
+          title
+          url
+          state
+          stateReason
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+      closedByPullRequestsReferences(first: 50, after: $changesCursor, includeClosedPrs: true) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          number
+          url
+          state
+          mergeCommit {
+            oid
+          }
+        }
+      }
+    }
+  }
+}

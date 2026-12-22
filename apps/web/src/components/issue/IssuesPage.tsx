@@ -6,6 +6,7 @@ import {
   issueCursorsForHost,
   issueFilterScopes,
   issueTrackerKey,
+  type EnvironmentIssueEntry,
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
@@ -28,6 +29,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   LayersIcon,
+  ListOrderedIcon,
   PenLineIcon,
   Plug2Icon,
   UserCheckIcon,
@@ -57,6 +59,9 @@ import {
 import { m, type MessageResolver } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
+import { IssueQueueDialog } from "./queue/IssueQueueDialog";
+import { IssueQueuePanel } from "./queue/IssueQueuePanel";
+import { canJoinQueue } from "./queue/issueQueue.logic";
 import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
 import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
 import { SavedViewsMenu } from "~/components/SavedViewsMenu";
@@ -499,6 +504,38 @@ export function IssuesPage() {
     return () => document.removeEventListener("keydown", onRightPanelKeyDown);
   }, []);
 
+  const queueEnvironments = capableEnvironments.filter(
+    (environment) => environment.serverConfig?.environment.capabilities.issueQueues === true,
+  );
+  const queueTrackers = new Set(
+    queueEnvironments.flatMap(({ environmentId }) =>
+      (held.get(environmentId)?.answer.trackers ?? [])
+        .filter((tracker) => tracker.configured && tracker.dependencies === true)
+        .map((tracker) => `${environmentId} ${issueTrackerKey(tracker)}`),
+    ),
+  );
+  const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState<ReadonlyArray<EnvironmentIssueEntry>>([]);
+  const [reviewing, setReviewing] = useState(false);
+  const [firstChosen, ...otherChosen] = chosen;
+  const stopChoosing = () => {
+    setChoosing(false);
+    setReviewing(false);
+    setChosen([]);
+  };
+  const queueChoiceOf = (row: EnvironmentIssueEntry) => {
+    if (chosen.some((entry) => isSameRow(entry, row))) return "chosen";
+    return queueTrackers.has(`${row.environmentId} ${issueTrackerKey(row)}`) &&
+      canJoinQueue(chosen, row)
+      ? "available"
+      : "unavailable";
+  };
+  const chooseForQueue = (row: EnvironmentIssueEntry, add: boolean) =>
+    setChosen((current) => {
+      const others = current.filter((entry) => !isSameRow(entry, row));
+      return add ? [...others, row] : others;
+    });
+
   // Every writable scope the workspace has, for the composer.
 
   const showTracker = groups.length > 1;
@@ -622,6 +659,9 @@ export function IssuesPage() {
                   showTracker={showTracker}
                   {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
                     ? { environmentLabel: environmentLabels.get(row.environmentId) }
+                    : {})}
+                  {...(choosing
+                    ? { queueChoice: queueChoiceOf(row), onQueueChoice: chooseForQueue }
                     : {})}
                   onSelect={selectEntry}
                 />
@@ -767,6 +807,16 @@ export function IssuesPage() {
                     onChange={(host) => updateSearch({ host: host || undefined })}
                   />
                 ) : null}
+                {queueTrackers.size > 0 ? (
+                  <Button
+                    variant="outline"
+                    aria-pressed={choosing}
+                    onClick={() => (choosing ? stopChoosing() : setChoosing(true))}
+                  >
+                    <ListOrderedIcon />
+                    <T context="button, choose issues to work on in order">Queue</T>
+                  </Button>
+                ) : null}
                 <Button
                   size="icon"
                   variant="outline"
@@ -777,6 +827,40 @@ export function IssuesPage() {
                   <RefreshIcon size="md" refreshing={list.isPending} />
                 </Button>
               </div>
+              {choosing ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
+                  <p className="min-w-0 flex-1 basis-48 text-sm" aria-live="polite">
+                    {firstChosen === undefined
+                      ? gt("Choose open issues from one repository.")
+                      : gt(
+                          "{count, plural, one {{count} issue from {repository}} other {{count} issues from {repository}}}",
+                          { count: chosen.length, repository: firstChosen.scope },
+                        )}
+                  </p>
+                  <Button size="sm" variant="ghost" onClick={stopChoosing}>
+                    <T>Cancel</T>
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={firstChosen === undefined}
+                    onClick={() => setReviewing(true)}
+                  >
+                    <T context="button, look at the chosen issues before they start">
+                      Review queue
+                    </T>
+                  </Button>
+                </div>
+              ) : null}
+              {queueEnvironments.map(({ environmentId }) => (
+                <IssueQueuePanel
+                  key={environmentId}
+                  environmentId={environmentId}
+                  {...(capableEnvironments.length > 1
+                    ? { environmentLabel: environmentLabels.get(environmentId) }
+                    : {})}
+                  onOpenIssue={selectEntry}
+                />
+              ))}
               {listBody}
             </WorkspacePageContainer>
           </div>
@@ -892,9 +976,19 @@ export function IssuesPage() {
           </RightPanelTabs>
         ) : null}
       </div>
+      {reviewing && firstChosen !== undefined ? (
+        <IssueQueueDialog
+          issues={[firstChosen, ...otherChosen]}
+          onClose={() => setReviewing(false)}
+          onStarted={stopChoosing}
+        />
+      ) : null}
     </SidebarInset>
   );
 }
+
+const isSameRow = (left: EnvironmentIssueEntry, right: EnvironmentIssueEntry) =>
+  left.environmentId === right.environmentId && issueEntryKey(left) === issueEntryKey(right);
 
 function FilterMenu<Value extends string>({
   label,
