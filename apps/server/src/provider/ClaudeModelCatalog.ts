@@ -175,6 +175,21 @@ function stripClaudeContextWindowSuffix(value: string): string {
   return value.replace(/\[[^\]]*\]$/, "").trim();
 }
 
+/**
+ * Claude Code moves an alias such as `opus` to a new release before the catalog lists that release.
+ * Bedrock and Vertex ids are left out because only `withClaudeCodeModelRoutes` maps those.
+ */
+function unlistedClaudeRelease(
+  known: ReadonlySet<string>,
+  resolvedModel: string | undefined,
+): string | undefined {
+  const release = stripClaudeContextWindowSuffix(resolvedModel ?? "");
+  if (!release.startsWith("claude-") || stripClaudeBackendDecoration(release) !== release) {
+    return undefined;
+  }
+  return known.has(release.replace(/-\d{8}$/, "").toLowerCase()) ? undefined : release;
+}
+
 export function claudeReportedModels(
   catalog: ClaudeModelCatalog,
   customModels: ReadonlyArray<CustomModelSetting>,
@@ -187,11 +202,16 @@ export function claudeReportedModels(
       ...readCustomModelEntries(customModels).map((entry) => entry.slug),
     ].map((id) => stripClaudeContextWindowSuffix(id).toLowerCase()),
   );
+  const aliases = new Set(
+    catalog.models.flatMap(({ model }) => model.aliases ?? []).map((alias) => alias.toLowerCase()),
+  );
   const models: Array<ServerProviderModel> = [];
   for (const info of reported) {
-    const slug = info.value.trim();
+    const value = info.value.trim();
     // `default` is Claude Code's pointer at its own default model, not a model.
-    if (!slug || slug === "default") continue;
+    if (!value || value === "default") continue;
+    const isKnownAlias = aliases.has(stripClaudeContextWindowSuffix(value).toLowerCase());
+    const slug = (isKnownAlias && unlistedClaudeRelease(known, info.resolvedModel)) || value;
     const ids = [slug, info.resolvedModel ?? ""]
       .map((id) => stripClaudeContextWindowSuffix(id).toLowerCase())
       .filter((id) => id.length > 0);
