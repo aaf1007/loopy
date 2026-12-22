@@ -13,11 +13,11 @@ import {
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -324,15 +324,8 @@ it.layer(oneChild)("configured delegation limits", (it) => {
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const parent = yield* startParent("linked");
-      const launching = yield* Deferred.make<void>();
-      const failLaunch = yield* Deferred.make<void>();
-      const failed = yield* reserve(parent, "linked-1").pipe(
-        Effect.andThen(Deferred.succeed(launching, undefined)),
-        Effect.andThen(Deferred.await(failLaunch)),
-        Effect.scoped,
-        Effect.forkChild,
-      );
-      yield* Deferred.await(launching);
+      const launch = yield* Scope.make();
+      yield* reserve(parent, "linked-1").pipe(Scope.provide(launch));
       assert.equal(
         yield* refusal(Effect.scoped(reserve(parent, "other"))),
         "OrchestratorLiveDelegatedTaskLimitError",
@@ -344,8 +337,7 @@ it.layer(oneChild)("configured delegation limits", (it) => {
         "OrchestratorLiveDelegatedTaskLimitError",
       );
       // A launch that never recorded its task gives the slot back.
-      yield* Deferred.succeed(failLaunch, undefined);
-      yield* Fiber.join(failed);
+      yield* Scope.close(launch, Exit.void);
 
       yield* reserve(parent, "linked-1").pipe(
         Effect.andThen(recordLinkedTask(parent, "linked-1")),

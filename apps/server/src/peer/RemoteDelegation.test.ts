@@ -1370,9 +1370,9 @@ it.effect("a task launching there holds the last live child slot against other c
       yield* Effect.addFinalizer(() => Deferred.succeed(answer, undefined));
       yield* Ref.set(
         thread.afterLaunch,
-        Ref.update(launches, (count) => count + 1).pipe(
-          Effect.andThen(Deferred.succeed(launching, undefined)),
-          Effect.andThen(Deferred.await(answer)),
+        Ref.updateAndGet(launches, (count) => count + 1).pipe(
+          Effect.tap(Deferred.succeed(launching, undefined)),
+          Effect.flatMap((count) => (count === 1 ? Deferred.await(answer) : Effect.void)),
         ),
       );
       const last = yield* delegateToBox(a).pipe(Effect.forkChild);
