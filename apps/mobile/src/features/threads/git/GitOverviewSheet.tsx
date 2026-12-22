@@ -44,6 +44,8 @@ import {
 import { useThreadSelection } from "../../../state/use-thread-selection";
 import type { IssueParams } from "../../issues/issueParams";
 import { LinkedIssuesSection } from "../../issues/LinkedIssueRows";
+import { ThreadServersSection } from "../../browser/ThreadServersSection";
+import { useOpenLocalPreview } from "../../browser/useOpenLocalPreview";
 import { useSelectedThreadGitActions } from "../../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../../state/use-selected-thread-git-state";
 import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-worktree";
@@ -96,6 +98,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     replace: presentation === "sheet",
     context: selectedThread ?? undefined,
   });
+  const openLocalPreview = useOpenLocalPreview({ replace: presentation === "sheet" });
   // A tracked repository instead of the thread's own folder: thread-only rows stay off for it.
   const repository = gitRepositoryTargetFromRoute(props.route.params);
   const repositoryParams = gitRepositoryRouteParams(repository);
@@ -340,6 +343,13 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   const openIssue = (params: IssueParams) => {
     if (presentation === "sheet") navigation.dispatch(StackActions.replace("Issue", params));
     else presentRoute(() => navigation.dispatch(StackActions.push("Issue", params)));
+  const openBrowserTab = (tabId: string) => {
+    const params = { ...threadRef, tabId };
+    if (presentation === "sheet") {
+      navigation.dispatch(StackActions.replace("ThreadBrowserPreview", params));
+    } else {
+      presentRoute(() => navigation.navigate("ThreadBrowserPreview", params));
+    }
   };
 
   // Background refreshes also report pending; using that query flag would stick the RefreshControl spinner.
@@ -480,6 +490,15 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             />
           ) : null}
         </ListSection>
+      ) : null}
+
+      {repository === undefined ? (
+        <ThreadServersSection
+          environmentId={environmentId}
+          threadId={threadId}
+          onOpenOnDevice={(url) => openLocalPreview(threadRef, url)}
+          onOpenTab={openBrowserTab}
+        />
       ) : null}
 
       {repository === undefined && linkedPrLines.length > 0 ? (

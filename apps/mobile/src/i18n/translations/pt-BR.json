@@ -1958,6 +1958,13 @@
   "b00379f06c304b6a": "Abrir navegador, {title}",
   "149eba5f977b0549": "Abre a aba do navegador em tela cheia",
   "c2f0e285ba21bf0f": "Fechar a pré-visualização flutuante",
+  "51052c00ab1ac8cc": "Não foi possível abrir a pré-visualização",
+  "0ccd37739f9cf2b6": "Não foi possível parar o servidor",
+  "a610a81c4061bb4c": "Servidores",
+  "c950b14fcf61a50e": "Abrir no navegador do thread",
+  "37d872a5b3197a9c": "Parar servidor",
+  "bd1ca8ccb6d0b87c": "Agente",
+  "e25e045607262b40": "Terminal",
   "2f38f2e60ed18790": "{count, plural, =1 {Ver navegador} one {Ver {count} aba do navegador} other {Ver {count} abas do navegador}}",
   "50abaf3c0482c1fb": "Acompanhe e controle as abas do navegador abertas nesta thread",
   "a210f8081a5d0e42": {

@@ -8,6 +8,7 @@ import type {
   PreviewEvent,
   PreviewListResult,
   PreviewSessionSnapshot,
+  ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -34,7 +35,12 @@ const EMPTY_TABS: ThreadPreviewTabs = {
   sessions: [],
   listed: false,
 };
-const emptyTabsAtom = Atom.make(EMPTY_TABS).pipe(Atom.withLabel("mobile-preview-tabs:empty"));
+/** Written with a tab this device opened, to list it before the event that adds it. */
+type ThreadPreviewTabsAtom = Atom.Writable<ThreadPreviewTabs, PreviewSessionSnapshot>;
+const emptyTabsAtom: ThreadPreviewTabsAtom = Atom.writable(
+  () => EMPTY_TABS,
+  () => {},
+).pipe(Atom.withLabel("mobile-preview-tabs:empty"));
 
 const MAX_REPLAY_EVENTS = 200;
 
@@ -65,7 +71,7 @@ function applyEvent(current: ThreadPreviewTabs, event: PreviewEvent): ThreadPrev
   return { ...current, serverEpoch: event.serverEpoch, revision: event.revision, sessions };
 }
 
-const threadPreviewTabsAtom = Atom.family((threadKey: string) => {
+const threadPreviewTabsAtom = Atom.family((threadKey: string): ThreadPreviewTabsAtom => {
   const ref = parseScopedThreadKey(threadKey);
   if (ref === null) return emptyTabsAtom;
   const listAtom = previewEnvironment.list({
@@ -73,7 +79,7 @@ const threadPreviewTabsAtom = Atom.family((threadKey: string) => {
     input: { threadId: ref.threadId },
   });
   const eventsAtom = previewEnvironment.events({ environmentId: ref.environmentId, input: {} });
-  return Atom.make((get) => {
+  const read = (get: Atom.AtomContext): ThreadPreviewTabs => {
     let disposed = false;
     let state = EMPTY_TABS;
     // Lists can land after events they predate; replay newer events on each list.
@@ -120,8 +126,22 @@ const threadPreviewTabsAtom = Atom.family((threadKey: string) => {
       if (!disposed) get.refresh(listAtom);
     });
     return state;
-  }).pipe(Atom.setIdleTTL(1_000), Atom.withLabel(`mobile-preview-tabs:${threadKey}`));
+  };
+  const tabsAtom: ThreadPreviewTabsAtom = Atom.writable(
+    read,
+    (context, opened: PreviewSessionSnapshot) => {
+      const current = context.get(tabsAtom);
+      if (current.sessions.some((session) => session.tabId === opened.tabId)) return;
+      context.setSelf({ ...current, sessions: [...current.sessions, opened] });
+    },
+  ).pipe(Atom.setIdleTTL(1_000), Atom.withLabel(`mobile-preview-tabs:${threadKey}`));
+  return tabsAtom;
 });
+
+/** Lists a tab this device just opened: the reply can arrive before the event that adds it. */
+export function addOpenedBrowserTab(ref: ScopedThreadRef, opened: PreviewSessionSnapshot) {
+  appAtomRegistry.set(threadPreviewTabsAtom(scopedThreadKey(ref)), opened);
+}
 
 export function useThreadServerBrowserTabs(input: {
   readonly environmentId: EnvironmentId;

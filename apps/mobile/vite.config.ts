@@ -6,6 +6,7 @@ import "vite-plus/test/config";
 const reactTests = [
   "src/features/threads/ComposerUsageLimits.test.tsx",
   "src/features/issues/threadIssueLinks.test.tsx",
+  "src/features/browser/ThreadServersSection.test.tsx",
   "src/features/threads/StudioThreadControl.test.tsx",
   "src/features/threads/useThreadRewind.test.tsx",
   "src/features/threads/LinkedThreadSheet.test.tsx",
