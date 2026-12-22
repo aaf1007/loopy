@@ -30,7 +30,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { SelectableThreadRow } from "./SelectableThreadRow";
-import { endThreadSelection, startThreadSelection } from "./thread-selection";
+import { endThreadSelection, startThreadSelection, toggleThreadSelected } from "./thread-selection";
 
 const makeThread = (environmentId: string, id: string) =>
   makeThreadShellFixture({
@@ -82,6 +82,12 @@ it("renders only the toggled row, and never the thread rows inside", () => {
     act(() => container.querySelectorAll("button")[1]!.click());
     expect(checkboxes()).toEqual(["a true", "b true", "c disabled"]);
     expect(renders).toEqual(["b"]);
+
+    // A row picked before its connection lost access can still be unpicked.
+    act(() => toggleThreadSelected(scopedThreadKey(threads[2]!.environmentId, threads[2]!.id)));
+    expect(checkboxes()[2]).toBe("c true");
+    act(() => container.querySelectorAll("button")[2]!.click());
+    expect(checkboxes()[2]).toBe("c disabled");
 
     renders = [];
     act(() => endThreadSelection());

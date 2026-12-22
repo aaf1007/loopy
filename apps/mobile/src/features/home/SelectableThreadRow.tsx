@@ -24,11 +24,13 @@ export function SelectableThreadRow({
   // Every bulk action changes the thread, so a row this connection can only read is not offered.
   const selectable = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const selecting = picked !== null;
+  // A picked row that loses access can still be unpicked.
+  const canToggle = selectable || picked === true;
   return (
     <View className="flex-row items-center">
       {selecting ? (
         <View className="w-9 items-end">
-          {selectable ? (
+          {canToggle ? (
             <SymbolView
               name={picked ? "checkmark.circle.fill" : "circle"}
               size={22}
@@ -49,8 +51,8 @@ export function SelectableThreadRow({
         <Pressable
           accessibilityRole="checkbox"
           accessibilityLabel={thread.title}
-          accessibilityState={{ checked: picked, disabled: !selectable }}
-          disabled={!selectable}
+          accessibilityState={{ checked: picked, disabled: !canToggle }}
+          disabled={!canToggle}
           onPress={() => toggleThreadSelected(key)}
           className="absolute inset-0 active:bg-foreground/5"
         />
