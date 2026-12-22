@@ -579,22 +579,33 @@ it.effect("after a restart, Undo still puts back scripts, models, dates and inte
       },
       source,
     );
-    const ids = (yield* pending()).map(({ id }) => id);
-    assert.lengthOf(ids, 2);
+    yield* changes.updatePreferences(
+      { newWorktreesStartFromOrigin: !preferences.newWorktreesStartFromOrigin },
+      source,
+    );
+    const notices = yield* pending();
+    assert.lengthOf(notices, 3);
+    yield* settings.updateSettings({
+      sourceControlWritingStyle: { mode: "conventional_commits" },
+    });
 
     yield* Effect.gen(function* () {
       const restartedSettings = yield* ServerSettings.ServerSettingsService;
       yield* restartedSettings.start;
       const restarted = yield* AgentSettingsChanges.make;
-      for (const changeId of ids)
+      assert.deepEqual(
+        yield* restarted.pending(everyScope).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+        notices,
+      );
+      for (const { id: changeId } of notices)
         assert.deepEqual(yield* restarted.undo({ changeId, scopes: everyScope }), {
           changedSince: 0,
         });
       assert.deepEqual(yield* storedProject, project);
-      assert.deepEqual(
-        (yield* restartedSettings.getSettings).backgroundActivity,
-        preferences.backgroundActivity,
-      );
+      const restored = yield* restartedSettings.getSettings;
+      assert.deepEqual(restored.backgroundActivity, preferences.backgroundActivity);
+      assert.equal(restored.newWorktreesStartFromOrigin, preferences.newWorktreesStartFromOrigin);
+      assert.equal(restored.sourceControlWritingStyle.mode, "conventional_commits");
     }).pipe(
       Effect.provide(
         Layer.fresh(ServerSettings.layer).pipe(

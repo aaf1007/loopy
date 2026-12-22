@@ -26,13 +26,14 @@ const Preferences = Schema.Struct({
   defaultThreadEnvMode: Schema.NullOr(ThreadEnvMode),
   newWorktreesStartFromOrigin: Schema.Boolean,
   enableProviderUpdateChecks: Schema.Boolean,
-  // Whole, because choosing a profile drops the custom intervals.
-  backgroundActivity: BackgroundActivitySettings,
-  "sourceControlWritingStyle.mode": SourceControlWritingStyleSettings.fields.mode,
+  // Persist only changes. Decoding with the settings file's defaults would add untouched keys
+  // to both sides of Undo after a restart.
+  backgroundActivity: BackgroundActivitySettings.to,
+  "sourceControlWritingStyle.mode": SourceControlWritingStyleSettings.fields.mode.to,
   "sourceControlWritingStyle.customInstructions":
-    SourceControlWritingStyleSettings.fields.customInstructions,
+    SourceControlWritingStyleSettings.fields.customInstructions.to,
   "sourceControlWritingStyle.followChangeRequestTemplates":
-    SourceControlWritingStyleSettings.fields.followChangeRequestTemplates,
+    SourceControlWritingStyleSettings.fields.followChangeRequestTemplates.to,
 });
 type Preferences = typeof Preferences.Type;
 
