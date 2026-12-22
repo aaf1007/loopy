@@ -45,6 +45,7 @@ import {
   selectableSourceHtml,
 } from "./source-file-document";
 import { sourceHighlightAtom } from "./sourceHighlightingState";
+import type { SourceLineRange } from "./useFileCommentSelection";
 
 interface SourceFileSurfaceProps {
   readonly contents: string;
@@ -53,7 +54,14 @@ interface SourceFileSurfaceProps {
   readonly initialLine?: number | null;
   readonly headerInsetTop?: number;
   readonly selectable?: boolean;
+  /** Highlighted in place of `initialLine`. */
+  readonly selectedLines?: SourceLineRange | null;
+  /** Space for a bar floating over the last lines. */
+  readonly bottomInset?: number;
+  readonly onPressLine?: (line: number) => void;
   readonly onLongPressLine?: (line: number) => void;
+  /** What a long press does, for screen readers. */
+  readonly longPressLabel?: string;
   readonly onRefresh?: () => Promise<void> | void;
 }
 
@@ -66,10 +74,13 @@ const HighlightedSourceLine = function HighlightedSourceLine(props: {
   readonly tokens: ReadonlyArray<HighlightedToken> | null;
   readonly highlighted: boolean;
   readonly wordBreak: boolean;
+  readonly onPress?: () => void;
   readonly onLongPress?: () => void;
+  readonly longPressLabel?: string;
 }) {
   const gt = useGT();
-  const selectable = props.onLongPress === undefined;
+  const { onPress, onLongPress } = props;
+  const selectable = onPress === undefined && onLongPress === undefined;
   const row = (
     <View
       className={cn("flex-row", props.highlighted && "bg-primary/10")}
@@ -137,19 +148,23 @@ const HighlightedSourceLine = function HighlightedSourceLine(props: {
       </NativeText>
     </View>
   );
-  const onLongPress = props.onLongPress;
-  return onLongPress ? (
+  return selectable ? (
+    row
+  ) : (
     <Pressable
+      onPress={onPress}
       onLongPress={onLongPress}
-      accessibilityActions={[{ name: "longpress", label: gt("Select text") }]}
+      accessibilityHint={onPress ? gt("Adds a comment on this line") : undefined}
+      accessibilityState={onPress ? { selected: props.highlighted } : undefined}
+      accessibilityActions={
+        onLongPress ? [{ name: "longpress", label: props.longPressLabel }] : undefined
+      }
       onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "longpress") onLongPress();
+        if (event.nativeEvent.actionName === "longpress") onLongPress?.();
       }}
     >
       {row}
     </Pressable>
-  ) : (
-    row
   );
 };
 
@@ -174,7 +189,20 @@ function useSourceFileModel(props: SourceFileSurfaceProps) {
       ? "ready"
       : "highlighting";
 
-  return { normalizedContents, lines, rowsJson, status, targetIndex, theme, tokens };
+  const highlightedRange =
+    props.selectedLines ??
+    (targetIndex === null ? null : { start: targetIndex + 1, end: targetIndex + 1 });
+
+  return {
+    normalizedContents,
+    lines,
+    rowsJson,
+    status,
+    targetIndex,
+    highlightedRange,
+    theme,
+    tokens,
+  };
 }
 
 function SourceHighlightStatusView(props: { readonly status: SourceHighlightStatus }) {
@@ -212,7 +240,7 @@ function NativeSourceFileSurface(
     readonly NativeView: ComponentType<NativeReviewDiffViewProps>;
   },
 ) {
-  const { NativeView, onLongPressLine, onRefresh } = props;
+  const { NativeView, onPressLine, onLongPressLine, onRefresh } = props;
   const insets = useSafeAreaInsets();
   const columnMetrics = useNativeColumnLayoutMetrics();
   const safeArea = columnMetrics?.safeArea ?? insets;
@@ -220,11 +248,15 @@ function NativeSourceFileSurface(
   const { themeAppearance, themeId } = useAppearancePreferences();
   const appTheme = useUniwindTheme();
   const { width: viewportWidth } = useWindowDimensions();
-  const { rowsJson, status, targetIndex, tokens } = useSourceFileModel(props);
+  const { rowsJson, status, targetIndex, highlightedRange, tokens } = useSourceFileModel(props);
   const { isPullRefreshing, handlePullToRefresh } = useSourceFileRefresh(onRefresh);
   const tokensJson = JSON.stringify(buildNativeSourceTokens(tokens));
   const selectedRowIdsJson = JSON.stringify(
-    targetIndex === null ? [] : [nativeSourceRowId(targetIndex)],
+    highlightedRange === null
+      ? []
+      : Array.from({ length: highlightedRange.end - highlightedRange.start + 1 }, (_, offset) =>
+          nativeSourceRowId(highlightedRange.start - 1 + offset),
+        ),
   );
   const themeJson = JSON.stringify(createNativeReviewDiffTheme(themeAppearance, themeId, appTheme));
   const styleJson = JSON.stringify(nativeSourceStyle);
@@ -243,7 +275,7 @@ function NativeSourceFileSurface(
         contentResetKey={props.path}
         contentWidth={contentWidth}
         contentInsetTop={props.embedded ? 0 : (props.headerInsetTop ?? safeArea.top)}
-        contentInsetBottom={props.embedded ? 0 : safeArea.bottom + 8}
+        contentInsetBottom={props.embedded ? 0 : safeArea.bottom + 8 + (props.bottomInset ?? 0)}
         initialRowIndex={targetIndex ?? -1}
         rowHeight={nativeSourceStyle.rowHeight ?? codeSurface.rowHeight}
         rowsJson={rowsJson}
@@ -252,9 +284,10 @@ function NativeSourceFileSurface(
         themeJson={themeJson}
         tokensJson={tokensJson}
         onPressLine={({ nativeEvent }) => {
-          if (nativeEvent.gesture === "longPress" && nativeEvent.newLineNumber !== undefined) {
-            onLongPressLine?.(nativeEvent.newLineNumber);
-          }
+          if (nativeEvent.newLineNumber === undefined) return;
+          (nativeEvent.gesture === "longPress" ? onLongPressLine : onPressLine)?.(
+            nativeEvent.newLineNumber,
+          );
         }}
         {...(onRefresh
           ? {
@@ -272,7 +305,8 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
   const appTheme = useUniwindTheme();
   const foreground = appTheme["--color-foreground"];
   const { codeSurface, codeWordBreak } = useAppearanceCodeSurface();
-  const { normalizedContents, lines, status, targetIndex, tokens } = useSourceFileModel(props);
+  const { normalizedContents, lines, status, targetIndex, highlightedRange, tokens } =
+    useSourceFileModel(props);
   const selectableTokens = props.selectable ? boundedSelectableSourceTokens(tokens) : null;
   const listRef = useRef<LegendListRef>(null);
   const { isPullRefreshing, handlePullToRefresh } = useSourceFileRefresh(props.onRefresh);
@@ -302,16 +336,22 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Opening another file at the same line index, or leaving selection mode, scrolls the remounted list to it.
   }, [props.path, targetIndex, usesLineList]);
 
-  const { onLongPressLine } = props;
+  const { onPressLine, onLongPressLine, longPressLabel } = props;
   const renderLine = ({ item, index }: { item: string; index: number }) => (
     <HighlightedSourceLine
       codeSurface={codeSurface}
       index={index}
       line={item}
       tokens={tokens?.[index] ?? null}
-      highlighted={index === targetIndex}
+      highlighted={
+        highlightedRange !== null &&
+        index + 1 >= highlightedRange.start &&
+        index + 1 <= highlightedRange.end
+      }
       wordBreak={codeWordBreak}
+      onPress={onPressLine ? () => onPressLine(index + 1) : undefined}
       onLongPress={onLongPressLine ? () => onLongPressLine(index + 1) : undefined}
+      longPressLabel={longPressLabel}
     />
   );
 
@@ -403,14 +443,22 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
       refreshControl={refreshControl}
       data={lines}
       keyExtractor={(_line, index) => String(index)}
-      extraData={{ tokens, targetIndex, codeSurface, codeWordBreak, onLongPressLine }}
+      extraData={{
+        tokens,
+        highlightedRange,
+        codeSurface,
+        codeWordBreak,
+        onPressLine,
+        onLongPressLine,
+        longPressLabel,
+      }}
       estimatedItemSize={codeSurface.rowHeight}
       getFixedItemSize={codeWordBreak ? undefined : () => codeSurface.rowHeight}
       drawDistance={codeSurface.rowHeight * 40}
       recycleItems
       contentContainerStyle={{
         minWidth: codeWordBreak ? undefined : "100%",
-        paddingBottom: codeSurface.rowHeight,
+        paddingBottom: codeSurface.rowHeight + (props.bottomInset ?? 0),
         paddingTop: 8,
       }}
       renderItem={renderLine}

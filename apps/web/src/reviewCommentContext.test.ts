@@ -12,6 +12,7 @@ import {
   resolveDiffReviewPosition,
   restoreDiffReviewCommentRange,
 } from "./reviewCommentContext";
+import { reviewCommentContextRecord } from "./lib/composerContextRecords";
 
 describe("review comment context parsing", () => {
   it("keeps attribute-like and closing-block text as data in file comments", () => {
@@ -31,6 +32,32 @@ describe("review comment context parsing", () => {
       `\`\`\`\`ts\n${contents}\n\`\`\`\``,
     );
   });
+  it("records a file comment the way the mobile viewer's test expects it", () => {
+    const comment = buildFileReviewComment({
+      id: "comment-1",
+      filePath: "src/a.ts",
+      startLine: 2,
+      endLine: 2,
+      text: "  Why? ",
+      contents: "one\r\n```\r\n</review_comment>\r\nfour",
+    });
+    expect(reviewCommentContextRecord(comment)).toEqual({
+      version: 1,
+      kind: "review-comment",
+      contextId: expect.any(String),
+      label: "a.ts L2",
+      sectionId: "file:src/a.ts",
+      sectionTitle: "File comment",
+      filePath: "src/a.ts",
+      startIndex: 1,
+      endIndex: 1,
+      rangeLabel: "L2",
+      text: "Why?",
+      diff: "```\r",
+      fenceLanguage: "ts",
+    });
+  });
+
   it("formats mixed diff-side selections with the mobile review-comment contract", () => {
     const [fileDiff] = parsePatchFiles(
       [

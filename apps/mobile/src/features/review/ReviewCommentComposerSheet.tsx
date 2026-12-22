@@ -13,9 +13,11 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { cn } from "../../lib/cn";
+import { fileCommentComposerContext } from "../../lib/composerContext";
 import type { DraftComposerImageAttachment } from "../../lib/composerImages";
 import { convertPastedImagesToAttachments, pickComposerImages } from "../../lib/composerImages";
 import { useNativePaste } from "../../lib/useNativePaste";
+import { uuidv4 } from "../../lib/uuid";
 import { scheduleUnusedComposerAttachmentCleanup } from "../../state/use-composer-drafts";
 import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
 import { appendReviewCommentToDraft } from "../../state/use-thread-composer-state";
@@ -32,6 +34,8 @@ import { changeTone, DiffTokenText, ReviewChangeBar } from "./reviewDiffRenderin
 import { highlightReviewSelectedLines } from "./highlightReviewSelectedLines";
 
 const REVIEW_COMMENT_PREVIEW_MAX_LINES = 5;
+// The preview is not virtualized, and a range over a file can cover all of it.
+const REVIEW_COMMENT_PREVIEW_MAX_ROWS = 200;
 const NO_LINES: ReturnType<typeof getSelectedReviewCommentLines> = [];
 const NO_HIGHLIGHTS: ReturnType<typeof highlightReviewSelectedLines> = {};
 
@@ -77,14 +81,22 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   }
   const [previewFile, setPreviewFile] = useState<FilePreviewSource | null>(null);
 
-  const { selectedLines, highlightedLinesById } = useMemo(() => {
-    if (!target) return { selectedLines: NO_LINES, highlightedLinesById: NO_HIGHLIGHTS };
+  const { selectedLines, previewLines, highlightedLinesById } = useMemo(() => {
+    if (!target) {
+      return {
+        selectedLines: NO_LINES,
+        previewLines: NO_LINES,
+        highlightedLinesById: NO_HIGHLIGHTS,
+      };
+    }
     const lines = getSelectedReviewCommentLines(target);
+    const preview = lines.slice(0, REVIEW_COMMENT_PREVIEW_MAX_ROWS);
     return {
       selectedLines: lines,
+      previewLines: preview,
       highlightedLinesById: highlightReviewSelectedLines({
         filePath: target.filePath,
-        lines,
+        lines: preview,
         theme: selectedTheme,
       }),
     };
@@ -147,7 +159,17 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
     appendReviewCommentToDraft({
       environmentId,
       threadId,
-      text: formatReviewCommentContext(target, commentText),
+      comment:
+        target.fileContents === undefined || firstNumber === null || lastNumber === null
+          ? formatReviewCommentContext(target, commentText)
+          : fileCommentComposerContext({
+              id: uuidv4(),
+              filePath: target.filePath,
+              startLine: firstNumber,
+              endLine: lastNumber,
+              text: commentText,
+              contents: target.fileContents,
+            }),
       attachments: attachmentsRef.current,
     });
     scheduleUnusedComposerAttachmentCleanup(attachmentsRef.current);
@@ -222,7 +244,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                   style={{ height: previewHeight }}
                 >
                   <View style={{ minWidth: previewViewportWidth }}>
-                    {selectedLines.map((line) => {
+                    {previewLines.map((line) => {
                       const lineNumber = getReviewUnifiedLineNumber(line);
 
                       return (
@@ -247,6 +269,9 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                         </View>
                       );
                     })}
+                    {previewLines.length < selectedLines.length ? (
+                      <Text className="px-4 py-1 font-mono text-2xs text-foreground-muted">…</Text>
+                    ) : null}
                   </View>
                 </ScrollView>
               </ScrollView>

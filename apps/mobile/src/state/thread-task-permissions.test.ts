@@ -28,6 +28,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { DateTime } from "effect";
 import { AsyncResult, type Atom } from "effect/reactivity";
+import { fileCommentComposerContext } from "../lib/composerContext";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -51,6 +52,7 @@ const state = vi.hoisted(() => ({
   clearDraft: vi.fn(),
   appendAttachments: vi.fn(),
   mergeDraft: vi.fn(),
+  insertContext: vi.fn(() => true),
   fileHolds: [] as string[],
   questionDrafts: {} as Record<
     string,
@@ -220,6 +222,7 @@ vi.mock("./use-composer-drafts", async () => {
     appendComposerDraftAttachments: state.appendAttachments,
     appendComposerDraftText: vi.fn(),
     mergeComposerDraftContent: state.mergeDraft,
+    insertComposerDraftContext: state.insertContext,
     removeComposerDraftAttachment: vi.fn(),
     useComposerDraft: () => state.draft,
     useComposerDraftSettings: () => state.draft,
@@ -244,7 +247,7 @@ vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
 vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError: vi.fn() }));
 
 import { Alert } from "react-native";
-import { useThreadComposerState } from "./use-thread-composer-state";
+import { appendReviewCommentToDraft, useThreadComposerState } from "./use-thread-composer-state";
 import { useSelectedThreadRequests } from "./use-selected-thread-requests";
 import { questionAttachmentDraftKey } from "./question-attachments";
 import { startQuestionImagePreparation } from "./question-attachment-preparation";
@@ -690,6 +693,27 @@ it.each(["cancelled", "expired"] as const)(
     expect(preparing.destination()).toBeNull();
   },
 );
+
+it("adds a file comment's record to the draft with the chip that sends it", () => {
+  const comment = fileCommentComposerContext({
+    id: "comment",
+    filePath: "src/a.ts",
+    startLine: 1,
+    endLine: 1,
+    text: "Why?",
+    contents: "```\r\ntwo",
+  });
+  appendReviewCommentToDraft({
+    environmentId: EnvironmentId.make("primary"),
+    threadId: ThreadId.make("thread"),
+    comment,
+  });
+  const record = { ...comment, contextId: "uuid" };
+  expect(state.insertContext).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+    text: "[a.ts L1](t3-context://v1/review-comment/uuid)",
+    context: { version: 1, records: [record] },
+  });
+});
 
 describe("mobile handoff preview and submission", () => {
   it("follows project enablement and provider availability for the selected destination", async () => {

@@ -13,6 +13,7 @@ import {
   type AuthEnvironmentScope,
   type AuthSessionState,
   EnvironmentId,
+  type OrchestrationMessageContext,
   type ProjectReadFileInput,
   ProjectReadFileError,
   ProjectWriteFileError,
@@ -31,13 +32,15 @@ import * as NodeModule from "node:module";
 import type { ComponentProps, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { AlertButton, TextInputProps } from "react-native";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 const fixture = vi.hoisted(() => ({
   layer: undefined as unknown,
   sessions: undefined as unknown,
   input: undefined as unknown,
+  surface: undefined as unknown,
   dialog: null as { title: string; buttons: ReadonlyArray<unknown> } | null,
+  draft: { text: "" } as { text: string; context?: OrchestrationMessageContext },
 }));
 
 vi.mock("@react-navigation/native", async () => {
@@ -125,6 +128,7 @@ vi.mock("../../components/ui/AppBar", () => {
     AppBar: (props: Props) => (
       <header>
         <h1>{props.title}</h1>
+        <h2>{props.subtitle}</h2>
         {props.onBack ? <button onClick={props.onBack}>Back</button> : null}
         {props.onClose ? <button onClick={props.onClose}>Close</button> : null}
         {props.confirm ? (
@@ -175,7 +179,16 @@ vi.mock("./FileTreeBrowser", () => ({ FileTreeBrowser: () => null }));
 vi.mock("./useFileTreeEntries", () => ({ useFileTreeEntries: () => ({}) }));
 vi.mock("./preload-workspace-file", () => ({ preloadWorkspaceFileContents: () => undefined }));
 vi.mock("./SourceFileSurface", () => ({
-  SourceFileSurface: (props: { readonly contents: string }) => <pre>{props.contents}</pre>,
+  SourceFileSurface: (props: ComponentProps<typeof SourceFileSurface>) => {
+    fixture.surface = props;
+    return <pre>{props.contents}</pre>;
+  },
+}));
+vi.mock("../../state/use-composer-drafts", () => ({ useComposerDraft: () => fixture.draft }));
+vi.mock("../review/ReviewSheet", () => ({
+  ReviewSelectionActionBar: (props: ComponentProps<typeof ReviewSelectionActionBar>) => (
+    <footer>{props.title}</footer>
+  ),
 }));
 vi.mock("./thread-file-navigator-pane", () => ({
   ThreadFileNavigatorPane: (props: { readonly onSelectFile: (path: string) => void }) =>
@@ -197,6 +210,10 @@ vi.mock("./useFullFileText", () => ({
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { reviewEnvironment } from "../../state/review";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { fileCommentComposerContext } from "../../lib/composerContext";
+import type { ReviewSelectionActionBar } from "../review/ReviewSheet";
+import type { SourceFileSurface } from "./SourceFileSurface";
 import { ThreadFileScreen } from "./ThreadFilesRouteScreen";
 
 const requireNavigation = NodeModule.createRequire(
@@ -283,7 +300,7 @@ function makeComputer(files: Record<string, string>) {
             relativePath,
             contents,
             byteLength: contents.length,
-            truncated: false,
+            truncated: relativePath === "partial.ts",
             ...(forEdit && !computer.readOnly ? { revision: revision(contents) } : {}),
           });
         }),
@@ -396,6 +413,7 @@ async function openFile(
           <TestStack.Screen name="Review" component={Diff} />
           <TestStack.Screen name="Thread" component={Diff} />
           <TestStack.Screen name="ThreadFile" component={ThreadFileScreen} />
+          <TestStack.Screen name="ThreadReviewComment" component={Diff} />
         </TestStack.Navigator>
       </BaseNavigationContainer>
     </RegistryContext.Provider>,
@@ -419,6 +437,11 @@ async function openFile(
     tap: (label: string) => button(label).click(),
     editor: () => element.querySelector("textarea"),
     viewer: () => element.querySelector("pre")?.textContent,
+    offers: (label: string) =>
+      [...element.querySelectorAll("button")].some(({ textContent }) => textContent === label),
+    subtitle: () => element.querySelector("h2")?.textContent,
+    surface: () => fixture.surface as ComponentProps<typeof SourceFileSurface>,
+    selectionBar: () => element.querySelector("footer")?.textContent,
     error: () => element.querySelector("output")?.textContent,
     diff: () => element.querySelector("code")?.textContent,
     routes: () =>
@@ -677,5 +700,105 @@ describe("leaving", () => {
       ["a.ts", "mine"],
       ["b.ts", "two"],
     ]);
+  });
+});
+
+describe("commenting on lines", () => {
+  const openViewer = async (path: string, files: Record<string, string>) => {
+    const screen = await openFile(files, { path });
+    await vi.waitFor(() => expect(screen.offers("Edit")).toBe(true));
+    return screen;
+  };
+
+  it("works without write access and opens the comment sheet over the file", async () => {
+    using screen = await openFile({ "a.ts": "one\ntwo" }, { scopes: [AuthFilesystemReadScope] });
+    await vi.waitFor(() => expect(screen.offers("Comment on lines")).toBe(true));
+    expect(screen.button("Edit").disabled).toBe(true);
+    screen.surface().onPressLine?.(2);
+    await vi.waitFor(() =>
+      expect(screen.routes().at(-1)).toEqual([
+        "ThreadReviewComment",
+        { environmentId, threadId: "thread" },
+      ]),
+    );
+  });
+
+  it("drops a started range when editing begins, and offers none during it", async () => {
+    using screen = await openViewer("a.ts", { "a.ts": "one\ntwo" });
+    await vi.waitFor(() => expect(screen.offers("Comment on lines")).toBe(true));
+    screen.tap("Comment on lines");
+    await vi.waitFor(() => expect(screen.selectionBar()).toBe("Select range start"));
+    screen.surface().onPressLine?.(1);
+    await vi.waitFor(() => expect(screen.selectionBar()).toBe("Select range end"));
+    await screen.edit();
+    expect(screen.offers("Comment on lines")).toBe(false);
+    screen.tap("Close");
+    await vi.waitFor(() => expect(screen.viewer()).toBe("one\ntwo"));
+    expect(screen.selectionBar()).toBe("");
+    expect(screen.surface().selectedLines).toBeNull();
+  });
+
+  it("is offered for source text only", async () => {
+    using screen = await openViewer("a.csv", { "a.csv": "one,two" });
+    await vi.waitFor(() => expect(screen.offers("Copy contents")).toBe(true));
+    expect(screen.offers("Comment on lines")).toBe(false);
+    screen.tap("Source");
+    await vi.waitFor(() => expect(screen.offers("Comment on lines")).toBe(true));
+  });
+
+  it("is not offered for a partly loaded file", async () => {
+    using screen = await openViewer("partial.ts", { "partial.ts": "one\ntwo" });
+    await vi.waitFor(() => expect(screen.viewer()).toBe("one\ntwo"));
+    expect(screen.offers("Comment on lines")).toBe(false);
+    expect(screen.surface().onPressLine).toBeUndefined();
+  });
+
+  it("shows how many comments on this file wait in the draft", async () => {
+    const record = fileCommentComposerContext({
+      id: "comment",
+      filePath: "a.ts",
+      startLine: 1,
+      endLine: 1,
+      text: "Why?",
+      contents: "one",
+    });
+    fixture.draft = {
+      text: formatComposerContextReference(record),
+      context: { version: 1, records: [record] },
+    };
+    onTestFinished(() => {
+      fixture.draft = { text: "" };
+    });
+    using screen = await openViewer("a.ts", { "a.ts": "one" });
+    expect(screen.subtitle()).toBe("Repo · 1 comment");
+  });
+
+  // The build fixes `Platform.OS`; T3_MOBILE_TEST_PLATFORM=android tests the other platform.
+  const isAndroid = process.env["T3_MOBILE_TEST_PLATFORM"] === "android";
+  it.skipIf(isAndroid)("holds a line to start a range, and Select text drops it", async () => {
+    using screen = await openViewer("a.ts", { "a.ts": "one\ntwo" });
+    await vi.waitFor(() => expect(screen.offers("Comment on lines")).toBe(true));
+    screen.surface().onLongPressLine?.(1);
+    await vi.waitFor(() => expect(screen.selectionBar()).toBe("Select range end"));
+    screen.tap("Select text");
+    await vi.waitFor(() => expect(screen.surface().selectable).toBe(true));
+    expect(screen.offers("Comment on lines")).toBe(false);
+    screen.tap("Done selecting");
+    await vi.waitFor(() => expect(screen.offers("Comment on lines")).toBe(true));
+    expect(screen.selectionBar()).toBe("");
+  });
+
+  it.runIf(isAndroid)("holds a line to select text, and leaves that to pick a range", async () => {
+    using screen = await openViewer("a.ts", { "a.ts": "one\ntwo" });
+    await vi.waitFor(() => expect(screen.offers("Comment on lines")).toBe(true));
+    screen.surface().onLongPressLine?.(2);
+    await vi.waitFor(() => expect(screen.surface().selectable).toBe(true));
+    expect(screen.selectionBar()).toBe("");
+
+    screen.tap("Comment on lines");
+    await vi.waitFor(() => expect(screen.surface().selectable).toBe(false));
+    expect(screen.selectionBar()).toBe("Select range start");
+    screen.surface().onPressLine?.(1);
+    await vi.waitFor(() => expect(screen.surface().selectedLines).toEqual({ start: 1, end: 1 }));
   });
 });
