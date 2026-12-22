@@ -3461,6 +3461,7 @@
   "c752acb0b7088295": "Connected",
   "ec8d754031dc72fd": "Last connected at {time}",
   "b7406be04f4d7735": "Not connected yet.",
+  "8293d5f186e9adc7": "The device has to be approved here before it can connect again.",
   "f4dddbc99e3a747e": "This client will need a new pairing link before reconnecting.",
   "f0289c9a9258fc11": "Could not revoke client access",
   "a0e93cca71d0417e": "Authorized clients",

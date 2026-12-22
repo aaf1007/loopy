@@ -3454,6 +3454,7 @@
   "c752acb0b7088295": "Conectado",
   "ec8d754031dc72fd": "Última conexión a las {time}",
   "b7406be04f4d7735": "Aún no se ha conectado.",
+  "8293d5f186e9adc7": "El dispositivo tiene que aprobarse aquí antes de poder volver a conectarse.",
   "f4dddbc99e3a747e": "Este cliente necesitará un enlace de emparejamiento nuevo para volver a conectarse.",
   "f0289c9a9258fc11": "No se pudo revocar el acceso del cliente",
   "a0e93cca71d0417e": "Clientes autorizados",

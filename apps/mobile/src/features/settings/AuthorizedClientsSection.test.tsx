@@ -268,6 +268,19 @@ describe("AuthorizedClientsSection", () => {
     expect(container.textContent).toContain("cannot revoke them");
   });
 
+  it("says how each kind of client can come back", async () => {
+    show({
+      clientSessions: [client("a", "iPad"), client("c", "Pixel", { subject: "cloud-connect" })],
+    });
+    await press("Revoke iPad");
+    expect(mocks.alert.mock.lastCall![1]).toContain("need a new pairing link");
+    await press("Revoke Pixel");
+    expect(mocks.alert.mock.lastCall![1]).toBe(
+      "The device has to be approved here before it can connect again.",
+    );
+    expect(answers()).toEqual(["Cancel", "Revoke"]);
+  });
+
   describe("a Loopy Connect device while new devices need no approval", () => {
     const connectClient = client("c", "iPad", { subject: "cloud-connect" });
     const REQUIRE = "Require approval and revoke";
