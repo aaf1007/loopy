@@ -67,7 +67,9 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
     summaryStatusByHost?: Record<string, number>;
     tokenStatus?: number;
     refreshToken?: string;
-    userId?: string;
+    /** The access token the quota and user-info requests must carry. */
+    accessToken?: string;
+    userId?: string | undefined;
     userInfoAt?: number;
     missingToken?: boolean;
     authMethod?: "oauth-personal" | "oauth-business" | "gemini-api-key";
@@ -110,7 +112,7 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
           ),
         );
       }
-      expect(request.headers.authorization).toBe("Bearer access-token");
+      expect(request.headers.authorization).toBe(`Bearer ${options.accessToken ?? "access-token"}`);
       if (request.url.endsWith("/userinfo")) {
         return HttpClientResponse.fromWeb(
           request,
@@ -586,6 +588,148 @@ describe("Antigravity subscription limits", () => {
       expect(requests.filter((request) => request.url.endsWith("/token"))).toHaveLength(4);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
+
+  describe("names the login behind a failed read", () => {
+    const signedIn = { access: "access-1", refresh: "refresh-a", userId: "google-user-a" };
+    type Login = { access: string; refresh?: string; userId?: string | undefined };
+    const cliFixture = Effect.fnUntraced(function* () {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-22T12:00:00Z")));
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const options: Parameters<typeof fixture>[0] = { missingToken: true };
+      const usage = yield* fixture(options);
+      const file = path.join(path.dirname(usage.tokenPath), "antigravity-oauth-token");
+      const signIn = (login: Login) => {
+        options.accessToken = login.access;
+        options.userId = login.userId;
+        return fs.writeFileString(
+          file,
+          JSON.stringify({
+            token: {
+              access_token: login.access,
+              ...(login.refresh ? { refresh_token: login.refresh } : {}),
+              expiry: "2026-12-22T17:00:00Z",
+            },
+          }),
+        );
+      };
+      const read = (quota: "up" | "down") => {
+        options.summaryStatus = quota === "up" ? 200 : 503;
+        return usage.probe;
+      };
+      return { ...usage, file, signIn, read };
+    });
+
+    it.effect.each<{ name: string; before?: Login; after: Login; same: boolean }>([
+      { name: "the same login", after: signedIn, same: true },
+      {
+        name: "the same login while user info is down",
+        after: { ...signedIn, userId: undefined },
+        same: true,
+      },
+      {
+        name: "a refreshed access token",
+        after: { ...signedIn, access: "access-2" },
+        same: true,
+      },
+      {
+        name: "a refreshed access token while user info is down",
+        after: { ...signedIn, access: "access-2", userId: undefined },
+        same: true,
+      },
+      {
+        name: "a refreshed access token without a stored refresh token",
+        before: { access: "access-1", userId: "google-user-a" },
+        after: { access: "access-2", userId: "google-user-a" },
+        same: true,
+      },
+      {
+        name: "the same account signed in again",
+        after: { ...signedIn, access: "access-2", refresh: "refresh-a2" },
+        same: true,
+      },
+      {
+        name: "a login first read while user info was down",
+        before: { ...signedIn, userId: undefined },
+        after: signedIn,
+        same: true,
+      },
+      {
+        name: "another login",
+        after: { access: "access-2", refresh: "refresh-b", userId: "google-user-b" },
+        same: false,
+      },
+      {
+        name: "a new sign-in while user info is down",
+        after: { access: "access-2", refresh: "refresh-b" },
+        same: false,
+      },
+    ])("$name", ({ before, after, same }) =>
+      Effect.gen(function* () {
+        const { signIn, read } = yield* cliFixture();
+        yield* signIn(before ?? signedIn);
+        const good = yield* read("up");
+        yield* signIn(after);
+        const failed = yield* read("down");
+        expect(failed.unavailable?.reason).toBe("probeFailed");
+        expect(failed.credentialFingerprint).toMatch(/^[0-9a-f]{64}$/);
+        expect(failed.credentialFingerprint === good.credentialFingerprint).toBe(same);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
+
+    it.effect("a sign-in it cannot read, which matches no account or other connection", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const names: Array<string | undefined> = [];
+        for (let connection = 0; connection < 2; connection++) {
+          const { signIn, read, file } = yield* cliFixture();
+          yield* signIn(signedIn);
+          names.push((yield* read("up")).credentialFingerprint);
+          yield* fs.writeFileString(file, '{"token":');
+          names.push((yield* read("up")).credentialFingerprint);
+        }
+        const [good, unreadable, otherGood, otherUnreadable] = names;
+        expect(otherGood).toBe(good);
+        expect(unreadable).toMatch(/^[0-9a-f]{64}$/);
+        expect(new Set([good, unreadable, otherUnreadable]).size).toBe(3);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
+
+    it.effect("the new login once it recovers, through its own later outage", () =>
+      Effect.gen(function* () {
+        const { signIn, read } = yield* cliFixture();
+        yield* signIn(signedIn);
+        const first = yield* read("up");
+        yield* signIn({ access: "access-2", refresh: "refresh-b", userId: "google-user-b" });
+        yield* read("down");
+        const recovered = yield* read("up");
+        expect(recovered.windows).toHaveLength(4);
+        expect(recovered.credentialFingerprint).not.toBe(first.credentialFingerprint);
+        const outage = yield* read("down");
+        expect(outage.credentialFingerprint).toBe(recovered.credentialFingerprint);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
+
+    it.effect("a stored OAuth sign-in while Google refuses to refresh it", () =>
+      Effect.gen(function* () {
+        const options: Parameters<typeof fixture>[0] = { userId: "google-user-a" };
+        const { probe, writeToken } = yield* fixture(options);
+        const good = yield* probe;
+        yield* TestClock.adjust("2 hours");
+        options.tokenStatus = 503;
+        const outage = yield* probe;
+        expect(outage.unavailable?.reason).toBe("probeFailed");
+        expect(outage.credentialFingerprint).toBe(good.credentialFingerprint);
+        yield* writeToken("refresh-b");
+        const changed = yield* probe;
+        expect(changed.credentialFingerprint).toMatch(/^[0-9a-f]{64}$/);
+        expect(changed.credentialFingerprint).not.toBe(good.credentialFingerprint);
+        expect(JSON.stringify([outage, changed])).not.toMatch(
+          /google-user-a|someone@example.com|refresh-|client-|access-/,
+        );
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
+  });
 
   it.effect("names one Google account the same way from every sign-in", () =>
     Effect.gen(function* () {

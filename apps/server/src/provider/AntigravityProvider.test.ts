@@ -14,6 +14,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -938,6 +939,46 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         yield* harness.provider.snapshot.refresh;
         expect((yield* unsupported)?.usageLimits?.windows).toEqual([]);
       }),
+  );
+
+  it.effect("drops the previous login's limits when the new login's read fails", () =>
+    Effect.gen(function* () {
+      const reading = (login: string, minute: number, usedPercent?: number) =>
+        ({
+          checkedAt: `2026-10-09T12:0${minute}:00.000Z`,
+          credentialFingerprint: login,
+          windows:
+            usedPercent === undefined
+              ? []
+              : [{ id: "3p-weekly", kind: "weekly", label: "Weekly", usedPercent }],
+          ...(usedPercent === undefined ? { unavailable: { reason: "probeFailed" } } : {}),
+        }) satisfies ServerProviderUsageLimits;
+      const usage = yield* Ref.make<ServerProviderUsageLimits>(reading("login-a", 0, 32));
+      const harness = yield* makeHarness({ probeUsage: Ref.get(usage) });
+      const first = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+      yield* harness.initialize;
+      expect((yield* first)?.usageLimits).toEqual(reading("login-a", 0, 32));
+      yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
+
+      const limitsAfter = Effect.fnUntraced(function* (next: ServerProviderUsageLimits) {
+        yield* Ref.set(usage, next);
+        // A refresh publishes its health check first, then again once its quota read lands.
+        const published = yield* harness.provider.snapshot.streamChanges.pipe(
+          Stream.take(2),
+          Stream.runLast,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* harness.provider.snapshot.refresh;
+        const snapshot = Option.getOrThrow(yield* Fiber.join(published));
+        const current = yield* harness.provider.snapshot.getSnapshot;
+        expect(snapshot.usageLimits).toEqual(current.usageLimits);
+        return current.usageLimits;
+      });
+      expect(yield* limitsAfter(reading("login-a", 1))).toEqual(reading("login-a", 0, 32));
+      expect(yield* limitsAfter(reading("login-b", 2))).toEqual(reading("login-b", 2));
+      expect(yield* limitsAfter(reading("login-b", 3, 73))).toEqual(reading("login-b", 3, 73));
+      expect(yield* limitsAfter(reading("login-b", 4))).toEqual(reading("login-b", 3, 73));
+    }),
   );
 
   it.effect("a quota read finishing after sign-out cannot restore account limits", () =>

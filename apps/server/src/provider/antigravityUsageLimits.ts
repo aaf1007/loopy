@@ -339,6 +339,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     | { fingerprint: string; account: string; accessToken: string; expiresAt: number }
     | undefined;
   let generation = 0;
+  // The login of the last good reading, under the name it was published with.
+  let lastRead: { credential: string; account: string } | undefined;
+  const loginOf = (credential: string) =>
+    lastRead?.credential === credential ? lastRead.account : credential;
 
   const request = (request: HttpClientRequest.HttpClientRequest) =>
     client.execute(request).pipe(
@@ -347,7 +351,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       Effect.flatMap((response) => response.json),
       Effect.timeout("10 seconds"),
     );
-  const read = Effect.gen(function* () {
+  const read = Effect.fnUntraced(function* (attempt: { login: string }) {
     const startedGeneration = generation;
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
@@ -355,6 +359,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     }
     const now = yield* Clock.currentTimeMillis;
     let accessToken: string;
+    let credential: string;
     let account: string;
     let projectId: string | undefined;
     if (!(yield* fs.exists(tokenPath))) {
@@ -373,6 +378,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         });
       }
       const { token } = yield* decodeCliToken(stored);
+      // Access tokens are renewed under one refresh token, which identifies the sign-in offline.
+      credential = yield* sha256(`antigravity-cli\0${token.refresh_token || token.access_token}`);
+      attempt.login = loginOf(credential);
       if (!(Date.parse(token.expiry ?? "") > now + 60_000)) {
         return makeUnavailableUsageLimits({
           checkedAt,
@@ -388,7 +396,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         ),
       ).pipe(
         Effect.flatMap(antigravityAccountFingerprint),
-        Effect.catch(() => sha256(`antigravity-cli\0${token.refresh_token || accessToken}`)),
+        Effect.orElseSucceed(() => attempt.login),
       );
     } else {
       const token = yield* fs.readFileString(tokenPath).pipe(Effect.flatMap(decodeTokenFile));
@@ -396,6 +404,8 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       const fingerprint = yield* sha256(
         `${token.client_id}\0${token.refresh_token}\0${token.project_id ?? ""}`,
       );
+      credential = fingerprint;
+      attempt.login = loginOf(credential);
       if (cached?.fingerprint !== fingerprint || cached.expiresAt <= now + 60_000) {
         cached = undefined;
         const refreshed = yield* request(
@@ -416,7 +426,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
           ),
         ).pipe(
           Effect.flatMap(antigravityAccountFingerprint),
-          Effect.orElseSucceed(() => fingerprint),
+          Effect.orElseSucceed(() => attempt.login),
         );
         if (generation === startedGeneration) {
           cached = {
@@ -431,6 +441,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         account = cached.account;
       }
     }
+    if (lastRead?.credential !== credential) attempt.login = account;
     const endpoints = ENDPOINTS[input.authMethod];
     // Merge endpoints because quota groups differ; the metered host's reading of a bucket wins.
     const fetchWindows = Effect.fn("AntigravityUsageProbe.fetchWindows")(function* <E>(
@@ -480,25 +491,34 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: "Antigravity did not return usable quota information.",
       });
     }
+    if (generation === startedGeneration) lastRead = { credential, account };
     return { ...makeUsageLimits({ checkedAt, windows }), credentialFingerprint: account };
   });
-  const probe = read.pipe(
-    Effect.provideService(Digest.Digest, crypto),
-    Effect.timeout("30 seconds"),
-    Effect.catch(() =>
-      Effect.gen(function* () {
-        return makeUnavailableUsageLimits({
-          checkedAt: DateTime.formatIso(yield* DateTime.now),
-          reason: "probeFailed",
-          message: "Could not read Antigravity limits. Refresh provider status to retry.",
-        });
-      }),
-    ),
-  );
+  const probe = Effect.gen(function* () {
+    // Until the sign-in is read it could be anyone's, so this name matches no account. It differs
+    // per connection because clients treat equal names as one account.
+    const attempt = { login: yield* sha256(`antigravity-unread\0${input.profileDirectory}`) };
+    const limits = yield* read(attempt).pipe(
+      Effect.timeout("30 seconds"),
+      Effect.catch(() =>
+        Effect.gen(function* () {
+          return makeUnavailableUsageLimits({
+            checkedAt: DateTime.formatIso(yield* DateTime.now),
+            reason: "probeFailed",
+            message: "Could not read Antigravity limits. Refresh provider status to retry.",
+          });
+        }),
+      ),
+    );
+    return limits.unavailable?.reason === "probeFailed"
+      ? { ...limits, credentialFingerprint: attempt.login }
+      : limits;
+  }).pipe(Effect.provideService(Digest.Digest, crypto));
   return {
     probe,
     clear: Effect.sync(() => {
       cached = undefined;
+      lastRead = undefined;
       generation++;
     }),
   };
