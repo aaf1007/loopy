@@ -1,4 +1,9 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type ModelSelection,
+  type ServerSettings,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -36,8 +41,12 @@ vi.mock("react-native", () => ({
     </button>
   ),
 }));
+vi.mock("../../state/presentation", () => ({
+  environmentPresentations: { providersByEnvironmentAtom: "providers" },
+}));
+vi.mock("../threads/ThreadSettingsSheet", () => ({ ThreadSettingsPickerScreen: () => null }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => AsyncResult.success({}),
+  useAtomValue: (atom: unknown) => (atom === "providers" ? new Map() : AsyncResult.success({})),
   useAtomSet: () => () => {},
 }));
 vi.mock("../../state/preferences", () => ({
@@ -119,7 +128,24 @@ vi.mock("./components/SettingsSwitchRow", () => ({
     </button>
   ),
 }));
-vi.mock("./components/SettingsRow", () => ({ SettingsRow: () => null }));
+vi.mock("./components/SettingsRow", () => ({
+  SettingsRow: ({ value }: { value?: string }) => <output>{value}</output>,
+}));
+vi.mock("../../components/ui/ListActionRow", () => ({
+  ListActionRow: ({
+    label,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
+}));
 vi.mock("./components/BranchNamingSettings", () => ({
   BranchNamingSettings: (props: { onChange: (patch: ServerSettingsPatch) => void }) => {
     mocks.branchNaming.onChange = props.onChange;
@@ -147,7 +173,7 @@ import {
   SettingsWorktreesRouteScreen,
 } from "./SettingsServerControlsRouteScreen";
 
-function environment(environmentId: string, label: string) {
+function environment(environmentId: string, label: string, settings: Partial<ServerSettings> = {}) {
   return {
     environmentId,
     label,
@@ -157,16 +183,26 @@ function environment(environmentId: string, label: string) {
         ...DEFAULT_SERVER_SETTINGS,
         defaultAutoPull: false,
         sidebarAutoSettleOnMerge: false,
+        ...settings,
       },
       environment: {
-        capabilities: { projectSettingsOverrides: true, threadAutoSettlement: true },
+        capabilities: {
+          projectSettingsOverrides: true,
+          threadAutoSettlement: true,
+          threadAutoSettlementScope: true,
+        },
       },
     },
   };
 }
 
+const codex = (model: string) => ({ instanceId: "codex", model }) as ModelSelection;
+
 let root: Root;
 let container: HTMLDivElement;
+
+const button = (label: string) =>
+  [...container.querySelectorAll("button")].find((entry) => entry.textContent === label);
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -235,5 +271,95 @@ describe("SettingsServerControlsRouteScreen", () => {
       (button) => button.textContent === "Auto-settle merged threads",
     )!;
     expect(autoSettle.disabled).toBe(true);
+  });
+
+  it("saves Keep threads with a PR to every selected environment", async () => {
+    mocks.targets = [environment("local", "Local"), environment("remote", "Remote")];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+
+    await act(async () => button("Keep threads with a PR")!.click());
+
+    expect(mocks.updateSettings.mock.calls.map(([write]) => write)).toEqual(
+      ["local", "remote"].map((environmentId) => ({
+        environmentId,
+        input: { patch: { sidebarAutoSettleKeepPullRequests: true } },
+      })),
+    );
+  });
+
+  it("hides Keep threads with a PR when a selected environment cannot apply it", () => {
+    const older = environment("older", "Older");
+    older.serverConfig.environment.capabilities.threadAutoSettlementScope = false;
+    mocks.targets = [environment("local", "Local"), older];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+
+    expect(button("Auto-settle merged threads")).toBeDefined();
+    expect(button("Keep threads with a PR")).toBeUndefined();
+  });
+
+  it("returns every selected environment to an automatic default model", async () => {
+    mocks.targets = [
+      environment("local", "Local", { defaultModelSelection: codex("large") }),
+      environment("remote", "Remote", { defaultModelSelection: codex("small") }),
+    ];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(container.querySelector("output")!.textContent).toBe("Mixed");
+
+    await act(async () => button("Choose the model automatically")!.click());
+
+    expect(mocks.updateSettings.mock.calls.map(([write]) => write)).toEqual(
+      ["local", "remote"].map((environmentId) => ({
+        environmentId,
+        input: { patch: { defaultModelSelection: null } },
+      })),
+    );
+  });
+
+  it("keeps an automatic model as the project's own choice until its overrides are cleared", async () => {
+    const overrides = { project: { defaultRuntimeMode: "full-access" } };
+    mocks.projectSelected = true;
+    mocks.targets = [
+      environment("local", "Local", {
+        defaultModelSelection: codex("large"),
+        fallbackModelSelection: codex("small"),
+        projectSettingsOverrides: overrides as ServerSettings["projectSettingsOverrides"],
+      }),
+    ];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    // The inherited model shows, and a project has no fallback model of its own.
+    expect(container.querySelector("output")!.textContent).toBe("large");
+    expect(button("Remove fallback model")).toBeUndefined();
+
+    await act(async () => button("Choose the model automatically")!.click());
+
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: {
+        patch: {
+          projectSettingsOverrides: {
+            project: { defaultRuntimeMode: "full-access", defaultModelSelection: null },
+          },
+        },
+      },
+    });
+  });
+
+  it("does not let a read-only session change the models or the pull request rule", () => {
+    mocks.readOnly = new Set(["local"]);
+    mocks.targets = [
+      environment("local", "Local", {
+        defaultModelSelection: codex("large"),
+        fallbackModelSelection: codex("small"),
+      }),
+    ];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+
+    for (const label of [
+      "Choose the model automatically",
+      "Remove fallback model",
+      "Keep threads with a PR",
+    ]) {
+      expect(button(label)!.disabled).toBe(true);
+    }
   });
 });

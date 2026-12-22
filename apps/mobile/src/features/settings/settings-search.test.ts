@@ -22,6 +22,7 @@ const SECTIONS = [
   {
     title: "Server settings",
     rows: [
+      { id: "SettingsThreads", label: "Threads" },
       { id: "SettingsProviderAccounts", label: "Provider accounts" },
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
@@ -52,13 +53,26 @@ describe("filterSettingsSections", () => {
     { query: "agent credits", expected: [["Server settings", ["Source control & issues"]]] },
     {
       query: "server settings",
-      expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
+      expected: [["Server settings", ["Threads", "Provider accounts", "Source control & issues"]]],
     },
+    { query: "default model", expected: [["Server settings", ["Threads"]]] },
+    { query: "fallback model", expected: [["Server settings", ["Threads"]]] },
+    {
+      query: "pull requests",
+      expected: [["Server settings", ["Threads", "Source control & issues"]]],
+    },
+    { query: "disable provider", expected: [["Server settings", ["Provider accounts"]]] },
     {
       query: "accounts",
       expected: [["Server settings", ["Provider accounts"]]],
     },
-    { query: "usage", expected: [[null, ["Usage"]]] },
+    {
+      query: "usage",
+      expected: [
+        [null, ["Usage"]],
+        ["Server settings", ["Threads"]],
+      ],
+    },
     { query: "zzzz", expected: [] },
   ])("$query", ({ query, expected }) => {
     expect(visible(query)).toEqual(expected);

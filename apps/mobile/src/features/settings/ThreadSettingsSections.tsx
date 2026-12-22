@@ -30,6 +30,7 @@ import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoi
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import {
@@ -86,6 +87,7 @@ export function AutoSettleSettingsRows(props: {
   readonly pending: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
@@ -115,6 +117,7 @@ export function AutoSettleSettingsRows(props: {
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
+      sidebarAutoSettleKeepPullRequests?: boolean;
     },
   ) => props.write(patch);
 
@@ -136,6 +139,10 @@ export function AutoSettleSettingsRows(props: {
   const disabledFor = (...keys: string[]) =>
     disabled || managedSettingReason(displayTargets, keys) !== undefined;
   const afterDays = referenceSettings.sidebarAutoSettleAfterDays;
+  const canKeepPullRequests = displayTargets.every(
+    (target) =>
+      target.environment.serverConfig.environment.capabilities.threadAutoSettlementScope === true,
+  );
 
   return (
     <View className="gap-6">
@@ -192,6 +199,21 @@ export function AutoSettleSettingsRows(props: {
               onValueChange={(value) => writeToAll({ sidebarAutoSettleAfterDays: value })}
             />
           </View>
+        ) : null}
+        {afterDays !== null && canKeepPullRequests ? (
+          <SettingsSwitchRow
+            icon={PullRequestGlyph.pullRequest}
+            label={gt("Keep threads with a PR")}
+            subtitle={
+              managedSettingReason(displayTargets, ["sidebarAutoSettleKeepPullRequests"], m) ??
+              gt(
+                "Inactivity does not settle threads with a pull request. Merge and close still do.",
+              )
+            }
+            value={uniformMobileSetting(displayTargets, "sidebarAutoSettleKeepPullRequests")}
+            disabled={disabledFor("sidebarAutoSettleKeepPullRequests")}
+            onValueChange={(value) => writeToAll({ sidebarAutoSettleKeepPullRequests: value })}
+          />
         ) : null}
       </SettingsSection>
       {!props.pending && mismatches.length > 0 ? (
