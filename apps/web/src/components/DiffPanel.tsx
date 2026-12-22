@@ -908,10 +908,14 @@ export default function DiffPanel({
     scope: string;
     path: string;
     line: number | undefined;
+    fullFile: boolean;
     load: ReturnType<typeof loadDiffEditor>;
   } | null>(null);
   if (editing && editing.scope !== editScope) setEditing(null);
   const editorOpen = editing !== null && canWriteFiles;
+  // The comparison controls do nothing for a whole file, so the editor's own take their place.
+  const editingFullFile = editorOpen && editing.fullFile;
+  const [editorToolbar, setEditorToolbar] = useState<HTMLElement | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const workspace =
     canWriteFiles &&
@@ -948,6 +952,7 @@ export default function DiffPanel({
       scope: editScope,
       path: file ? resolveFileDiffPath(file) : relativePath,
       line,
+      fullFile: mode === "file",
       load: importDiffEditor().then(({ loadDiffEditor }) =>
         loadDiffEditor(target, mode, file ? { file, load: currentLoadDiffFiles } : undefined),
       ),
@@ -1060,7 +1065,13 @@ export default function DiffPanel({
     repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
   const headerRow = (
     <>
-      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
+      {editingFullFile && <div ref={setEditorToolbar} className="flex min-w-0 flex-1" />}
+      <div
+        className={cn(
+          "@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]",
+          editingFullFile && "hidden",
+        )}
+      >
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button size="xs" variant="secondary" />}
@@ -1556,7 +1567,7 @@ export default function DiffPanel({
             </TooltipPopup>
           </Tooltip>
         )}
-        <span className={cn("contents", narrowHeaderHidden)}>
+        <span className={cn("contents", narrowHeaderHidden, editingFullFile && "hidden")}>
           <ToggleGroup
             aria-label={gt("Diff layout")}
             className="shrink-0"
@@ -1625,7 +1636,7 @@ export default function DiffPanel({
             </TooltipPopup>
           </Tooltip>
         )}
-        {testFileCount > 0 && (
+        {!editingFullFile && testFileCount > 0 && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -1732,6 +1743,12 @@ export default function DiffPanel({
                   split={diffLayout === "split"}
                   wrap={wordWrap}
                   line={editing.line}
+                  toolbar={editorToolbar}
+                  onFullFileChange={(fullFile) =>
+                    setEditing((current) =>
+                      current?.load === editing.load ? { ...current, fullFile } : current,
+                    )
+                  }
                   onDone={finishEditing}
                 />
               </Suspense>

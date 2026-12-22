@@ -25,6 +25,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../test/render";
+import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { makeThreadFixture } from "~/test-fixtures";
 
 type ResultAtom<A> = Atom.Atom<AsyncResult.AsyncResult<A, Error>>;
@@ -47,6 +48,21 @@ const state = vi.hoisted(() => ({
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
   checkpoints: [] as unknown[],
   checkpointDiff: null as Partial<OrchestrationGetTurnDiffResult> | null,
+  canWriteFiles: false,
+}));
+
+vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
+  ...(await original()),
+  runAtomCommand: (async () =>
+    AsyncResult.success({
+      contents: "const value = 1;\n",
+      revision: "opened",
+      truncated: false,
+    })) as never,
+}));
+vi.mock(import("~/state/session"), async (original) => ({
+  ...(await original()),
+  useEnvironmentScope: () => state.canWriteFiles,
 }));
 
 vi.mock("~/state/server", () => ({
@@ -98,6 +114,7 @@ vi.mock("~/state/queries", () => ({
     isPending: false,
   }),
   useDebouncedValue: <A,>(value: A) => value,
+  useProjectPathSearch: () => null,
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
 vi.mock("~/editorPreferences", () => ({ useOpenInPreferredEditor: () => async () => {} }));
@@ -105,7 +122,13 @@ vi.mock("~/fileContextMenu", () => ({ useFileContextMenuHandler: () => () => {} 
 vi.mock("~/browser/useOpenLink", () => ({ useOpenLink: () => async () => {} }));
 vi.mock("./diffs/DiffCommentAnnotation", () => ({ DiffCommentAnnotation: () => null }));
 vi.mock("./diffs/DiffFileTree", () => ({ DiffFileTree: () => null }));
-vi.mock("./files/ProjectFilePicker", () => ({ WorkspaceFilePicker: () => null }));
+vi.mock("./files/ProjectFilePicker", () => ({
+  WorkspaceFilePicker: ({ onSelect }: { onSelect: (path: string) => void }) => (
+    <button type="button" onClick={() => onSelect("src/value.ts")}>
+      Pick src/value.ts
+    </button>
+  ),
+}));
 vi.mock("./DiffFilePathCopyButton", () => ({ DiffFilePathCopyButton: () => null }));
 
 import DiffPanel from "./DiffPanel";
@@ -151,6 +174,7 @@ function setup(failedBaseRef: string | null) {
   state.toolCallItem = null;
   state.checkpoints = [];
   state.checkpointDiff = null;
+  state.canWriteFiles = false;
   const patch = Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewSource, Error>>(
     AsyncResult.initial(),
   );
@@ -497,4 +521,55 @@ it("opens a file from a tool call's diff by the path its agent recorded", async 
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, context.threadRef),
     ).toMatchObject({ activeSurfaceId: "file:src/a.ts" }),
   );
+});
+
+it("hides the review controls while a whole file is edited and brings them back for Diff", async () => {
+  await getSyntaxHighlighterPromise("typescript");
+  using context = setup("origin/orphan");
+  state.canWriteFiles = true;
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div className="flex h-[600px] w-[360px]">
+        <DiffPanel
+          mode="embedded"
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId={null}
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  const button = (name: string | RegExp) => screen.getByRole("button", { name, exact: true });
+  const reviewControls = () => [
+    screen.container.querySelector<HTMLElement>('[aria-label^="Diff scope"]'),
+    screen.container.querySelector<HTMLElement>('[aria-label="Diff layout"]'),
+  ];
+  const editorHasFocus = () =>
+    expect(
+      screen.container
+        .querySelector("diffs-container")
+        ?.shadowRoot?.activeElement?.matches("[data-content]"),
+    ).toBe(true);
+
+  await userEvent.click(button("Open file").first());
+  await userEvent.click(page.getByRole("button", { name: "Pick src/value.ts" }));
+  await expect.element(button("File")).toHaveAttribute("aria-pressed", "true");
+  for (const control of reviewControls()) await expect.element(control).not.toBeVisible();
+  await expect.element(screen.getByTitle("src/value.ts")).toBeVisible();
+  // The path, save status and view switch share the narrow header with the remaining toggles.
+  const done = button("Done").element().getBoundingClientRect();
+  const wrap = button("Disable diff line wrapping").element().getBoundingClientRect();
+  expect(done.right).toBeLessThanOrEqual(wrap.left);
+  expect(Math.abs(done.top + done.height / 2 - wrap.top - wrap.height / 2)).toBeLessThan(2);
+
+  await userEvent.click(button("Diff"));
+  await expect.element(button("Diff")).toHaveAttribute("aria-pressed", "true");
+  for (const control of reviewControls()) await expect.element(control).toBeVisible();
+  await vi.waitFor(editorHasFocus);
+
+  await userEvent.click(button("File"));
+  for (const control of reviewControls()) await expect.element(control).not.toBeVisible();
+  await userEvent.click(button("Done"));
+  for (const control of reviewControls()) await expect.element(control).toBeVisible();
 });

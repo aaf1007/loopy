@@ -59,6 +59,26 @@ export const FILE_LINK_REVEAL_UNSAFE_CSS = `
   }
 `;
 
+/** For editing a whole file. Pierre tints the active line with its selection color, which reads as
+ * a diff row; here that color is kept for selected text. */
+export const FILE_EDITOR_UNSAFE_CSS = `
+  :host {
+    --diffs-bg-caret-override: var(--code-foreground);
+  }
+
+  :is([data-line], [data-column-number])[data-editor-active-line] {
+    --diffs-computed-editor-active-line-bg: color-mix(
+      in srgb,
+      var(--diffs-computed-selected-line-bg) 93%,
+      var(--code-foreground)
+    );
+  }
+
+  [data-column-number][data-editor-active-line]:not([data-selected-line]) {
+    color: var(--code-foreground);
+  }
+`;
+
 export function FileSurfaceAction(props: {
   readonly label: string;
   readonly pressed?: boolean;
