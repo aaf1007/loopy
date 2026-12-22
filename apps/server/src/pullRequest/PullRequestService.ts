@@ -105,6 +105,7 @@ import * as PullRequestReadCache from "./PullRequestReadCache.ts";
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
 import * as ViewedFiles from "./pullRequestViewedFiles.ts";
 import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts";
+import { ownPullRequestRepositories } from "./pullRequestSyncKey.ts";
 
 export interface PullRequestMergeEvent extends PullRequestRef {
   readonly mergedAt: string;
@@ -2496,19 +2497,34 @@ export const make = Effect.gen(function* () {
   const openMedia: PullRequestService["Service"]["openMedia"] = Effect.fn(
     "PullRequestService.openMedia",
   )(function* (input) {
-    const project = yield* requireProject(input);
-    const media = project.api.media;
-    if (media === undefined || !media.servesHost(project.host)) {
+    // A read can use another checkout on this host. Uploads must stay in the selected project,
+    // even when the actual destination is known only after the pull request opens.
+    const project = (yield* listWorkspaceProjects({ projectId: input.projectId })).supported[0];
+    if (!project) return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+    const host = input.host?.toLowerCase() ?? project.host;
+    const repository = input.repository.toLowerCase();
+    if (
+      !ownPullRequestRepositories(project.project.repositoryIdentity).some(
+        ({ key }) => key.host === host && key.repository === repository,
+      )
+    ) {
       return yield* new PullRequestOperationError({
         operation: "openMedia",
-        detail: `Media can be attached on github.com only, not on ${project.host}. Leave it out.`,
+        detail: "The change request does not belong to the selected project.",
+      });
+    }
+    const media = project.api.media;
+    if (media === undefined || !media.servesHost(host)) {
+      return yield* new PullRequestOperationError({
+        operation: "openMedia",
+        detail: `Media can be attached on github.com only, not on ${host}. Leave it out.`,
       });
     }
     const store = yield* media
       .open({
         cwd: project.project.workspaceRoot,
-        repository: project.repository,
-        host: project.host,
+        repository,
+        host,
       })
       .pipe(Effect.mapError(toPullRequestError("openMedia")));
     return {

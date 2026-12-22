@@ -15,6 +15,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
+import { browserScreenshotPrefix } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as PullRequestMedia from "./PullRequestMedia.ts";
 import * as PullRequestService from "./PullRequestService.ts";
@@ -234,16 +235,24 @@ it.layer(layerTest)("PullRequestMedia", (it) => {
     }),
   );
 
-  it.effect("takes saved screenshots and this thread's attachments, not another thread's", () =>
-    Effect.gen(function* () {
-      const { config, write, check } = yield* setup();
-      const uuid = "0b9f8a52-3a55-4c0e-9f43-6a2a4f0f9d11";
-      const screenshot = yield* write(config.browserArtifactsDir, "shot.png", PNG);
-      const own = yield* write(config.attachmentsDir, `thread-media-${uuid}-mp4.mp4`, MP4);
-      const other = yield* write(config.attachmentsDir, `thread-other-${uuid}.png`, PNG);
-      expect(yield* check([screenshot, own])).toHaveLength(2);
-      expect(yield* check([other]).pipe(Effect.flip)).toMatchObject({ problem: "outside" });
-    }),
+  it.effect(
+    "refuses browser screenshots without a matching thread and other threads' attachments",
+    () =>
+      Effect.gen(function* () {
+        const { config, write, check } = yield* setup();
+        const uuid = "0b9f8a52-3a55-4c0e-9f43-6a2a4f0f9d11";
+        const screenshot = yield* write(config.browserArtifactsDir, "shot.png", PNG);
+        const saved = (id: string) =>
+          write(config.browserArtifactsDir, `${browserScreenshotPrefix(id)}site.png`, PNG);
+        const ownShot = yield* saved(THREAD_ID);
+        const otherShot = yield* saved("thread-other");
+        const own = yield* write(config.attachmentsDir, `thread-media-${uuid}-mp4.mp4`, MP4);
+        const other = yield* write(config.attachmentsDir, `thread-other-${uuid}.png`, PNG);
+        expect(yield* check([screenshot]).pipe(Effect.flip)).toMatchObject({ problem: "outside" });
+        expect(yield* check([otherShot]).pipe(Effect.flip)).toMatchObject({ problem: "outside" });
+        expect(yield* check([ownShot, own])).toHaveLength(2);
+        expect(yield* check([other]).pipe(Effect.flip)).toMatchObject({ problem: "outside" });
+      }),
   );
 
   it.effect("refuses other content under a media name, and files past the size limit", () =>

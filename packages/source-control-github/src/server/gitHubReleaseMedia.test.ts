@@ -201,6 +201,16 @@ it.effect("clears only its own half-finished upload, then sends the file again",
   }),
 );
 
+it.effect("leaves a nonempty unfinished file alone", () =>
+  Effect.gen(function* () {
+    const github = fakeGitHub({ assets: [{ ...stored, state: "starter" }] });
+    const error = yield* (yield* github.open).put(FILE).pipe(Effect.flip);
+    expect(error).toMatchObject({ problem: "mismatch" });
+    expect(github.requests.some((request) => request.startsWith("DELETE"))).toBe(false);
+    expect(github.uploads).toEqual([]);
+  }),
+);
+
 it.effect("sends the file with the user's own credential when the app may not write", () =>
   Effect.gen(function* () {
     const github = fakeGitHub({

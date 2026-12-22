@@ -50,6 +50,7 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import { browserScreenshotPrefix } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerHttp from "../http.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -556,6 +557,7 @@ it.effect("saves the uncapped screenshot while the agent sees the capped one", (
           Effect.provideService(McpSchema.McpServerClient, client),
         );
       const { screenshotPath } = snapshot.structuredContent as { readonly screenshotPath: string };
+      expect(screenshotPath).toContain(browserScreenshotPrefix(threadId));
       const saved = yield* (yield* FileSystem.FileSystem).readFile(screenshotPath);
 
       expect(Buffer.from(saved).toString("base64")).toBe(full);

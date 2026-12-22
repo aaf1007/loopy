@@ -244,19 +244,20 @@ instructions to commits and pull requests.
 
 ### Show screenshots and recordings
 
-Ask an agent to put screenshots or a short recording in a pull request, either when it opens one or
-later. The files are uploaded to GitHub and added to the end of the description, never committed.
-Images appear in the description and recordings appear as links.
+Ask an agent to add screenshots or a short recording when it opens a pull request or updates an
+existing one. Loopy appends the images and links to recordings at the end of the description. The
+files stay out of Git history.
 
-This works for repositories on github.com that have a published pre-release tagged `pr-assets`.
-Create it once on GitHub, with **Set as a pre-release** selected; you need write access to upload to
-it. Anyone who can see the repository can see the files, and they stay in that release until you
-delete them there.
+The repository receiving the pull request needs a published GitHub prerelease tagged `pr-assets`.
+You need write access to upload files. Anyone who can see the repository can see them. Removing a
+link from the description leaves the file in the release.
 
-Each call takes up to 10 files: PNG, JPEG, GIF, or WebP images up to 10 MiB, and MP4, MOV, or WebM
-recordings up to 50 MiB. They have to be in the thread's checkout, attached to the thread, or
-screenshots the agent took in the browser panel. If some uploads fail, ask the agent to try again:
-files that are already in the description are not added twice.
+Choose files in this thread's checkout, attachments in this thread, or screenshots saved in this
+thread's Browser panel. Each request can include up to 10 files. PNG, JPEG, GIF and WebP images can
+be up to 10 MiB each. MP4, MOV and WebM recordings can be up to 50 MiB each.
+
+If an upload fails, ask the agent to retry the missing files on the same pull request. Loopy
+reuses successful uploads and skips links already in the description.
 
 ## Review and merge
 

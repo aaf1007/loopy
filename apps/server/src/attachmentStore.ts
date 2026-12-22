@@ -30,6 +30,13 @@ export const PENDING_ATTACHMENT_THREAD_SEGMENT = "pending";
 const PENDING_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const PARTIAL_UPLOAD_MAX_AGE_MS = 60 * 60 * 1000;
 
+// Screenshots share a directory. Thread IDs can contain path separators or a long common prefix.
+export function browserScreenshotPrefix(threadId: string | undefined): string {
+  if (threadId === undefined) return "browser-screenshot-";
+  const owner = NodeCrypto.createHash("sha256").update(threadId).digest("hex").slice(0, 32);
+  return `browser-screenshot-${owner}-`;
+}
+
 export function toSafeThreadAttachmentSegment(threadId: string): string | null {
   const segment = threadId
     .trim()

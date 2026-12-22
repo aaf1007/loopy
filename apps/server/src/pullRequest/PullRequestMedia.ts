@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 
 import { openMediaFile, readMediaFileHeader } from "../assets/MediaFile.ts";
 import {
+  browserScreenshotPrefix,
   parseThreadSegmentFromAttachmentId,
   toSafeThreadAttachmentSegment,
 } from "../attachmentStore.ts";
@@ -219,11 +220,18 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => false),
       );
     // Asked first: a checkout can hold the server's own state, with other threads' attachments.
-    const allowed = (yield* within(config.attachmentsDir))
-      ? parseThreadSegmentFromAttachmentId(path.parse(realPath).name) ===
-        toSafeThreadAttachmentSegment(thread.id)
-      : (yield* within(checkout)) || (yield* within(config.browserArtifactsDir));
-    if (!allowed) return yield* refuse("outside");
+    if (yield* within(config.attachmentsDir)) {
+      const owner = parseThreadSegmentFromAttachmentId(path.parse(realPath).name);
+      if (!owner || owner !== toSafeThreadAttachmentSegment(thread.id)) {
+        return yield* refuse("outside");
+      }
+    } else if (yield* within(config.browserArtifactsDir)) {
+      if (!path.basename(realPath).startsWith(browserScreenshotPrefix(thread.id))) {
+        return yield* refuse("outside");
+      }
+    } else if (!(yield* within(checkout))) {
+      return yield* refuse("outside");
+    }
     yield* Effect.scoped(openChecked(media.path, realPath));
     return { ...media, realPath } satisfies CheckedMedia;
   });

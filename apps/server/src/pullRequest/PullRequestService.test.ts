@@ -182,9 +182,19 @@ it.effect("stores media where the host takes it, and reads the description past 
     let body = "First";
     const calls: Array<unknown> = [];
     const github = SourceControlProviderKind.make("github");
+    const web = project({ id: "p1", title: "web", workspaceRoot: "/w", repository: "acme/web" });
     const service = yield* makeService({
       projects: [
-        project({ id: "p1", title: "web", workspaceRoot: "/w", repository: "acme/web" }),
+        {
+          ...web,
+          repositoryIdentity: {
+            ...web.repositoryIdentity!,
+            origin: {
+              canonicalKey: "github.com/me/web",
+              remoteUrl: "https://github.com/me/web.git",
+            },
+          },
+        },
         project({
           id: "p2",
           title: "api",
@@ -233,6 +243,16 @@ it.effect("stores media where the host takes it, and reads the description past 
     };
     assert.strictEqual(yield* store.put(file), "https://media.test/1.png");
     assert.deepStrictEqual(calls, [[{ cwd: "/w", repository: "acme/web", host: "github.com" }, 1]]);
+    const fork = yield* service.openMedia({ ...ref, host: "github.com", repository: "Me/Web" });
+    yield* fork.put(file);
+    assert.deepStrictEqual(calls.at(-1), [
+      { cwd: "/w", repository: "me/web", host: "github.com" },
+      1,
+    ]);
+    const unrelated = yield* service
+      .openMedia({ ...ref, repository: "elsewhere/tools", host: "github.com" })
+      .pipe(Effect.flip);
+    assert.include(unrelated.message, "does not belong to the selected project");
     for (const [projectId, repository, host] of [
       ["p2", "acme/api", "acme.ghe.com"],
       ["p3", "acme/lab", "gitlab.com"],

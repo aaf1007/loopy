@@ -163,6 +163,7 @@ export const make = Effect.gen(function* () {
       // A failed upload can leave an empty `starter` asset, which GitHub says is safe to delete and
       // which blocks the name until then. The name is this file's own, so nothing else is removed.
       if (held?.state === "starter") {
+        if (held.size !== 0) return yield* problem("mismatch");
         yield* api
           .rest({
             host,
