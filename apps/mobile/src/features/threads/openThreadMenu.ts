@@ -11,6 +11,7 @@ import { threadCanArchive } from "../home/threadArchive";
 import { getThreadListV2NewBranchMenuTitle } from "./thread-list-v2-row-appearance";
 
 export type OpenThreadMenuAction =
+  | "find"
   | "new-thread-on-branch"
   | "pin"
   | "unpin"
@@ -35,6 +36,7 @@ export type OpenThreadMenuAction =
 export interface OpenThreadMenuState {
   readonly thread: EnvironmentThreadShell;
   readonly canOperate: boolean;
+  readonly canFind: boolean;
   /** The environment's server config has arrived, so its thread actions are known. */
   readonly configLoaded: boolean;
   readonly autoSettleOptOutSupported: boolean;
@@ -250,6 +252,10 @@ export function openThreadMenuItems(
     ...section(
       "context",
       state.contextWindow === null ? [] : [contextWindowItem(state.contextWindow, resolve)],
+    ),
+    ...section(
+      "find",
+      state.canFind ? [item("find", resolve(msg("Find in thread")), "magnifyingglass")] : [],
     ),
     ...section("place", place),
     ...section("edit", edit),

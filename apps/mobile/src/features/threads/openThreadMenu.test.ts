@@ -28,6 +28,7 @@ function menu(
         ...thread,
       }),
       canOperate: true,
+      canFind: true,
       configLoaded: true,
       autoSettleOptOutSupported: true,
       canShareWithGuest: true,
@@ -59,6 +60,7 @@ function menu(
 it("offers an open thread everything its list row does", () => {
   const { ids, enabled, items, selected } = menu();
   expect(ids).toEqual([
+    "find",
     "new-thread-on-branch",
     "pin",
     "settle",
@@ -96,6 +98,7 @@ it("offers the way back out of each state", () => {
 
 it("leaves a connection that cannot change threads only what changes nothing", () => {
   expect(menu({ canOperate: false }).enabled).toEqual([
+    "find",
     "new-thread-on-branch",
     "mark-unread",
     "share-guest",
@@ -125,7 +128,18 @@ it("keeps list placement away from a bot's Home", () => {
       bot: { id: "0d0f5b0e-8f0e-4a43-9a55-6d0a6d6f3c11", home: true, revision: 1, projectId: null },
     },
   );
-  expect(ids).toEqual(["mark-unread", "share-guest", "copy-thread", "copy-thread-id", "delete"]);
+  expect(ids).toEqual([
+    "find",
+    "mark-unread",
+    "share-guest",
+    "copy-thread",
+    "copy-thread-id",
+    "delete",
+  ]);
+});
+
+it("leaves find out when the server cannot search a thread", () => {
+  expect(menu({ canFind: false }).ids).not.toContain("find");
 });
 
 it("shows how full the context window is", () => {

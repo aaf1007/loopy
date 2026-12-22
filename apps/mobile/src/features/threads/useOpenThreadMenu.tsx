@@ -41,9 +41,14 @@ import { useCanShareWithGuest } from "./useCanShareWithGuest";
  */
 export function useOpenThreadMenu(
   thread: EnvironmentThreadShell,
-  options: { readonly exists: boolean; readonly workspacePath: string | null },
+  options: {
+    readonly exists: boolean;
+    readonly workspacePath: string | null;
+    /** Left out when the server cannot search a thread. */
+    readonly onFind?: () => void;
+  },
 ): { readonly menu: AppBarMenu | null; readonly sheet: ReactNode } {
-  const { exists, workspacePath } = options;
+  const { exists, workspacePath, onFind } = options;
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -88,6 +93,9 @@ export function useOpenThreadMenu(
 
   const select = (action: OpenThreadMenuAction) => {
     switch (action) {
+      case "find":
+        onFind?.();
+        return;
       case "new-thread-on-branch":
         selectDetail({
           name: "Thread",
@@ -195,6 +203,7 @@ export function useOpenThreadMenu(
         {
           thread,
           canOperate,
+          canFind: onFind !== undefined,
           configLoaded,
           autoSettleOptOutSupported: environments.autoSettleOptOutEnvironmentIds.has(
             thread.environmentId,

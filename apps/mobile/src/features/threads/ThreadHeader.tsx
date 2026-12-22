@@ -40,28 +40,22 @@ export function ThreadHeader(props: {
   const threadMenu = useOpenThreadMenu(props.thread, {
     exists: props.threadExists,
     workspacePath: props.threadCwd,
+    onFind: props.onFind,
   });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = [];
-  if (props.onFind) {
-    actions.push({
-      accessibilityLabel: gt("Find in thread"),
-      icon: "magnifyingglass",
-      overflowOnly: true,
-      separateBackground: false,
-      onPress: props.onFind,
-    });
-  }
-  if (props.threadCwd !== null) {
-    actions.push({
-      accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
-      icon: "folder",
-      selected: filesVisible,
-      disabled: !props.gitControls.canOpenFiles,
-      separateBackground: false,
-      onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
-    });
-  }
+  const actions: AppBarAction[] =
+    props.threadCwd !== null
+      ? [
+          {
+            accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
+            icon: "folder",
+            selected: filesVisible,
+            disabled: !props.gitControls.canOpenFiles,
+            separateBackground: false,
+            onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
+          },
+        ]
+      : [];
   const menus = [gitMenu, terminalMenu, threadMenu.menu].filter(
     (menu): menu is AppBarMenu => menu !== null,
   );
