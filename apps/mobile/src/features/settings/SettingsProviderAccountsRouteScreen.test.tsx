@@ -36,6 +36,7 @@ vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
 vi.mock("../../components/ui/Menu", () => ({ Menu: () => null }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
 vi.mock("../../components/ui/ListActionRow", () => ({ ListActionRow: () => null }));
+vi.mock("./ProviderModelsSections", () => ({ ProviderModelsSections: () => null }));
 vi.mock("./ClaudeAccounts", () => ({ AddClaudeAccount: () => null, ClaudeAccount: () => null }));
 vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
   useSettingsEnvironmentMenu: () => ({}),
