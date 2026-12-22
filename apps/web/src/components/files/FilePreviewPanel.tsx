@@ -853,6 +853,7 @@ interface EditableFileSurfaceProps {
   projectId?: ProjectId | undefined;
   cwd: string;
   relativePath: string;
+  threadRef: ScopedThreadRef;
   composerDraftTarget: ScopedThreadRef | DraftId;
   contents: string;
   savedContents: string | null;
@@ -875,6 +876,7 @@ function EditableFileSurface({
   projectId,
   cwd,
   relativePath,
+  threadRef,
   composerDraftTarget,
   contents,
   savedContents,
@@ -1065,6 +1067,8 @@ function EditableFileSurface({
     environmentId,
     cwd,
     relativePath,
+    threadRef,
+    isDraft: typeof composerDraftTarget === "string",
     contents,
     savedContents,
     workspaceMutationId,
@@ -1913,6 +1917,7 @@ export default function FilePreviewPanel({
                   projectId={projectId}
                   cwd={cwd}
                   relativePath={relativePath}
+                  threadRef={threadRef}
                   composerDraftTarget={composerDraftTarget}
                   contents={file.data.contents}
                   savedContents={file.savedContents}

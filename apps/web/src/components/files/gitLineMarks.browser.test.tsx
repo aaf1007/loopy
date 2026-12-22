@@ -4,7 +4,9 @@ import {
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
   ThreadId,
+  type VcsStatusResult,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -13,6 +15,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import appCss from "~/index.css?inline";
+import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { isMacPlatform } from "~/lib/utils";
 
 interface WorkspaceFile {
@@ -20,10 +23,13 @@ interface WorkspaceFile {
   /** What Git answers for the file; "offline" fails and "pending" never answers. */
   git: Partial<ReviewDiffPreviewResult["sources"][number]> | "none" | "offline" | "pending";
 }
+type GitStatus = AsyncResult.AsyncResult<VcsStatusResult, string>;
 const workspace = vi.hoisted(() => ({
   files: {} as Record<string, WorkspaceFile>,
   onSave: undefined as ((file: WorkspaceFile) => void) | undefined,
   diffReads: [] as ReviewDiffPreviewInput[],
+  /** Repositories the thread changed, inside the workspace. */
+  repositories: [] as string[],
 }));
 
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
@@ -100,6 +106,39 @@ vi.mock(import("~/state/review"), async (original) => {
     },
   };
 });
+vi.mock(import("~/state/vcs"), async (original) => {
+  const actual = await original();
+  const status = Atom.family((_key: string) =>
+    Atom.make<GitStatus>(AsyncResult.initial(true)).pipe(Atom.keepAlive),
+  );
+  return {
+    ...actual,
+    vcsEnvironment: {
+      ...actual.vcsEnvironment,
+      status: ((target: unknown) => status(JSON.stringify(target))) as never,
+    },
+  };
+});
+vi.mock(import("~/state/threads"), async (original) => {
+  const actual = await original();
+  const thread = Atom.make(() => ({
+    projection: {
+      checkpointScopes: workspace.repositories.map((cwd) => ({
+        id: cwd,
+        parentScopeId: null,
+        cwd,
+        repositoryPath: cwd,
+      })),
+    },
+  }));
+  return {
+    ...actual,
+    environmentThreadDetails: {
+      ...actual.environmentThreadDetails,
+      quietThreadAtom: (() => thread) as never,
+    },
+  };
+});
 vi.mock(import("~/state/session"), async (original) => {
   const actual = await original();
   const signedOut = Atom.make(AsyncResult.initial<never>());
@@ -141,7 +180,8 @@ vi.mock(import("../DiffWorkerPoolProvider"), () => ({
   DiffWorkerPoolProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }));
 
-import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
+import { vcsEnvironment } from "~/state/vcs";
 import FilePreviewPanel from "./FilePreviewPanel";
 
 const lines = (...values: string[]) => `${values.join("\n")}\n`;
@@ -213,6 +253,31 @@ function panel(relativePath = "notes.txt", workspaceMutationId: string | null = 
   );
 }
 
+function publishGitStatus(
+  status: Partial<VcsStatusResult> | "failed",
+  input: { cwd: string; includeRemote?: boolean } = { cwd: "/workspace" },
+) {
+  const environmentId = EnvironmentId.make(`git-line-marks-${environment}`);
+  appAtomRegistry.set(
+    vcsEnvironment.status({ environmentId, input }) as unknown as Atom.Writable<GitStatus>,
+    status === "failed"
+      ? AsyncResult.failure(Cause.fail("offline"))
+      : AsyncResult.success({
+          isRepo: true,
+          hasPrimaryRemote: false,
+          isDefaultRef: true,
+          refName: "main",
+          hasWorkingTreeChanges: true,
+          workingTree: { files: [], insertions: 0, deletions: 0 },
+          hasUpstream: false,
+          aheadCount: 0,
+          behindCount: 0,
+          pr: null,
+          ...status,
+        }),
+  );
+}
+
 const editorRoot = () => document.querySelector("diffs-container")?.shadowRoot;
 function marks() {
   const cells = editorRoot()?.querySelectorAll<HTMLElement>("[data-column-number]") ?? [];
@@ -229,6 +294,8 @@ const textArea = () => editorRoot()?.querySelector<HTMLElement>("[data-content]"
 const showsText = (text: string) =>
   vi.waitFor(() => expect(textArea()?.textContent).toContain(text));
 async function typeAtStart(keys: string) {
+  // The editor becomes editable once its highlighter is ready.
+  await getSyntaxHighlighterPromise("text");
   await vi.waitFor(() => expect(textArea()?.isContentEditable).toBe(true));
   // Panel focus lands here and passes to the editor with a caret.
   document.querySelector<HTMLElement>("[data-file-content-focus]")!.focus();
@@ -246,7 +313,9 @@ function setup(git: WorkspaceFile["git"] = { diff: CHANGED_PATCH }) {
   environment += 1;
   workspace.onSave = undefined;
   workspace.diffReads = [];
+  workspace.repositories = [];
   workspace.files = { "notes.txt": { contents: CHANGED, git } };
+  publishGitStatus({ headSha: "head-1" });
   return {
     [Symbol.dispose]() {
       style.remove();
@@ -323,6 +392,87 @@ describe("Git line marks in the file editor", () => {
     workspace.files["notes.txt"]!.git = { diff: "" };
     await screen.rerender(panel("notes.txt", "mutation-2"));
     await expectMarks({});
+  });
+
+  it("reads Git once more when a commit moves HEAD, and not for other status updates", async () => {
+    using _workspace = setup();
+    await using screen = await render(panel());
+    await expectMarks(CHANGED_MARKS);
+    workspace.files["notes.txt"]!.git = { diff: "" };
+
+    publishGitStatus({
+      headSha: "head-1",
+      aheadCount: 1,
+      workingTree: { files: [], insertions: 9, deletions: 4 },
+    });
+    publishGitStatus({ headSha: "head-2" }, { cwd: "/other-project" });
+    await screen.rerender(panel());
+    expect(workspace.diffReads).toHaveLength(1);
+    expect(marks()).toEqual(CHANGED_MARKS);
+
+    publishGitStatus({ headSha: "head-2" });
+    await expectMarks({});
+    expect(workspace.diffReads).toHaveLength(2);
+  });
+
+  it("follows saves, undo and agent edits after a commit", async () => {
+    using _workspace = setup();
+    const file = workspace.files["notes.txt"]!;
+    await using screen = await render(panel("notes.txt", "mutation-1"));
+    await expectMarks(CHANGED_MARKS);
+    file.git = { diff: "" };
+    publishGitStatus({ headSha: "head-2" });
+    await expectMarks({});
+
+    // Each save compares with the new commit.
+    const firstLineEdited = "@@ -1 +1 @@\n-line1\n+xline1\n";
+    const patch = (hunk: string) => CHANGED_PATCH.replace(/@@[^]*/, hunk);
+    workspace.onSave = (saved) => {
+      saved.git = { diff: saved.contents === CHANGED ? "" : patch(firstLineEdited) };
+    };
+    await typeAtStart("x");
+    await expectMarks({ 1: "modified" });
+    const mod = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await vi.waitFor(() => expect(file.contents).toBe(CHANGED));
+    await expectMarks({});
+
+    file.git = { diff: patch("@@ -2,0 +3 @@\n+agent\n") };
+    await screen.rerender(panel("notes.txt", "mutation-2"));
+    await expectMarks({ 3: "added" });
+  });
+
+  it("follows the HEAD of a repository inside the workspace", async () => {
+    using _workspace = setup();
+    const nested = { cwd: "/workspace/nested", includeRemote: false };
+    workspace.repositories = ["/workspace/nest", nested.cwd];
+    workspace.files["nested/notes.txt"] = { contents: CHANGED, git: { diff: CHANGED_PATCH } };
+    publishGitStatus({ headSha: "nested-1" }, nested);
+    await using screen = await render(panel("nested/notes.txt"));
+    await expectMarks(CHANGED_MARKS);
+    workspace.files["nested/notes.txt"].git = { diff: "" };
+
+    publishGitStatus({ headSha: "head-2" });
+    await screen.rerender(panel("nested/notes.txt"));
+    expect(workspace.diffReads).toHaveLength(1);
+
+    publishGitStatus({ headSha: "nested-2" }, nested);
+    await expectMarks({});
+    expect(workspace.diffReads).toHaveLength(2);
+  });
+
+  it.each<[string, Parameters<typeof publishGitStatus>[0]]>([
+    ["arrives after the file", { headSha: "head-1" }],
+    ["fails", "failed"],
+  ])("reads Git once when the repository status %s", async (_case, status) => {
+    using _workspace = setup();
+    environment += 1;
+    await using _screen = await render(panel());
+    await showsText("line1");
+    expect(workspace.diffReads).toHaveLength(0);
+    publishGitStatus(status);
+    await expectMarks(CHANGED_MARKS);
+    expect(workspace.diffReads).toHaveLength(1);
   });
 
   it("never shows one file's marks on another", async () => {

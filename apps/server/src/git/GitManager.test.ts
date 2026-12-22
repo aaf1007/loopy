@@ -1074,6 +1074,28 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
+  it.effect("local status below the repository root names HEAD, which a commit moves", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      yield* initRepo(repoDir);
+      const cwd = NodePath.join(repoDir, "packages");
+      yield* makeDirectory(cwd);
+      const { manager } = yield* makeManager();
+      const head = runGit(repoDir, ["rev-parse", "HEAD"]).pipe(
+        Effect.map((result) => result.stdout.trim()),
+      );
+
+      const before = yield* manager.localStatus({ cwd });
+      expect(before.headSha).toBe(yield* head);
+
+      yield* runGit(repoDir, ["commit", "--allow-empty", "-m", "move HEAD"]);
+      yield* manager.invalidateLocalStatus(cwd);
+      const after = yield* manager.localStatus({ cwd });
+      expect(after).toEqual({ ...before, headSha: yield* head });
+      expect(after.headSha).not.toBe(before.headSha);
+    }),
+  );
+
   it.effect("status of a repository without remotes runs no remote, provider or PR lookups", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("t3code-git-manager-");
