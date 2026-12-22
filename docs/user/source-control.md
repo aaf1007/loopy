@@ -47,6 +47,7 @@ undo history. Choose **Done** or press Escape to return to review.
 Changes save automatically to the working copy. If another editor or agent changes the file before
 a save, autosave pauses. Choose **Compare changes** to see the version on disk alongside your
 draft. **Reload from disk** discards your draft. **Keep mine** replaces the version you compared.
+Editing in the **Files** panel works the same way.
 
 Turn and commit diffs are snapshots. Open the current file to edit it.
 

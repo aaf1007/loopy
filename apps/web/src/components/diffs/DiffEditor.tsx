@@ -17,7 +17,6 @@ import {
   type TextDocument,
 } from "@pierre/diffs/edit";
 import { EditProvider, File, FileDiff, Virtualizer } from "@pierre/diffs/react";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT } from "gt-react";
 import { use, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -26,13 +25,12 @@ import { useRenderedAppearance } from "~/hooks/useTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { DIFF_SURFACE_THEME_UNSAFE_CSS, resolveDiffThemeName } from "~/lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { projectEnvironment } from "~/state/projects";
 import { useDebouncedValue } from "~/state/queries";
 import { closeFindIntoCode } from "../files/closeFindIntoCode";
 import {
   changeFileSaveSession,
   flushFileSaveSession,
+  readWorkingFile,
   resolveFileSaveFailure,
   useFileSaveSession,
   type FileSaveTarget,
@@ -46,15 +44,6 @@ import {
 import { Button } from "../ui/button";
 import { DiffEditorControls } from "./DiffEditorControls";
 import { diffLineMarks, LINE_MARKS_UNSAFE_CSS, paintLineMarks } from "./lineMarks";
-
-async function readWorkingFile({ environmentId, cwd, relativePath }: FileSaveTarget) {
-  const result = await runAtomCommand(appAtomRegistry, projectEnvironment.readFileForEdit, {
-    environmentId,
-    input: { cwd, relativePath, forEdit: true },
-  });
-  if (result._tag !== "Success" || result.value.truncated || !result.value.revision) return null;
-  return { contents: result.value.contents, revision: result.value.revision };
-}
 
 export async function loadDiffEditor(
   target: FileSaveTarget,

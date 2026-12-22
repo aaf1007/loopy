@@ -53,6 +53,8 @@ interface ProjectQueryState<A> {
 }
 
 interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult> {
+  /** The version last read from disk. `data` can be a draft that started from an older one. */
+  readonly revision: string | undefined;
   readonly readError: ProjectReadFileError | null;
   readonly isMissing: boolean;
   readonly isNotFile: boolean;
@@ -82,6 +84,7 @@ export function getProjectFileQueryAtom(
     input: {
       cwd,
       relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
+      forEdit: true,
       ...(relativePath === LOOPY_PROJECT_FILE_NAME || relativePath === LEGACY_PROJECT_FILE_NAME
         ? { allowMissing: true }
         : {}),
@@ -330,6 +333,7 @@ export function useProjectFileQuery(
 
   return {
     data,
+    revision: readData?.revision,
     error:
       !isQueryEnabled || fileAccess.isPending
         ? null
