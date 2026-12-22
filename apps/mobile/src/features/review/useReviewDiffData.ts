@@ -4,6 +4,7 @@ import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 
 import { parseReviewInlineComments } from "./reviewCommentSelection";
 import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter";
+import type { ReviewFileContexts } from "./reviewFileContext";
 import { getCachedReviewParsedDiff } from "./reviewState";
 import {
   applyReviewDiffMetadata,
@@ -153,6 +154,7 @@ export function useReviewDiffData(input: {
   readonly draftContext: OrchestrationMessageContext | undefined;
   /** Shows one folder of a turn's patch; `folders` lists every folder, NUL-separated. */
   readonly repositoryFilter: { readonly folder: string; readonly folders: string } | null;
+  readonly fileContexts: ReviewFileContexts | null;
 }) {
   const { draftMessage, draftContext, selectedSection, threadKey } = input;
   const messages = useMessages();
@@ -305,6 +307,7 @@ export function useReviewDiffData(input: {
   const nativeReviewDiffData = getCachedNativeReviewDiffData({
     parsedDiff: fileFilter.parsed,
     comments: selectedSectionInlineComments,
+    fileContexts: input.fileContexts,
   });
   const pendingReviewCommentCount = inlineReviewComments.length;
 

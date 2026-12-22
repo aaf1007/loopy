@@ -49,6 +49,7 @@ import {
 import { NATIVE_REVIEW_DIFF_CONTENT_WIDTH } from "./nativeReviewDiffAdapter";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useReviewDiffData } from "./useReviewDiffData";
+import { useReviewFileContexts } from "./useReviewFileContexts";
 import { useReviewDiffPrewarming } from "./useReviewDiffPrewarming";
 import { useReviewFileVisibility } from "./reviewFileVisibility";
 import { useReviewSections } from "./useReviewSections";
@@ -441,6 +442,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
     repositorySelection !== null && repositorySelection.sectionId === selectedSection?.id
       ? (repositoryGroups?.find((group) => group.key === repositorySelection.key) ?? null)
       : null;
+  const fileContext = useReviewFileContexts({
+    environmentId,
+    cwd: selectedThreadCwd,
+    section: selectedSection,
+    onRefresh: refreshSelectedSection,
+  });
   const {
     headerDiffSummary,
     nativeReviewDiffData,
@@ -465,6 +472,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
             folder: selectedRepository.relativePath,
             folders: repositoryGroups.map((group) => group.relativePath).join("\0"),
           },
+    fileContexts: fileContext.contexts,
   });
   // Expo may return null before registration or in older binaries; use the fallback.
   const NativeReviewDiffView = resolveNativeReviewDiffView();
@@ -789,6 +797,10 @@ export function ReviewSheet(props: ReviewSheetProps) {
                     viewedFileIdsJson={nativeBridge.viewedFileIdsJson}
                     onDebug={handleNativeDebug}
                     onPressLine={commentSelection.onPressLine}
+                    onPressNotice={({ nativeEvent: { rowId = "" } }) => {
+                      const gap = nativeReviewDiffData.contextGapsByRowId.get(rowId);
+                      if (gap) void fileContext.reveal(gap);
+                    }}
                     onVisibleFileChange={handleVisibleFileChange}
                     onToggleComment={nativeBridge.onToggleComment}
                     onToggleFile={handleNativeToggleFile}
