@@ -14,6 +14,12 @@ const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
     branchNaming: { onChange: (_patch: ServerSettingsPatch) => {} },
+    snoozeOptions: {
+      mixed: false,
+      disabled: false,
+      footer: "",
+      onChange: (_options: NonNullable<ServerSettingsPatch["snoozePresets"]>) => {},
+    },
     updateSettings: vi.fn(),
     alert: vi.fn(),
     targets: [] as ReturnType<typeof environment>[],
@@ -104,6 +110,12 @@ vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
   }),
 }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
+vi.mock("./components/SnoozeOptionsSection", () => ({
+  SnoozeOptionsSection: (props: typeof mocks.snoozeOptions) => {
+    mocks.snoozeOptions = props;
+    return null;
+  },
+}));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
 vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: () => null }));
 vi.mock("./components/SettingsSwitchRow", () => ({
@@ -221,6 +233,38 @@ afterEach(() => {
 });
 
 describe("SettingsServerControlsRouteScreen", () => {
+  it("saves snooze options to every selected environment and compares them by value", async () => {
+    mocks.targets = [environment("local", "Local"), environment("remote", "Remote")];
+    const [local, remote] = mocks.targets;
+    local!.serverConfig.settings.snoozePresets = [{ kind: "after", minutes: 60 }];
+    remote!.serverConfig.settings.snoozePresets = [{ kind: "after", minutes: 60 }];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(mocks.snoozeOptions).toMatchObject({ mixed: false, disabled: false });
+
+    const snoozePresets = [{ kind: "after", minutes: 5 }] as const;
+    await act(async () => mocks.snoozeOptions.onChange(snoozePresets));
+    expect(mocks.updateSettings.mock.calls.map(([write]) => write)).toEqual(
+      ["local", "remote"].map((environmentId) => ({
+        environmentId,
+        input: { patch: { snoozePresets } },
+      })),
+    );
+
+    remote!.serverConfig.settings.snoozePresets = [];
+    mocks.targets = [local!, remote!];
+    act(() => root.render(<SettingsThreadsRouteScreen key="mixed" />));
+    expect(mocks.snoozeOptions.mixed).toBe(true);
+  });
+
+  it("does not edit snooze options for one project, since projects have none", () => {
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    expect(mocks.snoozeOptions).toMatchObject({
+      disabled: true,
+      footer: "Environment-wide setting. Select All projects to change it.",
+    });
+  });
+
   it("sends a draft saved during a pending write once that write settles", async () => {
     const pending = Promise.withResolvers<AsyncResult.Success<void>>();
     mocks.updateSettings.mockReturnValueOnce(pending.promise);

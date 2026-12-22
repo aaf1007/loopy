@@ -34,6 +34,7 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { IssueTrackerSection } from "./components/IssueTrackerSection";
 import { SourceControlProvidersSection } from "./components/SourceControlProvidersSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
+import { SnoozeOptionsSection } from "./components/SnoozeOptionsSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useSettingsWriter } from "./useSettingsWriter";
 import {
@@ -421,6 +422,25 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   />
                 </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
+                <SnoozeOptionsSection
+                  options={reference.settings.snoozePresets}
+                  mixed={isMixed("snoozePresets")}
+                  trailing={
+                    pendingWrites === 0 && isMixed("snoozePresets") ? (
+                      <MixedValuesLabel projectSelected={projectSelected} />
+                    ) : null
+                  }
+                  footer={
+                    managed("snoozePresets") ??
+                    (projectSelected
+                      ? gt("Environment-wide setting. Select All projects to change it.")
+                      : gt(
+                          "Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.",
+                        ))
+                  }
+                  disabled={disabledFor("snoozePresets")}
+                  onChange={(snoozePresets) => write({ snoozePresets })}
+                />
               </>
             ) : null}
 
