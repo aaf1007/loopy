@@ -37,7 +37,7 @@ vi.mock("./session.ts", () => ({
   createEnvironmentSessionAtoms: () => ({ sessionStateAtom: sessions }),
 }));
 const sessions = Atom.family((_id: EnvironmentId) =>
-  Atom.make<AsyncResult.AsyncResult<AuthSessionState>>(AsyncResult.initial()),
+  Atom.make<AsyncResult.AsyncResult<AuthSessionState>>(AsyncResult.initial()).pipe(Atom.keepAlive),
 );
 const PROJECT_ID = ProjectId.make("scratch");
 const PROJECT = {
