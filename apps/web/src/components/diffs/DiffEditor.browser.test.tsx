@@ -117,7 +117,8 @@ it("keeps the draft, selection, undo history and scroll position between File an
 
   // A caret scrolled out of view stays there, and typing still goes to its line.
   await vi.waitFor(() => {
-    // The editor can still be revealing the text just typed.
+    // The editor can still be revealing the text just typed. A person's scroll stops that.
+    scroller().dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true }));
     scroller().scrollTop = 0;
     expect(row(150)).toBeNull();
   });
