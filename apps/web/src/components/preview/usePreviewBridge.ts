@@ -8,7 +8,6 @@ import type {
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { recordFaviconForThread } from "~/browserFaviconStore";
-import { useBrowserPointerStore } from "~/browser/browserPointerStore";
 import { acquireBrowserSurfaceActivity } from "~/browser/browserSurfaceStore";
 import { applyPreviewDesktopState, type DesktopPreviewOverlay } from "~/previewStateStore";
 import { previewEnvironment } from "~/state/preview";
@@ -48,7 +47,6 @@ export function usePreviewBridge(input: {
   serverDriven?: boolean;
 }): void {
   const { threadRef, tabId, runtimeTabId, serverDriven = false } = input;
-  const clearBrowserPointer = useBrowserPointerStore((state) => state.clear);
   const reportStatus = useAtomCommand(previewEnvironment.reportStatus, "preview status report");
   const { environmentId, threadId } = threadRef;
   const stableThreadRef: ScopedThreadRef = { environmentId, threadId };
@@ -56,15 +54,10 @@ export function usePreviewBridge(input: {
   const lastReportedUrl = useRef<string | null>(null);
   const lastReportedKind = useRef<DesktopPreviewTabState["navStatus"]["kind"] | null>(null);
   const lastReportedTitle = useRef<string | null>(null);
-  const lastDesktopNavStatus = useRef<DesktopPreviewTabState["navStatus"] | null>(null);
   const captureActivity = useRef<ReturnType<typeof createCaptureActivity> | null>(null);
   const handleStateChange = useEffectEvent(
     (changedTabId: string, state: DesktopPreviewTabState): void => {
       if (changedTabId !== runtimeTabId) return;
-      if (shouldClearBrowserPointer(lastDesktopNavStatus.current, state.navStatus)) {
-        clearBrowserPointer(runtimeTabId);
-      }
-      lastDesktopNavStatus.current = state.navStatus;
       captureActivity.current?.update(state.capturing);
       applyPreviewDesktopState(stableThreadRef, tabId, projectDesktopState(state));
       if (state.favicon) {
@@ -94,7 +87,6 @@ export function usePreviewBridge(input: {
     lastReportedUrl.current = null;
     lastReportedKind.current = null;
     lastReportedTitle.current = null;
-    lastDesktopNavStatus.current = null;
     const activity = createCaptureActivity(runtimeTabId);
     captureActivity.current = activity;
     const unsubscribe = previewBridge.onStateChange(handleStateChange);
@@ -105,21 +97,11 @@ export function usePreviewBridge(input: {
     };
   }, [
     runtimeTabId,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A different tab or thread starts its status reports and pointer tracking from scratch.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A different tab or thread starts its status reports from scratch.
     environmentId,
     threadId,
     tabId,
   ]);
-}
-
-function shouldClearBrowserPointer(
-  previous: DesktopPreviewTabState["navStatus"] | null,
-  current: DesktopPreviewTabState["navStatus"],
-): boolean {
-  if (!previous) return false;
-  if (current.kind === "Loading" && previous.kind !== "Loading") return true;
-  if (current.kind === "Idle" || previous.kind === "Idle") return false;
-  return current.url !== previous.url;
 }
 
 function projectDesktopNavStatus(

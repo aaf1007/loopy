@@ -13,8 +13,28 @@ export const FILE_SURFACE_SUBHEADER_CLASS =
 
 export const FILE_LINK_REVEAL_ATTRIBUTE = "data-file-link-reveal";
 
+/** Pierre's active line uses the selection color by default, which can look like a diff row. */
+export const FILE_EDITOR_UNSAFE_CSS = `
+  :host {
+    --diffs-bg-caret-override: var(--code-foreground);
+  }
+
+  :is([data-line], [data-column-number])[data-editor-active-line] {
+    --diffs-computed-editor-active-line-bg: color-mix(
+      in srgb,
+      var(--diffs-computed-selected-line-bg) 93%,
+      var(--code-foreground)
+    );
+  }
+
+  [data-column-number][data-editor-active-line]:not([data-selected-line]) {
+    color: var(--code-foreground);
+  }
+`;
+
 export const FILE_LINK_REVEAL_UNSAFE_CSS = `
   ${DIFF_SURFACE_THEME_UNSAFE_CSS}
+  ${FILE_EDITOR_UNSAFE_CSS}
 
   diffs-container {
     --diffs-bg: var(--code-background, var(--background)) !important;

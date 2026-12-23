@@ -105,7 +105,7 @@ describe("recordReviewTurnDiffAnswer", () => {
       yield* answer(registry, { fromTurnCount: 1, toTurnCount: 2, diff: "turn two" });
 
       // A disconnected sheet mounts no turn query; every loaded turn still has its diff.
-      const cached = registry.get(lastReviewTurnDiffsAtom(environmentId, threadId));
+      const cached = registry.get(lastReviewTurnDiffsAtom(environmentId, threadId, false));
       expect(
         reviewTurnDiffsBySectionId(
           [{ checkpointTurnCount: 1 }, { checkpointTurnCount: 2 }, { checkpointTurnCount: 3 }],
@@ -116,13 +116,27 @@ describe("recordReviewTurnDiffAnswer", () => {
     }),
   );
 
-  it.effect("ignores ranges and whitespace-ignoring reads, which no review section shows", () =>
+  it.effect("keeps a turn's diff with and without whitespace changes apart", () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const turn = { fromTurnCount: 1, toTurnCount: 2 };
+      yield* answer(registry, { ...turn, diff: "with whitespace" });
+      yield* answer(registry, { ...turn, diff: "without whitespace" }, true);
+
+      const cached = (ignoreWhitespace: boolean) =>
+        registry.get(lastReviewTurnDiffsAtom(environmentId, threadId, ignoreWhitespace));
+      expect(cached(false)).toEqual({ 2: "with whitespace" });
+      expect(cached(true)).toEqual({ 2: "without whitespace" });
+      registry.dispose();
+    }),
+  );
+
+  it.effect("ignores ranges, which no review section shows", () =>
     Effect.gen(function* () {
       const registry = AtomRegistry.make();
       yield* answer(registry, { fromTurnCount: 0, toTurnCount: 3, diff: "whole thread" });
-      yield* answer(registry, { fromTurnCount: 1, toTurnCount: 2, diff: "no whitespace" }, true);
 
-      expect(registry.get(lastReviewTurnDiffsAtom(environmentId, threadId))).toEqual({});
+      expect(registry.get(lastReviewTurnDiffsAtom(environmentId, threadId, false))).toEqual({});
       registry.dispose();
     }),
   );

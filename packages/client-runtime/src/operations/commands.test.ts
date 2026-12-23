@@ -486,6 +486,40 @@ describe("V2 environment commands", () => {
     }).pipe(Effect.provide(layerTestRandom)),
   );
 
+  it.effect("resends a rollback lost to a dead socket with the same command id", () =>
+    Effect.gen(function* () {
+      const commands: OrchestrationV2Command[] = [];
+      const supervisor = yield* makeSupervisor({ commands, projects: [] });
+      const healthySession = Option.getOrThrow(yield* SubscriptionRef.get(supervisor.session));
+      const lostClient = {
+        ...healthySession.client,
+        [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command: OrchestrationV2Command) =>
+          Effect.gen(function* () {
+            commands.push(command);
+            yield* SubscriptionRef.set(supervisor.session, Option.some(healthySession));
+            return yield* Effect.interrupt;
+          }),
+      } as unknown as WsRpcProtocolClient;
+      yield* SubscriptionRef.set(
+        supervisor.session,
+        Option.some({ ...healthySession, client: lostClient }),
+      );
+
+      yield* revertThreadCheckpoint({
+        commandId: CommandId.make("rollback-lost-ack"),
+        threadId: v2ThreadId,
+        turnCount: 1,
+        checkpointId: "checkpoint-1",
+        scopeId: "root",
+      }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+
+      expect(commands.map((command) => [command.type, command.commandId])).toEqual([
+        ["checkpoint.rollback", "rollback-lost-ack"],
+        ["checkpoint.rollback", "rollback-lost-ack"],
+      ]);
+    }).pipe(Effect.provide(layerTestRandom)),
+  );
+
   it.effect("stops resending a message whose dispatch keeps losing the socket", () =>
     Effect.gen(function* () {
       const commands: OrchestrationV2Command[] = [];

@@ -1,4 +1,4 @@
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId, ServerProviderModel } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
@@ -83,4 +83,73 @@ export function sortProviderModelItems<T extends ProviderModelItem>(
   ];
 
   return Arr.sort(items, Order.combineAll(orders));
+}
+
+interface ListedModel extends ModelSlugItem {
+  readonly isCustom: boolean;
+}
+
+interface ModelListPreferences {
+  readonly favoriteModels: ReadonlySet<string>;
+  readonly hiddenModels: ReadonlySet<string>;
+}
+
+export type ModelListGroup = "favorite" | "visible" | "hidden";
+
+/** The part of a model settings list a model sits in. Custom models are never hidden. */
+export function modelListGroup(
+  model: ListedModel,
+  { favoriteModels, hiddenModels }: ModelListPreferences,
+): ModelListGroup {
+  if (favoriteModels.has(model.slug)) return "favorite";
+  return !model.isCustom && hiddenModels.has(model.slug) ? "hidden" : "visible";
+}
+
+/** Orders a model settings list: favorites, then models in the picker, then hidden ones. */
+export function groupModelsForDisplay<T extends ListedModel>(
+  models: ReadonlyArray<T>,
+  options: ModelListPreferences & { readonly modelOrder: ReadonlyArray<string> },
+): T[] {
+  const ordered = sortModelsForProviderInstance(models, { modelOrder: options.modelOrder });
+  const inGroup = (group: ModelListGroup) =>
+    ordered.filter((model) => modelListGroup(model, options) === group);
+  return [...inGroup("favorite"), ...inGroup("visible"), ...inGroup("hidden")];
+}
+
+/**
+ * The provider's full model order after moving one model a place within its group, or null when
+ * it has nowhere to go. `models` is the whole list from `groupModelsForDisplay`.
+ */
+export function moveModelInGroup(
+  models: ReadonlyArray<ListedModel>,
+  preferences: ModelListPreferences,
+  slug: string,
+  direction: -1 | 1,
+): string[] | null {
+  const index = models.findIndex((model) => model.slug === slug);
+  const model = models[index];
+  const neighbor = models[index + direction];
+  if (!model || !neighbor) return null;
+  if (modelListGroup(model, preferences) !== modelListGroup(neighbor, preferences)) return null;
+  const order = models.map((entry) => entry.slug);
+  order[index] = neighbor.slug;
+  order[index + direction] = slug;
+  return order;
+}
+
+/**
+ * A favorite the provider no longer reports (disabled, signed out, model removed) still needs a
+ * row, or its star could never be cleared.
+ */
+export function withUnreportedFavorites(
+  models: ReadonlyArray<ServerProviderModel>,
+  favoriteModels: ReadonlyArray<string>,
+): ServerProviderModel[] {
+  const reported = new Set(models.map((model) => model.slug));
+  return [
+    ...models,
+    ...favoriteModels.flatMap((slug): ServerProviderModel[] =>
+      reported.has(slug) ? [] : [{ slug, name: slug, isCustom: false, capabilities: null }],
+    ),
+  ];
 }

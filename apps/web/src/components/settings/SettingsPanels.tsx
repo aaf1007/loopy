@@ -75,6 +75,9 @@ import {
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { scopedIdleCompaction } from "./scopedSettings";
+import { DelegatedTaskModelSettings } from "./DelegatedTaskModelSettings";
+import { DelegatedTaskReserveSettings } from "./DelegatedTaskReserveSettings";
+import { ImplementationReviewSettings } from "./ImplementationReviewSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow } from "./SnoozePresetsSettings";
@@ -550,6 +553,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
       ? [gt("Thread notifications")]
       : []),
+    ...(!Equal.equals(settings.notificationStates, DEFAULT_UNIFIED_SETTINGS.notificationStates)
+      ? [gt("Notify me about")]
+      : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt("In-app notifications")]
       : []),
@@ -735,6 +741,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       language: DEFAULT_UNIFIED_SETTINGS.language,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
+      notificationStates: DEFAULT_UNIFIED_SETTINGS.notificationStates,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
@@ -2137,6 +2144,9 @@ export function ThreadsSettingsPanel() {
       </SettingsSection>
 
       <ProjectDefaultsSettings category="general" />
+      <DelegatedTaskModelSettings />
+      <DelegatedTaskReserveSettings />
+      <ImplementationReviewSettings />
 
       {!isProjectScope ? (
         <SettingsSection id="snooze" title={gt("Snooze")}>

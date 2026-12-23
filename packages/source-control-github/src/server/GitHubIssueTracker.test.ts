@@ -177,7 +177,14 @@ function tracker(onRequest: (variables: unknown) => void, templateRepository?: u
           onRequest(variables);
           const body =
             templateRepository !== undefined
-              ? JSON.stringify({ data: { repository: templateRepository } })
+              ? JSON.stringify({
+                  data: {
+                    repository:
+                      typeof templateRepository === "function"
+                        ? templateRepository()
+                        : templateRepository,
+                  },
+                })
               : "labelsCursor" in variables
                 ? JSON.stringify({
                     data: {
@@ -249,6 +256,84 @@ describe("GitHubIssueTracker", () => {
         { owner: "acme", name: "web", number: 42 },
       ]);
     }),
+  );
+
+  it.effect(
+    "reads every blocker and closing pull request, and counts the blockers it cannot see",
+    () =>
+      Effect.gen(function* () {
+        const target = { cwd: "/w", host: "github.com", scope: "acme/web", key: "42" };
+        const blocker = (number: number, repository: string) => ({
+          number,
+          title: `Blocker ${number}`,
+          url: `https://github.com/${repository}/issues/${number}`,
+          state: "CLOSED",
+          stateReason: "COMPLETED",
+          repository: { nameWithOwner: repository },
+        });
+        const change = (number: number, state: string, oid: string | null) => ({
+          number,
+          url: `https://github.com/acme/web/pull/${number}`,
+          state,
+          mergeCommit: oid === null ? null : { oid },
+        });
+        const page = (
+          blockers: ReadonlyArray<unknown>,
+          changes: ReadonlyArray<unknown>,
+          next: boolean,
+        ) => ({
+          issue: {
+            number: 42,
+            title: "Dependent",
+            url: "https://github.com/acme/web/issues/42",
+            state: "OPEN",
+            stateReason: null,
+            blockedBy: {
+              totalCount: 3,
+              pageInfo: { hasNextPage: next, endCursor: next ? "blockers-2" : null },
+              nodes: blockers,
+            },
+            closedByPullRequestsReferences: {
+              pageInfo: { hasNextPage: false, endCursor: "changes-1" },
+              nodes: changes,
+            },
+          },
+        });
+        const requests: unknown[] = [];
+        const first = page([blocker(1, "acme/web")], [change(7, "MERGED", "abc")], true);
+        const second = page([blocker(2, "acme/api"), null], [change(8, "OPEN", null)], false);
+        const api = yield* tracker(
+          (input) => requests.push(input),
+          () => (requests.length === 1 ? first : second),
+        );
+        expect(yield* api.getIssueDependencies(target)).toMatchObject({
+          key: "42",
+          state: { category: "open" },
+          blockedBy: [
+            { scope: "acme/web", key: "1", state: { closeReason: "completed" } },
+            { scope: "acme/api", key: "2" },
+          ],
+          hiddenBlockers: 1,
+          changes: [
+            { number: 7, state: "merged", mergeCommitSha: "abc" },
+            { number: 8, state: "open", mergeCommitSha: null },
+          ],
+        });
+        expect(requests).toEqual([
+          { owner: "acme", name: "web", number: 42, blockersCursor: null, changesCursor: null },
+          {
+            owner: "acme",
+            name: "web",
+            number: 42,
+            blockersCursor: "blockers-2",
+            changesCursor: "changes-1",
+          },
+        ]);
+
+        // Reading an unseen change as absent would let a dependent start too early.
+        const partial = yield* tracker(() => {}, page([], [null], false));
+        expect((yield* Effect.flip(partial.getIssueDependencies(target))).detail).toMatch(/every/);
+      }),
   );
 
   it.effect("writes an issue lifecycle without mutating pull requests or foreign comments", () =>

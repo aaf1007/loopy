@@ -38,7 +38,15 @@ Create a Clerk JWT template named `t3-relay` with `{ "aud": "t3-code-relay" }`. 
 
 ### Desktop OAuth redirects
 
-Enable Clerk's Native API, add `loopy-dev://app/` and `loopy://app/` to the SSO redirect allowlist, and add `loopy-dev://app` and `loopy://app` to `allowed_origins` via `PATCH https://api.clerk.com/v1/instance` (preserving existing entries).
+Enable Clerk's Native API, then allow each desktop build's sign-in callback and page origin. Add callbacks to the SSO redirect allowlist. Add origins to `allowed_origins` via `PATCH https://api.clerk.com/v1/instance` (preserving existing entries).
+
+| Build       | Callback               | Origin            |
+| ----------- | ---------------------- | ----------------- |
+| Development | `loopy-dev://app/`     | `loopy-dev://app` |
+| Mac Preview | `loopy-preview://app/` | `loopy://app`     |
+| Stable      | `loopy://app/`         | `loopy://app`     |
+
+Mac Preview has its own callback so the browser returns to it when Stable is also installed. Its origin stays `loopy://app` to keep existing browser storage. Allow the Preview callback before publishing a Preview that uses it. If Clerk refuses an unlisted callback, Google sign-in fails in Preview while email codes still work.
 
 ### Android native sign-in redirects
 

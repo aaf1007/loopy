@@ -40,6 +40,7 @@ import {
   retryWorkspacePreparation,
   linkThreadPullRequest,
   linkThreadIssue,
+  rateDelegatedTask,
   respondToThreadApproval,
   respondToThreadUserInput,
   dismissThreadUserInput,
@@ -337,6 +338,15 @@ export function createThreadEnvironmentAtoms<R, E>(
       execute: unlinkThreadIssue,
       scheduler,
       concurrency,
+    }),
+    rateDelegatedTask: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:rate-delegated-task",
+      execute: rateDelegatedTask,
+      scheduler,
+      concurrency: {
+        mode: "serial" as const,
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.parentThreadId]),
+      },
     }),
     setRuntimeMode: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-runtime-mode",

@@ -23,6 +23,7 @@ import type {
   IssueTrackerKind,
   IssueTrackerScope,
   IssueViewerPermissions,
+  PullRequestState,
   StandaloneIssueTrackerDescriptor,
 } from "@t3tools/contracts";
 import { IssueTrackerKind as IssueTrackerKindSchema } from "@t3tools/contracts";
@@ -95,6 +96,28 @@ export interface TrackerIssueDetail extends TrackerIssueSummary {
   readonly linkedPullRequests: ReadonlyArray<IssueLinkedPullRequest>;
 }
 
+/** What an issue waits for, and the changes that would resolve it, from one consistent read. */
+export interface TrackerIssueDependencies extends TrackerIssueLink {
+  readonly key: string;
+  readonly state: IssueState;
+  readonly blockedBy: ReadonlyArray<
+    TrackerIssueLink & {
+      readonly scope: string;
+      readonly key: string;
+      readonly state: IssueState;
+    }
+  >;
+  /** Blockers the tracker counts but this account cannot read. */
+  readonly hiddenBlockers: number;
+  /** Every change request that closes the issue, closed ones included. */
+  readonly changes: ReadonlyArray<{
+    readonly number: number;
+    readonly url: string;
+    readonly state: PullRequestState;
+    readonly mergeCommitSha: string | null;
+  }>;
+}
+
 /**
  * Whose issues a listing keeps. Only a narrowed listing names the signed-in account it compares
  * against, so an `all` listing never has to read it.
@@ -139,6 +162,11 @@ export interface IssueTrackerApi {
   readonly getIssueLink?: (
     input: IssueTarget,
   ) => Effect.Effect<TrackerIssueLink, IssueTrackerError>;
+
+  /** Absent from a tracker that records no dependencies between issues. */
+  readonly getIssueDependencies?: (
+    input: IssueTarget,
+  ) => Effect.Effect<TrackerIssueDependencies, IssueTrackerError>;
 
   /** One page of older comments past a cursor `getIssue` or a previous page handed over. */
   readonly getComments: (

@@ -1,4 +1,13 @@
 {
+  "7ee9ac75a51b7ee5": "Click",
+  "6c11529462f25d28": "Type",
+  "13a5c625b0c71341": "Scroll",
+  "3605881bafb06402": "Hover",
+  "cb1a576986e2d8b2": "Drag",
+  "ab1589064bdf33fd": "Select",
+  "9f4d5902188e06cd": "Upload",
+  "d3220721e91d51bd": "Press key",
+  "d8f2aafad8967e4f": "Open page",
   "6b748700b5bf903b": "Loopy failed to start",
   "438a6d6d51e92575": "This Loopy home is unavailable",
   "97665653aa9129ad": "Checking for a newer version…",

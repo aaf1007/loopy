@@ -115,6 +115,8 @@ import {
 import { BotHomes } from "./BotHomes";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
+import { useThreadsSelecting } from "./thread-selection";
+import { ThreadSelectionBar, THREAD_SELECTION_BAR_CLEARANCE } from "./ThreadSelectionBar";
 
 interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
@@ -226,6 +228,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const selectedThreadKey = useSidebarRowThreadKey(openThreadKey);
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
+  const selectionClearance = useThreadsSelecting() ? THREAD_SELECTION_BAR_CLEARANCE : 0;
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const homeScrollGesture = useNativeGesture();
   const insets = useSafeAreaInsets();
@@ -839,6 +842,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
+  const selectionBar = <ThreadSelectionBar items={threadListV2Items} visible={props.visible} />;
   if (Platform.OS === "android" && threadListV2Items.length === 0 && !worktrees.available) {
     return (
       <ScreenContent surface="screen">
@@ -848,6 +852,7 @@ export function HomeScreen(props: HomeScreenProps) {
         >
           {v2ListEmpty}
         </View>
+        {selectionBar}
       </ScreenContent>
     );
   }
@@ -916,17 +921,19 @@ export function HomeScreen(props: HomeScreenProps) {
                   paddingRight:
                     (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
                   paddingBottom:
-                    Platform.OS === "ios"
+                    selectionClearance +
+                    (Platform.OS === "ios"
                       ? iosBottomClearance
                       : (workspace?.bottomClearance ??
                         Math.max(insets.bottom, 16) +
-                          (Platform.OS === "android" ? fabClearance : 88)),
+                          (Platform.OS === "android" ? fabClearance : 88))),
                 }}
               />
             </GestureDetector>
           </SwipeableScrollGateProvider>
         </View>
       </ScreenContent>
+      {selectionBar}
     </View>
   );
 }

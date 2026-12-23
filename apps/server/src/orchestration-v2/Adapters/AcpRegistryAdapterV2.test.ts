@@ -1959,7 +1959,9 @@ describe("AcpRegistryAdapterV2", () => {
           { usedTokens: 2_500, maxTokens: 10_000, cost: { amount: 0.42, currency: "USD" } },
         ],
       );
+      assert.isString(childThreads[0]?.nativeMetadata?.itemIdentityScope);
       assert.deepEqual(childThreads.at(-1)?.nativeMetadata, {
+        ...childThreads[0]?.nativeMetadata,
         title: "Child review",
         updatedAt: "2026-10-19T00:00:00Z",
       });

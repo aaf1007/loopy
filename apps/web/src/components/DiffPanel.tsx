@@ -31,12 +31,15 @@ import {
 } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { lazy, Suspense, type MouseEvent, useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
-import { type DraftId } from "../composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import type { ReviewCommentView } from "../reviewCommentContext";
+import { placeSentReviewComments } from "../sentReviewComments";
 import { useEnvironmentScope } from "../state/session";
 import type { loadDiffEditor } from "./diffs/DiffEditor";
 import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "../diffFileActions";
@@ -81,6 +84,8 @@ import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
+import { ReviewCommentTray } from "./diffs/ReviewCommentTray";
+import { useSentReviewComments } from "./diffs/useSentReviewComments";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { WorkspaceFilePicker } from "./files/ProjectFilePicker";
 import { CommandDialog, CommandDialogPopup } from "./ui/command";
@@ -713,6 +718,27 @@ export default function DiffPanel({
     ...(baseRefQuery.trim().length === 0 ? [AUTOMATIC_BASE_REF] : []),
     ...matchingBaseRefChoices.map(valueForBaseRefChoice),
   ];
+  const { sentComments, setResolved: setSentCommentResolved } = useSentReviewComments(
+    visible ? routeThreadRef : null,
+    composerDraftTarget,
+  );
+  const draftCommentedPaths = useComposerDraftStore(
+    useShallow((store) =>
+      (store.getComposerDraft(composerDraftTarget)?.reviewComments ?? []).flatMap((comment) =>
+        comment.sectionId === reviewSectionId
+          ? [comment.filePath, ...(comment.anchor?.basePath ? [comment.anchor.basePath] : [])]
+          : [],
+      ),
+    ),
+  );
+  const commentedPaths = [
+    ...draftCommentedPaths,
+    ...sentComments.flatMap(({ record, resolved }) =>
+      record.sectionId === reviewSectionId && !resolved
+        ? [record.filePath, ...(record.anchor?.basePath ? [record.anchor.basePath] : [])]
+        : [],
+    ),
+  ];
   const {
     isPending: areFilePatchesPending,
     fileStates,
@@ -731,6 +757,7 @@ export default function DiffPanel({
     theme: resolvedTheme,
     previewInput: branchDiffPreviewInput,
     preview: renderablePatch,
+    commentedPaths,
   });
   const refreshBranchDiffPreview = refreshPreviewQuery;
   const diffRefreshKey = `diff:${activeThreadRefreshKey ?? ""}`;
@@ -805,9 +832,6 @@ export default function DiffPanel({
     collapsed:
       collapsedDiffFileKeys.has(fileKey) || fileDiff.cacheKey?.endsWith(":pending") === true,
   }));
-  const pendingFiles = renderableFiles.filter(
-    (file) => file.cacheKey?.endsWith(":pending") && isFileShown(file),
-  );
   const allDiffFilesCollapsed = areAllDiffFilesCollapsed(shownFileKeys, collapsedDiffFileKeys);
   const diffLineStat = sourceLineStat ?? getDiffLineStat(renderableFiles);
   const fileTreeEntries = diffFileTreeEntries(renderableFiles.filter(isFileShown));
@@ -859,6 +883,40 @@ export default function DiffPanel({
     }
   }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
 
+  // Built above that effect, this makes React Compiler take the effect's ref for a changing value.
+  const reviewView: ReviewCommentView = {
+    sectionId: reviewSectionId,
+    repository: isGitSelection ? (gitRepository?.repositoryPath ?? null) : null,
+    comparison: JSON.stringify([
+      selectedGitScope === "branch" ? (selectedGitSource?.baseRef ?? selectedBaseRef) : null,
+      diffIgnoreWhitespace,
+    ]),
+    files: renderableFileEntries.map(({ fileDiff, fileKey }) => {
+      const state = fileStates.get(resolveFileDiffPath(fileDiff));
+      return {
+        fileDiff,
+        fileKey,
+        state:
+          state?.error || state?.truncated
+            ? "partial"
+            : fileDiff.cacheKey?.endsWith(":pending")
+              ? "loading"
+              : "loaded",
+      };
+    }),
+    state:
+      !hasResolvedPatch || selectedPatchError || preview?.incomplete
+        ? "loading"
+        : (isSelectedPatchTruncated && !lazySource) ||
+            omittedToolCallFiles > 0 ||
+            repositoryFilter !== null ||
+            renderablePatch?.kind === "raw"
+          ? "partial"
+          : "loaded",
+  };
+
+  const placedSentComments = placeSentReviewComments(sentComments, reviewView);
+
   // A tracked repository's file is named from the thread's folder; on disk it belongs to the
   // repository's own folder, which may sit outside the thread's.
   const repositoryFileTarget = (filePath: string) => {
@@ -908,10 +966,14 @@ export default function DiffPanel({
     scope: string;
     path: string;
     line: number | undefined;
+    fullFile: boolean;
     load: ReturnType<typeof loadDiffEditor>;
   } | null>(null);
   if (editing && editing.scope !== editScope) setEditing(null);
   const editorOpen = editing !== null && canWriteFiles;
+  // The comparison controls do nothing for a whole file, so the editor's own take their place.
+  const editingFullFile = editorOpen && editing.fullFile;
+  const [editorToolbar, setEditorToolbar] = useState<HTMLElement | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const workspace =
     canWriteFiles &&
@@ -948,6 +1010,7 @@ export default function DiffPanel({
       scope: editScope,
       path: file ? resolveFileDiffPath(file) : relativePath,
       line,
+      fullFile: mode === "file",
       load: importDiffEditor().then(({ loadDiffEditor }) =>
         loadDiffEditor(target, mode, file ? { file, load: currentLoadDiffFiles } : undefined),
       ),
@@ -1060,7 +1123,13 @@ export default function DiffPanel({
     repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
   const headerRow = (
     <>
-      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
+      {editingFullFile && <div ref={setEditorToolbar} className="flex min-w-0 flex-1" />}
+      <div
+        className={cn(
+          "@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]",
+          editingFullFile && "hidden",
+        )}
+      >
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button size="xs" variant="secondary" />}
@@ -1556,7 +1625,7 @@ export default function DiffPanel({
             </TooltipPopup>
           </Tooltip>
         )}
-        <span className={cn("contents", narrowHeaderHidden)}>
+        <span className={cn("contents", narrowHeaderHidden, editingFullFile && "hidden")}>
           <ToggleGroup
             aria-label={gt("Diff layout")}
             className="shrink-0"
@@ -1625,7 +1694,7 @@ export default function DiffPanel({
             </TooltipPopup>
           </Tooltip>
         )}
-        {testFileCount > 0 && (
+        {!editingFullFile && testFileCount > 0 && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -1732,6 +1801,12 @@ export default function DiffPanel({
                   split={diffLayout === "split"}
                   wrap={wordWrap}
                   line={editing.line}
+                  toolbar={editorToolbar}
+                  onFullFileChange={(fullFile) =>
+                    setEditing((current) =>
+                      current?.load === editing.load ? { ...current, fullFile } : current,
+                    )
+                  }
                   onDone={finishEditing}
                 />
               </Suspense>
@@ -1774,6 +1849,12 @@ export default function DiffPanel({
                 )}
               </p>
             )}
+            <ReviewCommentTray
+              composerDraftTarget={composerDraftTarget}
+              reviewView={reviewView}
+              sentComments={placedSentComments}
+              onSentCommentResolved={setSentCommentResolved}
+            />
             {selectedPatchError && !renderablePatch && (
               <div className="px-3">
                 <p className="mb-2 text-2xs text-error/80">{selectedPatchError}</p>
@@ -1831,7 +1912,7 @@ export default function DiffPanel({
             ) : lazySource || renderablePatch?.kind === "files" ? (
               <div className="flex min-h-0 flex-1 overflow-hidden">
                 <div
-                  className="min-h-0 min-w-0 flex-1"
+                  className="flex min-h-0 min-w-0 flex-1 flex-col"
                   onDoubleClickCapture={(event) => {
                     const row = event.nativeEvent
                       .composedPath()
@@ -1894,11 +1975,12 @@ export default function DiffPanel({
                     codeViewKey={codeViewMountKey}
                     className="h-full min-h-0 overflow-auto"
                     files={codeViewFiles}
-                    pendingFiles={pendingFiles}
                     renderCodeViewFooter={renderLoadingBoundary}
-                    sectionId={reviewSectionId}
+                    reviewView={reviewView}
                     sectionTitle={reviewSectionTitle}
                     composerDraftTarget={composerDraftTarget}
+                    sentComments={placedSentComments}
+                    onSentCommentResolved={setSentCommentResolved}
                     renderHeaderFilenameSuffix={(fileDiff) => {
                       const path = resolveFileDiffPath(fileDiff);
                       const state = fileStates.get(path);

@@ -332,6 +332,34 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "delegated-task-models",
+    title: msg("Delegated tasks"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [
+      msg(
+        "subagent model role implementation testing review research design effort delegate default",
+      ),
+    ],
+  },
+  {
+    id: "subscription-reserve",
+    title: msg("Subscription reserve"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("subagent delegate quota usage limit weekly keep percent account fallback order"),
+    ],
+    environmentOnly: true,
+  },
+  {
+    id: "implementation-review",
+    title: msg("Reviews by another provider"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("automatic code review reviewer subagent delegate second opinion")],
+  },
+  {
     id: "default-permissions",
     title: msg("Permissions"),
     to: "/settings/threads",
@@ -769,6 +797,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Thread notifications"),
     to: "/settings/general",
     searchTerms: [msg("notification sound alert completion input approval desktop")],
+  },
+  {
+    id: "notification-states",
+    title: msg("Notify me about"),
+    to: "/settings/general",
+    searchTerms: [
+      msg(
+        "notification filter mute states alert sound toast completion failure error approval input question usage limit guest request",
+      ),
+    ],
   },
   {
     id: "notification-focus",

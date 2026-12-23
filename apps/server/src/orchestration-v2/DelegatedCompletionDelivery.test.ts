@@ -9,11 +9,13 @@ import { assert, it, vi } from "@effect/vitest";
 import {
   CheckpointId,
   CommandId,
+  type DelegatedTaskRating,
   EventId,
   MessageId,
   type ModelSelection,
   NodeId,
   type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -1489,6 +1491,10 @@ const seedRestartCancelledChild = (input: {
   readonly continuationPending: boolean;
   readonly runStatus?: "cancelled" | "completed" | "interrupted";
   readonly lostWork?: OrchestrationV2Run["restartCancelledBackgroundWork"];
+  readonly delegation?: Pick<
+    OrchestrationV2Subagent,
+    "modelSelection" | "role" | "modelSource" | "reserveCheck" | "review"
+  >;
   readonly now: DateTime.Utc;
 }) =>
   Effect.gen(function* () {
@@ -1556,6 +1562,7 @@ const seedRestartCancelledChild = (input: {
             prompt: `Run ${input.name}.`,
             title: null,
             model: null,
+            ...input.delegation,
             completionWake: input.completionWake,
             status: "running",
             result: null,
@@ -3730,6 +3737,183 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.length,
           tasksBefore + 1,
         );
+      }),
+    );
+
+    it.effect.each([
+      {
+        name: "keeps the default a follow-up still runs on",
+        key: "followup-source-kept",
+        model: undefined,
+      },
+      {
+        name: "drops the default once a follow-up runs on another model",
+        key: "followup-source-dropped",
+        model: "gpt-5.4-mini",
+      },
+    ])("$name", ({ key, model }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make(`thread:${key}-parent`);
+        const projectId = ProjectId.make(`project:${key}`);
+        const parentRunId = RunId.make(`run:${key}-parent`);
+        const rootNodeId = NodeId.make(`node:${key}-parent`);
+        yield* seedParentWithTerminalTask({
+          threadId: parentThreadId,
+          projectId,
+          runId: parentRunId,
+          rootNodeId,
+          taskId: NodeId.make(`node:${key}-seed`),
+          deliveryState: "acknowledged",
+          now,
+        });
+        const reserveCheck = { account: "Codex", reservePercent: 20 };
+        const child = yield* seedRestartCancelledChild({
+          parentThreadId,
+          projectId,
+          parentRunId,
+          rootNodeId,
+          name: `${key}-child`,
+          completionWake: "always",
+          continuationPending: false,
+          runStatus: "completed",
+          delegation: {
+            modelSelection,
+            role: "review",
+            modelSource: "project",
+            reserveCheck,
+            review: {
+              attemptId: "attempt",
+              trigger: "manual",
+              reviewer: modelSelection,
+              status: "clean",
+              requestedAt: DateTime.formatIso(now),
+              completedAt: DateTime.formatIso(now),
+            },
+          },
+          now,
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`command:${key}-send`),
+          threadId: child.childThreadId,
+          messageId: MessageId.make(`message:${key}-send`),
+          text: "Look again.",
+          attachments: [],
+          ...(model === undefined ? {} : { modelSelection: { ...modelSelection, model } }),
+          dispatchMode: { type: "start_immediately" },
+        });
+
+        const { subagents } = yield* orchestrator.getThreadProjection(parentThreadId);
+        const followup = subagents.find((task) => task.prompt === "Look again.");
+        assert.equal(followup?.modelSelection?.model, model ?? modelSelection.model);
+        assert.equal(followup?.role, "review");
+        assert.equal(followup?.modelSource, model === undefined ? "project" : undefined);
+        assert.deepEqual(followup?.reserveCheck, model === undefined ? reserveCheck : undefined);
+        // A review belongs to the task whose change it read.
+        assert.isUndefined(followup?.review);
+        assert.equal(subagents.find(({ id }) => id === child.taskId)?.review?.status, "clean");
+      }),
+    );
+
+    it.effect("keeps a person's rating of an ended task until they change or remove it", () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make("thread:task-feedback-parent");
+        const projectId = ProjectId.make("project:task-feedback");
+        const parentRunId = RunId.make("run:task-feedback-parent");
+        const rootNodeId = NodeId.make("node:task-feedback-parent");
+        yield* seedParentWithTerminalTask({
+          threadId: parentThreadId,
+          projectId,
+          runId: parentRunId,
+          rootNodeId,
+          taskId: NodeId.make("node:task-feedback-seed"),
+          deliveryState: "acknowledged",
+          now,
+        });
+        const child = yield* seedRestartCancelledChild({
+          parentThreadId,
+          projectId,
+          parentRunId,
+          rootNodeId,
+          name: "task-feedback-child",
+          completionWake: "always",
+          continuationPending: false,
+          runStatus: "completed",
+          now,
+        });
+        let commands = 0;
+        const rate = (rating: DelegatedTaskRating | null, taskId = child.taskId) =>
+          orchestrator.dispatch({
+            type: "delegated_task.feedback.set",
+            commandId: CommandId.make(`command:task-feedback:${++commands}`),
+            parentThreadId,
+            taskId,
+            rating,
+          });
+        const parent = orchestrator.getThreadProjection(parentThreadId);
+        const task = Effect.map(parent, ({ subagents }) =>
+          subagents.find((candidate) => candidate.id === child.taskId),
+        );
+
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(rate("accepted"))));
+        assert.isTrue(
+          Exit.isFailure(yield* Effect.exit(rate("accepted", NodeId.make("node:not-a-task")))),
+        );
+        yield* orchestrator.recoverDelegatedTasks;
+        const ended = yield* parent;
+        assert.isUndefined((yield* task)?.feedback);
+
+        yield* TestClock.adjust("1 hour");
+        yield* rate("accepted");
+        assert.equal((yield* task)?.feedback?.rating, "accepted");
+        yield* rate("rejected");
+        const rated = yield* task;
+        assert.equal(rated?.feedback?.rating, "rejected");
+        assert.equal(rated?.status, "completed");
+        assert.deepEqual((yield* parent).updatedAt, ended.updatedAt);
+        // A rating leaves the stored row equal to what a writer that read it expects.
+        const { committed } = yield* (yield* EventSink.EventSinkV2).writeIfSubagentUnchanged({
+          expected: rated!,
+          events: [
+            {
+              id: EventId.make("event:task-feedback-unchanged"),
+              type: "subagent.updated",
+              threadId: parentThreadId,
+              occurredAt: now,
+              payload: rated!,
+            },
+          ],
+        });
+        assert.isTrue(committed);
+
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make("command:task-feedback-follow-up"),
+          threadId: child.childThreadId,
+          messageId: MessageId.make("message:task-feedback-follow-up"),
+          text: "Now fix it.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
+        const followUp = (yield* parent).subagents.find(
+          (candidate) => candidate.prompt === "Now fix it.",
+        );
+        assert.isDefined(followUp);
+        assert.isUndefined(followUp?.feedback);
+        assert.equal((yield* task)?.feedback?.rating, "rejected");
+
+        yield* rate(null);
+        assert.isDefined(yield* task);
+        assert.isUndefined((yield* task)?.feedback);
       }),
     );
 

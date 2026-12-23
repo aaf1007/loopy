@@ -237,6 +237,8 @@ const VcsStatusLocalShape = {
   hasPrimaryRemote: Schema.Boolean,
   isDefaultRef: Schema.Boolean,
   refName: Schema.NullOr(GitRefName),
+  /** The commit HEAD names. Absent before the first commit and from older servers. */
+  headSha: Schema.optional(TrimmedNonEmptyStringSchema),
   hasWorkingTreeChanges: Schema.Boolean,
   workingTree: Schema.Struct({
     // Absolute worktree root on the environment that every files[].path is

@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   globalIdleCompaction,
   idleCompactionPatch,
+  isDelegatedTaskModelSettingKey,
   isNullableProjectSettingsOverride,
   readsIdleCompactionModes,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
@@ -350,6 +351,8 @@ export function planScopedSettingsPatch(
                   (key === "defaultModelSelection" ||
                     key === "sourceControlWriterModelSelection" ||
                     key === "reviewGuideModelSelection" ||
+                    isDelegatedTaskModelSettingKey(key) ||
+                    key === "implementationReviewModelSelection" ||
                     key === "textGenerationModelSelection") &&
                   (value.instanceId !== undefined || value.model !== undefined)
                 ) {

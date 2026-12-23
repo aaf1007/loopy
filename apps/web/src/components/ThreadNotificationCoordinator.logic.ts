@@ -1,8 +1,12 @@
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import type { ProjectProfile } from "@t3tools/client-runtime/state/project-profiles";
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
+import type { NotificationState, NotificationStates } from "@t3tools/contracts/settings";
 import {
   effectiveSnoozed,
   type ThreadSnoozeShell,
@@ -12,8 +16,42 @@ import {
   buildSidebarProjectSnapshots,
   createSidebarProjectScopeResolver,
 } from "../sidebarProjectGrouping";
+import type { SidebarThreadStatus } from "./Sidebar.logic";
 
 export type ThreadNotificationKind = "input" | "completion";
+
+/** The setting that decides whether this event may alert. */
+export function notificationStateOf(
+  kind: ThreadNotificationKind,
+  status: SidebarThreadStatus,
+): NotificationState {
+  if (kind === "completion") return "completion";
+  return status === "approval" ||
+    status === "failed" ||
+    status === "limited" ||
+    status === "request"
+    ? status
+    : "input";
+}
+
+/**
+ * A thread has one status, so a request nobody wants to hear about would hide the state
+ * beneath it, such as a completion while a guest message waits.
+ */
+export function withoutMutedRequests(
+  thread: EnvironmentThreadShell,
+  states: NotificationStates,
+): EnvironmentThreadShell {
+  if (states.approval && states.input && states.request) return thread;
+  const subagentState = thread.pendingSubagentRequest === "approval" ? "approval" : "input";
+  return {
+    ...thread,
+    hasPendingApprovals: thread.hasPendingApprovals && states.approval,
+    hasPendingUserInput: thread.hasPendingUserInput && states.input,
+    pendingSubagentRequest: states[subagentState] ? (thread.pendingSubagentRequest ?? null) : null,
+    pendingGuestMessageCount: states.request ? (thread.pendingGuestMessageCount ?? 0) : 0,
+  };
+}
 
 /** Only a known project outside the chosen profile can be quieted. */
 export function isOutsideNotificationFocus(input: {

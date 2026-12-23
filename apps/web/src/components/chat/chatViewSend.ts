@@ -22,7 +22,7 @@ import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
 } from "../../lib/attachmentUploadQueue";
-import { findRevertCheckpoint } from "../../session-logic";
+import type { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-rewind";
 import { type ChatMessage } from "../../types";
 import { randomUUID } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -48,7 +48,7 @@ import {
   waitForRevertedMessage,
 } from "../ChatView.logic";
 import { readPreparedConnection } from "../../state/session";
-import { recallComposerMessage } from "./composerPromptHistory";
+import { recallComposerMessage } from "@t3tools/client-runtime/composer-recall";
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.

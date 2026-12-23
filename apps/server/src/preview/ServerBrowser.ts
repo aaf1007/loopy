@@ -40,6 +40,7 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
   PreviewClearProfileError,
+  PreviewPointerArrival,
   type PreviewEvent,
   type PreviewNavStatus,
   type PreviewSessionSnapshot,
@@ -95,6 +96,12 @@ import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import { presentAsChrome, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
+import {
+  AgentCursor,
+  type AgentCursorMessage,
+  agentPointer,
+  type PointerReporter,
+} from "./AgentCursor.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 
@@ -121,8 +128,9 @@ const RECORDING_SCREENCAST = { format: "jpeg", quality: 90, everyNthFrame: 1 } a
 const RECORDING_BINARY_EXPORT_MIN_BYTES = 8 * 1024 * 1024;
 const RECORDING_DOWNLOAD_TIMEOUT_MS = 5_000;
 const decodeViewportSetting = Schema.decodeUnknownSync(PreviewViewportSettingSchema);
-const AGENT_CURSOR_MOVE_MS = 160;
-const AGENT_CURSOR_CLICK_LEAD_MS = 40;
+const DESKTOP_WATCHER = "desktop";
+const RECORDING_WATCHER = "recording";
+const isPointerArrival = Schema.is(PreviewPointerArrival);
 /** A dialog blocks page script, so a desktop size read gives up after this. */
 const DESKTOP_VIEWPORT_READ_TIMEOUT = "1 second";
 /** A desktop page that keeps its size draws nothing on a resize, so the wait gives up. */
@@ -237,13 +245,7 @@ export type ServerBrowserViewerOutput =
       readonly editable: boolean;
     }
   | { readonly _tag: "clipboard"; readonly text: string }
-  | {
-      readonly _tag: "pointer";
-      readonly phase: "move" | "click";
-      readonly x: number;
-      readonly y: number;
-      readonly sequence: number;
-    }
+  | ({ readonly _tag: "pointer" } & AgentCursorMessage)
   | {
       readonly _tag: "fileChooser";
       readonly id: string;
@@ -321,7 +323,8 @@ interface ViewerState {
 
 interface EncoderWindow {
   __t3Recorder: {
-    cursor(x: number, y: number, click: boolean): void;
+    /** Resolves once the cursor has landed. */
+    cursor(message: AgentCursorMessage): Promise<void> | undefined;
     frame(data: string, width: number): Promise<boolean>;
     stop(): Promise<{ mimeType: string | null; count: number; bytes: number }>;
     chunk(index: number): Promise<string>;
@@ -354,6 +357,7 @@ interface ServerTab {
   readonly networkEntries: Array<PreviewAutomationNetworkEntry>;
   readonly actionTimeline: Array<PreviewAutomationActionEvent>;
   readonly control: SessionControl;
+  readonly cursor: AgentCursor;
   agentOperating: boolean;
   fileChooserIntercepted: boolean;
   readonly onFileChooser: (chooser: FileChooser) => void;
@@ -583,7 +587,8 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
-  const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
+  const agentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
+  const agentTurns = yield* agentActivity.changes;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const runSyncExit = Effect.runSyncExitWith(yield* Effect.context<never>());
@@ -1149,9 +1154,10 @@ const make = Effect.gen(function* () {
     if (!desktop) await recordCopies(cdp);
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
-    const control = new SessionControl(snapshot.automationOwner ?? null, () =>
-      ServerBrowserPage.invalidateRefs(page),
-    );
+    const control = new SessionControl(snapshot.automationOwner ?? null, () => {
+      ServerBrowserPage.invalidateRefs(page);
+      tab.cursor.hide();
+    });
     let pendingFileChooserOffer = Promise.resolve();
     const tab: ServerTab = {
       threadId: ThreadId.make(snapshot.threadId),
@@ -1169,6 +1175,10 @@ const make = Effect.gen(function* () {
       networkEntries: [],
       actionTimeline: [],
       control,
+      cursor: new AgentCursor(
+        () => cursorWatchers(tab),
+        (message) => sendCursor(tab, message),
+      ),
       agentOperating: false,
       fileChooserIntercepted: false,
       onFileChooser: (chooser) => {
@@ -1607,14 +1617,18 @@ const make = Effect.gen(function* () {
     if (tab.fileChooser === open) closeFileChooser(tab);
     return true;
   };
-  const uploadFiles = async (tab: ServerTab, input: PreviewAutomationUploadInput) => {
+  const uploadFiles = async (
+    tab: ServerTab,
+    input: PreviewAutomationUploadInput,
+    pointer: PointerReporter,
+  ) => {
     const relative = input.paths.find((path) => !NodePath.isAbsolute(path));
     if (relative !== undefined)
       throw new ServerBrowserPage.ServerBrowserOperationError({
         tag: "PreviewAutomationExecutionError",
         message: `Upload paths must be absolute: ${relative}`,
       });
-    if (await ServerBrowserPage.setInputFiles(tab.page, input)) return undefined;
+    if (await ServerBrowserPage.setInputFiles(tab.page, input, pointer)) return undefined;
     const open = tab.fileChooser;
     if (!open)
       throw new ServerBrowserPage.ServerBrowserOperationError({
@@ -2451,38 +2465,26 @@ const make = Effect.gen(function* () {
       }
     });
 
-  let pointerSequence = 0;
-  const pointerFor =
-    (tab: ServerTab): ServerBrowserPage.PointerReporter =>
-    async ({ x, y }, phase) => {
-      const encoder = tab.recording?.encoder;
+  const cursorWatchers = (tab: ServerTab) => [
+    ...[...tab.viewers].map((viewer) => viewer.id),
+    ...(tab.desktop && desktopChannel.isShown(tab) ? [DESKTOP_WATCHER] : []),
+    ...(tab.recording ? [RECORDING_WATCHER] : []),
+  ];
 
-      if (tab.viewers.size === 0 && !encoder && !tab.desktop) return;
-      const show = (next: "move" | "click") => {
-        const sequence = ++pointerSequence;
-        for (const viewer of tab.viewers)
-          viewer.push({ _tag: "pointer", phase: next, x, y, sequence });
-        if (tab.desktop)
-          runFork(
-            desktopChannel.pointer(
-              { threadId: tab.threadId, tabId: tab.tabId },
-              { phase: next, x, y },
-            ),
-          );
-        void encoder
-          ?.evaluate(
-            ([px, py, click]) =>
-              (globalThis as unknown as EncoderWindow).__t3Recorder?.cursor(px, py, click),
-            [x, y, next === "click"] as const,
-          )
-          .catch(constVoid);
-      };
-      show("move");
-      await sleepUntil(Date.now() + AGENT_CURSOR_MOVE_MS);
-      if (phase !== "click") return;
-      show("click");
-      await sleepUntil(Date.now() + AGENT_CURSOR_CLICK_LEAD_MS);
-    };
+  const sendCursor = (tab: ServerTab, message: AgentCursorMessage) => {
+    for (const viewer of tab.viewers) viewer.push({ _tag: "pointer", ...message });
+    if (tab.desktop)
+      runFork(desktopChannel.pointer({ threadId: tab.threadId, tabId: tab.tabId }, message));
+    void tab.recording?.encoder
+      .evaluate(
+        (next) => (globalThis as unknown as EncoderWindow).__t3Recorder.cursor(next),
+        message,
+      )
+      .then(
+        () => tab.cursor.arrived(RECORDING_WATCHER, message.sequence, true),
+        () => tab.cursor.left(RECORDING_WATCHER),
+      );
+  };
 
   const recordAction = <A>(tab: ServerTab, action: string, run: () => Promise<A>): Promise<A> => {
     const event: {
@@ -2799,6 +2801,7 @@ const make = Effect.gen(function* () {
         } finally {
           tab.agentOperating = false;
           updateFileChooserInterception(tab);
+          if (!(await runPromise(agentActivity.active(tab.threadId)))) tab.cursor.hideSoon();
           if (generation !== tab.control.generation) ServerBrowserPage.invalidateRefs(tab.page);
         }
       },
@@ -2812,9 +2815,15 @@ const make = Effect.gen(function* () {
     deadlineMs: number,
   ) => {
     const input = request.input;
+    const pointer = agentPointer(
+      tab,
+      tab.page.viewportSize() ?? tab.desktopViewport ?? UNATTACHED_FILL_VIEWPORT,
+      deadlineMs,
+    );
     switch (request.operation) {
       case "navigate": {
         const navigateInput = input as PreviewAutomationNavigateInput;
+        await pointer(null, "navigate");
         await recordAction(tab, "navigate", () =>
           navigate(
             tab,
@@ -2925,25 +2934,25 @@ const make = Effect.gen(function* () {
           timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
         };
         await recordAction(tab, "click", () =>
-          ServerBrowserPage.click(tab.page, clickInput, pointerFor(tab)),
+          ServerBrowserPage.click(tab.page, clickInput, pointer),
         );
         return undefined;
       }
       case "hover":
         return recordAction(tab, "hover", () =>
-          ServerBrowserPage.hover(tab.page, input as PreviewAutomationHoverInput, pointerFor(tab)),
+          ServerBrowserPage.hover(tab.page, input as PreviewAutomationHoverInput, pointer),
         );
       case "select":
         return recordAction(tab, "select", () =>
-          ServerBrowserPage.select(tab.page, input as PreviewAutomationSelectInput),
+          ServerBrowserPage.select(tab.page, input as PreviewAutomationSelectInput, pointer),
         );
       case "drag":
         return recordAction(tab, "drag", () =>
-          ServerBrowserPage.drag(tab.page, input as PreviewAutomationDragInput, pointerFor(tab)),
+          ServerBrowserPage.drag(tab.page, input as PreviewAutomationDragInput, pointer),
         );
       case "upload":
         return recordAction(tab, "upload", () =>
-          uploadFiles(tab, input as PreviewAutomationUploadInput),
+          uploadFiles(tab, input as PreviewAutomationUploadInput, pointer),
         );
       case "type": {
         // As for click: typing stops at the broker's deadline instead of running on after the reply.
@@ -2951,15 +2960,17 @@ const make = Effect.gen(function* () {
           ...(input as PreviewAutomationTypeInput),
           timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
         };
-        return recordAction(tab, "type", () => ServerBrowserPage.type(tab.page, typeInput));
+        return recordAction(tab, "type", () =>
+          ServerBrowserPage.type(tab.page, typeInput, pointer),
+        );
       }
       case "press":
         return recordAction(tab, "press", () =>
-          ServerBrowserPage.press(tab.page, input as PreviewAutomationPressInput),
+          ServerBrowserPage.press(tab.page, input as PreviewAutomationPressInput, pointer),
         );
       case "scroll":
         return recordAction(tab, "scroll", () =>
-          ServerBrowserPage.scroll(tab.page, input as PreviewAutomationScrollInput),
+          ServerBrowserPage.scroll(tab.page, input as PreviewAutomationScrollInput, pointer),
         );
       case "evaluate":
         return ServerBrowserPage.evaluate(
@@ -3293,7 +3304,9 @@ const make = Effect.gen(function* () {
         if (next._tag === "frame") runFork(next.ack);
         // State a stalled viewer cannot miss compacts its backlog. It runs
         // synchronously so an older compaction can never land after a newer one.
-        else if (["gone", "reconnect", "control", "viewport", "fileChooser"].includes(next._tag)) {
+        else if (
+          ["gone", "reconnect", "control", "viewport", "fileChooser", "pointer"].includes(next._tag)
+        ) {
           const dropped = runSyncExit(Queue.clear(output));
           if (dropped._tag === "Failure") return;
           const items = [...dropped.value, next];
@@ -3331,6 +3344,7 @@ const make = Effect.gen(function* () {
         Effect.promise(async () => {
           await tab.control.disconnect(viewer.id, () => releaseViewerInput(viewer, session));
           tab.viewers.delete(viewer);
+          tab.cursor.left(viewer.id);
           broadcastControl(tab);
           reportLiveTabs();
         }),
@@ -3408,6 +3422,7 @@ const make = Effect.gen(function* () {
       });
     });
     void broadcastViewport(tab).catch(constVoid);
+    if (tab.cursor.current) viewer.push({ _tag: "pointer", ...tab.cursor.current });
     yield* Effect.promise(() => startScreencast(1));
     // An idle page does not repaint for a new screencast, so the viewer
     // starts from a still unless a live frame beat it.
@@ -3416,6 +3431,10 @@ const make = Effect.gen(function* () {
       output,
       input: (raw: unknown) =>
         Effect.promise(async () => {
+          if (isPointerArrival(raw)) {
+            tab.cursor.arrived(viewer.id, raw.sequence, raw.drawn);
+            return;
+          }
           if (!viewer.canOperate) return;
           const message = asRecord(raw);
           if (!message) return;
@@ -3512,7 +3531,21 @@ const make = Effect.gen(function* () {
   );
   // The desktop keeps the tabs an agent uses focused until its turn ends, not just per command.
   yield* Stream.fromSubscription(agentTurns).pipe(
-    Stream.runForEach((change) => desktopChannel.turn(change.threadId, change.active)),
+    Stream.runForEach((change) => {
+      if (!change.active)
+        for (const tab of tabs.values()) if (tab.threadId === change.threadId) tab.cursor.hide();
+      return desktopChannel.turn(change.threadId, change.active);
+    }),
+    Effect.forkScoped,
+  );
+  yield* desktopChannel.pointerArrivals.pipe(
+    Stream.runForEach((arrival) =>
+      Effect.sync(() =>
+        tabs
+          .get(tabKey(arrival.threadId, arrival.tabId))
+          ?.cursor.arrived(DESKTOP_WATCHER, arrival.sequence, arrival.drawn),
+      ),
+    ),
     Effect.forkScoped,
   );
   // Reconnect returned pages immediately so all clients keep receiving URL and title changes.

@@ -1,6 +1,8 @@
 import {
+  type EnvironmentId,
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
+  type SentReviewComment,
   VcsUnsupportedOperationError,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -16,9 +18,13 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentQueryAtomFamily,
   createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentRpcSubscriptionAtomFamily,
   type QueryAnswerHandler,
 } from "./runtime.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { createEnvironmentSessionAtoms } from "./session.ts";
+
+const NO_SENT_COMMENTS: ReadonlyArray<SentReviewComment> = [];
 
 interface PreviewRevisionState {
   readonly key: string | null;
@@ -35,6 +41,8 @@ export function createReviewEnvironmentAtoms<R, E>(
       ReviewDiffPreviewInput,
       ReviewDiffPreviewResult
     >;
+    /** Each change of the returned signal re-reads the environment's previews and their patches. */
+    readonly diffPreviewRefreshTrigger?: (environmentId: EnvironmentId) => Atom.Atom<unknown>;
   } = {},
 ) {
   const patchReads = Semaphore.makeUnsafe(4);
@@ -73,6 +81,7 @@ export function createReviewEnvironmentAtoms<R, E>(
       return yield* request(WS_METHODS.reviewGetDiffPreview, input);
     }),
     ...(options.onDiffPreviewAnswer === undefined ? {} : { onAnswer: options.onDiffPreviewAnswer }),
+    refreshTrigger: ({ environmentId }) => options.diffPreviewRefreshTrigger?.(environmentId),
   });
   // A file patch is a slice of the comparison its preview generated, so a preview revision
   // requested after the patch was read makes it stale. A read that overlaps the revision's own
@@ -110,7 +119,31 @@ export function createReviewEnvironmentAtoms<R, E>(
       return revision;
     });
   };
+  const sessions = createEnvironmentSessionAtoms(runtime);
+  const liveSentComments = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:review:sent-comments",
+    tag: WS_METHODS.reviewCommentsSubscribe,
+  });
+  const sentComments = Atom.family((target: Parameters<typeof liveSentComments>[0]) =>
+    Atom.make((get) => {
+      const config = get(sessions.initialConfigValueAtom(target.environmentId));
+      return config?.environment.capabilities.sentReviewComments === true
+        ? Option.getOrElse(AsyncResult.value(get(liveSentComments(target))), () => NO_SENT_COMMENTS)
+        : NO_SENT_COMMENTS;
+    }),
+  );
   return {
+    /** A thread's sent diff comments; none on a server that does not track them. */
+    sentComments,
+    setCommentResolved: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:review:set-comment-resolved",
+      tag: WS_METHODS.reviewCommentsSetResolved,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.threadId, input.contextId]),
+      },
+    }),
     branchCommits: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:review:branch-commits",
       tag: WS_METHODS.reviewGetBranchCommits,
@@ -147,6 +180,18 @@ export function createReviewEnvironmentAtoms<R, E>(
                 );
           }),
         ),
+    }),
+    implementationReviewPreview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:implementation-review:preview",
+      tag: WS_METHODS.implementationReviewPreview,
+    }),
+    startImplementationReview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:implementation-review:start",
+      tag: WS_METHODS.implementationReviewStart,
+    }),
+    stopImplementationReview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:implementation-review:stop",
+      tag: WS_METHODS.implementationReviewStop,
     }),
     diffFileContents: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:review:diff-file-contents",

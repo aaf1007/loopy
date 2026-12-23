@@ -50,6 +50,7 @@ import type { ThreadMoveAvailability } from "./threadOrder";
 
 import { relativeTime } from "../../lib/time";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
+import type { HomeProjectScope } from "../home/homeProjectScope";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 import {
@@ -515,6 +516,7 @@ export interface ThreadListV2ProjectItem {
   readonly scopeKey: string;
   readonly title: string;
   readonly project: EnvironmentProject | null;
+  readonly scope: HomeProjectScope;
   readonly count: number;
   readonly expanded: boolean;
 }
@@ -544,6 +546,17 @@ export function isThreadListV2ListItem(value: {
   );
 }
 
+/** Scopes are rebuilt with every project list, but an unchanged project keeps its object. */
+function sameProjects(
+  previous: ReadonlyArray<EnvironmentProject>,
+  projects: ReadonlyArray<EnvironmentProject>,
+) {
+  return (
+    previous.length === projects.length &&
+    previous.every((project, index) => project === projects[index])
+  );
+}
+
 /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
 export function threadListV2ListItemsAreEqual(
   previous: ThreadListV2ListItem,
@@ -555,6 +568,8 @@ export function threadListV2ListItemsAreEqual(
         previous.type === "v2-project" &&
         previous.key === item.key &&
         previous.project === item.project &&
+        sameProjects(previous.scope.projects, item.scope.projects) &&
+        sameProjects(previous.scope.allProjects, item.scope.allProjects) &&
         previous.title === item.title &&
         previous.count === item.count &&
         previous.expanded === item.expanded

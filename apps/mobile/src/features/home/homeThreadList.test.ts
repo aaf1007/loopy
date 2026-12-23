@@ -13,7 +13,11 @@ import {
 } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { groupHomeWorktrees } from "./homeWorktrees";
-import { buildThreadListV2ListItems, buildThreadListV2Items } from "../threads/threadListV2";
+import {
+  buildThreadListV2ListItems,
+  buildThreadListV2Items,
+  threadListV2ListItemsAreEqual,
+} from "../threads/threadListV2";
 
 function makeProject(
   input: Partial<EnvironmentProject> & Pick<EnvironmentProject, "environmentId" | "id" | "title">,
@@ -118,6 +122,28 @@ describe("home project scopes", () => {
       "v2-working-shelf",
       "busy",
     ]);
+  });
+
+  it("redraws a project header when its pin changes, not when the list is rebuilt", () => {
+    const project = makeProject({
+      id: ProjectId.make("app"),
+      title: "App",
+      environmentId: EnvironmentId.make("local"),
+    });
+    const header = (projects: EnvironmentProject[]) =>
+      groupHomeProjects(
+        [],
+        buildHomeProjectScopes({ projects, environmentId: null, projectGroupingMode: "separate" }),
+        new Set(),
+      )[0]!;
+
+    expect(threadListV2ListItemsAreEqual(header([project]), header([project]))).toBe(true);
+    expect(
+      threadListV2ListItemsAreEqual(
+        header([project]),
+        header([{ ...project, pinnedAt: "2026-06-02T00:00:00.000Z" }]),
+      ),
+    ).toBe(false);
   });
 
   it("nests active chats by checkout and keeps idle, pinned, and settled rows accessible", () => {

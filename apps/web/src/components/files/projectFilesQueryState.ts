@@ -53,10 +53,14 @@ interface ProjectQueryState<A> {
 }
 
 interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult> {
+  /** The version last read from disk. `data` can be a draft that started from an older one. */
+  readonly revision: string | undefined;
   readonly readError: ProjectReadFileError | null;
   readonly isMissing: boolean;
   readonly isNotFile: boolean;
   readonly isFile: boolean;
+  /** The last disk read, without an unsaved or unconfirmed edit. */
+  readonly savedContents: string | null;
 }
 
 function getProjectEntriesQueryAtom(
@@ -80,6 +84,7 @@ export function getProjectFileQueryAtom(
     input: {
       cwd,
       relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
+      forEdit: true,
       ...(relativePath === LOOPY_PROJECT_FILE_NAME || relativePath === LEGACY_PROJECT_FILE_NAME
         ? { allowMissing: true }
         : {}),
@@ -328,6 +333,7 @@ export function useProjectFileQuery(
 
   return {
     data,
+    revision: readData?.revision,
     error:
       !isQueryEnabled || fileAccess.isPending
         ? null
@@ -342,6 +348,7 @@ export function useProjectFileQuery(
     isNotFile,
     // A folder error overrides cached contents retained across failed refreshes.
     isFile: !isNotFile && (data !== null || readError?.failure === "binary_file"),
+    savedContents: isMissing ? null : (readData?.contents ?? null),
     refresh,
   };
 }

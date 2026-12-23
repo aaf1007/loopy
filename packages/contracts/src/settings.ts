@@ -22,11 +22,17 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
+import {
+  DELEGATED_TASK_MODEL_SETTINGS,
+  DelegatedTaskReserve,
+  delegatedTaskModelFields,
+} from "./delegatedTask.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
+import { ImplementationReviewer } from "./implementationReview.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import { ThemeDitherOverride } from "./themeDither.ts";
 import {
@@ -299,6 +305,22 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+// Each key defaults on its own, so a state added later starts on for saved settings that lack it.
+const NotificationStateEnabled = Schema.Boolean.pipe(
+  Schema.withDecodingDefault(Effect.succeed(true)),
+);
+/** Which thread states may alert on this device, through any channel `NotificationMode` allows. */
+export const NotificationStates = Schema.Struct({
+  completion: NotificationStateEnabled,
+  failed: NotificationStateEnabled,
+  approval: NotificationStateEnabled,
+  input: NotificationStateEnabled,
+  limited: NotificationStateEnabled,
+  request: NotificationStateEnabled,
+});
+export type NotificationStates = typeof NotificationStates.Type;
+export type NotificationState = keyof NotificationStates;
+
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
@@ -440,6 +462,7 @@ export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
+  notificationStates: NotificationStates.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
@@ -1242,6 +1265,8 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
   "reviewGuideInstructions",
+  ...Object.values(DELEGATED_TASK_MODEL_SETTINGS),
+  "implementationReviewModelSelection",
   "sourceControlWritingStyle",
   "removeAgentCreditsOnMerge",
   "branchNamingMode",
@@ -1280,6 +1305,8 @@ export const ProjectSettingsOverrides = Schema.Struct({
   sourceControlWriterModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
+  ...delegatedTaskModelFields(Schema.optionalKey(Schema.NullOr(ModelSelection))),
+  implementationReviewModelSelection: Schema.optionalKey(Schema.NullOr(ImplementationReviewer)),
   sourceControlWritingStyle: Schema.optionalKey(SourceControlWritingStyleSetting),
   removeAgentCreditsOnMerge: Schema.optionalKey(Schema.Boolean),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),
@@ -1320,6 +1347,8 @@ const NULLABLE_PROJECT_SETTINGS_OVERRIDES: ReadonlySet<ProjectScopedServerSettin
   "defaultModelSelection",
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
+  ...Object.values(DELEGATED_TASK_MODEL_SETTINGS),
+  "implementationReviewModelSelection",
   "pullRequestMergeMethod",
   "sidebarAutoSettleAfterDays",
 ]);
@@ -1409,6 +1438,12 @@ const UsageHistoryRetentionDays = Schema.Union([
   Schema.Int.check(Schema.isGreaterThan(0)),
   Schema.Literal("unlimited"),
 ]);
+
+export const MAX_DELEGATION_DEPTH = 10;
+const DelegateTaskMaxDepth = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_DELEGATION_DEPTH }),
+);
+const DelegateTaskMaxLiveChildren = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 }));
 
 const CloudSpeechCredential = SettingsSecretValue.pipe(
   Schema.withDecodingDefault(Effect.succeed("")),
@@ -1545,6 +1580,12 @@ export const ServerSettings = Schema.Struct({
   linkedEnvironmentsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Beta: durable workflows from the workflows folder of the T3 home. Off runs none of them. */
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** How many levels of `delegate_task` children may sit below a top-level thread. */
+  delegateTaskMaxDepth: DelegateTaskMaxDepth.pipe(Schema.withDecodingDefault(Effect.succeed(3))),
+  /** How many `delegate_task` children of one thread may be unfinished at once. */
+  delegateTaskMaxLiveChildren: DelegateTaskMaxLiveChildren.pipe(
+    Schema.withDecodingDefault(Effect.succeed(8)),
+  ),
   /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
@@ -1624,6 +1665,21 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   reviewGuideInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** The model `delegate_task` uses for a role when the call names none. Null inherits the parent's. */
+  ...delegatedTaskModelFields(
+    Schema.NullOr(ModelSelection).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  ),
+  /** One whole value: a patch replaces it. */
+  delegatedTaskReserve: Schema.NullOr(DelegatedTaskReserve).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /**
+   * The reviewer approved to read finished implementation tasks. It counts only as a project's own
+   * override: read it with `resolveImplementationReviewer`, never as a default.
+   */
+  implementationReviewModelSelection: Schema.NullOr(ImplementationReviewer).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
 
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -1983,6 +2039,8 @@ export const ServerSettingsPatch = Schema.Struct({
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
+  delegateTaskMaxDepth: Schema.optionalKey(DelegateTaskMaxDepth),
+  delegateTaskMaxLiveChildren: Schema.optionalKey(DelegateTaskMaxLiveChildren),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
@@ -2022,6 +2080,9 @@ export const ServerSettingsPatch = Schema.Struct({
   reviewGuidesEnabled: Schema.optionalKey(Schema.Boolean),
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
+  ...delegatedTaskModelFields(Schema.optionalKey(Schema.NullOr(ModelSelection))),
+  delegatedTaskReserve: Schema.optionalKey(Schema.NullOr(DelegatedTaskReserve)),
+  implementationReviewModelSelection: Schema.optionalKey(Schema.NullOr(ImplementationReviewer)),
   pullRequestMergeMethod: Schema.optionalKey(Schema.NullOr(PullRequestMergeMethod)),
   observability: Schema.optionalKey(
     Schema.Struct({
@@ -2114,6 +2175,7 @@ export function requiredScopesForProjectMutation(
 
 export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),
+  notificationStates: Schema.optionalKey(NotificationStates),
   inAppNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
   chatWidth: Schema.optionalKey(ChatWidth),

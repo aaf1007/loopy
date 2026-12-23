@@ -3,7 +3,7 @@ import { m } from "~/i18n/messages";
 import { FILL_PREVIEW_VIEWPORT, type ScopedThreadRef } from "@t3tools/contracts";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
-import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
+import { GripVerticalIcon, PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -464,6 +464,7 @@ function MiniPlayerShell({
   const canvas = useChatCanvas();
   const gestureRef = useRef<PreviewMiniPlayerGesture | null>(null);
   const captureRef = useRef<HTMLElement | null>(null);
+  const [gestureActive, setGestureActive] = useState(false);
   // Touch toggles the pill after the tap's click so that click cannot land on the newly opened pill.
   const [pillOpen, setPillOpen] = useState(false);
   const handleTappedRef = useRef(false);
@@ -495,13 +496,19 @@ function MiniPlayerShell({
     const gesture = gestureRef.current;
     if (!gesture) return null;
     gestureRef.current = null;
+    setGestureActive(false);
     handleTappedRef.current = false;
     const handle = captureRef.current;
     captureRef.current = null;
     if (handle?.hasPointerCapture(gesture.pointerId)) {
       handle.releasePointerCapture(gesture.pointerId);
     }
-    if (gesture.direction === null) return gesture;
+    if (gesture.direction === null) {
+      if (gesture.moved && frame) {
+        usePreviewMiniPlayerStore.getState().rememberPosition(threadRef, sourceKey, frame);
+      }
+      return gesture;
+    }
     useHeldSourceSize.setState((state) => (state?.key === heldSourceKey ? null : state), true);
     const settled =
       frame && container
@@ -553,6 +560,7 @@ function MiniPlayerShell({
       useHeldSourceSize.setState({ key: heldSourceKey, source: sourceSize }, true);
     }
     event.currentTarget.setPointerCapture(event.pointerId);
+    setGestureActive(true);
     event.preventDefault();
     event.stopPropagation();
   };
@@ -597,6 +605,10 @@ function MiniPlayerShell({
 
   return (
     <div className="pointer-events-none absolute inset-0">
+      {/* Electron guests can take the pointer mid-drag even after setPointerCapture. */}
+      {gestureActive && frame ? (
+        <div aria-hidden="true" className="pointer-events-auto absolute inset-0 z-[49]" />
+      ) : null}
       {frame ? (
         <section
           aria-label={label}
@@ -613,7 +625,7 @@ function MiniPlayerShell({
           <div
             ref={handleRef}
             data-pill-open={pillOpen ? "" : undefined}
-            className="group pointer-events-auto absolute z-[49] size-3 touch-none cursor-grab active:cursor-grabbing pointer-coarse:-m-2.5 pointer-coarse:size-8"
+            className="group pointer-events-auto absolute z-[49] touch-none cursor-grab active:cursor-grabbing pointer-coarse:-m-1.5 pointer-coarse:p-1.5"
             style={{ right: pillInset, top: pillInset }}
             onPointerDown={(event) => beginGesture(event, null)}
             onPointerMove={handlePointerMove}
@@ -626,62 +638,69 @@ function MiniPlayerShell({
               setPillOpen((open) => !open);
             }}
           >
-            <div
-              role={recording ? "status" : undefined}
-              aria-label={recording ? gt("Recording preview") : undefined}
-              aria-hidden={!recording}
-              className="absolute right-0 top-0 size-2 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-data-pill-open:opacity-0 pointer-coarse:right-2.5 pointer-coarse:top-2.5"
-            >
-              <span
-                className={cn(
-                  "block size-2 rounded-full shadow-sm ring-1 ring-background/70",
-                  recording
-                    ? "bg-destructive motion-safe:animate-status-pulse"
-                    : "bg-foreground/25",
-                )}
-              />
-            </div>
-            <div className="pointer-events-none absolute right-0 top-0 flex h-8 cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-pill-open:pointer-events-auto group-data-pill-open:opacity-100 active:cursor-grabbing pointer-coarse:right-2.5 pointer-coarse:top-2.5">
+            <div className="flex items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 shadow-lg/20">
               {recording ? (
-                <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
+                <span
+                  role="status"
+                  aria-label={gt("Recording preview")}
+                  className="flex size-6 shrink-0 items-center justify-center"
+                >
                   <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
                 </span>
               ) : null}
+              <div className="sr-only flex items-center gap-0.5 group-hover:not-sr-only group-focus-within:not-sr-only group-data-pill-open:not-sr-only">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={gt("Open preview in right panel")}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={onOpenInPanel}
+                      />
+                    }
+                  >
+                    <PanelRightIcon />
+                  </TooltipTrigger>
+                  <TooltipPopup side="top">
+                    <T>Open in right panel</T>
+                  </TooltipPopup>
+                </Tooltip>
+                {pillActions}
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={gt("Close floating preview")}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={close}
+                      />
+                    }
+                  >
+                    <XIcon />
+                  </TooltipTrigger>
+                  <TooltipPopup side="top">
+                    <T>Close floating preview</T>
+                  </TooltipPopup>
+                </Tooltip>
+              </div>
+              {/* Last, so opening the pill leaves the grip, not a button, under the pointer. */}
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={gt("Open preview in right panel")}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={onOpenInPanel}
+                    <div
+                      data-preview-mini-player-grip
+                      className="relative flex h-7 w-5 shrink-0 items-center justify-center text-muted-foreground sm:h-6"
                     />
                   }
                 >
-                  <PanelRightIcon />
+                  <GripVerticalIcon className="size-4" />
                 </TooltipTrigger>
                 <TooltipPopup side="top">
-                  <T>Open in right panel</T>
-                </TooltipPopup>
-              </Tooltip>
-              {pillActions}
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={gt("Close floating preview")}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={close}
-                    />
-                  }
-                >
-                  <XIcon />
-                </TooltipTrigger>
-                <TooltipPopup side="top">
-                  <T>Close floating preview</T>
+                  <T>Drag to move</T>
                 </TooltipPopup>
               </Tooltip>
             </div>

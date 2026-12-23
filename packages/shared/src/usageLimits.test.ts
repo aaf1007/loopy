@@ -133,6 +133,50 @@ describe("new thread model fallback", () => {
     ["antigravity", ["gemini-weekly"], "claude-opus-5-5", false, undefined, undefined],
     ["antigravity", ["3p-weekly"], "claude-opus-5-5", true, undefined, undefined],
     ["antigravity", ["gemini-weekly"], "antigravity-default", true, undefined, undefined],
+    [
+      "antigravity",
+      ["gemini-carbon-wtu-weekly"],
+      "antigravity-default",
+      true,
+      undefined,
+      undefined,
+    ],
+    [
+      "antigravity",
+      ["gemini-carbon-wtu-weekly"],
+      "gemini-3.8-flash-high",
+      false,
+      undefined,
+      undefined,
+    ],
+    ["antigravity", ["gemini-argon-wtu-weekly"], "gemini-4-carbon", false, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "gemini-4-argon", false, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "gemini-pro-agent", true, undefined, undefined],
+    [
+      "antigravity",
+      ["gemini-argon-wtu-weekly"],
+      "gemini-pro-orchestrator-g1-pro",
+      true,
+      undefined,
+      undefined,
+    ],
+    [
+      "antigravity",
+      ["gemini-carbon-5h"],
+      "gemini-pro-orchestrator-neon",
+      false,
+      undefined,
+      undefined,
+    ],
+    ["antigravity", ["gemini-carbon-5h"], "ag/gemini-4-carbon(high)", true, undefined, undefined],
+    ["antigravity", ["3p-weekly"], "ag/gemini-3.1-pro-high", false, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "ag/claude-opus-4-6-thinking", false, undefined, undefined],
+    ["antigravity", ["3p-weekly"], "gpt-oss-120b-medium", true, undefined, undefined],
+    ["antigravity", ["claude-quota"], "gpt-oss-120b-medium", false, undefined, undefined],
+    ["antigravity", ["gemini-quota"], "gemini-4-carbon", false, undefined, undefined],
+    ["antigravity", ["claude-weekly"], "gemini", false, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "ag/claude", false, undefined, undefined],
+    ["antigravity", ["new-bucket"], "gemini-3.8-flash-high", true, undefined, undefined],
     ["codex", ["individual"], "gpt-5.5", true, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode/big-pickle", false, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode-go/big-pickle", true, undefined, undefined],
@@ -1699,7 +1743,7 @@ describe("/usage-limits", () => {
         [],
         now,
       )?.accounts.map((account) => account.id),
-    ).toEqual(["workspace-a-fresh", "codex"]);
+    ).toEqual(["codex", "workspace-a-fresh"]);
     expect(
       collectProviderUsageLimits(
         selected.instanceId,
@@ -1707,7 +1751,196 @@ describe("/usage-limits", () => {
         [],
         now,
       )?.accounts.map((account) => account.id),
-    ).toEqual(["workspace-a-fresh", "codex", "workspace-b"]);
+    ).toEqual(["codex", "workspace-a-fresh", "workspace-b"]);
+  });
+
+  describe("with several logins of one provider", () => {
+    // Two unnamed Google sign-ins, told apart only by the fingerprint their quota read reports.
+    const google = (instanceId: string, usedPercent: number, account = instanceId) =>
+      provider({
+        instanceId: ProviderInstanceId.make(instanceId),
+        driver: ProviderDriverKind.make("antigravity"),
+        displayName: "Antigravity",
+        auth: { status: "authenticated", type: "oauth", label: "Google AI Pro" },
+        usageLimits: {
+          checkedAt: limits.checkedAt,
+          credentialFingerprint: account,
+          windows: [
+            {
+              id: "gemini-5h",
+              kind: "session",
+              label: "Gemini · 5-hour",
+              usedPercent,
+              windowDurationMins: 300,
+              resetsAt: "2026-09-03T14:00:00.000Z",
+            },
+          ],
+        },
+      });
+    const personal = google("antigravity", 11);
+    const work = google("antigravity_work", 36);
+    const signedOut: ServerProvider = {
+      ...work,
+      status: "warning",
+      auth: { status: "unauthenticated" },
+      usageLimits: undefined,
+    };
+    const hubOf = (...accounts: readonly UsageLimitSourceAccount[]) => [
+      { ...sources[0]!, accounts },
+    ];
+    const rows = (
+      selection: ServerProvider,
+      providers: readonly ServerProvider[],
+      hubs: Parameters<typeof collectProviderUsageLimits>[2] = [],
+    ) =>
+      collectProviderUsageLimits(selection.instanceId, providers, hubs, now)?.accounts.map(
+        (account) => ({
+          connection: account.instanceId ?? account.id,
+          left: account.limits.unavailable
+            ? "unavailable"
+            : 100 - account.limits.windows[0]!.usedPercent,
+          ...(account.active ? { active: true } : {}),
+        }),
+      );
+    const workFirst = [
+      { connection: "antigravity_work", left: 64, active: true },
+      { connection: "antigravity", left: 89 },
+    ];
+    const workUnavailable = [
+      { connection: "antigravity_work", left: "unavailable", active: true },
+      { connection: "antigravity", left: 89 },
+    ];
+
+    it("puts the selected login first, and follows a changed selection", () => {
+      const claude = provider({
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        usageLimits: limits,
+      });
+      expect(rows(work, [claude, personal, work])).toEqual(workFirst);
+      expect(rows(personal, [claude, personal, work])).toEqual([
+        { connection: "antigravity", left: 89, active: true },
+        { connection: "antigravity_work", left: 64 },
+      ]);
+      expect(rows(work, [claude, work])).toEqual([{ connection: "antigravity_work", left: 64 }]);
+    });
+
+    it.each<[string, ServerProvider]>([
+      ["its sign-in expired", signedOut],
+      ["it has reported nothing yet", { ...work, usageLimits: undefined }],
+      ["it is disabled", { ...work, enabled: false }],
+      ["it is not installed", { ...work, installed: false }],
+      [
+        "its driver is unavailable",
+        {
+          ...work,
+          enabled: false,
+          installed: false,
+          status: "error",
+          availability: "unavailable",
+          auth: { status: "unknown" },
+          usageLimits: undefined,
+        },
+      ],
+      [
+        "its read failed",
+        {
+          ...work,
+          usageLimits: {
+            checkedAt: limits.checkedAt,
+            windows: [],
+            unavailable: { reason: "probeFailed" },
+          },
+        },
+      ],
+    ])("shows the selected login as unavailable when %s", (_, selection) => {
+      expect(rows(selection, [personal, selection])).toEqual(workUnavailable);
+    });
+
+    it("lists nothing when the only login has no reading", () => {
+      expect(rows(signedOut, [signedOut])).toBeUndefined();
+      expect(rows(signedOut, [signedOut, { ...personal, enabled: false }])).toBeUndefined();
+    });
+
+    it("names a same-login alias's fresher reading after the selected instance", () => {
+      const alias = google("antigravity_alias", 40, "antigravity_work");
+      const fresher = {
+        ...alias,
+        displayName: "Alias",
+        usageLimits: { ...alias.usageLimits!, checkedAt: "2026-09-03T11:30:00.000Z" },
+      };
+      for (const providers of [
+        [personal, work, fresher],
+        [fresher, personal, work],
+      ]) {
+        expect(rows(work, providers)).toEqual([
+          { connection: "antigravity_work", left: 60, active: true },
+          { connection: "antigravity", left: 89 },
+        ]);
+      }
+      expect(rows(work, [work, fresher])).toEqual([{ connection: "antigravity_work", left: 60 }]);
+      const report = collectProviderUsageLimits(work.instanceId, [work, fresher], [], now);
+      expect(report?.accounts[0]).toMatchObject({
+        displayName: "Antigravity",
+        resetCreditInput: { instanceId: "antigravity_alias" },
+      });
+    });
+
+    it("recognizes the selected login in a hub it does not go through", () => {
+      const email = "work@example.com";
+      const other = { id: "other", driver: work.driver, usageLimits: personal.usageLimits! };
+      const same = { id: "same", driver: work.driver, email, usageLimits: work.usageLimits! };
+      const expired = { ...signedOut, auth: { ...signedOut.auth, email } };
+      expect(rows(expired, [expired], hubOf(other, same))).toEqual([
+        { connection: "hub:same", left: 64, active: true },
+        { connection: "hub:other", left: 89 },
+      ]);
+      expect(rows(signedOut, [signedOut], hubOf(other))).toEqual([
+        { connection: "antigravity_work", left: "unavailable", active: true },
+        { connection: "hub:other", left: 89 },
+      ]);
+    });
+
+    it("marks one account when hubs repeat the selected login", () => {
+      const email = "work@example.com";
+      const same = { id: "same", driver: work.driver, email, usageLimits: work.usageLimits! };
+      const failed: ServerProvider = {
+        ...work,
+        auth: { ...work.auth, email },
+        usageLimits: {
+          checkedAt: limits.checkedAt,
+          windows: [],
+          unavailable: { reason: "probeFailed" },
+        },
+      };
+      expect(rows(failed, [personal, failed], hubOf(same))).toEqual([
+        { connection: "antigravity_work", left: "unavailable", active: true },
+        { connection: "hub:same", left: 64 },
+        { connection: "antigravity", left: 89 },
+      ]);
+      const expired = { ...signedOut, auth: { ...signedOut.auth, email } };
+      const second = { ...hubOf(same)[0]!, id: UsageLimitSourceId.make("second") };
+      expect(rows(expired, [personal, expired], [...hubOf(same), second])).toEqual([
+        { connection: "hub:same", left: 64, active: true },
+        { connection: "second:same", left: 64 },
+        { connection: "antigravity", left: 89 },
+      ]);
+    });
+
+    it("marks no account for an instance whose hub picks one per request", () => {
+      const routed = {
+        ...signedOut,
+        auth: { status: "authenticated" as const, endpoint: "http://hub:8317" },
+      };
+      const pool = hubOf(
+        { id: "a", driver: work.driver, usageLimits: personal.usageLimits! },
+        { id: "b", driver: work.driver, usageLimits: work.usageLimits! },
+      );
+      expect(rows(routed, [routed], pool)).toEqual([
+        { connection: "hub:a", left: 89 },
+        { connection: "hub:b", left: 64 },
+      ]);
+    });
   });
 
   it("supports a source-only provider and keeps duplicates when the native probe failed", () => {

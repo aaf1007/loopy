@@ -28,8 +28,10 @@ export function useReviewCommentSelectionController(input: {
   readonly threadId?: ThreadId;
   readonly selectedSection: ReviewSectionItem | null;
   readonly nativeReviewDiffData: NativeReviewDiffData;
+  /** Where the file viewer finds a file of the diff; null when it cannot show it. */
+  readonly viewerPath: (filePath: string) => string | null;
 }) {
-  const { environmentId, nativeReviewDiffData, selectedSection, threadId } = input;
+  const { environmentId, nativeReviewDiffData, selectedSection, threadId, viewerPath } = input;
   const gt = useGT();
   const navigation = useNavigation();
   const [sheetId] = useState(nextReviewSheetId);
@@ -49,7 +51,7 @@ export function useReviewCommentSelectionController(input: {
   const hasRangeTarget =
     activeCommentTarget !== null && activeCommentTarget.startIndex !== activeCommentTarget.endIndex;
 
-  const openReviewCommentSheet = () => {
+  const openReviewCommentSheet = (filePath: string) => {
     if (!environmentId || !threadId) {
       return;
     }
@@ -57,6 +59,7 @@ export function useReviewCommentSelectionController(input: {
     navigation.navigate("ThreadReviewComment", {
       environmentId,
       threadId,
+      viewerPath: viewerPath(filePath),
     });
   };
 
@@ -77,7 +80,7 @@ export function useReviewCommentSelectionController(input: {
         title: gt("Comment on {range}", {
           range: formatReviewSelectedRangeLabel(activeCommentTarget),
         }),
-        onOpenComment: openReviewCommentSheet,
+        onOpenComment: () => openReviewCommentSheet(activeCommentTarget.filePath),
       }
     : pendingRange
       ? { title: gt("Select range end"), onOpenComment: null }
@@ -115,10 +118,17 @@ export function useReviewCommentSelectionController(input: {
       return;
     }
 
-    if (pendingRange && pendingRange.filePath === target.filePath) {
+    // Lines revealed since the range started move its first line, but not that line's row id.
+    const rangeStart =
+      pendingRange && nativeReviewDiffData.commentTargetsByRowId.get(pendingRange.rowId);
+    if (pendingRange && rangeStart && pendingRange.filePath === target.filePath) {
       completeReviewCommentRange(
         scope,
-        buildReviewCommentTarget(pendingRange, pendingRange.lineIndex, target.lineIndex),
+        buildReviewCommentTarget(
+          { ...pendingRange, lines: target.lines },
+          rangeStart.lineIndex,
+          target.lineIndex,
+        ),
       );
       return;
     }
@@ -131,7 +141,7 @@ export function useReviewCommentSelectionController(input: {
       startIndex: target.lineIndex,
       endIndex: target.lineIndex,
     });
-    openReviewCommentSheet();
+    openReviewCommentSheet(target.filePath);
   };
 
   return {

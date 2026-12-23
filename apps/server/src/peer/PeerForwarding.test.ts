@@ -33,6 +33,7 @@ import * as SourceControlRepositoryService from "../sourceControl/SourceControlR
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
+import * as AgentSettingsChanges from "../agentSettings/AgentSettingsChanges.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -269,7 +270,10 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
       Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
-      Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+      Layer.provide([
+        Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+        Layer.mock(AgentSettingsChanges.AgentSettingsChanges)({}),
+      ]),
       Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
     ),
   );
@@ -350,9 +354,10 @@ const makeLaptop = Effect.gen(function* () {
         ServerSettings.layerTest(),
         // No thread here delegated to the box, so a send there is no follow-up.
         Layer.mock(RemoteDelegation.RemoteDelegation)({
-          followUp: (_scope, _environmentId, _request, sent) => Effect.succeed(sent),
+          followUp: (_scope, _environmentId, _request, send) => send,
         }),
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+        Layer.mock(AgentSettingsChanges.AgentSettingsChanges)({}),
       ),
     ),
     Layer.fresh,

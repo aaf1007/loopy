@@ -2,6 +2,7 @@ import { useLocale } from "gt-react-native";
 import { useEffect } from "react";
 
 import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter";
+import { NO_FILE_CONTEXTS, reviewContextSource } from "./reviewFileContext";
 import type { ReviewSectionItem } from "./reviewModel";
 import {
   getCachedReviewParsedDiff,
@@ -52,7 +53,11 @@ function prewarmReviewDiffSection(input: {
     diff: section.diff,
     locale,
   });
-  getCachedNativeReviewDiffData({ parsedDiff, comments: [] });
+  getCachedNativeReviewDiffData({
+    parsedDiff,
+    comments: [],
+    fileContexts: reviewContextSource(section) ? NO_FILE_CONTEXTS : null,
+  });
 }
 
 function getReviewDiffPrewarmSections(input: {

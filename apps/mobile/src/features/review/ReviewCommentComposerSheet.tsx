@@ -1,4 +1,4 @@
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { TextInputWrapper } from "expo-paste-input";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
@@ -13,9 +13,11 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { cn } from "../../lib/cn";
+import { fileCommentComposerContext } from "../../lib/composerContext";
 import type { DraftComposerImageAttachment } from "../../lib/composerImages";
 import { convertPastedImagesToAttachments, pickComposerImages } from "../../lib/composerImages";
 import { useNativePaste } from "../../lib/useNativePaste";
+import { uuidv4 } from "../../lib/uuid";
 import { scheduleUnusedComposerAttachmentCleanup } from "../../state/use-composer-drafts";
 import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
 import { appendReviewCommentToDraft } from "../../state/use-thread-composer-state";
@@ -26,18 +28,23 @@ import {
   getSelectedReviewCommentLines,
   useReviewCommentTarget,
 } from "./reviewCommentSelection";
+import { fileRoutePathSegments } from "../files/filePath";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { changeTone, DiffTokenText, ReviewChangeBar } from "./reviewDiffRendering";
 import { highlightReviewSelectedLines } from "./highlightReviewSelectedLines";
 
 const REVIEW_COMMENT_PREVIEW_MAX_LINES = 5;
+// The preview is not virtualized, and a range over a file can cover all of it.
+const REVIEW_COMMENT_PREVIEW_MAX_ROWS = 200;
 const NO_LINES: ReturnType<typeof getSelectedReviewCommentLines> = [];
 const NO_HIGHLIGHTS: ReturnType<typeof highlightReviewSelectedLines> = {};
 
 type ReviewCommentComposerSheetProps = StaticScreenProps<{
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  /** Where the file viewer finds the commented file; null when it cannot show it. */
+  readonly viewerPath?: string | null;
 }>;
 
 export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProps) {
@@ -47,7 +54,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   const { themeAppearance: selectedTheme } = useAppearancePreferences();
   const target = useReviewCommentTarget();
   const { codeSurface } = useAppearanceCodeSurface();
-  const { environmentId, threadId } = props.route.params;
+  const { environmentId, threadId, viewerPath } = props.route.params;
   const [commentText, setCommentText] = useState("");
   const [attachments, setAttachments] = useState<ReadonlyArray<DraftComposerImageAttachment>>([]);
   const attachmentsRef = useRef(attachments);
@@ -77,14 +84,22 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   }
   const [previewFile, setPreviewFile] = useState<FilePreviewSource | null>(null);
 
-  const { selectedLines, highlightedLinesById } = useMemo(() => {
-    if (!target) return { selectedLines: NO_LINES, highlightedLinesById: NO_HIGHLIGHTS };
+  const { selectedLines, previewLines, highlightedLinesById } = useMemo(() => {
+    if (!target) {
+      return {
+        selectedLines: NO_LINES,
+        previewLines: NO_LINES,
+        highlightedLinesById: NO_HIGHLIGHTS,
+      };
+    }
     const lines = getSelectedReviewCommentLines(target);
+    const preview = lines.slice(0, REVIEW_COMMENT_PREVIEW_MAX_ROWS);
     return {
       selectedLines: lines,
+      previewLines: preview,
       highlightedLinesById: highlightReviewSelectedLines({
         filePath: target.filePath,
-        lines,
+        lines: preview,
         theme: selectedTheme,
       }),
     };
@@ -113,6 +128,19 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   const dismissComposer = () => {
     clearReviewCommentTarget();
     navigation.goBack();
+  };
+  const openFile = () => {
+    if (!viewerPath) return;
+    const line = selectedLines.find((candidate) => candidate.newLineNumber !== null)?.newLineNumber;
+    clearReviewCommentTarget();
+    navigation.dispatch(
+      StackActions.replace("ThreadFile", {
+        environmentId: String(environmentId),
+        threadId: String(threadId),
+        path: fileRoutePathSegments(viewerPath),
+        ...(line ? { line: String(line) } : {}),
+      }),
+    );
   };
   const handleNativePaste = useNativePaste((uris) => {
     void (async () => {
@@ -147,7 +175,17 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
     appendReviewCommentToDraft({
       environmentId,
       threadId,
-      text: formatReviewCommentContext(target, commentText),
+      comment:
+        target.fileContents === undefined || firstNumber === null || lastNumber === null
+          ? formatReviewCommentContext(target, commentText)
+          : fileCommentComposerContext({
+              id: uuidv4(),
+              filePath: target.filePath,
+              startLine: firstNumber,
+              endLine: lastNumber,
+              text: commentText,
+              contents: target.fileContents,
+            }),
       attachments: attachmentsRef.current,
     });
     scheduleUnusedComposerAttachmentCleanup(attachmentsRef.current);
@@ -157,7 +195,23 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
 
   return (
     <View className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Add Comment")} onClose={dismissComposer} />
+      <SheetHeader
+        title={gt("Add Comment")}
+        onClose={dismissComposer}
+        actions={
+          target && viewerPath
+            ? [
+                {
+                  accessibilityLabel: gt("Open file"),
+                  icon: "doc.text",
+                  // Leaving closes the sheet, which would drop what was written.
+                  disabled: commentText.trim().length > 0 || attachments.length > 0,
+                  onPress: openFile,
+                },
+              ]
+            : undefined
+        }
+      />
       <KeyboardSheetBody
         toolbar={
           target ? (
@@ -222,7 +276,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                   style={{ height: previewHeight }}
                 >
                   <View style={{ minWidth: previewViewportWidth }}>
-                    {selectedLines.map((line) => {
+                    {previewLines.map((line) => {
                       const lineNumber = getReviewUnifiedLineNumber(line);
 
                       return (
@@ -247,6 +301,9 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                         </View>
                       );
                     })}
+                    {previewLines.length < selectedLines.length ? (
+                      <Text className="px-4 py-1 font-mono text-2xs text-foreground-muted">…</Text>
+                    ) : null}
                   </View>
                 </ScrollView>
               </ScrollView>

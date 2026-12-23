@@ -346,13 +346,18 @@ Agent tabs have separate storage and share a Chromium process. Take control befo
 typing into an agent's tab, then release control when you want the agent to
 continue. Read-only connections can watch without changing the page.
 
+While an agent works in a tab, its cursor stays on the page and names what it is
+doing, such as **Click** or **Type**. A click waits, for up to 1.5 seconds, until
+the cursor has reached its target on a watching device. Recordings that an agent
+makes label the cursor in English.
+
 While you have control, the tab works with your device: text the page copies or
 cuts goes to your clipboard, a file picker on the page opens your device's
 picker, and a finished download is offered for you to save. Popups such as
 sign-in windows open as their own tabs. Downloads stay on the host until the
 tab closes. Audio does not play on your device.
 
-On a phone, tap the floating preview's corner dot to show its controls, then
+On a phone, tap the grip in the floating preview's corner to show its controls, then
 **Pop into separate window** to keep watching in picture-in-picture over other
 apps.
 
@@ -568,6 +573,10 @@ management is available through `t3 auth --help`.
 When the app connects to more than one environment, choose one at the top of the
 page. A desktop app with **Local environment** off can manage a background
 service on the same machine this way, including its Loopy Connect link.
+
+In the mobile app, open **Settings → Environments** and choose an environment to
+see its authorized clients and pairing links and revoke them. Create links on web
+or desktop.
 
 A session with an open connection stays listed after its access credential
 expires.

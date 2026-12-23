@@ -40,6 +40,7 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { refreshDelegatedWork } from "../../state/delegatedWork";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   enumerateDays,
@@ -92,8 +93,11 @@ import {
   speedCostSegments,
   tokenTypeSegments,
 } from "./usageBreakdown";
+import { delegatedWorkInput } from "./delegatedWork.logic";
+import { DelegatedWorkReport } from "./DelegatedWorkReport";
 import {
   METRIC_OPTIONS,
+  VIEW_OPTIONS,
   WINDOW_OPTIONS,
   resolveUsageShortcut,
   type UsageMetric,
@@ -111,7 +115,7 @@ import {
 } from "./usagePagePreferences";
 
 function isUsageMetric(value: string | null | undefined): value is UsageMetric {
-  return METRIC_OPTIONS.some((option) => option.value === value);
+  return VIEW_OPTIONS.some((option) => option.value === value);
 }
 
 function isUsageWindowDays(value: number): value is UsagePagePreferences["windowDays"] {
@@ -185,11 +189,14 @@ export function UsagePage() {
   const locale = useLocale();
   const m = useMessages();
   const shortcutTitle = (
-    option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
+    option: (typeof VIEW_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
   ) => {
-    const shortcut = shortcutLabelForCommand(keybindings, option.command, {
-      context: { usagePageOpen: true },
-    });
+    const shortcut =
+      option.command === undefined
+        ? null
+        : shortcutLabelForCommand(keybindings, option.command, {
+            context: { usagePageOpen: true },
+          });
     return shortcut
       ? gt("{label} ({shortcut})", { label: m(option.label), shortcut })
       : m(option.label);
@@ -204,8 +211,9 @@ export function UsagePage() {
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
+  const showingTasks = metric === "tasks";
   const profiles = useUiStateStore((state) => state.projectProfiles);
-  const scoped = !showingLimits && !!preferences.profileId;
+  const scoped = !showingLimits && !showingTasks && !!preferences.profileId;
   const profile = profiles.find(({ id }) => id === preferences.profileId);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
@@ -333,7 +341,10 @@ export function UsagePage() {
     }
     refreshingRef.current = true;
     setIsRefreshing(true);
-    void refresh(nextWindow).finally(() => {
+    const pending = showingTasks
+      ? refreshDelegatedWork(selectedEnvironmentIds, delegatedWorkInput(nextWindow))
+      : refresh(nextWindow);
+    void pending.finally(() => {
       refreshingRef.current = false;
       setIsRefreshing(false);
     });
@@ -380,7 +391,7 @@ export function UsagePage() {
           end: formatDayShort(shownWindow.untilDay, locale),
         });
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
-  const metricOptionLabel = METRIC_OPTIONS.find((option) => option.value === metric)?.label;
+  const metricOptionLabel = VIEW_OPTIONS.find((option) => option.value === metric)?.label;
   const topbarContent = (
     <div className="grid w-full min-w-0 grid-cols-1 items-center gap-x-3 gap-y-1 py-2 @md/usage-header:grid-cols-[minmax(0,1fr)_auto] @4xl/usage-header:flex">
       <WorkspaceBreadcrumb ariaLabel={gt("Usage breadcrumb")} className="min-w-0">
@@ -396,7 +407,7 @@ export function UsagePage() {
             selectedEnvironments={visibleSelection}
             selectedEnvironmentIds={selectedEnvironmentIds}
             onSelectionChange={setSelectedEnvironmentIds}
-            showUsageStatus={!showingLimits}
+            showUsageStatus={!showingLimits && !showingTasks}
             refreshing={refreshingUsage}
             isPartial={isPartial}
             duplicateSources={merged.duplicateSources}
@@ -446,7 +457,7 @@ export function UsagePage() {
             if (isUsageMetric(value)) selectMetric(value);
           }}
         >
-          {METRIC_OPTIONS.map((option) => (
+          {VIEW_OPTIONS.map((option) => (
             <Toggle key={option.value} value={option.value} title={shortcutTitle(option)}>
               {m(option.label)}
             </Toggle>
@@ -456,7 +467,7 @@ export function UsagePage() {
           onClick={refreshWindow}
           aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
           aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+          disabled={isRefreshing || (!showingLimits && !showingTasks && !canReadDiagnostics)}
           size="icon-sm"
           variant="ghost"
         >
@@ -502,7 +513,7 @@ export function UsagePage() {
             <SelectValue>{metricOptionLabel && m(metricOptionLabel)}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            {METRIC_OPTIONS.map((option) => (
+            {VIEW_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value} title={shortcutTitle(option)}>
                 {m(option.label)}
               </SelectItem>
@@ -513,7 +524,7 @@ export function UsagePage() {
           onClick={refreshWindow}
           aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
           aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+          disabled={isRefreshing || (!showingLimits && !showingTasks && !canReadDiagnostics)}
           size="icon-sm"
           variant="ghost"
         >
@@ -533,7 +544,7 @@ export function UsagePage() {
 
         <ScrollArea className="min-h-0 flex-1" observeContent>
           <WorkspacePageContainer width="wide">
-            {!showingLimits && (
+            {!showingLimits && !showingTasks && (
               <UsageProfileFilter
                 profiles={profiles}
                 profileId={preferences.profileId}
@@ -571,6 +582,12 @@ export function UsagePage() {
                 hiddenProviders={hiddenProviders}
                 now={limitsNow}
               />
+            ) : showingTasks ? (
+              <DelegatedWorkReport
+                selectedEnvironmentIds={selectedEnvironmentIds}
+                hiddenProviders={hiddenProviders}
+                input={delegatedWorkInput(window)}
+              />
             ) : shown === null ? (
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (
@@ -605,7 +622,7 @@ export function UsagePage() {
           </WorkspacePageContainer>
         </ScrollArea>
       </div>
-      {showingLimits || scoped ? null : (
+      {showingLimits || showingTasks || scoped ? null : (
         <UsageModelDialogHost
           models={merged.models}
           environments={selectedEnvironments}

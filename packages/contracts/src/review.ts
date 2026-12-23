@@ -31,6 +31,7 @@ export const ReviewDiffPreviewInput = Schema.Struct({
   metadataOnly: Schema.optionalKey(Schema.Boolean),
   file: Schema.optionalKey(
     Schema.Struct({
+      // Relative to the repository root, or an absolute host path that names its own repository.
       path: Schema.NonEmptyString,
       previousPath: Schema.NullOr(Schema.NonEmptyString),
       sourceKind: Schema.Literals(["working-tree", "branch-range", "commit"]),

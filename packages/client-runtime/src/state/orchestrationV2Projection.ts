@@ -1,7 +1,9 @@
 import { applyThreadPullRequestLinkUpdate } from "../threadPullRequests.ts";
 import {
   applyOrchestrationV2ThreadVisit,
+  applySubagentFeedback,
   isQueuedProviderThreadPlaceholder,
+  withRecordedSubagentFeedback,
 } from "@t3tools/contracts";
 import type {
   OrchestrationV2DomainEvent,
@@ -378,11 +380,19 @@ export function applyOrchestrationV2ProjectionEvent(
         ...base,
         subagents: upsertEntity(
           base.subagents,
-          restoreSubagentBodies(
-            event.payload,
+          withRecordedSubagentFeedback(
             base.subagents.find((subagent) => subagent.id === event.payload.id),
+            restoreSubagentBodies(
+              event.payload,
+              base.subagents.find((subagent) => subagent.id === event.payload.id),
+            ),
           ),
         ),
+      };
+    case "subagent.feedback-updated":
+      return {
+        ...projection,
+        subagents: applySubagentFeedback(projection.subagents, event.payload),
       };
     case "provider-session.attached":
     case "provider-session.updated":

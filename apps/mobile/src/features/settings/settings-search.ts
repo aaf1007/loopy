@@ -20,6 +20,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("pair", { $context: "settings search keyword" }),
     msg("add environment", { $context: "settings search keyword" }),
     msg("remote", { $context: "settings search keyword" }),
+    msg("authorized clients", { $context: "settings search keyword" }),
+    msg("revoke access", { $context: "settings search keyword" }),
     "tailscale",
   ],
   SettingsNotifications: [
@@ -27,6 +29,11 @@ const SETTINGS_SEARCH_TERMS = {
     msg("alerts", { $context: "settings search keyword" }),
     msg("live activity", { $context: "settings search keyword" }),
     msg("agent activity", { $context: "settings search keyword" }),
+    msg("notify me about", { $context: "settings search keyword" }),
+    msg("completions", { $context: "settings search keyword" }),
+    msg("failures", { $context: "settings search keyword" }),
+    msg("approval requests", { $context: "settings search keyword" }),
+    msg("input requests", { $context: "settings search keyword" }),
   ],
   SettingsAppearance: [
     msg("theme", { $context: "settings search keyword" }),
@@ -102,6 +109,8 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsThreads: [
     msg("new threads", { $context: "settings search keyword" }),
+    msg("default model", { $context: "settings search keyword" }),
+    msg("fallback model", { $context: "settings search keyword" }),
     msg("default workspace", { $context: "settings search keyword" }),
     msg("default permissions", { $context: "settings search keyword" }),
     msg("access", { $context: "settings search keyword" }),
@@ -110,6 +119,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("browser access", { $context: "settings search keyword" }),
     msg("auto-settle", { $context: "settings search keyword" }),
     msg("settle", { $context: "settings search keyword" }),
+    msg("pull requests", { $context: "settings search keyword" }),
     msg("snooze", { $context: "settings search keyword" }),
     msg("usage limits", { $context: "settings search keyword" }),
     msg("auto-resume", { $context: "settings search keyword" }),
@@ -129,6 +139,8 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsProviderAccounts: [
     msg("provider accounts", { $context: "settings search keyword" }),
+    msg("enable provider", { $context: "settings search keyword" }),
+    msg("disable provider", { $context: "settings search keyword" }),
     "codex",
     "claude",
     "cursor",
@@ -136,6 +148,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg("sign in", { $context: "settings search keyword" }),
     msg("login", { $context: "settings search keyword" }),
     msg("auth", { $context: "settings search keyword" }),
+    msg("hide models", { $context: "settings search keyword" }),
+    msg("favorite models", { $context: "settings search keyword" }),
+    msg("model order", { $context: "settings search keyword" }),
   ],
   SettingsEnvironmentSourceControl: [
     "git",
@@ -153,6 +168,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("branch prefix", { $context: "settings search keyword" }),
     msg("submodules", { $context: "settings search keyword" }),
     msg("start from remote", { $context: "settings search keyword" }),
+    msg("cleanup", { $context: "settings search keyword" }),
   ],
   SettingsLabs: [
     msg("beta", { $context: "settings search keyword" }),
@@ -167,6 +183,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("provider updates", { $context: "settings search keyword" }),
     msg("restart", { $context: "settings search keyword" }),
     msg("manage environments", { $context: "settings search keyword" }),
+    msg("cleanup", { $context: "settings search keyword" }),
+    msg("storage", { $context: "settings search keyword" }),
   ],
   SettingsAbout: [
     msg("version", { $context: "settings search keyword" }),

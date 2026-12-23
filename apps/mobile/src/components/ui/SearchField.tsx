@@ -1,5 +1,11 @@
 import type { RefObject } from "react";
-import { Pressable, TextInput, type TextInputInstance, View } from "react-native";
+import {
+  Pressable,
+  TextInput,
+  type TextInputInstance,
+  type TextInputProps,
+  View,
+} from "react-native";
 
 import { SymbolView } from "./AppSymbol";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
@@ -12,6 +18,10 @@ export interface SearchFieldProps {
   readonly placeholder: string;
   readonly value: string;
   readonly onChangeText: (value: string) => void;
+  readonly inputProps?: Pick<
+    TextInputProps,
+    "maxLength" | "onBlur" | "onFocus" | "onSubmitEditing" | "submitBehavior"
+  >;
 }
 
 export function SearchField({
@@ -22,6 +32,7 @@ export function SearchField({
   placeholder,
   value,
   onChangeText,
+  inputProps,
 }: SearchFieldProps) {
   const { scale, mediumIconSize } = useAndroidControlSizing();
   return (
@@ -39,6 +50,7 @@ export function SearchField({
         tintColorClassName="accent-foreground-muted"
       />
       <TextInput
+        {...inputProps}
         ref={inputRef}
         accessibilityLabel={accessibilityLabel}
         autoFocus={autoFocus}

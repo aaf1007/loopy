@@ -5,6 +5,7 @@ import {
   DesktopBrowserEvent,
   type DesktopBrowserEvent as DesktopBrowserEventType,
   type PreviewAutomationLoadError,
+  type PreviewPointerAction,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as NodePath from "node:path";
@@ -16,6 +17,7 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { createAgentPresses, type PressKind, pressKind } from "./AgentPresses.ts";
 import { createCdpRelayConnection, type CdpRelayConnection } from "./CdpRelay.ts";
 import {
   type FrameDetachWatch,
@@ -57,6 +59,15 @@ export interface DesktopBrowserTabDebugger {
   readonly debugger: Electron.Debugger;
   /** Runs after the server clears the tab's cookies, so state kept beside them goes too. */
   readonly cookiesCleared?: () => Promise<void>;
+}
+
+export interface DesktopBrowserPointer {
+  readonly key: DesktopBrowserTabKey;
+  readonly phase: "move" | "click" | "hide";
+  readonly x: number;
+  readonly y: number;
+  readonly sequence?: number | undefined;
+  readonly action?: PreviewPointerAction | undefined;
 }
 
 const keyOf = ({ threadId, tabId }: DesktopBrowserTabKey) => `${threadId}\u0000${tabId}`;
@@ -126,6 +137,7 @@ interface AttachedTab {
   agentInputAt: number;
   /** When the agent last drove the page with no person's input through a viewer since. */
   agentLedAt: number;
+  readonly agentPresses: ReturnType<typeof createAgentPresses>;
   focusEmulated: boolean;
   focusChange: Promise<void> | null;
   focusUses: number;
@@ -178,12 +190,10 @@ export class DesktopBrowserHost extends Context.Service<
     /** Whether what the page does now follows the agent's input, not a viewer's. */
     readonly agentLedPage: (source: Electron.WebContents) => boolean;
     readonly placeDownload: (source: Electron.WebContents, item: Electron.DownloadItem) => boolean;
-    readonly pointers: Stream.Stream<{
-      readonly key: DesktopBrowserTabKey;
-      readonly phase: "move" | "click";
-      readonly x: number;
-      readonly y: number;
-    }>;
+    /** Whether a press the guest just reported came from the agent. */
+    readonly agentPressed: (source: Electron.WebContents, kind: PressKind) => boolean;
+    readonly pointers: Stream.Stream<DesktopBrowserPointer>;
+    readonly pointerArrived: (key: DesktopBrowserTabKey, sequence: number, drawn: boolean) => void;
     /** Whether a guest needs its frames painted while the panel hides it. */
     readonly painting: Stream.Stream<{
       readonly key: DesktopBrowserTabKey;
@@ -194,12 +204,7 @@ export class DesktopBrowserHost extends Context.Service<
 
 export const make = Effect.gen(function* () {
   const outbox = yield* PubSub.unbounded<DesktopBrowserEventType>();
-  const pointers = yield* PubSub.sliding<{
-    readonly key: DesktopBrowserTabKey;
-    readonly phase: "move" | "click";
-    readonly x: number;
-    readonly y: number;
-  }>(16);
+  const pointers = yield* PubSub.sliding<DesktopBrowserPointer>(16);
   const painting = yield* PubSub.unbounded<{
     readonly key: DesktopBrowserTabKey;
     readonly active: boolean;
@@ -448,6 +453,7 @@ export const make = Effect.gen(function* () {
    * answers nothing pending from the old one. A released relay's screencast has no viewer.
    */
   const dropFocusHolds = (tab: AttachedTab) => {
+    tab.agentPresses.abandon();
     tab.focusPending.clear();
     releaseFocusWhenIdle(tab);
     syncPainting(tab);
@@ -533,10 +539,12 @@ export const make = Effect.gen(function* () {
             if (tab.screencasts.size > 0) return Promise.resolve({});
           }
           // A person's input through a viewer, or Playwright's own housekeeping, is not the agent's.
+          let press: PressKind | null = null;
           if (AGENT_INPUT_METHOD.test(method)) {
             if (owner === undefined || !streamingOwners.has(owner)) {
               tab.agentUsed = true;
               tab.agentLedAt = performance.now();
+              press = pressKind(method, params);
             } else if (method.startsWith("Input.") && !POINTER_TRAVEL.has(params["type"])) {
               tab.agentLedAt = Number.NEGATIVE_INFINITY;
             }
@@ -555,6 +563,7 @@ export const make = Effect.gen(function* () {
                 : paintUntilAnswered(tab, sendUnlessStale);
             return change === null ? run() : change.then(run);
           };
+          if (press !== null) return tab.agentPresses.during(press, holdFocus(tab, owner, forward));
           return method === "Page.captureScreenshot"
             ? takeScreenshot(
                 tab,
@@ -688,6 +697,7 @@ export const make = Effect.gen(function* () {
       pendingDownloadGuid: null,
       agentInputAt: Number.NEGATIVE_INFINITY,
       agentLedAt: Number.NEGATIVE_INFINITY,
+      agentPresses: createAgentPresses(() => performance.now()),
       focusEmulated: false,
       focusChange: null,
       focusUses: 0,
@@ -805,8 +815,9 @@ export const make = Effect.gen(function* () {
       const tab = tabs.get(keyOf(command.value));
       if (!tab) return;
       if (command.value.type === "pointer") {
-        const { threadId, tabId, phase, x, y } = command.value;
-        runFork(PubSub.publish(pointers, { key: { threadId, tabId }, phase, x, y }));
+        const { threadId, tabId, phase, x, y, sequence, action } = command.value;
+        const key = { threadId, tabId };
+        runFork(PubSub.publish(pointers, { key, phase, x, y, sequence, action }));
         return;
       }
       if (command.value.type === "release") {
@@ -827,6 +838,19 @@ export const make = Effect.gen(function* () {
     return tab !== undefined && performance.now() - tab.agentLedAt <= AGENT_INPUT_WINDOW_MS;
   };
 
+  const agentPressed = (source: Electron.WebContents, kind: PressKind) =>
+    [...tabs.values()]
+      .find((candidate) => candidate.debuggee.webContents === source)
+      ?.agentPresses.made(kind) === true;
+
+  const pointerArrived: DesktopBrowserHost["Service"]["pointerArrived"] = (
+    key,
+    sequence,
+    drawn,
+  ) => {
+    if (tabs.has(keyOf(key))) emit({ type: "pointerArrived", ...key, sequence, drawn });
+  };
+
   const announceAll = Effect.suspend(() => {
     // A new backend: the old one's turns ended without telling us.
     agentTurns.clear();
@@ -834,6 +858,7 @@ export const make = Effect.gen(function* () {
       [...tabs.values()],
       (tab) => {
         dropRelay(tab);
+        runFork(PubSub.publish(pointers, { key: tab.key, phase: "hide", x: 0, y: 0 }));
         // Announced once its first page is up.
         if (tab.stopWaiting !== null) return Effect.void;
         const shown = shownTabs.get(keyOf(tab.key));
@@ -869,6 +894,8 @@ export const make = Effect.gen(function* () {
     placeDownload,
     humanStartedDownload,
     agentLedPage,
+    agentPressed,
+    pointerArrived,
   });
 });
 

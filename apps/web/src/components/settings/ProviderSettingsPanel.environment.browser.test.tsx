@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ManagedPolicySummary,
   type ProviderAuthState,
   type ServerProvider,
   type UnifiedSettings,
@@ -23,6 +24,7 @@ const state = vi.hoisted(() => ({
   providerAuthQuery: null as unknown,
   providerAuth: null as ProviderAuthState | null,
   settings: null as unknown as UnifiedSettings,
+  managedPolicy: undefined as ManagedPolicySummary | undefined,
   canManageProviders: true,
   canWriteSettings: true,
   searchTargetId: null as string | null,
@@ -130,6 +132,10 @@ vi.mock(import("../../state/session"), async (original) => {
     readEnvironmentScope: scope as never,
   };
 });
+vi.mock(import("../../state/managedPolicy"), async (original) => ({
+  ...(await original()),
+  useManagedPolicy: () => state.managedPolicy,
+}));
 vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
   useProjects: (() => []) as never,
@@ -230,6 +236,7 @@ function panel(options?: {
 async function setup() {
   await page.viewport(1280, 900);
   state.settings = DEFAULT_UNIFIED_SETTINGS;
+  state.managedPolicy = undefined;
   state.canManageProviders = true;
   state.canWriteSettings = true;
   state.searchTargetId = null;
@@ -284,6 +291,45 @@ describe("EnvironmentProviderSettings routing", () => {
       {},
     );
   });
+
+  it.each([
+    ["resets the text generation model with it", undefined],
+    [
+      "leaves a text generation model the policy locks, so the server accepts the change",
+      { organization: "Acme", lockedSettings: ["textGenerationModelSelection"] },
+    ],
+  ] satisfies ReadonlyArray<readonly [string, ManagedPolicySummary | undefined]>)(
+    "turning off a provider %s",
+    async (_case, managedPolicy) => {
+      await setup();
+      state.managedPolicy = managedPolicy;
+      state.settings = {
+        ...DEFAULT_UNIFIED_SETTINGS,
+        providerInstances: {
+          [customId]: { driver: ProviderDriverKind.make("codex"), displayName: "Work" },
+        },
+        textGenerationModelSelection: { instanceId: customId, model: "chosen" },
+      };
+      await setProviders([{ ...provider(), instanceId: customId }]);
+      await using _screen = await render(panel());
+      await userEvent.click(page.getByRole("switch", { name: "Enable Work" }).first());
+
+      expect(state.mutateProviderInstance).toHaveBeenCalledWith(
+        {
+          operation: "upsert",
+          instanceId: customId,
+          instance: {
+            driver: ProviderDriverKind.make("codex"),
+            enabled: false,
+            displayName: "Work",
+          },
+        },
+        managedPolicy
+          ? {}
+          : { textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection },
+      );
+    },
+  );
 
   it.each([false, true])(
     "builds a custom model save on the last one before its config echo (replied %s)",

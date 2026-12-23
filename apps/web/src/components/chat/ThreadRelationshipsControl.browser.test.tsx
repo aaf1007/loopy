@@ -228,6 +228,60 @@ it("opens an idle child in the thread's place, never beside it", async () => {
   expect(panel().surfaces).toEqual([]);
 });
 
+it("says what kind of task a subagent has and where its model came from", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const { providerInstanceId, updatedAt } = projection.thread;
+  state.projection = {
+    ...projection,
+    subagents: [
+      {
+        id: NodeId.make("agent"),
+        threadId: projection.thread.id,
+        runId: null,
+        parentNodeId: NodeId.make("parent"),
+        origin: "app_owned",
+        createdBy: "agent",
+        driver: "codex",
+        providerInstanceId,
+        providerThreadId: null,
+        childThreadId: ThreadId.make("reviewer"),
+        nativeTaskRef: null,
+        prompt: "Check the change",
+        title: "Reviewer",
+        model: "gpt-5.4-mini",
+        role: "review",
+        modelSource: "fallback",
+        reserveCheck: {
+          account: "Claude",
+          reservePercent: 20,
+          limit: { label: "Weekly", remainingPercent: 8 },
+        },
+        status: "completed",
+        result: null,
+        startedAt: null,
+        completedAt: updatedAt,
+        updatedAt,
+      },
+    ],
+  };
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={EnvironmentId.make("local")}
+      threadId={projection.thread.id}
+      showLineage
+      showSideChats
+    />,
+  );
+  await screen.getByRole("button", { name: /Previous agents/ }).click();
+  await userEvent.hover(screen.getByRole("button", { name: /Reviewer/ }));
+  await expect
+    .element(
+      page.getByText("Review · Approved fallback model · Claude Weekly had 8% left, 20% reserved"),
+    )
+    .toBeVisible();
+});
+
 it("keeps focus on the list when Show more pages reveal the last rows", async () => {
   setup();
   const projection = makeThreadProjectionFixture();

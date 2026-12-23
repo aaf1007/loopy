@@ -176,6 +176,7 @@ export function AccountLimits(props: {
   readonly label: string;
   readonly instanceLabel: string;
   readonly detail: string | undefined;
+  readonly mark?: string | undefined;
   readonly limits: ServerProvider["usageLimits"];
   readonly now: number;
   readonly first: boolean;
@@ -199,15 +200,20 @@ export function AccountLimits(props: {
     >
       <View className="flex-row items-center gap-2">
         <ProviderIcon provider={props.driver} size={16} />
-        <View className="min-w-0 flex-1 flex-row items-baseline gap-2">
-          <Text className="text-base font-t3-medium text-foreground">{props.label}</Text>
-          {props.instanceLabel !== props.label ? (
-            <AccountInstanceLabel key={props.instanceLabel} value={props.instanceLabel} />
-          ) : null}
-          {props.detail ? (
-            <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
-              · {props.detail}
-            </Text>
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-baseline gap-2">
+            <Text className="text-base font-t3-medium text-foreground">{props.label}</Text>
+            {props.instanceLabel !== props.label ? (
+              <AccountInstanceLabel key={props.instanceLabel} value={props.instanceLabel} />
+            ) : null}
+            {props.detail ? (
+              <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
+                · {props.detail}
+              </Text>
+            ) : null}
+          </View>
+          {props.mark ? (
+            <Text className="text-xs font-t3-medium text-foreground-muted">{props.mark}</Text>
           ) : null}
         </View>
         {props.trailing}

@@ -27,6 +27,7 @@ import {
   MessageId,
   EnvironmentId,
   NodeId,
+  ForwardCompatibleOptional,
   ForwardCompatibleUnion,
   ForwardCompatibleUnionArray,
   hasUnknownUnionTag,
@@ -63,7 +64,23 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { BotBinding, BotSelection } from "./bots.ts";
+import {
+  DelegatedTaskModelSource,
+  DelegatedTaskReserveCheck,
+  DelegatedTaskRole,
+} from "./delegatedTask.ts";
+import {
+  ImplementationReview,
+  ImplementationReviewer,
+  ImplementationReviewStatus,
+} from "./implementationReview.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import {
+  DelegatedTaskFeedback,
+  DelegatedTaskRating,
+  DelegatedWork,
+  DelegatedWorkInput,
+} from "./delegatedWork.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
   ThreadLinkedPullRequest,
@@ -147,6 +164,13 @@ export const OrchestrationV2DelegatedFrom = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   title: Schema.String,
+  /**
+   * How many delegations deep this thread is, counted across environments; absent when an older
+   * one delegated it. Read-only, as servers set it: tools never advertise it to agents.
+   */
+  depth: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ readOnly: true }),
+  ),
 });
 export type OrchestrationV2DelegatedFrom = typeof OrchestrationV2DelegatedFrom.Type;
 
@@ -1046,6 +1070,12 @@ export const OrchestrationV2Subagent = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   modelSelection: Schema.optional(ModelSelection),
   executedModel: Schema.optional(Schema.String),
+  /** The role and model source of an app-owned task, as they were when it was requested. */
+  role: ForwardCompatibleOptional(DelegatedTaskRole),
+  modelSource: ForwardCompatibleOptional(DelegatedTaskModelSource),
+  reserveCheck: ForwardCompatibleOptional(DelegatedTaskReserveCheck),
+  /** The latest review of this task's changes by another provider. */
+  review: ForwardCompatibleOptional(ImplementationReview),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
@@ -1069,8 +1099,42 @@ export const OrchestrationV2Subagent = Schema.Struct({
   /** Same as this subagent's previous record on this stream: its snapshot or `subagent.updated`. */
   promptOmitted: DedupedBodyMarker,
   resultOmitted: DedupedBodyMarker,
+  /**
+   * Only `subagent.feedback-updated` changes it; other writers carry a copy that is ignored.
+   * Last, because SQLite appends it to the stored JSON that `writeIfSubagentUnchanged` compares.
+   */
+  feedback: ForwardCompatibleOptional(DelegatedTaskFeedback),
 });
 export type OrchestrationV2Subagent = typeof OrchestrationV2Subagent.Type;
+
+export const OrchestrationV2SubagentFeedbackUpdated = Schema.Struct({
+  subagentId: NodeId,
+  /** Null removes it. */
+  feedback: Schema.NullOr(DelegatedTaskFeedback),
+});
+export type OrchestrationV2SubagentFeedbackUpdated =
+  typeof OrchestrationV2SubagentFeedbackUpdated.Type;
+
+/** `subagent.updated` never sets feedback, so a lifecycle write can't bring back a removed rating. */
+export function withRecordedSubagentFeedback(
+  recorded: OrchestrationV2Subagent | undefined,
+  next: OrchestrationV2Subagent,
+): OrchestrationV2Subagent {
+  if (recorded?.feedback === next.feedback) return next;
+  const { feedback: _feedback, ...rest } = next;
+  return recorded?.feedback === undefined ? rest : { ...rest, feedback: recorded.feedback };
+}
+
+export function applySubagentFeedback(
+  subagents: ReadonlyArray<OrchestrationV2Subagent>,
+  { subagentId, feedback }: OrchestrationV2SubagentFeedbackUpdated,
+): Array<OrchestrationV2Subagent> {
+  return subagents.map((subagent) => {
+    if (subagent.id !== subagentId) return subagent;
+    const { feedback: _feedback, ...rest } = subagent;
+    return feedback === null ? rest : { ...rest, feedback };
+  });
+}
 
 export function isOrchestrationV2WorkActive(
   status: OrchestrationV2ExecutionNode["status"],
@@ -1221,6 +1285,8 @@ export const OrchestrationV2ProviderThreadNativeMetadata = Schema.Struct({
   title: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   updatedAt: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   itemIdentityVersion: Schema.optional(Schema.Literal(2)),
+  /** Set once per native session, because agents can give the same session id to unrelated ones. */
+  itemIdentityScope: Schema.optional(TrimmedNonEmptyString),
   forkHeadMessageId: Schema.optional(TrimmedNonEmptyString),
   claudeAttachmentBudget: Schema.optional(
     Schema.Struct({ bytesUsed: NonNegativeInt, pagesUsed: NonNegativeInt }),
@@ -2261,6 +2327,11 @@ export const OrchestrationV2DomainEvent = Schema.Union([
   }),
   Schema.Struct({
     ...OrchestrationV2EventBase.fields,
+    type: Schema.Literal("subagent.feedback-updated"),
+    payload: OrchestrationV2SubagentFeedbackUpdated,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2EventBase.fields,
     type: Schema.Literals(["provider-session.attached", "provider-session.updated"]),
     payload: OrchestrationV2ProviderSession,
   }),
@@ -3225,6 +3296,11 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
   }),
   Schema.Struct({
     ...OrchestrationV2JsonEventBaseFields,
+    type: Schema.Literal("subagent.feedback-updated"),
+    payload: OrchestrationV2SubagentFeedbackUpdated,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2JsonEventBaseFields,
     type: Schema.Literals(["provider-session.attached", "provider-session.updated"]),
     payload: OrchestrationV2ProviderSessionJson,
   }),
@@ -3786,7 +3862,12 @@ export const OrchestrationV2Command = Schema.Union([
     parentNodeId: NodeId,
     task: TrimmedNonEmptyString,
     title: Schema.optional(TrimmedNonEmptyString),
+    role: Schema.optional(DelegatedTaskRole),
     modelSelection: ModelSelection,
+    modelSource: Schema.optional(DelegatedTaskModelSource),
+    reserveCheck: Schema.optional(DelegatedTaskReserveCheck),
+    /** The reviewer the project had approved when this was requested. */
+    automaticReviewer: Schema.optional(ImplementationReviewer),
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
@@ -3813,6 +3894,15 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
+  }),
+  // For clients only: no MCP tool sends it, so an agent can't rate delegated work.
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.feedback.set"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    /** Null removes the rating. */
+    rating: Schema.NullOr(DelegatedTaskRating),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.created.record"),
@@ -3937,6 +4027,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     parentNodeId: NodeId,
     task: TrimmedNonEmptyString,
     title: Schema.optional(TrimmedNonEmptyString),
+    role: Schema.optional(DelegatedTaskRole),
     driver: ProviderDriverKind,
     modelSelection: ModelSelection,
     remoteChild: OrchestrationV2RemoteTaskChild,
@@ -3976,6 +4067,20 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
+  }),
+  /**
+   * Moves a task's review on. `expected` names the attempt and status this follows, or null for
+   * no review yet. A mismatch is refused, so a late result cannot replace a stop or a rerun.
+   */
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.review.record"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    expected: Schema.NullOr(
+      Schema.Struct({ attemptId: TrimmedNonEmptyString, status: ImplementationReviewStatus }),
+    ),
+    review: ImplementationReview,
   }),
   Schema.Struct({
     type: Schema.Literal("checkpoint.rollback.fail"),
@@ -4115,6 +4220,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getThreadProjection: "orchestration.getThreadProjection",
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
+  getDelegatedWork: "orchestration.getDelegatedWork",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
@@ -4329,7 +4435,7 @@ export const OrchestrationV2OlderSettledThreadsPage = Schema.Struct({
 export type OrchestrationV2OlderSettledThreadsPage =
   typeof OrchestrationV2OlderSettledThreadsPage.Type;
 
-/** Active threads on a worktree path, including subagent children a shell may leave out. */
+/** Threads on a worktree path, including archived ones and subagent children a shell may leave out. */
 export const OrchestrationV2WorktreeThreadIds = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
 });
@@ -4829,6 +4935,10 @@ export const OrchestrationV2RpcSchemas = {
   getNativeChildWork: {
     input: OrchestrationV2GetNativeChildWorkInput,
     output: OrchestrationV2GetNativeChildWorkResult,
+  },
+  getDelegatedWork: {
+    input: DelegatedWorkInput,
+    output: DelegatedWork,
   },
   getTurnItem: {
     input: OrchestrationV2GetTurnItemInput,

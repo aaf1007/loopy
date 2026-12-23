@@ -43,6 +43,10 @@
       "types": "./src/composerModelMentions.ts",
       "default": "./src/composerModelMentions.ts"
     },
+    "./composer-recall": {
+      "types": "./src/composerRecall.ts",
+      "default": "./src/composerRecall.ts"
+    },
     "./contract-labels": {
       "types": "./src/contractLabels.ts",
       "default": "./src/contractLabels.ts"
@@ -54,6 +58,10 @@
     "./locales": {
       "types": "./src/locales.ts",
       "default": "./src/locales.ts"
+    },
+    "./model-ordering": {
+      "types": "./src/modelOrdering.ts",
+      "default": "./src/modelOrdering.ts"
     },
     "./model-search": {
       "types": "./src/modelSearch.ts",
@@ -78,6 +86,14 @@
     "./device/hub-access": {
       "types": "./src/device/hubAccess.ts",
       "default": "./src/device/hubAccess.ts"
+    },
+    "./preview/agent-cursor": {
+      "types": "./src/preview/agentCursorView.ts",
+      "default": "./src/preview/agentCursorView.ts"
+    },
+    "./preview/agent-cursor-label": {
+      "types": "./src/preview/agentCursorLabel.ts",
+      "default": "./src/preview/agentCursorLabel.ts"
     },
     "./preview/server-browser-stream": {
       "types": "./src/preview/serverBrowserStream.ts",
@@ -211,9 +227,17 @@
       "types": "./src/relay/index.ts",
       "default": "./src/relay/index.ts"
     },
+    "./state/agentSettingsChanges": {
+      "types": "./src/state/agentSettingsChanges.ts",
+      "default": "./src/state/agentSettingsChanges.ts"
+    },
     "./state/auth": {
       "types": "./src/state/auth.ts",
       "default": "./src/state/auth.ts"
+    },
+    "./state/authorized-clients": {
+      "types": "./src/state/authorizedClients.ts",
+      "default": "./src/state/authorizedClients.ts"
     },
     "./state/assets": {
       "types": "./src/state/assets.ts",
@@ -359,6 +383,10 @@
       "types": "./src/state/relayDiscovery.ts",
       "default": "./src/state/relayDiscovery.ts"
     },
+    "./state/implementation-review": {
+      "types": "./src/state/implementationReview.ts",
+      "default": "./src/state/implementationReview.ts"
+    },
     "./state/review": {
       "types": "./src/state/review.ts",
       "default": "./src/state/review.ts"
@@ -435,6 +463,10 @@
       "types": "./src/state/subagentRuntime.ts",
       "default": "./src/state/subagentRuntime.ts"
     },
+    "./state/thread-find": {
+      "types": "./src/state/threadFind.ts",
+      "default": "./src/state/threadFind.ts"
+    },
     "./state/thread-sort": {
       "types": "./src/state/threadSort.ts",
       "default": "./src/state/threadSort.ts"
@@ -450,6 +482,10 @@
     "./state/thread-checkpoints": {
       "types": "./src/state/threadCheckpoints.ts",
       "default": "./src/state/threadCheckpoints.ts"
+    },
+    "./state/thread-rewind": {
+      "types": "./src/state/threadRewind.ts",
+      "default": "./src/state/threadRewind.ts"
     },
     "./state/thread-repositories": {
       "types": "./src/state/threadRepositories.ts",
@@ -490,6 +526,10 @@
     "./state/thread-settled": {
       "types": "./src/state/threadSettled.ts",
       "default": "./src/state/threadSettled.ts"
+    },
+    "./state/snooze-options": {
+      "types": "./src/state/snoozeOptions.ts",
+      "default": "./src/state/snoozeOptions.ts"
     },
     "./state/thread-search": {
       "types": "./src/state/threadSearch.ts",

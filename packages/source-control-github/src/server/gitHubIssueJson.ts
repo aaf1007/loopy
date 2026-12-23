@@ -24,7 +24,9 @@ type Actor = {
   readonly name?: string | null;
   readonly avatarUrl: string | null;
 };
-type Label = NonNullable<NonNullable<NonNullable<Issues.NodesIssue["labels"]>["nodes"]>[number]>;
+type Label = NonNullable<
+  NonNullable<NonNullable<Issues.SearchNodesIssue["labels"]>["nodes"]>[number]
+>;
 type TimelineItem = NonNullable<NonNullable<DetailIssue["timelineItems"]["nodes"]>[number]>;
 type Comments = Omit<DetailIssue["comments"], "totalCount">;
 type Reference = NonNullable<
@@ -76,7 +78,7 @@ const DUPLICATE: IssueState = { category: "closed", name: "Duplicate", closeReas
 export const ISSUE_STATES: ReadonlyArray<IssueState> = [OPEN, COMPLETED, NOT_PLANNED, DUPLICATE];
 
 /** GitHub uses uppercase close reasons; an open issue has `""` or `REOPENED`. */
-function toIssueState(
+export function toIssueState(
   state: string | null | undefined,
   stateReason: string | null | undefined,
 ): IssueState {
@@ -87,7 +89,7 @@ function toIssueState(
   return reason === "DUPLICATE" ? DUPLICATE : { category: "closed", name: "Closed" };
 }
 
-function toSummary(raw: Omit<Issues.NodesIssue, "__typename">): TrackerIssueSummary {
+function toSummary(raw: Omit<Issues.SearchNodesIssue, "__typename">): TrackerIssueSummary {
   return {
     key: String(raw.number),
     displayKey: `#${raw.number}`,
@@ -302,6 +304,31 @@ export function toIssueDetail({
     linkedPullRequests: [...links.values()],
   };
 }
+
+type DependenciesIssue = NonNullable<
+  NonNullable<Issues.IssueDependencies.Result["repository"]>["issue"]
+>;
+type Blocker = NonNullable<NonNullable<DependenciesIssue["blockedBy"]["nodes"]>[number]>;
+
+export const toIssueBlocker = (raw: Blocker) => ({
+  scope: raw.repository.nameWithOwner,
+  key: String(raw.number),
+  displayKey: `#${raw.number}`,
+  title: raw.title,
+  url: raw.url,
+  state: toIssueState(raw.state, raw.stateReason),
+});
+
+export const toIssueChange = (
+  raw: NonNullable<
+    NonNullable<NonNullable<DependenciesIssue["closedByPullRequestsReferences"]>["nodes"]>[number]
+  >,
+) => ({
+  number: raw.number,
+  url: raw.url,
+  state: toPullRequestState(raw.state),
+  mergeCommitSha: trimmed(raw.mergeCommit?.oid),
+});
 
 export function toIssueSearch({ search }: Issues.IssueSearch.Result) {
   return {

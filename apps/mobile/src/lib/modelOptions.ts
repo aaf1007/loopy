@@ -4,7 +4,7 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { m, type MessageResolver } from "../i18n/messages";
 
 import type {
   ModelCapabilities,
@@ -26,10 +26,14 @@ import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients"
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
-function disallowedProviderText(organization: string | undefined, label: string): string {
+export function disallowedProviderText(
+  organization: string | undefined,
+  label: string,
+  resolve: MessageResolver = m,
+): string {
   return organization === undefined
-    ? m(msg("Your organization policy does not allow the {label} provider.", { label }))
-    : m(
+    ? resolve(msg("Your organization policy does not allow the {label} provider.", { label }))
+    : resolve(
         msg("{organization}''s policy does not allow the {label} provider.", {
           organization,
           label,

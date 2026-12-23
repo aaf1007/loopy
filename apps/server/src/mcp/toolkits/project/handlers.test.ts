@@ -40,6 +40,7 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
+import * as AgentSettingsChanges from "../../../agentSettings/AgentSettingsChanges.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -270,6 +271,7 @@ const clientLaunchHarness = (input: {
       workspaceScanDirectory: Effect.succeed,
     }),
     Layer.mock(PeerForwarding.PeerForwarding)({}),
+    Layer.mock(AgentSettingsChanges.AgentSettingsChanges)({}),
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),
@@ -1555,8 +1557,8 @@ it.effect("a project update or create that is refused tells the agent why", () =
     const detail = "Project monograms must contain at most two characters.";
     const dependencies = Layer.merge(
       harness.dependencies,
-      Layer.mock(Project.ProjectService)({
-        update: (input) =>
+      Layer.mock(AgentSettingsChanges.AgentSettingsChanges)({
+        updateProject: (input) =>
           Effect.fail(new Project.ProjectInvalidError({ projectId: input.projectId, detail })),
       }),
     );

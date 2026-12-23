@@ -14,6 +14,7 @@ import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
 } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,13 +26,17 @@ import {
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
+import { DefaultModelSections } from "./DefaultModelSettings";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { IssueTrackerSection } from "./components/IssueTrackerSection";
 import { SourceControlProvidersSection } from "./components/SourceControlProvidersSection";
+import { StorageCleanupSection } from "./components/StorageCleanupSection";
+import { WorktreeCleanupSection } from "./components/WorktreeCleanupSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
+import { SnoozeOptionsSection } from "./components/SnoozeOptionsSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useSettingsWriter } from "./useSettingsWriter";
 import {
@@ -63,6 +68,8 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "enableAgentBrowserAccess",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
+    "sidebarAutoSettleKeepPullRequests",
+    "defaultModelSelection",
   ],
   "source-control": ["defaultAutoPull", "removeAgentCreditsOnMerge"],
   worktrees: [
@@ -145,6 +152,7 @@ const STREAMING_CHOICES: ReadonlyArray<{
 const AUTO_SETTLE_SETTING_KEYS: ReadonlySet<string> = new Set([
   "sidebarAutoSettleOnMerge",
   "sidebarAutoSettleAfterDays",
+  "sidebarAutoSettleKeepPullRequests",
   "autoResumeLimitedThreads",
   "snoozeLimitedThreads",
 ]);
@@ -218,7 +226,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   // `uniform` folds a real null into "mixed"; nullable keys need the distinction.
   const isMixed = (key: keyof ServerSettings) =>
     reference === null ||
-    displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
+    displayTargets.some((entry) => !Equal.equals(entry.settings[key], reference.settings[key]));
   const writeSettings = useSettingsWriter();
   const write = (patch: ServerSettingsPatch) => {
     if (writeInFlight.current) {
@@ -324,6 +332,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
             {props.page === "threads" ? (
               <>
+                <DefaultModelSections
+                  targets={displayTargets}
+                  projectSelected={projectSelected}
+                  isMixed={isMixed}
+                  managed={managed}
+                  disabledFor={disabledFor}
+                  onClear={(setting) => write({ [setting]: null })}
+                />
                 <SettingsSection
                   title={gt("Default workspace")}
                   footer={managed("defaultThreadEnvMode")}
@@ -408,6 +424,25 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   />
                 </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
+                <SnoozeOptionsSection
+                  options={reference.settings.snoozePresets}
+                  mixed={isMixed("snoozePresets")}
+                  trailing={
+                    pendingWrites === 0 && isMixed("snoozePresets") ? (
+                      <MixedValuesLabel projectSelected={projectSelected} />
+                    ) : null
+                  }
+                  footer={
+                    managed("snoozePresets") ??
+                    (projectSelected
+                      ? gt("Environment-wide setting. Select All projects to change it.")
+                      : gt(
+                          "Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.",
+                        ))
+                  }
+                  disabled={disabledFor("snoozePresets")}
+                  onChange={(snoozePresets) => write({ snoozePresets })}
+                />
               </>
             ) : null}
 
@@ -519,6 +554,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   }}
                   onChange={write}
                 />
+                {projectSelected ? null : (
+                  <WorktreeCleanupSection
+                    targets={displayTargets}
+                    disabled={disabled}
+                    onChange={write}
+                  />
+                )}
               </>
             ) : null}
 
@@ -532,6 +574,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     )}
                   />
                 ) : null}
+                {!projectSelected ? <StorageCleanupSection environments={selectedTargets} /> : null}
                 {!projectSelected ? (
                   <SettingsSection title={gt("Manage environments")}>
                     {selectedTargets.map((target) => (

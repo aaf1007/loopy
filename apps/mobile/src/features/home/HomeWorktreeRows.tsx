@@ -20,6 +20,7 @@ import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
 
+import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -35,6 +36,7 @@ import type {
   ThreadListV2InactiveCheckoutsItem,
   ThreadListV2ListItem,
 } from "../threads/threadListV2";
+import { HomeProjectMenu } from "./HomeProjectMenu";
 import { groupHomeProjects, type HomeProjectScope } from "./homeThreadList";
 import { groupHomeWorktrees } from "./homeWorktrees";
 
@@ -308,28 +310,52 @@ export function HomeProjectRow({
   readonly onToggle: (key: string) => void;
   readonly onStart: StartCheckoutChat;
 }) {
-  const project = item.project;
+  const { project, scope } = item;
+  const { representative } = scope;
+  const header = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: item.expanded }}
+      onPress={() => onToggle(item.scopeKey)}
+      className="min-h-12 flex-row items-center gap-2 rounded-lg pr-2 active:bg-foreground/5"
+    >
+      <SymbolView
+        name={item.expanded ? "chevron.down" : "chevron.right"}
+        size={12}
+        tintColorClassName="accent-icon-muted"
+      />
+      {representative.isScratch ? (
+        <SymbolView name="folder" size={17} tintColorClassName="accent-icon-muted" />
+      ) : (
+        <ProjectFavicon
+          environmentId={representative.environmentId}
+          projectTitle={representative.title}
+          workspaceRoot={representative.workspaceRoot}
+          faviconPath={representative.faviconPath}
+          projectIcon={representative.projectIcon}
+          size={17}
+        />
+      )}
+      <Text numberOfLines={1} textRole="body" className="flex-1 font-t3-medium">
+        {item.title}
+      </Text>
+      {scope.pinned ? (
+        <SymbolView name="pin" size={12} tintColorClassName="accent-icon-muted" />
+      ) : null}
+      <Text textRole="label" className="text-foreground-muted">
+        {item.count}
+      </Text>
+    </Pressable>
+  );
   return (
     <View className="min-h-12 flex-row items-center pl-4 pr-2">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: item.expanded }}
-        onPress={() => onToggle(item.scopeKey)}
-        className="min-h-12 flex-1 flex-row items-center gap-2 rounded-lg pr-2 active:bg-foreground/5"
-      >
-        <SymbolView
-          name={item.expanded ? "chevron.down" : "chevron.right"}
-          size={12}
-          tintColorClassName="accent-icon-muted"
-        />
-        <SymbolView name="folder" size={17} tintColorClassName="accent-icon-muted" />
-        <Text numberOfLines={1} textRole="body" className="flex-1 font-t3-medium">
-          {item.title}
-        </Text>
-        <Text textRole="label" className="text-foreground-muted">
-          {item.count}
-        </Text>
-      </Pressable>
+      <View className="min-w-0 flex-1">
+        {representative.isScratch ? (
+          header
+        ) : (
+          <HomeProjectMenu scope={scope}>{header}</HomeProjectMenu>
+        )}
+      </View>
       {project ? <NewThreadButton project={project} onStart={onStart} /> : null}
     </View>
   );

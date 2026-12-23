@@ -8,6 +8,7 @@ import type {
   OrchestrationV2Subagent,
 } from "@t3tools/contracts";
 import {
+  delegatedTaskModelNote,
   resolveSubagentMetadata,
   subagentDetailPreview,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -23,6 +24,7 @@ import {
   CircleXIcon,
   FolderIcon,
   GitBranchIcon,
+  LayersIcon,
   TerminalIcon,
 } from "lucide-react";
 import { ThreadHoverCard } from "../ThreadHoverCard";
@@ -37,6 +39,9 @@ export function SubagentTooltipContent(props: {
   providerInstanceId: ProviderInstanceId;
   origin: OrchestrationV2Subagent["origin"];
   modelSelection?: OrchestrationV2Subagent["modelSelection"];
+  role?: OrchestrationV2Subagent["role"];
+  modelSource?: OrchestrationV2Subagent["modelSource"];
+  reserveCheck?: OrchestrationV2Subagent["reserveCheck"];
   provider?: ServerProvider | undefined;
   providers?: ReadonlyArray<ServerProvider> | undefined;
   driver?: ProviderDriverKind | undefined;
@@ -66,6 +71,7 @@ export function SubagentTooltipContent(props: {
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
   const preview = subagentDetailPreview(props);
+  const modelNote = delegatedTaskModelNote(props, messages);
   const providerModel = props.provider?.models.find((candidate) => candidate.slug === modelSlug);
   const childModel = props.provider
     ? (resolveSelectableModel(
@@ -163,6 +169,12 @@ export function SubagentTooltipContent(props: {
           ) : null}
         </span>
       </div>
+      {modelNote ? (
+        <div className="flex min-w-0 items-start gap-2">
+          <LayersIcon aria-hidden className="mt-0.5 size-3 shrink-0" />
+          <span className="min-w-0 wrap-break-word">{modelNote}</span>
+        </div>
+      ) : null}
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span
           className={cn(

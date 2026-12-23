@@ -7,6 +7,7 @@ import {
   DesktopBrowserEvent,
   type DesktopBrowserCommand as DesktopBrowserCommandType,
   type PreviewAutomationLoadError,
+  type PreviewPointerArrival,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -24,6 +25,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 
 import * as ServerConfig from "../config.ts";
+import type { AgentCursorMessage } from "./AgentCursor.ts";
 import { writeAllToFileDescriptor } from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 
 const decodeEvent = Schema.decodeUnknownEffect(DesktopBrowserEvent);
@@ -52,10 +54,9 @@ export class DesktopBrowserChannel extends Context.Service<
     /** A load failure the desktop saw, possibly before the server connected to the tab. */
     readonly loadFailure: (key: DesktopTabKey) => PreviewAutomationLoadError | undefined;
     readonly endpoint: (key: DesktopTabKey) => Effect.Effect<string, never, Scope.Scope>;
-    readonly pointer: (
-      key: DesktopTabKey,
-      pointer: { readonly phase: "move" | "click"; readonly x: number; readonly y: number },
-    ) => Effect.Effect<void>;
+    readonly pointer: (key: DesktopTabKey, pointer: AgentCursorMessage) => Effect.Effect<void>;
+    /** The desktop's answers to `pointer`. */
+    readonly pointerArrivals: Stream.Stream<DesktopTabKey & PreviewPointerArrival>;
     /** Never fails. A failed write means a broken channel; the next backend starts with no turns. */
     readonly turn: (threadId: string, active: boolean) => Effect.Effect<void>;
   }
@@ -70,6 +71,7 @@ const make = Effect.gen(function* () {
   // Missing reports protect desktop tabs until the renderer explicitly marks them hidden.
   const shownTabs = new Map<string, boolean>();
   const shownReports = yield* PubSub.unbounded<string>();
+  const pointerArrivals = yield* PubSub.unbounded<DesktopTabKey & PreviewPointerArrival>();
   const loadFailures = new Map<string, PreviewAutomationLoadError>();
   const inbound = new Map<string, Queue.Queue<string>>();
   const writeLock = yield* Semaphore.make(1);
@@ -94,6 +96,7 @@ const make = Effect.gen(function* () {
       pointer: Effect.fn("DesktopBrowserChannel.pointer")(function () {
         return Effect.void;
       }),
+      pointerArrivals: Stream.empty,
       isShown: () => false,
       awaitShown: Effect.fn("DesktopBrowserChannel.awaitShown")(function () {
         return Effect.succeed(false);
@@ -156,6 +159,8 @@ const make = Effect.gen(function* () {
         case "shown":
           shownTabs.set(id, event.shown);
           return event.shown ? PubSub.publish(shownReports, id) : Effect.void;
+        case "pointerArrived":
+          return PubSub.publish(pointerArrivals, event);
       }
     }),
     Effect.catchCause((cause) => Effect.logWarning("desktop browser channel stopped", { cause })),
@@ -284,6 +289,7 @@ const make = Effect.gen(function* () {
     pointer: Effect.fn("DesktopBrowserChannel.pointer")(function (key, pointer) {
       return command({ type: "pointer", ...key, ...pointer });
     }),
+    pointerArrivals: Stream.fromPubSub(pointerArrivals),
   });
 });
 

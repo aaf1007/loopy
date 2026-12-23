@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
+import type { PreviewPointerAction } from "./previewPointer.ts";
 
 import { SnapShotSource } from "./chatAttachment.ts";
 import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
@@ -642,10 +643,12 @@ export const DesktopPreviewTabIdSchema = Schema.String.check(Schema.isTrimmed())
 
 export interface DesktopPreviewPointerEvent {
   tabId: string;
-  phase: "move" | "click";
+  phase: "move" | "click" | "hide";
   x: number;
   y: number;
   sequence: number;
+  /** Absent when the server does not wait for `pointerArrived`. */
+  action?: PreviewPointerAction;
   createdAt: string;
 }
 
@@ -1461,6 +1464,8 @@ export interface DesktopPreviewBridge {
   };
   onStateChange: (listener: (tabId: string, state: DesktopPreviewTabState) => void) => () => void;
   onPointerEvent: (listener: (event: DesktopPreviewPointerEvent) => void) => () => void;
+  /** Answers a "move" pointer event; `drawn` is false when this window shows no cursor for it. */
+  pointerArrived: (tabId: string, sequence: number, drawn: boolean) => Promise<void>;
   onOpenLink: (listener: (event: DesktopPreviewOpenLinkEvent) => void) => () => void;
   onFindResult: (listener: (event: DesktopPreviewFindResultEvent) => void) => () => void;
 }

@@ -1,7 +1,9 @@
 // @effect-diagnostics globalTimers:off globalFetch:off - This browser and WebView transport runs without an Effect runtime.
 import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts";
+import type { AgentCursorPointer } from "./agentCursorView.ts";
 import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
+  type PreviewPointerArrival,
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
@@ -161,13 +163,6 @@ export interface PreviewStreamProbe {
   readonly editable: boolean;
 }
 
-export interface PreviewStreamPointer {
-  readonly phase: "move" | "click";
-  readonly x: number;
-  readonly y: number;
-  readonly sequence: number;
-}
-
 export const previewStreamModifiers = (event: {
   readonly altKey: boolean;
   readonly ctrlKey: boolean;
@@ -194,7 +189,7 @@ export interface PreviewStreamEvents {
   readonly onFrame: (jpeg: ArrayBuffer) => void;
   readonly onViewport: (viewport: PreviewStreamViewport) => void;
   readonly onProbe?: (probe: PreviewStreamProbe) => void;
-  readonly onPointer?: (pointer: PreviewStreamPointer) => void;
+  readonly onPointer?: (pointer: AgentCursorPointer) => void;
   readonly onControl?: (control: PreviewStreamControl) => void;
   readonly onClipboard?: (text: string) => void;
   readonly onDownload?: (download: PreviewStreamDownload) => void;
@@ -209,6 +204,8 @@ export interface PreviewStreamEvents {
 
 export interface PreviewStreamClient {
   readonly send: (input: PreviewStreamInput) => boolean;
+  /** Read-only viewers answer too: the agent waits for whoever is watching. */
+  readonly pointerArrived: (sequence: number, drawn: boolean) => void;
   readonly stop: () => void;
 }
 
@@ -285,6 +282,7 @@ export function createPreviewStreamClient(
         accept,
         phase,
         sequence,
+        action,
         tabId,
       } = message as Record<string, unknown>;
       if (
@@ -306,12 +304,18 @@ export function createPreviewStreamClient(
         events.onFileChooser?.(null);
       } else if (
         type === "pointer" &&
-        (phase === "move" || phase === "click") &&
+        (phase === "move" || phase === "click" || phase === "hide") &&
         typeof x === "number" &&
         typeof y === "number" &&
         typeof sequence === "number"
       ) {
-        events.onPointer?.({ phase, x, y, sequence });
+        events.onPointer?.({
+          phase,
+          x,
+          y,
+          sequence,
+          ...(typeof action === "string" ? { action } : {}),
+        });
       } else if (type === "popup" && typeof tabId === "string") {
         events.onPopup?.(tabId);
       } else if (type === "clipboard" && typeof text === "string") {
@@ -394,6 +398,11 @@ export function createPreviewStreamClient(
       if (input.type !== "takeControl" && control.controller !== "you") return false;
       socket.send(JSON.stringify(input));
       return true;
+    },
+    pointerArrived: (sequence, drawn) => {
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      const arrival: PreviewPointerArrival = { type: "pointerArrived", sequence, drawn };
+      socket.send(JSON.stringify(arrival));
     },
     stop: () => {
       stopped = true;

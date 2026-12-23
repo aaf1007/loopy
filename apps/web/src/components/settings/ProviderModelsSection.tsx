@@ -6,13 +6,18 @@ import {
   type ProviderInstanceId,
   type ServerProviderModel,
 } from "@t3tools/contracts";
+import {
+  groupModelsForDisplay,
+  modelListGroup,
+  moveModelInGroup,
+  withUnreportedFavorites,
+} from "@t3tools/client-runtime/model-ordering";
 import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
 import { type CustomModelDefinition, normalizeCustomModelSlug } from "@t3tools/shared/model";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { sortModelsForProviderInstance } from "../../modelOrdering";
 import { MAX_CUSTOM_MODEL_LENGTH } from "../../modelSelection";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -64,27 +69,6 @@ function describeModelCapabilities(
     labels.push(resolve(msg("No reasoning")));
   }
   return labels;
-}
-
-function groupModelsForDisplay<T extends { readonly slug: string; readonly isCustom: boolean }>(
-  models: ReadonlyArray<T>,
-  options: {
-    readonly favoriteModels: ReadonlySet<string>;
-    readonly hiddenModels: ReadonlySet<string>;
-    readonly modelOrder: ReadonlyArray<string>;
-  },
-): T[] {
-  const ordered = sortModelsForProviderInstance(models, {
-    favoriteModels: options.favoriteModels,
-    groupFavorites: true,
-    modelOrder: options.modelOrder,
-  });
-  const isHidden = (model: T) => !model.isCustom && options.hiddenModels.has(model.slug);
-  return [
-    ...ordered.filter((model) => options.favoriteModels.has(model.slug)),
-    ...ordered.filter((model) => !options.favoriteModels.has(model.slug) && !isHidden(model)),
-    ...ordered.filter((model) => !options.favoriteModels.has(model.slug) && isHidden(model)),
-  ];
 }
 
 function nextHiddenModelsForBulkToggle(
@@ -156,23 +140,14 @@ export function ProviderModelsSection({
   );
   const hiddenModelSet = new Set(hiddenModels);
   const favoriteModelSet = new Set(favoriteModels);
-  const reportedSlugs = new Set(models.map((model) => model.slug));
-  // A favorite the provider no longer reports (disabled, signed out, model removed)
-  // still needs a row, or its star could never be cleared.
-  const unreportedFavoriteModels = favoriteModels.flatMap((slug): ServerProviderModel[] =>
-    reportedSlugs.has(slug) ? [] : [{ slug, name: slug, isCustom: false, capabilities: null }],
-  );
-  const listedModels = [...models, ...unreportedFavoriteModels];
+  const listedModels = withUnreportedFavorites(models, favoriteModels);
   const placedHiddenSet = new Set(
     listedModels
       .filter((model) => heldPlacements.get(model.slug) ?? hiddenModelSet.has(model.slug))
       .map((model) => model.slug),
   );
-  const displayModels = groupModelsForDisplay(listedModels, {
-    favoriteModels: favoriteModelSet,
-    hiddenModels: placedHiddenSet,
-    modelOrder,
-  });
+  const placement = { favoriteModels: favoriteModelSet, hiddenModels: placedHiddenSet };
+  const displayModels = groupModelsForDisplay(listedModels, { ...placement, modelOrder });
   const favoriteCount = displayModels.filter((model) => favoriteModelSet.has(model.slug)).length;
   const hiddenCount = displayModels.filter(
     (model) => !model.isCustom && hiddenModelSet.has(model.slug),
@@ -290,21 +265,11 @@ export function ProviderModelsSection({
     onToggleFavorite(slug);
   };
 
-  const groupOf = (model: (typeof displayModels)[number]) =>
-    favoriteModelSet.has(model.slug)
-      ? "favorite"
-      : !model.isCustom && placedHiddenSet.has(model.slug)
-        ? "hidden"
-        : "visible";
+  const groupOf = (model: (typeof displayModels)[number]) => modelListGroup(model, placement);
   const handleMove = (slug: string, direction: -1 | 1) => {
     if (!canWritePreferences) return;
-    const index = displayModels.findIndex((model) => model.slug === slug);
-    const nextIndex = index + direction;
-    if (index < 0 || nextIndex < 0 || nextIndex >= displayModels.length) return;
-    if (groupOf(displayModels[index]!) !== groupOf(displayModels[nextIndex]!)) return;
-    const next = displayModels.map((model) => model.slug);
-    [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
-    onModelOrderChange(next);
+    const next = moveModelInGroup(displayModels, placement, slug, direction);
+    if (next) onModelOrderChange(next);
   };
 
   const handleToggleEdit = useStableCallback((slug: string) => {

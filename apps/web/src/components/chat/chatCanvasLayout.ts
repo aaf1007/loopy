@@ -56,117 +56,73 @@ export function resolveChatCanvasLayout({
   let frame: PreviewMiniPlayerFrame | null = null;
   let overlapsChat = false;
   if (preview && container.width > 0 && container.height > 0) {
-    frame = resolvePreviewMiniPlayerFrame({ ...preview, container });
-    // Reserve a chat lane only if the preview still has room to drag.
-    const minimumPreviewX =
-      preview.lastInteraction === "resize" ||
-      container.width <= padding + minChatWidth + frame.width + GAP * 2
-        ? GAP
-        : padding + minChatWidth + GAP;
-    if (preview.position === null) frame = { ...frame, y: container.height - frame.height - GAP };
-    if (preview.lastInteraction === "resize" && composerHeight > 0) {
+    const areaAboveComposer = (lift: number) => ({
+      ...container,
+      height: Math.max(GAP * 2 + 1, container.height - composerHeight * lift),
+    });
+    const placeIn = (area: PreviewMiniPlayerSize): PreviewMiniPlayerFrame => {
+      const placed = resolvePreviewMiniPlayerFrame({ ...preview, container: area });
+      return preview.position ? placed : { ...placed, y: area.height - placed.height - GAP };
+    };
+    frame = placeIn(container);
+    const normalRight = normalLeft + normalWidth;
+    const readableX = padding + minChatWidth + GAP;
+    const clearLeftX = Math.max(GAP, normalLeft - GAP - frame.width);
+    // Chat makes room while a readable lane fits left of the preview. Past that it retraces the
+    // same path back to rest, so a preview crossing the chat never makes it jump.
+    const yieldX = (x: number) => Math.max(x, readableX, normalRight + GAP + clearLeftX - x);
+    if (preview.lastInteraction === "resize" && frame.x > clearLeftX) {
       const laneWidth = Math.min(normalWidth, minChatWidth);
       const transitionWidth = Math.max(GAP, normalWidth - laneWidth);
       const lift = Math.min(
         1,
         Math.max(0, (padding + normalWidth + GAP - frame.x) / transitionWidth),
       );
-      if (lift > 0) {
-        frame = resolvePreviewMiniPlayerFrame({
-          width: frame.width,
-          position: frame,
-          source: preview.source,
-          container: {
-            ...container,
-            height: Math.max(GAP * 2 + 1, container.height - composerHeight * lift),
-          },
-        });
-      }
+      if (lift > 0) frame = placeIn(areaAboveComposer(lift));
     }
-    const findBarObstacles = findBar ? { detailsCard: findBar, composer: null } : undefined;
-    const preferredFrame = {
-      ...frame,
-      ...clampPreviewMiniPlayerPosition(frame, container, frame, findBarObstacles, minimumPreviewX),
+    // The card folds under a preview that could only avoid it by covering chat.
+    const avoidedCard =
+      detailsCard &&
+      preview.lastInteraction !== "resize" &&
+      detailsCard.left - GAP - frame.width >= readableX
+        ? detailsCard
+        : null;
+    const obstacles = {
+      detailsCard:
+        avoidedCard && findBar
+          ? {
+              left: Math.min(avoidedCard.left, findBar.left),
+              right: Math.max(avoidedCard.right, findBar.right),
+              bottom: Math.max(avoidedCard.bottom, findBar.bottom),
+            }
+          : (avoidedCard ?? findBar),
+      composer: null,
     };
-    const dragObstacle =
-      detailsCard && findBar
-        ? {
-            left: Math.min(detailsCard.left, findBar.left),
-            right: Math.max(detailsCard.right, findBar.right),
-            bottom: Math.max(detailsCard.bottom, findBar.bottom),
-          }
-        : (detailsCard ?? findBar);
-    const cardObstacle = preview.lastInteraction === "resize" ? findBar : dragObstacle;
     frame = {
       ...frame,
-      ...clampPreviewMiniPlayerPosition(
-        frame,
-        container,
-        frame,
-        { detailsCard: cardObstacle, composer: null },
-        minimumPreviewX,
-      ),
+      ...clampPreviewMiniPlayerPosition(frame, container, frame, obstacles),
     };
-    const chatBeside = (player: PreviewMiniPlayerFrame) => {
-      const normalRight = normalLeft + normalWidth;
-      if (player.x >= normalRight + GAP) return chat;
-      const width = Math.min(maxChatWidth, player.x - GAP - padding);
-      if (width < minChatWidth) return null;
-      const left = Math.min(normalLeft, player.x - GAP - width);
-      return {
+    const edge = yieldX(frame.x);
+    if (edge < normalRight + GAP) {
+      const width = Math.min(maxChatWidth, edge - GAP - padding);
+      const left = Math.min(normalLeft, edge - GAP - width);
+      chat = {
         left,
         width,
         insetStart: 0,
         insetEnd: Math.max(0, container.width - left * 2 - width),
       };
-    };
-    let nextChat = chatBeside(frame);
-    if (!nextChat && detailsCard) {
-      nextChat = chatBeside(preferredFrame);
-      if (nextChat) frame = preferredFrame;
     }
-    if (nextChat) chat = nextChat;
-    else overlapsChat = true;
-    if (overlapsChat && preview.lastInteraction === "resize") {
-      const width = Math.min(normalWidth, minChatWidth);
-      chat = {
-        left: padding,
-        width,
-        insetStart: 0,
-        insetEnd: Math.max(0, container.width - padding * 2 - width),
-      };
-    } else if (overlapsChat) {
-      const obstacles = {
-        detailsCard: cardObstacle,
-        composer: { left: chat.left, right: chat.left + chat.width, height: composerHeight },
-      };
-      frame = resolvePreviewMiniPlayerFrame({ ...preview, container, obstacles });
+    overlapsChat =
+      frame.x < chat.left + chat.width + GAP && frame.x + frame.width + GAP > chat.left;
+    if (overlapsChat) {
+      const area = areaAboveComposer(1);
+      const player = placeIn({ ...area, height: area.height - (findBar?.bottom ?? 0) });
+      const wanted = preview.position ?? { x: player.x, y: area.height };
       frame = {
-        ...frame,
-        ...clampPreviewMiniPlayerPosition(
-          preview.position ?? { x: frame.x, y: container.height - frame.height - GAP },
-          container,
-          frame,
-          obstacles,
-          minimumPreviewX,
-        ),
+        ...player,
+        ...clampPreviewMiniPlayerPosition(wanted, area, player, obstacles),
       };
-      if (
-        frame.x < obstacles.composer.right &&
-        frame.x + frame.width > obstacles.composer.left &&
-        frame.y + frame.height > container.height - composerHeight
-      ) {
-        frame = {
-          ...frame,
-          ...clampPreviewMiniPlayerPosition(
-            frame,
-            container,
-            frame,
-            { composer: obstacles.composer, detailsCard: findBar },
-            minimumPreviewX,
-          ),
-        };
-      }
     }
   }
   const overlapsDetailsCard = Boolean(

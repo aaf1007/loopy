@@ -41,6 +41,7 @@ import { PullRequestFilterSearchScreen } from "./features/pull-requests/PullRequ
 import { IssueAssigneesScreen } from "./features/issues/IssueAssigneesScreen";
 import { IssueEditScreen } from "./features/issues/IssueEditScreen";
 import { IssueLabelsScreen } from "./features/issues/IssueLabelsScreen";
+import { IssueThreadsScreen } from "./features/issues/IssueThreadsScreen";
 import { IssueFilterSearchScreen } from "./features/issues/IssueFilterSearchScreen";
 import { IssueRouteScreen } from "./features/issues/IssueRouteScreen";
 import {
@@ -57,6 +58,7 @@ import {
   HardwareKeyboardCommandOverlay,
   HardwareKeyboardCommandProvider,
 } from "./features/keyboard/HardwareKeyboardCommandProvider";
+import { ReviewBaseBranchScreen } from "./features/review/ReviewBaseBranchScreen";
 import { ReviewCommentComposerSheet } from "./features/review/ReviewCommentComposerSheet";
 import { ReviewSheet } from "./features/review/ReviewSheet";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
@@ -67,6 +69,7 @@ import { GitBranchesSheet } from "./features/threads/git/GitBranchesSheet";
 import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
 import { GitConfirmSheet } from "./features/threads/git/GitConfirmSheet";
 import { GitOverviewSheet } from "./features/threads/git/GitOverviewSheet";
+import { GitPublishSheet } from "./features/threads/git/GitPublishSheet";
 import { ThreadPullRequestsSheet } from "./features/threads/ThreadPullRequestsSheet";
 import { ThreadAgentsSheet } from "./features/threads/ThreadAgentsSheet";
 import { LinkedThreadSheet } from "./features/threads/LinkedThreadSheet";
@@ -100,8 +103,11 @@ import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
 import { SettingsNavigationRouteScreen } from "./features/settings/SettingsNavigationRouteScreen";
 import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppearanceRouteScreen";
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
+import { SettingsStorageCleanupRouteScreen } from "./features/settings/SettingsStorageCleanupRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
+import { DefaultModelPickerRouteScreen } from "./features/settings/DefaultModelSettings";
 import { SettingsProviderAccountsRouteScreen } from "./features/settings/SettingsProviderAccountsRouteScreen";
+import { SettingsProviderModelsRouteScreen } from "./features/settings/SettingsProviderModelsRouteScreen";
 import { SettingsAuthRouteScreen } from "./features/settings/SettingsAuthRouteScreen";
 import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/SettingsEnvironmentDetailRouteScreen";
 import {
@@ -180,7 +186,9 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   SettingsWorktrees: msg("Worktrees"),
   SettingsLabs: msg("Labs"),
   SettingsProviderAccounts: msg("Providers"),
+  SettingsProviderModels: msg("Models"),
   SettingsEnvironmentMaintenance: msg("Maintenance"),
+  SettingsStorageCleanup: msg("Last run"),
   SettingsNotifications: msg("Notifications"),
   SettingsThreads: msg("Threads"),
   SettingsAbout: msg("About"),
@@ -292,9 +300,18 @@ const SETTINGS_SCREENS = {
     linking: "settings/provider-accounts",
     options: settingsPage(),
   }),
+  SettingsProviderModels: createNativeStackScreen({
+    screen: SettingsProviderModelsRouteScreen,
+    options: settingsPage(),
+  }),
   SettingsEnvironmentMaintenance: createNativeStackScreen({
     screen: SettingsEnvironmentMaintenanceRouteScreen,
     linking: "settings/maintenance",
+    options: settingsPage(),
+  }),
+  SettingsStorageCleanup: createNativeStackScreen({
+    screen: SettingsStorageCleanupRouteScreen,
+    linking: "settings/maintenance/:environmentId",
     options: settingsPage(),
   }),
   SettingsNotifications: createNativeStackScreen({
@@ -306,6 +323,10 @@ const SETTINGS_SCREENS = {
     screen: SettingsThreadsRouteScreen,
     linking: "settings/thread-preferences",
     options: settingsPage(),
+  }),
+  SettingsDefaultModel: createNativeStackScreen({
+    screen: DefaultModelPickerRouteScreen,
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsAbout: createNativeStackScreen({
     screen: SettingsAboutRouteScreen,
@@ -657,6 +678,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: IssueAssigneesScreen,
       options: SEARCH_SHEET_ROUTE,
     }),
+    IssueThreads: createNativeStackScreen({
+      screen: IssueThreadsScreen,
+      options: SEARCH_SHEET_ROUTE,
+    }),
     IssueFilterSearch: createNativeStackScreen({
       screen: IssueFilterSearchScreen,
       options: SEARCH_SHEET_ROUTE,
@@ -761,6 +786,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: `${THREAD_LINKING_PREFIX}/review`,
       options: pageRoute(),
     }),
+    ThreadReviewBase: createNativeStackScreen({
+      screen: ReviewBaseBranchScreen,
+      options: SEARCH_SHEET_ROUTE,
+    }),
     ThreadReviewComment: createNativeStackScreen({
       screen: ReviewCommentComposerSheet,
       linking: `${THREAD_LINKING_PREFIX}/review-comment`,
@@ -848,6 +877,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: GitConfirmSheet,
       linking: `${THREAD_LINKING_PREFIX}/git-confirm`,
       options: sheetRoute({ detent: 0.55, maxDetent: 0.7, androidFit: true }),
+    }),
+    GitPublish: createNativeStackScreen({
+      screen: GitPublishSheet,
+      options: sheetRoute({ detent: 0.8, androidFit: true }),
     }),
     ...SETTINGS_SCREENS,
     SettingsLegal: createNativeStackScreen({

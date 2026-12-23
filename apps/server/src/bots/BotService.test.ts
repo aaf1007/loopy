@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Bots from "./BotService.ts";
@@ -268,6 +269,45 @@ it.live(
         ),
       ),
     ),
+);
+
+it.live("finds a bot's Home through its index beside a thread with a malformed payload", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const sql = yield* SqlClient.SqlClient;
+      const { id } = yield* bots.write({ type: "create", profile: base });
+      const insertThread = (threadId: string, payload: string) => sql`
+        INSERT INTO orchestration_v2_projection_threads (
+          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          created_at, updated_at, payload_json
+        ) VALUES (
+          ${threadId}, ${scratch}, ${threadId}, 'codex', 'full-access', 'default',
+          '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', ${payload}
+        )
+      `;
+      yield* insertThread("malformed", "{broken");
+      yield* insertThread("home", JSON.stringify({ bot: { id, home: true } }));
+
+      const statements: string[] = [];
+      const observe: Statement.Transformer = (statement) => {
+        statements.push(statement.compile()[0]);
+        return Effect.succeed(statement);
+      };
+      const directory = yield* Stream.runHead(bots.subscribe).pipe(
+        Effect.provideService(Statement.CurrentTransformer, observe),
+      );
+
+      assert.strictEqual(Option.getOrThrow(directory).bots[0]?.homeThreadId, "home");
+      const lookup = statements.find((statement) => statement.includes("$.bot.home"));
+      const plan = yield* sql.unsafe<{ detail: string }>(`EXPLAIN QUERY PLAN ${lookup}`);
+      assert.isTrue(
+        plan.some((row) => row.detail.includes("USING INDEX bot_home")),
+        JSON.stringify(plan),
+      );
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.live("checks connector and profile revisions for every call in open conversations", () =>

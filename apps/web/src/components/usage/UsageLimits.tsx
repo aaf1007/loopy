@@ -220,44 +220,38 @@ export function LimitWindows({
   accentColor,
   windows,
   now,
-  compact = false,
 }: {
   readonly driver: ServerProvider["driver"];
   readonly accentColor?: string | undefined;
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
   readonly now: number;
-  readonly compact?: boolean;
 }) {
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
   return (
-    <div
-      className={
-        compact
-          ? "grid grid-cols-[minmax(0,9rem)_minmax(3rem,1fr)_auto] gap-x-3 gap-y-0.5"
-          : "grid grid-cols-[11rem_minmax(0,1fr)_7rem] gap-x-4 gap-y-1"
-      }
-    >
-      {windows.map((window) => {
-        const pace = paceOf(window, now);
-        const resetsIn = formatResetsIn(window, now, m);
-        return (
-          <Fragment key={window.id}>
-            <span className="flex min-w-0 items-center gap-2 text-xs">
-              <span className="truncate text-muted-foreground">{window.label}</span>
-              <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
-                {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+    <div className="@container/limits">
+      <div className="grid grid-cols-[minmax(3rem,1fr)_auto] items-center gap-x-3 @lg/limits:grid-cols-[minmax(9rem,max-content)_minmax(6rem,1fr)_auto] @lg/limits:gap-y-0.5">
+        {windows.map((window) => {
+          const pace = paceOf(window, now);
+          const resetsIn = formatResetsIn(window, now, m);
+          return (
+            <Fragment key={window.id}>
+              <span className="col-span-full flex min-w-0 items-center gap-2 pt-1.5 text-xs first:pt-0 @lg/limits:col-span-1 @lg/limits:pt-0">
+                <span className="min-w-0 break-words text-muted-foreground">{window.label}</span>
+                <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
+                  {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                </span>
               </span>
-            </span>
-            <WindowBar color={color} window={window} now={now} />
-            <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {pace ? <PaceIcon pace={pace} /> : null}
-              <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>
-            </span>
-          </Fragment>
-        );
-      })}
+              <WindowBar color={color} window={window} now={now} />
+              <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums @lg/limits:whitespace-nowrap">
+                {pace ? <PaceIcon pace={pace} /> : null}
+                <span className="ms-auto text-end">{resetsIn ?? ""}</span>
+              </span>
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }

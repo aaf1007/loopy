@@ -43,12 +43,13 @@ export const ServerProviderResetCredits = Schema.Struct({
 });
 export type ServerProviderResetCredits = typeof ServerProviderResetCredits.Type;
 
-/** Clear bars for unavailable accounts; retain last good bars after a failed probe. */
+/** Clear bars for unavailable accounts; retain last good bars after the same login's probe fails. */
 export const ServerProviderUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
   windows: ForwardCompatibleArray(ServerProviderUsageWindow),
   /** A $0 monthly spend cap has no percentage, so it cannot be a window. */
   zeroSpendCap: Schema.optional(Schema.Boolean),
+  /** Names the login read. A failed probe that sets it only retains bars of the same login. */
   credentialFingerprint: Schema.optional(TrimmedNonEmptyString),
   resetCredits: Schema.optional(ServerProviderResetCredits),
   externalUsage: Schema.optional(
@@ -155,6 +156,8 @@ export const UsageLimitsReport = Schema.Struct({
       resetCreditInput: Schema.optional(ProviderConsumeResetCreditInput),
       displayName: Schema.optional(Schema.String),
       accentColor: Schema.optional(Schema.String),
+      /** The account the thread's own instance uses. Set on one account, and only beside others. */
+      active: Schema.optional(Schema.Boolean),
       limits: ServerProviderUsageLimits,
     }),
   ),

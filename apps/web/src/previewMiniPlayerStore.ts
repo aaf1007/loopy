@@ -1,11 +1,14 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { DevicePlatform, ScopedThreadRef } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { create } from "zustand";
 
-export interface PreviewMiniPlayerPosition {
-  readonly x: number;
-  readonly y: number;
-}
+import { readLocalStorageValue, writeLocalStorageValue } from "./hooks/useLocalStorage";
+
+const PreviewMiniPlayerPosition = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+export type PreviewMiniPlayerPosition = typeof PreviewMiniPlayerPosition.Type;
+
+export const PREVIEW_MINI_PLAYER_POSITION_KEY = "t3code:preview-mini-player-position:v1";
 
 export interface PreviewMiniPlayerSize {
   readonly width: number;
@@ -39,6 +42,12 @@ interface PreviewMiniPlayerStoreState {
     sourceKey: string,
     position: PreviewMiniPlayerPosition,
   ) => void;
+  /** Where future previews open. Separate from `move` so a drag writes storage once, at its end. */
+  readonly rememberPosition: (
+    ref: ScopedThreadRef,
+    sourceKey: string,
+    position: PreviewMiniPlayerPosition,
+  ) => void;
   readonly resize: (
     ref: ScopedThreadRef,
     sourceKey: string,
@@ -59,7 +68,10 @@ export const browserMiniPlayerSource = (tabId: string): PreviewMiniPlayerSource 
   tabId,
 });
 
-export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((set) => ({
+const rememberedPosition = () =>
+  readLocalStorageValue(PREVIEW_MINI_PLAYER_POSITION_KEY, null, PreviewMiniPlayerPosition);
+
+export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((set, get) => ({
   byThreadKey: {},
   open: (ref, source) =>
     set((state) => {
@@ -76,7 +88,7 @@ export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((
           ...state.byThreadKey,
           [threadKey]: {
             source,
-            position: current?.position ?? null,
+            position: current?.position ?? rememberedPosition(),
             width: current?.width ?? null,
             lastInteraction: current?.lastInteraction ?? "drag",
           },
@@ -108,6 +120,16 @@ export const usePreviewMiniPlayerStore = create<PreviewMiniPlayerStoreState>()((
         },
       };
     }),
+  rememberPosition: (ref, sourceKey, position) => {
+    const current = get().byThreadKey[scopedThreadKey(ref)];
+    if (!current || previewMiniPlayerSourceKey(current.source) !== sourceKey) return;
+    writeLocalStorageValue(
+      PREVIEW_MINI_PLAYER_POSITION_KEY,
+      position,
+      position,
+      PreviewMiniPlayerPosition,
+    );
+  },
   resize: (ref, sourceKey, width, position) =>
     set((state) => {
       const threadKey = scopedThreadKey(ref);

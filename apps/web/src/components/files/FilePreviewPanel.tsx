@@ -41,6 +41,7 @@ import {
 import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
+import { useGitLineMarks } from "./useGitLineMarks";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import {
   isAtomCommandInterrupted,
@@ -54,6 +55,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -113,6 +115,7 @@ import {
   remapFileCommentAnnotations,
   promptFileCommentEntries,
 } from "./fileCommentAnnotations";
+import { closeFindIntoCode } from "./closeFindIntoCode";
 import { installFileEditorDismissal } from "./fileEditorDismissal";
 import {
   FILE_LINK_REVEAL_ATTRIBUTE,
@@ -127,6 +130,7 @@ import LargeFilePreview from "./LargeFilePreview";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import { resolveCenteredFileLineScrollTop } from "./fileLineReveal";
 import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
+import { LINE_MARKS_UNSAFE_CSS, paintLineMarks } from "../diffs/lineMarks";
 import { projectFileCacheKey } from "./fileContentRevision";
 import {
   filePreviewReadErrorMessage,
@@ -137,6 +141,7 @@ import {
 } from "./filePreviewMode";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { changeFileSaveSession, useFileSaveSession } from "./fileSaveSessions";
+import { FileSaveFailureNotice } from "./FileSaveFailureNotice";
 import { revisionedQuery } from "~/state/revisionedQuery";
 import {
   getOptimisticProjectFileQueryData,
@@ -823,6 +828,7 @@ function useFileLineReveal(
 }
 
 const EMPTY_REVIEW_COMMENTS: ReadonlyArray<ReviewCommentContext> = [];
+const EDITABLE_FILE_UNSAFE_CSS = FILE_LINK_REVEAL_UNSAFE_CSS + LINE_MARKS_UNSAFE_CSS;
 
 const createFileEditor: EditorFactory<FileCommentAnnotationGroup, undefined> = (
   editorType,
@@ -849,8 +855,12 @@ interface EditableFileSurfaceProps {
   projectId?: ProjectId | undefined;
   cwd: string;
   relativePath: string;
+  threadRef: ScopedThreadRef;
   composerDraftTarget: ScopedThreadRef | DraftId;
   contents: string;
+  savedContents: string | null;
+  workspaceMutationId: string | null | undefined;
+  revision: string | undefined;
   resolvedTheme: "light" | "dark";
   revealRequestId: number;
   wordWrap: boolean;
@@ -869,8 +879,12 @@ function EditableFileSurface({
   projectId,
   cwd,
   relativePath,
+  threadRef,
   composerDraftTarget,
   contents,
+  savedContents,
+  workspaceMutationId,
+  revision,
   resolvedTheme,
   revealRequestId,
   wordWrap,
@@ -896,7 +910,7 @@ function EditableFileSurface({
   };
   const surfaceRef = useRef<HTMLDivElement>(null);
   const selectionFrameRef = useRef<number | null>(null);
-  const saveTarget = { environmentId, cwd, relativePath };
+  const saveTarget = { environmentId, cwd, relativePath, revision };
   useFileSaveSession(saveTarget, onPendingChange);
   // Retain file identity for echoed editor changes; only external changes replace the editor's draft.
   const [externalFile, setExternalFile] = useState(() =>
@@ -927,7 +941,7 @@ function EditableFileSurface({
   }: EditorChangeEvent<"file", FileCommentAnnotationGroup, undefined>) => {
     if (file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
     setEditedContents(file.contents);
-    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
+    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents, revision);
     changeFileSaveSession(saveTarget, file.contents);
     if (!nextLineAnnotations) return;
     const remapped = remapFileCommentAnnotations(nextLineAnnotations);
@@ -1053,9 +1067,30 @@ function EditableFileSurface({
     }
   };
 
+  const lineMarks = useGitLineMarks({
+    environmentId,
+    cwd,
+    relativePath,
+    threadRef,
+    isDraft: typeof composerDraftTarget === "string",
+    contents,
+    savedContents,
+    workspaceMutationId,
+  });
+  // Stable, so new marks repaint only the gutter; a changed option renders the whole file again.
+  const paintMarks = useStableCallback((container: HTMLElement) =>
+    paintLineMarks(container, lineMarks),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- paints marks onto gutter cells that Pierre owns and did not just render
+  useLayoutEffect(() => {
+    const container = surfaceRef.current?.querySelector<HTMLElement>("diffs-container");
+    if (container) paintLineMarks(container, lineMarks);
+  }, [lineMarks]);
+
   const handlePostRender: FilePostRender = (fileContainer, instance, phase) => {
     onPostRender(fileContainer, instance, phase);
     onEditablePostRender(instance.file, phase);
+    if (phase !== "unmount") paintMarks(fileContainer);
 
     if (selectionFrameRef.current !== null) {
       cancelAnimationFrame(selectionFrameRef.current);
@@ -1072,7 +1107,12 @@ function EditableFileSurface({
 
   return (
     <EditProvider createEditor={createFileEditor}>
-      <div ref={surfaceRef} className="flex min-h-0 flex-1">
+      <div
+        ref={surfaceRef}
+        className="flex min-h-0 flex-1"
+        onClickCapture={(event) => closeFindIntoCode(event, editorRef.current)}
+        onKeyDownCapture={(event) => closeFindIntoCode(event, editorRef.current)}
+      >
         <Virtualizer
           className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
           config={{
@@ -1096,7 +1136,7 @@ function EditableFileSurface({
               theme: resolveDiffThemeName(resolvedTheme),
               preferredHighlighter: PREFERRED_HIGHLIGHTER,
               themeType: resolvedTheme,
-              unsafeCSS: FILE_LINK_REVEAL_UNSAFE_CSS,
+              unsafeCSS: EDITABLE_FILE_UNSAFE_CSS,
               onPostRender: handlePostRender,
             }}
             selectedLines={selectedRange}
@@ -1164,12 +1204,14 @@ function RenderedMarkdownSurface({
   cwd,
   relativePath,
   contents,
+  revision,
   threadRef,
   workspaceMutationId,
   readOnly,
   onPendingChange,
 }: Omit<
   EditableFileSurfaceProps,
+  | "savedContents"
   | "resolvedTheme"
   | "composerDraftTarget"
   | "revealLine"
@@ -1182,7 +1224,7 @@ function RenderedMarkdownSurface({
   readOnly: boolean;
   workspaceMutationId: string | null;
 }) {
-  const saveTarget = { environmentId, cwd, relativePath };
+  const saveTarget = { environmentId, cwd, relativePath, revision };
   useFileSaveSession(saveTarget, onPendingChange);
   const onTaskListChange = readOnly
     ? undefined
@@ -1191,7 +1233,7 @@ function RenderedMarkdownSurface({
           getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents ?? contents;
         const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
         if (nextContents === currentContents) return;
-        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents);
+        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, revision);
         changeFileSaveSession(saveTarget, nextContents);
       };
 
@@ -1703,6 +1745,13 @@ export default function FilePreviewPanel({
           )}
         </div>
       ) : null}
+      {relativePath && !attachment && !isHostFile ? (
+        <FileSaveFailureNotice
+          key={`${environmentId}:${cwd}:${relativePath}`}
+          target={{ environmentId, cwd, relativePath }}
+          wordWrap={wordWrap}
+        />
+      ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
@@ -1858,6 +1907,7 @@ export default function FilePreviewPanel({
                 relativePath={relativePath}
                 threadRef={threadRef}
                 contents={file.data.contents}
+                revision={file.revision}
                 workspaceMutationId={workspaceMutationId}
                 readOnly={file.data.truncated || isHostFile || !canWriteFiles}
                 onPendingChange={onPendingChange}
@@ -1880,13 +1930,18 @@ export default function FilePreviewPanel({
             ) : (
               <DiffWorkerPoolProvider>
                 <EditableFileSurface
-                  key={`${relativePath}:${resolvedTheme}`}
+                  // Not keyed on the theme: a remount would drop the selection and undo history.
+                  key={relativePath}
                   environmentId={environmentId}
                   projectId={projectId}
                   cwd={cwd}
                   relativePath={relativePath}
+                  threadRef={threadRef}
                   composerDraftTarget={composerDraftTarget}
                   contents={file.data.contents}
+                  savedContents={file.savedContents}
+                  workspaceMutationId={selectedFilePending ? undefined : workspaceMutationId}
+                  revision={file.revision}
                   resolvedTheme={resolvedTheme}
                   revealRequestId={revealRequestId}
                   wordWrap={wordWrap}

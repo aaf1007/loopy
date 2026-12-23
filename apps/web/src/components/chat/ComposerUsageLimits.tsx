@@ -7,6 +7,7 @@ import { GaugeIcon } from "lucide-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -133,6 +134,7 @@ function UsageLimitsBannerBody({
   readonly report: UsageLimitsReport;
   readonly environmentId: EnvironmentId;
 }) {
+  const gt = useGT();
   const messages = useMessages();
   const now = Date.parse(report.createdAt);
   return (
@@ -147,15 +149,21 @@ function UsageLimitsBannerBody({
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">
               {report.accounts.length > 1 ? (
-                <span className="truncate text-xs text-muted-foreground">
-                  <AccountSummary account={account} />
-                </span>
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+                  <span className="truncate">
+                    <AccountSummary account={account} />
+                  </span>
+                  {account.active ? (
+                    <Badge variant="secondary" size="sm">
+                      {gt("This thread", { $context: "marks the account this thread uses" })}
+                    </Badge>
+                  ) : null}
+                </div>
               ) : null}
               {notice ? (
                 <span className="text-xs text-muted-foreground">{notice}</span>
               ) : (
                 <LimitWindows
-                  compact
                   driver={account.driver}
                   accentColor={account.accentColor}
                   windows={account.limits.windows}

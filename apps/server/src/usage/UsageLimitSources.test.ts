@@ -436,6 +436,18 @@ it.each([
     model: "gemini-4-argon-high",
     expected: at(2),
   },
+  {
+    name: "an unrecognized Antigravity quota holds back every model",
+    accounts: [
+      {
+        driver: "antigravity",
+        models: ["gemini-3.8-flash-high"],
+        windows: [spent("gemini-5h", 2), spent("new-bucket", 5)],
+      },
+    ],
+    model: "gemini-3.8-flash-high",
+    expected: at(5),
+  },
 ])("hub pool reset: $name", ({ accounts, model, expected }) => {
   expect(
     UsageLimitSources.hubPoolResetAt(

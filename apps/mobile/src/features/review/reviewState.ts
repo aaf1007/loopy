@@ -7,7 +7,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { clearReviewCommentTarget } from "./reviewCommentSelection";
 import { m, type MessageResolver } from "../../i18n/messages";
-import { buildReviewParsedDiff, type ReviewParsedDiff } from "./reviewModel";
+import { buildReviewParsedDiff, CHANGES_SECTION_ID, type ReviewParsedDiff } from "./reviewModel";
 
 const EMPTY_REVIEW_SECTION_FILE_IDS = Object.freeze<
   Readonly<Record<string, ReadonlyArray<string> | undefined>>
@@ -25,6 +25,18 @@ const reviewSelectedSectionIdByThreadKeyAtom = Atom.family((threadKey: string) =
   Atom.make<string | null>(null).pipe(
     Atom.keepAlive,
     Atom.withLabel(`mobile:review:selected-section-id:${threadKey}`),
+  ),
+);
+
+const EMPTY_REVIEW_BASE_REF_ATOM = Atom.make<string | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("mobile:review:base-ref:null"),
+);
+
+const reviewBaseRefByThreadKeyAtom = Atom.family((threadKey: string) =>
+  Atom.make<string | null>(null).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`mobile:review:base-ref:${threadKey}`),
   ),
 );
 
@@ -68,6 +80,8 @@ const reviewParsedDiffCacheAtom = Atom.make(() => ({
 export interface ReviewCacheForThread {
   readonly threadKey: string | null;
   readonly selectedSectionId: string | null;
+  /** The branch Changes compares against; null compares against the automatic one. */
+  readonly baseRef: string | null;
   readonly expandedFileIdsBySection: Readonly<Record<string, ReadonlyArray<string> | undefined>>;
   readonly revealedLargeFileIdsBySection: Readonly<
     Record<string, ReadonlyArray<string> | undefined>
@@ -98,6 +112,9 @@ export function useReviewCacheForThread(input: {
       ? reviewSelectedSectionIdByThreadKeyAtom(threadKey)
       : EMPTY_REVIEW_SELECTED_SECTION_ID_ATOM,
   );
+  const baseRef = useAtomValue(
+    threadKey ? reviewBaseRefByThreadKeyAtom(threadKey) : EMPTY_REVIEW_BASE_REF_ATOM,
+  );
   const expandedFileIdsBySection = useAtomValue(
     threadKey
       ? reviewExpandedFileIdsByThreadKeyAtom(threadKey)
@@ -115,6 +132,7 @@ export function useReviewCacheForThread(input: {
   return {
     threadKey,
     selectedSectionId,
+    baseRef,
     expandedFileIdsBySection,
     revealedLargeFileIdsBySection,
     viewedFileIdsBySection,
@@ -126,6 +144,12 @@ export function setReviewSelectedSectionId(threadKey: string, sectionId: string 
   // switching back does not bring back a range over lines that may have changed.
   clearReviewCommentTarget();
   appAtomRegistry.set(reviewSelectedSectionIdByThreadKeyAtom(threadKey), sectionId);
+}
+
+/** Only Changes compares against a base, so picking one also shows Changes. */
+export function setReviewBaseRef(threadKey: string, baseRef: string | null): void {
+  appAtomRegistry.set(reviewBaseRefByThreadKeyAtom(threadKey), baseRef);
+  setReviewSelectedSectionId(threadKey, CHANGES_SECTION_ID);
 }
 
 export function updateReviewExpandedFileIds(

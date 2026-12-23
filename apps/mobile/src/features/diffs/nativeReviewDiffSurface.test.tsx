@@ -200,6 +200,7 @@ function setup(integrated = false) {
     deletions: 0,
     commentTargetsByRowId: new Map(),
     rowIdByCommentLineId: new Map(),
+    contextGapsByRowId: new Map(),
   };
   const ids: string[] = [];
   let collapsedFileIds: ReadonlyArray<string> = ids;

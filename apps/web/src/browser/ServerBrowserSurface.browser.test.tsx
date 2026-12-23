@@ -1,3 +1,4 @@
+import "~/index.css";
 import { EnvironmentId } from "@t3tools/contracts";
 import type {
   PreviewStreamControl,
@@ -12,6 +13,7 @@ import { act, fakeTimers, render } from "../../test/render";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn<(target: unknown, handlers: PreviewStreamEvents) => unknown>(),
   sent: [] as PreviewStreamInput[],
+  arrivals: [] as Array<{ sequence: number; drawn: boolean }>,
   access: { url: "ws://preview.test", token: "test" },
   painted: null as (() => void) | null,
 }));
@@ -34,9 +36,11 @@ import { ServerBrowserSurface } from "./ServerBrowserSurface";
 
 function setup() {
   mocks.sent.length = 0;
+  mocks.arrivals.length = 0;
   mocks.painted = null;
   mocks.createClient.mockReset().mockImplementation(() => ({
     send: (input: PreviewStreamInput) => mocks.sent.push(input),
+    pointerArrived: (sequence: number, drawn: boolean) => mocks.arrivals.push({ sequence, drawn }),
     stop: () => undefined,
   }));
 }
@@ -67,7 +71,7 @@ async function renderSurface(controller: PreviewStreamControl["controller"]) {
   const input = container.querySelector("textarea")!;
   const canvas = container.querySelector("canvas")!;
   stack.move();
-  return { screen, input, canvas };
+  return { screen, input, canvas, handlers };
 }
 
 const keys = () => mocks.sent.filter((input) => input.type === "key");
@@ -196,14 +200,14 @@ describe("ServerBrowserSurface history", () => {
       mocks.painted?.();
       handlers.onViewport({ width: 400, height: 300 });
     });
-    const { left, top } = canvas.getBoundingClientRect();
+    const { left, top, width, height } = canvas.getBoundingClientRect();
     const press = (type: "pointerdown" | "pointerup", button: number) =>
       canvas.dispatchEvent(
         new PointerEvent(type, {
           button,
           buttons: type === "pointerdown" ? 1 << button : 0,
-          clientX: left + 10,
-          clientY: top + 10,
+          clientX: left + width / 2,
+          clientY: top + height / 2,
           pointerType: "mouse",
           bubbles: true,
         }),
@@ -253,5 +257,140 @@ describe("ServerBrowserSurface frames", () => {
 
     await act(() => mocks.painted?.());
     expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe("ServerBrowserSurface agent cursor", () => {
+  const PAGE = { width: 800, height: 600 };
+
+  async function renderWatched() {
+    setup();
+    const surface = await renderSurface("agent");
+    const { handlers, canvas } = surface;
+    await act(() => {
+      handlers.onViewport(PAGE);
+      mocks.painted?.();
+    });
+    const cursor = document.querySelector<HTMLElement>("[data-agent-browser-cursor]")!;
+    const label = cursor.lastElementChild!;
+    return {
+      ...surface,
+      cursor,
+      label,
+      point: (phase: "move" | "click" | "hide", x: number, y: number, sequence: number) =>
+        handlers.onPointer?.({ phase, x, y, sequence, action: "click" }),
+      shown: () => cursor.style.opacity === "1",
+      arrived: (sequence: number) =>
+        vi.waitFor(() => expect(mocks.arrivals).toContainEqual({ sequence, drawn: true })),
+      /** Where the page point is on screen, letterboxed in the canvas. */
+      onScreen: (x: number, y: number) => {
+        const box = canvas.getBoundingClientRect();
+        const scale = Math.min(box.width / PAGE.width, box.height / PAGE.height);
+        return {
+          x: box.x + (box.width - PAGE.width * scale) / 2 + x * scale,
+          y: box.y + (box.height - PAGE.height * scale) / 2 + y * scale,
+        };
+      },
+    };
+  }
+
+  it("answers once it is over the point, then stays until the turn ends", async () => {
+    const { screen, cursor, label, point, shown, arrived, onScreen } = await renderWatched();
+    await using _screen = screen;
+    expect(shown()).toBe(false);
+    point("move", 400, 300, 7);
+    await arrived(7);
+    const target = onScreen(400, 300);
+    expect(cursor.getBoundingClientRect().x).toBeCloseTo(target.x, 0);
+    expect(cursor.getBoundingClientRect().y).toBeCloseTo(target.y, 0);
+    expect(label.textContent).toBe("Click");
+    point("click", 400, 300, 8);
+    expect(mocks.arrivals).toEqual([{ sequence: 7, drawn: true }]);
+    expect(shown()).toBe(true);
+    point("hide", 400, 300, 9);
+    expect(shown()).toBe(false);
+  });
+
+  it("names each action it knows, and shows a newer server's action without a label", async () => {
+    const { screen, label, handlers } = await renderWatched();
+    await using _screen = screen;
+    const labels = Object.entries({
+      click: "Click",
+      type: "Type",
+      scroll: "Scroll",
+      hover: "Hover",
+      drag: "Drag",
+      select: "Select",
+      upload: "Upload",
+      press: "Press key",
+      navigate: "Open page",
+      levitate: "",
+    }).map(([action, expected], sequence) => {
+      handlers.onPointer?.({ phase: "move", x: 400, y: 300, sequence, action });
+      return { action, expected, label: label.textContent, visible: label.clientWidth > 0 };
+    });
+    for (const { action, expected, ...drawn } of labels)
+      expect(drawn, action).toEqual({ label: expected, visible: expected !== "" });
+  });
+
+  it("keeps the label inside the panel at its right and bottom edges", async () => {
+    const { screen, cursor, label, canvas, point, arrived } = await renderWatched();
+    await using _screen = screen;
+    const places = [];
+    for (const [sequence, x, y] of [
+      [1, 100, 100],
+      [2, 800, 100],
+      [3, 100, 600],
+      [4, 800, 600],
+    ] as const) {
+      point("move", x, y, sequence);
+      await arrived(sequence);
+      const tip = cursor.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      const panel = canvas.getBoundingClientRect();
+      places.push([box.right < tip.x ? "left" : "right", box.bottom < tip.y ? "above" : "below"]);
+      expect(box.right).toBeLessThanOrEqual(panel.right);
+      expect(box.bottom).toBeLessThanOrEqual(panel.bottom);
+    }
+    expect(places).toEqual([
+      ["right", "below"],
+      ["left", "below"],
+      ["right", "above"],
+      ["left", "above"],
+    ]);
+  });
+
+  it.each(["you", "another-viewer"] as const)(
+    "hides when control goes to %s",
+    async (controller) => {
+      const { screen, handlers, point, shown, arrived } = await renderWatched();
+      await using _screen = screen;
+      point("move", 400, 300, 1);
+      await arrived(1);
+      await act(() =>
+        handlers.onControl?.({ canOperate: true, controller, generation: 2, dialog: null }),
+      );
+      expect(shown()).toBe(false);
+    },
+  );
+
+  it("tells the server not to wait while no page is on screen", async () => {
+    setup();
+    const { screen, handlers } = await renderSurface("agent");
+    await using _screen = screen;
+    handlers.onPointer?.({ phase: "move", x: 10, y: 10, sequence: 4, action: "click" });
+    expect(mocks.arrivals).toEqual([{ sequence: 4, drawn: false }]);
+  });
+
+  it("neither labels nor answers an older server, and hides once its agent goes quiet", async () => {
+    const { screen, label, handlers, shown } = await renderWatched();
+    await using _screen = screen;
+    using _clock = fakeTimers();
+    handlers.onPointer?.({ phase: "move", x: 400, y: 300, sequence: 1 });
+    expect(shown()).toBe(true);
+    expect(label.textContent).toBe("");
+    vi.advanceTimersByTime(2_000);
+    expect(shown()).toBe(false);
+    expect(mocks.arrivals).toEqual([]);
   });
 });

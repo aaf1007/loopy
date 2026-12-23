@@ -25,6 +25,7 @@ import {
   composerContextSendBlockReason,
   composerMentionPath,
   createComposerContextHistory,
+  fileCommentComposerContext,
   referencedComposerContext,
   reidentifyComposerContext,
   uploadedComposerContext,
@@ -349,6 +350,26 @@ describe("mobile composer context", () => {
     });
     expect(prompt).toContain("4 | build failed\n5 | retry");
     expect(prompt).not.toContain('unavailable="true"');
+  });
+
+  it("sends a file comment while its chip is in the draft, even with a very long path", () => {
+    const record = fileCommentComposerContext({
+      id: "comment-1",
+      filePath: `${"nested/".repeat(60)}a.ts`,
+      startLine: 3,
+      endLine: 2,
+      text: "Why?",
+      contents: "one\ntwo\nthree",
+    });
+    const context = { version: 1 as const, records: [record] };
+    const chip = formatComposerContextReference(record);
+    expect(composerContextSendBlockReason(context)).toBeNull();
+    expect(record).toMatchObject({ label: "a.ts L2 to L3", diff: "two\nthree" });
+    expect(referencedComposerContext(`Look: ${chip}`, context)?.records).toEqual([record]);
+    expect(referencedComposerContext("Look:", context)?.records ?? []).toEqual([]);
+    const prompt = projectComposerContextForProvider({ text: chip, records: context.records });
+    expect(prompt).toContain("Why?");
+    expect(prompt).toMatch(/two\n +three/);
   });
 });
 

@@ -1,11 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { type ModelSelection, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 
+import { compileClaudeModelSelection } from "../claudeModelOptions.ts";
 import { resolveProviderCatalog, type ModelManifestData } from "./ModelManifest.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   capClaudeCatalogEffort,
   type ClaudeModelCatalog,
+  claudeReportedModels,
   formatClaudeVersionUpgradeMessage,
   getClaudeCatalogModelCapabilities,
   normalizeClaudeCatalogEffort,
@@ -265,6 +267,84 @@ describe("Claude model catalog", () => {
       resolveClaudeModelsForVersion(catalog, "3.2.0").map((model) => model.slug),
       ["claude-synthetic-next", "claude-custom-tuned"],
     );
+  });
+
+  // Row shape Claude Code 2.1.354 reports from initialization, where `opus` had moved to an
+  // unlisted release while the previous one kept its own row.
+  it("lists the release a known alias moved to by its exact id", () => {
+    const catalog = catalogFromManifest(manifest());
+    const row = (value: string, resolvedModel?: string) => ({
+      value,
+      ...(resolvedModel ? { resolvedModel } : {}),
+      displayName: "Synthetic 9.1",
+      description: "For complex work and everyday tasks",
+      supportsEffort: true,
+      supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] as Array<
+        "low" | "medium" | "high" | "xhigh" | "max"
+      >,
+    });
+    const slugs = (
+      rows: Parameters<typeof claudeReportedModels>[2],
+      customModels: Parameters<typeof claudeReportedModels>[1] = [],
+    ) => claudeReportedModels(catalog, customModels, rows).map((model) => model.slug);
+
+    const rows = [
+      row("default", "claude-synthetic-9-1"),
+      row("synthetic", "claude-synthetic-9-1[1m]"),
+      row("claude-synthetic-next", "claude-synthetic-next"),
+    ];
+    const [release, ...others] = claudeReportedModels(catalog, [], rows);
+    assert.deepStrictEqual(others, []);
+    assert.deepStrictEqual(release, {
+      slug: "claude-synthetic-9-1",
+      name: "Synthetic 9.1",
+      isCustom: false,
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: "effort",
+            label: "Reasoning",
+            type: "select",
+            options: [
+              { id: "default", label: "Default", isDefault: true },
+              { id: "low", label: "Low" },
+              { id: "medium", label: "Medium" },
+              { id: "high", label: "High" },
+              { id: "xhigh", label: "Extra High" },
+              { id: "max", label: "Max" },
+            ],
+          },
+        ],
+      },
+    });
+    const compiled = compileClaudeModelSelection(
+      {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-synthetic-9-1",
+        options: [{ id: "effort", value: "xhigh" }],
+      },
+      catalog,
+    );
+    assert.strictEqual(compiled.apiModelId, "claude-synthetic-9-1");
+    assert.strictEqual(compiled.effort, "xhigh");
+    // The alias still means the catalog's model, so stored selections do not move.
+    assert.strictEqual(resolveClaudeModelSlug(catalog, "synthetic"), "claude-synthetic-next");
+
+    assert.deepStrictEqual(slugs([...rows, row("claude-synthetic-9-1", "claude-synthetic-9-1")]), [
+      "claude-synthetic-9-1",
+    ]);
+    // A custom model the user already added for the release stays the only entry.
+    assert.deepStrictEqual(slugs(rows, ["claude-synthetic-9-1"]), []);
+    for (const resolvedModel of [
+      undefined,
+      "claude-synthetic-next",
+      "claude-synthetic-next-20260101",
+      "us.anthropic.claude-synthetic-9-1-v1:0",
+      "claude-synthetic-9-1@20260101",
+      "gateway/synthetic-9-1",
+    ]) {
+      assert.deepStrictEqual(slugs([row("synthetic", resolvedModel)]), [], resolvedModel);
+    }
   });
 
   // Rows Claude Code 2.1.310 reports from initialization for each configuration.

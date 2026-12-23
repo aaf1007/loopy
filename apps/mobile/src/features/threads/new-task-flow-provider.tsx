@@ -121,7 +121,7 @@ type WorkspaceMode = "local" | "worktree";
 export function branchBadgeLabel(
   input: {
     readonly branch: VcsRef;
-    readonly project: EnvironmentProject | null;
+    readonly project: Pick<EnvironmentProject, "workspaceRoot"> | null;
   },
   resolve: MessageResolver = m,
 ): string | null {

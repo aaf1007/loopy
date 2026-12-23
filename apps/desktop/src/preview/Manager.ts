@@ -64,6 +64,8 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import type { AgentCursorPointer } from "@t3tools/client-runtime/preview/agent-cursor";
+import { agentCursorLabel } from "@t3tools/client-runtime/preview/agent-cursor-label";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import {
@@ -1519,6 +1521,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       );
     };
     const humanInput = (_event: unknown, rawSignal?: unknown): void => {
+      if (isPreviewInputSignal(rawSignal) && browserHost.agentPressed(wc, rawSignal.kind)) return;
       runFork(handleHumanInput(rawSignal));
     };
     // Chromium navigates the outermost WebContents (the host app) on thumb buttons, even from guest iframes.
@@ -3602,12 +3605,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   });
 
   let pointerSequence = 0;
-  const emitAgentPointer = Effect.fn("PreviewManager.emitAgentPointer")(function* (pointer: {
-    readonly key: { readonly threadId: string; readonly tabId: string };
-    readonly phase: "move" | "click";
-    readonly x: number;
-    readonly y: number;
-  }) {
+  const emitAgentPointer = Effect.fn("PreviewManager.emitAgentPointer")(function* (
+    pointer: DesktopBrowserHost.DesktopBrowserPointer,
+  ) {
     const tab = [...(yield* SynchronizedRef.get(tabsRef)).values()].find(
       (candidate) =>
         candidate.serverTab?.threadId === pointer.key.threadId &&
@@ -3619,7 +3619,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       phase: pointer.phase,
       x: pointer.x,
       y: pointer.y,
-      sequence: ++pointerSequence,
+      sequence: pointer.sequence ?? ++pointerSequence,
+      ...(pointer.action === undefined ? {} : { action: pointer.action }),
       createdAt: yield* currentIso,
     };
     const recording = (yield* SynchronizedRef.get(frameCaptureSessionsRef)).get(tab.tabId);
@@ -3627,7 +3628,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     if (recording?.consumers.has("recording") && webContentsId != null) {
       yield* attempt({ operation: "recording.pointer", tabId: tab.tabId }, () => {
         const contents = webContents.fromId(webContentsId);
-        if (contents && !contents.isDestroyed()) contents.send(RECORDING_POINTER_CHANNEL, event);
+        if (!contents || contents.isDestroyed()) return;
+        const { phase, x, y, sequence, action } = event;
+        contents.send(RECORDING_POINTER_CHANNEL, {
+          phase,
+          x,
+          y,
+          sequence,
+          ...(action === undefined ? {} : { action: agentCursorLabel(action, m) ?? "" }),
+        } satisfies AgentCursorPointer);
       }).pipe(Effect.ignore);
     }
     const listeners = yield* Ref.get(pointerEventListenersRef);
@@ -3636,6 +3645,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       (listener) => deliverEvent("pointer-event", tab.tabId, () => listener(event)),
       { discard: true },
     );
+  });
+  const pointerArrived = Effect.fn("PreviewManager.pointerArrived")(function* (
+    tabId: string,
+    sequence: number,
+    drawn: boolean,
+  ) {
+    const serverTab = (yield* SynchronizedRef.get(tabsRef)).get(tabId)?.serverTab;
+    if (serverTab) browserHost.pointerArrived(serverTab, sequence, drawn);
   });
   // A hidden or locked window draws no frames, so a guest it hid stays unpainted until unthrottled.
   const serverCaptureLeases = new Map<string, { readonly tabId: string; readonly lease: symbol }>();
@@ -3781,6 +3798,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     stopRecording,
     subscribePointerEvents: (listener: PointerEventListener) =>
       subscribe(pointerEventListenersRef, listener),
+    pointerArrived,
     subscribeOpenLinks: (listener: OpenLinkListener) => subscribe(openLinkListenersRef, listener),
     subscribeFindResults: (listener: FindResultListener) =>
       subscribe(findResultListenersRef, listener),
@@ -4034,6 +4052,11 @@ export class PreviewManager extends Context.Service<
     readonly subscribePointerEvents: (
       listener: PointerEventListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
+    readonly pointerArrived: (
+      tabId: string,
+      sequence: number,
+      drawn: boolean,
+    ) => Effect.Effect<void>;
     readonly subscribeOpenLinks: (
       listener: OpenLinkListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
@@ -4192,6 +4215,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     saveRecording: operations.saveRecording,
     subscribeStateChanges: operations.subscribeStateChanges,
     subscribePointerEvents: operations.subscribePointerEvents,
+    pointerArrived: operations.pointerArrived,
     subscribeOpenLinks: operations.subscribeOpenLinks,
     subscribeFindResults: operations.subscribeFindResults,
     subscribeRecordingInputs: operations.subscribeRecordingInputs,

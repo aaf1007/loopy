@@ -66,11 +66,11 @@ type RemoteCheck<P> = (
 ) => Effect.Effect<unknown, OrchestratorMcpFailure, Effect.Services<typeof writingCaller>>;
 let remoteCheckOf: <Handler>(declaration: Declaration<Handler>) => RemoteCheck<never> | undefined;
 
-/** What a call answered in a linked environment does here before it returns. */
+/** What a call does here around `forward`, which makes it in the linked environment. */
 type Forwarded<P, A, E, R> = (
   params: P,
   environmentId: EnvironmentId,
-  result: A,
+  forward: Effect.Effect<A, OrchestratorMcpFailure>,
 ) => Effect.Effect<A, E, R>;
 let forwardedOf: <Handler>(
   declaration: Declaration<Handler>,
@@ -320,10 +320,10 @@ export const either = <P, A, E, R, A2, E2, R2>(
 };
 
 /**
- * `declaration`, whose result from a linked environment then goes through
- * `forwarded` here, for what this environment records about the call.
+ * `declaration`, whose calls to a linked environment run inside `forwarded`
+ * here, for what this environment checks and records about them.
  */
-export const afterForwarding = <P, A, E, R, E2, R2>(
+export const aroundForwarding = <P, A, E, R, E2, R2>(
   declaration: Declaration<(params: P) => Effect.Effect<A, E, R>>,
   forwarded: Forwarded<P, A, E2, R2>,
 ) =>
@@ -474,11 +474,8 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
         yield* (remote as RemoteCheck<typeof params>)(params);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;
-        const result = yield* forwarding.value.call(scope, tool, target, {
-          ...params,
-          environmentId,
-        });
-        return forwarded === undefined ? result : yield* forwarded(params, target, result);
+        const forward = forwarding.value.call(scope, tool, target, { ...params, environmentId });
+        return yield* forwarded === undefined ? forward : forwarded(params, target, forward);
       });
   }
   return handlers as Toolkit.HandlersFrom<Tools>;

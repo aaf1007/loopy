@@ -28,7 +28,8 @@ export function WorktreeBaseBranchPicker({
   value: string;
   onValueChange: (branch: string) => void;
   startFromOrigin: boolean;
-  onStartFromOriginChange: (checked: boolean) => void;
+  /** Absent where the choice is not the user's to make. */
+  onStartFromOriginChange?: (checked: boolean) => void;
   disabled?: boolean;
   id?: string;
 }) {
@@ -110,7 +111,12 @@ export function WorktreeBaseBranchPicker({
       isFetchingNextPage={branches.isFetchingNextPage}
       onLoadNext={branches.loadNext}
       statusText={statusText}
-      originControl={{ checked: startFromOrigin, onCheckedChange: onStartFromOriginChange }}
+      originControl={
+        onStartFromOriginChange && {
+          checked: startFromOrigin,
+          onCheckedChange: onStartFromOriginChange,
+        }
+      }
       popupProps={{ align: "start", side: "bottom", className: "flex w-80 flex-col" }}
       renderItem={(name, index) => {
         const branch = branchByName.get(name);

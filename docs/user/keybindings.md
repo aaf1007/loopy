@@ -180,6 +180,10 @@ update an older server to enable it. Select **Retry** if a search fails. It defa
 `mod+f` outside terminals and previews. Press **Enter** or **Shift+Enter** to move between matches,
 and **Escape** to close find.
 
+On mobile, choose **Find in thread** in the **…** menu above the conversation, or press `Cmd+F` on a
+keyboard connected to an iPhone or iPad. Mobile marks the whole message or plan that holds the match,
+not the words in it.
+
 ## Find on a browser page
 
 `preview.find` (`mod+f` while a browser has focus) searches the open page in the desktop app. It

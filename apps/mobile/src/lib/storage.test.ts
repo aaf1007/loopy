@@ -118,12 +118,16 @@ describe("mobile connection storage", () => {
     });
   });
 
-  it("ignores invalid tab-order entries without dropping other saved preferences", async () => {
+  it("ignores invalid saved values without dropping other saved preferences", async () => {
     mocks.setPreferencesJson(
       JSON.stringify({
         navigationTabOrder: ["usage", null, 4, "threads"],
         hiddenNavigationTabs: ["home", null],
         baseFontSize: 18,
+        notifyOnApproval: false,
+        notifyOnInput: false,
+        notifyOnCompletion: false,
+        notifyOnFailure: "false",
       }),
       1,
     );
@@ -131,6 +135,9 @@ describe("mobile connection storage", () => {
       navigationTabOrder: ["usage", "threads"],
       hiddenNavigationTabs: ["home"],
       baseFontSize: 18,
+      notifyOnApproval: false,
+      notifyOnInput: false,
+      notifyOnCompletion: false,
     });
   });
 

@@ -13,30 +13,21 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import type {
   EnvironmentId,
-  ScopedProjectRef,
   SidebarProjectGroupingMode,
   SidebarProjectSortOrder,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
+import type { HomeProjectScope } from "./homeProjectScope";
 import { groupHomeWorktrees } from "./homeWorktrees";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { scopedThreadKey, scopedProjectKey } from "../../lib/scopedEntities";
 import type { ThreadListV2ListItem, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
+export type { HomeProjectScope };
 export type HomeProjectSortOrder = Exclude<SidebarProjectSortOrder, "manual">;
-
-export interface HomeProjectScope {
-  readonly key: string;
-  readonly title: string;
-  readonly representative: EnvironmentProject;
-  readonly projects: ReadonlyArray<EnvironmentProject>;
-  readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
-  readonly pinned: boolean;
-  readonly archived: boolean;
-}
 
 function getProjectSortTimestamp(
   project: EnvironmentProject,
@@ -57,27 +48,37 @@ export function buildHomeProjectScopes(
   },
   resolve: MessageResolver = m,
 ): ReadonlyArray<HomeProjectScope> {
-  const projects = input.projects.filter(
-    (project) => input.environmentId === null || project.environmentId === input.environmentId,
-  );
-  return buildProjectGroups(
-    {
-      projects,
-      groupScratchProjects: true,
-      settings: {
-        sidebarProjectGroupingMode: input.projectGroupingMode,
-        sidebarProjectGroupingOverrides: {},
+  const groupProjects = (projects: ReadonlyArray<EnvironmentProject>) =>
+    buildProjectGroups(
+      {
+        projects,
+        groupScratchProjects: true,
+        settings: {
+          sidebarProjectGroupingMode: input.projectGroupingMode,
+          sidebarProjectGroupingOverrides: {},
+        },
       },
-    },
-    resolve,
-  ).map((group) => {
+      resolve,
+    );
+  const allGroups = groupProjects(input.projects);
+  const allGroupsByKey = new Map(allGroups.map((group) => [group.key, group]));
+  const groups =
+    input.environmentId === null
+      ? allGroups
+      : groupProjects(
+          input.projects.filter((project) => project.environmentId === input.environmentId),
+        );
+  return groups.map((group) => {
+    // A pin belongs to the whole project, so a hidden machine's counts too.
+    const whole = allGroupsByKey.get(group.key) ?? group;
     return {
       key: group.key,
       title: group.label,
       representative: group.representative,
       projects: group.members.map((member) => member.project),
+      allProjects: whole.members.map((member) => member.project),
       projectRefs: group.memberProjectRefs,
-      pinned: group.pinned,
+      pinned: whole.pinned,
       archived: group.archived,
     };
   });
@@ -217,6 +218,7 @@ export function groupHomeProjects(
       scopeKey: scope.key,
       title: scope.title,
       project: scope.projects.length === 1 ? scope.representative : null,
+      scope,
       count: rows.length,
       expanded,
     });

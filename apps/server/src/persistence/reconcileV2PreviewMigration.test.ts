@@ -92,6 +92,13 @@ describe("V2 preview upgrade", () => {
         [110, "Workflows"],
         [111, "SupersededRunAttemptIndex"],
         [112, "StudioWorkflows"],
+        [113, "StudioRuns"],
+        [114, "StudioPreferences"],
+        [115, "Bots"],
+        [116, "StudioAutomations"],
+        [117, "GitHubStartFailures"],
+        [118, "BotHomeIndexJsonValid"],
+        [119, "AgentSettingsChanges"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -227,6 +234,13 @@ describe("V2 preview upgrade", () => {
         [110, "Workflows"],
         [111, "SupersededRunAttemptIndex"],
         [112, "StudioWorkflows"],
+        [113, "StudioRuns"],
+        [114, "StudioPreferences"],
+        [115, "Bots"],
+        [116, "StudioAutomations"],
+        [117, "GitHubStartFailures"],
+        [118, "BotHomeIndexJsonValid"],
+        [119, "AgentSettingsChanges"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

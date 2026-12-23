@@ -4,6 +4,7 @@ import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import type {
   IssueComment,
   IssueEvent,
@@ -43,6 +44,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { issueEnvironment, refreshIssueLists } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
+import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { usePullToRefresh } from "../../state/use-pull-to-refresh";
@@ -304,8 +306,15 @@ function LinkedPullRequests(props: {
   );
 }
 
-/** The threads this issue is linked to, most recently active first; hidden while there are none. */
-function LinkedThreads(props: { readonly params: IssueParams; readonly host: string }) {
+/**
+ * The threads this issue is linked to, most recently active first; hidden while there are none
+ * and this device cannot link one.
+ */
+function LinkedThreads(props: {
+  readonly params: IssueParams;
+  readonly host: string;
+  readonly onEdit: () => void;
+}) {
   const gt = useGT();
   const navigation = useNavigation();
   const { environmentId, input } = issueTarget(props.params);
@@ -331,7 +340,8 @@ function LinkedThreads(props: { readonly params: IssueParams; readonly host: str
     hiddenKeys,
     hidingAnywhere,
   );
-  if (threads.length === 0) return null;
+  const canLink = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  if (threads.length === 0 && !canLink) return null;
   return (
     <View className="gap-2">
       <PullRequestSectionHeading>
@@ -369,6 +379,21 @@ function LinkedThreads(props: { readonly params: IssueParams; readonly host: str
           </Pressable>
         );
       })}
+      {canLink ? (
+        <View className="flex-row">
+          <Chip
+            label={
+              threads.length > 0
+                ? gt("Edit", { $context: "verb, edits linked threads" })
+                : gt("Link to thread")
+            }
+            icon="link"
+            size="small"
+            accessibilityLabel={gt("Edit linked threads")}
+            onPress={props.onEdit}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -745,7 +770,11 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                     {detail.linkedPullRequests.length > 0 ? (
                       <LinkedPullRequests params={params} links={detail.linkedPullRequests} />
                     ) : null}
-                    <LinkedThreads params={params} host={detail.host} />
+                    <LinkedThreads
+                      params={params}
+                      host={detail.host}
+                      onEdit={() => navigation.navigate("IssueThreads", identity)}
+                    />
                     <View className="gap-3">
                       <PullRequestSectionHeading>
                         {detail.commentCount > 0

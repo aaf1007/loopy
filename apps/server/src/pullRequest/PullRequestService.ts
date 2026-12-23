@@ -93,6 +93,8 @@ import {
   type ProviderCheckRerun,
   type ProviderDiffFilePaths,
   type ProviderFilterOptionPage,
+  type ProviderMediaUpload,
+  type ProviderRepositoryRef,
   type ProviderListCursor,
   type ProviderChangeRequestSummary,
   type ProviderChangeRequestWatchFingerprint,
@@ -103,6 +105,7 @@ import * as PullRequestReadCache from "./PullRequestReadCache.ts";
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
 import * as ViewedFiles from "./pullRequestViewedFiles.ts";
 import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts";
+import { ownPullRequestRepositories } from "./pullRequestSyncKey.ts";
 
 export interface PullRequestMergeEvent extends PullRequestRef {
   readonly mergedAt: string;
@@ -291,6 +294,16 @@ export class PullRequestService extends Context.Service<
     readonly rerunChecks: (
       input: PullRequestRef & { readonly check?: string },
     ) => Effect.Effect<ReadonlyArray<ProviderCheckRerun>, PullRequestError>;
+    /** The description as the host has it now, past every cache, for an edit that adds to it. */
+    readonly currentBody: (input: PullRequestRef) => Effect.Effect<string, PullRequestError>;
+    /** Where the repository keeps screenshots and recordings for its descriptions. */
+    readonly openMedia: (input: Omit<PullRequestRef, "number">) => Effect.Effect<
+      {
+        /** Returns the file's link. Repeating it finds the stored copy. */
+        readonly put: (file: ProviderMediaUpload) => Effect.Effect<string, PullRequestError>;
+      },
+      PullRequestError
+    >;
     readonly update: (input: PullRequestUpdateInput) => Effect.Effect<void, PullRequestError>;
     readonly comment: (input: PullRequestCommentInput) => Effect.Effect<void, PullRequestError>;
     readonly updateComment: (
@@ -554,6 +567,7 @@ function withRateLimitBackoff(
     call: (...args: Args) => Effect.Effect<A, PullRequestProviderError>,
   ) => wrap(operation, call, true);
 
+  const { media } = api;
   const wrapped = {
     kind: api.kind,
     capabilities: api.capabilities,
@@ -655,6 +669,18 @@ function withRateLimitBackoff(
       ? {}
       : {
           updateChangeRequest: interactive("updateChangeRequest", api.updateChangeRequest),
+        }),
+    ...(media === undefined
+      ? {}
+      : {
+          media: {
+            servesHost: media.servesHost,
+            open: (input: ProviderRepositoryRef) =>
+              interactive(
+                "openMedia",
+                media.open,
+              )(input).pipe(Effect.map(({ put }) => ({ put: interactive("putMedia", put) }))),
+          },
         }),
     comment: interactive("comment", api.comment),
     ...(api.updateComment === undefined
@@ -1050,7 +1076,9 @@ export const make = Effect.gen(function* () {
     );
 
   // Azure derives organization from the checkout; require the matching repository.
-  const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
+  const requireProject = (
+    ref: Omit<PullRequestRef, "number">,
+  ): Effect.Effect<SupportedProject, PullRequestError> =>
     listWorkspaceProjects({ projectId: ref.projectId }).pipe(
       Effect.flatMap(({ supported }): Effect.Effect<SupportedProject, PullRequestError> => {
         const own = supported[0];
@@ -2450,6 +2478,59 @@ export const make = Effect.gen(function* () {
         );
       }),
     );
+
+  const currentBody: PullRequestService["Service"]["currentBody"] = Effect.fn(
+    "PullRequestService.currentBody",
+  )(function* (input) {
+    const project = yield* requireProject(input);
+    const { body } = yield* project.api
+      .getChangeRequest({
+        cwd: project.project.workspaceRoot,
+        repository: project.repository,
+        host: project.host,
+        number: input.number,
+      })
+      .pipe(Effect.mapError(toPullRequestError("currentBody")));
+    return body;
+  });
+
+  const openMedia: PullRequestService["Service"]["openMedia"] = Effect.fn(
+    "PullRequestService.openMedia",
+  )(function* (input) {
+    // A read can use another checkout on this host. Uploads must stay in the selected project,
+    // even when the actual destination is known only after the pull request opens.
+    const project = (yield* listWorkspaceProjects({ projectId: input.projectId })).supported[0];
+    if (!project) return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+    const host = input.host?.toLowerCase() ?? project.host;
+    const repository = input.repository.toLowerCase();
+    if (
+      !ownPullRequestRepositories(project.project.repositoryIdentity).some(
+        ({ key }) => key.host === host && key.repository === repository,
+      )
+    ) {
+      return yield* new PullRequestOperationError({
+        operation: "openMedia",
+        detail: "The change request does not belong to the selected project.",
+      });
+    }
+    const media = project.api.media;
+    if (media === undefined || !media.servesHost(host)) {
+      return yield* new PullRequestOperationError({
+        operation: "openMedia",
+        detail: `Media can be attached on github.com only, not on ${host}. Leave it out.`,
+      });
+    }
+    const store = yield* media
+      .open({
+        cwd: project.project.workspaceRoot,
+        repository,
+        host,
+      })
+      .pipe(Effect.mapError(toPullRequestError("openMedia")));
+    return {
+      put: (file) => store.put(file).pipe(Effect.mapError(toPullRequestError("putMedia"))),
+    };
+  });
 
   // Hosts let authors edit without reporting that permission; checking it would wrongly deny access.
   const update: PullRequestService["Service"]["update"] = (input) =>
@@ -4198,6 +4279,8 @@ export const make = Effect.gen(function* () {
     runAction: runActionAndInvalidate,
     checkLogs,
     rerunChecks,
+    currentBody,
+    openMedia,
     update: invalidatedByMutation(update),
     comment: invalidatedByMutation(comment),
     updateComment: invalidatedByMutation(updateComment),

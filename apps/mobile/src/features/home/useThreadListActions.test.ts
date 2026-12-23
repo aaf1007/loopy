@@ -57,6 +57,7 @@ vi.mock("../../components/ui/Dialog", () => ({
     state.alerts.push({ title, buttons }),
   confirm: (dialog: { onConfirm: () => void }) => state.dialogs.push(dialog),
 }));
+vi.mock("./useThreadWorktreeRemoval", () => ({ useThreadWorktreeRemoval: () => async () => null }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
   refreshArchivedThreadsForEnvironment: (environmentId: string) => {
     state.archivedRefreshes.push(environmentId);
@@ -637,6 +638,24 @@ describe("thread action undo", () => {
     expect(await actions.archiveThread(thread)).toBe(true);
     expect(readThreadUndoNotice()).toBeNull();
   });
+});
+
+it("tells the screen showing a thread once it is archived or deleted, and never before", async () => {
+  const onRemoved = vi.fn();
+  const actions = useThreadListActions(onRemoved);
+  await actions.settleThread(makeThread());
+  state.scopes.get(primaryEnvironmentId)!.clear();
+  await actions.archiveThread(makeThread());
+  expect(onRemoved).not.toHaveBeenCalled();
+
+  state.scopes.get(primaryEnvironmentId)!.add(AuthOrchestrationOperateScope);
+  await actions.archiveThread(makeThread());
+  expect(onRemoved).toHaveBeenCalledTimes(1);
+
+  actions.confirmDeleteThread(makeThread());
+  expect(onRemoved).toHaveBeenCalledTimes(1);
+  state.dialogs.at(-1)?.onConfirm?.();
+  await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(2));
 });
 
 describe("thread archive guard", () => {

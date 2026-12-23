@@ -200,6 +200,13 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
+    // A rating changes the answer for every period that holds the task, so none counts as fresh.
+    delegatedWork: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:delegated-work",
+      tag: ORCHESTRATION_V2_WS_METHODS.getDelegatedWork,
+      staleTimeMs: 0,
+      idleTtlMs: 60_000,
+    }),
     stopWorkflow: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:orchestration:stop-workflow",
       tag: ORCHESTRATION_V2_WS_METHODS.stopWorkflow,

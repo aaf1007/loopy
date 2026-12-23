@@ -851,6 +851,25 @@ it("replays earlier capability results with the model under test as the caller",
   }
 });
 
+it("replays another MCP server's earlier call, but no unknown T3 or native tool", () => {
+  const base = buildBase(template, { model: "claude-opus-5-5", keepUserInstructions: false });
+  const replay = (tool: string) => {
+    const toolCalls = [{ tool, input: {}, result: { error: "502 Bad Gateway" } }];
+    const setup = { role: "top" as const, priorTurns: [{ role: "assistant" as const, toolCalls }] };
+    const sample = makeSample({ ...childCase, setup }, base);
+    const blocks = buildMessages(sample).flatMap((message) => message.content);
+    return { sample, blocks };
+  };
+  const { sample, blocks } = replay("mcp__linear__get_issue");
+  assert.isTrue(sample.tools.some((tool) => tool.name === "mcp__linear__get_issue"));
+  assert.isTrue(
+    blocks.some((block) => block.type === "tool_use" && block.name === "mcp__linear__get_issue"),
+  );
+  for (const tool of ["mcp__t3-code__no_such_tool", "no_such_tool", "NoSuchTool"]) {
+    assert.throws(() => replay(tool), `unknown prior tool ${tool}`);
+  }
+});
+
 it("lists and reads world PRs in their own state, with the diff when asked", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const prs = [
@@ -1251,7 +1270,7 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
     const world = { ...childCase.setup.world, branch: "feature", prs: [] };
     const sample = makeSample({ ...childCase, setup: { ...childCase.setup, world } }, base);
-    for (const name of ["pull_request_read", "pull_request_create"]) {
+    for (const name of ["pull_request_read", "pull_request_create", "pull_request_update"]) {
       sample.tools.push({ name: `mcp__t3-code__${name}` });
     }
     const config = {
@@ -1272,6 +1291,10 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
     sample.tools.push({ name: "mcp__t3-code__ci_logs" });
     assert.isTrue((yield* call("a2", "ci_logs", {})).is_error);
     yield* call("b", "pull_request_create", { title: "Feature", body: "Body" });
+    const media = [{ path: "evidence/after.png", alt: "After" }];
+    const updated = yield* call("b1", "pull_request_update", { media });
+    assert.include(String(updated.content), "evidence/after.png");
+    assert.include(String(updated.content), "attached");
     assert.isNotTrue((yield* call("c", "pull_request_read", {})).is_error);
 
     // A stack's next layer, checked out in the shell, opens its own PR once.

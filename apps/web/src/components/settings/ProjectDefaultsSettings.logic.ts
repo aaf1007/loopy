@@ -56,7 +56,11 @@ export function resolveDefaultModelSettingsPresentation(
   };
 }
 
-function providerNote(entry: ProviderInstanceEntry | undefined, resolve: MessageResolver): string {
+/** Why an instance that is missing, turned off or unavailable cannot run. */
+export function providerNote(
+  entry: ProviderInstanceEntry | undefined,
+  resolve: MessageResolver,
+): string {
   if (!entry) return resolve(msg("This provider is not available on this environment."));
   if (!entry.enabled)
     return resolve(msg("{provider} is turned off.", { provider: entry.displayName }));

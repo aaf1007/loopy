@@ -1,7 +1,9 @@
 import type { EnvironmentIssueEntry } from "@t3tools/client-runtime/issue-list";
+import { useGT } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 import { memo } from "react";
 
+import { Checkbox } from "~/components/ui/checkbox";
 import { cn } from "~/lib/utils";
 
 import {
@@ -28,6 +30,8 @@ function IssueRowImpl({
   showScope,
   showTracker,
   environmentLabel,
+  queueChoice,
+  onQueueChoice,
   onSelect,
 }: {
   entry: EnvironmentIssueEntry;
@@ -38,8 +42,12 @@ function IssueRowImpl({
   showTracker: boolean;
   /** Names the server this row was read from, where the list spans more than one. */
   environmentLabel?: string | undefined;
+  /** Set while the user picks issues for a queue. */
+  queueChoice?: "chosen" | "available" | "unavailable" | undefined;
+  onQueueChoice?: ((entry: EnvironmentIssueEntry, chosen: boolean) => void) | undefined;
   onSelect: (entry: IssueRowTarget) => void;
 }) {
+  const gt = useGT();
   const tracker = issueTrackerPresentation(entry.tracker);
   return (
     <div
@@ -48,6 +56,16 @@ function IssueRowImpl({
         selected ? "bg-accent" : "hover:bg-accent/60",
       )}
     >
+      {queueChoice === undefined ? null : (
+        <label className="flex shrink-0 items-center self-stretch ps-3">
+          <Checkbox
+            checked={queueChoice === "chosen"}
+            disabled={queueChoice === "unavailable"}
+            aria-label={gt("Add {issue} to the queue", { issue: entry.displayKey })}
+            onCheckedChange={(checked) => onQueueChoice?.(entry, checked)}
+          />
+        </label>
+      )}
       <button
         type="button"
         aria-current={selected ? "true" : undefined}

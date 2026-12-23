@@ -13,7 +13,9 @@ from your connected environments. It shows token use, cache savings, model break
 cost, split by token type and by speed. These estimates are not your subscription bill.
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
-Select a model under **Breakdown** to see its trend, cache hit rate, and cost per million tokens.
+On web and desktop, select a model under **Breakdown** to see its trend, cache hit rate, and cost
+per million tokens. On mobile, switch the breakdown from **Model** to **Project** to see usage by
+project.
 
 Totals depend on the history available on each server. Grok turns without a saved completed-turn
 record are missing from the totals.
@@ -110,6 +112,38 @@ Expand **Source conversations** to open a permitted conversation behind a count.
 explain the activity. Costs are attributed to projects, so a conversation link cannot establish
 the cost of an individual run.
 
+## Compare delegated work
+
+On web and desktop, open **Usage → Tasks** to compare how models did on work your agents handed
+to other agents. Tasks are grouped by kind, such as review or testing, then by provider and the
+model that ran. Filter by kind or project, or turn on **Split by project**. The period,
+environment and provider filters apply too.
+
+Each request counts once in the period it started in, and a follow-up to the same agent is a
+request of its own. The parent thread's own work is never counted. Select a model to see its tasks
+and open the threads behind them.
+
+Read these facts separately. None of them is a quality score:
+
+- **Outcome** says how the run ended. Completed means it ran to its end, not that the work was
+  right. Cancelled and interrupted tasks are not failures.
+- **Linked PR checks** shows the checks of pull requests linked to the agent's own thread, as they
+  were last read. They count for the newest request in that thread. Tests an agent ran locally are
+  not counted, so **not recorded** does not mean nothing was tested.
+- **Your ratings** holds only what you choose: **Accepted**, **Reworked** or **Rejected**. Choose
+  another rating to correct it, or **Remove rating** to clear it. Anyone who can work in the
+  environment can change a rating.
+- **Median time** and **Median tokens** cover completed tasks that recorded them.
+
+**Limited evidence** marks a model with fewer than five completed tasks. **Not specified** holds
+tasks whose agent named no kind, including older ones. When a provider does not report which model
+ran, the task is listed under the model that was asked for and says so. Tasks sent to a linked
+environment show no tokens or checks here.
+
+Deleting a parent thread removes its tasks from this view, and deleting an agent's thread removes
+its tokens and checks. Up to 500 of the newest tasks per environment are counted, with a note when
+there were more.
+
 ## Set custom model prices
 
 On web or desktop, select **All projects** if a profile is active. Open the environment dropdown
@@ -194,8 +228,13 @@ If a window still looks stale, refresh Limits to re-check every provider and hub
 
 Pick `/usage-limits` from the composer's command menu, or send it as a message, to check the
 current model's limits without leaving the conversation. The result opens above the composer and
-closes when you dismiss it or send your next message. It uses the same snapshot as **Usage → Limits**, so it does not run the agent or refresh
-anything. The command is offered only for providers that appear under **Usage → Limits**.
+closes when you dismiss it or send your next message. It uses the same snapshot as **Usage → Limits**,
+so it does not run the agent or refresh anything. The command is offered only for providers that
+appear under **Usage → Limits**.
+
+When several accounts are listed, a direct connection shows the selected account first, marked
+**This thread**. If its limits cannot be read, it stays listed as unavailable. A hub can choose a
+different account for each request, so threads routed through a hub have no such marker.
 
 On web and desktop, the bottom of the thread details card shows how much is left in each limit
 window of the current provider account. Some windows, such as a weekly Opus limit, count only one
@@ -252,6 +291,6 @@ Session, Weekly, or both for each provider. Reopen T3 to refresh expired reading
 On web and desktop, open Usage from the command palette. While on Usage,
 press `C`, `T`, or `L` for Cost, Tokens, or Limits while not typing in a field.
 Use `Ctrl+Shift+1/2/3/4` (`Cmd+Shift+1/2/3/4` on macOS) for the past
-24 hours, 7 days, 30 days, or 90 days. Period shortcuts do nothing on Limits.
+24 hours, 7 days, 30 days, or 90 days. Period shortcuts do nothing on Limits. Tasks has no shortcut.
 Press `Escape` to return to the previous page. Customize these shortcuts in
 **Settings → Keybindings**.

@@ -33,6 +33,7 @@ import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderRepl
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
+import * as AgentSettingsChanges from "../agentSettings/AgentSettingsChanges.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -160,7 +161,15 @@ const layerTools = Layer.mergeAll(
           updatedAt: "2026-10-18T00:00:00.000Z",
           deletedAt: null,
         }),
-      update: (input) =>
+    }),
+  ),
+  Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
+  Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
+  Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+  Layer.provide([
+    Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+    Layer.mock(AgentSettingsChanges.AgentSettingsChanges)({
+      updateProject: (input) =>
         Effect.succeed({
           id: input.projectId,
           title: input.title ?? "Untitled",
@@ -172,11 +181,7 @@ const layerTools = Layer.mergeAll(
           deletedAt: null,
         }),
     }),
-  ),
-  Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
-  Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-  Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-  Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+  ]),
   Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
   Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
   Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
@@ -341,9 +346,10 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
 
       // A link's delegated task names its parent there; only a link's launch may.
       const delegatedFrom = {
-        environmentId: "environment-laptop",
-        threadId: "thread:laptop-parent",
+        environmentId: EnvironmentId.make("environment-laptop"),
+        threadId: ThreadId.make("thread:laptop-parent"),
         title: "Laptop parent",
+        depth: 2,
       };
       const task = yield* launch(laptop, "Delegated from the laptop", { delegatedFrom });
       assert.deepEqual((yield* projections.getThreadShell(task))?.delegatedFrom, delegatedFrom);

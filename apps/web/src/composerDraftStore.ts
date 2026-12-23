@@ -345,6 +345,7 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   terminalContexts: Schema.optionalKey(Schema.Array(PersistedTerminalContextDraft)),
   previewAnnotations: Schema.optionalKey(Schema.Array(PreviewAnnotationPayloadSchema)),
   reviewComments: Schema.optionalKey(Schema.Array(ReviewCommentContextSchema)),
+  resolvedReviewComments: Schema.optionalKey(Schema.Array(ReviewCommentContextSchema)),
   threadContexts: Schema.optionalKey(Schema.Array(ThreadContextRecord)),
   environmentContexts: Schema.optionalKey(Schema.Array(EnvironmentContextRecord)),
   replyTo: Schema.optionalKey(ResponseContextRecord),
@@ -475,6 +476,8 @@ export interface ComposerThreadDraftState {
   terminalContexts: TerminalContextDraft[];
   previewAnnotations: PreviewAnnotationPayload[];
   reviewComments: ReviewCommentContext[];
+  /** Comments put aside without sending. They outlive a send and are never part of one. */
+  resolvedReviewComments?: ReviewCommentContext[];
   threadContexts: ThreadContextRecord[];
   environmentContexts: EnvironmentContextRecord[];
   /** The response this message replies to. It becomes a context record when the message is sent. */
@@ -747,6 +750,15 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     comments: ReadonlyArray<ReviewCommentContext>,
   ) => void;
+  /** Replaces comments the draft still has, by id. The prompt's references stay as they are. */
+  updateReviewComments: (
+    threadRef: ComposerThreadTarget,
+    comments: ReadonlyArray<ReviewCommentContext>,
+  ) => void;
+  /** Takes a comment out of the message but keeps it, so it can be reopened. */
+  resolveReviewComment: (threadRef: ComposerThreadTarget, commentId: string) => void;
+  reopenReviewComment: (threadRef: ComposerThreadTarget, commentId: string) => void;
+  removeResolvedReviewComment: (threadRef: ComposerThreadTarget, commentId: string) => void;
   removeReviewComment: (threadRef: ComposerThreadTarget, commentId: string) => void;
   addThreadContexts: (
     threadRef: ComposerThreadTarget,
@@ -944,6 +956,7 @@ function composerDraftContent({
   modelSelectionExplicit: _modelSelectionExplicit,
   runtimeMode: _runtimeMode,
   interactionMode: _interactionMode,
+  resolvedReviewComments: _resolvedReviewComments,
   ...content
 }: ComposerThreadDraftState) {
   return content;
@@ -1032,6 +1045,15 @@ function normalizeTerminalContextsForThread(
   return normalizedContexts;
 }
 
+function withoutResolvedReviewComment(
+  draft: ComposerThreadDraftState,
+  commentId: string,
+): ComposerThreadDraftState {
+  const { resolvedReviewComments, ...rest } = draft;
+  const kept = resolvedReviewComments?.filter((entry) => entry.id !== commentId);
+  return kept?.length ? { ...rest, resolvedReviewComments: kept } : rest;
+}
+
 function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
   return (
     draft.prompt.length === 0 &&
@@ -1041,6 +1063,7 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     draft.terminalContexts.length === 0 &&
     draft.previewAnnotations.length === 0 &&
     draft.reviewComments.length === 0 &&
+    !draft.resolvedReviewComments?.length &&
     draft.threadContexts.length === 0 &&
     draft.environmentContexts.length === 0 &&
     draft.replyTo === null &&
@@ -2194,6 +2217,9 @@ function normalizePersistedDraftsByThreadId(
     const reviewComments = Array.isArray(draftCandidate.reviewComments)
       ? draftCandidate.reviewComments.filter(isReviewCommentContext)
       : [];
+    const resolvedReviewComments = Array.isArray(draftCandidate.resolvedReviewComments)
+      ? draftCandidate.resolvedReviewComments.filter(isReviewCommentContext)
+      : [];
     const threadContexts = Array.isArray(draftCandidate.threadContexts)
       ? draftCandidate.threadContexts.filter(isThreadContextRecord)
       : [];
@@ -2316,6 +2342,7 @@ function normalizePersistedDraftsByThreadId(
       terminalContexts.length === 0 &&
       previewAnnotations.length === 0 &&
       reviewComments.length === 0 &&
+      resolvedReviewComments.length === 0 &&
       threadContexts.length === 0 &&
       environmentContexts.length === 0 &&
       replyTo === null &&
@@ -2344,6 +2371,7 @@ function normalizePersistedDraftsByThreadId(
       ...(terminalContexts.length > 0 ? { terminalContexts } : {}),
       ...(previewAnnotations.length > 0 ? { previewAnnotations } : {}),
       ...(reviewComments.length > 0 ? { reviewComments } : {}),
+      ...(resolvedReviewComments.length > 0 ? { resolvedReviewComments } : {}),
       ...(threadContexts.length > 0 ? { threadContexts } : {}),
       ...(environmentContexts.length > 0 ? { environmentContexts } : {}),
       ...(replyTo ? { replyTo: replyTo as DeepMutable<ResponseContextRecord> } : {}),
@@ -2450,6 +2478,7 @@ export function partializeComposerDraftStoreState(
       draft.terminalContexts.length === 0 &&
       draft.previewAnnotations.length === 0 &&
       draft.reviewComments.length === 0 &&
+      !draft.resolvedReviewComments?.length &&
       draft.threadContexts.length === 0 &&
       draft.environmentContexts.length === 0 &&
       draft.replyTo === null &&
@@ -2503,6 +2532,13 @@ export function partializeComposerDraftStoreState(
       ...(draft.reviewComments.length > 0
         ? {
             reviewComments: draft.reviewComments.map((comment) => ({ ...comment })),
+          }
+        : {}),
+      ...(draft.resolvedReviewComments?.length
+        ? {
+            resolvedReviewComments: draft.resolvedReviewComments.map((comment) => ({
+              ...comment,
+            })),
           }
         : {}),
       ...(draft.threadContexts.length > 0
@@ -2795,6 +2831,13 @@ function toHydratedThreadDraft(
     previewAnnotations:
       persistedDraft.previewAnnotations?.map((annotation) => ({ ...annotation })) ?? [],
     reviewComments: persistedDraft.reviewComments?.map((comment) => ({ ...comment })) ?? [],
+    ...(persistedDraft.resolvedReviewComments?.length
+      ? {
+          resolvedReviewComments: persistedDraft.resolvedReviewComments.map((comment) => ({
+            ...comment,
+          })),
+        }
+      : {}),
     threadContexts: persistedDraft.threadContexts?.map((record) => ({ ...record })) ?? [],
     environmentContexts: persistedDraft.environmentContexts?.map((record) => ({ ...record })) ?? [],
     replyTo: persistedDraft.replyTo ?? null,
@@ -4193,7 +4236,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               draftsByThreadKey: {
                 ...state.draftsByThreadKey,
                 [threadKey]: {
-                  ...existing,
+                  ...withoutResolvedReviewComment(existing, comment.id),
                   prompt:
                     !shouldPlaceReference || placedAtCaret
                       ? existing.prompt
@@ -4371,6 +4414,75 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               environmentContexts.map(environmentContextReference),
             );
             const nextDraft = { ...existing, prompt, environmentContexts };
+            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
+            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
+            else nextDraftsByThreadKey[threadKey] = nextDraft;
+            return { draftsByThreadKey: nextDraftsByThreadKey };
+          });
+        },
+        updateReviewComments: (threadRef, comments) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          const updates = new Map(
+            comments.filter(isReviewCommentContext).map((comment) => [comment.id, comment]),
+          );
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey];
+            if (
+              !current?.reviewComments.some((entry) => (updates.get(entry.id) ?? entry) !== entry)
+            )
+              return state;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...current,
+                  reviewComments: current.reviewComments.map(
+                    (entry) => updates.get(entry.id) ?? entry,
+                  ),
+                },
+              },
+            };
+          });
+        },
+        resolveReviewComment: (threadRef, commentId) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey];
+            const comment = current?.reviewComments.find((entry) => entry.id === commentId);
+            if (!current || !comment) return state;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...current,
+                  prompt: removeInlineContextReference(
+                    current.prompt,
+                    reviewCommentContextId(commentId),
+                  ).prompt,
+                  reviewComments: current.reviewComments.filter((entry) => entry !== comment),
+                  resolvedReviewComments: [...(current.resolvedReviewComments ?? []), comment],
+                },
+              },
+            };
+          });
+        },
+        reopenReviewComment: (threadRef, commentId) => {
+          const comment = get()
+            .getComposerDraft(threadRef)
+            ?.resolvedReviewComments?.find((entry) => entry.id === commentId);
+          if (comment) get().addReviewComment(threadRef, comment);
+        },
+        removeResolvedReviewComment: (threadRef, commentId) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey];
+            if (!current?.resolvedReviewComments?.some((entry) => entry.id === commentId)) {
+              return state;
+            }
+            const nextDraft = withoutResolvedReviewComment(current, commentId);
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
             else nextDraftsByThreadKey[threadKey] = nextDraft;

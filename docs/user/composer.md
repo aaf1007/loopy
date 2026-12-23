@@ -188,8 +188,9 @@ threads follow it after they restart. Suggestions show on web and desktop.
 
 ## Edit an earlier prompt
 
-On web and desktop, choose **Edit from here** beneath a sent message to rewind
-the conversation to before that message. Choose **Revert and keep changes** to
+Choose **Edit from here** to rewind the conversation to before a sent message. On
+web and desktop it is beneath the message; on mobile, long-press the copy button
+beneath the message, or tap the pencil when the message has only attachments. Choose **Revert and keep changes** to
 leave workspace files as they are, or **Revert files too** to put the workspace back
 to its checkpoint from before that message. That also undoes edits you made yourself.
 File restore is only offered for threads running in a worktree, and it is
@@ -354,6 +355,18 @@ its brief details. Select a terminal excerpt to open its captured output, or sel
 comment, picked element, or preview annotation to open its full details. Chips read as "Terminal
 excerpt, Terminal 1 lines 3-4" and similar to screen readers.
 
+A review comment on a diff stays with the code it is about. If the lines move or the file is renamed
+before you send, the comment and its chip follow. If the code is gone, the comment is marked
+**Possibly addressed** and listed above the diff. Resolve a comment to leave it out of your message
+without deleting it. Resolved comments are kept above the diff too, where you can reopen them.
+
+Comments you sent stay in the diff you made them on, marked **Sent**. When the agent's turn ends,
+comments on uncommitted or branch changes show whether they are still open or possibly addressed.
+Check the change, then resolve the comment. Resolving is only for your own tracking and does not
+message the agent. Everyone connected to the environment on web or desktop sees the same status.
+Committing the agent's changes empties the uncommitted diff, so its comments then read as possibly
+addressed. Comments sent from the mobile app are not tracked.
+
 A pull request appears as its icon and number. Its color reflects whether it was open, draft,
 merged, or closed when it was attached. Select it to inspect the captured title and branches,
 then choose **Open pull request** to visit the pull request. On web and desktop, type `#` to browse the newest
@@ -430,6 +443,12 @@ return to the thumbnail to open this menu after watching a full-screen video.
 File links refer to the environment's machine, including when you connect remotely.
 Previews use the original file, even outside the workspace. Moving or deleting it
 can break the preview, so save a copy if you need to keep it.
+
+## Edit a workspace file on mobile
+
+Open the file and choose **Edit** in its menu. Nothing is written until you choose **Save**, and
+closing the app loses edits you have not saved. If the file changed on the computer after you
+opened it, you choose which version to keep. Files over 64 KB can only be read.
 
 ## Files outside the workspace
 

@@ -48,18 +48,8 @@ export function exhaustedUsageWindow(
       const auto = exhausted.find((window) => window.id === "autoPercentUsed");
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
-    case "antigravity": {
-      const family = model.match(/^(gemini|claude|gpt)-/)?.[1];
-      return exhausted.find((window) => {
-        const pool = window.id.match(/^(gemini|claude|gpt|3p)-/)?.[1];
-        return (
-          pool === undefined ||
-          family === undefined ||
-          pool === family ||
-          (pool === "3p" && (family === "claude" || family === "gpt"))
-        );
-      });
-    }
+    case "antigravity":
+      return exhausted.find((window) => antigravityWindowLimitsModel(window, model));
     case "codex": {
       // Seat-based plans spend credits only past their plan windows, so the credit cap blocks only plans without them.
       const hasPlanWindows = windows.some(
@@ -900,22 +890,29 @@ export function instanceHubs(
   return endpoint === undefined ? [] : sources.filter((source) => source.origin === endpoint);
 }
 
-// Antigravity meters Gemini Argon, Gemini Carbon, other Gemini, and Claude/GPT models apart.
-function antigravityQuotaFamily(id: string) {
-  if (!id.startsWith("gemini")) return "shared";
-  return id.includes("argon") ? "argon" : id.includes("carbon") ? "carbon" : "gemini";
+// Antigravity meters Gemini Argon, Gemini Carbon, and other Gemini models apart.
+export function antigravityGeminiTier(id: string) {
+  if (/-argon\b/.test(id)) return "Argon";
+  if (/-carbon\b/.test(id)) return "Carbon";
+  return undefined;
 }
 
-/** Each Antigravity quota blocks only the models it meters. */
+/** Unknown aliases may route to any pool, so every quota holds them back. */
 export function antigravityWindowLimitsModel(
   window: Pick<ServerProviderUsageWindow, "id">,
   model: string | null,
 ): boolean {
   // A hub can prefix model ids, such as "ag/gemini-3.1-pro".
-  const base = model?.slice(model.lastIndexOf("/") + 1);
-  // An alias such as "fast" may route to either quota, so both hold it back.
-  if (base === undefined || !/^(gemini|claude|gpt)/.test(base)) return true;
-  return antigravityQuotaFamily(window.id) === antigravityQuotaFamily(base);
+  const base = model?.slice(model.lastIndexOf("/") + 1) ?? "";
+  const family = base.match(/^(gemini|claude|gpt)(?:-|$)/)?.[1];
+  const pool = window.id.match(/^(gemini|claude|gpt|3p)-/)?.[1];
+  if (family === undefined || pool === undefined) return true;
+  if (pool === "3p") return family !== "gemini";
+  if (pool !== family) return false;
+  if (family !== "gemini") return true;
+  // These names do not say which Gemini model they run.
+  if (/^gemini-(default|pro-orchestrator(?!-neon))/.test(base)) return true;
+  return antigravityGeminiTier(window.id) === antigravityGeminiTier(base);
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */
@@ -1014,13 +1011,27 @@ export function collectProviderUsageLimits(
       return key && limits.windows.length && !limits.unavailable ? [key] : [];
     }),
   );
-  const accounts: Array<UsageLimitsReport["accounts"][number]> = [];
+  type ReportAccount = UsageLimitsReport["accounts"][number];
+  const connection = (provider: ServerProvider) => ({
+    driver: provider.driver,
+    label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
+    instanceId: provider.instanceId,
+    ...(provider.displayName ? { displayName: provider.displayName } : {}),
+    ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
+  });
+  // A hub picks an account per request, so only a direct connection has one login in use.
+  const direct = hubs.length === 0;
+  const selectedKey = resolveKey(nativeReport(selected));
+  const own: ReportAccount[] = [];
+  const others: ReportAccount[] = [];
   const notices: string[] = [];
   for (const {
     usage: { provider, limits },
     credits,
   } of native) {
     const key = resolveKey(nativeReport(provider));
+    const isOwn =
+      direct && (key === null ? provider.instanceId === instanceId : key === selectedKey);
     // Only a hub this instance reaches may redeem a credit for its thread.
     const hubCredits = shownHubs
       .flatMap((source) => source.accounts.map((account) => ({ source, account })))
@@ -1044,12 +1055,11 @@ export function collectProviderUsageLimits(
     const shownCredits = showHubCredits
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
-    accounts.push({
+    (isOwn ? own : others).push({
       id: provider.instanceId,
-      driver: provider.driver,
-      label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
+      // A fresher alias of the same login supplies the reading, not the connection's name.
+      ...connection(isOwn ? selected : provider),
       ...(provider.auth.label ? { plan: provider.auth.label } : {}),
-      instanceId: provider.instanceId,
       resetCreditInput:
         hubCreditId && hubCredits
           ? {
@@ -1058,8 +1068,6 @@ export function collectProviderUsageLimits(
               creditId: hubCreditId,
             }
           : { instanceId: credits?.provider.instanceId ?? provider.instanceId },
-      ...(provider.displayName ? { displayName: provider.displayName } : {}),
-      ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
       ...(provider.auth.email ? { email: provider.auth.email } : {}),
       limits: shownCredits ? { ...limits, resetCredits: shownCredits } : limits,
     });
@@ -1069,7 +1077,7 @@ export function collectProviderUsageLimits(
     for (const account of matching) {
       const key = resolveKey(account);
       if (key && nativeAccountKeys.has(key)) continue;
-      accounts.push({
+      (direct && key !== null && key === selectedKey ? own : others).push({
         id: `${source.id}:${account.id}`,
         driver: account.driver,
         label: `${source.label} · ${hubAccountName(account)}`,
@@ -1092,5 +1100,64 @@ export function collectProviderUsageLimits(
       notices.push(`${source.label}: ${source.error}`);
     }
   }
+  // A usable instance without a reading may still reach a hub through an address we cannot see.
+  const mayUseHub =
+    selected.enabled &&
+    selected.installed &&
+    isProviderAvailable(selected) &&
+    selected.auth.status !== "unauthenticated";
+  if (
+    direct &&
+    own.length === 0 &&
+    others.some((account) => account.instanceId !== undefined || !mayUseHub)
+  ) {
+    own.push({
+      id: selected.instanceId,
+      ...connection(selected),
+      limits: {
+        checkedAt: selected.checkedAt,
+        windows: [],
+        unavailable: { reason: "probeFailed" },
+      },
+    });
+  }
+  // A hub can repeat the login, so only its leading row is marked.
+  const accounts = [...own, ...others].map((account) =>
+    account === own[0] && others.length > 0 ? { ...account, active: true } : account,
+  );
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
+}
+
+const CLAUDE_SCOPED_WINDOW_PREFIX = "seven_day_";
+const claudeScopeToken = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+
+export function claudeScopedWindowId(displayName: string): string {
+  return `${CLAUDE_SCOPED_WINDOW_PREFIX}${claudeScopeToken(displayName)}`;
+}
+
+/** A model-scoped weekly allowance blocks only its own model; an unknown model is not blocked. */
+export function claudeWindowLimitsModel(
+  window: Pick<ServerProviderUsageWindow, "id">,
+  model: string | null,
+): boolean {
+  if (!window.id.startsWith(CLAUDE_SCOPED_WINDOW_PREFIX)) return true;
+  return (
+    model !== null &&
+    claudeScopeToken(model).includes(window.id.slice(CLAUDE_SCOPED_WINDOW_PREFIX.length))
+  );
+}
+
+/** The enabled instances signed in to the same account as this one, itself included. */
+export function instancesOnSameAccount(
+  providers: readonly ServerProvider[],
+  instanceId: ProviderInstanceId,
+): readonly ProviderInstanceId[] {
+  const enabled = providers.filter((provider) => provider.enabled);
+  const resolveKey = accountKeyResolver(enabled.map(nativeReport));
+  const own = enabled.find((provider) => provider.instanceId === instanceId);
+  const key = own ? resolveKey(nativeReport(own)) : null;
+  if (key === null) return [instanceId];
+  return enabled
+    .filter((provider) => resolveKey(nativeReport(provider)) === key)
+    .map((provider) => provider.instanceId);
 }

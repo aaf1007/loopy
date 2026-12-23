@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { subagentCardDetail, subagentDetailPreview } from "./subagentDisplay.js";
+import {
+  delegatedTaskModelNote,
+  subagentCardDetail,
+  subagentDetailPreview,
+} from "./subagentDisplay.js";
 
 describe("subagentDetailPreview", () => {
   it("prefers progress for live work and results for settled work", () => {
@@ -49,4 +53,31 @@ describe("subagentCardDetail", () => {
   ])("strips image and link markup from %s", (detail, expected) => {
     expect(subagentCardDetail(detail)).toBe(expected);
   });
+});
+
+it.each([
+  [{ role: "review", modelSource: "project" }, "Review · Model from project default"],
+  [{ role: "test", modelSource: "requested" }, "Testing · Model chosen for this task"],
+  [{ modelSource: "parent" }, "Same model as parent"],
+  [
+    {
+      role: "review",
+      modelSource: "fallback",
+      reserveCheck: {
+        account: "Claude",
+        reservePercent: 20,
+        limit: { label: "Weekly", remainingPercent: 8 },
+      },
+    },
+    "Review · Approved fallback model · Claude Weekly had 8% left, 20% reserved",
+  ],
+  [
+    { modelSource: "parent", reserveCheck: { account: "Claude", reservePercent: 20 } },
+    "Same model as parent · Claude usage unknown, reserve not applied",
+  ],
+  // A linked environment picks its own model, and a provider's own subagents record neither.
+  [{ role: "implementation" }, "Implementation"],
+  [{}, null],
+] as const)("describes the delegated task %o", (task, expected) => {
+  expect(delegatedTaskModelNote(task)).toBe(expected);
 });

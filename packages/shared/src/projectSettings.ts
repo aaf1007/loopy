@@ -1,4 +1,6 @@
 import {
+  DELEGATED_TASK_MODEL_SETTINGS,
+  type DelegatedTaskModelRole,
   type ModelSelection,
   PROJECT_FILE_BACKED_SETTINGS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
@@ -228,6 +230,23 @@ export function clearProjectSettingsOverrides(
   return Object.keys(next).length === 0 ? null : next;
 }
 
+/**
+ * The user's default model for a delegated task's role, or null when the task runs on its parent's
+ * model. The selection may be unusable: callers must refuse the task then, never pick another model.
+ */
+export function resolveDelegatedTaskModelDefault(
+  settings: ServerSettings,
+  projectId: ProjectId,
+  role: DelegatedTaskModelRole,
+): { readonly selection: ModelSelection; readonly source: "project" | "environment" } | null {
+  const key = DELEGATED_TASK_MODEL_SETTINGS[role];
+  const resolved = resolveProjectSettings(settings, projectId);
+  const selection = resolved.settings[key];
+  return selection === null
+    ? null
+    : { selection, source: resolved.sources[key] === "project" ? "project" : "environment" };
+}
+
 export function resolveWorktreeCleanup(
   settings: ServerSettings,
   projectId: ProjectId | null,
@@ -259,4 +278,32 @@ export function resolveWorktreeCleanup(
     worktreeOnDelete,
     worktreeUnchanged,
   };
+}
+
+/** The worktree rules that can delete something: the machine's own, then each project's. */
+export function activeWorktreeCleanupRules(
+  settings: ServerSettings,
+): readonly WorktreeCleanupRules[] {
+  return [
+    resolveWorktreeCleanup(settings, null),
+    ...Object.values(settings.projectSettingsOverrides).flatMap(({ worktreeCleanup }) =>
+      worktreeCleanup?.mode === "custom" ? [worktreeCleanup.rules] : [],
+    ),
+  ].filter(
+    (rules) =>
+      rules.worktreeAfterDays !== null ||
+      rules.worktreeSettledAfterDays !== null ||
+      rules.worktreeOnMerge ||
+      rules.worktreeOnDelete ||
+      rules.worktreeUnchanged,
+  );
+}
+
+/** Whether a cleanup run can delete anything on this machine. */
+export function hasStorageCleanupRules(settings: ServerSettings): boolean {
+  return (
+    settings.storageCleanup.browserArtifactsAfterDays !== null ||
+    settings.storageCleanup.logsAfterDays !== null ||
+    activeWorktreeCleanupRules(settings).length > 0
+  );
 }

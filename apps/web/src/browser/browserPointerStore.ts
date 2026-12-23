@@ -1,25 +1,29 @@
 import type { DesktopPreviewPointerEvent } from "@t3tools/contracts";
-import { create } from "zustand";
 
-interface BrowserPointerStoreState {
-  readonly byTabId: Record<string, DesktopPreviewPointerEvent>;
-  readonly apply: (event: DesktopPreviewPointerEvent) => void;
-  readonly clear: (tabId: string) => void;
+type PointerListener = (event: DesktopPreviewPointerEvent) => void;
+
+const latest = new Map<string, DesktopPreviewPointerEvent>();
+const listeners = new Map<string, PointerListener>();
+
+/** Returns whether a cursor is mounted for the tab. */
+export function applyBrowserPointer(event: DesktopPreviewPointerEvent): boolean {
+  if (event.phase === "hide") latest.delete(event.tabId);
+  else latest.set(event.tabId, event);
+  const listener = listeners.get(event.tabId);
+  listener?.(event);
+  return listener !== undefined;
 }
 
-export const useBrowserPointerStore = create<BrowserPointerStoreState>()((set) => ({
-  byTabId: {},
-  apply: (event) =>
-    set((state) => ({
-      byTabId: {
-        ...state.byTabId,
-        [event.tabId]: event,
-      },
-    })),
-  clear: (tabId) =>
-    set((state) => {
-      if (!(tabId in state.byTabId)) return state;
-      const { [tabId]: _removed, ...byTabId } = state.byTabId;
-      return { byTabId };
-    }),
-}));
+/** Starts with the tab's current pointer, then passes on every later event. */
+export function followBrowserPointer(tabId: string, listener: PointerListener): () => void {
+  listeners.set(tabId, listener);
+  const current = latest.get(tabId);
+  if (current) listener({ ...current, phase: "move" });
+  return () => {
+    if (listeners.get(tabId) === listener) listeners.delete(tabId);
+  };
+}
+
+export const forgetBrowserPointer = (tabId: string) => {
+  latest.delete(tabId);
+};

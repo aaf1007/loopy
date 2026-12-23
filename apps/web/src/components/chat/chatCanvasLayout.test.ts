@@ -104,23 +104,134 @@ describe("chat canvas layout", () => {
     });
     expect(returned.frame).toEqual(start);
   });
-  it("stops leftward dragging before the player can push chat to the right", () => {
-    const centered = resolve(1344, null).chat;
-    for (const x of [1100, 800, 700, 600, 400, 12, -100]) {
-      const result = resolve(1344, { ...preview, position: { x, y: 500 } });
-      expect(result.frame!.x).toBeGreaterThanOrEqual(700);
-      expect(result.chat.left).toBeLessThanOrEqual(centered.left);
-      expect(result.chat.insetStart).toBe(0);
-      expect(result.chat.width).toBeGreaterThanOrEqual(640);
-      expectClear(result);
+  // A 1280x800 window with a 256px sidebar leaves a 1024px canvas.
+  const dropped = (
+    width: number,
+    position: { x: number; y: number },
+    options: { width?: number; lastInteraction?: "drag" | "resize"; findBar?: boolean } = {},
+  ) =>
+    resolveChatCanvasLayout({
+      container: { width, height: 800 },
+      maxChatWidth: 736,
+      composerHeight: 140,
+      findBar: options.findBar ? { left: width - 292, right: width - 12, bottom: 48 } : null,
+      preview: {
+        ...preview,
+        width: options.width ?? null,
+        source: { width: 256, height: 320 },
+        position,
+        lastInteraction: options.lastInteraction ?? "drag",
+      },
+    });
+  it.each([900, 1024, 1344, 1800, 2304])(
+    "follows a drag from edge to edge of a %spx canvas without jolting chat",
+    (width) => {
+      for (const y of [316, 468]) {
+        let previous: ReturnType<typeof dropped> | undefined;
+        for (let x = width - 268; x >= 12; x--) {
+          const result = dropped(width, { x, y });
+          const chat = result.chat;
+          const aboveComposer = x < chat.left + chat.width + 12 && x + 256 + 12 > chat.left;
+          expect(result.frame, `x=${x}`).toEqual({
+            x,
+            y: aboveComposer ? Math.min(y, 328) : y,
+            width: 256,
+            height: 320,
+          });
+          expect(result.overlapsChat).toBe(aboveComposer);
+          expect(chat.width).toBeGreaterThanOrEqual(640);
+          if (previous) {
+            expect(Math.abs(chat.left - previous.chat.left), `x=${x}`).toBeLessThanOrEqual(1);
+            expect(Math.abs(chat.width - previous.chat.width), `x=${x}`).toBeLessThanOrEqual(1);
+          }
+          previous = result;
+        }
+        const resting = resolveChatCanvasLayout({
+          container: { width, height: 800 },
+          maxChatWidth: 736,
+          preview: null,
+        }).chat;
+        expect(previous!.chat).toEqual(resting);
+      }
+    },
+  );
+  it("keeps chat clear of a player on the right while a readable lane fits beside it", () => {
+    for (const x of [1076, 900, 756, 700]) expectClear(dropped(1344, { x, y: 316 }));
+  });
+  it("keeps the layout when a resize starts or ends where a drag left the player", () => {
+    for (const [width, x, playerWidth] of [
+      [1024, 452, 256],
+      [1344, 300, 256],
+      [1344, 632, 700],
+      [1800, 100, 256],
+      [1800, 730, 256],
+    ] as const) {
+      const at = (lastInteraction: "drag" | "resize") =>
+        dropped(width, { x, y: 12 }, { width: playerWidth, lastInteraction });
+      expect(at("resize"), `${width}:${x}`).toEqual(at("drag"));
     }
-    expect(resolve(1344, { ...preview, position: { x: 12, y: 500 } }).frame!.x).toBe(700);
+  });
+  it("fits a saved position to a narrower canvas and restores it on a wider one", () => {
+    const saved = { x: 1200, y: 468 };
+    const wide = dropped(1800, saved);
+    expect(wide.frame).toMatchObject(saved);
+    expect(dropped(1024, saved).frame).toMatchObject({ x: 756, y: 468 });
+    expect(dropped(900, saved).frame).toMatchObject({ x: 632, y: 328 });
+    expect(dropped(1800, saved)).toEqual(wide);
+    for (const width of [900, 1024, 1344, 1800]) {
+      expect(dropped(width, { x: 300, y: 200 }).frame).toMatchObject({ x: 300, y: 200 });
+    }
+  });
+  it("keeps a player dragged over chat below the open find bar", () => {
+    const { frame } = dropped(1024, { x: 600, y: 12 }, { findBar: true });
+    expect(frame).toMatchObject({ x: 600, y: 60 });
+    // Too tall for the space between the find bar and the composer at its chosen size.
+    const tall = dropped(600, { x: 12, y: 12 }, { width: 560, findBar: true }).frame!;
+    expect(tall.y).toBe(60);
+    expect(tall.y + tall.height).toBe(648);
+  });
+  it.each([
+    { width: 256, height: 320 },
+    { width: 320, height: 200 },
+  ])("folds the card where avoiding it would shove a $width px player over chat", (size) => {
+    const right = 1012 - size.width;
+    const place = (x: number, y: number) =>
+      resolveChatCanvasLayout({
+        container: { width: 1024, height: 800 },
+        maxChatWidth: 736,
+        composerHeight: 140,
+        detailsCard: { left: 732, right: 1012, bottom: 339 },
+        preview: {
+          ...preview,
+          width: null,
+          source: size,
+          position: { x, y },
+          lastInteraction: "drag",
+        },
+      });
+    for (const y of [12, 200]) {
+      for (let x = right; x >= 12; x--) {
+        const result = place(x, y);
+        expect(result.frame).toEqual({ x, y, ...size });
+        expect(result.overlapsDetailsCard).toBe(x + size.width > 732);
+      }
+    }
+    for (let y = 788 - size.height; y >= 12; y--) {
+      const result = place(right, y);
+      const lowest = result.overlapsChat ? 648 - size.height : y;
+      expect(result.frame).toEqual({ x: right, y: Math.min(y, lowest), ...size });
+    }
   });
   it("keeps a dragged player above the composer when no readable lane fits beside it", () => {
     const result = resolve(1000, { ...preview, position: { x: 12, y: 700 } });
     expect(result.chat).toEqual(resolve(1000, null).chat);
     expect(result.frame!.x).toBe(12);
     expect(result.frame!.y + result.frame!.height).toBeLessThanOrEqual(708);
+
+    // Remembered from a wider canvas.
+    const offscreen = resolve(1000, { ...preview, position: { x: 1500, y: 850 } }).frame!;
+    expect(offscreen.x + offscreen.width).toBe(988);
+    expect(offscreen.y + offscreen.height).toBeLessThanOrEqual(708);
   });
   it("restores the preferred width when the container grows again", () => {
     const player = { ...preview, width: 480 };
@@ -307,7 +418,7 @@ describe("chat canvas layout", () => {
       expect(density(layout(400))).toBe("full");
     },
   );
-  it("requests card folding only when no full-card slot fits and keeps the composer clear", () => {
+  it("folds the card under a preview too wide to avoid it and keeps the composer clear", () => {
     const result = resolveChatCanvasLayout({
       container: { width: 1584, height: 988 },
       maxChatWidth: 736,
@@ -322,7 +433,7 @@ describe("chat canvas layout", () => {
     });
     expect(result.overlapsDetailsCard).toBe(true);
     expect(result.overlapsChat).toBe(true);
-    expect(result.frame).toEqual({ x: 12, y: 396, width: 1300, height: 400 });
+    expect(result.frame).toEqual({ x: 12, y: 12, width: 1300, height: 400 });
   });
 });
 

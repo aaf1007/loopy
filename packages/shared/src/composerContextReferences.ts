@@ -236,11 +236,16 @@ function formatComposerContextProviderMarker(
   label: string,
   contextId: ComposerContextId,
 ): string {
-  const cleanLabel = label
+  const cleanLabel = stripControlCharacters(label)
     .replace(/[\r\n;\]]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return `[${kindDisplayName(kind)}: ${escapeComposerContextPayloadText(cleanLabel)}; ref=${contextId}]`;
+}
+
+/** Drops every control character but newlines and tabs: they can hide text or drive a terminal. */
+function stripControlCharacters(text: string): string {
+  return text.replace(/[^\P{Cc}\n\t]/gu, "");
 }
 
 // Escape envelope tags so payload text cannot close the envelope and forge records.
@@ -384,10 +389,12 @@ function formatEnvelopeEntry(
 ): string {
   const open = `<${CONTEXT_ENTRY_TAG} kind="${escapeAttribute(kind)}" id="${escapeAttribute(contextId)}"`;
   if (!record) return `${open} unavailable="true"/>`;
-  const body =
+  // Stripping first keeps a split tag such as `<\x1b/context>` from closing up after the escape.
+  const body = stripControlCharacters(
     "payload" in record
       ? JSON.stringify(record.payload)
-      : formatComposerContextProviderPayload(record);
+      : formatComposerContextProviderPayload(record),
+  );
   return `${open}>\n${escapeComposerContextPayloadText(body)}\n</${CONTEXT_ENTRY_TAG}>`;
 }
 
@@ -395,20 +402,25 @@ export function projectComposerContextForProvider(input: {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
 }): string {
-  const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0) return expandAssistantCitationsForProvider(input.text);
+  const text = stripControlCharacters(input.text);
+  const expandCitations = (value: string) =>
+    stripControlCharacters(expandAssistantCitationsForProvider(value));
+  const occurrences = collectComposerContextReferences(text);
+  if (occurrences.length === 0) return expandCitations(text);
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
   }
-  const body = expandAssistantCitationsForProvider(
-    replaceComposerContextReferences(input.text, (occurrence) =>
-      formatComposerContextProviderMarker(
-        recordsById.get(occurrence.contextId)?.kind ?? occurrence.kind,
-        occurrence.label,
+  const body = expandCitations(
+    replaceComposerContextReferences(text, (occurrence) => {
+      const record = recordsById.get(occurrence.contextId);
+      return formatComposerContextProviderMarker(
+        record?.kind ?? occurrence.kind,
+        // The link keeps the lines a comment was written on; its record follows the code.
+        record?.kind === "review-comment" ? record.label : occurrence.label,
         occurrence.contextId,
-      ),
-    ),
+      );
+    }),
   );
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];

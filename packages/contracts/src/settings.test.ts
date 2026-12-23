@@ -135,6 +135,23 @@ describe("ClientSettings terminal close confirmation", () => {
   });
 });
 
+describe("ServerSettings delegation limits", () => {
+  it("defaults to three levels and eight live children, and rejects values out of range", () => {
+    expect(decodeServerSettings({})).toMatchObject({
+      delegateTaskMaxDepth: 3,
+      delegateTaskMaxLiveChildren: 8,
+    });
+    for (const patch of [
+      { delegateTaskMaxDepth: 0 },
+      { delegateTaskMaxDepth: 11 },
+      { delegateTaskMaxLiveChildren: 0 },
+      { delegateTaskMaxLiveChildren: 65 },
+    ]) {
+      expect(() => decodeServerSettingsPatch(patch)).toThrow();
+    }
+  });
+});
+
 describe("ServerSettings usage price overrides", () => {
   const prices = { inputCostPerMillionTokens: 2, outputCostPerMillionTokens: 8 };
 
@@ -346,6 +363,22 @@ describe("ClientSettings notifications", () => {
     expect(decodeClientSettings({}).inAppNotificationsEnabled).toBe(false);
     expect(decodeClientSettingsPatch({})).not.toHaveProperty("inAppNotificationsEnabled");
     expect(decodeClientSettingsPatch({})).not.toHaveProperty("notificationMode");
+  });
+
+  it("keeps every thread state on unless saved settings turn it off", () => {
+    const allOn = {
+      completion: true,
+      failed: true,
+      approval: true,
+      input: true,
+      limited: true,
+      request: true,
+    };
+    expect(decodeClientSettings({}).notificationStates).toEqual(allOn);
+    expect(
+      decodeClientSettings({ notificationStates: { completion: false } }).notificationStates,
+    ).toEqual({ ...allOn, completion: false });
+    expect(decodeClientSettingsPatch({})).not.toHaveProperty("notificationStates");
   });
 });
 

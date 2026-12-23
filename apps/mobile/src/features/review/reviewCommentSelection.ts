@@ -16,6 +16,8 @@ export interface ReviewCommentTarget {
   readonly lines: ReadonlyArray<ReviewRenderableLineRow>;
   readonly startIndex: number;
   readonly endIndex: number;
+  /** Set when `lines` come from an open file instead of a diff: the file as it was read. */
+  readonly fileContents?: string;
 }
 
 export interface ReviewInlineComment {
@@ -29,6 +31,11 @@ export interface ReviewInlineComment {
   readonly text: string;
   readonly diff: string;
   readonly fenceLanguage?: string;
+}
+
+/** Made on an open file, so Review has no diff line to show it on. */
+export function isFileComment(comment: Pick<ReviewInlineComment, "sectionId">): boolean {
+  return comment.sectionId.startsWith("file:");
 }
 
 export type ReviewCommentMessageSegment =
@@ -105,7 +112,7 @@ export function reviewCommentSelectionScope(
     : { key: JSON.stringify([sheetId, threadKey, section.id]), content: section.content };
 }
 
-function isSameScope(
+export function isSameScope(
   a: ReviewCommentSelectionScope | null,
   b: ReviewCommentSelectionScope | null,
 ): boolean {

@@ -43,8 +43,10 @@ the server-setting pages, such as Threads, Source control & issues and Worktrees
 environments' defaults. Choosing a project edits its overrides on the selected
 environments. Use **Use defaults** in a page to remove that page's project overrides.
 Open **Settings → Projects** to rename the project across its selected
-connected checkouts and see where those checkouts live.
-Settings that are environment-wide stay read-only while a project is selected. When selected
+connected checkouts and see where those checkouts live. In the thread list, hold a project's
+header to rename, pin, or remove it, copy its path, open its work, or change its icon.
+Settings that are environment-wide stay read-only while a project is selected; on mobile that
+includes the switches in **Settings → Providers**. When selected
 targets disagree, a control shows **Mixed** until you choose one value. Appearance, keyboard,
 and other phone-only settings ignore the filter.
 
@@ -109,7 +111,8 @@ aside without breaking it, settle the thread; see [Settle or archive](thread-sid
 
 You can edit, pause, resume, run immediately, or delete a task from the list.
 Webhook tasks only run when their URL is called, so they can't be run
-immediately.
+immediately. Tasks that post into a thread are also under **Automations** in that
+thread's Git overview: open **More** from its Git menu.
 Leaving an edited form asks before discarding unsaved changes.
 
 ## Webhook automations
@@ -215,6 +218,101 @@ Submodules still follow **Submodules** above, also under excluded paths; set it 
 them empty. The first sparse worktree turns on Git's `extensions.worktreeConfig` for the repository.
 This needs Git 2.35 or newer.
 
+## Models for delegated tasks
+
+An agent that hands work to a subagent with `delegate_task` can say what kind of work it is:
+implementation, testing, review, research or design. **Settings → Threads → Delegated tasks** sets the
+model for each kind, such as a high-effort model for implementation and an inexpensive one for testing
+and review. Turn a kind on, then pick its model and options. All start off, which uses the parent
+thread's model.
+
+What a task runs on is decided in this order:
+
+1. A provider, model or option named for that task. The defaults then don't apply at all.
+2. The project's own default for that kind. Choose the project at the top of the page to set it. Turning
+   a kind off there keeps that project on the parent's model even when the environment has a default.
+3. The environment's default for that kind.
+4. The parent thread's model. A task with no kind, or a general one, always uses it.
+
+The layers icon beside each kind shows which value wins before you start. Afterwards, hover a subagent,
+or look at its row on mobile, to see its kind and where its model came from.
+
+If a default can't run, because its provider is off for the project or signed out, or its model is gone,
+the task is refused and the agent is told to ask you. It never moves to another model unless you set up a
+[subscription reserve](#subscription-reserve). Changing a default affects new tasks only.
+
+These defaults don't apply to tasks sent to a [linked machine](remote-access.md) or to subagents a provider
+starts with its own tools. Set them on web or desktop.
+
+## Subscription reserve
+
+Delegated tasks can use up a subscription you need for your own work. To hold part of it back, turn on
+**Settings → Threads → Subscription reserve**, set the percent to keep on each account, and add the
+models you approve as fallbacks, in order. It is off until you turn it on. Turning it off keeps your
+percentages and fallbacks but stops using them.
+
+When a new task would start on an account that has your percent or less left in any limit that applies to
+its model, it starts on the first fallback that has room instead. A limit whose reset time has passed
+counts as full again. To see why a task moved, hover the subagent, or look at its row on mobile.
+
+These always stay where they are:
+
+- Tasks where a provider, model or option was named.
+- Work that is already running. The reserve is checked only when a task starts, so running tasks, or
+  several started together, can still use some of it.
+- Tasks on an account whose usage can't be read or is more than 15 minutes old after checking again. The
+  subagent then shows the usage as unknown.
+
+A fallback is used only when its subscription reports room above its own reserve. API keys, custom
+endpoints, spending caps and credits never count as room, so a task doesn't move to paid API use. When no
+fallback qualifies, the task doesn't start. The agent is told the limit, when it resets and why each
+fallback was skipped, and to ask you whether to wait, name a model, cancel, or change the setting.
+
+The reserve belongs to an environment and covers every project on it. Two providers signed in to the same
+account share the higher of their percentages. It doesn't cover tasks sent to a linked machine or
+subagents a provider starts with its own tools. Set it on web or desktop.
+
+## Automatic review by another provider
+
+Have a different provider read what a delegated implementation task changed, including edits it never
+committed. It is off until you approve a reviewer, one project at a time: choose the project at the top of
+**Settings → Threads**, then pick a provider and model under **Automatic review**. That approval lets the
+task's text and its changes go to that provider once, when the task finishes. New files are included. Files
+Git ignores never are.
+
+Only a Claude account or a [text generator](text-generation.md) can review, because they can answer without
+any tools. The reviewer can't open your files, run commands, change anything, or post to a pull request, and
+T3 Code never acts on what it says. It also never moves to another provider or model by itself: if the one
+you approved can't be used, the task says why.
+
+Your approval also covers the address the reviewer sends to, shown as its host and a short code. The code
+changes with any part of the address, including the path. If someone edits the provider so it sends somewhere
+else, nothing is shared until you approve the new address. Check the full address in **Settings →
+Providers** first.
+
+A Claude account must send straight to Anthropic to review, and its code changes with its **Binary path** and
+**CLAUDE_CONFIG_DIR path**. If your Claude goes through a gateway or a cloud provider, add that address as a
+text generator instead.
+
+The result appears beside the task in the conversation on web and desktop. Select it to see each finding with
+its priority and place in the code, and which snapshot of the changes was read. A result is marked **out of
+date** when the task's agent changes the files again. After editing them yourself, open the result and it
+checks again. Mobile shows the result's status.
+
+To review a task yourself, select **Review changes** beside it. You see the files and choose the reviewer before
+anything is sent. Use the same place to run a review again, stop one, or skip one that still waits for its task.
+
+Some work is never reviewed automatically:
+
+- Tasks requested before you approved a reviewer, or for anything other than implementation.
+- Follow-up messages to a task, and tasks started by a bot or from a [linked machine](remote-access.md).
+- Tasks written by the reviewer's own provider.
+- Tasks that share a folder with their parent thread, since their changes can't be told apart. You can still
+  review these yourself.
+
+A change is read whole or not at all. Very large changes, and changes with binary files, Git LFS files,
+submodules or several repositories, show as unavailable.
+
 ## Worktree location
 
 New worktrees go in the `worktrees` folder of the T3 home directory. To put them somewhere else,
@@ -267,7 +365,9 @@ server waits for sessions and terminals to stop and retries skipped worktrees af
 Existing prompts for deleting a worktree manually remain available when this policy is off.
 
 Choose **Delete now** to run the enabled rules immediately. The latest results show which
-worktrees were removed or kept and why, plus any failures.
+worktrees were removed or kept and why, plus any failures. On mobile, both are in
+**Settings → Maintenance**. The rules set in days, **Keep worktrees with local changes** and
+project rules are changed on web or desktop.
 Results also list folders in the worktree folder that no thread uses, with their sizes; cleanup never removes them, so remove them manually if you want.
 
 The inactive and settled retention periods also apply to the folders of
@@ -289,6 +389,8 @@ every checkout in the project group and appears on connected clients. Choose **A
 T3 Code detect an icon again.
 
 Choose **Monogram** in the icon picker to set one or two letters or numbers and a color.
+On mobile, type one emoji, or one or two letters or numbers. Icons from the library and image
+files are chosen on web or desktop.
 
 When no image is found, web and desktop show a two-character monogram with a color
 from the icon palette, derived from the saved project name. For example, `Nebula` becomes `NA`,

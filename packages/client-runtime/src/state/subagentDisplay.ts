@@ -1,4 +1,7 @@
 import type {
+  DelegatedTaskModelSource,
+  DelegatedTaskReserveCheck,
+  DelegatedTaskRole,
   ModelSelection,
   OrchestrationV2TurnItemStatus,
   OrchestrationV2ThreadShell,
@@ -144,6 +147,62 @@ export function resolveSubagentMetadata(
       : []),
   ];
   return { modelLabel, modelSlug: slug ?? model ?? null, workspace };
+}
+
+export const DELEGATED_TASK_ROLE_LABELS: Record<DelegatedTaskRole, string> = {
+  implementation: msg("Implementation", { $context: "kind of delegated task" }),
+  test: msg("Testing", { $context: "kind of delegated task" }),
+  review: msg("Review", { $context: "kind of delegated task" }),
+  research: msg("Research", { $context: "kind of delegated task" }),
+  design: msg("Design", { $context: "kind of delegated task" }),
+  general: msg("General", { $context: "kind of delegated task" }),
+};
+
+const DELEGATED_TASK_MODEL_SOURCE_LABELS: Record<DelegatedTaskModelSource, string> = {
+  requested: msg("Model chosen for this task"),
+  project: msg("Model from project default"),
+  environment: msg("Model from environment default"),
+  parent: msg("Same model as parent"),
+  fallback: msg("Approved fallback model"),
+};
+
+function reserveCheckNote(
+  { account, reservePercent, limit }: DelegatedTaskReserveCheck,
+  resolve: MFunctionType,
+): string {
+  return limit === undefined
+    ? resolve(msg("{account} usage unknown, reserve not applied", { account }))
+    : resolve(
+        msg("{account} {limit} had {left}% left, {reserve}% reserved", {
+          account,
+          limit: limit.label,
+          left: limit.remainingPercent,
+          reserve: reservePercent,
+        }),
+      );
+}
+
+/**
+ * A delegated task's role, what picked its model and which limit moved it; null for subagents a
+ * provider started itself.
+ */
+export function delegatedTaskModelNote(
+  task: {
+    readonly role?: DelegatedTaskRole | undefined;
+    readonly modelSource?: DelegatedTaskModelSource | undefined;
+    readonly reserveCheck?: DelegatedTaskReserveCheck | undefined;
+  },
+  resolve: MFunctionType = mFallback,
+): string | null {
+  return (
+    [
+      ...(task.role === undefined ? [] : [resolve(DELEGATED_TASK_ROLE_LABELS[task.role])]),
+      ...(task.modelSource === undefined
+        ? []
+        : [resolve(DELEGATED_TASK_MODEL_SOURCE_LABELS[task.modelSource])]),
+      ...(task.reserveCheck === undefined ? [] : [reserveCheckNote(task.reserveCheck, resolve)]),
+    ].join(" · ") || null
+  );
 }
 
 export function subagentDetailPreview(input: {

@@ -39,6 +39,7 @@ export function ComposerUsageLimits({
             account.resetCreditInput ??
             (account.instanceId ? { instanceId: account.instanceId } : undefined);
           const driverLabel = providerClients.get(account.driver)?.label ?? account.driver;
+          const displayName = account.displayName?.trim();
           return (
             <AccountLimits
               key={account.id}
@@ -49,13 +50,21 @@ export function ComposerUsageLimits({
               label={driverLabel}
               instanceLabel={
                 account.instanceId
-                  ? account.displayName?.trim() ||
-                    (String(account.instanceId) !== String(account.driver)
-                      ? account.instanceId
-                      : driverLabel)
+                  ? // An unavailable driver names its instance by the driver id, such as "antigravity".
+                    displayName?.toLowerCase() === driverLabel.toLowerCase()
+                    ? driverLabel
+                    : displayName ||
+                      (String(account.instanceId) !== String(account.driver)
+                        ? account.instanceId
+                        : driverLabel)
                   : account.label
               }
               detail={account.plan}
+              mark={
+                account.active
+                  ? gt("This thread", { $context: "marks the account this thread uses" })
+                  : undefined
+              }
               limits={account.limits}
               now={now}
               trailing={index === 0 ? close : undefined}

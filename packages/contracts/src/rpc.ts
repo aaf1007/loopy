@@ -195,6 +195,12 @@ import {
   ReviewDiffPreviewInput,
   ReviewDiffPreviewResult,
 } from "./review.ts";
+import {
+  ImplementationReviewError,
+  ImplementationReviewPreview,
+  ImplementationReviewStartInput,
+  ImplementationReviewTaskInput,
+} from "./implementationReview.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
@@ -234,6 +240,14 @@ import {
   IssueUpdateInput,
   ThreadIssueKey,
 } from "./issue.ts";
+import {
+  IssueQueueActionInput,
+  IssueQueueError,
+  IssueQueueList,
+  IssueQueuePreview,
+  IssueQueuePreviewInput,
+  IssueQueueStartInput,
+} from "./issueQueue.ts";
 import {
   GuestShareCreateError,
   GuestShareCreateInput,
@@ -422,6 +436,7 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
+import { DelegatedWorkReadError } from "./delegatedWork.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
   StorageCleanupReport,
@@ -499,7 +514,19 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
+import {
+  SentReviewComment,
+  SentReviewCommentError,
+  SentReviewCommentsInput,
+  SetReviewCommentResolvedInput,
+} from "./reviewComments.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
+import {
+  AgentSettingsChangeError,
+  AgentSettingsChangeInput,
+  AgentSettingsChangeList,
+  AgentSettingsUndoResult,
+} from "./agentSettingsChange.ts";
 import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
@@ -593,9 +620,14 @@ export const WS_METHODS = {
   gitResolvePullRequest: "git.resolvePullRequest",
   gitPreparePullRequestThread: "git.preparePullRequestThread",
 
+  implementationReviewPreview: "implementationReview.preview",
+  implementationReviewStart: "implementationReview.start",
+  implementationReviewStop: "implementationReview.stop",
   reviewGetBranchCommits: "review.getBranchCommits",
   reviewGetDiffPreview: "review.getDiffPreview",
   reviewGetDiffFileContents: "review.getDiffFileContents",
+  reviewCommentsSubscribe: "reviewComments.subscribe",
+  reviewCommentsSetResolved: "reviewComments.setResolved",
 
   terminalOpen: "terminal.open",
   terminalAttach: "terminal.attach",
@@ -775,6 +807,10 @@ export const WS_METHODS = {
   issuesSetState: "issues.setState",
   issuesReact: "issues.react",
   issuesLinkedThreads: "issues.linkedThreads",
+  issueQueuesPreview: "issueQueues.preview",
+  issueQueuesStart: "issueQueues.start",
+  issueQueuesAct: "issueQueues.act",
+  issueQueuesSubscribe: "issueQueues.subscribe",
   issueTrackersList: "issueTrackers.list",
   issueTrackersConnect: "issueTrackers.connect",
   issueTrackersBindProject: "issueTrackers.bindProject",
@@ -792,6 +828,10 @@ export const WS_METHODS = {
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
   subscribeProjectClones: "subscribeProjectClones",
+
+  agentSettingsChangesSubscribe: "agentSettingsChanges.subscribe",
+  agentSettingsChangesUndo: "agentSettingsChanges.undo",
+  agentSettingsChangesKeep: "agentSettingsChanges.keep",
 
   subscribeVcsStatus: "subscribeVcsStatus",
   subscribeVcsBranch: "subscribeVcsBranch",
@@ -1575,6 +1615,33 @@ const WsIssuesReactRpc = Rpc.make(WS_METHODS.issuesReact, {
   error: IssueRpcError,
 });
 
+const IssueQueueRpcError = Schema.Union([IssueQueueError, EnvironmentAuthorizationError]);
+
+const WsIssueQueuesPreviewRpc = Rpc.make(WS_METHODS.issueQueuesPreview, {
+  payload: IssueQueuePreviewInput,
+  success: IssueQueuePreview,
+  error: IssueQueueRpcError,
+});
+
+const WsIssueQueuesStartRpc = Rpc.make(WS_METHODS.issueQueuesStart, {
+  payload: IssueQueueStartInput,
+  success: Schema.Void,
+  error: IssueQueueRpcError,
+});
+
+const WsIssueQueuesActRpc = Rpc.make(WS_METHODS.issueQueuesAct, {
+  payload: IssueQueueActionInput,
+  success: Schema.Void,
+  error: IssueQueueRpcError,
+});
+
+const WsIssueQueuesSubscribeRpc = Rpc.make(WS_METHODS.issueQueuesSubscribe, {
+  payload: Schema.Struct({}),
+  success: IssueQueueList,
+  error: IssueQueueRpcError,
+  stream: true,
+});
+
 const IssueTrackerRpcError = Schema.Union([
   IssueTrackerConnectionError,
   EnvironmentAuthorizationError,
@@ -1684,6 +1751,24 @@ const WsSubscribeProjectClonesRpc = Rpc.make(WS_METHODS.subscribeProjectClones, 
   success: ProjectCloneListEvent,
   error: EnvironmentAuthorizationError,
   stream: true,
+});
+
+const WsAgentSettingsChangesSubscribeRpc = Rpc.make(WS_METHODS.agentSettingsChangesSubscribe, {
+  payload: Schema.Struct({}),
+  success: AgentSettingsChangeList,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsAgentSettingsChangesUndoRpc = Rpc.make(WS_METHODS.agentSettingsChangesUndo, {
+  payload: AgentSettingsChangeInput,
+  success: AgentSettingsUndoResult,
+  error: Schema.Union([AgentSettingsChangeError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentSettingsChangesKeepRpc = Rpc.make(WS_METHODS.agentSettingsChangesKeep, {
+  payload: AgentSettingsChangeInput,
+  error: Schema.Union([AgentSettingsChangeError, EnvironmentAuthorizationError]),
 });
 
 const WsSourceControlPublishRepositoryRpc = Rpc.make(WS_METHODS.sourceControlPublishRepository, {
@@ -1985,6 +2070,22 @@ const WsVcsInitRpc = Rpc.make(WS_METHODS.vcsInit, {
   error: Schema.Union([VcsError, EnvironmentAuthorizationError]),
 });
 
+const WsImplementationReviewPreviewRpc = Rpc.make(WS_METHODS.implementationReviewPreview, {
+  payload: ImplementationReviewTaskInput,
+  success: ImplementationReviewPreview,
+  error: Schema.Union([ImplementationReviewError, EnvironmentAuthorizationError]),
+});
+
+const WsImplementationReviewStartRpc = Rpc.make(WS_METHODS.implementationReviewStart, {
+  payload: ImplementationReviewStartInput,
+  error: Schema.Union([ImplementationReviewError, EnvironmentAuthorizationError]),
+});
+
+const WsImplementationReviewStopRpc = Rpc.make(WS_METHODS.implementationReviewStop, {
+  payload: ImplementationReviewTaskInput,
+  error: Schema.Union([ImplementationReviewError, EnvironmentAuthorizationError]),
+});
+
 const WsReviewGetBranchCommitsRpc = Rpc.make(WS_METHODS.reviewGetBranchCommits, {
   payload: ReviewBranchCommitsInput,
   success: ReviewBranchCommitsResult,
@@ -2001,6 +2102,18 @@ const WsReviewGetDiffFileContentsRpc = Rpc.make(WS_METHODS.reviewGetDiffFileCont
   payload: ReviewDiffFileContentsInput,
   success: ReviewDiffFileContentsResult,
   error: Schema.Union([ReviewDiffPreviewError, EnvironmentAuthorizationError]),
+});
+
+const WsReviewCommentsSubscribeRpc = Rpc.make(WS_METHODS.reviewCommentsSubscribe, {
+  payload: SentReviewCommentsInput,
+  success: Schema.Array(SentReviewComment),
+  error: Schema.Union([SentReviewCommentError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsReviewCommentsSetResolvedRpc = Rpc.make(WS_METHODS.reviewCommentsSetResolved, {
+  payload: SetReviewCommentResolvedInput,
+  error: Schema.Union([SentReviewCommentError, EnvironmentAuthorizationError]),
 });
 
 const WsTerminalOpenRpc = Rpc.make(WS_METHODS.terminalOpen, {
@@ -2300,6 +2413,15 @@ const WsOrchestrationV2GetNativeChildWorkRpc = Rpc.make(
     payload: OrchestrationV2RpcSchemas.getNativeChildWork.input,
     success: OrchestrationV2RpcSchemas.getNativeChildWork.output,
     error: Schema.Union([OrchestrationV2GetNativeChildWorkError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsOrchestrationV2GetDelegatedWorkRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getDelegatedWork,
+  {
+    payload: OrchestrationV2RpcSchemas.getDelegatedWork.input,
+    success: OrchestrationV2RpcSchemas.getDelegatedWork.output,
+    error: Schema.Union([DelegatedWorkReadError, EnvironmentAuthorizationError]),
   },
 );
 
@@ -2667,6 +2789,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssuesUpdateRpc,
   WsIssuesSetStateRpc,
   WsIssuesReactRpc,
+  WsIssueQueuesPreviewRpc,
+  WsIssueQueuesStartRpc,
+  WsIssueQueuesActRpc,
+  WsIssueQueuesSubscribeRpc,
   WsIssueTrackersListRpc,
   WsIssueTrackersConnectRpc,
   WsIssueTrackersBindProjectRpc,
@@ -2830,6 +2956,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,
   WsSubscribeProjectClonesRpc,
+  WsAgentSettingsChangesSubscribeRpc,
+  WsAgentSettingsChangesUndoRpc,
+  WsAgentSettingsChangesKeepRpc,
   WsProjectsListEntriesRpc,
   WsProjectsListIgnoredFilesRpc,
   WsProjectsReadFileRpc,
@@ -2877,9 +3006,14 @@ export const WsRpcGroup = RpcGroup.make(
   WsVcsCreateRefRpc,
   WsVcsSwitchRefRpc,
   WsVcsInitRpc,
+  WsImplementationReviewPreviewRpc,
+  WsImplementationReviewStartRpc,
+  WsImplementationReviewStopRpc,
   WsReviewGetBranchCommitsRpc,
   WsReviewGetDiffPreviewRpc,
   WsReviewGetDiffFileContentsRpc,
+  WsReviewCommentsSubscribeRpc,
+  WsReviewCommentsSetResolvedRpc,
   WsTerminalOpenRpc,
   WsTerminalAttachRpc,
   WsTerminalObserveRpc,
@@ -2917,6 +3051,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,
+  WsOrchestrationV2GetDelegatedWorkRpc,
   WsOrchestrationV2StopWorkflowRpc,
   WsOrchestrationV2ForceStopThreadRpc,
   WsOrchestrationV2GetTurnItemRpc,

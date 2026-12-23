@@ -121,6 +121,7 @@ import {
   threadRouteIsHydrating,
   threadRouteOpensDraft,
 } from "./thread-route-hydration";
+import { openThreadFind } from "./threadFind";
 import { ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "./resume-thread";
 import {
@@ -611,7 +612,7 @@ function ThreadRouteContent(
     setChosenInspectorMode(props.renderInspector === undefined ? "files" : "route");
     showInspector();
   };
-  const handleSelectInspectorFile = (path: string) => {
+  const handleSelectInspectorFile = (path: string, line?: number) => {
     if (selectedThread === null) {
       return;
     }
@@ -619,6 +620,7 @@ function ThreadRouteContent(
       environmentId: String(selectedThread.environmentId),
       threadId: String(selectedThread.id),
       path: path.split("/").filter((segment) => segment.length > 0),
+      ...(line === undefined ? {} : { line: String(line) }),
     };
     navigation.navigate("ThreadFile", params);
   };
@@ -637,10 +639,10 @@ function ThreadRouteContent(
             environmentId={selectedThread.environmentId}
             projectName={selectedThreadProject?.title ?? gt("Files")}
             selectedPath={null}
-            onSelectFile={(path) =>
+            onSelectFile={(path, line) =>
               closeInspectorSheet
-                ? closeInspectorSheet(() => handleSelectInspectorFile(path))
-                : handleSelectInspectorFile(path)
+                ? closeInspectorSheet(() => handleSelectInspectorFile(path, line))
+                : handleSelectInspectorFile(path, line)
             }
           />
         )}
@@ -1047,12 +1049,22 @@ function ThreadRouteContent(
           header={
             props.inspectorPresentation ? null : (
               <ThreadHeader
+                thread={selectedThread}
+                threadExists={selectedThreadCreation === null}
+                threadCwd={selectedThreadCwd}
                 title={homeBot ? gt("{name} · Home", { name: homeBot.name }) : selectedThread.title}
                 subtitle={threadStatusLabel ?? headerSubtitle}
                 gitControls={threadGitControlProps}
-                hasThreadCwd={selectedThreadCwd !== null}
                 inspectorMode={inspectorMode}
                 onOpenFilesInspector={handleOpenFilesInspector}
+                onFind={
+                  serverConfig?.threadFind === true
+                    ? () =>
+                        openThreadFind(
+                          scopedThreadKey(selectedThread.environmentId, selectedThread.id),
+                        )
+                    : undefined
+                }
                 onReturnToThread={props.onReturnToThread}
               />
             )

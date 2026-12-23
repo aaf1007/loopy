@@ -1,5 +1,6 @@
 import { OrchestratorMcpFailure, type ServerSettings } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as AgentSettingsChanges from "../../../agentSettings/AgentSettingsChanges.ts";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as Settings from "../../../serverSettings.ts";
@@ -61,9 +62,12 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
       const update = Effect.gen(function* () {
         // The turn may have ended, or the thread's modes changed, while this waited for the lock.
         yield* check;
-        const { settings } = yield* access;
+        yield* access;
+        const changes = yield* AgentSettingsChanges.AgentSettingsChanges;
         return preferences(
-          yield* settings.updateSettings(patch).pipe(Effect.mapError(unavailable)),
+          yield* changes
+            .updatePreferences(patch, McpInvocationContext.settingsChangeSource(scope))
+            .pipe(Effect.mapError(unavailable)),
         );
       });
       return yield* scope.thread === undefined

@@ -144,6 +144,10 @@ or **Settled** to drag a parked thread back into either live section. Each drop 
 **Move up** and **Move down** are also available in the thread menu. The server
 saves the order, so it survives a refresh and appears on your other connected devices.
 
+To act on several threads at once on mobile, open a thread's menu and choose **Select**, then
+tap the others. **Actions** can unpin, settle, snooze, retitle, or delete all of them. Threads
+that could not be changed stay selected so you can try again.
+
 On web and desktop, the list also animates section changes made with thread actions such as
 **Pin**, **Settle**, and **Snooze**. These transitions respect your system's reduced-motion
 preference. While dragging, rows follow the insertion gap without replaying a second transition
@@ -359,6 +363,14 @@ return to the parent.
 Stop on a thread also stops the subagents it delegated to.
 Before archiving the parent, wait for its delegated tasks to finish or cancel them.
 
+An agent can delegate three levels deep and keep eight delegated tasks running in
+one thread. A message it sends to a finished subagent counts as a running task
+again; your own messages to a subagent are never refused. An agent that reaches a
+limit is told which one. To change them, set
+`delegateTaskMaxDepth` (1 to 10) or `delegateTaskMaxLiveChildren` (1 to 64) in
+`settings.json` in the server's `userdata` directory, such as
+`~/.loopy/userdata/settings.json`.
+
 Subagent threads started by the agent can't take messages; message the parent
 thread instead. When such a subagent needs an approval or an answer, the parent
 thread asks for it.
@@ -374,6 +386,11 @@ turn ends.
 Select a server to open it in the browser panel. **Stop** ends the server's job
 and keeps the agent, the terminal, and T3 Code running. Stop needs terminal
 access to the environment and is not available on Windows.
+
+On mobile, the same list is under **Servers** in the thread's Git overview. Tap a
+server to open its page on your device. If the environment has its preview tunnel
+turned off, the page opens in the thread's browser instead. Touch and hold a
+server to choose, or to stop it.
 
 To choose what the thread details card shows, right-click the card or open
 **Settings → Appearance → Thread details**. Hidden rows keep their keyboard
@@ -436,6 +453,18 @@ unarchiving the thread brings them back.
 
 On mobile, a thread lists its side chats above the composer. Tap one to open it and
 answer its questions.
+
+## Choose which alerts you get
+
+On web or desktop, open **Settings → General → Notifications → Notify me about** to
+turn completions, failures, approvals, input requests, usage limits and guest
+requests on or off. All are on by default. A state you turn off sends no desktop
+alert, sound or in-app notification on this device. The thread still shows it in the
+sidebar. Turning a state back on won't replay missed alerts.
+
+This only filters alerts: **Thread notifications** and **In-app notifications** still
+decide how you hear about the rest, and Profile focus still applies. Phone alerts
+have their own [mobile notification settings](./mobile-notifications.md).
 
 ## Focus notifications on a profile
 

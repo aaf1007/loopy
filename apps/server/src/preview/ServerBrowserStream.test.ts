@@ -77,6 +77,7 @@ const mutations = [
   { type: "dialog", accept: true },
   { type: "viewport", setting: { _tag: "fill" } },
 ];
+const arrival = { type: "pointerArrived", sequence: 3, drawn: true };
 
 it.effect.each([
   { hasOperateScope: false, interactive: true },
@@ -141,7 +142,7 @@ it.effect.each([
         return;
       }
       frames.push(new Uint8Array(event.data as ArrayBuffer));
-      for (const message of mutations) socket.send(JSON.stringify(message));
+      for (const message of [...mutations, arrival]) socket.send(JSON.stringify(message));
       socket.send("malformed input");
       socket.send(JSON.stringify({ type: "ack" }));
       received.resolve();
@@ -151,7 +152,7 @@ it.effect.each([
     yield* Effect.promise(() => acked.promise);
     expect(frames).toEqual([frame]);
     expect(viewports).toEqual([{ type: "viewport", width: 1280, height: 800 }]);
-    expect(inputs).toEqual(canOperate ? [...mutations, null] : []);
+    expect(inputs).toEqual(canOperate ? [...mutations, arrival, null] : [arrival]);
     expect(attachments).toEqual([
       {
         threadId: "thread",

@@ -1049,14 +1049,25 @@ export const dismissThreadUserInput = Effect.fn("EnvironmentCommands.dismissThre
   },
 );
 
+const rollbackToCheckpoint = Effect.fn("EnvironmentCommands.rollbackToCheckpoint")(function* (
+  input: RevertThreadCheckpointInput,
+  target: { readonly scopeId: CheckpointScopeId; readonly checkpointId: CheckpointId },
+) {
+  return yield* resendAfterSocketLoss(
+    dispatch({
+      type: "checkpoint.rollback",
+      ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      ...target,
+    }),
+  );
+});
+
 export const revertThreadCheckpoint = Effect.fn("EnvironmentCommands.revertThreadCheckpoint")(
   function* (input: RevertThreadCheckpointInput) {
     if (input.checkpointId !== undefined && input.scopeId !== undefined) {
-      return yield* dispatch({
-        type: "checkpoint.rollback",
-        ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
-        commandId: yield* allocateCommandId(input),
-        threadId: input.threadId,
+      return yield* rollbackToCheckpoint(input, {
         scopeId: CheckpointScopeId.make(input.scopeId),
         checkpointId: CheckpointId.make(input.checkpointId),
       });
@@ -1090,11 +1101,7 @@ export const revertThreadCheckpoint = Effect.fn("EnvironmentCommands.revertThrea
         target,
       });
     }
-    return yield* dispatch({
-      type: "checkpoint.rollback",
-      ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
-      commandId: yield* allocateCommandId(input),
-      threadId: input.threadId,
+    return yield* rollbackToCheckpoint(input, {
       scopeId: checkpoint.scopeId,
       checkpointId: checkpoint.id,
     });
@@ -1285,6 +1292,20 @@ export const unlinkThreadIssue = Effect.fn("EnvironmentCommands.unlinkThreadIssu
   return yield* dispatch({
     ...input,
     type: "thread.issue.unlink",
+    commandId: yield* allocateCommandId(input),
+  });
+});
+export type RateDelegatedTaskInput = Omit<
+  Extract<OrchestrationV2Command, { type: "delegated_task.feedback.set" }>,
+  "type" | "commandId"
+> &
+  CommandMetadata;
+export const rateDelegatedTask = Effect.fn("EnvironmentCommands.rateDelegatedTask")(function* (
+  input: RateDelegatedTaskInput,
+) {
+  return yield* dispatch({
+    ...input,
+    type: "delegated_task.feedback.set",
     commandId: yield* allocateCommandId(input),
   });
 });

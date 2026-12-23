@@ -6,6 +6,7 @@ import {
   defaultInstanceIdForDriver,
   globalIdleCompaction,
   type IdleCompactionMode,
+  isDelegatedTaskModelSettingKey,
   isProviderAvailable,
   isUnconfiguredDefaultInstanceEnabled,
   resolveProjectProviderInstanceEnabled,
@@ -648,6 +649,17 @@ export function applyServerSettingsPatch(
     ...(patch.reviewGuideModelSelection !== undefined
       ? { reviewGuideModelSelection: patch.reviewGuideModelSelection }
       : {}),
+    ...(patch.delegatedTaskReserve !== undefined
+      ? { delegatedTaskReserve: patch.delegatedTaskReserve }
+      : {}),
+    // Whole selections: deepMerge would keep the previous model's options.
+    ...Object.fromEntries(
+      Object.entries(patch).filter(
+        ([key, value]) =>
+          value !== undefined &&
+          (isDelegatedTaskModelSettingKey(key) || key === "implementationReviewModelSelection"),
+      ),
+    ),
     ...(automaticGitFetchInterval !== undefined ? { automaticGitFetchInterval } : {}),
     ...(providerHealthRefreshInterval !== undefined ? { providerHealthRefreshInterval } : {}),
   };

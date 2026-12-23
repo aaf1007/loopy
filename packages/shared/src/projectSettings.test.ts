@@ -3,12 +3,16 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ServerSettings,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "./model.ts";
 import {
+  activeWorktreeCleanupRules,
+  hasStorageCleanupRules,
   clearProjectSettingsOverrides,
   hasProjectSettingsOverrides,
+  resolveDelegatedTaskModelDefault,
   resolveNewThreadEnvMode,
   resolveProjectSettings,
   resolveSendEnvMode,
@@ -184,6 +188,58 @@ describe("resolveProjectSettings", () => {
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
     ).toBe(codexWork);
+  });
+});
+
+describe("resolveDelegatedTaskModelDefault", () => {
+  const codex = ProviderInstanceId.make("codex");
+  const strong = createModelSelection(codex, "gpt-5.6-sol", [
+    { id: "reasoningEffort", value: "high" },
+  ]);
+  const cheap = createModelSelection(codex, "gpt-5.6-terra");
+
+  it("resolves each role on its own, with a project's null turning only that role off", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      delegatedImplementationModelSelection: strong,
+      delegatedReviewModelSelection: cheap,
+      delegatedTestModelSelection: cheap,
+      projectSettingsOverrides: {
+        [projectId]: { delegatedReviewModelSelection: strong, delegatedTestModelSelection: null },
+      },
+    });
+    const resolve = (role: "implementation" | "review" | "test" | "design", id = projectId) =>
+      resolveDelegatedTaskModelDefault(settings, id, role);
+    expect(resolve("implementation")).toEqual({ selection: strong, source: "environment" });
+    expect(resolve("review")).toEqual({ selection: strong, source: "project" });
+    expect(resolve("test")).toBeNull();
+    expect(resolve("design")).toBeNull();
+    expect(resolve("test", otherProjectId)).toEqual({ selection: cheap, source: "environment" });
+  });
+
+  it("keeps a default on a turned-off provider so callers can refuse it", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      delegatedReviewModelSelection: cheap,
+      projectSettingsOverrides: {
+        [projectId]: {
+          delegatedReviewModelSelection: strong,
+          providerInstances: { [codex]: { enabled: false } },
+        },
+      },
+    });
+    expect(resolveDelegatedTaskModelDefault(settings, projectId, "review")).toEqual({
+      selection: strong,
+      source: "project",
+    });
+  });
+
+  it("replaces a default whole, so the old model's options do not stay", () => {
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      delegatedReviewModelSelection: strong,
+    });
+    expect(
+      applyServerSettingsPatch(settings, { delegatedReviewModelSelection: cheap })
+        .delegatedReviewModelSelection,
+    ).toEqual(cheap);
   });
 });
 
@@ -439,6 +495,45 @@ describe("resolveWorktreeCleanup", () => {
       resolveWorktreeCleanup(applyServerSettingsPatch(edited, { worktreeCleanup: null }), null)
         .worktreeAfterDays,
     ).toBe(8);
+  });
+});
+
+describe("activeWorktreeCleanupRules", () => {
+  const keepWhen = (settings: ServerSettings) =>
+    activeWorktreeCleanupRules(settings).map((rules) => rules.worktreeKeepWhen);
+
+  it("lists the machine's rules and each project's own, once one can delete something", () => {
+    expect(keepWhen(DEFAULT_SERVER_SETTINGS)).toEqual([]);
+    expect(hasStorageCleanupRules(DEFAULT_SERVER_SETTINGS)).toBe(false);
+
+    const project = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      projectSettingsOverrides: {
+        [projectId]: {
+          worktreeCleanup: {
+            mode: "custom",
+            rules: {
+              ...resolveWorktreeCleanup(DEFAULT_SERVER_SETTINGS, null),
+              worktreeSettledAfterDays: 0,
+              worktreeKeepWhen: "tracked-changes",
+            },
+          },
+        },
+        [otherProjectId]: { worktreeCleanup: { mode: "off" } },
+      },
+    });
+    expect(keepWhen(project)).toEqual(["tracked-changes"]);
+    expect(hasStorageCleanupRules(project)).toBe(true);
+    expect(
+      keepWhen(applyServerSettingsPatch(project, { storageCleanup: { worktreeOnMerge: true } })),
+    ).toEqual(["uncommitted-changes", "tracked-changes"]);
+  });
+
+  it("counts log and capture retention as a cleanup rule, but not a worktree one", () => {
+    const logs = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      storageCleanup: { logsAfterDays: 8 },
+    });
+    expect(keepWhen(logs)).toEqual([]);
+    expect(hasStorageCleanupRules(logs)).toBe(true);
   });
 });
 

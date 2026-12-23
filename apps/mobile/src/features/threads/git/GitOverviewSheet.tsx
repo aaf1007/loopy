@@ -7,7 +7,8 @@ import {
   requiresDefaultBranchConfirmation,
 } from "@t3tools/client-runtime/state/vcs";
 import type { ThreadRepositorySection } from "@t3tools/client-runtime/state/thread-repositories";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type ScheduledTask } from "@t3tools/contracts";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../../lib/changeRequestTerm";
 import {
@@ -42,10 +43,19 @@ import {
   useThreadRepositoryPins,
 } from "../../../state/thread-repository-pins";
 import { useThreadSelection } from "../../../state/use-thread-selection";
+import type { IssueParams } from "../../issues/issueParams";
+import { LinkedIssuesSection } from "../../issues/LinkedIssueRows";
+import { ThreadServersSection } from "../../browser/ThreadServersSection";
+import { useOpenLocalPreview } from "../../browser/useOpenLocalPreview";
+import { startScheduledTaskEditor } from "../../settings/scheduled-task-editor-state";
+import { editDraft } from "../../settings/scheduledTaskDraft";
+import { openSettings } from "../../settings/settings-navigation";
 import { useSelectedThreadGitActions } from "../../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../../state/use-selected-thread-git-state";
 import { useSelectedThreadWorktree } from "../../../state/use-selected-thread-worktree";
 import { vcsEnvironment } from "../../../state/vcs";
+import { RepositorySetupSection } from "./RepositorySetupSection";
+import { repositorySetupAction } from "./RepositorySetupSection.logic";
 import { menuItemIconName, statusSummary } from "./gitSheetComponents";
 import { ThreadRepositoryRows } from "./ThreadRepositoryRows";
 import {
@@ -53,6 +63,7 @@ import {
   linkedPullRequestKey,
   useLinkedPullRequestLines,
 } from "../LinkedPullRequestList";
+import { ThreadAutomationsSection } from "../ThreadAutomationsSection";
 import { useLinkedPullRequestActions } from "../useLinkedPullRequestActions";
 
 type GitOverviewSheetProps = StaticScreenProps<
@@ -88,12 +99,17 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     closeInspectorSheet ? closeInspectorSheet(present) : present();
   const environmentId = EnvironmentId.make(props.route.params.environmentId);
   const threadId = ThreadId.make(props.route.params.threadId);
-  const { selectedThread, selectedThreadProject, selectedEnvironmentRuntime } =
-    useThreadSelection();
+  const {
+    selectedThread,
+    selectedThreadProject,
+    selectedEnvironmentConnection,
+    selectedEnvironmentRuntime,
+  } = useThreadSelection();
   const openPullRequest = useOpenPullRequest({
     replace: presentation === "sheet",
     context: selectedThread ?? undefined,
   });
+  const openLocalPreview = useOpenLocalPreview({ replace: presentation === "sheet" });
   // A tracked repository instead of the thread's own folder: thread-only rows stay off for it.
   const repository = gitRepositoryTargetFromRoute(props.route.params);
   const repositoryParams = gitRepositoryRouteParams(repository);
@@ -192,6 +208,24 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             m,
           ),
   }));
+
+  const serverConfig = selectedEnvironmentRuntime?.serverConfig ?? null;
+  const setupAction = repositorySetupAction({
+    gitStatus: gitStatus.data,
+    canWriteSourceControl,
+    threadFolder:
+      repository !== undefined
+        ? null
+        : {
+            isScratch:
+              selectedThreadProject === null || serverConfig === null
+                ? null
+                : isScratchProject(selectedThreadProject, serverConfig.scratchWorkspaceRoot),
+            tracksRepositories: projectRepositoryCount > 0,
+            worktreePath: selectedThreadWorktreePath,
+            taskFolder,
+          },
+  });
 
   const term = changeRequestTermKind(
     sourceControlClients.get(gitStatus.data?.sourceControlProvider?.kind).changeRequest,
@@ -335,6 +369,34 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     }
   };
 
+  const openIssue = (params: IssueParams) => {
+    if (presentation === "sheet") navigation.dispatch(StackActions.replace("Issue", params));
+    else presentRoute(() => navigation.dispatch(StackActions.push("Issue", params)));
+  };
+
+  const openBrowserTab = (tabId: string) => {
+    const params = { ...threadRef, tabId };
+    if (presentation === "sheet") {
+      navigation.dispatch(StackActions.replace("ThreadBrowserPreview", params));
+    } else {
+      presentRoute(() => navigation.navigate("ThreadBrowserPreview", params));
+    }
+  };
+
+  const editAutomation = (task: ScheduledTask) => {
+    startScheduledTaskEditor({
+      environmentId,
+      environmentLabel: selectedEnvironmentConnection?.environmentLabel ?? "",
+      draft: editDraft(task),
+    });
+    // Pushed over the thread rather than opened in Settings, so Back returns to the thread.
+    if (presentation === "sheet") {
+      navigation.dispatch(StackActions.replace("SettingsScheduledTaskEdit"));
+    } else {
+      presentRoute(() => navigation.dispatch(StackActions.push("SettingsScheduledTaskEdit")));
+    }
+  };
+
   // Background refreshes also report pending; using that query flag would stick the RefreshControl spinner.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = async () => {
@@ -388,6 +450,24 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             />
           ) : null}
         </ListSection>
+      ) : null}
+
+      {setupAction !== null ? (
+        <RepositorySetupSection
+          action={setupAction}
+          repository={repository}
+          canWriteSourceControl={canWriteSourceControl}
+          busy={busy}
+          onPublish={() =>
+            presentRoute(() =>
+              navigation.navigate("GitPublish", {
+                environmentId: String(environmentId),
+                threadId: String(threadId),
+                ...repositoryParams,
+              }),
+            )
+          }
+        />
       ) : null}
 
       {listsRepositories ? (
@@ -475,6 +555,15 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
         </ListSection>
       ) : null}
 
+      {repository === undefined ? (
+        <ThreadServersSection
+          environmentId={environmentId}
+          threadId={threadId}
+          onOpenOnDevice={(url) => openLocalPreview(threadRef, url)}
+          onOpenTab={openBrowserTab}
+        />
+      ) : null}
+
       {repository === undefined && linkedPrLines.length > 0 ? (
         <ListSection title={gt("Linked {terms}", { terms: linkedPrActions.terminology.plural })}>
           {linkedPrLines.map((line, index) => (
@@ -488,6 +577,24 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
             />
           ))}
         </ListSection>
+      ) : null}
+
+      {repository === undefined ? (
+        <LinkedIssuesSection
+          environmentId={environmentId}
+          threadId={threadId}
+          links={selectedThread?.issues ?? []}
+          onOpen={openIssue}
+        />
+      ) : null}
+
+      {repository === undefined ? (
+        <ThreadAutomationsSection
+          environmentId={environmentId}
+          threadId={threadId}
+          onEdit={editAutomation}
+          onManage={() => presentRoute(() => openSettings(navigation, "SettingsScheduledTasks"))}
+        />
       ) : null}
 
       {currentWorktreePath ? (
