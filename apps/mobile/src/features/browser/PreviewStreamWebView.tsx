@@ -4,6 +4,10 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import * as Dialog from "../../components/ui/Dialog";
 import previewStreamScript from "@t3tools/mobile-preview-stream";
 import {
+  AGENT_CURSOR_ACTIONS,
+  agentCursorLabel,
+} from "@t3tools/client-runtime/preview/agent-cursor-label";
+import {
   previewStreamControlLabel,
   previewStreamHostSetupMessage,
   type PreviewStreamControl,
@@ -30,6 +34,7 @@ import { PdfPreview } from "../../components/PdfPreview";
 import { m } from "../../i18n/messages";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { usePreviewStreamAccess } from "../../state/preview";
 import { previewPromptText } from "./previewPromptText";
 
@@ -117,7 +122,7 @@ function offerDownload(download: PreviewStreamDownload) {
 const MAX_REFUSALS = 3;
 
 export function PreviewStreamWebView(
-  props: Omit<PreviewStreamConfiguration, "access" | "labels"> &
+  props: Omit<PreviewStreamConfiguration, "access" | "labels" | "cursorColors"> &
     Omit<NativeStreamBridge, "onUnauthorized" | "onRefused"> & {
       readonly environmentId: EnvironmentId;
       readonly paused?: boolean;
@@ -168,8 +173,10 @@ export function PreviewStreamWebView(
 function AuthorizedPreviewStream({
   ref,
   ...props
-}: Omit<PreviewStreamConfiguration, "labels"> & NativeStreamBridge) {
+}: Omit<PreviewStreamConfiguration, "labels" | "cursorColors"> & NativeStreamBridge) {
   const gt = useGT();
+  const messages = useMessages();
+  const { themeAppearance, themeVariables } = useAppearancePreferences();
   const [attempt, setAttempt] = useState(0);
   const [previousAccess, setPreviousAccess] = useState(props.access);
   // Wait for refreshed access, including cookie credentials with unchanged JSON.
@@ -190,6 +197,21 @@ function AuthorizedPreviewStream({
       pageInput: gt("Browser page input"),
       pictureInPictureNotReady: gt("The page has not shown yet. Try again in a moment."),
       pictureInPictureUnavailable: gt("Picture in picture is unavailable."),
+      cursorActions: Object.fromEntries(
+        AGENT_CURSOR_ACTIONS.map((action) => [action, agentCursorLabel(action, messages) ?? ""]),
+      ),
+    },
+    cursorColors: {
+      arrow: themeVariables["--color-primary"],
+      ...(themeAppearance === "dark"
+        ? {
+            label: themeVariables["--color-card"],
+            labelText: themeVariables["--color-foreground"],
+          }
+        : {
+            label: themeVariables["--color-foreground"],
+            labelText: themeVariables["--color-sheet-solid"],
+          }),
     },
   } satisfies PreviewStreamConfiguration);
   return (

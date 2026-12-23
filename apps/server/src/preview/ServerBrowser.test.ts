@@ -38,6 +38,7 @@ import { beforeEach, expect, vi } from "vite-plus/test";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Broker from "../mcp/PreviewAutomationBroker.ts";
+import type { AgentCursorMessage } from "./AgentCursor.ts";
 import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
@@ -430,6 +431,7 @@ const shownDesktopTabs = new (class extends Set<string> {
 const releasedDesktopTabs: Array<string> = [];
 const desktopLoadFailures = new Map<string, PreviewAutomationLoadError>();
 const desktopTurns = new NodeEvents.EventEmitter();
+const desktopPointers: Array<AgentCursorMessage> = [];
 const desktopConnections: Array<{
   endpoint: string;
   context: ReturnType<typeof makeContext>;
@@ -533,7 +535,8 @@ const dependencies = Layer.mergeAll(
           desktopReleased.resolve();
         }),
       ),
-    pointer: () => Effect.void,
+    pointer: (_key, message) => Effect.sync(() => void desktopPointers.push(message)),
+    pointerArrivals: Stream.empty,
     turn: (threadId, active) => Effect.sync(() => desktopTurns.emit("turn", threadId, active)),
   }),
   PreviewAgentActivity.layer,
@@ -608,6 +611,7 @@ beforeEach(() => {
   desktopTabs.clear();
   shownDesktopTabs.clear();
   desktopLoadFailures.clear();
+  desktopPointers.length = 0;
   desktopRendersNext = false;
   desktopAttachesLate = false;
   desktopAttachWaiting = Promise.withResolvers<void>();
@@ -641,6 +645,83 @@ it.effect("tells the desktop once per thread when its agent turns start and end"
     expect(yield* Queue.take(turns)).toEqual([threadId, false]);
     expect(yield* Queue.size(turns)).toBe(0);
   }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+const pointers = (viewer: ServerBrowser.ServerBrowserViewer) =>
+  Stream.fromQueue(viewer.output).pipe(Stream.filter((output) => output._tag === "pointer"));
+const nextPointer = (viewer: ServerBrowser.ServerBrowserViewer) =>
+  pointers(viewer).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+
+it.effect(
+  "a read-only viewer's arrival releases the click, and the cursor hides with the turn",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { browser, broker, tabId } = yield* ready;
+        const activity = yield* PreviewAgentActivity.PreviewAgentActivity;
+        const endTurn = yield* activity.begin(scope.thread.threadId);
+        const click = vi.fn(async () => {});
+        Object.assign(contexts[0]!.page, { mouse: { click } });
+        const viewer = yield* browser.attachViewer(viewerInput(tabId, false));
+        const clicking = yield* broker
+          .invoke({ scope, operation: "click", input: { tabId, x: 40, y: 60 } })
+          .pipe(Effect.forkScoped);
+        const move = yield* nextPointer(viewer);
+        expect(move).toMatchObject({ phase: "move", action: "click", x: 40, y: 60 });
+        expect(click).not.toHaveBeenCalled();
+        yield* viewer.input({ type: "pointerArrived", sequence: move.sequence, drawn: true });
+        yield* Fiber.join(clicking);
+        expect(click).toHaveBeenCalledOnce();
+        expect(yield* nextPointer(viewer)).toMatchObject({ phase: "click", x: 40, y: 60 });
+        const late = yield* browser.attachViewer(viewerInput(tabId, false));
+        expect(yield* nextPointer(late)).toEqual(move);
+        yield* endTurn;
+        expect(yield* nextPointer(viewer)).toMatchObject({ phase: "hide" });
+        expect(yield* nextPointer(late)).toMatchObject({ phase: "hide" });
+      }),
+    ).pipe(Effect.provide(layer)),
+);
+
+it.effect("a person who takes the tab hides the cursor and cancels the click it flew to", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* ready;
+      const click = vi.fn(async () => {});
+      Object.assign(contexts[0]!.page, { mouse: { click } });
+      const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+      const clicking = yield* broker
+        .invoke<void>({ scope, operation: "click", input: { tabId, x: 40, y: 60 } })
+        .pipe(Effect.forkScoped);
+      yield* nextPointer(viewer);
+      yield* viewer.input({ type: "takeControl" });
+      expect(yield* Fiber.join(clicking).pipe(Effect.flip)).toMatchObject({
+        _tag: "PreviewAutomationControlInterruptedError",
+      });
+      expect(click).not.toHaveBeenCalled();
+      expect(yield* nextPointer(viewer)).toMatchObject({ phase: "hide" });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect("a click goes ahead when its only viewer disconnects before the cursor arrives", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* ready;
+      const click = vi.fn(async () => {});
+      Object.assign(contexts[0]!.page, { mouse: { click } });
+      const viewerScope = yield* Scope.make();
+      const viewer = yield* browser
+        .attachViewer(viewerInput(tabId, false))
+        .pipe(Scope.provide(viewerScope));
+      const clicking = yield* broker
+        .invoke({ scope, operation: "click", input: { tabId, x: 40, y: 60 } })
+        .pipe(Effect.forkScoped);
+      yield* nextPointer(viewer);
+      yield* Scope.close(viewerScope, Exit.void);
+      yield* Fiber.join(clicking);
+      expect(click).toHaveBeenCalledOnce();
+    }),
+  ).pipe(Effect.provide(layer)),
 );
 
 it.effect("preview_open reports its navigation timeout instead of the request budget", () =>

@@ -1,3 +1,7 @@
+import {
+  type AgentCursorPointer,
+  mountAgentCursor,
+} from "@t3tools/client-runtime/preview/agent-cursor";
 import type {
   DesktopPreviewAnnotationTheme,
   DesktopPreviewRecordingInput,
@@ -25,7 +29,7 @@ export function installRecordingCursor(
 ) {
   const style = document.createElement("style");
   style.textContent =
-    "html, html * { cursor: none !important; } [data-t3code-recording-cursor]::backdrop, [data-t3code-recording-agent-cursor]::backdrop { display: none !important; } @media (prefers-reduced-motion: reduce) { [data-t3code-recording-agent-cursor] { transition: none !important; } }";
+    "html, html * { cursor: none !important; } [data-t3code-recording-cursor]::backdrop, [data-t3code-recording-agent-cursor]::backdrop { display: none !important; }";
   const cursor = document.createElement("div");
   cursor.setAttribute("aria-hidden", "true");
   cursor.setAttribute("data-t3code-recording-cursor", "");
@@ -35,17 +39,21 @@ export function installRecordingCursor(
     "position:fixed;left:0;top:0;width:16px;height:24px;pointer-events:none;z-index:2147483647;display:none;";
   cursor.innerHTML =
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="24" viewBox="0 0 16 24"><path d="M1 1v18l4-4 4 8 3-1.5-4-8H15Z" fill="black" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>';
-  const agentCursor = document.createElement("div");
-  agentCursor.setAttribute("aria-hidden", "true");
-  agentCursor.setAttribute("data-t3code-recording-agent-cursor", "");
-  agentCursor.popover = "manual";
-  agentCursor.style.cssText =
+  const agentLayer = document.createElement("div");
+  agentLayer.setAttribute("aria-hidden", "true");
+  agentLayer.setAttribute("data-t3code-recording-agent-cursor", "");
+  agentLayer.popover = "manual";
+  agentLayer.style.cssText =
     POPOVER_RESET +
-    "position:fixed;left:0;top:0;width:20px;height:20px;pointer-events:none;z-index:2147483647;display:none;filter:drop-shadow(0 1px 2px #0003);transition:transform 150ms ease-out,opacity 150ms ease-out;";
-  agentCursor.innerHTML =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="var(--recording-cursor-background,white)" stroke="var(--recording-cursor-primary,#2563eb)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:translate(-2px,-2px)"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>';
-  document.documentElement.append(style, cursor, agentCursor);
-  const cursors = [cursor, agentCursor];
+    "position:fixed;left:0;top:0;width:100vw;height:100vh;overflow:hidden;pointer-events:none;z-index:2147483647;display:block;";
+  document.documentElement.append(style, cursor, agentLayer);
+  const agentCursor = mountAgentCursor(agentLayer, {
+    project: (point) => point,
+    // The app's language and its texts live in the main process, which sends the label itself.
+    label: (action) => action || null,
+    onArrived: () => {},
+  });
+  const cursors = [cursor, agentLayer];
   const raise = () => {
     for (const element of cursors) {
       if (!element.isConnected || typeof element.showPopover !== "function") continue;
@@ -69,8 +77,11 @@ export function installRecordingCursor(
     cursor.style.transform = `translate(${humanPoint.x}px, ${humanPoint.y}px)`;
     cursor.style.display = "block";
   };
-  let agentActive = false;
-  let agentTimer: number | undefined;
+  let agentShown = false;
+  const hideAgent = () => {
+    agentShown = false;
+    agentCursor.hide();
+  };
   const setController = (
     next: typeof controller,
     point?: { readonly x: number; readonly y: number },
@@ -78,14 +89,19 @@ export function installRecordingCursor(
     if (point) humanPoint = point;
     controller = next;
     if (next === "agent") cursor.style.display = "none";
-    if (next === "human") drawHuman();
-    if (!agentActive) agentCursor.style.opacity = next === "human" ? "0.18" : "0.35";
+    if (next !== "human") return;
+    hideAgent();
+    drawHuman();
   };
-  const setTheme = (
-    theme: Pick<DesktopPreviewAnnotationTheme, "primary" | "background"> | null,
-  ) => {
-    agentCursor.style.setProperty("--recording-cursor-primary", theme?.primary ?? "#2563eb");
-    agentCursor.style.setProperty("--recording-cursor-background", theme?.background ?? "white");
+  const setTheme = (theme: DesktopPreviewAnnotationTheme | null) => {
+    const dark = theme?.colorScheme === "dark";
+    const [label, text] = dark
+      ? [theme.popover, theme.popoverForeground]
+      : [theme?.foreground ?? "#262626", theme?.background ?? "white"];
+    agentLayer.style.color = theme?.primary ?? "#2563eb";
+    agentLayer.style.fontFamily = theme?.fontSans ?? "system-ui, sans-serif";
+    agentLayer.style.setProperty("--agent-cursor-label", label);
+    agentLayer.style.setProperty("--agent-cursor-label-text", text);
   };
   let lastKeyLabel: string | null = null;
   let pointerHeld = false;
@@ -130,23 +146,19 @@ export function installRecordingCursor(
       emit(input);
     }
   };
-  const move = (
-    point: { readonly x: number; readonly y: number },
-    phase: "move" | "click" = "move",
-  ) => {
-    agentCursor.style.transform = `translate(${point.x}px, ${point.y}px)`;
-    agentCursor.style.display = "block";
-    agentCursor.style.opacity = "1";
-    agentActive = true;
-    window.clearTimeout(agentTimer);
-    agentTimer = window.setTimeout(() => {
-      agentActive = false;
-      agentCursor.style.opacity = controller === "human" ? "0.18" : "0.35";
-    }, 700);
-    pointer(point, phase);
+  const followAgent = (next: AgentCursorPointer) => {
+    if (next.phase === "hide") {
+      hideAgent();
+      return;
+    }
+    agentShown = true;
+    cursor.style.display = "none";
+    agentCursor.apply(next);
+    pointer({ x: next.x, y: next.y }, next.phase);
   };
   const moveHuman = (point: { readonly x: number; readonly y: number }) => {
-    if (controller === "agent") return;
+    // The agent's input moves the page's pointer too; a person's press hides its cursor first.
+    if (controller === "agent" || agentShown) return;
     humanPoint = point;
     drawHuman();
   };
@@ -197,7 +209,7 @@ export function installRecordingCursor(
   window.addEventListener("pointerout", leave, true);
   window.addEventListener("blur", hide);
   return {
-    move,
+    followAgent,
     press,
     keyPress,
     setController,
@@ -215,9 +227,9 @@ export function installRecordingCursor(
       document.removeEventListener("toggle", toggle, true);
       document.removeEventListener("fullscreenchange", raise);
       cancelPendingPointer();
-      window.clearTimeout(agentTimer);
+      agentCursor.dispose();
       cursor.remove();
-      agentCursor.remove();
+      agentLayer.remove();
       style.remove();
     },
   };

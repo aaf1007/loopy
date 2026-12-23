@@ -1,94 +1,106 @@
-import type { DesktopPreviewPointerEvent } from "@t3tools/contracts";
-import { MousePointer2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  type AgentCursorPointer,
+  type AgentCursorView,
+  mountAgentCursor,
+} from "@t3tools/client-runtime/preview/agent-cursor";
+import { agentCursorLabel } from "@t3tools/client-runtime/preview/agent-cursor-label";
+import { useMessages } from "gt-react";
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef } from "react";
 
-import { useBrowserPointerStore } from "~/browser/browserPointerStore";
+import { followBrowserPointer, forgetBrowserPointer } from "~/browser/browserPointerStore";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 
-import { agentBrowserCursorOpacity, type BrowserController } from "./agentBrowserCursorLogic";
+import { previewBridge } from "./previewBridge";
 
-const CURSOR_ACTIVE_MS = 700;
+type ProjectPoint = Parameters<typeof mountAgentCursor>[1]["project"];
 
-export function AgentBrowserCursor(props: {
-  readonly tabId: string;
-  readonly zoomFactor: number;
-  readonly controller: BrowserController;
+export type AgentCursorHandle = Omit<AgentCursorView, "dispose">;
+
+/** The agent's cursor over a page that fills this component's positioned parent. */
+export function AgentCursorLayer({
+  ref,
+  ...props
+}: {
+  readonly project: ProjectPoint;
+  readonly onArrived: (sequence: number, drawn: boolean) => void;
+  readonly ref?: Ref<AgentCursorHandle>;
 }) {
-  const { tabId, zoomFactor, controller } = props;
-  const event = useBrowserPointerStore((state) => state.byTabId[tabId] ?? null);
-  const content = useBrowserSurfaceStore((state) => state.byTabId[tabId]?.content ?? null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<AgentCursorView | null>(null);
+  const resolve = useMessages();
+  const project = useEffectEvent(props.project);
+  const onArrived = useEffectEvent(props.onArrived);
+  const label = useEffectEvent((action: string) => agentCursorLabel(action, resolve));
 
-  if (!event) return null;
-
-  return (
-    <AgentBrowserCursorEvent
-      event={event}
-      content={content}
-      zoomFactor={zoomFactor}
-      controller={controller}
-    />
-  );
-}
-
-function AgentBrowserCursorEvent(props: {
-  readonly event: DesktopPreviewPointerEvent;
-  readonly content: {
-    readonly x: number;
-    readonly y: number;
-    readonly scale: number;
-    readonly scrollLeft: number;
-    readonly scrollTop: number;
-  } | null;
-  readonly zoomFactor: number;
-  readonly controller: BrowserController;
-}) {
-  const { event, content, zoomFactor, controller } = props;
-  const scale = zoomFactor * (content?.scale ?? 1);
-  return (
-    <AgentCursorMark
-      phase={event.phase}
-      sequence={event.sequence}
-      left={event.x * scale + (content?.x ?? 0) - (content?.scrollLeft ?? 0)}
-      top={event.y * scale + (content?.y ?? 0) - (content?.scrollTop ?? 0)}
-      controller={controller}
-    />
-  );
-}
-
-export function AgentCursorMark(props: {
-  readonly phase: "move" | "click";
-  readonly sequence: number;
-  readonly left: number;
-  readonly top: number;
-  readonly controller: BrowserController;
-}) {
-  const { phase, sequence, left, top, controller } = props;
-  const [inactiveSequence, setInactiveSequence] = useState<number | null>(null);
-  const active = inactiveSequence !== sequence;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer fades the agent cursor after each move or click
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts the cursor's own DOM, which moves every frame without rendering React
   useEffect(() => {
-    const timeout = window.setTimeout(() => setInactiveSequence(sequence), CURSOR_ACTIVE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [sequence]);
+    const view = mountAgentCursor(layerRef.current!, {
+      project: (point) => project(point),
+      label: (action) => label(action),
+      onArrived: (sequence, drawn) => onArrived(sequence, drawn),
+    });
+    viewRef.current = view;
+    return () => {
+      viewRef.current = null;
+      view.dispose();
+    };
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      apply: (pointer: AgentCursorPointer) => viewRef.current?.apply(pointer),
+      relayout: () => viewRef.current?.relayout(),
+      hide: () => viewRef.current?.hide(),
+    }),
+    [],
+  );
 
   return (
     <div
-      className="pointer-events-none absolute left-0 top-0 z-40 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none"
-      style={{
-        opacity: agentBrowserCursorOpacity(active, controller),
-        transform: `translate3d(${left}px, ${top}px, 0)`,
+      ref={layerRef}
+      className="pointer-events-none absolute inset-0 z-40 overflow-hidden text-primary [--agent-cursor-label-text:var(--background)] [--agent-cursor-label:var(--foreground)] dark:[--agent-cursor-label-text:var(--popover-foreground)] dark:[--agent-cursor-label:var(--popover)]"
+    />
+  );
+}
+
+/** The agent's cursor over a tab that the desktop app draws itself. */
+export function AgentBrowserCursor(props: {
+  readonly tabId: string;
+  readonly zoomFactor: number;
+  readonly controller: "human" | "agent" | "none";
+}) {
+  const { tabId, zoomFactor, controller } = props;
+  const content = useBrowserSurfaceStore((state) => state.byTabId[tabId]?.content ?? null);
+  const cursorRef = useRef<AgentCursorHandle | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the imperative cursor over its point when the page's box or zoom changes
+  useEffect(() => {
+    cursorRef.current?.relayout();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Both change where `project` puts the point, which nothing else reports.
+  }, [content, zoomFactor]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the imperative cursor when the desktop reports a person using the page
+  useEffect(() => {
+    if (controller !== "human") return;
+    forgetBrowserPointer(tabId);
+    cursorRef.current?.hide();
+  }, [controller, tabId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes the imperative cursor to the desktop's pointer events
+  useEffect(() => followBrowserPointer(tabId, (event) => cursorRef.current?.apply(event)), [tabId]);
+
+  return (
+    <AgentCursorLayer
+      ref={cursorRef}
+      project={(point) => {
+        const scale = zoomFactor * (content?.scale ?? 1);
+        return {
+          x: point.x * scale + (content?.x ?? 0) - (content?.scrollLeft ?? 0),
+          y: point.y * scale + (content?.y ?? 0) - (content?.scrollTop ?? 0),
+        };
       }}
-      aria-hidden="true"
-      data-agent-browser-cursor
-    >
-      {phase === "click" ? (
-        <span
-          key={sequence}
-          className="absolute left-0.5 top-0.5 size-4 animate-status-ping rounded-full bg-primary/25 motion-reduce:animate-none"
-        />
-      ) : null}
-      <MousePointer2 className="relative size-5 -translate-x-0.5 -translate-y-0.5 fill-background stroke-2 text-primary drop-shadow-sm" />
-    </div>
+      onArrived={(sequence, drawn) => void previewBridge?.pointerArrived(tabId, sequence, drawn)}
+    />
   );
 }

@@ -346,6 +346,11 @@ Agent tabs have separate storage and share a Chromium process. Take control befo
 typing into an agent's tab, then release control when you want the agent to
 continue. Read-only connections can watch without changing the page.
 
+While an agent works in a tab, its cursor stays on the page and names what it is
+doing, such as **Click** or **Type**. A click waits, for up to 1.5 seconds, until
+the cursor has reached its target on a watching device. Recordings label the
+cursor in English.
+
 While you have control, the tab works with your device: text the page copies or
 cuts goes to your clipboard, a file picker on the page opens your device's
 picker, and a finished download is offered for you to save. Popups such as

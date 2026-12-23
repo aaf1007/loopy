@@ -1,3 +1,4 @@
+import { mountAgentCursor } from "@t3tools/client-runtime/preview/agent-cursor";
 import {
   createPreviewFramePainter,
   createPreviewStreamClient,
@@ -5,7 +6,6 @@ import {
   type PreviewStreamClient,
   type PreviewStreamControl,
   type PreviewStreamInput,
-  type PreviewStreamPointer,
   type PreviewStreamViewport,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 
@@ -39,9 +39,6 @@ const PROBE_REUSE_PX = 24;
 const PROBE_REUSE_MS = 10_000;
 // A sentinel makes backspace fire input; Gboard keydown supplies only keyCode 229.
 const SENTINEL = "\u200b";
-const AGENT_CURSOR_ACTIVE_MS = 700;
-const AGENT_CURSOR_SVG =
-  '<svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>';
 
 interface Viewer {
   readonly stop: () => void;
@@ -76,11 +73,11 @@ export function start(configuration: PreviewStreamConfiguration) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", configuration.labels.page);
-  const agentCursor = document.createElement("div");
-  agentCursor.className = "agent-cursor";
-  agentCursor.setAttribute("aria-hidden", "true");
-  agentCursor.innerHTML = AGENT_CURSOR_SVG;
-  container.append(canvas, agentCursor);
+  container.append(canvas);
+  container.style.color = configuration.cursorColors.arrow;
+  container.style.fontFamily = "system-ui, sans-serif";
+  container.style.setProperty("--agent-cursor-label", configuration.cursorColors.label);
+  container.style.setProperty("--agent-cursor-label-text", configuration.cursorColors.labelText);
   const input = document.createElement("textarea");
   input.setAttribute("aria-label", configuration.labels.pageInput);
   input.autocapitalize = "off";
@@ -172,13 +169,16 @@ export function start(configuration: PreviewStreamConfiguration) {
       },
       {
         onFrame: (jpeg) => painter.paint(jpeg),
-        onPointer: showAgentCursor,
+        onPointer: (pointer) => {
+          if (control?.controller !== "you") agentCursor.apply(pointer);
+        },
         onClipboard: (text) => post({ type: "clipboard", text }),
         onDownload: (download) => post({ type: "download", ...download }),
         onFileChooser: (chooser) => post({ type: "fileChooser", chooser }),
         onViewport: (page) => {
           if (viewport?.width === page.width && viewport.height === page.height) return;
           viewport = page;
+          agentCursor.relayout();
           post({ type: "viewport", width: page.width, height: page.height });
         },
         onProbe: (result) => {
@@ -206,7 +206,8 @@ export function start(configuration: PreviewStreamConfiguration) {
           const previous = control;
           control = nextControl;
           post({ type: "control", ...nextControl });
-          if (nextControl.controller === "you") agentCursor.style.opacity = "0";
+          if (nextControl.controller === "you" || nextControl.controller === "another-viewer")
+            agentCursor.hide();
           if (nextControl.controller !== "you") clearInput();
           else {
             input.disabled = !interactive;
@@ -217,6 +218,7 @@ export function start(configuration: PreviewStreamConfiguration) {
         onConnectedChange: (connected) => {
           if (!connected) {
             control = null;
+            agentCursor.hide();
             clearInput();
             if (streaming) reportStatus("connecting");
             return;
@@ -264,29 +266,21 @@ export function start(configuration: PreviewStreamConfiguration) {
     visualViewport?.addEventListener("scroll", followVisualViewport);
   }
 
-  let agentCursorTimer: ReturnType<typeof setTimeout> | null = null;
-  const showAgentCursor = (pointer: PreviewStreamPointer) => {
-    if (!viewport || canvas.width === 0 || canvas.height === 0 || control?.controller === "you")
-      return;
-    const box = { width: canvas.clientWidth, height: canvas.clientHeight };
-    const fit = Math.min(box.width / canvas.width, box.height / canvas.height);
-    const width = canvas.width * fit;
-    const height = canvas.height * fit;
-    const left = (box.width - width) / 2 + (pointer.x * width) / viewport.width;
-    const top = (box.height - height) / 2 + (pointer.y * height) / viewport.height;
-    agentCursor.style.transform = `translate3d(${left}px, ${top}px, 0)`;
-    agentCursor.style.opacity = "1";
-    if (pointer.phase === "click") {
-      agentCursor.querySelector(".ping")?.remove();
-      const ping = document.createElement("span");
-      ping.className = "ping";
-      agentCursor.prepend(ping);
-    }
-    if (agentCursorTimer !== null) clearTimeout(agentCursorTimer);
-    agentCursorTimer = setTimeout(() => {
-      agentCursor.style.opacity = control?.controller === "agent" ? "0.35" : "0";
-    }, AGENT_CURSOR_ACTIVE_MS);
-  };
+  const agentCursor = mountAgentCursor(container, {
+    project: (point) => {
+      if (!viewport || canvas.width === 0 || canvas.height === 0) return null;
+      const box = { width: canvas.clientWidth, height: canvas.clientHeight };
+      const fit = Math.min(box.width / canvas.width, box.height / canvas.height);
+      const width = canvas.width * fit;
+      const height = canvas.height * fit;
+      return {
+        x: (box.width - width) / 2 + (point.x * width) / viewport.width,
+        y: (box.height - height) / 2 + (point.y * height) / viewport.height,
+      };
+    },
+    label: (action) => configuration.labels.cursorActions[action] ?? null,
+    onArrived: (sequence, drawn) => client?.pointerArrived(sequence, drawn),
+  });
 
   const pagePoint = (clientX: number, clientY: number, clamp: boolean) => {
     if (!viewport || canvas.width === 0 || canvas.height === 0 || control?.controller !== "you")
@@ -689,7 +683,7 @@ export function start(configuration: PreviewStreamConfiguration) {
       if (resizeTimer !== null) clearTimeout(resizeTimer);
       if (wheelFrame !== null) cancelAnimationFrame(wheelFrame);
       if (mouseFrame !== null) cancelAnimationFrame(mouseFrame);
-      if (agentCursorTimer !== null) clearTimeout(agentCursorTimer);
+      agentCursor.dispose();
       painter.stop();
       client?.stop();
       client = null;

@@ -10,7 +10,6 @@ import {
   uploadPreviewStreamFiles,
   type PreviewStreamInput,
   type PreviewStreamMouseButton,
-  type PreviewStreamPointer,
   type PreviewStreamViewport,
   previewStreamHostSetupMessage,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -34,7 +33,7 @@ import {
 } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
 
-import { AgentCursorMark } from "~/components/preview/AgentBrowserCursor";
+import { type AgentCursorHandle, AgentCursorLayer } from "~/components/preview/AgentBrowserCursor";
 import { CommandBlock } from "~/components/CommandBlock";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -190,7 +189,7 @@ export function ServerBrowserSurface(props: {
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
   const [promptText, setPromptText] = useState("");
   const [fileChooser, setFileChooser] = useState<PreviewStreamFileChooser | null>(null);
-  const [agentCursor, setAgentCursor] = useState<AgentCursorPlacement | null>(null);
+  const agentCursorRef = useRef<AgentCursorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const answerFileChooser = (files: ReadonlyArray<File>) => {
     const chooser = fileChooser;
@@ -391,6 +390,7 @@ export function ServerBrowserSurface(props: {
       hasFrameRef.current = true;
       clearNoFrameTimer();
       setFramesStalled(false);
+      agentCursorRef.current?.relayout();
       firstFrame();
     });
     const client = createPreviewStreamClient(
@@ -413,15 +413,20 @@ export function ServerBrowserSurface(props: {
           else inputRef.current?.blur();
         },
         onPointer: (pointer) => {
-          const placed = placeAgentCursor(pointer, canvasRef.current, viewportRef.current);
-          if (placed) setAgentCursor(placed);
+          const cursor = agentCursorRef.current;
+          if (cursor) cursor.apply(pointer);
+          else if (pointer.phase === "move" && pointer.action !== undefined)
+            client.pointerArrived(pointer.sequence, false);
         },
         onClipboard: (text) => void copyPageText(text),
         onDownload: offerDownload,
         onPopup: popupOpened,
         onFileChooser: setFileChooser,
         onViewport: (viewport) => {
+          const previous = viewportRef.current;
           viewportRef.current = viewport;
+          if (viewport.width !== previous?.width || viewport.height !== previous.height)
+            agentCursorRef.current?.relayout();
           viewportChanged(viewport);
         },
         onControl: (next) => {
@@ -434,6 +439,8 @@ export function ServerBrowserSurface(props: {
             next.dialog?.defaultValue !== previous?.dialog?.defaultValue
           )
             setPromptText(next.dialog?.defaultValue ?? "");
+          if (next.controller === "you" || next.controller === "another-viewer")
+            agentCursorRef.current?.hide();
           if (next.controller !== "you") {
             clearInput();
           } else if (previous?.controller !== "you") {
@@ -452,6 +459,7 @@ export function ServerBrowserSurface(props: {
             return;
           }
           setFileChooser(null);
+          agentCursorRef.current?.hide();
           controlRef.current = null;
           setControl(null);
           controlChanged(null);
@@ -478,6 +486,7 @@ export function ServerBrowserSurface(props: {
       clearNoFrameTimer();
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       client.stop();
+      agentCursorRef.current?.hide();
       if (clientRef.current === client) clientRef.current = null;
       controlRef.current = null;
       setControl(null);
@@ -816,12 +825,17 @@ export function ServerBrowserSurface(props: {
           onMouseDown={(event) => event.preventDefault()}
           onContextMenu={(event) => event.preventDefault()}
         />
-        {!pdfUrl && agentCursor && control?.controller !== "you" ? (
-          <AgentCursorMark
-            {...agentCursor}
-            controller={control?.controller === "agent" ? "agent" : "none"}
+        {pdfUrl ? null : (
+          <AgentCursorLayer
+            ref={agentCursorRef}
+            project={(point) =>
+              hasFrameRef.current && canvasRef.current && viewportRef.current
+                ? canvasPoint(point, canvasRef.current, viewportRef.current)
+                : null
+            }
+            onArrived={(sequence, drawn) => clientRef.current?.pointerArrived(sequence, drawn)}
           />
-        ) : null}
+        )}
         {/* Pin top-left to avoid focus scrolling; 16px prevents iOS focus zoom. */}
         <textarea
           ref={inputRef}
@@ -976,27 +990,16 @@ export function ServerBrowserSurface(props: {
   );
 }
 
-interface AgentCursorPlacement {
-  readonly phase: PreviewStreamPointer["phase"];
-  readonly sequence: number;
-  readonly left: number;
-  readonly top: number;
-}
-
-function placeAgentCursor(
-  pointer: PreviewStreamPointer,
-  canvas: HTMLCanvasElement | null,
-  viewport: PreviewStreamViewport | null,
-): AgentCursorPlacement | null {
-  if (!canvas || !viewport || canvas.width < 1 || canvas.height < 1) return null;
-  const box = { width: canvas.clientWidth, height: canvas.clientHeight };
-  const fit = Math.min(box.width / canvas.width, box.height / canvas.height);
-  const width = canvas.width * fit;
-  const height = canvas.height * fit;
+/** From page CSS px to the canvas's own, where `object-contain` letterboxes the page. */
+function canvasPoint(
+  point: { readonly x: number; readonly y: number },
+  canvas: HTMLCanvasElement,
+  viewport: PreviewStreamViewport,
+) {
+  const { clientWidth, clientHeight } = canvas;
+  const scale = Math.min(clientWidth / viewport.width, clientHeight / viewport.height);
   return {
-    phase: pointer.phase,
-    sequence: pointer.sequence,
-    left: (box.width - width) / 2 + (pointer.x * width) / viewport.width,
-    top: (box.height - height) / 2 + (pointer.y * height) / viewport.height,
+    x: (clientWidth - viewport.width * scale) / 2 + point.x * scale,
+    y: (clientHeight - viewport.height * scale) / 2 + point.y * scale,
   };
 }

@@ -25,6 +25,8 @@ import * as Schema from "effect/Schema";
 import type { CDPSession, ConsoleMessage, Frame, Locator, Page } from "playwright-core";
 import * as NodeCrypto from "node:crypto";
 import * as NodeUtil from "node:util";
+import type { PointerArea, PointerReporter } from "./AgentCursor.ts";
+import { recordingCursorScript } from "./RecordingCursor.ts";
 import { BrowserControlInterrupted } from "./SessionControl.ts";
 
 const isBrowserControlInterrupted = Schema.is(BrowserControlInterrupted);
@@ -155,11 +157,11 @@ const targetLocator = (
   return page.locator(selector);
 };
 
-export type PointerReporter = (
-  point: { readonly x: number; readonly y: number },
-  phase: "move" | "click",
-) => Promise<void>;
 const noPointer: PointerReporter = async () => {};
+const POINTER_LOOKUP_TIMEOUT_MS = 500;
+
+const pointerArea = (locator: Locator) => () =>
+  locator.boundingBox({ timeout: POINTER_LOOKUP_TIMEOUT_MS });
 
 // Locator.scrollIntoViewIfNeeded resolves its node once and fails when the page replaces it; the
 // input actions after it re-resolve, so the scroll does too, within the same timeout.
@@ -998,12 +1000,25 @@ const typeKeys = async (page: Page, text: string, timeoutMs: number, deadline: n
   }
 };
 
-export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
+export const type = async (
+  page: Page,
+  input: PreviewAutomationTypeInput,
+  pointer: PointerReporter = noPointer,
+) => {
   // One deadline across steps keeps the reply inside the broker's grace; Playwright reads 0 as none.
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
+  await pointer(
+    locator &&
+      (async () => {
+        // Focusing the field would scroll to it next, away from under the cursor.
+        await scrollIntoView(locator, POINTER_LOOKUP_TIMEOUT_MS);
+        return pointerArea(locator)();
+      }),
+    "type",
+  );
   if (locator !== null && input.clear) {
     // Pickers and sliders take a value such as 2026-01-31 only from fill, and some reject an empty one.
     const timeout = remaining();
@@ -1042,7 +1057,7 @@ export const hover = async (
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
-  await pointer(await targetPoint(page, locator, input, remaining), "move");
+  await pointer(await targetPoint(page, locator, input, remaining), "hover");
   if (locator === null) {
     await page.mouse.move(input.x ?? 0, input.y ?? 0);
     return;
@@ -1053,9 +1068,11 @@ export const hover = async (
 export const select = async (
   page: Page,
   input: PreviewAutomationSelectInput,
+  pointer: PointerReporter = noPointer,
 ): Promise<PreviewAutomationSelectResult> => {
   const locator = targetLocator(page, input)!;
   const timeout = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  await pointer(pointerArea(locator), "select");
   const options = await locator.evaluate(
     (element) =>
       element.tagName === "SELECT"
@@ -1094,7 +1111,7 @@ export const drag = async (
   const remaining = () => Math.max(1, deadline - Date.now());
   const source = targetLocator(page, { locator: input.source })!;
   const target = targetLocator(page, { locator: input.target })!;
-  await pointer(await targetPoint(page, source, {}, remaining), "move");
+  await pointer(await targetPoint(page, source, {}, remaining), "drag");
   // Observe drag rejection immediately; an unhandled rejection during cursor movement exits the server.
   // Chromium delivers a single move before dragstart; steps give the page mousemoves during the drag.
   const dragFailure = source.dragTo(target, { timeout: remaining(), steps: 5 }).then(
@@ -1102,25 +1119,43 @@ export const drag = async (
     (error: unknown) => ({ error }),
   );
   const end = await target.boundingBox({ timeout: remaining() }).catch(() => null);
-  if (end) await pointer({ x: end.x + end.width / 2, y: end.y + end.height / 2 }, "move");
+  if (end)
+    await pointer({ x: end.x + end.width / 2, y: end.y + end.height / 2 }, "drag").catch(constVoid);
   const failure = await dragFailure;
   if (failure) throw failure.error;
 };
 
-export const setInputFiles = async (page: Page, input: PreviewAutomationUploadInput) => {
+export const setInputFiles = async (
+  page: Page,
+  input: PreviewAutomationUploadInput,
+  pointer: PointerReporter = noPointer,
+) => {
   const locator = targetLocator(page, input);
+  await pointer(locator && pointerArea(locator), "upload");
   if (locator === null) return false;
   await locator.setInputFiles([...input.paths], { timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS });
   return true;
 };
 
-export const press = async (page: Page, input: PreviewAutomationPressInput) => {
+export const press = async (
+  page: Page,
+  input: PreviewAutomationPressInput,
+  pointer: PointerReporter = noPointer,
+) => {
+  await pointer(null, "press");
   await page.keyboard.press([...(input.modifiers ?? []), input.key].join("+"));
 };
 
-export const scroll = async (page: Page, input: PreviewAutomationScrollInput) => {
+const WHOLE_VIEWPORT: PointerArea = { x: 0, y: 0, width: Infinity, height: Infinity };
+
+export const scroll = async (
+  page: Page,
+  input: PreviewAutomationScrollInput,
+  pointer: PointerReporter = noPointer,
+) => {
   const delta = [input.deltaX ?? 0, input.deltaY ?? 0] as const;
   const locator = targetLocator(page, input);
+  await pointer(locator ? pointerArea(locator) : async () => WHOLE_VIEWPORT, "scroll");
   if (locator === null) {
     // Page-side code is passed as source: the server compiles without DOM types.
     await page.evaluate(`scrollBy(${delta[0]}, ${delta[1]})`);
@@ -1279,55 +1314,23 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
   let sizeBytes = 0;
   let tooLarge = false;
   let frame = null;
-  let cursor = null;
-  let ring = null;
-  const AGENT_CURSOR_PATH = new Path2D("M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z");
-  let ringTimer = null;
-  let scale = 1;
-  let offsetX = 0;
-  let offsetY = 0;
   const paint = () => {
     if (!frame) return;
     const fit = Math.min(canvas.width / frame.width, canvas.height / frame.height);
     const width = frame.width * fit;
     const height = frame.height * fit;
-    offsetX = (canvas.width - width) / 2;
-    offsetY = (canvas.height - height) / 2;
+    const offsetX = (canvas.width - width) / 2;
+    const offsetY = (canvas.height - height) / 2;
     if (width < canvas.width || height < canvas.height) {
       context.fillStyle = "#000";
       context.fillRect(0, 0, canvas.width, canvas.height);
     }
     context.drawImage(frame, offsetX, offsetY, width, height);
-    scale = (width / frame.width) * frame.cssScale;
-    if (ring) {
-      const age = (performance.now() - ring.at) / 400;
-      if (age < 1) {
-        context.beginPath();
-        context.arc(offsetX + ring.x * scale, offsetY + ring.y * scale, (8 + 18 * age) * scale, 0, Math.PI * 2);
-        context.strokeStyle = "rgba(59,130,246," + (0.9 * (1 - age)) + ")";
-        context.lineWidth = 3 * scale;
-        context.stroke();
-      }
-    }
-    if (cursor) {
-      // The agent cursor (lucide MousePointer2, as in the live panel), never the human arrow.
-      const s = 20 / 24 * scale;
-      context.save();
-      context.translate(offsetX + cursor.x * scale - 2 * scale, offsetY + cursor.y * scale - 2 * scale);
-      context.scale(s, s);
-      context.lineWidth = 2;
-      context.lineJoin = "round";
-      context.lineCap = "round";
-      context.fillStyle = "#fff";
-      context.strokeStyle = "#2563eb";
-      context.shadowColor = "rgba(0,0,0,0.25)";
-      context.shadowBlur = 2;
-      context.fill(AGENT_CURSOR_PATH);
-      context.shadowColor = "transparent";
-      context.stroke(AGENT_CURSOR_PATH);
-      context.restore();
-    }
+    const scale = fit * frame.cssScale;
+    agentCursor.draw(context, { x: offsetX, y: offsetY, scale, width: width / scale, height: height / scale });
   };
+  ${recordingCursorScript}
+  const agentCursor = createAgentCursor(paint);
   window.__t3Recorder = {
     async frame(base64, cssWidth) {
       if (tooLarge) return false;
@@ -1352,7 +1355,6 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
           if (sizeBytes > ${PROVIDER_SEND_TURN_MAX_FILE_BYTES}) {
             tooLarge = true;
             chunks.length = 0;
-            clearInterval(ringTimer);
             frame?.close();
             frame = null;
             if (recorder.state !== "inactive") recorder.stop();
@@ -1371,19 +1373,7 @@ export const recordingEncoderScript = (frameRate: BrowserRecordingFrameRate) => 
       await started;
       return true;
     },
-    cursor(x, y, click) {
-      if (tooLarge) return;
-      cursor = { x, y };
-      if (click) {
-        ring = { x, y, at: performance.now() };
-        clearInterval(ringTimer);
-        ringTimer = setInterval(() => {
-          paint();
-          if (performance.now() - ring.at > 400) { ring = null; clearInterval(ringTimer); paint(); }
-        }, 33);
-      }
-      paint();
-    },
+    cursor: (message) => (tooLarge ? undefined : agentCursor.show(message)),
     async stop() {
       if (!recorder) return { mimeType: null, count: 0, bytes: 0 };
       if (recorder.state !== "inactive") {

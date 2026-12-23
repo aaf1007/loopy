@@ -79,6 +79,14 @@
       "types": "./src/device/hubAccess.ts",
       "default": "./src/device/hubAccess.ts"
     },
+    "./preview/agent-cursor": {
+      "types": "./src/preview/agentCursorView.ts",
+      "default": "./src/preview/agentCursorView.ts"
+    },
+    "./preview/agent-cursor-label": {
+      "types": "./src/preview/agentCursorLabel.ts",
+      "default": "./src/preview/agentCursorLabel.ts"
+    },
     "./preview/server-browser-stream": {
       "types": "./src/preview/serverBrowserStream.ts",
       "default": "./src/preview/serverBrowserStream.ts"

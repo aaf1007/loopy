@@ -27,7 +27,8 @@ import { useEnvironmentScope } from "~/state/session";
 
 import { readPreviewAnnotationTheme } from "./annotationTheme";
 import { useBrowserDefaults } from "./browserDefaults";
-import { useBrowserPointerStore } from "./browserPointerStore";
+import { applyBrowserPointer } from "./browserPointerStore";
+import { useBrowserSurfaceStore } from "./browserSurfaceStore";
 import { HostedBrowserWebview } from "./HostedBrowserWebview";
 import { openUrlInPreview } from "./openFileInPreview";
 import { rendersServerTabNatively } from "./previewRuntime";
@@ -117,7 +118,11 @@ export function startElectronBrowserHost(): () => void {
   const disposers = [
     startAnnotationThemeSync(preview),
     preview.onPointerEvent((event) => {
-      useBrowserPointerStore.getState().apply(event);
+      if (applyBrowserPointer(event) || event.phase !== "move" || event.action === undefined)
+        return;
+      // The mini player and an unreachable page show the tab without a cursor to wait for.
+      if (useBrowserSurfaceStore.getState().byTabId[event.tabId]?.visible)
+        void preview.pointerArrived(event.tabId, event.sequence, false);
     }),
     preview.onOpenLink(openLinkInPreview),
     preview.onTunnelAccessRequest(({ requestId, environmentId }) => {

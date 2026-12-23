@@ -184,7 +184,6 @@ vi.mock(import("~/browser/ServerBrowserSurface"), async (original) => ({
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { resolveResponsiveBrowserViewportSize } from "~/browser/browserViewportLayout";
-import { useBrowserPointerStore } from "~/browser/browserPointerStore";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { dispatchPreviewAction } from "./previewActionBus";
@@ -247,7 +246,6 @@ function setup() {
     addImage: mocks.addImage,
   });
   usePreviewMiniPlayerStore.setState({ byThreadKey: {} });
-  useBrowserPointerStore.setState({ byTabId: {} });
 }
 
 describe("PreviewView", () => {

@@ -688,6 +688,8 @@ describe("PreviewManager", () => {
                 loadFailed: () => {},
                 humanStartedDownload: () => true,
                 agentLedPage: () => false,
+                agentPressed: () => false,
+                pointerArrived: () => {},
                 placeDownload: () => true,
               }),
               Layer.mock(PreviewPasskeys.PreviewPasskeys)({
@@ -2430,6 +2432,91 @@ describe("PreviewManager", () => {
       expect(yield* nextType).toBe("attached");
       yield* manager.closeTab("tab_1");
       expect(yield* nextType).toBe("detached");
+    }).pipe(Effect.provide(managerLayer())),
+  );
+
+  effectIt.effect("follows the agent's pointer without taking its press for a person's", () =>
+    Effect.gen(function* () {
+      const host = yield* DesktopBrowserHost.DesktopBrowserHost;
+      const serverTab = { threadId: "thread-1", tabId: "server-tab-1" };
+      const lines = yield* Queue.unbounded<string>();
+      yield* host.events.pipe(
+        Stream.runForEach((line) => Queue.offer(lines, new TextDecoder().decode(line))),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+      const contents = Object.assign(
+        makeTestPreviewWebContents(async () => {
+          throw new Error("unused");
+        }, 42),
+        { isDevToolsOpened: () => false, getUserAgent: () => "Electron" },
+      );
+      const press = Promise.withResolvers<unknown>();
+      contents.debugger.sendCommand = vi.fn((method: string) =>
+        method === "Input.dispatchKeyEvent" ? press.promise : Promise.resolve(undefined),
+      ) as unknown as typeof contents.debugger.sendCommand;
+      Object.assign(contents, { focusedFrame: {} });
+      let humanInput: ((input: unknown) => void) | undefined;
+      contents.ipc.on = (channel, callback) => {
+        if (channel === "preview:human-input")
+          humanInput = (input) => callback({} as Electron.IpcMainEvent, input);
+        return contents.ipc;
+      };
+      fromId.mockReturnValue(contents);
+      const manager = yield* PreviewManager.PreviewManager;
+      const pointers = yield* Queue.unbounded<unknown>();
+      yield* manager.subscribePointerEvents((event) =>
+        Queue.offer(pointers, event).pipe(Effect.asVoid),
+      );
+      yield* manager.createTab("tab_1", { serverTab });
+      yield* manager.registerWebview("tab_1", 42);
+      expect(yield* Queue.take(lines)).toContain('"type":"attached"');
+      const controllers = yield* Queue.unbounded<string>();
+      yield* manager.subscribeStateChanges((_tabId, state) =>
+        Queue.offer(controllers, state.controller).pipe(Effect.asVoid),
+      );
+
+      yield* host.handleCommandLine(
+        JSON.stringify({
+          type: "pointer",
+          ...serverTab,
+          phase: "move",
+          x: 1,
+          y: 2,
+          sequence: 7,
+          action: "press",
+        }),
+      );
+      expect(yield* Queue.take(pointers)).toMatchObject({
+        tabId: "tab_1",
+        phase: "move",
+        sequence: 7,
+        action: "press",
+      });
+      yield* manager.pointerArrived("tab_1", 7, true);
+      expect(JSON.parse(yield* Queue.take(lines))).toEqual({
+        type: "pointerArrived",
+        ...serverTab,
+        sequence: 7,
+        drawn: true,
+      });
+
+      yield* host.handleCommandLine(
+        JSON.stringify({
+          type: "cdp",
+          ...serverTab,
+          message: JSON.stringify({
+            id: 1,
+            method: "Input.dispatchKeyEvent",
+            params: { type: "keyDown", key: "Enter" },
+            sessionId: "t3-preview-page",
+          }),
+        }),
+      );
+      humanInput?.({ kind: "key", key: "Enter", code: "Enter" });
+      expect(yield* Queue.size(controllers)).toBe(0);
+      humanInput?.({ kind: "pointer", x: 1, y: 2, button: 0 });
+      expect(yield* Queue.take(controllers)).toBe("human");
+      press.resolve({});
     }).pipe(Effect.provide(managerLayer())),
   );
 
