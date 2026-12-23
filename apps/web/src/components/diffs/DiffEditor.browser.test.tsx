@@ -94,6 +94,8 @@ it("keeps the draft, selection, undo history and scroll position between File an
     expect(offsetOfLine121()).toBeCloseTo(0, 0);
   });
 
+  // A busy browser can report the caret that focusing placed only now, once the selection is back.
+  document.dispatchEvent(new Event("selectionchange"));
   await userEvent.keyboard("let");
   await vi.waitFor(() => expect(row(1)?.textContent).toContain("// draft let value1 = 0;"));
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
