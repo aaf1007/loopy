@@ -22,7 +22,7 @@ jobs:
   check_changed:
     name: Check changed
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -70,6 +70,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           PUSH_BEFORE: ${{ github.event.before }}
+          # The default 15 minutes cuts off the tests of a change that touches hundreds of files.
+          CHECK_CHANGED_TIMEOUT: "2700"
         run: |
           # A push checks everything it introduced; a new branch (all-zero before) falls back to the first parent.
           case "$EVENT_NAME" in
