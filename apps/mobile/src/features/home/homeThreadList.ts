@@ -13,32 +13,21 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import type {
   EnvironmentId,
-  ScopedProjectRef,
   SidebarProjectGroupingMode,
   SidebarProjectSortOrder,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
+import type { HomeProjectScope } from "./homeProjectScope";
 import { groupHomeWorktrees } from "./homeWorktrees";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { scopedThreadKey, scopedProjectKey } from "../../lib/scopedEntities";
 import type { ThreadListV2ListItem, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
+export type { HomeProjectScope };
 export type HomeProjectSortOrder = Exclude<SidebarProjectSortOrder, "manual">;
-
-export interface HomeProjectScope {
-  readonly key: string;
-  readonly title: string;
-  readonly representative: EnvironmentProject;
-  readonly projects: ReadonlyArray<EnvironmentProject>;
-  /** `projects` plus the checkouts on machines that an environment filter hides. */
-  readonly allProjects: ReadonlyArray<EnvironmentProject>;
-  readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
-  readonly pinned: boolean;
-  readonly archived: boolean;
-}
 
 function getProjectSortTimestamp(
   project: EnvironmentProject,
