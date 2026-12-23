@@ -64,7 +64,9 @@ vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
   readProjects: () => state.projects,
   readThreadShell: (ref: { threadId: string }) =>
-    ref.threadId === "thread" ? ({ projectId: "effect", worktreePath: null } as never) : null,
+    ref.threadId === "thread"
+      ? ({ projectId: "effect", worktreePath: null, source: {} } as never)
+      : null,
   readProject: () => state.projects[0] ?? null,
 }));
 vi.mock(import("../../hooks/useScratchProject"), async (original) => ({
