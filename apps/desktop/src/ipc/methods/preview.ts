@@ -27,6 +27,8 @@ import {
   DesktopPortForwardSchema,
   DesktopSharesLoopbackInputSchema,
   DesktopPreviewWebviewConfigSchema,
+  DesktopPreviewTabIdSchema,
+  PreviewPointerArrival,
   PreviewAnnotationSubmissionResultSchema,
   PreviewCaptureFailure,
   DEFAULT_BROWSER_PROFILE_ID,
@@ -376,6 +378,16 @@ const getPreviewConfig = DesktopIpc.makeIpcMethod({
   }),
 });
 
+const pointerArrived = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PREVIEW_POINTER_ARRIVED_CHANNEL,
+  payload: Schema.Struct({ ...PreviewPointerArrival.fields, tabId: DesktopPreviewTabIdSchema }),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.preview.pointerArrived")(function* (input) {
+    const manager = yield* PreviewManager.PreviewManager;
+    yield* manager.pointerArrived(input.tabId, input.sequence, input.drawn);
+  }),
+});
+
 const resolveTunnelAccess = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_TUNNEL_ACCESS_RESOLVE_CHANNEL,
   payload: DesktopPreviewTunnelAccessResolutionInputSchema,
@@ -569,6 +581,7 @@ export const methods = [
   clearCookies,
   clearCache,
   getPreviewConfig,
+  pointerArrived,
   resolveTunnelAccess,
   forwardPort,
   stopPortForward,

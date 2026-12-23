@@ -1599,6 +1599,69 @@ describe("DesktopBrowserHost", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("tells the agent's presses from a viewer's, by kind", () =>
+    Effect.gen(function* () {
+      const host = yield* DesktopBrowserHost.make;
+      const debuggee = makeDebuggee();
+      host.attach(key, debuggee.tab);
+      const replies = yield* watchReplies(host);
+      const raw = (message: Record<string, unknown>) =>
+        host.handleCommandLine(encodeJson({ type: "cdp", ...key, message: encodeJson(message) }));
+      const pressed = (kind: "pointer" | "key") =>
+        host.agentPressed(debuggee.tab.webContents, kind);
+      const press = { method: "Input.dispatchMouseEvent", params: { type: "mousePressed" } };
+
+      yield* raw({ id: 1, method: "Target.attachToTarget", params: { targetId: "GUEST" } });
+      expect(yield* Queue.take(replies)).toBe(1);
+      yield* raw({ id: 2, method: "Page.startScreencast", sessionId: "t3-preview-page-1" });
+      yield* raw({ id: 3, ...press, sessionId: "t3-preview-page-1" });
+      expect(pressed("pointer")).toBe(false);
+
+      yield* raw({ id: 4, ...press, sessionId: "t3-preview-page" });
+      expect(pressed("pointer")).toBe(true);
+      expect(pressed("key")).toBe(false);
+
+      // The old document never answers its press; the lag allowance is all that is left of it.
+      using now = vi.spyOn(performance, "now");
+      debuggee.navigate();
+      now.mockReturnValue(Number.MAX_SAFE_INTEGER);
+      expect(pressed("pointer")).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("passes the agent's pointer on, answers for it, and hides it for a new server", () =>
+    Effect.gen(function* () {
+      const host = yield* DesktopBrowserHost.make;
+      host.attach(key, makeDebuggee().tab);
+      const pointers = yield* Queue.unbounded<DesktopBrowserHost.DesktopBrowserPointer>();
+      yield* host.pointers.pipe(
+        Stream.runForEach((pointer) => Queue.offer(pointers, pointer)),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+      const pointer = { phase: "move", x: 1, y: 2, sequence: 7, action: "scroll" } as const;
+      yield* host.handleCommandLine(encodeJson({ type: "pointer", ...key, ...pointer }));
+      expect(yield* Queue.take(pointers)).toEqual({ key, ...pointer });
+
+      const events = yield* Queue.unbounded<DesktopBrowserEvent>();
+      yield* host.events.pipe(
+        Stream.runForEach((line) =>
+          Queue.offer(events, decodeEvent(new TextDecoder().decode(line))),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+      expect((yield* Queue.take(pointers)).phase).toBe("hide");
+      expect((yield* Queue.take(events)).type).toBe("attached");
+
+      host.pointerArrived(key, 7, true);
+      expect(yield* Queue.take(events)).toEqual({
+        type: "pointerArrived",
+        ...key,
+        sequence: 7,
+        drawn: true,
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("detaches only the tab whose CDP event is too large to relay", () =>
     Effect.gen(function* () {
       const host = yield* makeDrawnHost;

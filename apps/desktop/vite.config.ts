@@ -7,7 +7,7 @@ import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-ex
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
 const repoEnv = loadRepoEnv();
-const domTests = ["src/preview/PickPreload.test.ts"];
+const domTests = ["src/preview/PickPreload.test.ts", "src/preview/RecordingCursor.test.ts"];
 
 // Install only bundle externals; the server bundle already carries its dependency tree.
 const isMainProcessExternal = (id: string) =>
@@ -140,7 +140,9 @@ export default defineConfig({
         alwaysBundle: (id) =>
           id === "react-grab" ||
           id.startsWith("react-grab/") ||
-          id === "@t3tools/shared/keybindingMatching",
+          id === "@t3tools/shared/keybindingMatching" ||
+          id === "@t3tools/shared/agentCursor" ||
+          id === "@t3tools/client-runtime/preview/agent-cursor",
       },
     },
     {

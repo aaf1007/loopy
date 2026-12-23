@@ -2,6 +2,7 @@
 import { ipcRenderer } from "electron";
 import { getElementContext } from "react-grab/primitives";
 import { matchesKeybindingShortcut } from "@t3tools/shared/keybindingMatching";
+import type { AgentCursorPointer } from "@t3tools/client-runtime/preview/agent-cursor";
 import type {
   DesktopPreviewAnnotationTheme,
   DesktopPreviewAnnotationVoiceConfig,
@@ -127,22 +128,9 @@ ipcRenderer.on(RECORDING_KEY_CHANNEL, (_event, input: unknown) => {
     shiftKey: "shiftKey" in input && input.shiftKey === true,
   });
 });
-ipcRenderer.on(RECORDING_POINTER_CHANNEL, (_event, point: unknown) => {
-  if (
-    typeof point === "object" &&
-    point !== null &&
-    "x" in point &&
-    typeof point.x === "number" &&
-    Number.isFinite(point.x) &&
-    "y" in point &&
-    typeof point.y === "number" &&
-    Number.isFinite(point.y)
-  )
-    recordingCursor?.move(
-      { x: point.x, y: point.y },
-      "phase" in point && point.phase === "click" ? "click" : "move",
-    );
-});
+ipcRenderer.on(RECORDING_POINTER_CHANNEL, (_event, pointer: AgentCursorPointer) =>
+  recordingCursor?.followAgent(pointer),
+);
 
 type AnnotationTool = "select" | "marquee" | "draw" | "erase";
 

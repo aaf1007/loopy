@@ -168,26 +168,47 @@ describe("preview stream agent pointer", () => {
   beforeEach(() => vi.stubGlobal("WebSocket", FakeSocket));
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reports where the agent moves and clicks, ignoring malformed points", () => {
+  const connect = (options: { readonly interactive?: boolean } = {}) => {
     const onPointer = vi.fn();
-    createPreviewStreamClient(target, {
-      onFrame: vi.fn(),
-      onPointer,
-      onViewport: vi.fn(),
-      onConnectedChange: vi.fn(),
-      onUnauthorized: vi.fn(),
-    });
-    FakeSocket.current.message(
-      JSON.stringify({ type: "pointer", phase: "drag", x: 1, y: 2, sequence: 1 }),
+    const client = createPreviewStreamClient(
+      { ...target, ...options },
+      {
+        onFrame: vi.fn(),
+        onPointer,
+        onViewport: vi.fn(),
+        onConnectedChange: vi.fn(),
+        onUnauthorized: vi.fn(),
+      },
     );
-    FakeSocket.current.message(
-      JSON.stringify({ type: "pointer", phase: "click", x: 140, y: 50, sequence: 2 }),
-    );
-    expect(onPointer).toHaveBeenCalledExactlyOnceWith({
-      phase: "click",
-      x: 140,
-      y: 50,
-      sequence: 2,
-    });
+    return { client, socket: FakeSocket.current, onPointer };
+  };
+
+  it("reports where the agent moves, clicks and leaves, ignoring malformed points", () => {
+    const { socket, onPointer } = connect();
+    const reported = [
+      { phase: "click", x: 140, y: 50, sequence: 2 },
+      { phase: "move", x: 10, y: 20, sequence: 3, action: "type" },
+      { phase: "move", x: 10, y: 20, sequence: 4, action: "from a newer server" },
+      { phase: "hide", x: 10, y: 20, sequence: 5, action: "type" },
+    ];
+    for (const pointer of [
+      { phase: "drag", x: 1, y: 2, sequence: 1 },
+      { phase: "move", x: "1", y: 2, sequence: 1 },
+      ...reported,
+    ])
+      socket.message(JSON.stringify({ type: "pointer", ...pointer }));
+    expect(onPointer.mock.calls).toEqual(reported.map((pointer) => [pointer]));
+  });
+
+  it("answers for a read-only viewer, but not over a closed connection", () => {
+    const { client, socket } = connect({ interactive: false });
+    socket.control({ canOperate: false, controller: "agent", generation: 1, dialog: null });
+    client.pointerArrived(3, true);
+    expect(socket.sent.map((message) => JSON.parse(message))).toEqual([
+      { type: "pointerArrived", sequence: 3, drawn: true },
+    ]);
+    client.stop();
+    client.pointerArrived(4, true);
+    expect(socket.sent).toHaveLength(1);
   });
 });

@@ -564,6 +564,13 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       return () =>
         ipcRenderer.removeListener(IpcChannels.PREVIEW_POINTER_EVENT_CHANNEL, wrappedListener);
     },
+    pointerArrived: (tabId, sequence, drawn) =>
+      ipcRenderer.invoke(IpcChannels.PREVIEW_POINTER_ARRIVED_CHANNEL, {
+        type: "pointerArrived",
+        tabId,
+        sequence,
+        drawn,
+      }),
     onOpenLink: (listener) => {
       const wrappedListener = (_event: Electron.IpcRendererEvent, linkEvent: unknown) => {
         if (typeof linkEvent !== "object" || linkEvent === null) return;
