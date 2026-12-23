@@ -1,10 +1,20 @@
-# Loopy macOS release
+# Loopy release
 
-`.github/workflows/loopy-release.yml` builds Loopy for Apple Silicon and Intel Macs on GitHub-hosted runners. A `vX.Y.Z` tag produces a **draft** release; a manual run is an unsigned dry run. Tag builds are ad-hoc signed: users open them the first time with right-click → Open, and installed apps cannot auto-update, because macOS only applies updates whose signature matches a real developer identity. Set the repository variable `LOOPY_SIGNED_RELEASES` to `true` to sign and notarize tag builds instead. Upstream's `release.yml` and the workflows it calls stay disabled in this repository's Actions settings. Leave those files unedited so upstream merges stay clean.
+`.github/workflows/loopy-release.yml` builds the desktop app on GitHub-hosted runners. What it builds depends on how it starts:
 
-## Signing setup
+| Start                | Platforms                                                       | Result                                    |
+| -------------------- | --------------------------------------------------------------- | ----------------------------------------- |
+| `vX.Y.Z` tag         | macOS (Apple Silicon, Intel), Linux (x64, arm64), Windows (x64) | A **draft** Stable release                |
+| Manual run           | The same five builds                                            | Workflow artifacts only, unsigned         |
+| Green push to `main` | macOS only                                                      | A signed Preview, published automatically |
 
-Only needed for `LOOPY_SIGNED_RELEASES`. In the Apple Developer site, as the team's Account Holder or Admin:
+Linux and Windows builds are always unsigned. macOS tag builds are signed and notarized while the repository variable `LOOPY_SIGNED_RELEASES` is `true`. Without it they are ad-hoc signed: users open them the first time with right-click → Open, and installed apps cannot auto-update, because macOS only applies updates whose signature matches a real developer identity.
+
+Because Preview covers only macOS, a green Preview says nothing about Linux or Windows. Do a [dry run](#dry-run) before tagging. Upstream's `release.yml` and the workflows it calls stay disabled in this repository's Actions settings. Leave those files unedited so upstream merges stay clean.
+
+## macOS signing setup
+
+Preview and `LOOPY_SIGNED_RELEASES` need this. In the Apple Developer site, as the team's Account Holder or Admin:
 
 1. **Developer ID Application certificate.** Create it under Certificates (it needs a CSR from Keychain Access), install it, then export it from Keychain Access with its private key as a password-protected `.p12`.
 2. **Notarization key.** In App Store Connect → Users and Access → Integrations → App Store Connect API, create a team key with the Developer role. Download the `.p8` (Apple offers it once) and note its Key ID and the Issuer ID.
@@ -54,13 +64,21 @@ Also test upgrading a profile that saw the previous edition. Stable should still
 
 ## Dry run
 
-Actions → **Loopy Release** → Run workflow. It builds both architectures unsigned as `<package version>-dryrun.<run number>`, merges the updater manifest, and uploads the `desktop-mac-arm64`, `desktop-mac-x64` and `updater-manifest` artifacts. It creates no tag or release. Unsigned apps open only with right-click → Open.
+Actions → **Loopy Release** → Run workflow. It builds all five targets unsigned as `<package version>-dryrun.<run number>`, merges the macOS updater manifest, and uploads one `desktop-<platform>-<arch>` artifact per target plus `updater-manifest`. It creates no tag or release. Compare the files with the previous Stable release's assets, because a dry run skips the step that attaches them to a release.
+
+The macOS dry-run app has Stable's identity and opens Stable's data in `~/.loopy`. Don't launch it on a Mac where you use Stable. Unsigned Mac apps open only with right-click → Open.
 
 ## Cut a release
 
 1. Choose a version higher than every published Loopy release; installed apps only update to a higher version. The tag sets the version, whatever the repository's `package.json` files say.
 2. Set `TESTED_SHA` to the full verified commit and tag it with the approved version, for example `git tag v0.2.0 "${TESTED_SHA:?}" && git push origin v0.2.0`.
-3. The workflow creates the draft **Loopy v0.2.0** with both DMGs and ZIPs, their blockmaps, and one `latest-mac.yml` that lists both architectures. A tag with a suffix (`v0.2.0-beta.1`) makes a prerelease, which installed apps never update to.
+3. The workflow creates the draft **Loopy v0.2.0** with these files. A tag with a suffix (`v0.2.0-beta.1`) makes a prerelease, which installed apps never update to.
+
+| Platform | Files                                        | Updater manifest                                |
+| -------- | -------------------------------------------- | ----------------------------------------------- |
+| macOS    | DMG and ZIP per architecture, with blockmaps | `latest-mac.yml`, listing both architectures    |
+| Linux    | AppImage and `.deb` per architecture         | `latest-linux.yml` and `latest-linux-arm64.yml` |
+| Windows  | x64 installer, with blockmap                 | `latest.yml`                                    |
 
 ## Test the draft, then publish
 
@@ -69,6 +87,9 @@ Installed apps cannot see a draft, so testing it is safe.
 1. Download the DMG for your Mac, install it, and launch it. An ad-hoc signed app opens with right-click → Open. A notarized app opens without a Gatekeeper warning; `spctl -a -vv` on the installed app reports `source=Notarized Developer ID`.
 2. The Intel build is never launched in CI. On Apple Silicon it runs under Rosetta, so install the x64 DMG once too.
 3. Open `latest-mac.yml` from the draft and check that it lists an `arm64` and an `x64` ZIP.
-4. Publish the draft with **Set as the latest release** checked. Installed apps find it on their next update check. From the second release on, keep the previous version installed and check that it updates.
+4. CI builds the Linux and Windows apps but never launches them. Install and open each on a real machine, or say in the release notes that they are untested. Windows SmartScreen warns about the unsigned installer.
+5. Publish the draft with **Set as the latest release** checked. Installed apps find it on their next update check. From the second release on, keep the previous version installed and check that it updates.
 
-To retry a failed or bad release, delete the draft and its tag (`git push origin :refs/tags/v0.2.0`), fix the problem, and tag again.
+Once a release is published, installed apps only move to higher versions. Fix a bad release with a higher version.
+
+To retry a failed or bad draft, delete the draft and its tag (`git push origin :refs/tags/v0.2.0`), fix the problem, and tag again.

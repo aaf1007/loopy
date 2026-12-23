@@ -64,7 +64,7 @@ and worktree while you stay in the new thread composer. This requires a Git proj
 
 ## Worktrees
 
-In Loopy Preview, open a Git project in the **Projects** sidebar. When it has more than
+Open a Git project in the **Projects** sidebar. When it has more than
 one checkout, the project folder shows the main working directory’s threads directly
 under the project and a row for each linked worktree in use. Expand a branch to see its
 threads.

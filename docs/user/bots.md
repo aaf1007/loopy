@@ -1,8 +1,8 @@
 # Bots, memory and MCP connectors
 
-In Loopy Preview, a bot gives you a familiar assistant in different conversations. You can
-keep a stand-up bot’s job and preferences the same while giving it a fresh look at each
-project. Each bot belongs to one host. Choose the host that can reach the services you use.
+A bot gives you a familiar assistant in different conversations. You can keep a stand-up
+bot’s job and preferences the same while giving it a fresh look at each project. Each bot
+belongs to one host. Choose the host that can reach the services you use.
 
 ## Create Jira Scout
 
@@ -27,7 +27,7 @@ Never paste a password, token or private key into the Soul or a note.
 
 ## Choose a team for a project profile
 
-On desktop or web, open **Settings → Chat → Bots** and choose a profile under **Profile team**.
+On desktop or web, open **Settings → Chat → Bots** and choose a [profile](./profiles.md) under **Profile team**.
 Use **Add bot** to pick existing bots by host. Move them up or down to set their order in the
 sidebar and in new chats. Removing a bot from a team leaves its Home, unsent draft and other
 teams intact. Teams are saved on this device.

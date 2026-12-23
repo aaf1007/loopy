@@ -16,6 +16,7 @@ Review the audience before hosting the full site.
 - [Install T3 Code](./user/install.md)
 - [Messages and context](./user/composer.md)
 - [Working with threads](./user/thread-sidebar.md)
+- [Project profiles](./user/profiles.md)
 - [Bots, memory and MCP connectors](./user/bots.md)
 - [See a project's work](./user/work.md)
 - [Design a visual workflow](./user/studio.md)
@@ -79,7 +80,7 @@ anything.
 - [16 · Performance regression checks](./internals/16_performance-regressions.md)
 - [17 · Scripts](./internals/17_scripts.md)
 - [18 · Studio and the workflow engine](./internals/18_studio.md)
-- [19 · Loopy bots, memory and worktrees (Preview)](./internals/19_bots.md)
+- [19 · Loopy bots, memory and worktrees](./internals/19_bots.md)
 
 ### Runbooks
 

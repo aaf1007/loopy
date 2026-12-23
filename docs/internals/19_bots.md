@@ -1,6 +1,6 @@
 # Loopy bots, memory and worktrees
 
-**Status** — Implemented for local Loopy Preview testing. Automatic learning remains a future option.
+**Status** — Implemented. Automatic learning remains a future option.
 
 For setup, see [Bots, memory and MCP connectors](../user/bots.md) and
 [Start a thread in an existing worktree](../user/thread-sidebar.md#worktrees).
@@ -132,11 +132,11 @@ and respect each provider’s context limits. In particular, a single large deve
 instruction can be truncated by Codex. [Split it at UTF-8 boundaries](../../apps/server/src/provider/CodexDeveloperInstructions.ts)
 so the end of a long Soul is present too.
 
-| Memory mode                 | When a note becomes durable                                                      |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| Manual                      | The user adds or edits a note in Memory.                                         |
-| Ask first (Preview default) | The user saves directly or accepts a suggestion after seeing the text and scope. |
-| Automatic (future option)   | The user opts in to saving eligible facts with visible history and undo.         |
+| Memory mode               | When a note becomes durable                                                      |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| Manual                    | The user adds or edits a note in Memory.                                         |
+| Ask first (default)       | The user saves directly or accepts a suggestion after seeing the text and scope. |
+| Automatic (future option) | The user opts in to saving eligible facts with visible history and undo.         |
 
 For example, “make this shorter” can be a one-off edit. Scout can offer “Use three bullets
 for stand-up” for future chats. Dismissing it leaves the change in this conversation alone.

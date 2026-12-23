@@ -45,21 +45,27 @@ Open **Changes** beside the conversation. Select the pencil to edit the working 
 
 [Review a single turn or compare the whole branch](./docs/user/source-control.md), then commit, push and open a pull request from Loopy.
 
-## Currently Developing
+## Organize projects with profiles
 
-The following features will land on the next deployment. Will be available to use on the Preview version.
+Save a group of projects as a [profile](./docs/user/profiles.md), such as one for work and one for personal projects. Switch between them from the bottom of the sidebar. The open conversation, your unsent draft and any running agents stay as they are.
 
-### Design a review loop in Studio
+## Keep a bot for recurring work
 
-Right-click a project and choose **Open Studio**. Link the project's `AGENTS.md` to the planning step, then draw two paths from review. Approve the plan to move on to implementation, or send it back for revision and another review.
+Give a [bot](./docs/user/bots.md) a name, standing instructions and a model. Talk to it in its own Home chat, or bring it into a thread to review code. You decide what it remembers and which MCP tools it can use.
 
-![Connecting project instructions, a planning agent and a review step in Studio, then routing approval to implementation and revisions back to review.](./.github/readme/studio.gif)
-
-[Studio](./docs/user/studio.md) saves the design with your project. The canvas does not launch agents or enforce approvals in chat. For automation, see [TypeScript workflows](./docs/user/workflows.md).
-
-### Follow parallel agents in the sidebar
+## Follow parallel agents in the sidebar
 
 Ask Loopy to split a task between agents, each in its own worktree. Expand the agent count under the parent thread to see each branch and status. Choose **Open beside this thread** to follow a conversation without switching your checkout.
+
+## Design a workflow (Labs)
+
+Open **Workflows** and connect planning, implementation and review steps on a canvas. Approve a plan to move on to implementation, or send it back for revision and another review.
+
+![Connecting project instructions, a planning agent and a review step in the workflow editor, then routing approval to implementation and revisions back to review.](./.github/readme/studio.gif)
+
+You can [design and save a workflow](./docs/user/studio.md) right away. Running one is still in Labs. Turn on **Settings → Labs → Workflows** on the server that owns the project first. To write a workflow in code, see [TypeScript workflows](./docs/user/workflows.md).
+
+## Currently developing
 
 ### Continue in VS Code
 
