@@ -8,7 +8,7 @@ actions menu. **Reset to default** brings it back.
 
 ## Project profiles
 
-Once you have a saved profile, you can switch even with the sidebar collapsed.
+Once you have a saved [profile](./profiles.md), you can switch even with the sidebar collapsed.
 The open conversation and draft stay in place. Choose **All projects** to clear
 the filter. Find these commands in the command palette or remap them in
 **Settings → Keybindings → Navigation**.

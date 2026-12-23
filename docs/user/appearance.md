@@ -24,8 +24,9 @@ of the selected theme.
 ## Profile appearance
 
 On web and desktop, select a project profile and open **Settings → Appearance → Profile
-appearance**. Choose a theme, borrow the accent from another theme, or change the Preview
-header’s otter and scene. Each choice is optional. The profile’s identifying color stays the same.
+appearance**. Choose a theme, borrow the accent from another theme, or change the
+otter and scene in the sidebar header, which only Preview builds show. Each choice is optional.
+The profile’s identifying color stays the same.
 
 Changes preview in this window. Choose **Save changes** to keep them for the profile on this
 device. **Cancel**, leaving Appearance, or switching profiles discards the preview. To restore
