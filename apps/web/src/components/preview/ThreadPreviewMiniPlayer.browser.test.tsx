@@ -277,14 +277,15 @@ it("keeps touch drags, control taps and the resize corner apart on a narrow scre
   const close = screen.getByRole("button", { name: "Close floating preview" });
   const resting = centerOf(grip());
   await screenTouch.drag(resting, { x: 0, y: 0 });
-  await vi.waitFor(() =>
-    expect(close.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(24),
-  );
+  // The hidden button already has its full size, so only a hit shows that the controls opened.
+  await vi.waitFor(() => {
+    const at = centerOf(close.element());
+    expect(close.element().contains(hit(at.x, at.y))).toBe(true);
+  });
+  expect(close.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
   expect(centerOf(grip())).toEqual(resting);
   const gripBox = grip().getBoundingClientRect();
   expect(grip().contains(hit(gripBox.left + 1, resting.y))).toBe(true);
-  const closeAt = centerOf(close.element());
-  expect(close.element().contains(hit(closeAt.x, closeAt.y))).toBe(true);
   const corner = player().getBoundingClientRect();
   expect(
     hit(corner.right + 1, corner.top - 1).getAttribute("data-preview-mini-player-resize"),

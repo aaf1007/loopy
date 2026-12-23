@@ -27,6 +27,7 @@ type GitStatus = AsyncResult.AsyncResult<VcsStatusResult, string>;
 const workspace = vi.hoisted(() => ({
   files: {} as Record<string, WorkspaceFile>,
   onSave: undefined as ((file: WorkspaceFile) => void) | undefined,
+  savesLand: true,
   diffReads: [] as ReviewDiffPreviewInput[],
   /** Repositories the thread changed, inside the workspace. */
   repositories: [] as string[],
@@ -39,6 +40,7 @@ vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
     _command: unknown,
     request: { input: { relativePath: string; contents: string } },
   ) => {
+    if (!workspace.savesLand) return new Promise(() => {});
     const file = workspace.files[request.input.relativePath]!;
     file.contents = request.input.contents;
     workspace.onSave?.(file);
@@ -312,6 +314,7 @@ function setup(git: WorkspaceFile["git"] = { diff: CHANGED_PATCH }) {
   localStorage.setItem("t3code.fileExplorerOpen", "false");
   environment += 1;
   workspace.onSave = undefined;
+  workspace.savesLand = true;
   workspace.diffReads = [];
   workspace.repositories = [];
   workspace.files = { "notes.txt": { contents: CHANGED, git } };
@@ -343,7 +346,21 @@ describe("Git line marks in the file editor", () => {
     ]);
   });
 
-  it("keeps marks beside their lines while typing and undoing, then reads Git after the save", async () => {
+  it("keeps marks beside their lines while typing and undoing", async () => {
+    using _workspace = setup();
+    workspace.savesLand = false;
+    await using _screen = await render(panel());
+    await expectMarks(CHANGED_MARKS);
+
+    await typeAtStart("{Enter}");
+    await expectMarks({ 1: "added", 2: "removed", 6: "modified", 18: "added" });
+    const mod = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await expectMarks(CHANGED_MARKS);
+    expect(workspace.diffReads).toHaveLength(1);
+  });
+
+  it("reads Git again after a save", async () => {
     using _workspace = setup();
     await using _screen = await render(panel());
     await expectMarks(CHANGED_MARKS);
@@ -355,14 +372,7 @@ describe("Git line marks in the file editor", () => {
       };
     });
 
-    await typeAtStart("{Enter}");
-    await expectMarks({ 1: "added", 2: "removed", 6: "modified", 18: "added" });
-    const mod = isMacPlatform(navigator.platform) ? "Meta" : "Control";
-    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
-    await expectMarks(CHANGED_MARKS);
-    expect(workspace.diffReads).toHaveLength(1);
-
-    await userEvent.keyboard("x");
+    await typeAtStart("x");
     await saved;
     await expectMarks({});
     expect(workspace.diffReads).toHaveLength(2);
