@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
 import { threadFindEntryId, type ThreadFeedEntry } from "../../lib/threadActivity";
-import type { ThreadFeedHistoryControls } from "./ThreadFeed";
+import type { ThreadFeedHistoryControls } from "./thread-feed-history";
 
 // A palette pick opens its thread at a message, and find moves the open thread to its match. The
 // thread screen reads the request while it shows that thread, and finishes it once the feed is

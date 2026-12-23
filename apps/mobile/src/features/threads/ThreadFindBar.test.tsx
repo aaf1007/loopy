@@ -108,7 +108,7 @@ vi.mock("../../state/orchestration", () => ({
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
-import type { ThreadFeedHistoryControls } from "./ThreadFeed";
+import type { ThreadFeedHistoryControls } from "./thread-feed-history";
 import { closeThreadFind, openThreadFind, threadFindAtom } from "./threadFind";
 import { ThreadFindBar } from "./ThreadFindBar";
 import {
