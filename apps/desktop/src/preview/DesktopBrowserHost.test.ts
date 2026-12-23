@@ -1620,6 +1620,12 @@ describe("DesktopBrowserHost", () => {
       yield* raw({ id: 4, ...press, sessionId: "t3-preview-page" });
       expect(pressed("pointer")).toBe(true);
       expect(pressed("key")).toBe(false);
+
+      // The old document never answers its press; the lag allowance is all that is left of it.
+      using now = vi.spyOn(performance, "now");
+      debuggee.navigate();
+      now.mockReturnValue(Number.MAX_SAFE_INTEGER);
+      expect(pressed("pointer")).toBe(false);
     }).pipe(Effect.scoped),
   );
 

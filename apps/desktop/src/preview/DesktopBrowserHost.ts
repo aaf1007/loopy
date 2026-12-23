@@ -453,6 +453,7 @@ export const make = Effect.gen(function* () {
    * answers nothing pending from the old one. A released relay's screencast has no viewer.
    */
   const dropFocusHolds = (tab: AttachedTab) => {
+    tab.agentPresses.abandon();
     tab.focusPending.clear();
     releaseFocusWhenIdle(tab);
     syncPainting(tab);

@@ -23,6 +23,19 @@ export interface AgentCursorView {
   readonly dispose: () => void;
 }
 
+/** From page CSS px to those of a box that shows the whole page, letterboxed. */
+export function containedPagePoint(
+  point: AgentCursorPoint,
+  page: { readonly width: number; readonly height: number },
+  box: { readonly clientWidth: number; readonly clientHeight: number },
+): AgentCursorPoint {
+  const scale = Math.min(box.clientWidth / page.width, box.clientHeight / page.height);
+  return {
+    x: (box.clientWidth - page.width * scale) / 2 + point.x * scale,
+    y: (box.clientHeight - page.height * scale) / 2 + point.y * scale,
+  };
+}
+
 const SVG = "http://www.w3.org/2000/svg";
 const UNTIMED_HIDE_MS = 2_000;
 

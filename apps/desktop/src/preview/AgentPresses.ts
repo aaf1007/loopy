@@ -13,16 +13,24 @@ export const pressKind = (method: string, params: Record<string, unknown>): Pres
 
 /** The guest reports every trusted press alike; this tells the agent's own from a person's. */
 export function createAgentPresses(now: () => number) {
-  const pending = { pointer: 0, key: 0 };
+  const pending = { pointer: new Set<object>(), key: new Set<object>() };
   const settledAt = { pointer: Number.NEGATIVE_INFINITY, key: Number.NEGATIVE_INFINITY };
   return {
     during: <A>(kind: PressKind, sent: Promise<A>): Promise<A> => {
-      pending[kind] += 1;
+      const press = {};
+      pending[kind].add(press);
       return sent.finally(() => {
-        pending[kind] -= 1;
-        settledAt[kind] = now();
+        if (pending[kind].delete(press)) settledAt[kind] = now();
       });
     },
-    made: (kind: PressKind) => pending[kind] > 0 || now() - settledAt[kind] <= REPORT_LAG_MS,
+    made: (kind: PressKind) => pending[kind].size > 0 || now() - settledAt[kind] <= REPORT_LAG_MS,
+    /** For presses that will never be answered, which would otherwise claim every later one. */
+    abandon: () => {
+      for (const kind of ["pointer", "key"] as const) {
+        if (pending[kind].size === 0) continue;
+        pending[kind].clear();
+        settledAt[kind] = now();
+      }
+    },
   };
 }

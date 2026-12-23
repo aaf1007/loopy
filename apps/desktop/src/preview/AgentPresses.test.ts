@@ -31,3 +31,13 @@ it("claims only presses of the agent's kind, from the send until just after its 
   now += 100;
   expect(presses.made("key")).toBe(false);
 });
+
+it("stops claiming presses once an unanswered one is abandoned", () => {
+  let now = 1_000;
+  const presses = createAgentPresses(() => now);
+  void presses.during("key", new Promise(() => {}));
+  presses.abandon();
+  expect(presses.made("key")).toBe(true);
+  now += 200;
+  expect(presses.made("key")).toBe(false);
+});

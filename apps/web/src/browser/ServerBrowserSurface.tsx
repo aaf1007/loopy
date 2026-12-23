@@ -1,3 +1,4 @@
+import { containedPagePoint } from "@t3tools/client-runtime/preview/agent-cursor";
 import {
   createPreviewFramePainter,
   createPreviewStreamClient,
@@ -830,7 +831,7 @@ export function ServerBrowserSurface(props: {
             ref={agentCursorRef}
             project={(point) =>
               hasFrameRef.current && canvasRef.current && viewportRef.current
-                ? canvasPoint(point, canvasRef.current, viewportRef.current)
+                ? containedPagePoint(point, viewportRef.current, canvasRef.current)
                 : null
             }
             onArrived={(sequence, drawn) => clientRef.current?.pointerArrived(sequence, drawn)}
@@ -988,18 +989,4 @@ export function ServerBrowserSurface(props: {
       ) : null}
     </div>
   );
-}
-
-/** From page CSS px to the canvas's own, where `object-contain` letterboxes the page. */
-function canvasPoint(
-  point: { readonly x: number; readonly y: number },
-  canvas: HTMLCanvasElement,
-  viewport: PreviewStreamViewport,
-) {
-  const { clientWidth, clientHeight } = canvas;
-  const scale = Math.min(clientWidth / viewport.width, clientHeight / viewport.height);
-  return {
-    x: (clientWidth - viewport.width * scale) / 2 + point.x * scale,
-    y: (clientHeight - viewport.height * scale) / 2 + point.y * scale,
-  };
 }

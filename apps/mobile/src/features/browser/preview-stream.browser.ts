@@ -1,4 +1,4 @@
-import { mountAgentCursor } from "@t3tools/client-runtime/preview/agent-cursor";
+import { containedPagePoint, mountAgentCursor } from "@t3tools/client-runtime/preview/agent-cursor";
 import {
   createPreviewFramePainter,
   createPreviewStreamClient,
@@ -134,7 +134,10 @@ export function start(configuration: PreviewStreamConfiguration) {
     post({ type: "status", status });
   };
   const painter = createPreviewFramePainter(canvas, () => {
-    if (!streaming && !stopped) reportStatus("streaming");
+    if (!streaming && !stopped) {
+      reportStatus("streaming");
+      agentCursor.relayout();
+    }
     sendPictureInPictureFrame();
   });
   const send = (message: PreviewStreamInput) => client?.send(message) ?? false;
@@ -267,17 +270,8 @@ export function start(configuration: PreviewStreamConfiguration) {
   }
 
   const agentCursor = mountAgentCursor(container, {
-    project: (point) => {
-      if (!viewport || canvas.width === 0 || canvas.height === 0) return null;
-      const box = { width: canvas.clientWidth, height: canvas.clientHeight };
-      const fit = Math.min(box.width / canvas.width, box.height / canvas.height);
-      const width = canvas.width * fit;
-      const height = canvas.height * fit;
-      return {
-        x: (box.width - width) / 2 + (point.x * width) / viewport.width,
-        y: (box.height - height) / 2 + (point.y * height) / viewport.height,
-      };
-    },
+    project: (point) =>
+      streaming && viewport ? containedPagePoint(point, viewport, canvas) : null,
     label: (action) => configuration.labels.cursorActions[action] ?? null,
     onArrived: (sequence, drawn) => client?.pointerArrived(sequence, drawn),
   });
