@@ -50,7 +50,7 @@ import type { ThreadMoveAvailability } from "./threadOrder";
 
 import { relativeTime } from "../../lib/time";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
-import type { HomeProjectScope } from "../home/homeThreadList";
+import type { HomeProjectScope } from "../home/homeProjectScope";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 import {
