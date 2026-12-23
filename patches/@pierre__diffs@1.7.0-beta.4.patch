@@ -1,3 +1,57 @@
+diff --git a/dist/components/Virtualizer.js b/dist/components/Virtualizer.js
+index 1a03b92098ae10319e05009b9be370ffe298334a..949001148a71e4176ba1633621f47f477676a1e5 100644
+--- a/dist/components/Virtualizer.js
++++ b/dist/components/Virtualizer.js
+@@ -42,6 +42,7 @@ var Virtualizer = class Virtualizer {
+ 	contentContainer;
+ 	resizeObserver;
+ 	observers = /* @__PURE__ */ new Map();
++	unreportedContainers = /* @__PURE__ */ new Set();
+ 	visibleInstances = /* @__PURE__ */ new Map();
+ 	visibleInstancesDirty = false;
+ 	instancesChanged = /* @__PURE__ */ new Set();
+@@ -185,6 +186,7 @@ var Virtualizer = class Virtualizer {
+ 		this.root = void 0;
+ 		this.contentContainer = void 0;
+ 		this.observers.clear();
++		this.unreportedContainers.clear();
+ 		this.visibleInstances.clear();
+ 		this.instancesChanged.clear();
+ 		this.reconcileQueue.clear();
+@@ -210,6 +212,7 @@ var Virtualizer = class Virtualizer {
+ 		else {
+ 			this.intersectionObserver.observe(container);
+ 			this.observers.set(container, instance);
++			this.unreportedContainers.add(container);
+ 			this.instancesChanged.add(instance);
+ 			this.markDOMDirty();
+ 			queueRender(this.computeRenderRangeAndEmit);
+@@ -222,6 +225,7 @@ var Virtualizer = class Virtualizer {
+ 		if (instance == null) return;
+ 		this.intersectionObserver?.unobserve(container);
+ 		this.observers.delete(container);
++		this.unreportedContainers.delete(container);
+ 		this.instancesChanged.delete(instance);
+ 		this.reconcileQueue.delete(instance);
+ 		if (this.visibleInstances.delete(container)) this.visibleInstancesDirty = true;
+@@ -368,6 +372,7 @@ var Virtualizer = class Virtualizer {
+ 			if (!(target instanceof HTMLElement)) throw new Error("Virtualizer.handleIntersectionChange: target not an HTMLElement");
+ 			const instance = this.observers.get(target);
+ 			if (instance == null) continue;
++			if (this.unreportedContainers.delete(target) && this.spanScrollRequest != null) queueRender(this.computeRenderRangeAndEmit);
+ 			if (isIntersecting && !this.visibleInstances.has(target)) {
+ 				instance.setVisibility(true);
+ 				this.visibleInstances.set(target, instance);
+@@ -453,7 +458,8 @@ var Virtualizer = class Virtualizer {
+ 			});
+ 			if (Math.abs(this.getScrollTop() - scrollTop) >= 1) return;
+ 		}
+-		if (canSettle) this.finishSpanScroll("settled");
++		// Rows at the new position are not drawn until the browser reports the container as visible.
++		if (canSettle && this.unreportedContainers.size === 0) this.finishSpanScroll("settled");
+ 	}
+ 	handleUserScrollInput = (event) => {
+ 		if (isUserScrollInput(event)) this.cancelScroll();
 diff --git a/dist/editor/editor.js b/dist/editor/editor.js
 index b4c280390b52434f63fbe7916d81b150d9006fb4..2ef07696be1cfe0bc7bf3bc648d5ffda18c25835 100644
 --- a/dist/editor/editor.js

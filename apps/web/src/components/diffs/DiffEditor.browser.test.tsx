@@ -1,6 +1,6 @@
 import { type AuthSessionState, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -25,7 +25,7 @@ vi.mock(import("~/state/session"), async (original) => {
 
 import DiffEditor from "./DiffEditor";
 
-it("keeps the draft, selection, undo history and scroll position between File and Diff", async () => {
+async function openEditor(line: number) {
   await getSyntaxHighlighterPromise("typescript");
   const lines = Array.from({ length: 200 }, (_, index) => `const value${index + 1} = 0;`);
   const name = "src/values.ts";
@@ -44,19 +44,23 @@ it("keeps the draft, selection, undo history and scroll position between File an
       contents: contents(lines.with(2, "const changed = 1;").with(149, "const late = 1;")),
     },
   });
-  await using screen = await render(
+  return render(
     <div style={{ display: "flex", width: 700, height: 500 }}>
       <DiffEditor
         load={load}
         split={false}
         wrap={false}
-        line={1}
+        line={line}
         toolbar={null}
         onFullFileChange={() => {}}
         onDone={() => {}}
       />
     </div>,
   );
+}
+
+it("keeps the draft, selection, undo history and scroll position between File and Diff", async () => {
+  await using screen = await openEditor(1);
   const root = () => screen.container.querySelector("diffs-container")!.shadowRoot!;
   const row = (line: number) => root().querySelector<HTMLElement>(`[data-line="${line}"]`);
   const gutterMarks = () =>
@@ -141,4 +145,45 @@ it("keeps the draft, selection, undo history and scroll position between File an
   await vi.waitFor(() => expect(row(150)?.textContent).toContain("const late = 1; // end!"));
   scroller().scrollTop = 0;
   await vi.waitFor(() => expect(row(1)?.textContent).toBe(firstLine));
+});
+
+it("stays where it was scrolled when the browser reports visible files late", async () => {
+  const Observer = globalThis.IntersectionObserver;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class extends Observer {
+      constructor(report: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, self) => void setTimeout(() => report(entries, self), 100), options);
+      }
+    },
+  );
+  onTestFinished(() => void vi.unstubAllGlobals());
+  await using screen = await openEditor(150);
+  const scroller = () => screen.container.querySelector(".file-preview-virtualizer")!;
+  const root = () => screen.container.querySelector("diffs-container")!.shadowRoot!;
+  const row = (line: number) => root().querySelector(`[data-line="${line}"]`);
+  const show = async (mode: "Diff" | "File") => {
+    await userEvent.click(screen.getByRole("button", { name: mode, exact: true }));
+    await vi.waitFor(() => {
+      expect(root().activeElement?.matches("[data-content]")).toBe(true);
+      expect(root().querySelector('[data-line-type^="change-"]') !== null).toBe(mode === "Diff");
+    });
+  };
+
+  await vi.waitFor(() => expect(row(150)).not.toBeNull());
+  await show("Diff");
+  await show("File");
+  await vi.waitFor(() => expect(row(150)).not.toBeNull());
+
+  await vi.waitFor(() => {
+    scroller().dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true }));
+    scroller().scrollTop = 0;
+    expect(row(150)).toBeNull();
+  });
+  await show("Diff");
+  await show("File");
+  await vi.waitFor(() => expect(row(1)).not.toBeNull());
+  // A wrong return to the caret can start after the rows are back.
+  await userEvent.hover(screen.getByRole("button", { name: "Diff", exact: true }));
+  expect(scroller().scrollTop).toBe(0);
 });
