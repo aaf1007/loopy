@@ -1,5 +1,5 @@
 diff --git a/dist/editor/editor.js b/dist/editor/editor.js
-index b4c280390b52434f63fbe7916d81b150d9006fb4..db87ba385f927d793a80d908cd575216d22a09a7 100644
+index b4c280390b52434f63fbe7916d81b150d9006fb4..2ef07696be1cfe0bc7bf3bc648d5ffda18c25835 100644
 --- a/dist/editor/editor.js
 +++ b/dist/editor/editor.js
 @@ -95,6 +95,8 @@ var Editor = class {
@@ -209,7 +209,17 @@ index b4c280390b52434f63fbe7916d81b150d9006fb4..db87ba385f927d793a80d908cd575216
  		}
  		if (this.#selections !== void 0 || this.#matches !== void 0 || this.#markerRenderer !== void 0) {
  			this.#updateSelections(this.#selections ?? []);
-@@ -2013,7 +2087,13 @@ var Editor = class {
+@@ -1956,6 +2030,9 @@ var Editor = class {
+ 				end: position,
+ 				direction: 0
+ 			});
++			const primarySelection = this.#selections?.at(-1);
++			// The caret above stands in for the whole selection, and its selectionchange can arrive after this request ends.
++			if (primarySelection !== void 0 && !isCollapsedSelection(primarySelection)) this.#suppressNativeSelectionSync = true;
+ 			const frame = () => {
+ 				if (this.#focusRequest !== request) return;
+ 				request.frame = void 0;
+@@ -2013,7 +2090,13 @@ var Editor = class {
  			return;
  		}
  		const primaryPosition = primarySelection.direction === -1 ? primarySelection.end : primarySelection.start;
@@ -224,7 +234,7 @@ index b4c280390b52434f63fbe7916d81b150d9006fb4..db87ba385f927d793a80d908cd575216
  		this.#focus(primaryPosition, true, restore);
  	}
  	#replacementFocusIsAvailable(contentElement) {
-@@ -2123,6 +2203,16 @@ var Editor = class {
+@@ -2123,6 +2206,16 @@ var Editor = class {
  			this.#scrollCaretIntoView(line, character, "nearest");
  		}
  	};
@@ -241,7 +251,7 @@ index b4c280390b52434f63fbe7916d81b150d9006fb4..db87ba385f927d793a80d908cd575216
  	#focusAt(position) {
  		if (this.#focusRequest?.restore != null) this.#restoreReplacementFocus(position);
  		else this.#focus(position);
-@@ -2145,6 +2235,19 @@ var Editor = class {
+@@ -2145,6 +2238,19 @@ var Editor = class {
  			this.#scrollingToLineNoFocus = false;
  			return;
  		}
@@ -261,7 +271,7 @@ index b4c280390b52434f63fbe7916d81b150d9006fb4..db87ba385f927d793a80d908cd575216
  		let yFix = 0;
  		if (this.#scrollingToLine === line && this.#contentElement !== void 0) for (let i = this.#contentElement.childElementCount - 1; i >= 0; i--) {
  			const child = this.#contentElement.children[i];
-@@ -3370,6 +3473,7 @@ var Editor = class {
+@@ -3370,6 +3476,7 @@ var Editor = class {
  		this.#searchPanel = searchPanel;
  		this.#retainSearchPanelFocus = false;
  		searchPanel.mount();
