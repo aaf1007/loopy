@@ -14,7 +14,7 @@ import { useHardwareBack } from "../../lib/backHandler";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadFindEntryId, type ThreadFeedEntry } from "../../lib/threadActivity";
 import { useHardwareKeyboardCommand } from "../keyboard/hardwareKeyboardCommands";
-import type { ThreadFeedHistoryControls } from "./ThreadFeed";
+import type { ThreadFeedHistoryControls } from "./thread-feed-history";
 import { closeThreadFind, THREAD_FIND_BAR_HEIGHT } from "./threadFind";
 import { requestThreadMessageJump } from "./threadMessageJump";
 import { useThreadFind } from "./useThreadFind";
