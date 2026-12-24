@@ -41,7 +41,7 @@ export const WORKSPACE_TOUR_STEPS = [
     id: "status",
     title: msg("Read thread status"),
     description: msg(
-      "Dots flag threads that need you, failed, or have unread activity. A dashed ring means the agent is working.",
+      "A label marks threads that need you, failed, are working, or have an unread reply. Quiet threads show when they were last active.",
     ),
     targets: ["status", "thread"],
   },

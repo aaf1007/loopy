@@ -166,6 +166,34 @@ it("folds done agents under their own line while another agent works", async () 
   await expect.element(linterRow).not.toBeInTheDocument();
 });
 
+it("keeps the agents line under a working thread's card", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  await page.viewport(1440, 900);
+  const lead = threadWithHistory("lead", 1);
+  const parent = { ...lead, runs: [runningRun(lead.id, "lead-run-0", 1, "lead-user-0")] };
+  const child = {
+    ...threadWithHistory("parser", 1),
+    isolatedChild: { parent: parent.id, branch: "feat/parser" },
+  };
+  using _environment = installFakeEnvironment([parent, child]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect
+    .element(page.getByRole("button", { name: "Thread lead, Working, render" }))
+    .toHaveAttribute("data-testid", "sidebar-row-card");
+  await expect
+    .element(page.getByRole("button", { name: "1 agent", exact: true }))
+    .toBeInTheDocument();
+});
+
 it("settles every done agent from its line without leaving the open one", async () => {
   using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
   await page.viewport(1440, 900);

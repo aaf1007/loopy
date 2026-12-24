@@ -87,8 +87,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   projectDisplayName: string | null;
   isActive: boolean;
   jumpLabel: string | null;
-  /** A one-line row in the Projects layout: under its project's guide line, or "flat" without one. */
-  nested: boolean | "flat";
+  /** A one-line row in the Projects layout. */
+  nested: boolean;
   worktreeRow?: string | undefined;
   onNavigate: (draftId: DraftId) => void;
   onDiscard: (draftId: DraftId) => void;
@@ -180,11 +180,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
       <li
         className={cn(
           "relative list-none",
-          props.nested !== "flat" &&
-            !props.worktreeRow &&
-            "ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border",
           props.worktreeRow &&
-            "ps-10.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border after:pointer-events-none after:absolute after:inset-y-0 after:left-9.5 after:w-px after:bg-sidebar-border",
+            "ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border",
         )}
       >
         <div
@@ -196,7 +193,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           aria-current={accessibility.current}
           data-testid="sidebar-draft-row"
           className={cn(
-            "group/sidebar-row relative flex h-8 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-left text-sm text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            "group/sidebar-row relative flex h-9 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-2.5 text-left text-sm text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             props.isActive ? "bg-sidebar-row-active" : "hover:bg-sidebar-row-hover",
           )}
           onClick={handleActivate}
@@ -335,7 +332,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
   /** Rows inside a project or the Threads section of the Projects layout: one line each and no divider. */
-  nested?: boolean | "flat";
+  nested?: boolean;
   worktreeRow?: string | undefined;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (

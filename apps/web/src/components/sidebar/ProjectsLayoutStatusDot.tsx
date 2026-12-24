@@ -1,5 +1,4 @@
 import { CircleDashedIcon } from "lucide-react";
-import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
@@ -13,15 +12,10 @@ const DOT_CLASS_NAME: Record<Exclude<ProjectsLayoutDot, "working">, string> = {
 };
 
 /**
- * A Projects layout row's status: a 7px dot, or a spinning dashed ring while working, whose words
- * live in its tooltip and screen-reader text. With `onDismiss` it is a button that clears the mark, as a woken thread's is.
+ * The status of a worktree or bot row: a 7px dot, or a spinning dashed ring while working, whose
+ * words live in its tooltip and screen-reader text.
  */
-export function ProjectsLayoutStatusDot(props: {
-  dot: ProjectsLayoutDot;
-  label: string;
-  dismissLabel?: string;
-  onDismiss?: ((event: ReactMouseEvent) => void) | undefined;
-}) {
+export function ProjectsLayoutStatusDot(props: { dot: ProjectsLayoutDot; label: string }) {
   const dot =
     props.dot === "working" ? (
       // A working thread can spin for an hour, so the spin is a transform only, paused offscreen
@@ -42,22 +36,11 @@ export function ProjectsLayoutStatusDot(props: {
     <Tooltip>
       <TooltipTrigger
         render={
-          props.onDismiss ? (
-            <button
-              type="button"
-              aria-label={props.dismissLabel ?? props.label}
-              data-tour="status"
-              onClick={props.onDismiss}
-              className="inline-flex size-4 cursor-pointer items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            />
-          ) : (
-            <span
-              role="img"
-              aria-label={props.label}
-              data-tour="status"
-              className="inline-flex size-4 items-center justify-center"
-            />
-          )
+          <span
+            role="img"
+            aria-label={props.label}
+            className="inline-flex size-4 items-center justify-center"
+          />
         }
       >
         {dot}

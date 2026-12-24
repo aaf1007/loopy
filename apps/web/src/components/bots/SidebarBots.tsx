@@ -15,10 +15,7 @@ import {
 } from "../Sidebar.logic";
 import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
 import { ProjectsLayoutStatusDot } from "../sidebar/ProjectsLayoutStatusDot";
-import {
-  PROJECTS_LAYOUT_LABEL_CLASS_NAME,
-  ProjectsHeadingIconButton,
-} from "../sidebar/SidebarProjectsLayout";
+import { ProjectsHeadingIconButton } from "../sidebar/SidebarProjectsLayout";
 import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
@@ -56,7 +53,7 @@ function ProfileBots({
     <section className="mx-0.5 mb-1" aria-label={heading} data-testid="sidebar-bots">
       <div className="flex items-center gap-1">
         <CollapsibleSectionHeader expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <span className={PROJECTS_LAYOUT_LABEL_CLASS_NAME}>{heading}</span>
+          {heading}
         </CollapsibleSectionHeader>
         <Button
           size="xs"
@@ -145,7 +142,7 @@ function HostBots({
       <div className="flex items-center gap-1">
         {bots.length ? (
           <CollapsibleSectionHeader expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            <span className={PROJECTS_LAYOUT_LABEL_CLASS_NAME}>{heading}</span>
+            {heading}
           </CollapsibleSectionHeader>
         ) : (
           <button
@@ -153,7 +150,7 @@ function HostBots({
             type="button"
             onClick={create}
           >
-            <span className={PROJECTS_LAYOUT_LABEL_CLASS_NAME}>{heading}</span>
+            {heading}
           </button>
         )}
         {manage && (

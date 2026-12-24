@@ -59,7 +59,7 @@ export function SidebarWorktreeRow(props: {
   // Below 12rem the row keeps only the name's end and status; the tooltip and the
   // accessible name keep the rest.
   return (
-    <li className="group/checkout @container/checkout relative list-none ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border">
+    <li className="group/checkout @container/checkout relative list-none">
       <Tooltip>
         <TooltipTrigger
           render={
@@ -178,7 +178,7 @@ export function SidebarInactiveWorktreesRow(props: {
   const gt = useGT();
   const Icon = props.shown ? ChevronUpIcon : ChevronDownIcon;
   return (
-    <li className="relative list-none ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-sidebar-border">
+    <li className="list-none">
       <button
         type="button"
         data-sidebar-row={`worktrees:inactive:${props.projectKey}`}
