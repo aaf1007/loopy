@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
-  mocks: { upsert: vi.fn(), alert: vi.fn(), tasks: [] as ScheduledTask[] },
+  mocks: { upsert: vi.fn(), alert: vi.fn(), navigate: vi.fn(), tasks: [] as ScheduledTask[] },
 }));
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
@@ -24,7 +24,8 @@ vi.mock("react-native", () => ({
   ),
 }));
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ isFocused: () => false }),
+  useNavigation: () => ({ isFocused: () => false, navigate: mocks.navigate }),
+  useFocusEffect: () => {},
   usePreventRemove: () => {},
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
@@ -142,7 +143,10 @@ import {
   scheduledTaskEditorSessionAtom,
   startScheduledTaskEditor,
 } from "./scheduled-task-editor-state";
-import { SettingsScheduledTaskEditRouteScreen } from "./SettingsScheduledTasksRouteScreen";
+import {
+  SettingsScheduledTaskEditRouteScreen,
+  SettingsScheduledTasksRouteScreen,
+} from "./SettingsScheduledTasksRouteScreen";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -262,6 +266,31 @@ describe("scheduled task batched edits", () => {
     expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current).toMatchObject({
       environmentId: "target",
       draft: { projectId: "target-project", schedule: { mode: "interval" } },
+    });
+  });
+});
+
+describe("scheduled task examples", () => {
+  it("opens the new task form filled in from the example", () => {
+    mocks.tasks = [];
+    act(() =>
+      root.render(
+        <RegistryContext.Provider value={appAtomRegistry}>
+          <SettingsScheduledTasksRouteScreen />
+        </RegistryContext.Provider>,
+      ),
+    );
+    act(() => button("Use template").click());
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith("SettingsScheduledTaskNew");
+    expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current).toMatchObject({
+      environmentId: "environment",
+      draft: {
+        task: null,
+        projectId: "project",
+        title: "Nightly dependency check",
+        prompt: "Update outdated dependencies and open a PR if tests pass.",
+        schedule: { mode: "fixed_time", timeOfDay: "02:00", weekdays: [0, 1, 2, 3, 4, 5, 6] },
+      },
     });
   });
 });
