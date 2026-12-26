@@ -57,9 +57,8 @@ import {
 export const PROJECTS_HEADING_ID = projectsLayoutMarkerId("projects");
 export const THREADS_HEADING_ID = projectsLayoutMarkerId("threads");
 
-/** The small-caps label of a Projects layout section: Pinned, Projects, Threads, Snoozed, Settled. */
-export const PROJECTS_LAYOUT_LABEL_CLASS_NAME =
-  "text-2xs font-semibold tracking-wider uppercase text-sidebar-muted-foreground";
+/** The label of a Projects layout section, matching the collapsible Snoozed and Settled headers. */
+export const PROJECTS_LAYOUT_LABEL_CLASS_NAME = "text-xs font-medium text-sidebar-muted-foreground";
 
 /** The project's sidebar tree row; its thread rows name it as their parent. */
 export function sidebarFolderRowId(projectKey: string) {
@@ -227,7 +226,7 @@ export const SidebarProjectGroupHeader = memo(function SidebarProjectGroupHeader
       style={style}
       data-testid="sidebar-project-folder"
       data-project-group-key={group.projectKey}
-      className="group/project-folder @container/project-folder relative mt-1 list-none first:mt-0"
+      className="group/project-folder @container/project-folder relative mt-2.5 list-none first:mt-0"
     >
       <button
         type="button"

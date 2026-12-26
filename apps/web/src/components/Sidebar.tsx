@@ -4055,11 +4055,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           section === "active" || section === "pinned" || section === "working";
                         const rowVariant = folderRow
                           ? "folder"
-                          : projectFolders !== null
-                            ? "line"
-                            : isCard
-                              ? "card"
-                              : "slim";
+                          : !isCard
+                            ? "slim"
+                            : projectFolders !== null
+                              ? "line"
+                              : "card";
                         const subagents = subagentSummaries?.get(threadKey);
                         return (
                           <SortableThreadRow
@@ -4338,7 +4338,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               items.push(
                                 <SidebarDraftBlock
                                   key="threads-drafts"
-                                  nested="flat"
+                                  nested
                                   draftIds={threadsDraftIds}
                                   routeDraftComposer={routeDraftComposer}
                                   terminalLabels={draftTerminalLabels}
@@ -4417,7 +4417,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             items.push(
                               <SidebarSectionHeader
                                 key="snoozed-shelf-header"
-                                caps={projectFolders !== null}
                                 marker="snoozed-header"
                                 className={cn(workingThreads.length === 0 && "mt-auto")}
                                 label={gt("Snoozed", { $context: "sidebar section" })}
@@ -4433,7 +4432,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             items.push(
                               <SidebarSectionHeader
                                 key="settled-shelf-header"
-                                caps={projectFolders !== null}
                                 marker="settled-header"
                                 className={cn(
                                   workingThreads.length + snoozedThreads.length === 0 && "mt-auto",

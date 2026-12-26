@@ -203,9 +203,9 @@ under **Threads** below the projects, Snoozed and Settled stay below that, and t
 section. A [bot's Home](./bots.md#talk-to-scout-at-home) opens from **Bots** instead. Unsent drafts sit in their project or under **Threads**, marked **Draft**, or at the top
 when their project isn't in the list.
 
-A row shows a dot instead of its age while the thread has something to tell you: amber when it
-needs you, red when it failed, solid blue for an unread reply, and a turning blue dashed circle while it
-works. Hover a dot to see what it means.
+A thread that needs you, failed, has an unread reply or is still working shows as a card with its
+status and branch, as in the Inbox layout. Quiet threads take one line with their age. A card stays
+open while you read its thread and folds to one line when you move on.
 
 Click a project to open or close it. A closed project shows how many of its threads need you.
 A new project shows as soon as you add it. Once a project has threads but none of them are

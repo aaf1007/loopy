@@ -244,6 +244,9 @@ export interface FakeThread {
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
   readonly isolatedChild?: { readonly parent: ThreadId; readonly branch: string };
+  readonly branch?: string;
+  /** Leaves the last visit to the client's own store, as servers without visit tracking do. */
+  readonly visitsKeptByClient?: true;
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
   readonly olderSettled?: true;
   readonly id: ThreadId;
@@ -341,7 +344,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
-    branch: thread.isolatedChild?.branch ?? "main",
+    branch: thread.isolatedChild?.branch ?? thread.branch ?? "main",
     worktreePath: thread.isolatedChild ? "/worktrees/" + thread.id : null,
     subagentThreadCount: threads.filter(
       (candidate) => candidate.isolatedChild?.parent === thread.id,
@@ -372,7 +375,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     archivedAt: null,
     settledOverride: thread.olderSettled ? "settled" : null,
     settledAt: thread.olderSettled ? AT : null,
-    lastVisitedAt: AT,
+    ...(thread.visitsKeptByClient ? {} : { lastVisitedAt: AT }),
     deletedAt: null,
   };
 }

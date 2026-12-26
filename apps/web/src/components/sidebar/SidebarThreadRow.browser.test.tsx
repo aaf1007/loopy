@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -10,6 +11,8 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { useUiStateStore } from "~/uiStateStore";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
@@ -37,6 +40,7 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 }));
 
 it("shows each folder row's provider icon, keeping the slot for an unknown provider", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
   const known = threadWithHistory("on-codex", 1);
   const unknown = threadWithHistory("on-removed-provider", 1, {
     instanceId: ProviderInstanceId.make("removed"),
@@ -63,4 +67,56 @@ it("shows each folder row's provider icon, keeping the slot for an unknown provi
     expect(providerSlot(known.title).element().querySelector("svg")).not.toBeNull();
   });
   await expect.element(providerSlot(unknown.title)).toBeEmptyDOMElement();
+});
+
+it("shows an unread thread as a card until it is opened and left", async () => {
+  using _registry = { [Symbol.dispose]: () => appAtomRegistry.reset() };
+  await page.viewport(1440, 900);
+  const quiet = threadWithHistory("quiet", 1);
+  const unread = {
+    ...threadWithHistory("unread", 1),
+    branch: "someone/checkout-rounding",
+    visitsKeptByClient: true as const,
+  };
+  using _environment = installFakeEnvironment([quiet, unread]);
+  const { threadLastVisitedAtById } = useUiStateStore.getState();
+  using _visits = {
+    [Symbol.dispose]: () => useUiStateStore.setState({ threadLastVisitedAtById }),
+  };
+  const unreadKey = scopedThreadKey({ environmentId: ENVIRONMENT_ID, threadId: unread.id });
+  useUiStateStore.setState({
+    threadLastVisitedAtById: { [unreadKey]: "2026-01-01T00:00:00.000Z" },
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${quiet.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const row = page.getByRole("button", { name: /^Thread unread, / });
+  await expect.element(row).toHaveAccessibleName("Thread unread, Done, render");
+  await expect.element(row).toHaveAttribute("data-testid", "sidebar-row-card");
+  // Branch names share their owner's prefix, which would fill a narrow card.
+  expect(row.element().textContent).toMatch(/^checkout-rounding/);
+  await expect
+    .element(page.getByRole("button", { name: "Thread quiet, render" }))
+    .toHaveAttribute("data-testid", "sidebar-row-folder");
+
+  await router.navigate({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: ENVIRONMENT_ID, threadId: unread.id },
+  });
+  await expect.element(row).toHaveAttribute("aria-current", "page");
+  await expect.element(row).toHaveAccessibleName("Thread unread, render");
+  await expect.element(row).toHaveAttribute("data-testid", "sidebar-row-card");
+
+  await router.navigate({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: ENVIRONMENT_ID, threadId: quiet.id },
+  });
+  await expect.element(row).toHaveAttribute("data-testid", "sidebar-row-folder");
 });
