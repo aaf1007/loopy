@@ -77,7 +77,6 @@ import {
 import {
   CheckIcon,
   ChevronDownIcon,
-  ChevronsDownUpIcon,
   FolderIcon,
   FolderPlusIcon,
   ListFilterIcon,
@@ -241,6 +240,7 @@ import {
   sidebarListItemId,
   sidebarMarkerId,
   sidebarThreadKeyAtY,
+  sortInboxThreadsByReturn,
   sortPinnedThreadsForSidebar,
   sortThreadsForSidebar,
   sortWorkingThreadsBySend,
@@ -335,8 +335,6 @@ import {
   summarizeSubagentsByParent,
   type ProjectsLayoutItem,
 } from "./sidebar/projectsLayout.logic";
-import { buildInboxActivity, orderInbox, type InboxActivity } from "./sidebar/inboxActivity";
-import { InboxAgents, useInboxAgentExpansion } from "./sidebar/InboxAgents";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -404,11 +402,11 @@ function useShelfExpansion(
 ) {
   const [saved, setSaved] = useLocalStorage(
     `t3code:sidebar:${shelf}-expanded`,
-    shelf === "working",
+    false,
     Schema.Boolean,
   );
   const key = `shelf:${shelf}`;
-  const expanded = expansion ? (expansion.expandedById[key] ?? shelf === "working") : saved;
+  const expanded = expansion ? (expansion.expandedById[key] ?? false) : saved;
   const toggle = () => {
     if (expansion) expansion.setExpanded(key, !expanded);
     else setSaved((value) => !value);
@@ -437,7 +435,6 @@ interface SidebarThreadPartitionInput {
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
-  readonly inboxActivity: ReadonlyMap<string, InboxActivity>;
   readonly workingShelfEnabled: boolean;
   readonly threadSortOrder: SidebarThreadSortOrder;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
@@ -469,7 +466,6 @@ function resolveDraggedOrders(input: {
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly settledThreads: readonly EnvironmentThreadShell[];
   readonly activeThreads: readonly EnvironmentThreadShell[];
-  readonly inboxActivity: ReadonlyMap<string, InboxActivity>;
   readonly workingShelfEnabled: boolean;
   readonly threadSortOrder: SidebarThreadSortOrder;
 }): typeof NO_DRAGGED_ORDERS {
@@ -486,9 +482,10 @@ function resolveDraggedOrders(input: {
       applySidebarThreadDrop(thread, "settled", drag.occurredAt),
     ]).map(threadShellKey),
     activeOrder: workingShelfEnabled
-      ? orderInbox([...others(activeThreads), droppedActive], input.inboxActivity).map(
-          threadShellKey,
-        )
+      ? sortInboxThreadsByReturn(
+          [...others(activeThreads), droppedActive],
+          inboxReturns.returnedAt,
+        ).map(threadShellKey)
       : threadSortOrder !== "manual" && drag.activeSection !== "active"
         ? sortThreadsForSidebar([...others(activeThreads), droppedActive], threadSortOrder).map(
             threadShellKey,
@@ -508,7 +505,6 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
-  readonly inboxActivity: ReadonlyMap<string, InboxActivity>;
   readonly projectScopeKey: string | null;
   readonly profileId: string | null;
   readonly projectIdsByEnvironment: ReadonlyMap<EnvironmentId, readonly ProjectId[]> | null;
@@ -591,7 +587,6 @@ function useSidebarThreads(input: {
   };
 
   const partition = partitionSidebarThreads({
-    inboxActivity: input.inboxActivity,
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -784,15 +779,11 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const pinned: EnvironmentThreadShell[] = [];
   const active: EnvironmentThreadShell[] = [];
   const working: EnvironmentThreadShell[] = [];
-  const inbox = (thread: EnvironmentThreadShell, manuallyMoved = false) => {
-    if (!workingShelfEnabled) return active;
-    const activity = input.inboxActivity.get(threadShellKey(thread));
-    if (activity?.needsYou) return active;
-    return activity?.working ||
-      (manuallyMoved ? isThreadWorking(thread) : inboxObservation.isWorking(thread))
+  const inbox = (thread: EnvironmentThreadShell, manuallyMoved = false) =>
+    workingShelfEnabled &&
+    (manuallyMoved ? isThreadWorking(thread) : inboxObservation.isWorking(thread))
       ? working
       : active;
-  };
   const snoozed: EnvironmentThreadShell[] = [];
   const settled: EnvironmentThreadShell[] = [];
   const { draggableThreadKeys, activeReorderableThreadKeys } = resolveSidebarReorderableThreadKeys({
@@ -839,7 +830,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   // Availability gates dragging only; sorting must stay consistent across clients.
   const sortedPinned = sortPinnedThreadsForSidebar(pinned);
   const sortedActive = workingShelfEnabled
-    ? orderInbox(active, input.inboxActivity)
+    ? sortInboxThreadsByReturn(active, inboxObservation.returnedAt)
     : sortThreadsForSidebar(active, threadSortOrder);
   return {
     pinnedThreads:
@@ -1464,11 +1455,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const location = draftLocations[index];
     return location ? [{ ...location, draftId }] : [];
   });
-  const agentExpansion = useInboxAgentExpansion(visibleProfileId);
-  const inboxActivity =
-    projectsLayoutGroups === null
-      ? buildInboxActivity(listedThreads, projectByKey, delegatedUnderParent)
-      : new Map<string, InboxActivity>();
   const projectDrag = useProjectGroupDrag(dropProjectGroup);
   const {
     workingShelfEnabled,
@@ -1512,7 +1498,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
-    inboxActivity,
     projectScopeKey,
     profileId: visibleProfileId,
     projectIdsByEnvironment,
@@ -1851,18 +1836,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       params: buildThreadRouteParams(threadRef),
     });
   };
-  const showCollapseAgents =
-    projectsLayoutGroups === null &&
-    [...agentExpansion.expanded].some((key) => threadByKey.has(key) && inboxActivity.has(key));
-  const needsCount = workingShelfEnabled
-    ? activeThreads.filter((thread) => inboxActivity.get(threadShellKey(thread))?.needsYou).length
-    : 0;
-  const runningCount = workingShelfEnabled
-    ? [...activeThreads, ...workingThreads, ...pinnedThreads].reduce(
-        (total, t) => total + (inboxActivity.get(threadShellKey(t))?.running ?? 0),
-        0,
-      )
-    : 0;
   const subagentSummaries = projectFolders === null ? null : summarizeSubagentsByParent(threads);
 
   const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
@@ -2569,7 +2542,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? NO_DRAGGED_ORDERS
       : resolveDraggedOrders({
           drag: dragState,
-          inboxActivity,
           threadByKey,
           settledThreads,
           activeThreads,
@@ -4089,7 +4061,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               ? "line"
                               : "card";
                         const subagents = subagentSummaries?.get(threadKey);
-                        const activity = isCard ? inboxActivity.get(threadKey) : undefined;
                         return (
                           <SortableThreadRow
                             key={threadKey}
@@ -4102,30 +4073,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             }
                             thread={thread}
                             variant={rowVariant}
-                            inbox={activity !== undefined}
-                            childrenRunning={activity && activity.runningChildren > 0}
-                            needsYou={activity?.needsYou}
-                            shared={activity?.shared.length ? activity.shared : undefined}
-                            remote={thread.environmentId !== primaryEnvironmentId}
                             inWorktree={folderRow?.startsWith("worktree:")}
                             below={
-                              activity && (activity.children.length > 0 || activity.unloaded) ? (
-                                <InboxAgents
-                                  expansion={agentExpansion}
-                                  item={activity}
-                                  activeKey={
-                                    routeThreadRef ? scopedThreadKey(routeThreadRef) : null
-                                  }
-                                  projects={projectDisplayNameByKey}
-                                  environments={environmentLabelById}
-                                  primary={primaryEnvironmentId}
-                                  onOpen={navigateToThread}
-                                  onSettle={(ref) => attemptSettle(ref, { advance: false })}
-                                  onUnsettle={attemptUnsettle}
-                                  servers={serverConfigs}
-                                />
-                              ) : subagentSummaries &&
-                                (subagents || thread.source.subagentThreadCount) ? (
+                              subagentSummaries &&
+                              (subagents || thread.source.subagentThreadCount) ? (
                                 <SidebarSubagentSummary
                                   parent={thread}
                                   summary={subagents}
@@ -4256,29 +4207,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         if (item.kind === "thread") {
                           // Folders draw active rows in their own place below.
                           if (projectFolders !== null && item.section === "active") continue;
-                          if (item.section === "working") continue;
-                          if (item.section === "active" && needsCount > 0) {
-                            if (item.key === activeKeys[0]) {
-                              items.push(
-                                <li
-                                  key="needs-you"
-                                  className="mx-2.5 flex h-8 items-center gap-2 text-xs font-medium text-warning-foreground"
-                                >
-                                  {gt("Needs you")}{" "}
-                                  <span className="tabular-nums">{needsCount}</span>
-                                  <span className="h-px flex-1 bg-sidebar-border" />
-                                </li>,
-                              );
-                            } else if (item.key === activeKeys[needsCount]) {
-                              items.push(
-                                <li
-                                  key="inbox-divider"
-                                  aria-hidden
-                                  className="mx-2.5 my-1.5 h-px bg-sidebar-border"
-                                />,
-                              );
-                            }
-                          }
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                           continue;
                         }
@@ -4472,40 +4400,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             break;
                           case "working-header":
                             items.push(
-                              <li
-                                key="working-shelf"
-                                className={cn(
-                                  "mt-auto list-none",
-                                  !dragState && "sticky bottom-0 z-10 bg-sidebar",
-                                )}
-                              >
-                                <ul role="presentation">
-                                  <SidebarSectionHeader
-                                    marker="working-header"
-                                    label={gt("Working", { $context: "sidebar section" })}
-                                    count={gt(
-                                      "{count, plural, one {{count} task} other {{count} tasks}}",
-                                      { count: workingThreads.length },
-                                    )}
-                                    toggle={{
-                                      expanded: workingShelfExpanded,
-                                      onToggle: toggleWorkingShelf,
-                                    }}
-                                  />
-                                  {visibleWorkingThreads.length > 0 && (
-                                    <li className="list-none">
-                                      <ul
-                                        role="presentation"
-                                        className="max-h-[40dvh] overflow-y-auto"
-                                      >
-                                        {visibleWorkingThreads.map((t) =>
-                                          renderThreadRow(t, "working"),
-                                        )}
-                                      </ul>
-                                    </li>
-                                  )}
-                                </ul>
-                              </li>,
+                              <SidebarSectionHeader
+                                key="working-shelf-header"
+                                marker="working-header"
+                                className="mt-auto"
+                                label={gt("Working", { $context: "sidebar section" })}
+                                count={workingThreads.length}
+                                toggle={{
+                                  expanded: workingShelfExpanded,
+                                  onToggle: toggleWorkingShelf,
+                                }}
+                              />,
                             );
                             break;
                           case "snoozed-header":
@@ -4600,33 +4505,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      {!isSearchingThreads && (showCollapseAgents || runningCount > 0 || needsCount > 0) && (
-        <div className="mx-4 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-sidebar-border py-2 text-xs tabular-nums">
-          {runningCount > 0 && (
-            <span className="text-info-foreground">
-              {gt("{count, plural, one {{count} agent running} other {{count} agents running}}", {
-                count: runningCount,
-              })}
-            </span>
-          )}
-          {needsCount > 0 && (
-            <span className="text-warning-foreground">
-              {gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-                count: needsCount,
-              })}
-            </span>
-          )}
-          {showCollapseAgents && (
-            <SidebarHeaderIconButton
-              label={gt("Collapse all threads")}
-              className="ms-auto"
-              onClick={agentExpansion.collapseAll}
-            >
-              <ChevronsDownUpIcon aria-hidden />
-            </SidebarHeaderIconButton>
-          )}
-        </div>
-      )}
       <SidebarChromeFooter />
     </SidebarFolderDrop>
   );

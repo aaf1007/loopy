@@ -1360,18 +1360,14 @@ describe("sidebar project profiles", () => {
       await userEvent.click(screen.getByRole("button", { name: "Show 7 more" }));
       expect(
         screen.container.querySelectorAll('[data-thread-item^="local:thread-1"]'),
-      ).toHaveLength(15);
+      ).toHaveLength(layout === "Inbox" ? 14 : 15);
       expect(vi.mocked(shelfHooks.useOlderSettledShelf).mock.lastCall?.[0].scopes).toEqual([
         { environmentId: local, projectIds: [app.id] },
         { environmentId: remote, projectIds: [website.id] },
       ]);
       if (layout === "Inbox") {
         const working = screen.getByTestId("sidebar-working-shelf-toggle");
-        expect(working.element().textContent).toMatch(/Working\s*1 task$/);
-        await userEvent.click(working);
-        await expect
-          .element(screen.getByText("Thread 102", { exact: true }))
-          .not.toBeInTheDocument();
+        expect(working.element().textContent).toMatch(/Working\s*1$/);
         await userEvent.click(working);
       } else {
         await expect
@@ -1516,82 +1512,6 @@ describe("sidebar project profiles", () => {
     await expect.element(screen.getByText("Thread 23")).toBeInTheDocument();
     expect(useUiStateStore.getState().activeProjectProfileId).toBeNull();
     expect(useUiStateStore.getState().projectProfiles[0]).toEqual(work);
-  });
-
-  it("offers a keyboard-accessible picker for tasks sharing a live checkout", async () => {
-    using stack = new DisposableStack();
-    const { app } = setup(stack, false);
-    vi.mocked(useQuietThreadShells).mockReturnValue([
-      asLaunchingThread({ ...threadShell(app.id, 710), runtime: null }),
-      asLaunchingThread({ ...threadShell(app.id, 711), runtime: null }),
-      { ...threadShell(app.id, 712), runtime: null },
-    ]);
-    await using screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    const buttons = screen.getByRole("button", { name: "Shared checkout", exact: true });
-    expect(buttons.elements()).toHaveLength(2);
-    await userEvent.click(buttons.first());
-    const peer = page.getByRole("menuitem", { name: "Thread 711" });
-    await expect.element(peer).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(peer).not.toBeInTheDocument();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(peer).toBeVisible();
-    await userEvent.click(peer);
-    await expect.element(peer).not.toBeInTheDocument();
-  });
-
-  it("keeps nested Inbox disclosures manual across attention changes and profile switches", async () => {
-    using stack = new DisposableStack();
-    const { app, select } = setup(stack, false);
-    const root = threadShell(app.id, 700);
-    const agent = (index: number, parent: EnvironmentThreadShell) => ({
-      ...threadShell(app.id, index),
-      lineage: {
-        rootThreadId: root.id,
-        parentThreadId: parent.id,
-        relationshipToParent: "subagent" as const,
-      },
-    });
-    const child = agent(701, root);
-    const grandchild = agent(702, child);
-    const shells = vi.mocked(useQuietThreadShells);
-    shells.mockReturnValue([root, child, { ...grandchild, hasPendingApprovals: true }]);
-    const key = "loopy:inbox:agents:work";
-    localStorage.removeItem(key);
-    stack.defer(() => localStorage.removeItem(key));
-    const view = () => (
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>
-    );
-    await using screen = await render(view());
-    const needs = screen.getByText("Needs you", { exact: true }).first();
-    await expect.element(needs).toBeInTheDocument();
-    const toggle = (id: number) =>
-      screen.container.querySelector<HTMLButtonElement>(
-        `[data-sidebar-row="agents:local:thread-${id}"]`,
-      )!;
-    expect(toggle(700).getAttribute("aria-expanded")).toBe("false");
-    await userEvent.click(toggle(700));
-    await userEvent.click(toggle(701));
-    const nested = screen.getByText("Thread 702", { exact: true });
-    await expect.element(nested).toBeVisible();
-    await select("home");
-    await select("work");
-    await expect.element(nested).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Collapse all threads" }));
-    expect(toggle(700).getAttribute("aria-expanded")).toBe("false");
-    await userEvent.click(toggle(700));
-    expect(toggle(701).getAttribute("aria-expanded")).toBe("false");
-    await userEvent.click(toggle(700));
-    shells.mockReturnValue([root, child, grandchild]);
-    await screen.rerender(view());
-    await expect.element(needs).not.toBeInTheDocument();
-    expect(toggle(700).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("restores the first visible row after insertions and clamps a missing row's offset", async () => {

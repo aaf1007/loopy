@@ -555,7 +555,7 @@ function useOpenedBySelection(selected: string | null) {
   return [expanded, setExpanded] as const;
 }
 
-export function FamilyReadStatus({ parent }: { parent: EnvironmentThreadShell }) {
+function FamilyReadStatus({ parent }: { parent: EnvironmentThreadShell }) {
   const gt = useGT();
   const result = useAtomValue(threadFamilies.familyAtom(parent.environmentId, parent.id));
   const status = threadFamilyRead(result);

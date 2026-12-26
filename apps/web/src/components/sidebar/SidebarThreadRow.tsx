@@ -1,5 +1,3 @@
-import type { InboxActivity } from "./inboxActivity";
-import { WorktreeName } from "./WorktreeName";
 import { BotBadge } from "../bots/BotAvatar";
 import { useAtomMount } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -61,7 +59,6 @@ import {
   TerminalIcon,
   Undo2Icon,
   UserRoundIcon,
-  UsersIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -269,9 +266,7 @@ function SidebarThreadTooltip({
   branchMismatch,
   terminalStatus,
   terminalProcessCount,
-  shared,
 }: {
-  shared?: InboxActivity["shared"] | undefined;
   thread: SidebarThreadSummary;
   project: ProjectFaviconProject | null;
   projectDisplayName: string | null;
@@ -334,16 +329,6 @@ function SidebarThreadTooltip({
           <div className="flex min-w-0 items-center gap-2">
             <FolderGit2Icon className="size-3 shrink-0 stroke-muted-foreground" />
             <MiddleTruncate value={formatWorktreePathForDisplay(worktreePath)} className="flex" />
-          </div>
-        ) : null}
-        {shared?.length ? (
-          <div className="border-t border-border pt-1 text-xs">
-            <span className="text-info-foreground">{gt("Shared checkout")}</span>
-            {shared.map((peer) => (
-              <div key={peer.id} className="truncate">
-                {peer.title}
-              </div>
-            ))}
           </div>
         ) : null}
         {branchMismatch ? (
@@ -599,11 +584,7 @@ type SidebarThreadRowProps = {
   // The Projects layout's rows, a card while the thread has a status and one line otherwise:
   // "folder" sits in a project, "line" outside one (Pinned and Threads).
   variant: "card" | "slim" | "folder" | "line";
-  inbox?: boolean;
-  childrenRunning?: boolean | undefined;
-  needsYou?: boolean | undefined;
-  shared?: InboxActivity["shared"] | undefined;
-  remote?: boolean;
+  /** Shown under a Projects layout row, such as its subagent summary. */
   below?: ReactNode;
   navigationParent?: string | undefined;
   inWorktree?: boolean | undefined;
@@ -791,89 +772,78 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const {
-    status: ownStatus,
-    isUnread,
-    isWoke,
-  } = resolveSidebarRowActivity(thread, {
+  const { status, isUnread, isWoke } = resolveSidebarRowActivity(thread, {
     localLastVisitedAt,
     wokeAt: props.wokeAt,
   });
-  const inbox = props.inbox;
-  const status = props.childrenRunning && ownStatus === "ready" ? "working" : ownStatus;
-  const shouldRecede =
-    !inbox &&
-    shouldRecedeSidebarThread({
-      status,
-      isUnread,
-      isWoke,
-      isActive: props.isActive,
-      isSelected,
-    });
+  const shouldRecede = shouldRecedeSidebarThread({
+    status,
+    isUnread,
+    isWoke,
+    isActive: props.isActive,
+    isSelected,
+  });
   const topStatus =
-    props.needsYou &&
-    (status === "ready" || status === "working" || status === "waiting" || status === "preparing")
-      ? { label: gt("Needs you"), icon: "input" as const, className: "text-warning-foreground" }
-      : status === "preparing" || status === "working"
+    status === "preparing" || status === "working"
+      ? {
+          label:
+            status === "preparing"
+              ? gt("Setting up")
+              : thread.goal?.status === "active"
+                ? gt("Goal", { $context: "thread status: working on a goal" })
+                : gt("Working", { $context: "thread status" }),
+          icon: "working" as const,
+          className: "text-info-foreground",
+        }
+      : status === "waiting"
         ? {
-            label:
-              status === "preparing"
-                ? gt("Setting up")
-                : thread.goal?.status === "active"
-                  ? gt("Goal", { $context: "thread status: working on a goal" })
-                  : gt("Working", { $context: "thread status" }),
-            icon: "working" as const,
-            className: "text-info-foreground",
+            label: gt("Waiting", { $context: "thread status" }),
+            icon: "waiting" as const,
+            className: "text-muted-foreground",
           }
-        : status === "waiting"
+        : status === "approval"
           ? {
-              label: gt("Waiting", { $context: "thread status" }),
-              icon: "waiting" as const,
-              className: "text-muted-foreground",
+              label: gt("Approval", { $context: "thread status: needs approval" }),
+              icon: "approval" as const,
+              className: "text-warning-foreground",
             }
-          : status === "approval"
+          : status === "input"
             ? {
-                label: gt("Approval", { $context: "thread status: needs approval" }),
-                icon: "approval" as const,
-                className: "text-warning-foreground",
+                label: gt("Input", { $context: "thread status: needs user input" }),
+                icon: "input" as const,
+                className: "text-indigo-600 dark:text-indigo-300",
               }
-            : status === "input"
+            : status === "request"
               ? {
-                  label: gt("Input", { $context: "thread status: needs user input" }),
-                  icon: "input" as const,
-                  className: "text-indigo-600 dark:text-indigo-300",
+                  label: gt("Request", { $context: "thread status: guest request" }),
+                  icon: "request" as const,
+                  className: "text-guest-foreground",
                 }
-              : status === "request"
+              : status === "limited"
                 ? {
-                    label: gt("Request", { $context: "thread status: guest request" }),
-                    icon: "request" as const,
-                    className: "text-guest-foreground",
+                    label: gt("Limited", { $context: "thread status: usage limited" }),
+                    icon: "failed" as const,
+                    className: "text-warning-foreground",
                   }
-                : status === "limited"
+                : status === "failed"
                   ? {
-                      label: gt("Limited", { $context: "thread status: usage limited" }),
+                      label: gt("Failed", { $context: "thread status" }),
                       icon: "failed" as const,
-                      className: "text-warning-foreground",
+                      className: "text-error-foreground",
                     }
-                  : status === "failed"
+                  : isWoke
                     ? {
-                        label: gt("Failed", { $context: "thread status" }),
-                        icon: "failed" as const,
-                        className: "text-error-foreground",
+                        label: gt("Woke", { $context: "thread status: woke from snooze" }),
+                        icon: "woke" as const,
+                        className: "text-warning-foreground",
                       }
-                    : isWoke
+                    : isUnread
                       ? {
-                          label: gt("Woke", { $context: "thread status: woke from snooze" }),
-                          icon: "woke" as const,
-                          className: "text-warning-foreground",
+                          label: gt("Done", { $context: "thread status" }),
+                          icon: "done" as const,
+                          className: "text-success-foreground",
                         }
-                      : isUnread
-                        ? {
-                            label: gt("Done", { $context: "thread status" }),
-                            icon: "done" as const,
-                            className: "text-success-foreground",
-                          }
-                        : null;
+                      : null;
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -899,7 +869,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
-      shared={props.shared}
       project={props.project}
       projectDisplayName={props.projectDisplayName}
       environmentLabel={props.environmentLabel}
@@ -996,7 +965,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const handleSnoozePreset = (preset: Pick<SnoozePreset, "snoozedUntil">) => {
     onSnooze(threadRef, preset);
   };
-  const [sharingOpen, setSharingOpen] = useState(false);
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
   // The React Compiler caches render results on their inputs, so a clock read
   // here would stay frozen until `thread` changes and a queued-turn gate would
@@ -1056,11 +1024,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
-    props.needsYou && "border-s-2 border-warning-foreground",
-    props.needsYou &&
-      !props.isActive &&
-      !isSelected &&
-      "bg-warning-foreground/10 hover:bg-warning-foreground/15",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     props.sortable?.isDragging &&
@@ -1429,36 +1392,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   data-tour="status"
                   className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}
                 >
-                  {inbox && topStatus.icon === "working" ? (
-                    <span aria-hidden className="size-2 rounded-full bg-info-foreground" />
-                  ) : (
-                    <TopStatusIcon icon={topStatus.icon} className="size-4" />
-                  )}
+                  <TopStatusIcon icon={topStatus.icon} className="size-4" />
                   {/* Not a live region: a collapsed sidebar is inert, so
                       BackgroundThreadAnnouncer and the open thread's
                       timeline speak status changes instead. */}
-                  <span
-                    className={cn(
-                      inbox &&
-                        (topStatus.icon === "done" ||
-                          (status === "working" &&
-                            topStatus.icon === "working" &&
-                            thread.goal?.status !== "active")) &&
-                        "sr-only",
-                    )}
-                  >
-                    {topStatus.label}
-                  </span>
-                  {inbox && topStatus.icon === "done" ? (
-                    <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-                  ) : topStatus.icon === "working" ? (
+                  {topStatus.label}
+                  {status === "preparing" || status === "working" ? (
                     <span aria-hidden>
                       <WorkingDuration
                         environmentId={thread.environmentId}
-                        startedAt={ownStatus === "ready" ? null : resolveWorkingStartedAt(thread)}
+                        startedAt={resolveWorkingStartedAt(thread)}
                       />
                     </span>
-                  ) : topStatus.icon === "waiting" ? (
+                  ) : status === "waiting" ? (
                     <span aria-hidden>
                       <WorkingDuration
                         environmentId={thread.environmentId}
@@ -1745,17 +1691,12 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto] [contain-intrinsic-size:auto_78px]",
-        !inbox && metaLineEmpty && "[contain-intrinsic-size:auto_60px]",
-        inbox && "[contain-intrinsic-size:auto_56px]",
+        metaLineEmpty && "[contain-intrinsic-size:auto_60px]",
         sortable?.isDragging && "relative z-20",
         worktreeIndentClassName,
       )}
     >
-      <Tooltip
-        disabled={
-          isRenaming || snoozeMenuOpen || (sharingOpen && !!props.shared) || sortable?.isDragging
-        }
-      >
+      <Tooltip disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging}>
         <TooltipTrigger
           render={
             <div
@@ -1777,110 +1718,29 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             />
           }
         >
-          {inbox ? (
-            <div className="@container/inbox relative z-10 px-(--sidebar-row-content-inset) py-2">
-              <div className="flex h-5 min-w-0 items-center gap-1.5">
-                {draftIndicator}
-                {pinIndicator}
-                {thread.bot && <BotBadge environmentId={thread.environmentId} id={thread.bot.id} />}
-                {title}
-                {isRegeneratingTitle && (
-                  <span role="status" className="sr-only">
-                    <T>Regenerating title</T>
-                  </span>
-                )}
-                {statusSlot}
-              </div>
-              <div className="mt-1 flex h-4 min-w-0 items-center gap-1.5 text-xs text-secondary-label">
-                {props.project && (
-                  <ProjectFavicon project={props.project} className="size-3.5 shrink-0" />
-                )}
-                {props.projectDisplayName && (
-                  <span className="flex min-w-0 max-w-[36%]">
-                    <MiddleTruncate value={props.projectDisplayName} tail={5} showTitle={false} />
-                  </span>
-                )}
-                {props.remote && props.environmentLabel && (
-                  <span className="min-w-0 max-w-[24%] truncate">{props.environmentLabel}</span>
-                )}
-                {(checkoutThread.branch || checkoutThread.worktreePath) && (
-                  <>
-                    <GitBranchIcon aria-hidden className="size-3 shrink-0" />
-                    <span className="flex min-w-0 flex-1">
-                      <WorktreeName
-                        name={
-                          checkoutThread.branch ||
-                          checkoutThread.worktreePath?.split(/[\\/]/).at(-1) ||
-                          ""
-                        }
-                      />
-                    </span>
-                  </>
-                )}
-                <span className="ms-auto flex shrink-0 items-center gap-1">
-                  {props.shared && (
-                    <Menu onOpenChange={setSharingOpen}>
-                      <MenuTrigger
-                        render={
-                          <InlineButton
-                            aria-label={gt("Shared checkout")}
-                            onPointerDown={(event) => event.stopPropagation()}
-                            onClick={(event) => event.stopPropagation()}
-                            onDoubleClick={(event) => event.stopPropagation()}
-                          />
-                        }
-                      >
-                        <span className="inline-flex items-center gap-1 text-info-foreground">
-                          <UsersIcon className="size-3.5" />
-                          <span className="@max-[15rem]/inbox:sr-only">{gt("Shared")}</span>
-                        </span>
-                      </MenuTrigger>
-                      <MenuPopup side="right" align="start">
-                        {props.shared.map((peer) => (
-                          <MenuItem
-                            key={peer.id}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onThreadActivate(scopeThreadRef(peer.environmentId, peer.id));
-                            }}
-                          >
-                            <span className="max-w-64 truncate">{peer.title}</span>
-                          </MenuItem>
-                        ))}
-                      </MenuPopup>
-                    </Menu>
-                  )}
-                  {terminalStatusIcon}
-                  {prBadge}
-                  {issueBadge}
+          <div
+            className={cn(
+              "relative z-10 h-[4.875rem] px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+              metaLineEmpty && "h-auto",
+            )}
+          >
+            <div className="flex h-5 min-w-0 items-center gap-1.5">
+              {draftIndicator}
+              {cardContext}
+              {statusSlot}
+            </div>
+            <div className="mt-1 flex min-w-0 items-center gap-1.5">
+              {thread.bot && <BotBadge environmentId={thread.environmentId} id={thread.bot.id} />}
+              {title}
+              {isRegeneratingTitle ? (
+                <span role="status" className="sr-only">
+                  <T>Regenerating title</T>
                 </span>
-              </div>
+              ) : null}
+              {metaLineEmpty && !props.inWorktree ? providerStack : null}
             </div>
-          ) : (
-            <div
-              className={cn(
-                "relative z-10 h-[4.875rem] px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
-                metaLineEmpty && "h-auto",
-              )}
-            >
-              <div className="flex h-5 min-w-0 items-center gap-1.5">
-                {draftIndicator}
-                {cardContext}
-                {statusSlot}
-              </div>
-              <div className="mt-1 flex min-w-0 items-center gap-1.5">
-                {thread.bot && <BotBadge environmentId={thread.environmentId} id={thread.bot.id} />}
-                {title}
-                {isRegeneratingTitle ? (
-                  <span role="status" className="sr-only">
-                    <T>Regenerating title</T>
-                  </span>
-                ) : null}
-                {metaLineEmpty && !props.inWorktree ? providerStack : null}
-              </div>
-              {metaLine}
-            </div>
-          )}
+            {metaLine}
+          </div>
         </TooltipTrigger>
         {detailsTooltip}
       </Tooltip>
