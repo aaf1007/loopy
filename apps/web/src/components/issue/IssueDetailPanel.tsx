@@ -50,6 +50,7 @@ import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { isStrayEscape } from "~/lib/escapeKey";
 import { cn } from "~/lib/utils";
 import { PullRequestMetaRow, PullRequestSection } from "../pullRequest/PullRequestSummaryTab";
 import { toastManager } from "../ui/toast";
@@ -672,7 +673,11 @@ export function IssueDetailPanel({
                 disabled={saving}
                 onChange={(event) => setTitleDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape") setEditing(null);
+                  if (event.key !== "Escape") return;
+                  event.stopPropagation();
+                  if (isStrayEscape(event.nativeEvent)) return;
+                  event.preventDefault();
+                  setEditing(null);
                 }}
               />
               <Button type="submit" size="sm" disabled={saving}>
