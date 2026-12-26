@@ -114,7 +114,7 @@ export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
   /** A muted trailing count. */
-  count: number;
+  count: number | string;
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
@@ -136,7 +136,13 @@ export function SidebarSectionHeader(props: {
         data-sidebar-row={`shelf:${shelf}`}
         onClick={props.toggle.onToggle}
         expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
+        tone={
+          props.isDropTarget || shelf === "working"
+            ? "accent"
+            : props.dragging
+              ? "emphasized"
+              : "muted"
+        }
         data-testid={`sidebar-${shelf}-shelf-toggle`}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
