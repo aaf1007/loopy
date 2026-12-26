@@ -174,7 +174,12 @@ describe("webhook route", () => {
       });
       const send = (token: string) =>
         Effect.promise(() =>
-          handler(post(`/api/hooks/studio-abc/${token}?b=2`, "{}", { "X-GitHub-Event": "push" })),
+          handler(
+            post(`/api/hooks/studio-abc/${token}?b=2`, "{}", {
+              "X-GitHub-Event": "push",
+              Cookie: "t3_session=session-secret",
+            }),
+          ),
         );
       const accepted = yield* send("tok");
       expect(accepted.status).toBe(202);
@@ -191,6 +196,7 @@ describe("webhook route", () => {
           headers: { "x-github-event": "push" },
         },
       });
+      expect(automationDeliveries[0]?.request.headers).not.toHaveProperty("cookie");
       yield* Effect.promise(dispose);
     }),
   );
@@ -268,6 +274,30 @@ describe("webhook route", () => {
       expect(received[0]?.relayDeliveryId).toBeUndefined();
     }),
   );
+
+  it("keeps a browser's session cookie out of the request a task reads", async () => {
+    const received: Array<WebhookTriggerRequest> = [];
+    const { handler, dispose } = handlerFor((request) => {
+      received.push(request);
+      return Effect.succeed({
+        _tag: "accepted",
+        deliveryId: ScheduledTaskWebhookDeliveryId.make("delivery:1"),
+        outcome: "accepted",
+      });
+    });
+    try {
+      const response = await handler(
+        new Request("http://env.local/api/hooks/id/tok", {
+          headers: { Cookie: "t3_session=session-secret", "x-github-event": "push" },
+        }),
+      );
+      expect(response.status).toBe(202);
+      expect(received[0]?.headers).not.toHaveProperty("cookie");
+      expect(received[0]?.headers["x-github-event"]).toBe("push");
+    } finally {
+      await dispose();
+    }
+  });
 
   it("maps service outcomes to status codes and names each outcome for the relay", async () => {
     const deliveryId = ScheduledTaskWebhookDeliveryId.make("delivery:1");
