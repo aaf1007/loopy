@@ -141,9 +141,11 @@ export interface Preferences {
   /** Whether pull requests or issues last held the tab bar slot they share. */
   readonly sharedSlotTab?: "pullRequests" | "issues";
   readonly pullRequestHideTestFiles?: boolean;
+  readonly pullRequestHideViewedFiles?: boolean;
   readonly diffIgnoreWhitespace?: boolean;
   /** Which hidden-by-default PR activity is shown: bot comments and resolved or dismissed ones. */
   readonly pullRequestActivityVisibility?: PullRequestActivityVisibility;
+  readonly pullRequestNewestFirst?: boolean;
   readonly pullRequestMergeMethod?: PullRequestMergeMethod;
   readonly liveActivitiesEnabled?: boolean;
   /** Which thread states alert this device. Named after the relay's flags; unset means on. */
@@ -246,8 +248,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     hiddenNavigationTabs?: readonly string[];
     sharedSlotTab?: "pullRequests" | "issues";
     pullRequestHideTestFiles?: boolean;
+    pullRequestHideViewedFiles?: boolean;
     diffIgnoreWhitespace?: boolean;
     pullRequestActivityVisibility?: PullRequestActivityVisibility;
+    pullRequestNewestFirst?: boolean;
     pullRequestMergeMethod?: PullRequestMergeMethod;
     liveActivitiesEnabled?: boolean;
     notifyOnApproval?: boolean;
@@ -314,12 +318,19 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.pullRequestHideTestFiles = parsed.pullRequestHideTestFiles;
   }
 
+  if (typeof parsed.pullRequestHideViewedFiles === "boolean") {
+    preferences.pullRequestHideViewedFiles = parsed.pullRequestHideViewedFiles;
+  }
+
   if (typeof parsed.diffIgnoreWhitespace === "boolean") {
     preferences.diffIgnoreWhitespace = parsed.diffIgnoreWhitespace;
   }
 
   if (isPullRequestActivityVisibility(parsed.pullRequestActivityVisibility)) {
     preferences.pullRequestActivityVisibility = parsed.pullRequestActivityVisibility;
+  }
+  if (typeof parsed.pullRequestNewestFirst === "boolean") {
+    preferences.pullRequestNewestFirst = parsed.pullRequestNewestFirst;
   }
 
   if (isPullRequestMergeMethod(parsed.pullRequestMergeMethod)) {

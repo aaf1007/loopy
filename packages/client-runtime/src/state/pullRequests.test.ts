@@ -2006,6 +2006,33 @@ it.effect("shares checks reads across reference property order", () =>
   }),
 );
 
+it.effect("shares viewed-files reads across reference property order", () =>
+  Effect.gen(function* () {
+    let reads = 0;
+    const client = {
+      [WS_METHODS.pullRequestsSubscribeRefreshes]: () => Stream.never,
+      [WS_METHODS.pullRequestsFilesViewed]: () =>
+        Effect.sync(() => {
+          reads += 1;
+          return { files: [], truncated: false };
+        }),
+    } as unknown as WsRpcProtocolClient;
+    const { atoms, registry } = yield* makeTestRuntime(client);
+    const projectId = ProjectId.make("project-1");
+    const screen = atoms.filesViewed({
+      environmentId: TARGET.environmentId,
+      input: { projectId, repository: "acme/web", number: 1, host: "github.com" },
+    });
+    const headMoved = atoms.filesViewed({
+      environmentId: TARGET.environmentId,
+      input: { projectId, host: "github.com", repository: "acme/web", number: 1 },
+    });
+    yield* AtomRegistry.getResult(registry, screen);
+    yield* AtomRegistry.getResult(registry, headMoved);
+    expect(reads).toBe(1);
+  }),
+);
+
 it.effect("keeps live detail reads separate from reads that allow stale data", () =>
   Effect.gen(function* () {
     let reads = 0;
