@@ -6,6 +6,8 @@ import {
   issuePicksAfterFailedWrite,
   issuePicksFor,
   issueWriteAfterPicks,
+  matchingIssueAssignees,
+  matchingIssueLabels,
   noIssuePicks,
   type IssuePicks,
 } from "./issueSelection.ts";
@@ -13,6 +15,31 @@ import { emptySelection, toggleSelection } from "./pullRequestSelection.ts";
 
 const label = (name: string) => ({ name, color: null, description: null });
 const person = (login: string, id: string) => ({ login, id, name: null, avatarUrl: null });
+
+describe("issue picker search", () => {
+  it("finds labels by names and descriptions typed without their accents", () => {
+    const labels = [
+      label("Priorité"),
+      { ...label("ux"), description: "Expérience utilisateur" },
+      label("Κόσμος"),
+      label("bug"),
+    ];
+    const names = (query: string) => matchingIssueLabels(labels, query).map((entry) => entry.name);
+    expect(names("priorite")).toEqual(["Priorité"]);
+    expect(names("experience")).toEqual(["ux"]);
+    expect(names("ux exp")).toEqual(["ux"]);
+    expect(names("ΚΌΣ")).toEqual(["Κόσμος"]);
+    expect(names("  ")).toEqual(["Priorité", "ux", "Κόσμος", "bug"]);
+  });
+
+  it("finds people by names typed without their accents", () => {
+    const people = [{ ...person("jmo", "u1"), name: "José Müller" }, person("theo", "u2")];
+    const ids = (query: string) => matchingIssueAssignees(people, query).map((entry) => entry.id);
+    expect(ids("jose mul")).toEqual(["u1"]);
+    expect(ids("THEO")).toEqual(["u2"]);
+    expect(ids(" ")).toEqual(["u1", "u2"]);
+  });
+});
 
 describe("issue picker picks", () => {
   it("writes the whole label set once, and nothing when the picks cancel out", () => {

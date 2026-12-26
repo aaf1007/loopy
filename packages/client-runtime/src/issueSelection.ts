@@ -1,9 +1,34 @@
 import type { IssueAssigneeCandidate, IssueDetail, IssueLabelCandidate } from "@t3tools/contracts";
+import { foldSearchText } from "@t3tools/shared/path";
 
 import { selectionChanges, type SelectionDraft } from "./pullRequestSelection.ts";
 
 type Labelled = Pick<IssueDetail, "labels">;
 type Assigned = Pick<IssueDetail, "assignees">;
+
+/** A label picker's candidates a query matches by name or description, accents ignored, in host order. */
+export function matchingIssueLabels(
+  labels: ReadonlyArray<IssueLabelCandidate>,
+  query: string,
+): ReadonlyArray<IssueLabelCandidate> {
+  const needle = foldSearchText(query.trim());
+  if (needle.length === 0) return labels;
+  return labels.filter((label) =>
+    foldSearchText(`${label.name} ${label.description ?? ""}`).includes(needle),
+  );
+}
+
+/** An assignee picker's candidates a query matches by login or name, accents ignored, in host order. */
+export function matchingIssueAssignees(
+  assignees: ReadonlyArray<IssueAssigneeCandidate>,
+  query: string,
+): ReadonlyArray<IssueAssigneeCandidate> {
+  const needle = foldSearchText(query.trim());
+  if (needle.length === 0) return assignees;
+  return assignees.filter((candidate) =>
+    foldSearchText(`${candidate.login} ${candidate.name ?? ""}`).includes(needle),
+  );
+}
 
 /**
  * An issue write replaces the whole set, so a picker's picks become one write when it closes.

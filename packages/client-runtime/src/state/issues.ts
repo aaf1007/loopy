@@ -26,6 +26,7 @@ import {
   createEnvironmentRpcQueryAtomFamily,
   createEnvironmentRpcSubscriptionAtomFamily,
   createEnvironmentQueryAtomFamily,
+  isAwaitingAnswer,
 } from "./runtime.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -195,7 +196,7 @@ export function createIssueEnvironmentAtoms<R, E>(
     WeakMap<Atom.Atom<unknown>, symbol>
   >();
   type ListRequest = ReturnType<typeof request<typeof WS_METHODS.issuesList>>;
-  const list = createEnvironmentQueryAtomFamily(runtime, {
+  const listQuery = createEnvironmentQueryAtomFamily(runtime, {
     label: "environment-data:issues:list",
     staleTimeMs: 30_000,
     execute: Effect.fnUntraced(function* (
@@ -224,6 +225,12 @@ export function createIssueEnvironmentAtoms<R, E>(
       );
     }),
   });
+  // An issue must carry every label asked for, so their order is not part of the listing's key.
+  const list = ({ environmentId, input }: IssueListTarget) =>
+    listQuery({
+      environmentId,
+      input: input.labels === undefined ? input : { ...input, labels: [...input.labels].sort() },
+    });
   return {
     /** The threads an issue is linked to, reread when the server signals a link changed. */
     linkedThreads: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -356,9 +363,16 @@ export interface MergedIssueList {
   /** The first environment that failed outright; the others may still have answered. */
   readonly error: string | null;
   readonly isPending: boolean;
+  /** A target is reading and has not failed; a retry after a failure is pending but not this. */
+  readonly awaitingFirstAnswer: boolean;
 }
 
-const NO_ISSUE_LISTS: MergedIssueList = { answers: [], error: null, isPending: false };
+const NO_ISSUE_LISTS: MergedIssueList = {
+  answers: [],
+  error: null,
+  isPending: false,
+  awaitingFirstAnswer: false,
+};
 
 function refreshFailed<Target, A, E>(
   registry: AtomRegistry.AtomRegistry,
@@ -400,14 +414,16 @@ export function createMergedIssueListAtoms<E>(
       const answers: Array<readonly [EnvironmentId, IssueListResult]> = [];
       let error: string | null = null;
       let isPending = false;
+      let awaitingFirstAnswer = false;
       for (const target of JSON.parse(key) as ReadonlyArray<IssueListTarget>) {
         const result = get(list(target));
         isPending ||= result.waiting;
+        awaitingFirstAnswer ||= isAwaitingAnswer(result);
         if (result._tag === "Failure" && error === null) error = formatError(result.cause);
         const value = Option.getOrNull(AsyncResult.value(result));
         if (value !== null) answers.push([target.environmentId, value]);
       }
-      return { answers, error, isPending };
+      return { answers, error, isPending, awaitingFirstAnswer };
     }).pipe(Atom.withLabel(`issues:merged-list:${key}`)),
   );
   const refresh = (
