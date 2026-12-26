@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   prompts: [] as TextInputDialogRequest[],
   confirms: [] as { title: string; message?: string; onConfirm: () => Promise<void> }[],
   alerts: [] as { title: string; message: string | undefined }[],
+  drafts: [] as { key: string; movedTo?: string }[],
 }));
 
 vi.mock("react", () => ({ useRef: (current: unknown) => ({ current }) }));
@@ -63,8 +64,12 @@ vi.mock("../../state/use-composer-drafts", async () => {
   return {
     composerDraftsAtom: Atom.make({}).pipe(Atom.keepAlive),
     waitForComposerDraftsLoaded: async () => {},
-    findNewTaskDraftKeys: () => [],
-    clearComposerDraft: () => {},
+    findNewTaskDraftKeys: (_drafts: unknown, project: { projectId: string }) => [
+      `draft-${project.projectId}`,
+    ],
+    clearComposerDraft: (key: string) => void state.drafts.push({ key }),
+    retargetNewTaskDraft: (key: string, project: { projectId: string }) =>
+      void state.drafts.push({ key, movedTo: project.projectId }),
   };
 });
 
@@ -110,6 +115,7 @@ beforeEach(() => {
   state.prompts = [];
   state.confirms = [];
   state.alerts = [];
+  state.drafts = [];
   connect(laptop, server);
 });
 
@@ -217,6 +223,7 @@ describe("removing a project", () => {
     expect(state.requests).toEqual([
       { action: "delete", environmentId: laptop, input: { projectId: "app-laptop", force: true } },
     ]);
+    expect(state.drafts).toEqual([{ key: "draft-app-laptop", movedTo: "app-server" }]);
   });
 
   it("removes the project from every machine when all are shown", async () => {
@@ -225,6 +232,16 @@ describe("removing a project", () => {
     expect(state.confirms[0]!.title).toBe("Remove project");
     await state.confirms[0]!.onConfirm();
     expect(requestedEnvironments()).toEqual([laptop, server]);
+    expect(state.drafts).toEqual([{ key: "draft-app-laptop" }, { key: "draft-app-server" }]);
+  });
+
+  it("moves the drafts of a removed checkout to the one whose removal failed", async () => {
+    state.failing.add(server);
+    useProjectActions().remove(scopeFor(null));
+
+    await state.confirms[0]!.onConfirm();
+    expect(requestedEnvironments()).toEqual([laptop, server]);
+    expect(state.drafts).toEqual([{ key: "draft-app-laptop", movedTo: "app-server" }]);
   });
 
   it("checks access again after the question", async () => {
