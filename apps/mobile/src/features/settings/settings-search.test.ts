@@ -59,6 +59,7 @@ describe("filterSettingsSections", () => {
     },
     { query: "default model", expected: [["Server settings", ["Threads"]]] },
     { query: "fallback model", expected: [["Server settings", ["Threads"]]] },
+    { query: "swipe", expected: [["Server settings", ["Threads"]]] },
     {
       query: "pull requests",
       expected: [["Server settings", ["Threads", "Source control & issues"]]],

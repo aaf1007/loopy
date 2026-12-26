@@ -108,6 +108,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("last project", { $context: "settings search keyword" }),
   ],
   SettingsThreads: [
+    msg("Swipe actions"),
+    msg("Full swipe"),
     msg("new threads", { $context: "settings search keyword" }),
     msg("default model", { $context: "settings search keyword" }),
     msg("fallback model", { $context: "settings search keyword" }),

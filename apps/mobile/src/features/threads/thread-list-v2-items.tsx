@@ -37,8 +37,16 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { memo, useCallback, useMemo, useState, type ComponentProps } from "react";
-import { Platform, Pressable, Text as RNText, useWindowDimensions, View } from "react-native";
+import { memo, useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
+import {
+  Platform,
+  Pressable,
+  Text as RNText,
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+  type GestureResponderEvent,
+} from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
@@ -72,7 +80,7 @@ import {
 } from "../../state/thread-pr-presentation";
 import { useThreadPr } from "../../state/use-thread-pr";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
-import { ThreadSwipeable } from "../home/thread-swipe-actions";
+import { ThreadSwipeable, type ThreadSwipeAccessibility } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
@@ -81,6 +89,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
+  canMarkThreadUnread,
   resolveThreadListV2SnoozeGateExpiryMs,
   resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SnoozePresets,
@@ -89,10 +98,12 @@ import {
   resolveThreadListV2Status,
   resolveThreadListV2ProviderDrivers,
   resolveThreadListV2SwipeActions,
+  resolveThreadSwipeButtons,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
   type ThreadListV2Status,
 } from "./threadListV2";
+import type { ThreadSwipePreferences } from "./threadSwipePreferences";
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { shouldRecedeThreadRow } from "./thread-row-emphasis";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
@@ -698,8 +709,10 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         simultaneousWith={props.simultaneousSwipeGesture}
         threadTitle={pendingTask.title}
       >
-        {() => (
+        {(_close, swipeAccessibility) => (
           <Menu
+            {...swipeAccessibility}
+            accessibilityLabel={pendingTask.title}
             actions={(isDraft ? DRAFT_TASK_MENU_ACTIONS : PENDING_TASK_MENU_ACTIONS).map(
               (action) => ({
                 ...action,
@@ -710,12 +723,11 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             shouldOpenOnLongPress
           >
             <RowPressable
+              {...swipeAccessibility}
               accessibilityHint={
                 isDraft
-                  ? gt("Opens the draft in the new task composer. Swipe left to discard.")
-                  : gt(
-                      "Sends when the environment reconnects. Opens the task for editing. Swipe left to delete.",
-                    )
+                  ? gt("Opens the draft in the new task composer.")
+                  : gt("Sends when the environment reconnects. Opens the task for editing.")
               }
               accessibilityLabel={pendingTask.title}
               accessibilityRole="button"
@@ -760,6 +772,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
+  readonly threadSwipes?: ThreadSwipePreferences;
   readonly pane?: "screen" | "sidebar";
   readonly showTrailingDivider?: boolean;
   readonly selected?: boolean;
@@ -837,7 +850,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const pinnedRow = props.pinned === true;
   const dormant = useSwipeRowDormant(props.activationKey);
 
-  const selectThread = () => onSelectThread(thread);
   const { providerDrivers, providerIconUrl } = useMemo(() => {
     const provider = props.providers?.find(
       (candidate) =>
@@ -990,14 +1002,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     },
     m,
   );
-  const snoozePresetActions = useMemo<MenuAction[]>(
+  const snoozePresetActions = useMemo(
     () => [
       ...snoozePresets.map((preset) => ({
         id: `snooze:${preset.id}`,
         title: preset.label,
         subtitle: preset.whenLabel,
       })),
-      { id: "snooze:custom", title: gt("Custom…", { $context: "custom snooze time" }) },
+      {
+        id: "snooze:custom",
+        title: gt("Custom…", { $context: "custom snooze time" }),
+        subtitle: "",
+      },
     ],
     [gt, snoozePresets],
   );
@@ -1063,6 +1079,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
+  const canMarkUnread = canMarkThreadUnread(thread);
   const titleMenuItems = useMemo<MenuAction[]>(
     () => [
       {
@@ -1077,7 +1094,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         },
         m,
       ),
-      ...(thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime)
+      ...(canMarkUnread
         ? [{ id: "mark-unread", title: gt("Mark unread"), image: "envelope.badge" }]
         : []),
       ...(canTurnIntoProject
@@ -1092,11 +1109,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : []),
     ],
     [
+      canMarkUnread,
       canTurnIntoProject,
       gt,
       m,
       props.titleRegenerationSupported,
-      thread.latestRun,
       thread.runtime,
       isRegeneratingTitle,
     ],
@@ -1306,14 +1323,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       props.snoozePresets,
     ],
   );
-  const primaryAction = useMemo(() => {
+  const defaultAction = useMemo(() => {
     if (swipeActions.primary === "archive") {
       return {
         accessibilityLabel: gt("Archive {title}", { title: thread.title }),
         icon: "archivebox" as const,
         label: gt("Archive", { $context: "verb, thread action" }),
-        swipeHint: gt("Opens the thread. Swipe left to archive."),
-        swipeSnoozeHint: gt("Opens the thread. Swipe left for archive and snooze actions."),
         onPress: handleArchive,
       };
     }
@@ -1322,8 +1337,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityLabel: gt("Wake {title} now", { title: thread.title }),
         icon: "clock" as const,
         label: gt("Wake", { $context: "verb, thread action" }),
-        swipeHint: gt("Opens the thread. Swipe left to wake."),
-        swipeSnoozeHint: gt("Opens the thread. Swipe left for wake and snooze actions."),
         onPress: handleUnsnooze,
       };
     }
@@ -1332,16 +1345,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           accessibilityLabel: gt("Un-settle {title}", { title: thread.title }),
           icon: "arrow.uturn.backward" as const,
           label: gt("Un-settle", { $context: "verb, thread action" }),
-          swipeHint: gt("Opens the thread. Swipe left to un-settle."),
-          swipeSnoozeHint: gt("Opens the thread. Swipe left for un-settle and snooze actions."),
           onPress: handleUnsettle,
         }
       : {
           accessibilityLabel: gt("Settle {title}", { title: thread.title }),
           icon: "checkmark" as const,
           label: gt("Settle", { $context: "verb, thread action" }),
-          swipeHint: gt("Opens the thread. Swipe left to settle."),
-          swipeSnoozeHint: gt("Opens the thread. Swipe left for settle and snooze actions."),
           onPress: handleSettle,
         };
   }, [
@@ -1353,28 +1362,55 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     swipeActions.primary,
     thread.title,
   ]);
-  const secondaryAction = useMemo(
-    () =>
-      swipeActions.secondary === "snooze"
-        ? {
-            accessibilityLabel: gt("Choose when to snooze {title}", { title: thread.title }),
-            icon: "clock" as const,
-            label: gt("Snooze", { $context: "verb, thread action" }),
-            menu: {
-              actions: snoozePresetActions,
-              onPressAction: handleMenuAction,
-              title: gt("Snooze until"),
-            },
-            onPress: () => undefined,
-          }
-        : null,
-    [gt, handleMenuAction, snoozePresetActions, swipeActions.secondary, thread.title],
+  const buttons = resolveThreadSwipeButtons(
+    swipeActions,
+    props.threadSwipes,
+    thread,
+    canOperateThread,
+    props.pinningSupported,
   );
-  const swipeAccessibilityHint = !canOperateThread
-    ? gt("Opens the thread")
-    : secondaryAction === null
-      ? primaryAction.swipeHint
-      : primaryAction.swipeSnoozeHint;
+  function swipeButton(id: typeof buttons.primary) {
+    if (id === null) return null;
+    if (id === swipeActions.primary) return defaultAction;
+    if (id === "snooze") {
+      const title = gt("Snooze until");
+      return {
+        accessibilityLabel: gt("Choose when to snooze {title}", { title: thread.title }),
+        icon: "clock" as const,
+        label: gt("Snooze", { $context: "verb, thread action" }),
+        menu: { actions: snoozePresetActions, onPressAction: handleMenuAction, title },
+        onPress: () =>
+          Dialog.choose(
+            title,
+            snoozePresetActions.map((item) => ({
+              text: [item.title, item.subtitle].filter(Boolean).join(" · "),
+              onPress: () => handleMenuAction({ nativeEvent: { event: item.id } }),
+            })),
+          ),
+      };
+    }
+    const [label, icon] =
+      id === "pin"
+        ? ([gt("Pin", { $context: "verb, thread action" }), "pin"] as const)
+        : id === "unpin"
+          ? ([gt("Unpin", { $context: "verb, thread action" }), "pin.slash"] as const)
+          : id === "copy-thread"
+            ? ([gt("Copy"), "text.bubble"] as const)
+            : ([
+                gt("Unread", { $context: "short swipe button to mark a thread unread" }),
+                "envelope.badge",
+              ] as const);
+    const name =
+      id === "copy-thread" ? gt("Copy thread") : id === "mark-unread" ? gt("Mark unread") : label;
+    return {
+      label,
+      icon,
+      accessibilityLabel: `${name}, ${thread.title}`,
+      onPress: () => handleMenuAction({ nativeEvent: { event: id } }),
+    };
+  }
+  const primaryAction = swipeButton(buttons.primary ?? buttons.secondary);
+  const secondaryAction = buttons.primary === null ? null : swipeButton(buttons.secondary);
 
   const titleTextInset = props.project || thread.bot ? projectIconSize + 8 : 0;
   const cardContent = (
@@ -1652,26 +1688,51 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     cardContent
   );
 
-  const rowContent = (close: () => void) =>
+  // Without a swipeable, Pressable treats a drag across the row as a tap.
+  const pressStartX = useRef<number | null>(null);
+  const rowPress = (close: () => void) => ({
+    onPressIn:
+      primaryAction === null
+        ? (event: GestureResponderEvent) => {
+            pressStartX.current = event.nativeEvent.pageX;
+          }
+        : undefined,
+    onPress: (event: GestureResponderEvent) => {
+      if (
+        primaryAction === null &&
+        pressStartX.current !== null &&
+        Math.abs(event.nativeEvent.pageX - pressStartX.current) > 8
+      )
+        return;
+      close();
+      onSelectThread(thread);
+    },
+  });
+  // iOS exposes the menu around the row to VoiceOver, not the row, so both carry the actions.
+  const rowAccessibility = (swipe?: ThreadSwipeAccessibility) => ({
+    accessibilityActions: [
+      ...(variant === "card" ? rowAccessibilityActions : []),
+      ...(swipe?.accessibilityActions ?? []),
+    ],
+    onAccessibilityAction: (event: AccessibilityActionEvent) => {
+      if (event.nativeEvent.actionName === "openPullRequests") handleOpenPullRequests();
+      if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
+      swipe?.onAccessibilityAction(event);
+    },
+  });
+  const rowContent = (close: () => void, accessibility: ReturnType<typeof rowAccessibility>) =>
     variant === "card" ? (
       <RowPressable
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
         className={rowAppearance.className}
-        accessibilityHint={swipeAccessibilityHint}
+        accessibilityHint={gt("Opens the thread")}
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        accessibilityActions={rowAccessibilityActions}
-        onAccessibilityAction={(event) => {
-          if (event.nativeEvent.actionName === "openPullRequests") handleOpenPullRequests();
-          if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
-        }}
-        onPress={() => {
-          close();
-          selectThread();
-        }}
+        {...accessibility}
+        {...rowPress(close)}
         style={rowAppearance.cardStyle}
       >
         {sidebarPane ? (
@@ -1690,15 +1751,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
-        accessibilityHint={swipeAccessibilityHint}
+        accessibilityHint={gt("Opens the thread")}
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ selected }}
+        {...accessibility}
         className={rowAppearance.className}
-        onPress={() => {
-          close();
-          selectThread();
-        }}
+        {...rowPress(close)}
         style={rowAppearance.style}
       >
         <View
@@ -1781,43 +1840,56 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     );
 
   if (!canOperateThread)
-    return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;
+    return (
+      <View style={rowAppearance.swipeContainerStyle}>
+        {rowContent(() => {}, rowAccessibility())}
+      </View>
+    );
 
+  const withMenu = (close: () => void, swipe?: ThreadSwipeAccessibility) => {
+    const accessibility = rowAccessibility(swipe);
+    return (
+      <Menu
+        {...accessibility}
+        accessibilityLabel={rowAccessibilityLabel}
+        actions={menuActions}
+        onPressAction={handleMenuAction}
+        shouldOpenOnLongPress
+      >
+        {rowContent(close, accessibility)}
+      </Menu>
+    );
+  };
   return (
     <View collapsable={false}>
       {customSnoozeOpen && (
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
       )}
-      <ThreadSwipeable
-        dormant={dormant}
-        threadKey={`${thread.environmentId}:${thread.id}`}
-        backgroundColor={rowAppearance.swipeBackgroundColor}
-        compactActions={variant === "slim"}
-        containerStyle={rowAppearance.swipeContainerStyle}
-        enableTrackpadSwipe
-        fullSwipeAction="primary"
-        fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
-        listAnimatesLayout
-        onDelete={handleDelete}
-        onSwipeableClose={props.onSwipeableClose}
-        onSwipeableWillOpen={props.onSwipeableWillOpen}
-        primaryAction={primaryAction}
-        secondaryAction={secondaryAction}
-        resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}`}
-        simultaneousWith={props.simultaneousSwipeGesture}
-        threadTitle={thread.title}
-      >
-        {(close) => (
-          <Menu
-            accessibilityLabel={rowAccessibilityLabel}
-            actions={menuActions}
-            onPressAction={handleMenuAction}
-            shouldOpenOnLongPress
-          >
-            {rowContent(close)}
-          </Menu>
-        )}
-      </ThreadSwipeable>
+      {!primaryAction ? (
+        <View style={rowAppearance.swipeContainerStyle}>{withMenu(() => {})}</View>
+      ) : (
+        <ThreadSwipeable
+          dormant={dormant}
+          threadKey={`${thread.environmentId}:${thread.id}`}
+          backgroundColor={rowAppearance.swipeBackgroundColor}
+          compactActions={variant === "slim"}
+          containerStyle={rowAppearance.swipeContainerStyle}
+          enableTrackpadSwipe
+          fullSwipeAction={buttons.primary === null ? "none" : "primary"}
+          fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
+          listAnimatesLayout
+          onDelete={handleDelete}
+          onSwipeableClose={props.onSwipeableClose}
+          onSwipeableWillOpen={props.onSwipeableWillOpen}
+          primaryAction={primaryAction}
+          secondaryAction={secondaryAction}
+          resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${buttons.primary}:${buttons.secondary}`}
+          simultaneousWith={props.simultaneousSwipeGesture}
+          threadTitle={thread.title}
+        >
+          {withMenu}
+        </ThreadSwipeable>
+      )}
     </View>
   );
 });

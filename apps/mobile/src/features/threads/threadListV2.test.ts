@@ -36,9 +36,11 @@ import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
   getThreadListV2OrderedSection,
+  canMarkThreadUnread,
   layoutThreadListV2RowMenuActions,
   resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SwipeActions,
+  resolveThreadSwipeButtons,
   resolveThreadListV2SnoozePresets,
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
@@ -48,6 +50,7 @@ import {
   threadHasUnseenCompletion,
   type ThreadListV2ListItem,
 } from "./threadListV2";
+import { changeThreadSwipe, DEFAULT_THREAD_SWIPES } from "./threadSwipePreferences";
 
 const environmentId = EnvironmentId.make("environment-1");
 const decodeThreadShell = Schema.decodeUnknownSync(OrchestrationV2ThreadShell);
@@ -228,7 +231,7 @@ describe("resolveThreadListV2Status", () => {
   );
 
   it.each(["interrupted", "cancelled"] as const)(
-    "does not present a %s run as an unseen completion",
+    "does not present a %s run as an unseen completion or offer to mark it unread",
     (status) => {
       const thread = presentThreadShell(
         environmentId,
@@ -241,6 +244,7 @@ describe("resolveThreadListV2Status", () => {
       );
 
       expect(threadHasUnseenCompletion(thread)).toBe(false);
+      expect(canMarkThreadUnread(thread)).toBe(false);
     },
   );
 });
@@ -306,6 +310,60 @@ describe("resolveThreadListV2SwipeActions", () => {
       snoozeEnvironmentIds: new Set([environmentId]),
     });
     expect(layout.snoozedCount).toBe(1);
+  });
+});
+
+describe("resolveThreadSwipeButtons", () => {
+  const defaults = { primary: "settle", secondary: "snooze" } as const;
+  const active = makeThread({ id: ThreadId.make("active"), title: "Active" });
+
+  it("swaps Snooze into full swipe without promoting the second button when snooze is gated", () => {
+    const swipes = changeThreadSwipe(DEFAULT_THREAD_SWIPES, "full", "snooze");
+    expect(swipes).toEqual({ full: "snooze", secondary: "settle" });
+    expect(resolveThreadSwipeButtons(defaults, swipes, active, true, true)).toEqual({
+      primary: "snooze",
+      secondary: "settle",
+    });
+    const copy = changeThreadSwipe(swipes, "secondary", "copy-thread");
+    const gated = { primary: "settle", secondary: null } as const;
+    expect(resolveThreadSwipeButtons(gated, copy, active, true, true)).toEqual({
+      primary: null,
+      secondary: "copy-thread",
+    });
+    expect(resolveThreadSwipeButtons(gated, copy, active, false, true)).toEqual({
+      primary: null,
+      secondary: null,
+    });
+    const wake = { primary: "unsnooze", secondary: null } as const;
+    expect(resolveThreadSwipeButtons(wake, swipes, active, true, true)).toEqual(wake);
+  });
+
+  it("follows the thread's pin and drops Pin on a server that cannot pin", () => {
+    const swipes = changeThreadSwipe(DEFAULT_THREAD_SWIPES, "full", "pin");
+    const primary = (thread: EnvironmentThreadShell, pinningSupported: boolean) =>
+      resolveThreadSwipeButtons(defaults, swipes, thread, true, pinningSupported).primary;
+
+    expect(primary(active, true)).toBe("pin");
+    expect(primary({ ...active, pinnedAt: NOW }, true)).toBe("unpin");
+    expect(primary(active, false)).toBeNull();
+  });
+
+  it("drops Mark unread while the thread runs", () => {
+    const swipes = changeThreadSwipe(DEFAULT_THREAD_SWIPES, "secondary", "mark-unread");
+    const buttons = (status: "completed" | "running") =>
+      resolveThreadSwipeButtons(
+        defaults,
+        swipes,
+        presentThreadShell(
+          environmentId,
+          makeRawThreadShell({ latestRunId: RunId.make("run"), status }),
+        ),
+        true,
+        true,
+      );
+
+    expect(buttons("completed")).toEqual({ primary: "settle", secondary: "mark-unread" });
+    expect(buttons("running")).toEqual({ primary: "settle", secondary: null });
   });
 });
 
