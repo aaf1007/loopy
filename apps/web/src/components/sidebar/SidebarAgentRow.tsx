@@ -23,6 +23,7 @@ export function SidebarAgentToggle({
   expanded,
   selected,
   needsYou,
+  indicator,
   label,
   onToggle,
   action,
@@ -32,6 +33,7 @@ export function SidebarAgentToggle({
   expanded: boolean;
   selected?: boolean;
   needsYou?: boolean;
+  indicator?: ReactNode;
   label: string;
   onToggle: () => void;
   /** A trailing hover action, such as settling every agent the line counts. */
@@ -51,6 +53,7 @@ export function SidebarAgentToggle({
       )}
     >
       <ChevronRightIcon className={cn("size-3 shrink-0", expanded && "rotate-90")} />
+      {indicator}
       <span
         className={cn(
           "truncate",

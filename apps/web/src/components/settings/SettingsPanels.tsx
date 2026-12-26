@@ -569,7 +569,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt("Thread order")]
       : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
-      ? [gt("Working section")]
+      ? [gt("Inbox layout")]
       : []),
     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
       ? [gt("Auto-settle inactive threads")]
@@ -984,12 +984,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("thread-order")}
-          description={
-            <T>
-              Order of active threads inside each project, or in the Inbox layout when the Working
-              section is off.
-            </T>
-          }
+          description={<T>Order of threads in Projects and in the single Inbox list.</T>}
           resetAction={
             settings.sidebarThreadSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarThreadSortOrder ? (
               <SettingResetButton
@@ -1030,15 +1025,15 @@ export function GeneralSettingsPanel() {
           {...setting("working-shelf")}
           description={
             <T>
-              Fold working and monitoring threads into a Working section. They return to the top of
-              the inbox when they need you. The Projects layout has no Working section.
+              Sections put requests at the top and working tasks at the bottom. Finished threads
+              keep their place in the list.
             </T>
           }
           resetAction={
             settings.sidebarWorkingShelfEnabled !==
             DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled ? (
               <SettingResetButton
-                ariaLabel={gt("Reset working section to default")}
+                ariaLabel={gt("Reset Inbox layout to default")}
                 onClick={() =>
                   updateSettings({
                     sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
@@ -1048,13 +1043,26 @@ export function GeneralSettingsPanel() {
             ) : null
           }
           control={
-            <Switch
-              checked={settings.sidebarWorkingShelfEnabled}
-              onCheckedChange={(checked) =>
-                updateSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
-              }
-              aria-label={gt("Working section")}
-            />
+            <Select
+              value={settings.sidebarWorkingShelfEnabled ? "sections" : "list"}
+              onValueChange={(value) => {
+                if (value) updateSettings({ sidebarWorkingShelfEnabled: value === "sections" });
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full sm:w-44" aria-label={gt("Inbox layout")}>
+                <SelectValue>
+                  {settings.sidebarWorkingShelfEnabled ? gt("Sections") : gt("Single list")}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="sections">
+                  {gt("Sections")}
+                </SelectItem>
+                <SelectItem hideIndicator value="list">
+                  {gt("Single list")}
+                </SelectItem>
+              </SelectPopup>
+            </Select>
           }
         />
       </SettingsSection>

@@ -177,22 +177,26 @@ rename a thread, regenerate its title, or link and unlink a pull request. These 
 appear on web, desktop, and mobile without requiring the originating browser to remain
 open.
 
-### Fold working threads (beta)
+### Check your Inbox
 
-Threads that are working or waiting on work they will resume from move into a collapsed
-**Working** section below the active list.
-That includes subagents, watched pull requests with checks still running, Claude monitors,
-and background commands or other monitors the agent says it is waiting on. A dev server or other process an agent leaves running does not keep a thread
-there. A thread returns to the top of the active list when it finishes, fails, or needs an approval or
-answer. The Working section lists the thread you last sent work to first. Pinned threads stay in
-the pinned section.
+On web and desktop, choose **Inbox** in **Settings → General → Sidebar layout**.
+With **Inbox layout → Sections**, **Needs you** appears above the regular list when a
+thread needs attention. **Working** groups active and monitoring tasks at the bottom.
+Select its heading to fold or reopen it. Pinned threads stay pinned.
 
-This is on by default. Turn it off with **Settings → General → Working section** on web and desktop,
-or **Settings → General → Working section** on iOS and Android. Each device keeps its own
-choice.
+Finished threads return to the regular list in the order you last sent work. Choose
+**Single list** to keep threads together and use your usual thread order instead.
 
-While this is on, the active list is ordered by when each thread last came back to you, so you
-cannot drag or move threads within it. Your saved order returns when you turn it off.
+The line below each task shows its project and branch. Select **Shared** to see which
+agents are working in the same checkout and jump to one of their threads. Two branches
+with the same name on different machines have separate checkouts.
+
+Expand the agent count under a task to see its children. You can keep expanding nested
+agents. If an agent needs your approval, its parent is highlighted without opening the group.
+
+On iOS and Android, **Settings → General → Working section** folds working and monitoring
+threads into a separate section. Threads return to the top of the active list when they
+finish or need you. Each device keeps its own preference.
 
 ### Group threads by project
 
