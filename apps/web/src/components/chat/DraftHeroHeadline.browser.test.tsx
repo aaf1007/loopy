@@ -20,6 +20,10 @@ import {
   type FakeDriver,
 } from "../../../test/fakeEnvironment";
 import { render } from "../../../test/render";
+import {
+  addPreparingComposerImages,
+  cancelPreparingComposerImages,
+} from "./preparingComposerImages";
 
 // The socket is the only fake layer; see test/appScenarios.renders.tsx.
 vi.mock(
@@ -38,6 +42,25 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
   ...(await original()),
   trackRpcRequestSent: () => {},
 }));
+
+async function renderDraft(draftId: DraftId) {
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+  await router.load();
+  // AppRoot brings its own router.
+  return { router, screen: await render(<AppRoot router={router} />, { router: false }) };
+}
+
+async function openProjectPicker() {
+  // The shell snapshot has arrived once the sidebar lists the project.
+  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
+  if (!trigger) throw new Error("The draft project picker did not render.");
+  await userEvent.click(page.elementLocator(trigger));
+  await expect.element(page.getByRole("option", { name: "beta" })).toBeVisible();
+}
 
 it("the new-thread project picker follows the manual sidebar project order", async () => {
   using _environment = installFakeEnvironment([], {
@@ -59,23 +82,9 @@ it("the new-thread project picker follows the manual sidebar project order", asy
     ],
   });
   using _order = { [Symbol.dispose]: () => useUiStateStore.setState({ projectOrder: [] }) };
-  const draftId = DraftId.make("draft-manual-order");
-  useComposerDraftStore
-    .getState()
-    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
-
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
-  // The shell snapshot has arrived once the sidebar lists the project.
-  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
-  const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
-  if (!trigger) throw new Error("The draft project picker did not render.");
-  await userEvent.click(page.elementLocator(trigger));
-  await expect.element(page.getByRole("option", { name: "beta" })).toBeVisible();
+  const { screen } = await renderDraft(DraftId.make("draft-manual-order"));
+  await using _screen = screen;
+  await openProjectPicker();
 
   // The draft's own project leads; the rest keep the sidebar's order.
   await vi.waitFor(() => {
@@ -91,4 +100,25 @@ it("the new-thread project picker follows the manual sidebar project order", asy
       "Add project",
     ]);
   });
+});
+
+it("picking a project carries a draft whose only image is still preparing", async () => {
+  const betaId = ProjectId.make("project-beta");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: betaId, title: "beta" }],
+  });
+  const draftId = DraftId.make("draft-preparing-image");
+  const file = new File(["image"], "screenshot.png", { type: "image/png" });
+  addPreparingComposerImages(draftId, [{ id: "prep", name: file.name, file, hidden: false }]);
+  using _image = { [Symbol.dispose]: () => cancelPreparingComposerImages(draftId) };
+  const { router, screen } = await renderDraft(draftId);
+  await using _screen = screen;
+  await openProjectPicker();
+
+  await userEvent.click(page.getByRole("option", { name: "beta" }));
+
+  await vi.waitFor(() =>
+    expect(useComposerDraftStore.getState().getDraftSession(draftId)?.projectId).toBe(betaId),
+  );
+  expect(router.state.location.pathname).toBe(`/draft/${draftId}`);
 });

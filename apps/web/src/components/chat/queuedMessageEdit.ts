@@ -5,13 +5,23 @@ import type {
   ChatImageAttachment,
   ComposerContextId,
   ComposerContextRecord,
+  EnvironmentContextRecord,
   EnvironmentId,
   OrchestrationMessageContext,
+  PreviewAnnotationContextRecord,
+  PreviewAnnotationPayload,
   ResponseContextRecord,
+  ThreadContextRecord,
+  ThreadId,
 } from "@t3tools/contracts";
+import {
+  replaceComposerContextReferences,
+  toComposerContextId,
+} from "@t3tools/shared/composerContextReferences";
 import * as Equal from "effect/Equal";
 import {
   composerDraftHasUserContent,
+  terminalContextDedupKey,
   useComposerDraftStore,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
@@ -21,10 +31,30 @@ import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
 import {
+  asKnownContextRecord,
   attachmentContextRecord,
+  buildMessageContext,
+  isResponseContextRecord,
   isSameComposerContextPayload,
+  previewAnnotationContextId,
+  previewAnnotationContextReference,
+  previewAnnotationFromRecord,
+  reviewCommentContextId,
+  reviewCommentContextReference,
+  reviewCommentFromRecord,
+  terminalContextDraftFromRecord,
+  terminalContextReference,
 } from "../../lib/composerContextRecords";
-import { removeInlineContextReference } from "../../lib/composerContextReferences";
+import {
+  collectInlineContextIds,
+  formatInlineContextReference,
+  producerIdFromComposerContextId,
+  removeInlineContextReference,
+  type ComposerContextReference,
+} from "../../lib/composerContextReferences";
+import { elementContextToPreviewAnnotation } from "../../lib/elementContext";
+import type { TerminalContextDraft } from "../../lib/terminalContext";
+import type { ReviewCommentContext } from "../../reviewCommentContext";
 
 export function isQueuedImageAttachment(
   attachment: ChatAttachment,
@@ -83,6 +113,205 @@ export function matchRestorableQueuedAttachment(input: {
   return { attachment: match.attachment, contextId };
 }
 
+export interface HydratedQueuedEditContext {
+  readonly text: string;
+  readonly reply: ResponseContextRecord | null;
+  readonly threadContexts: ThreadContextRecord[];
+  readonly environmentContexts: EnvironmentContextRecord[];
+  readonly terminalContexts: TerminalContextDraft[];
+  readonly reviewComments: ReviewCommentContext[];
+  readonly previewAnnotations: PreviewAnnotationPayload[];
+  /** By annotation id. The composer cannot change an annotation, so a save sends these as they were. */
+  readonly originalPreviewAnnotations: ReadonlyMap<string, PreviewAnnotationContextRecord>;
+  readonly rewrittenChips: ReadonlyMap<string, string>;
+}
+
+export function draftContextRecords(
+  draft: Pick<
+    HydratedQueuedEditContext,
+    | "terminalContexts"
+    | "reviewComments"
+    | "previewAnnotations"
+    | "threadContexts"
+    | "environmentContexts"
+  >,
+): ReadonlyArray<ComposerContextRecord> {
+  return (
+    buildMessageContext({
+      terminalContexts: draft.terminalContexts,
+      reviewComments: draft.reviewComments,
+      previewAnnotations: draft.previewAnnotations,
+      threadContexts: draft.threadContexts,
+      environmentContexts: draft.environmentContexts,
+    })?.records ?? []
+  );
+}
+
+/** Two context ids can fold to one draft id; the later record then takes an id of its own. */
+function withUniqueId<T extends { readonly id: string }>(
+  entry: T,
+  existing: ReadonlyArray<{ readonly id: string }>,
+  index: number,
+): T {
+  return existing.some(({ id }) => id === entry.id)
+    ? { ...entry, id: `${entry.id}-${index}` }
+    : entry;
+}
+
+function rewriteChips(text: string, chips: ReadonlyMap<string, string>): string {
+  return chips.size === 0
+    ? text
+    : replaceComposerContextReferences(
+        text,
+        (occurrence) => chips.get(occurrence.contextId) ?? occurrence.source,
+      );
+}
+
+export function hydrateQueuedEditContext(input: {
+  readonly threadId: ThreadId;
+  readonly sentText: string;
+  readonly context: OrchestrationMessageContext | undefined;
+}): HydratedQueuedEditContext {
+  const referenced = new Set(collectInlineContextIds(input.sentText));
+  const records = (input.context?.records ?? []).filter((record) =>
+    referenced.has(record.contextId),
+  );
+  // A reply shows above the composer while its message is edited, not as a chip in the text.
+  // Only the reply the text still points at: a removed or replaced one stays behind as a record.
+  const reply = records.find(isResponseContextRecord) ?? null;
+  const threadContexts: ThreadContextRecord[] = [];
+  const environmentContexts: EnvironmentContextRecord[] = [];
+  const terminalContexts: TerminalContextDraft[] = [];
+  const reviewComments: ReviewCommentContext[] = [];
+  const previewAnnotations: PreviewAnnotationPayload[] = [];
+  const originalPreviewAnnotations = new Map<string, PreviewAnnotationContextRecord>();
+  const rewrittenChips = new Map<string, string>();
+  const pointChipAt = (record: ComposerContextRecord, reference: ComposerContextReference) => {
+    if (reference.contextId !== record.contextId) {
+      rewrittenChips.set(record.contextId, formatInlineContextReference(reference));
+    }
+  };
+
+  for (const [index, candidate] of records.entries()) {
+    const record = asKnownContextRecord(candidate);
+    switch (record?.kind) {
+      case "thread":
+        threadContexts.push(record);
+        break;
+      case "environment":
+        environmentContexts.push(record);
+        break;
+      case "terminal": {
+        const imported = terminalContextDraftFromRecord(record, input.threadId);
+        const dedupKey = terminalContextDedupKey(imported);
+        let context = terminalContexts.find((entry) => terminalContextDedupKey(entry) === dedupKey);
+        if (!context) {
+          context = withUniqueId(
+            { ...imported, id: toComposerContextId(imported.id) },
+            terminalContexts,
+            index,
+          );
+          terminalContexts.push(context);
+        }
+        pointChipAt(record, terminalContextReference(context));
+        break;
+      }
+      case "review-comment": {
+        const comment = withUniqueId(reviewCommentFromRecord(record), reviewComments, index);
+        reviewComments.push(comment);
+        pointChipAt(record, reviewCommentContextReference(comment));
+        break;
+      }
+      case "preview-annotation": {
+        const annotation = withUniqueId(
+          previewAnnotationFromRecord(record),
+          previewAnnotations,
+          index,
+        );
+        previewAnnotations.push(annotation);
+        pointChipAt(record, previewAnnotationContextReference(annotation));
+        originalPreviewAnnotations.set(annotation.id, {
+          ...record,
+          contextId: previewAnnotationContextId(annotation.id),
+        });
+        break;
+      }
+      case "element": {
+        const id = producerIdFromComposerContextId("element", record.contextId);
+        const annotation = withUniqueId(
+          elementContextToPreviewAnnotation(record, id, new Date().toISOString()),
+          previewAnnotations,
+          index,
+        );
+        previewAnnotations.push(annotation);
+        pointChipAt(record, previewAnnotationContextReference(annotation));
+        break;
+      }
+    }
+  }
+
+  const withoutReply = reply
+    ? removeInlineContextReference(input.sentText, reply.contextId).prompt
+    : input.sentText;
+  return {
+    text: rewriteChips(withoutReply, rewrittenChips),
+    reply,
+    threadContexts,
+    environmentContexts,
+    terminalContexts,
+    reviewComments,
+    previewAnnotations,
+    originalPreviewAnnotations,
+    rewrittenChips,
+  };
+}
+
+/**
+ * An edit saved by an app version that did not load these records holds only their chips. A save
+ * drops what the draft does not hold, so the records come back first, except those whose chip the
+ * user deleted.
+ */
+export function backfillResumedQueuedEditDraft(
+  target: ComposerThreadTarget,
+  hydrated: HydratedQueuedEditContext,
+): void {
+  const store = useComposerDraftStore.getState();
+  const draft = store.getComposerDraft(target);
+  if (!draft) return;
+  const prompt = rewriteChips(draft.prompt, hydrated.rewrittenChips);
+  if (prompt !== draft.prompt) store.setPrompt(target, prompt);
+  const chipIds = new Set<string>(collectInlineContextIds(prompt));
+  const missing = <T extends { readonly id: string }>(
+    loaded: ReadonlyArray<T>,
+    saved: ReadonlyArray<T>,
+    contextId: (entry: T) => string,
+  ) =>
+    loaded.filter(
+      (entry) => chipIds.has(contextId(entry)) && !saved.some(({ id }) => id === entry.id),
+    );
+
+  const terminals = missing(
+    hydrated.terminalContexts,
+    draft.terminalContexts,
+    (context) => terminalContextReference(context).contextId,
+  );
+  if (terminals.length > 0) {
+    store.setTerminalContexts(target, [...draft.terminalContexts, ...terminals]);
+  }
+  const comments = missing(hydrated.reviewComments, draft.reviewComments, (comment) =>
+    reviewCommentContextId(comment.id),
+  );
+  if (comments.length > 0) {
+    store.setReviewComments(target, [...draft.reviewComments, ...comments]);
+  }
+  const annotations = missing(hydrated.previewAnnotations, draft.previewAnnotations, (annotation) =>
+    previewAnnotationContextId(annotation.id),
+  );
+  if (annotations.length > 0) {
+    store.setPreviewAnnotations(target, [...draft.previewAnnotations, ...annotations]);
+  }
+}
+
 /** Staged attachments upload as soon as they are added, so a dropped edit must release them. */
 export function discardQueuedEditDraft(target: ComposerThreadTarget): void {
   const store = useComposerDraftStore.getState();
@@ -101,6 +330,7 @@ export function recoverQueuedMessageEdit(input: {
   readonly threadTarget: ComposerThreadTarget;
   readonly originalText: string;
   readonly originalReplyTo: ResponseContextRecord | null;
+  readonly originalContextRecords?: ReadonlyArray<ComposerContextRecord> | undefined;
   readonly removedExistingAttachment?: boolean;
   readonly existingAttachmentContextIds?: ReadonlyArray<string>;
 }): "kept" | "discarded" | "clean" {
@@ -117,8 +347,12 @@ export function recoverQueuedMessageEdit(input: {
     draft && strippedPrompt !== undefined && strippedPrompt !== draft.prompt
       ? { ...draft, prompt: strippedPrompt }
       : draft;
+  const contextChanged =
+    input.originalContextRecords !== undefined &&
+    !Equal.equals(draft ? draftContextRecords(draft) : [], input.originalContextRecords);
   const recovery = resolveQueuedEditExit({
     editChanged:
+      contextChanged ||
       input.removedExistingAttachment === true ||
       !Equal.equals(draft?.replyTo ?? null, input.originalReplyTo) ||
       (draft !== null &&

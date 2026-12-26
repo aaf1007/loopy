@@ -1,5 +1,9 @@
 import type { DraftId } from "~/composerDraftStore";
-import { composerDraftHasUserContent, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  composerDraftHasUserContent,
+  composerTargetKey,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { resolveEnvironmentMachineKind, type ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -47,6 +51,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
+import { countPreparingComposerImages } from "./preparingComposerImages";
 import { TriageDraftHero } from "./TriageDraftHero";
 
 const ADD_PROJECT_VALUE = "add-project";
@@ -179,7 +184,10 @@ export function DraftHeroHeadline({
     }
     pendingScratchRef.current = null;
     const projectRef = scopeProjectRef(project.environmentId, project.id);
-    if (!composerDraftHasUserContent(getComposerDraft(draftId))) {
+    if (
+      !composerDraftHasUserContent(getComposerDraft(draftId)) &&
+      countPreparingComposerImages(composerTargetKey(draftId)) === 0
+    ) {
       void openProjectDraft(projectRef);
       return;
     }

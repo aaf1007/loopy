@@ -2,17 +2,30 @@ import {
   makeThreadRequestsResolvedAnnouncer,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { ApprovalRequestId, EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import {
+  ApprovalRequestId,
+  EnvironmentId,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { composerTargetKey, useComposerDraftStore } from "./composerDraftStore";
+import { restoreComposerDraft } from "./components/chat/chatViewSend";
 import {
   addPreparingComposerImages,
   cancelPreparingComposerImages,
   getPreparingComposerImages,
 } from "./components/chat/preparingComposerImages";
+import { toastManager } from "./components/ui/toast";
+import { shouldRenderThreadScopedToast } from "./components/ui/toast.logic";
 import { formatInlineContextReference } from "./lib/composerContextReferences";
-import { threadContextReference } from "./lib/composerContextRecords";
+import {
+  fileContextReference,
+  imageContextReference,
+  threadContextReference,
+} from "./lib/composerContextRecords";
 import {
   questionAttachmentDraftId,
   countQuestionAttachments,
@@ -265,5 +278,85 @@ it.each(["cancelled", "expired"] as const)(
     ]);
     expect(keys.slice(0, 3).flatMap(getPreparingComposerImages)).toEqual([]);
     expect(getPreparingComposerImages(keys[3]!).map(({ id }) => id)).toEqual(["stay"]);
+  },
+);
+
+it.each(["failed send", "stopped question"] as const)(
+  "a %s names the attachments a full draft has no room for",
+  (path) => {
+    const notify = vi.spyOn(toastManager, "add");
+    onTestFinished(() => notify.mockRestore());
+    const store = useComposerDraftStore.getState();
+    const thread = { environmentId, threadId };
+    const image = (id: string) => ({
+      type: "image" as const,
+      id,
+      name: `${id}.png`,
+      mimeType: "image/png",
+      sizeBytes: 1,
+      previewUrl: `blob:${id}`,
+      file: new File(["x"], `${id}.png`, { type: "image/png" }),
+    });
+    store.setPrompt(thread, "Newer");
+    store.addImages(
+      thread,
+      Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) =>
+        image(`newer-${index}`),
+      ),
+    );
+    const images = [image("fits"), image("too-many")];
+    const notes = {
+      type: "file" as const,
+      id: "notes",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 1,
+      file: new File(["x"], "notes.txt", { type: "text/plain" }),
+    };
+    const [fits, tooMany] = images.map((item) =>
+      formatInlineContextReference(imageContextReference(item)),
+    );
+    const text = `Unsent ${fits} ${tooMany} ${formatInlineContextReference(fileContextReference(notes))} end`;
+
+    if (path === "failed send") {
+      restoreComposerDraft(thread, {
+        draftText: text,
+        messageText: text,
+        images,
+        files: [notes],
+        attachments: [...images, notes],
+        terminalContexts: [],
+        previewAnnotations: [],
+        reviewComments: [],
+        threadContexts: [],
+        environmentContexts: [],
+        replyTo: null,
+      });
+    } else {
+      const request = RuntimeRequestId.make("stopped-full");
+      const questionDraft = questionAttachmentDraftId(environmentId, threadId, request, "first");
+      store.addImages(questionDraft, images);
+      store.addFiles(questionDraft, [notes]);
+      usePendingUserInputAnswers.setState({
+        [userInputDraftKey(environmentId, threadId, request)]: { first: { customAnswer: text } },
+      });
+      makeThreadRequestsResolvedAnnouncer(
+        environmentId,
+        threadId,
+      )([{ id: request, status: "cancelled" }]);
+    }
+
+    const draft = store.getComposerDraft(thread);
+    expect(draft?.images.at(-1)?.name).toBe("fits.png");
+    expect(draft?.files).toEqual([]);
+    expect(draft?.prompt).toBe(`Newer\n\nUnsent ${fits} end`);
+    // The composer can be a side chat docked beside the thread the route names.
+    const parent = { environmentId, threadId: ThreadId.make("parent-thread") };
+    const shown = notify.mock.calls.filter(([toast]) =>
+      shouldRenderThreadScopedToast(toast.data, parent),
+    );
+    expect(shown.map(([toast]) => toast.description)).toEqual([
+      expect.stringContaining("too-many.png, notes.txt"),
+    ]);
   },
 );

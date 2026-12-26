@@ -23,13 +23,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { projectEnvironment } from "../../state/projects";
 import { useThreadShells } from "../../state/entities";
-import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  clearComposerDraft,
-  composerDraftsAtom,
-  findNewTaskDraftKeys,
-  waitForComposerDraftsLoaded,
-} from "../../state/use-composer-drafts";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -44,6 +37,7 @@ import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import { leaveSettingsPage } from "./settings-navigation";
+import { settleRemovedProjectDrafts } from "../projects/useProjectActions";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { DEFAULT_SETTINGS_PAGE } from "../layout/workspace/workspace-tab-navigation";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
@@ -250,6 +244,7 @@ function ProjectOverviewContent(props: {
         })),
         groupMemberCount: props.members.length,
         hasOtherMembers: props.hasOtherMembers,
+        checkouts: allMembers,
         displayName,
         threads,
         unloadedThreadCount: readUnloadedThreadCount(members, threads),
@@ -266,42 +261,34 @@ function ProjectOverviewContent(props: {
         void (async () => {
           setIsRemoving(true);
           if (!checkRemovalAccess(members)) return;
-          for (const member of members) {
-            if (!checkRemovalAccess([member])) return;
-            const result = await deleteProject({
-              environmentId: member.environmentId,
-              input: { projectId: member.id, force: true },
-            });
-            if (result._tag === "Failure") {
-              if (!isAtomCommandInterrupted(result)) {
-                const error = squashAtomCommandFailure(result);
-                Dialog.alert(
-                  gt('Failed to remove "{project}"', { project: member.title }),
-                  error instanceof Error
-                    ? (errorDisplayMessage(error, m) ?? error.message)
-                    : gt("An error occurred."),
-                );
-              }
-              return;
-            }
-            await waitForComposerDraftsLoaded()
-              .then(() => {
-                for (const draftKey of findNewTaskDraftKeys(
-                  appAtomRegistry.get(composerDraftsAtom),
-                  {
-                    environmentId: member.environmentId,
-                    projectId: member.id,
-                  },
-                )) {
-                  clearComposerDraft(draftKey);
-                }
-              })
-              .catch((error) => {
-                console.warn("[project-removal] could not clear composer drafts", error);
+          const removed: EnvironmentProject[] = [];
+          const deleteMembers = async () => {
+            for (const member of members) {
+              if (!checkRemovalAccess([member])) return false;
+              const result = await deleteProject({
+                environmentId: member.environmentId,
+                input: { projectId: member.id, force: true },
               });
-          }
+              if (result._tag === "Failure") {
+                if (!isAtomCommandInterrupted(result)) {
+                  const error = squashAtomCommandFailure(result);
+                  Dialog.alert(
+                    gt('Failed to remove "{project}"', { project: member.title }),
+                    error instanceof Error
+                      ? (errorDisplayMessage(error, m) ?? error.message)
+                      : gt("An error occurred."),
+                  );
+                }
+                return false;
+              }
+              removed.push(member);
+            }
+            return true;
+          };
+          const allRemoved = await deleteMembers();
+          await settleRemovedProjectDrafts(plan.draftMoves(removed));
           // Nothing is left to show once the whole project is gone.
-          if (plan.targetKind === "project") props.onProjectRemoved(projectKey);
+          if (allRemoved && plan.targetKind === "project") props.onProjectRemoved(projectKey);
         })().finally(finishRemoval);
       },
     });

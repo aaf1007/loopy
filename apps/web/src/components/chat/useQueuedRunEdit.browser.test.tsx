@@ -6,7 +6,12 @@ import {
   MessageId,
   RunId,
   ThreadId,
+  TurnItemId,
+  type ElementContextRecord,
+  type PreviewAnnotationContextRecord,
+  type ReviewCommentContextRecord,
   type ScopedThreadRef,
+  type TerminalContextRecord,
 } from "@t3tools/contracts";
 import { useImperativeHandle, type RefObject } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -17,12 +22,19 @@ import {
 import { toastManager } from "../ui/toast";
 
 import { act, render } from "../../../test/render";
-import { useComposerDraftStore, useComposerThreadDraft } from "../../composerDraftStore";
+import {
+  queuedRunEditDraftId,
+  useComposerDraftStore,
+  useComposerThreadDraft,
+  type ComposerThreadTarget,
+} from "../../composerDraftStore";
 import { formatInlineContextReference } from "../../lib/composerContextReferences";
 import { INLINE_TERMINAL_CONTEXT_PLACEHOLDER } from "../../lib/terminalContext";
 import {
   environmentContextRecord,
   environmentContextReference,
+  previewAnnotationContextId,
+  responseContextRecord,
   threadContextReference,
 } from "../../lib/composerContextRecords";
 import { deriveComposerSendState } from "../ChatView.logic";
@@ -35,6 +47,7 @@ interface RunStatus {
   readonly id: RunId;
   readonly status: string;
   readonly activeAttemptId?: string;
+  readonly userMessageId?: MessageId;
 }
 
 const mocks = await vi.hoisted(async () => {
@@ -109,12 +122,14 @@ vi.mock("../../state/threads", async () => {
 const ENV = EnvironmentId.make("env-1");
 const THREAD_A: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-a") };
 const THREAD_B: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-b") };
+const THREAD_C: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-c") };
+const THREAD_D: ScopedThreadRef = { environmentId: ENV, threadId: ThreadId.make("thread-d") };
 const RUN = RunId.make("run-1");
 
 type HookResult = ReturnType<typeof useQueuedRunEdit>;
 
 function projection(runs: ReadonlyArray<RunStatus>, messages: ReadonlyArray<unknown>) {
-  return { runs, messages } as unknown as ThreadStructure;
+  return { runs, messages, runtimeRequests: [], turnItems: [] } as unknown as ThreadStructure;
 }
 
 function setRuns(ref: ScopedThreadRef, status: string) {
@@ -132,7 +147,10 @@ function Harness(props: {
     routeThreadRef: props.threadRef,
     threadDraftTarget: props.threadRef,
     activeThreadId: props.threadRef.threadId,
-    serverProjection: projection([{ id: RUN, status: props.runStatus }], props.messages),
+    serverProjection: projection(
+      [{ id: RUN, status: props.runStatus, userMessageId: MessageId.make("message-1") }],
+      props.messages,
+    ),
     promptRef: { current: "" },
     composerRef: { current: null },
   });
@@ -217,7 +235,7 @@ const savedContent = (prompt: string) => ({
   environmentContexts: [],
 });
 
-const promptOf = (ref: ScopedThreadRef) =>
+const promptOf = (ref: ComposerThreadTarget) =>
   useComposerDraftStore.getState().getComposerDraft(ref)?.prompt ?? "";
 
 describe("useQueuedRunEdit", () => {
@@ -486,6 +504,140 @@ describe("useQueuedRunEdit", () => {
     ).toHaveLength(1);
   });
 
+  it("saves the context a queued edit kept, edited or removed", async () => {
+    const { hook } = setup();
+    mocks.editQueuedRun.mockResolvedValue({ _tag: "Success" });
+    const terminal: TerminalContextRecord = {
+      version: 1,
+      kind: "terminal",
+      contextId: ComposerContextId.make("terminal_term-1"),
+      label: "Terminal 1 lines 1-3",
+      terminalId: "term-1",
+      terminalLabel: "Terminal 1",
+      lineStart: 1,
+      lineEnd: 3,
+      text: "FAIL src/foo.test.ts",
+    };
+    const comment: ReviewCommentContextRecord = {
+      version: 1,
+      kind: "review-comment",
+      contextId: ComposerContextId.make("review-comment_rev-1"),
+      label: "app.ts L10",
+      sectionId: "file:src/app.ts",
+      sectionTitle: "File comment",
+      filePath: "src/app.ts",
+      startIndex: 9,
+      endIndex: 9,
+      rangeLabel: "L10",
+      text: "Check null case",
+      diff: "return value;",
+    };
+    const screenshot = {
+      type: "image" as const,
+      id: ChatAttachmentId.make("server-shot-1"),
+      name: "annotation.png",
+      mimeType: "image/png",
+      sizeBytes: 120,
+    };
+    const { type: _type, id: attachmentId, ...image } = screenshot;
+    const screenshotRecord = {
+      ...image,
+      version: 1 as const,
+      kind: "image" as const,
+      contextId: ComposerContextId.make("image_ann-1"),
+      label: screenshot.name,
+      attachmentId,
+    };
+    // An older record: it counts selected elements whose details it does not hold.
+    const annotation: PreviewAnnotationContextRecord = {
+      version: 1,
+      kind: "preview-annotation",
+      contextId: ComposerContextId.make("preview-annotation_ann-1"),
+      label: "Align button",
+      annotationId: "ann-1",
+      pageUrl: "http://localhost:3000/settings",
+      pageTitle: "Settings",
+      comment: "Align button",
+      targetSummary: "2 selected elements, 1 marked region",
+      styleChanges: [],
+      screenshotContextId: screenshotRecord.contextId,
+    };
+    const element: ElementContextRecord = {
+      version: 1,
+      kind: "element",
+      contextId: ComposerContextId.make("element_legacy-1"),
+      label: "button",
+      pageUrl: "http://localhost:3000/settings",
+      pageTitle: "Settings",
+      tagName: "button",
+      selector: "button.save",
+      htmlPreview: "<button>Save</button>",
+      componentName: null,
+      source: null,
+      styles: "",
+    };
+    const reply = responseContextRecord({
+      citation: {
+        version: 1,
+        environmentId: ENV,
+        threadId: THREAD_A.threadId,
+        messageId: MessageId.make("message-prev"),
+        text: "Earlier answer",
+        start: 0,
+        end: 14,
+        prefix: "",
+        suffix: "",
+      },
+      itemId: TurnItemId.make("item-prev"),
+      subagents: [],
+    });
+    const messageId = MessageId.make("message-1");
+    const text = `${[reply, terminal, comment, annotation, element]
+      .map(formatInlineContextReference)
+      .join(" ")} please fix`;
+    const records = [terminal, comment, screenshotRecord, annotation, element, reply];
+    await using _screen = await render(
+      view(THREAD_A, "queued", hook, [{ id: messageId, text, context: { version: 1, records } }]),
+    );
+    await act(() =>
+      requireHook(hook).beginEdit({ runId: RUN, messageId, text, attachments: [screenshot] }),
+    );
+    const target = requireHook(hook).draftTarget;
+    await act(() => {
+      const store = useComposerDraftStore.getState();
+      store.setTerminalContexts(target, []);
+      store.setReplyTo(target, null);
+      store.setReviewComments(
+        target,
+        store
+          .getComposerDraft(target)!
+          .reviewComments.map((entry) => ({ ...entry, text: "Updated" })),
+      );
+    });
+    const draft = useComposerDraftStore.getState().getComposerDraft(target)!;
+    await requireHook(hook).saveEdit({ ...savedContent(draft.prompt), ...draft }, () => {});
+
+    const upgradedElement = {
+      kind: "preview-annotation",
+      contextId: previewAnnotationContextId("legacy-1"),
+      elements: [expect.objectContaining({ selector: "button.save" })],
+    };
+    expect(draft.prompt).toContain(upgradedElement.contextId);
+    const savedRecords = [
+      screenshotRecord,
+      expect.objectContaining({ kind: "review-comment", text: "Updated" }),
+      annotation,
+      expect.objectContaining(upgradedElement),
+    ];
+    expect(mocks.editQueuedRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          edit: expect.objectContaining({ context: { version: 1, records: savedRecords } }),
+        }),
+      }),
+    );
+  });
+
   it("keeps an open edit when the user leaves the thread and comes back", async () => {
     const { hook } = setup();
     await using screen = await render(view(THREAD_A, "queued", hook));
@@ -512,6 +664,38 @@ describe("useQueuedRunEdit", () => {
 
     expect(promptOf(THREAD_A)).toBe("changed");
   });
+
+  it.each([
+    {
+      thread: THREAD_C,
+      runStatus: "queued",
+      editingRunId: RUN,
+      editPrompt: "changed",
+      threadPrompt: "",
+    },
+    {
+      thread: THREAD_D,
+      runStatus: "running",
+      editingRunId: null,
+      editPrompt: "",
+      threadPrompt: "changed",
+    },
+  ])(
+    "after a reload, an edit draft whose run is $runStatus is not lost",
+    async ({ thread, runStatus, ...expected }) => {
+      const { hook } = setup();
+      setRuns(thread, runStatus);
+      // A reload keeps the saved edit draft but not the in-memory edit that pointed at it.
+      const editTarget = queuedRunEditDraftId(thread, RUN);
+      useComposerDraftStore.getState().setPrompt(editTarget, "changed");
+      const message = { id: MessageId.make("message-1"), text: "original", attachments: [] };
+      await using _screen = await render(view(thread, runStatus, hook, [message]));
+
+      expect(requireHook(hook).editingRunId).toBe(expected.editingRunId);
+      expect(promptOf(editTarget)).toBe(expected.editPrompt);
+      expect(promptOf(thread)).toBe(expected.threadPrompt);
+    },
+  );
 
   it("does not copy a saved edit into the thread draft when the run starts mid-save", async () => {
     const { hook } = setup();
