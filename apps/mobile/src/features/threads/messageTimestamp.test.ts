@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { createMessageTimeFormatter, formatMessageTimestamp } from "./messageTimestamp";
+import {
+  calendarDayNumber,
+  createMessageTimeFormatter,
+  formatMessageTimestamp,
+  messageDay,
+} from "./messageTimestamp";
 
 describe("formatMessageTimestamp", () => {
   const now = new Date(2026, 10, 8, 20, 0).getTime();
@@ -60,5 +65,54 @@ describe("createMessageTimeFormatter", () => {
     expect(format24(new Date(2026, 0, 1, 0, 7).toISOString(), now)).toBe("00:07");
     const format12 = createMessageTimeFormatter(false, "en-GB");
     expect(format12(new Date(2026, 0, 1, 15, 7).toISOString(), now)).toMatch(/^3:07\spm$/i);
+  });
+});
+
+describe("messageDay", () => {
+  const at = (...parts: [number, number, number, number, number]) => new Date(...parts);
+  const today = calendarDayNumber(at(2026, 0, 5, 0, 5).getTime());
+  const label = (date: Date, options: Intl.DateTimeFormatOptions) => ({
+    kind: "date",
+    label: date.toLocaleDateString(undefined, options),
+  });
+
+  it("names today and yesterday by calendar day, not by elapsed hours", () => {
+    expect(messageDay(at(2026, 0, 5, 0, 1).toISOString(), today)).toEqual({ kind: "today" });
+    expect(messageDay(at(2026, 0, 4, 23, 59).toISOString(), today)).toEqual({ kind: "yesterday" });
+    expect(messageDay(at(2026, 0, 6, 0, 1).toISOString(), today)).toEqual({ kind: "today" });
+    expect(messageDay("not a date", today)).toBeNull();
+  });
+
+  it("uses the weekday within the last week, then a date, with its year when that differs", () => {
+    const twoDays = at(2026, 0, 3, 12, 0);
+    const sixDays = at(2025, 11, 30, 12, 0);
+    const week = at(2025, 11, 29, 12, 0);
+    const later = calendarDayNumber(at(2026, 5, 1, 12, 0).getTime());
+    expect(messageDay(twoDays.toISOString(), today)).toEqual(label(twoDays, { weekday: "long" }));
+    expect(messageDay(sixDays.toISOString(), today)).toEqual(label(sixDays, { weekday: "long" }));
+    expect(messageDay(week.toISOString(), today)).toEqual(
+      label(week, { month: "numeric", day: "numeric", year: "numeric" }),
+    );
+    expect(messageDay(twoDays.toISOString(), later)).toEqual(
+      label(twoDays, { month: "numeric", day: "numeric" }),
+    );
+  });
+
+  it("counts days in the system's current time zone", () => {
+    const previous = process.env.TZ;
+    vi.useFakeTimers({ now: 0 });
+    const late = "2026-11-07T04:45:00.000Z";
+    try {
+      process.env.TZ = "America/New_York";
+      vi.setSystemTime(10_000);
+      expect(calendarDayNumber(Date.parse(late))).toBe(Date.UTC(2026, 10, 6) / 86_400_000);
+      process.env.TZ = "Asia/Bangkok";
+      vi.setSystemTime(20_000);
+      expect(calendarDayNumber(Date.parse(late))).toBe(Date.UTC(2026, 10, 7) / 86_400_000);
+    } finally {
+      vi.useRealTimers();
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
   });
 });

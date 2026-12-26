@@ -2,6 +2,7 @@ import { useGT } from "gt-react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { Toast } from "../../components/ui/Toast";
+import { useConversationBarOverhang } from "./conversationBar";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { MOBILE_MOTION } from "../../lib/designTokens";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
@@ -14,7 +15,7 @@ export function GitActionProgressOverlay(props: {
   const gt = useGT();
   const { progress, onDismiss } = props;
   const openPullRequest = props.onOpenPullRequest;
-  const top = useBarInset() + 8;
+  const top = useBarInset() + useConversationBarOverhang() + 8;
   const handlePress = () => {
     if (progress.prUrl) {
       void (openPullRequest

@@ -143,7 +143,12 @@ export function useEnrichedLinkVariants(
         [...links].map(([url, link]) => [
           url,
           link.chip
-            ? (contextChipAccent(link.chip.accent, theme, textStyle.color) ?? textStyle.color)
+            ? (contextChipAccent(
+                link.chip.accent,
+                theme,
+                textStyle.color,
+                textStyle.chipSurfaceColor,
+              ) ?? textStyle.color)
             : undefined,
         ]),
       ),

@@ -13,6 +13,13 @@ export interface NativeMarkdownTextStyle {
   readonly quoteMarkerColor: string;
   readonly dividerColor: string;
   readonly contextChipBorderColor?: string;
+  /** The surface this text sits on, when chips must be readable on it rather than on every thread surface. */
+  readonly chipSurfaceColor?: string;
+  readonly linkUnderline?: boolean;
+  /** Syntax colors for a code surface whose shade differs from the app's appearance. */
+  readonly codeAppearance?: "light" | "dark";
+  /** The document is one block drawn as a card of its own. */
+  readonly standaloneBlock?: boolean;
   readonly fontSize: number;
   readonly lineHeight: number;
   readonly fontFamily: string;
@@ -96,6 +103,8 @@ export interface SelectableMarkdownTextProps {
     readonly checked: boolean;
     readonly text: string;
   }) => void;
+  /** iOS: a tap on plain text. Links, code, tables and taps that clear a selection do not report one. */
+  readonly onTextPress?: () => void;
   readonly marginTop?: number;
   readonly marginBottom?: number;
   readonly writingDirection?: "ltr" | "rtl";
