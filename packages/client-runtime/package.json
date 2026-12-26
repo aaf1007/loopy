@@ -171,6 +171,10 @@
       "types": "./src/environment/index.ts",
       "default": "./src/environment/index.ts"
     },
+    "./machine-symbols": {
+      "types": "./src/machineSymbols.ts",
+      "default": "./src/machineSymbols.ts"
+    },
     "./markdown-images": {
       "types": "./src/markdownImages.ts",
       "default": "./src/markdownImages.ts"
