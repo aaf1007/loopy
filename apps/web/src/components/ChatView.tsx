@@ -3280,6 +3280,7 @@ export default function ChatView(props: ChatViewProps) {
       <>
         <QueuedRunsControl
           ref={queuedRunsControlRef}
+          canOperateThread={canOperateThread}
           steerShortcutLabel={shortcutLabelForCommand(keybindings, "thread.steerQueuedMessage", {
             context: { terminalFocus: false },
           })}
@@ -3290,6 +3291,7 @@ export default function ChatView(props: ChatViewProps) {
           threadId={activeThread.id}
           optimisticMessages={optimisticUserMessages}
           editingRunId={queuedRunEdit.editingRunId}
+          isSavingEdit={queuedRunEdit.isSaving}
           editBlockedReason={queuedRunEditBlockedReason(
             { openQuestionCount: pendingUserInputs.length },
             messages,

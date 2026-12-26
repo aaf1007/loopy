@@ -3,7 +3,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
+import {
+  deriveThreadQueueWorkflowState,
+  queuedRunMoves,
+} from "@t3tools/client-runtime/state/thread-workflows";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import {
@@ -25,6 +28,7 @@ import {
   ArrowUpIcon,
   CalendarClockIcon,
   ChevronDownIcon,
+  ChevronUpIcon,
   Clock3Icon,
   MessagesSquareIcon,
   PencilIcon,
@@ -32,7 +36,7 @@ import {
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -48,6 +52,7 @@ import { m } from "../../i18n/messages";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { GuestMessageName } from "./guestMessageStyle";
+import { renderSkillInlineMarkdownChildren } from "./SkillInlineText";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import { FoldedMessageHeader, useScheduledTaskTitle } from "./TimelineUserMessageRow";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -85,6 +90,7 @@ export function QueuedRunsControl({
   ...props
 }: {
   readonly ref?: Ref<QueuedRunsControlHandle>;
+  readonly canOperateThread: boolean;
   readonly steerShortcutLabel?: string | null;
   readonly editShortcutLabel?: string | null;
   readonly environmentId: EnvironmentId;
@@ -93,6 +99,7 @@ export function QueuedRunsControl({
     Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments">
   >;
   readonly editingRunId: RunId | null;
+  readonly isSavingEdit: boolean;
   /** Set while something else holds the composer, such as an open question. */
   readonly editBlockedReason: string | null;
   readonly onEditQueuedRun: (request: EditQueuedRunRequest) => void;
@@ -109,6 +116,7 @@ export function QueuedRunsControl({
   const promote = useAtomCommand(threadEnvironment.promoteQueuedRun);
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue);
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun);
+  const reorder = useAtomCommand(threadEnvironment.reorderQueuedRun);
   const [showAll, setShowAll] = useState(false);
   const queueListId = useId();
   const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
@@ -250,6 +258,23 @@ export function QueuedRunsControl({
     setBusyRunId(null);
   };
 
+  const move = async (runId: RunId, beforeRunId: RunId | null) => {
+    setBusyRunId(runId);
+    const result = await reorder({
+      environmentId: props.environmentId,
+      input: { threadId: props.threadId, runId, beforeRunId },
+    });
+    setBusyRunId(null);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not move queued message")),
+        description:
+          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+      });
+    }
+  };
+
   const collapsible = items.length > QUEUE_VISIBLE_ROWS;
   const visibleItems = collapsible && !showAll ? items.slice(0, QUEUE_VISIBLE_ROWS - 1) : items;
 
@@ -277,6 +302,7 @@ export function QueuedRunsControl({
                   replaceComposerContextReferences(item.text, (reference) => reference.label),
                 ),
               ).trim();
+          const lastCollapsedRow = collapsible && !showAll && position === visibleItems.length - 1;
           const isEditing = item.runId !== null && item.runId === props.editingRunId;
           // The server decides on the agent's text, and a goal command can stop the turn.
           const sentText = { text: item.message?.text ?? item.text, attachments: item.attachments };
@@ -303,6 +329,41 @@ export function QueuedRunsControl({
                 onOpenThread={props.onOpenThread}
                 onImageExpand={props.onImageExpand}
               >
+                {props.canOperateThread &&
+                item.serverIndex !== null &&
+                queued.length > 1 &&
+                !isEditing ? (
+                  <span className="flex opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/queued:opacity-100">
+                    {queuedRunMoves(queued, item.serverIndex, messages).map(
+                      ({ id, title, beforeRunId }) => {
+                        const unavailable = busyRunId !== null || beforeRunId === undefined;
+                        return (
+                          <Tooltip key={id}>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost-muted"
+                                  aria-label={title}
+                                  // `disabled` would drop keyboard focus to the composer mid-move.
+                                  aria-disabled={unavailable}
+                                  onClick={() => {
+                                    if (unavailable || item.runId === null) return;
+                                    if (id === "moveDown" && lastCollapsedRow) setShowAll(true);
+                                    void move(item.runId, beforeRunId);
+                                  }}
+                                />
+                              }
+                            >
+                              {id === "moveUp" ? <ChevronUpIcon /> : <ChevronDownIcon />}
+                            </TooltipTrigger>
+                            <TooltipPopup>{title}</TooltipPopup>
+                          </Tooltip>
+                        );
+                      },
+                    )}
+                  </span>
+                ) : null}
                 {canSendRun(item.freshContext) && !isEditing ? (
                   <>
                     <Tooltip>
@@ -364,6 +425,7 @@ export function QueuedRunsControl({
                       size="xs"
                       variant="ghost"
                       aria-label={gt("Cancel editing queued message")}
+                      disabled={props.isSavingEdit}
                       onClick={props.onCancelEdit}
                     >
                       <T>Cancel</T>
@@ -382,6 +444,7 @@ export function QueuedRunsControl({
                             item.runId === null ||
                             !item.editable ||
                             busyRunId !== null ||
+                            props.isSavingEdit ||
                             props.editBlockedReason !== null
                           }
                           onClick={() => {
@@ -584,7 +647,14 @@ function QueuedMessage(props: {
             ) : null}
             {/* In full, like a sent turn: a queued message is read before it is sent. */}
             {props.previewText ? (
-              <p className="whitespace-pre-wrap wrap-anywhere">{props.previewText}</p>
+              <p className="whitespace-pre-wrap wrap-anywhere">
+                {renderSkillInlineMarkdownChildren(
+                  props.previewText,
+                  [],
+                  undefined,
+                  props.environmentId,
+                )}
+              </p>
             ) : null}
           </div>
         ) : null}

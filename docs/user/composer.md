@@ -68,7 +68,7 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 On web and desktop, choose **Settings → Chat → Follow-up behavior** to queue
 new messages for a later turn or steer the running turn immediately. The setting
 applies to this client; already queued messages keep their place. Queued messages
-are saved on the server and can be edited or removed before they send.
+are saved on the server and can be edited, moved, or removed before they send.
 When Enter sends, `Cmd+Enter` on macOS or `Ctrl+Enter` on Windows and Linux uses
 the opposite action: it steers when your default is Queue and queues when your
 default is Steer.
@@ -283,6 +283,9 @@ images. **Send now** sends a message right away, into the running turn if there 
 turn runs, a slash command moves to the front of the queue instead. You can also edit or
 remove it.
 
+To change the order, hover a queued message on web and desktop and use its up and down arrows. On
+mobile, touch and hold it and choose **Move up** or **Move down**.
+
 If you stop the agent or the server restarts, queued messages keep their order and are held.
 Press **Resume** in an empty composer to continue. For stopped runs and usage limits,
 this uses the provider's native continuation without sending a new prompt. If the provider
@@ -290,7 +293,7 @@ does not support it, send a message to continue instead. If the original request
 the provider, Resume sends that request again.
 
 Sending a new message also resumes the queue, unless it steers a turn that is already
-running. You can edit or remove held messages without starting them.
+running. You can edit, move, or remove held messages without starting them.
 
 The pencil on a queued message opens it in the composer for editing. The original message
 stays in the queue until you save, and it is highlighted while you edit. The message's

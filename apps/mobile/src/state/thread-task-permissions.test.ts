@@ -141,6 +141,7 @@ vi.mock("../lib/composerAttachmentPreviewRetention", () => ({
 }));
 vi.mock("./queued-run-edit", () => ({
   useQueuedRunEdit: () => null,
+  useQueuedRunEditSaving: () => false,
   getQueuedRunEdit: () => null,
 }));
 vi.mock("./preferences", async () => {

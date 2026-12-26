@@ -19,10 +19,12 @@ import { appAtomRegistry } from "./atom-registry";
 import {
   activeComposerDraftKey,
   beginQueuedRunEdit,
+  endQueuedRunEdit,
   getQueuedRunEdit,
   queuedEditDraftKey,
   removeQueuedRunEditAttachment,
   resolveQueuedEditPayload,
+  startQueuedRunEditSave,
   type QueuedRunEdit,
 } from "./queued-run-edit";
 import { threadComposerErrorsAtom } from "./thread-composer-error";
@@ -187,6 +189,31 @@ describe("beginQueuedRunEdit", () => {
       expect(appAtomRegistry.get(threadComposerErrorsAtom)[threadKey]?.message).toBeUndefined();
     },
   );
+
+  it("keeps the edit and its draft until its save settles", () => {
+    const threadKey = "env-exit:thread-saving";
+    const saving = edit([]);
+    const other = { ...saving, runId: RunId.make("run-2") };
+    const runs = Atom.make<ReadonlyArray<{ readonly id: RunId; readonly status: string }> | null>([
+      { id: saving.runId, status: "queued" },
+      { id: other.runId, status: "queued" },
+    ]);
+    beginQueuedRunEdit(threadKey, saving, runs);
+    const draftKey = queuedEditDraftKey(threadKey, saving.runId);
+    setComposerDraftText(draftKey, "changed");
+    const finishSave = startQueuedRunEditSave(threadKey);
+
+    beginQueuedRunEdit(threadKey, other, runs);
+    endQueuedRunEdit(threadKey);
+    expect(finishSave?.(false)).toBe(true);
+    expect(getQueuedRunEdit(threadKey)?.runId).toBe(saving.runId);
+    expect(getComposerDraftSnapshot(draftKey).text).toBe("changed");
+
+    beginQueuedRunEdit(threadKey, other, runs);
+    expect(getQueuedRunEdit(threadKey)?.runId).toBe(other.runId);
+    endQueuedRunEdit(threadKey);
+    expect(getQueuedRunEdit(threadKey)).toBeNull();
+  });
 
   it("silently drops an untouched edit when its run starts", () => {
     const threadKey = "env-exit:thread-untouched";
