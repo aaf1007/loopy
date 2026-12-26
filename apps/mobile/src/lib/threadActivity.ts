@@ -264,6 +264,8 @@ type ThreadFeedEntryContent =
       readonly createdAt: string;
       readonly runId: RunId | null;
       readonly label?: string;
+      /** The message has not reached the server, so nobody is working on it yet. */
+      readonly sending?: true;
       /** Shown instead of "Thinking" while the provider has not started a turn. */
       readonly providerStartingLabel?: string;
       /** The starting provider's driver, whose logo replaces the thinking icon. */

@@ -190,7 +190,8 @@ threads follow it after they restart. Suggestions show on web and desktop.
 
 Choose **Edit from here** to rewind the conversation to before a sent message. On
 web and desktop it is beneath the message; on mobile, long-press the copy button
-beneath the message, or tap the pencil when the message has only attachments. Choose **Revert and keep changes** to
+beneath the message, or tap the pencil when the message has only attachments. On iPhone and
+iPad, tap the message first to show its time and buttons. Choose **Revert and keep changes** to
 leave workspace files as they are, or **Revert files too** to put the workspace back
 to its checkpoint from before that message. That also undoes edits you made yourself.
 File restore is only offered for threads running in a worktree, and it is

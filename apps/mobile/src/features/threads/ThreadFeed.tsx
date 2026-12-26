@@ -188,6 +188,7 @@ import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
 import { markdownReferenceDefinitions, withReferenceDefinitions } from "../../lib/markdownDocument";
+import { splitReplyPieces } from "../../lib/replyPieces";
 import { hasWideMarkdownBlock } from "../../lib/wideMarkdownBlocks";
 import {
   SelectableMarkdownText,
@@ -208,6 +209,26 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import {
+  type BubblePress,
+  MessageBubble,
+  MessageTimeLine,
+  ReplyBubble,
+  ReplyCard,
+  ReplyPieces,
+  ReplyTime,
+  ThreadTypingRow,
+} from "./MessageBubble";
+import {
+  FOLD_ROW_LOOK,
+  MESSAGE_ACTIONS_ON_TAP,
+  messageGapClass,
+  messageStatus,
+  replyGapClass,
+  threadBubbleLooks,
+  TYPING_ROW_HEIGHT,
+} from "./message-bubble-look";
+import type { MessageBubbleLook, ThreadBubbleLooks } from "./message-bubble-look.types";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
 import type { ThreadRewindControls } from "./useThreadRewind";
@@ -255,7 +276,6 @@ import {
   ThreadDisclosureChevron,
   THREAD_DISCLOSURE_TRANSITION_MS,
   ThreadWorkGroupToggle,
-  ThreadThinkingRow,
   ThreadWorkLog,
   WORK_GROUP_TOGGLE_HEIGHT,
 } from "./thread-work-log";
@@ -1120,11 +1140,18 @@ function MessageAttachmentList(props: {
   );
 }
 
-function MessageAttachmentUnknown(props: { readonly name: string }) {
+function MessageAttachmentUnknown(props: {
+  readonly name: string;
+  readonly color?: string | undefined;
+}) {
   return (
     <View className="flex-row items-center gap-2 py-1">
       <PierreEntryIcon path={props.name} kind="file" size={16} />
-      <Text className="min-w-0 flex-1 text-sm text-foreground" numberOfLines={1}>
+      <Text
+        className="min-w-0 flex-1 text-sm text-foreground"
+        style={props.color === undefined ? undefined : { color: props.color }}
+        numberOfLines={1}
+      >
         {props.name}
       </Text>
     </View>
@@ -1187,9 +1214,18 @@ interface MarkdownLinkHandlers {
   readonly linkCustomization?: (href: string) => MarkdownLinkCustomization | undefined;
 }
 
-interface MarkdownStyleSets {
-  readonly user: MarkdownStyleSet;
+interface MarkdownStyleSets extends ThreadBubbleLooks {
+  readonly user: MessageBubbleLook;
   readonly assistant: MarkdownStyleSet;
+}
+
+/** Puts a reply's prose in bubbles and its blocks in cards; without it the reply is plain text. */
+interface ReplyBubbles {
+  readonly tail: boolean;
+  readonly percentWidth: boolean;
+  readonly color: string;
+  readonly cardStyles: MarkdownStyleSet;
+  readonly press?: BubblePress | undefined;
 }
 
 interface MarkdownStyleSet {
@@ -1263,6 +1299,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
+  readonly bubbles?: ReplyBubbles | undefined;
 }) {
   const gt = useGT();
   const liveMarkdown = useLiveThreadLinkLabels(
@@ -1336,6 +1373,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         renderImage={props.renderImage}
         skills={props.skills}
         models={models}
+        bubbles={props.bubbles}
       />
       {quoteChoices.length > 0 && props.onCiteAssistantText ? (
         <Sheet title={gt("Choose quote source")} onClose={() => setQuoteSelection(null)}>
@@ -1378,37 +1416,87 @@ function AssistantMarkdownBlocks(props: {
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   readonly models: ReturnType<typeof useModelMentions>;
+  readonly bubbles?: ReplyBubbles | undefined;
 }) {
   const m = useMessages();
-  const { blocks, definitions } = useMemo(() => {
+  const { bubbles } = props;
+  const { fileEmbedLabel } = props.linkHandlers;
+  const inBubbles = bubbles !== undefined;
+  const { blocks, definitions, lastBubbleOffset } = useMemo(() => {
     const blocks = splitMarkdownDetails(props.markdown, m).map((block) =>
       block.kind === "details"
         ? block
-        : { ...block, segments: splitCodexArtifactTemplateMarkdown(block.markdown) },
+        : {
+            ...block,
+            segments: splitCodexArtifactTemplateMarkdown(block.markdown).map((segment) =>
+              segment.kind === "artifact-template"
+                ? segment
+                : {
+                    ...segment,
+                    pieces: (inBubbles
+                      ? splitReplyPieces(segment.markdown, fileEmbedLabel)
+                      : [{ kind: "prose" as const, markdown: segment.markdown, sourceOffset: 0 }]
+                    ).filter(
+                      (piece) =>
+                        renderCodexInlineDirectivesAsMarkdown(piece.markdown).trim().length > 0,
+                    ),
+                  },
+            ),
+          },
+    );
+    const bubbleOffsets = blocks.flatMap((block) =>
+      block.kind === "details"
+        ? [block.sourceOffset]
+        : block.segments.flatMap((segment) =>
+            segment.kind === "artifact-template"
+              ? []
+              : segment.pieces
+                  .filter((piece) => piece.kind === "prose")
+                  .map((piece) => block.sourceOffset + segment.sourceOffset + piece.sourceOffset),
+          ),
     );
     const [first] = blocks;
+    const [segment] = first?.kind === "markdown" ? first.segments : [];
     // A reply rendered as one document resolves its own references; skip the extra parse.
-    const whole = blocks.length === 1 && first?.kind === "markdown" && first.segments.length === 1;
+    const whole =
+      segment?.kind === "markdown" && segment.pieces[0]?.markdown.length === props.markdown.length;
     return {
       blocks,
       definitions: props.definitions ?? (whole ? [] : markdownReferenceDefinitions(props.markdown)),
+      lastBubbleOffset: bubbleOffsets.at(-1),
     };
-  }, [m, props.markdown, props.definitions]);
-  return blocks.map((block, blockIndex) => {
+  }, [m, props.markdown, props.definitions, inBubbles, fileEmbedLabel]);
+  const inBubble = (key: string, offset: number, wide: boolean, content: ReactNode) =>
+    bubbles ? (
+      <ReplyBubble
+        key={key}
+        tail={bubbles.tail && offset === lastBubbleOffset}
+        color={bubbles.color}
+        wide={wide}
+        percentWidth={bubbles.percentWidth}
+        press={bubbles.press}
+      >
+        {content}
+      </ReplyBubble>
+    ) : (
+      content
+    );
+  const content = blocks.map((block, blockIndex) => {
     if (block.kind === "details") {
-      return (
-        <MarkdownDetailsFold
-          key={`details:${block.sourceOffset}`}
-          summary={block.summary}
-          initiallyOpen={block.open}
-        >
+      const key = `details:${block.sourceOffset}`;
+      return inBubble(
+        key,
+        block.sourceOffset,
+        true,
+        <MarkdownDetailsFold key={key} summary={block.summary} initiallyOpen={block.open}>
           <AssistantMarkdownBlocks
             {...props}
+            bubbles={undefined}
             markdown={block.body}
             definitions={definitions}
             citationPath={`${props.citationPath ?? ""}${blockIndex}/`}
           />
-        </MarkdownDetailsFold>
+        </MarkdownDetailsFold>,
       );
     }
     return block.segments.map((segment, segmentIndex) => {
@@ -1422,31 +1510,48 @@ function AssistantMarkdownBlocks(props: {
           />
         );
       }
-      if (segment.markdown.trim().length === 0) return null;
-      return (
-        <SelectableMarkdownText
-          key={`markdown:${offset}`}
-          markdown={renderCodexInlineDirectivesAsMarkdown(
-            withReferenceDefinitions(segment.markdown, definitions),
-          )}
-          skills={props.skills}
-          models={props.models}
-          textStyle={props.markdownStyles.nativeTextStyle}
-          onCiteText={
-            props.onCiteText
-              ? (text) =>
-                  props.onCiteText?.(
-                    text,
-                    `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
-                  )
-              : undefined
-          }
-          {...props.linkHandlers}
-          renderImage={props.renderImage}
-        />
-      );
+      return segment.pieces.map((piece) => {
+        const pieceOffset = offset + piece.sourceOffset;
+        const key = `markdown:${pieceOffset}`;
+        const card = bubbles !== undefined && piece.kind === "card";
+        const styles = card ? bubbles.cardStyles : props.markdownStyles;
+        const text = (
+          <SelectableMarkdownText
+            key={key}
+            markdown={renderCodexInlineDirectivesAsMarkdown(
+              withReferenceDefinitions(piece.markdown, definitions),
+            )}
+            skills={props.skills}
+            models={props.models}
+            textStyle={styles.nativeTextStyle}
+            onCiteText={
+              props.onCiteText
+                ? (text) =>
+                    props.onCiteText?.(
+                      text,
+                      `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
+                    )
+                : undefined
+            }
+            {...props.linkHandlers}
+            {...(bubbles?.press && !card ? { onTextPress: bubbles.press.onPress } : {})}
+            renderImage={props.renderImage}
+          />
+        );
+        return card ? (
+          <ReplyCard key={key}>{text}</ReplyCard>
+        ) : (
+          inBubble(
+            key,
+            pieceOffset,
+            hasWideMarkdownBlock(piece.markdown, WIDE_MARKDOWN_BLOCK_OPTIONS),
+            text,
+          )
+        );
+      });
     });
   });
+  return bubbles ? <ReplyPieces>{content}</ReplyPieces> : content;
 }
 
 function MarkdownDetailsFold(props: {
@@ -1509,52 +1614,53 @@ function useMarkdownStyles(): MarkdownStyleSets {
   const regularFontFamily = FONT_FAMILIES.regular;
   const boldFontFamily = FONT_FAMILIES.bold;
 
-  return {
-    user: {
-      nativeTextStyle: {
-        color: markdownUserBodyColor,
-        strongColor: markdownUserBodyColor,
-        mutedColor: markdownUserBodyColor,
-        linkColor: themeColorWithContrast(markdownLinkColor, theme["--color-user-bubble"]),
-        inlineCodeColor: markdownUserInlineCodeText,
-        codeColor: markdownUserCodeText,
-        codeBackgroundColor: markdownUserCodeBg,
-        codeBlockBackgroundColor: markdownUserFenceBg,
-        fileTextColor: markdownUserBodyColor,
-        quoteMarkerColor: markdownUserBodyColor,
-        dividerColor: markdownUserBodyColor,
-        contextChipBorderColor,
-        fontSize: nativeMarkdownTypography.fontSize,
-        lineHeight: nativeMarkdownTypography.lineHeight,
-        headingFontSizes: nativeMarkdownTypography.headingFontSizes,
-        fontFamily: regularFontFamily,
-        headingFontFamily: boldFontFamily,
-        boldFontFamily,
-      },
-    },
-    assistant: {
-      nativeTextStyle: {
-        color: markdownBodyColor,
-        strongColor: markdownStrongColor,
-        mutedColor: markdownBodyColor,
-        linkColor: markdownLinkColor,
-        inlineCodeColor: markdownInlineCodeText,
-        codeColor: markdownCodeText,
-        codeBackgroundColor: markdownCodeBg,
-        codeBlockBackgroundColor: markdownCodeBg,
-        fileTextColor: markdownCodeText,
-        quoteMarkerColor: markdownBlockquoteBorder,
-        dividerColor: markdownHrColor,
-        contextChipBorderColor,
-        fontSize: nativeMarkdownTypography.fontSize,
-        lineHeight: nativeMarkdownTypography.lineHeight,
-        headingFontSizes: nativeMarkdownTypography.headingFontSizes,
-        fontFamily: regularFontFamily,
-        headingFontFamily: boldFontFamily,
-        boldFontFamily,
-      },
+  const user: MessageBubbleLook = {
+    bubbleColor: theme["--color-user-bubble"],
+    actionColor: theme["--color-user-bubble-foreground-muted"],
+    nativeTextStyle: {
+      color: markdownUserBodyColor,
+      strongColor: markdownUserBodyColor,
+      mutedColor: markdownUserBodyColor,
+      linkColor: themeColorWithContrast(markdownLinkColor, theme["--color-user-bubble"]),
+      inlineCodeColor: markdownUserInlineCodeText,
+      codeColor: markdownUserCodeText,
+      codeBackgroundColor: markdownUserCodeBg,
+      codeBlockBackgroundColor: markdownUserFenceBg,
+      fileTextColor: markdownUserBodyColor,
+      quoteMarkerColor: markdownUserBodyColor,
+      dividerColor: markdownUserBodyColor,
+      contextChipBorderColor,
+      fontSize: nativeMarkdownTypography.fontSize,
+      lineHeight: nativeMarkdownTypography.lineHeight,
+      headingFontSizes: nativeMarkdownTypography.headingFontSizes,
+      fontFamily: regularFontFamily,
+      headingFontFamily: boldFontFamily,
+      boldFontFamily,
     },
   };
+  const assistant: MarkdownStyleSet = {
+    nativeTextStyle: {
+      color: markdownBodyColor,
+      strongColor: markdownStrongColor,
+      mutedColor: markdownBodyColor,
+      linkColor: markdownLinkColor,
+      inlineCodeColor: markdownInlineCodeText,
+      codeColor: markdownCodeText,
+      codeBackgroundColor: markdownCodeBg,
+      codeBlockBackgroundColor: markdownCodeBg,
+      fileTextColor: markdownCodeText,
+      quoteMarkerColor: markdownBlockquoteBorder,
+      dividerColor: markdownHrColor,
+      contextChipBorderColor,
+      fontSize: nativeMarkdownTypography.fontSize,
+      lineHeight: nativeMarkdownTypography.lineHeight,
+      headingFontSizes: nativeMarkdownTypography.headingFontSizes,
+      fontFamily: regularFontFamily,
+      headingFontFamily: boldFontFamily,
+      boldFontFamily,
+    },
+  };
+  return { user, assistant, ...threadBubbleLooks(theme, user, assistant) };
 }
 
 /** Messages from other agents fold to one line so the user's own messages stay easy to find. */
@@ -1799,13 +1905,16 @@ function RunFoldWorking(props: {
   const messages = useMessages();
   return (
     <View
-      className="min-h-11 min-w-0 flex-1 flex-row items-center"
+      className={cn("min-h-11 min-w-0 flex-1 flex-row items-center", FOLD_ROW_LOOK.content)}
       style={{ minHeight: Math.max(TURN_FOLD_HEIGHT - 3.5, props.rowSizing.estimatedRowHeight) }}
     >
       <Text
         key={props.rowSizing.textSizeKey}
         numberOfLines={1}
-        className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
+        className={cn(
+          "shrink font-t3-medium tabular-nums text-foreground-muted",
+          FOLD_ROW_LOOK.label,
+        )}
       >
         {gt("Working for {duration}", {
           duration:
@@ -1869,13 +1978,20 @@ function RunFoldButton({
         accessibilityState={{ expanded: entry.expanded, busy: loading }}
         onPress={toggle}
         hitSlop={4}
-        className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2"
+        className={cn(
+          "min-h-11 min-w-0 flex-1 flex-row items-center",
+          FOLD_ROW_LOOK.content,
+          FOLD_ROW_LOOK.gap,
+        )}
         style={{ minHeight: Math.max(TURN_FOLD_HEIGHT - 3.5, rowSizing.estimatedRowHeight) }}
       >
         <Text
           key={rowSizing.textSizeKey}
           numberOfLines={1}
-          className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
+          className={cn(
+            "shrink font-t3-medium tabular-nums text-foreground-muted",
+            FOLD_ROW_LOOK.label,
+          )}
         >
           {entry.label}
           {error ? ` · ${error}` : ""}
@@ -1883,7 +1999,7 @@ function RunFoldButton({
         <ThreadDisclosureChevron
           expanded={entry.expanded}
           collapsedDirection="right"
-          size={15}
+          size={FOLD_ROW_LOOK.chevronSize}
           tintColor={iconColor}
         />
       </Pressable>
@@ -1960,6 +2076,9 @@ function renderFeedEntry(
     readonly threadTitle: string;
     readonly workflowOpening: WorkflowOpening | null;
     readonly userMessageGrouping: GroupedThreadFeedRow["userMessageGrouping"];
+    readonly bubble: GroupedThreadFeedRow["bubble"];
+    readonly openActionsMessageId: string | null;
+    readonly onToggleMessageActions: (messageId: string) => void;
     readonly m: ReturnType<typeof useMessages>;
   },
 ) {
@@ -1987,9 +2106,9 @@ function renderFeedEntry(
 
   if (entry.type === "pending-fold") {
     return (
-      <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
+      <View className={FOLD_ROW_LOOK.row}>
         <View
-          className="min-h-11 min-w-0 flex-1 flex-row items-center"
+          className={cn("min-h-11 min-w-0 flex-1 flex-row items-center", FOLD_ROW_LOOK.content)}
           style={{
             minHeight: Math.max(TURN_FOLD_HEIGHT - 3.5, props.workRowSizing.estimatedRowHeight),
           }}
@@ -1997,7 +2116,7 @@ function renderFeedEntry(
           <Text
             key={props.workRowSizing.textSizeKey}
             numberOfLines={1}
-            className="shrink font-t3-medium text-sm text-foreground-muted"
+            className={cn("shrink font-t3-medium text-foreground-muted", FOLD_ROW_LOOK.label)}
           >
             {m(msg("Pending", { $context: "message not yet sent" }))}
           </Text>
@@ -2008,7 +2127,7 @@ function renderFeedEntry(
 
   if (entry.type === "run-fold") {
     return (
-      <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
+      <View className={FOLD_ROW_LOOK.row}>
         {entry.workingSince ? (
           <RunFoldWorking
             environmentId={props.environmentId}
@@ -2039,10 +2158,13 @@ function renderFeedEntry(
 
   if (entry.type === "thinking") {
     return (
-      <ThreadThinkingRow
+      <ThreadTypingRow
         rowSizing={props.workRowSizing}
         iconSubtleColor={iconSubtleColor}
         label={entry.label}
+        sending={entry.sending}
+        bubbleColor={markdownStyles.reply.bubbleColor}
+        dotColor={markdownStyles.reply.typingDotColor}
         providerStartingLabel={entry.providerStartingLabel}
         providerStartingDriver={entry.providerStartingDriver}
       />
@@ -2063,12 +2185,23 @@ function renderFeedEntry(
 
   if (entry.type === "sent-message") {
     return (
-      <View className="mb-1 px-1">
+      <View
+        className={cn(
+          "px-1",
+          replyGapClass({ endsGroup: props.bubble.endsGroup, endsTurn: false }),
+        )}
+      >
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
           <AssistantMarkdownContent
             markdown={entry.text}
             environmentId={props.environmentId}
-            markdownStyles={markdownStyles.assistant}
+            markdownStyles={markdownStyles.reply}
+            bubbles={{
+              tail: props.bubble.endsGroup,
+              percentWidth: props.duoColumns,
+              color: markdownStyles.reply.bubbleColor,
+              cardStyles: markdownStyles.replyCard,
+            }}
             linkHandlers={props.markdownLinkHandlers}
             onUseArtifactTemplate={props.onUseArtifactTemplate}
             renderImage={props.renderMarkdownImage}
@@ -2204,7 +2337,7 @@ function renderFeedEntry(
     const isUser = message.role === "user";
     const presentation = resolveUserMessagePresentation(message);
     const renderedText = presentation.text;
-    const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
+    const bubbleLook = props.bubble.own ? markdownStyles.own : markdownStyles.user;
     const timestampLabel = props.formatMessageTime(isUser ? message.createdAt : message.updatedAt);
     const attachments = message.attachments ?? [];
     const hasReviewCommentContext = presentation.text.includes("<review_comment");
@@ -2277,6 +2410,8 @@ function renderFeedEntry(
     }
     if (isUser) {
       const enterAnimated = isFreshTimestamp(message.createdAt);
+      const pendingLabel = m(msg("Pending", { $context: "message not yet sent" }));
+      const undelivered = entry.pendingMessage !== undefined && !entry.acknowledged;
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
       const senderRef =
@@ -2330,10 +2465,45 @@ function renderFeedEntry(
         (foldRowId !== null ||
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
+      const actionsOnTap = MESSAGE_ACTIONS_ON_TAP && props.bubble.own && hasBubble;
+      const showsActions = !actionsOnTap || props.openActionsMessageId === entry.id;
+      const statusInput = {
+        ...props.bubble,
+        delivery: !undelivered
+          ? "delivered"
+          : entry.id === props.pendingFoldMessageId
+            ? "in-fold"
+            : "pending",
+        time: timestampLabel,
+        pendingLabel,
+        deliveredLabel: m(msg("Delivered", { $context: "message reached the server" })),
+      } as const;
+      const status = messageStatus({ ...statusInput, showsActions });
+      const press: BubblePress | undefined = actionsOnTap
+        ? {
+            accessibilityLabel: `${m(msg("Your message"))}, ${
+              undelivered ? pendingLabel : statusInput.deliveredLabel
+            }, ${timestampLabel}`,
+            expanded: showsActions,
+            onPress: () => props.onToggleMessageActions(entry.id),
+          }
+        : undefined;
+      const canEditPending =
+        props.onEditPendingMessage !== null &&
+        entry.pendingMessage !== undefined &&
+        !entry.acknowledged &&
+        !entry.pendingMessage.creation &&
+        entry.pendingMessage.messageId !== props.dispatchingMessageId;
       return (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          className={cn(
+            "items-end",
+            messageGapClass({
+              endsGroup: props.bubble.endsGroup,
+              groupedWithNext: props.userMessageGrouping.groupedWithNext,
+            }),
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2390,10 +2560,11 @@ function renderFeedEntry(
             </View>
           ) : null}
           {hasBubble ? (
-            <View
-              className="min-w-0 rounded-[20px]"
+            <MessageBubble
+              color={bubbleLook.bubbleColor}
+              tail={props.bubble.own && props.bubble.endsGroup}
+              press={press}
               style={{
-                backgroundColor: userBubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
                 ...(!bubbleBodyVisible
                   ? null
@@ -2428,7 +2599,10 @@ function renderFeedEntry(
                 />
               ) : null}
               {bubbleBodyVisible ? (
-                <View className={cn("gap-2 px-3.5 pb-2.5", foldRowId === null && "pt-2.5")}>
+                <View
+                  pointerEvents="box-none"
+                  className={cn("gap-2 px-3.5 pb-2.5", foldRowId === null && "pt-2.5")}
+                >
                   {pendingBubbleAttachments.map((attachment) =>
                     attachment.type === "image" && attachment.uploadedAttachmentId ? (
                       <MessageAttachmentImage
@@ -2463,7 +2637,11 @@ function renderFeedEntry(
                         />
                       </Pressable>
                     ) : (
-                      <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
+                      <MessageAttachmentUnknown
+                        key={attachment.id}
+                        name={attachment.name}
+                        color={bubbleLook.labelColor}
+                      />
                     ),
                   )}
                   {/* An empty container still takes a gap, which pads every attachment-free bubble. */}
@@ -2495,7 +2673,11 @@ function renderFeedEntry(
                             onPlaybackStart={props.onPlaybackStart}
                           />
                         ) : (
-                          <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
+                          <MessageAttachmentUnknown
+                            key={attachment.id}
+                            name={attachment.name}
+                            color={bubbleLook.labelColor}
+                          />
                         );
                       })}
                     </View>
@@ -2510,16 +2692,18 @@ function renderFeedEntry(
                         onToggle={() =>
                           props.onToggleUserMessage(`message:${message.id}`, entry.id)
                         }
-                        bubbleColor={userBubbleColor}
+                        bubbleColor={bubbleLook.bubbleColor}
+                        actionColor={bubbleLook.actionColor}
                       >
                         <UserMessageContent
                           text={renderedText}
                           environmentId={props.environmentId}
                           context={message.context}
-                          markdownStyles={styles}
+                          markdownStyles={bubbleLook}
                           reviewCommentColors={props.reviewCommentColors}
                           skills={props.skills}
                           linkHandlers={props.markdownLinkHandlers}
+                          onTextPress={press?.onPress}
                           renderImage={props.renderMarkdownImage}
                         />
                       </CollapsibleUserMessageBody>
@@ -2527,9 +2711,10 @@ function renderFeedEntry(
                   ) : null}
                 </View>
               ) : null}
-            </View>
+            </MessageBubble>
           ) : null}
-          {bubbleBodyVisible ? (
+          {bubbleBodyVisible &&
+          (status !== null || showsActions || intentBadge !== null || canEditPending) ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
@@ -2550,7 +2735,7 @@ function renderFeedEntry(
                   </Text>
                 </View>
               ) : null}
-              {intentBadge ? (
+              {intentBadge && status !== null ? (
                 <Text
                   accessible={false}
                   accessibilityElementsHidden
@@ -2560,18 +2745,12 @@ function renderFeedEntry(
                   ·
                 </Text>
               ) : null}
-              <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-                {entry.pendingMessage &&
-                !entry.acknowledged &&
-                entry.id !== props.pendingFoldMessageId
-                  ? m(msg("Pending", { $context: "message not yet sent" }))
-                  : timestampLabel}
-              </Text>
-              {props.onEditPendingMessage !== null &&
-              entry.pendingMessage &&
-              !entry.acknowledged &&
-              !entry.pendingMessage.creation &&
-              entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
+              {status !== null ? (
+                <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+                  {status}
+                </Text>
+              ) : null}
+              {canEditPending ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={m(msg("Edit pending message"))}
@@ -2586,21 +2765,23 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
-              <UserMessageActions
-                text={presentation.text}
-                onCopy={
-                  message.context && presentation.attribution !== "guest"
-                    ? () =>
-                        writeComposerContextClipboard(message.text, {
-                          version: 1,
-                          source: { environmentId: props.environmentId, messageId: message.id },
-                          records: message.context!.records,
-                        })
-                    : undefined
-                }
-                tintColor={iconSubtleColor}
-                edit={edit}
-              />
+              {showsActions ? (
+                <UserMessageActions
+                  text={presentation.text}
+                  onCopy={
+                    message.context && presentation.attribution !== "guest"
+                      ? () =>
+                          writeComposerContextClipboard(message.text, {
+                            version: 1,
+                            source: { environmentId: props.environmentId, messageId: message.id },
+                            records: message.context!.records,
+                          })
+                      : undefined
+                  }
+                  tintColor={iconSubtleColor}
+                  edit={edit}
+                />
+              ) : null}
             </View>
           ) : null}
         </Animated.View>
@@ -2612,12 +2793,24 @@ function renderFeedEntry(
     }
 
     const enterAnimated = isFreshTimestamp(message.createdAt);
+    const timeRevealed = props.openActionsMessageId === entry.id;
+    const press: BubblePress | undefined =
+      MESSAGE_ACTIONS_ON_TAP && showAssistantMeta
+        ? {
+            accessibilityLabel: `${m(msg("Reply", { $context: "noun, an agent's message" }))}, ${timestampLabel}`,
+            expanded: timeRevealed,
+            onPress: () => props.onToggleMessageActions(entry.id),
+          }
+        : undefined;
     return (
       <Animated.View
         className={cn(
-          showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
-            ? "mb-5 px-1"
-            : "mb-1 px-1",
+          "px-1",
+          replyGapClass({
+            endsGroup: props.bubble.endsGroup,
+            endsTurn:
+              showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId)),
+          }),
           hasWideBlock && "w-full",
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
@@ -2629,7 +2822,14 @@ function renderFeedEntry(
               environmentId={props.environmentId}
               citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={styles}
+              markdownStyles={markdownStyles.reply}
+              bubbles={{
+                tail: props.bubble.endsGroup,
+                percentWidth: props.duoColumns,
+                color: markdownStyles.reply.bubbleColor,
+                cardStyles: markdownStyles.replyCard,
+                press,
+              }}
               linkHandlers={props.markdownLinkHandlers}
               reply={message.projectedItem}
               onUseArtifactTemplate={props.onUseArtifactTemplate}
@@ -2663,9 +2863,7 @@ function renderFeedEntry(
                 sourceTitle={props.threadTitle}
               />
             ) : null}
-            <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-              {timestampLabel}
-            </Text>
+            <ReplyTime markdown={renderedText} time={timestampLabel} revealed={timeRevealed} />
           </View>
         ) : null}
       </Animated.View>
@@ -2704,6 +2902,7 @@ type UserMessageContentProps = {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly renderImage: MarkdownImageRenderer;
+  readonly onTextPress?: (() => void) | undefined;
 };
 
 function UserMessageContent(props: UserMessageContentProps) {
@@ -2845,6 +3044,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
         textStyle={props.markdownStyles.nativeTextStyle}
         preserveSoftBreaks
         {...props.linkHandlers}
+        {...(props.onTextPress ? { onTextPress: props.onTextPress } : {})}
         renderImage={props.renderImage}
       />
     );
@@ -2878,6 +3078,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             textStyle={props.markdownStyles.nativeTextStyle}
             preserveSoftBreaks
             {...props.linkHandlers}
+            {...(props.onTextPress ? { onTextPress: props.onTextPress } : {})}
             renderImage={props.renderImage}
           />
         );
@@ -3090,15 +3291,23 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     readonly expandedWorkRows: Record<string, boolean>;
     readonly expandedTurnIds: ReadonlySet<RunId>;
     readonly revealedMessageId: string | null;
+    readonly openActionsMessageId: string | null;
   }>({
     copiedRowId: null,
     expandedWorkGroups: {},
     expandedWorkRows: {},
     expandedTurnIds: new Set(),
     revealedMessageId: null,
+    openActionsMessageId: null,
   });
-  const { copiedRowId, expandedWorkGroups, expandedWorkRows, expandedTurnIds, revealedMessageId } =
-    interactionState;
+  const {
+    copiedRowId,
+    expandedWorkGroups,
+    expandedWorkRows,
+    expandedTurnIds,
+    revealedMessageId,
+    openActionsMessageId,
+  } = interactionState;
   const markdownLinkRequest = useRef<AbortController | null>(null);
   const onInlinePlaybackStart = () => {
     markdownLinkRequest.current?.abort();
@@ -3692,6 +3901,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     rewind: props.rewind,
     unsettledTurnId,
     copiedRowId,
+    openActionsMessageId,
     expandedWorkGroups,
     expandedWorkRows,
     workRowSizing,
@@ -4072,6 +4282,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     onToggleWorkRow(rowId, anchorKey);
   };
 
+  const onToggleMessageActions = (messageId: string) => {
+    void Haptics.selectionAsync();
+    preserveDisclosurePosition(messageId);
+    setInteractionState((current) => ({
+      ...current,
+      openActionsMessageId: current.openActionsMessageId === messageId ? null : messageId,
+    }));
+  };
+
   const onToggleTurnFold = (runId: RunId) => {
     preserveDisclosurePosition(`run-fold:${runId}`);
     setInteractionState((current) => {
@@ -4112,7 +4331,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       case "work-toggle":
         return entry.thought ? undefined : WORK_GROUP_TOGGLE_HEIGHT;
       case "thinking":
-        return WORK_GROUP_TOGGLE_HEIGHT;
+        return TYPING_ROW_HEIGHT;
       case "activity-group":
         if (entry.activities[0]?.projectedItem.item.type === "subagent") {
           return undefined;
@@ -4191,9 +4410,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               iconColor={iconSubtleColor}
             />
           ) : null}
+          {info.item.type === "message" && info.item.bubble.showsTime ? (
+            <MessageTimeLine
+              createdAt={info.item.message.createdAt}
+              formatTime={formatMessageTime}
+            />
+          ) : null}
           {renderFeedEntry(info, {
             m,
             userMessageGrouping: info.item.userMessageGrouping,
+            bubble: info.item.bubble,
+            openActionsMessageId,
+            onToggleMessageActions,
             formatMessageTime,
             environmentId: props.environmentId,
             dispatchingMessageId: props.dispatchingMessageId,

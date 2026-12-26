@@ -54,7 +54,7 @@ function enrichedStyle(
   const boldFontWeight = Platform.OS === "android" ? "bold" : undefined;
   // Keep the radius modest: iOS clips square table-cell borders without stroking the corner arcs.
   const block = {
-    marginTop: 4,
+    marginTop: style.standaloneBlock ? 0 : 4,
     marginBottom: 12,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
@@ -102,7 +102,7 @@ function enrichedStyle(
       fontFamily: style.boldFontFamily,
       fontWeight: boldFontWeight ?? "normal",
     },
-    link: { color: style.linkColor, underline: false },
+    link: { color: style.linkColor, underline: style.linkUnderline ?? false },
     code: {
       fontFamily: monospace,
       color: style.inlineCodeColor,
@@ -117,6 +117,7 @@ function enrichedStyle(
       fontFamily: monospace,
       fontSize: style.fontSize * 0.9,
       ...block,
+      borderRadius: style.standaloneBlock ? 16 : block.borderRadius,
       padding: 12,
       syntaxColors: dark
         ? {
@@ -396,15 +397,16 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     };
   }, [props.contextClipboardFragment, props.markdown]);
   const { fontScale } = useWindowDimensions();
+  const codeAppearance = props.textStyle.codeAppearance ?? themeAppearance;
   const baseMarkdownStyle = useMemo(() => {
-    const style = enrichedStyle(props.textStyle, themeAppearance === "dark", fontScale);
+    const style = enrichedStyle(props.textStyle, codeAppearance === "dark", fontScale);
     return {
       ...style,
       paragraph: props.textAlign
         ? { ...style.paragraph, textAlign: props.textAlign }
         : style.paragraph,
     };
-  }, [props.textStyle, props.textAlign, themeAppearance, fontScale]);
+  }, [props.textStyle, props.textAlign, codeAppearance, fontScale]);
   // Link variants change as a message streams. The code renderer reads only the base style, so
   // it stays the same function and the library keeps its rendered blocks.
   const markdownStyle = useMemo(
@@ -428,7 +430,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         props.textStyle,
         baseMarkdownStyle,
         mathRenderingEnabled,
-        themeAppearance,
+        codeAppearance,
         accessibilityLabels,
         selectionMenuConfig,
       ),
@@ -505,6 +507,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
             props.onLinkPress || props.onImagePress ? ({ url }) => onLinkPress(url) : undefined
           }
           onLinkLongPress={onLinkLongPress}
+          onTextPress={props.onTextPress}
           linkContextMenuItems={linkContextMenuItems}
           linkPillContent={linkPillContent}
           accessibilityLabels={accessibilityLabels}

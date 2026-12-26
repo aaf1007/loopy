@@ -6,7 +6,10 @@ import {
 import { LIVE_ACTIVITY_ROW_ID, type ThreadFeedEntry } from "../../lib/threadActivity";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
-import { resolveUserMessageGrouping } from "@t3tools/client-runtime/user-message";
+import {
+  resolveUserMessageGrouping,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -68,9 +71,77 @@ export interface PendingFoldFeedEntry {
 /** A row of the thread feed's list. */
 export type ThreadFeedRow = PendingThreadFeedEntry | GuestPendingFeedEntry | PendingFoldFeedEntry;
 
+/** Where a message row sits in the conversation, for the iPhone's bubbles. */
+export interface MessageBubblePlacement {
+  /** Written by the person using the app, not by an agent, an automation or a guest. */
+  readonly own: boolean;
+  /** Nothing from the same side follows directly, so the bubble has a tail and more room below. */
+  readonly endsGroup: boolean;
+  readonly showsTime: boolean;
+  readonly newestOwn: boolean;
+}
+
 export type GroupedThreadFeedRow = ThreadFeedRow & {
   readonly userMessageGrouping: ReturnType<typeof resolveUserMessageGrouping>;
+  readonly bubble: MessageBubblePlacement;
 };
+
+const TIME_LINE_GAP_MS = 15 * 60_000;
+
+// These rows draw a divider above themselves.
+function startsAfterDivider(entry: ThreadFeedRow | undefined): boolean {
+  const item = entry?.type === "message" ? entry.message.projectedItem?.item : undefined;
+  return (
+    item?.type === "user_message" && (item.freshContext === true || item.modelSwitch !== undefined)
+  );
+}
+
+function placeBubbles(
+  feed: ReadonlyArray<ThreadFeedRow>,
+  userMessage: (index: number) => object | undefined,
+  groupedWithNext: (index: number) => boolean,
+): ReadonlyArray<MessageBubblePlacement> {
+  const showsTime = new Set<number>();
+  let previousMs: number | null = null;
+  let newestOwn = -1;
+  // An assistant message renders nothing until its first text or attachment arrives.
+  const isReply = (entry: ThreadFeedRow | undefined) =>
+    entry?.type === "sent-message" ||
+    (entry?.type === "message" &&
+      entry.message.role === "assistant" &&
+      entry.message.text.trim().length > 0);
+  const isEmptyReply = (entry: ThreadFeedRow | undefined) =>
+    entry?.type === "message" &&
+    entry.message.role === "assistant" &&
+    entry.message.text.trim().length === 0 &&
+    (entry.message.attachments ?? []).length === 0;
+  const own = feed.map((entry, index) => {
+    if (entry.type !== "message" || isEmptyReply(entry)) return false;
+    if (entry.message.role === "user" && userMessage(index) === undefined) return false;
+    const createdMs = Date.parse(entry.message.createdAt);
+    if (previousMs === null || createdMs - previousMs > TIME_LINE_GAP_MS) showsTime.add(index);
+    previousMs = createdMs;
+    if (
+      entry.message.role !== "user" ||
+      resolveUserMessagePresentation(entry.message).attribution !== null
+    )
+      return false;
+    newestOwn = index;
+    return true;
+  });
+  const separated = (index: number) => showsTime.has(index) || startsAfterDivider(feed[index]);
+  return feed.map((entry, index) => {
+    let next = index + 1;
+    while (isEmptyReply(feed[next])) next += 1;
+    const continues = own[index] ? groupedWithNext(index) : isReply(entry) && isReply(feed[next]);
+    return {
+      own: own[index]!,
+      endsGroup: !continues || separated(own[index] ? index + 1 : next),
+      showsTime: showsTime.has(index),
+      newestOwn: index === newestOwn,
+    };
+  });
+}
 
 export function createThreadFeedGrouping() {
   const rows = new WeakMap<ThreadFeedRow, GroupedThreadFeedRow>();
@@ -88,24 +159,36 @@ export function createThreadFeedGrouping() {
         ? entry.message
         : undefined;
     };
-    return feed.map((entry, index) => {
+    const groupings = feed.map((_, index) => {
       const message = groupingMessage(index);
-      const grouping =
-        message === undefined
-          ? ungrouped
-          : resolveUserMessageGrouping(
-              message,
-              index - 1 === options.setupAnchorIndex ? undefined : groupingMessage(index - 1),
-              index === options.setupAnchorIndex ? undefined : groupingMessage(index + 1),
-            );
+      return message === undefined
+        ? ungrouped
+        : resolveUserMessageGrouping(
+            message,
+            index - 1 === options.setupAnchorIndex ? undefined : groupingMessage(index - 1),
+            index === options.setupAnchorIndex ? undefined : groupingMessage(index + 1),
+          );
+    });
+    const placements = placeBubbles(
+      feed,
+      groupingMessage,
+      (index) => groupings[index]!.groupedWithNext,
+    );
+    return feed.map((entry, index) => {
+      const grouping = groupings[index]!;
+      const bubble = placements[index]!;
       const previous = rows.get(entry);
       if (
         previous?.userMessageGrouping.groupedWithPrevious === grouping.groupedWithPrevious &&
         previous.userMessageGrouping.groupedWithNext === grouping.groupedWithNext &&
-        previous.userMessageGrouping.continuesSteer === grouping.continuesSteer
+        previous.userMessageGrouping.continuesSteer === grouping.continuesSteer &&
+        previous.bubble.own === bubble.own &&
+        previous.bubble.endsGroup === bubble.endsGroup &&
+        previous.bubble.showsTime === bubble.showsTime &&
+        previous.bubble.newestOwn === bubble.newestOwn
       )
         return previous;
-      const row = { ...entry, userMessageGrouping: grouping };
+      const row = { ...entry, userMessageGrouping: grouping, bubble };
       rows.set(entry, row);
       return row;
     });
@@ -226,6 +309,7 @@ export function createPendingTurnAppender() {
         createdAt: last.createdAt,
         runId: null,
         label,
+        ...(last.acknowledged ? {} : { sending: true }),
       };
     }
     if (options.zen) return [...feed, activity];
