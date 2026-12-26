@@ -7,6 +7,8 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
+import { useConversationBarOverhang } from "./conversationBar";
+import { ConversationName, useConversationProvider } from "./ConversationTitle";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useOpenThreadMenu } from "./useOpenThreadMenu";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
@@ -23,6 +25,8 @@ export function ThreadHeader(props: {
   readonly threadCwd: string | null;
   readonly title: string;
   readonly subtitle: string;
+  /** What the thread is waiting on, such as a reconnect. */
+  readonly status?: string | null;
   readonly gitControls: ThreadGitControlsProps;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
@@ -56,7 +60,9 @@ export function ThreadHeader(props: {
           },
         ]
       : [];
-  const menus = [gitMenu, terminalMenu, threadMenu.menu].filter(
+  const provider = useConversationProvider(props.thread);
+  const nameUnderBar = useConversationBarOverhang() > 0;
+  const menus = [gitMenu, terminalMenu, nameUnderBar ? null : threadMenu.menu].filter(
     (menu): menu is AppBarMenu => menu !== null,
   );
 
@@ -64,7 +70,8 @@ export function ThreadHeader(props: {
     <>
       <AppBar
         title={props.title}
-        subtitle={props.subtitle}
+        subtitle={props.status ?? props.subtitle}
+        hidesTitle={nameUnderBar}
         onBackToList={goBack}
         onCompose={props.draft ? undefined : startNewTask}
         backInSplitView={
@@ -80,6 +87,15 @@ export function ThreadHeader(props: {
         menus={menus}
         hideBottomBorder
       />
+      {nameUnderBar ? (
+        <ConversationName
+          provider={provider}
+          title={props.title}
+          status={props.status ?? null}
+          detail={props.subtitle}
+          menu={threadMenu.menu}
+        />
+      ) : null}
       {threadMenu.sheet}
     </>
   );

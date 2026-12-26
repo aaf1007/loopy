@@ -1053,7 +1053,8 @@ function ThreadRouteContent(
                 threadExists={selectedThreadCreation === null}
                 threadCwd={selectedThreadCwd}
                 title={homeBot ? gt("{name} · Home", { name: homeBot.name }) : selectedThread.title}
-                subtitle={threadStatusLabel ?? headerSubtitle}
+                subtitle={headerSubtitle}
+                status={threadStatusLabel}
                 gitControls={threadGitControlProps}
                 inspectorMode={inspectorMode}
                 onOpenFilesInspector={handleOpenFilesInspector}

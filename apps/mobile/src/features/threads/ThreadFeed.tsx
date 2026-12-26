@@ -230,6 +230,7 @@ import {
 } from "./message-bubble-look";
 import type { MessageBubbleLook, ThreadBubbleLooks } from "./message-bubble-look.types";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
+import { useConversationBarOverhang } from "./conversationBar";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
 import type { ThreadRewindControls } from "./useThreadRewind";
 import { UserMessageActions, type UserMessageEdit } from "./UserMessageActions";
@@ -3365,7 +3366,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const userBubbleMaxWidth = contentWidth * 0.85;
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
-  const barInset = useBarInset();
+  const barInset = useBarInset() + useConversationBarOverhang();
   const columnTopInset = useContentTopInset();
   const bottomContentInset = props.contentBottomInset ?? 18;
   const usesNativeAutomaticInsets =
