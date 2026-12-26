@@ -1272,6 +1272,7 @@ describe("thread outbox", () => {
         instanceId: ProviderInstanceId.make("codex"),
         model: "gpt-5.4",
       },
+      sourceDraftKey: "new-task:draft",
       creation: {
         projectId: ProjectId.make("project-1"),
         workspaceMode: "worktree",
