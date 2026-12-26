@@ -48,7 +48,7 @@ import {
   type ScopedMobileSettingsTarget,
 } from "./settings-scoped-server";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
+import { AutoSettleSettingsRows, SwipeActionsSection } from "./ThreadSettingsSections";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
@@ -643,6 +643,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
           </>
         )}
+        {/* Saved on this device, so it needs no connected environment. */}
+        {props.page === "threads" ? <SwipeActionsSection /> : null}
       </ScrollView>
     </SettingsScreen>
   );

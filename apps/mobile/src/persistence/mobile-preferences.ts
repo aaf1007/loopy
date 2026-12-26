@@ -19,6 +19,7 @@ import {
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
 import { SidebarThreadSortOrder, ToolCallVisibility } from "@t3tools/contracts/settings";
+import { ThreadSwipePreferences } from "../features/threads/threadSwipePreferences";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
@@ -31,6 +32,7 @@ import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-sto
 const PREFERENCES_KEY = "t3code.preferences";
 const PREFERENCES_FALLBACK_KEY = "t3code.preferences.fallback";
 const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
+const isThreadSwipePreferences = Schema.is(ThreadSwipePreferences);
 
 export const PullRequestListControls = Schema.Struct({
   state: PullRequestListState,
@@ -176,6 +178,7 @@ export interface Preferences {
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
+  readonly threadSwipes?: ThreadSwipePreferences;
   readonly workingShelfEnabled?: boolean;
   readonly sidebarThreadSortOrder?: SidebarThreadSortOrder;
   readonly useLastProjectForNewThreads?: boolean;
@@ -275,6 +278,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
+    threadSwipes?: ThreadSwipePreferences;
     workingShelfEnabled?: boolean;
     sidebarThreadSortOrder?: SidebarThreadSortOrder;
     useLastProjectForNewThreads?: boolean;
@@ -425,6 +429,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isToolCallVisibility(parsed.toolCallVisibility)) {
     preferences.toolCallVisibility = parsed.toolCallVisibility;
+  }
+  if (isThreadSwipePreferences(parsed.threadSwipes)) {
+    preferences.threadSwipes = parsed.threadSwipes;
   }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;

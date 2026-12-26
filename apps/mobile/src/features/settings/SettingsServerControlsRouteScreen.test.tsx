@@ -145,6 +145,7 @@ vi.mock("./components/SettingsSwitchRow", () => ({
 vi.mock("./components/SettingsRow", () => ({
   SettingsRow: ({ value }: { value?: string }) => <output>{value}</output>,
 }));
+vi.mock("../../components/ui/Menu", () => ({ Menu: Children }));
 vi.mock("../../components/ui/ListActionRow", () => ({
   ListActionRow: ({
     label,
@@ -256,6 +257,16 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.targets = [local!, remote!];
     act(() => root.render(<SettingsThreadsRouteScreen key="mixed" />));
     expect(mocks.snoozeOptions.mixed).toBe(true);
+  });
+
+  it("keeps the phone's own swipe actions reachable with no environment connected", () => {
+    mocks.targets = [];
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+
+    expect([...container.querySelectorAll("output")].map((row) => row.textContent)).toEqual([
+      "Settle",
+      "Snooze",
+    ]);
   });
 
   it("does not edit snooze options for one project, since projects have none", () => {
