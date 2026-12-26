@@ -470,6 +470,11 @@ export function collapsedWorkLogHeight(
   );
 }
 
+export type RenderReasoning = (
+  text: string,
+  options?: { readonly copyThought?: boolean },
+) => ReactNode;
+
 interface ThreadWorkLogProps {
   readonly continuesWorkLog?: boolean | undefined;
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
@@ -487,7 +492,7 @@ interface ThreadWorkLogProps {
   /** `groupId` is the group a lone call stands in for; it opens and closes with the row. */
   readonly onToggleRow: (rowId: string, anchorKey: string, groupId?: string) => void;
   readonly renderImage: MarkdownImageRenderer;
-  readonly renderReasoning: (text: string) => ReactNode;
+  readonly renderReasoning: RenderReasoning;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }
 
@@ -573,7 +578,7 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
 function ThreadReasoningGroup(props: {
   readonly activities: ReadonlyArray<ThreadFeedActivity>;
   readonly edgeFadeColor: string;
-  readonly renderReasoning: (text: string) => ReactNode;
+  readonly renderReasoning: RenderReasoning;
 }) {
   const scrollOffset = useSharedValue(0);
   const contentHeight = useSharedValue(0);
@@ -605,7 +610,9 @@ function ThreadReasoningGroup(props: {
         }}
       >
         {props.activities.map((row) => (
-          <View key={row.id}>{props.renderReasoning(row.workEntry.detail ?? "")}</View>
+          <View key={row.id}>
+            {props.renderReasoning(row.workEntry.detail ?? "", { copyThought: true })}
+          </View>
         ))}
       </Animated.ScrollView>
       <Animated.View
@@ -1307,7 +1314,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             contentContainerStyle={{ paddingRight: 8 }}
           >
             {reasoning ? (
-              props.renderReasoning(reasoning.text)
+              props.renderReasoning(reasoning.text, { copyThought: true })
             ) : call ? (
               [
                 call.command ? (

@@ -1227,6 +1227,33 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
   return ids;
 }
 
+/** The last reply of each response. Replies with no run, as in imported threads, answer the prompt above them. */
+export function terminalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<MessageId> {
+  const lastAnswerByResponse = new Map<string, MessageId>();
+  let runlessKey = "runless";
+  for (const entry of feed) {
+    if (entry.type !== "message") continue;
+    const { message } = entry;
+    if (message.role === "user") {
+      runlessKey = `runless:${message.id}`;
+    } else {
+      lastAnswerByResponse.set(message.runId ?? runlessKey, message.id);
+    }
+  }
+  return new Set(lastAnswerByResponse.values());
+}
+
+/** Whether a reply's response is still being written, so its footer has to wait. */
+export function feedReplyIsInProgress(
+  message: Pick<ThreadFeedMessage, "runId" | "streaming">,
+  active: { readonly unsettledRunId: RunId | null; readonly runlessWorkActive: boolean },
+): boolean {
+  return (
+    message.streaming ||
+    (message.runId === null ? active.runlessWorkActive : message.runId === active.unsettledRunId)
+  );
+}
+
 function deriveThreadFeedRunFolds(
   feed: ReadonlyArray<ThreadFeedEntry>,
   latestRun: ThreadFeedLatestRun | null,

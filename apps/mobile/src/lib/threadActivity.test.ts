@@ -24,7 +24,9 @@ import {
   threadFeedCompactionLabels,
   createThreadFeedCache,
   deriveThreadFeedPresentation,
+  feedReplyIsInProgress,
   messageFoldRunId,
+  terminalAnswerIds,
   threadFindEntryId,
   type ThreadFeedCache,
   type ThreadFeedEntry,
@@ -380,6 +382,40 @@ it("binds a persisted resume answer only to the next compaction in its run", () 
     });
     expect(labels.get(compactRows[1]!.id)).toBeUndefined();
   }
+});
+
+it("gives the last reply to each prompt the footer when imported replies have no run", () => {
+  const imported = <T extends OrchestrationV2TurnItem>(item: T, id: string) => ({
+    ...item,
+    id: TurnItemId.make(id),
+    messageId: MessageId.make(id),
+    runId: null,
+  });
+  const feed = buildThreadFeed(
+    [
+      imported(userMessage(), "first"),
+      imported(assistantMessage(), "progress"),
+      imported(assistantMessage(), "first-answer"),
+      imported(userMessage(), "second"),
+      imported(assistantMessage(), "second-answer"),
+      userMessage(),
+      assistantMessage(),
+    ].map((item, position) => projected(item, position)),
+  );
+
+  expect([...terminalAnswerIds(feed)]).toEqual([
+    "first-answer",
+    "second-answer",
+    "message-assistant",
+  ]);
+});
+
+it("holds back a run-less reply's footer only while run-less work is active", () => {
+  const imported = { runId: null, streaming: false };
+  const idle = { unsettledRunId: null, runlessWorkActive: false };
+  expect(feedReplyIsInProgress(imported, idle)).toBe(false);
+  expect(feedReplyIsInProgress(imported, { ...idle, unsettledRunId: runId })).toBe(false);
+  expect(feedReplyIsInProgress(imported, { ...idle, runlessWorkActive: true })).toBe(true);
 });
 
 function base(id: string, updatedAt: string, ordinal: number) {
