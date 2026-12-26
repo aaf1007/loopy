@@ -1,16 +1,11 @@
-import { useAtomValue } from "@effect/atom-react";
-import { sortProjectsByGroupOrder } from "@t3tools/client-runtime/state/project-grouping";
-import type { ScopedProjectRef, SidebarProjectGroupingMode } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { useEnvironmentSymbol } from "../../state/environmentSymbol";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Platform, ScrollView } from "react-native";
 import type { MenuProps } from "../../components/ui/Menu.types";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
-import { environmentProjects } from "../../state/projects";
-import { environmentThreadShells } from "../../state/threads";
-import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
-import { buildHomeProjectScopes, sortHomeProjectScopes } from "../home/homeThreadList";
+import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { DEFAULT_PR_LIST_CONTROLS, type PullRequestListControls } from "./pullRequestList";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -63,56 +58,6 @@ function choices(field: string, options: Readonly<Record<string, string>>, selec
   }));
 }
 
-type ProjectOrder = readonly {
-  readonly memberProjectRefs: readonly ScopedProjectRef[];
-  readonly pinned: boolean;
-  readonly archived: boolean;
-}[];
-const sameProjectOrder = (previous: ProjectOrder, next: ProjectOrder) =>
-  previous.length === next.length &&
-  previous.every((group, index) => {
-    const members = next[index]!.memberProjectRefs;
-    return (
-      group.pinned === next[index]!.pinned &&
-      group.archived === next[index]!.archived &&
-      group.memberProjectRefs.length === members.length &&
-      group.memberProjectRefs.every(
-        (ref, member) =>
-          ref.environmentId === members[member]!.environmentId &&
-          ref.projectId === members[member]!.projectId,
-      )
-    );
-  });
-
-// Thread shells change on every agent tick, but the sidebar order they decide rarely does. The
-// equality check keeps the list screen, which builds these filters, from re-rendering on each tick.
-const sidebarProjectOrderFamily = Atom.family((mode: SidebarProjectGroupingMode) =>
-  Atom.make((get) =>
-    sortHomeProjectScopes({
-      scopes: buildHomeProjectScopes({
-        projects: get(environmentProjects.projectsAtom),
-        environmentId: null,
-        projectGroupingMode: mode,
-      }),
-      threads: get(environmentThreadShells.threadShellsAtom),
-      pendingTasks: [],
-      projectSortOrder: "updated_at",
-    }).map((scope) => ({
-      memberProjectRefs: scope.projectRefs,
-      pinned: scope.pinned,
-      archived: scope.archived,
-    })),
-  ).pipe(Atom.withEquality(sameProjectOrder)),
-);
-
-function useProjectsInSidebarOrder<Project extends { id: string; environmentId: string }>(
-  projects: readonly Project[],
-) {
-  const { sidebarProjectGroupingMode } = useMobileProjectGroupingSettings();
-  const scopes = useAtomValue(sidebarProjectOrderFamily(sidebarProjectGroupingMode));
-  return sortProjectsByGroupOrder(projects, scopes);
-}
-
 export interface PullRequestFilterMenu {
   readonly actions: MenuProps["actions"];
   readonly onSelect: (id: string) => void;
@@ -125,7 +70,7 @@ export interface PullRequestFilterMenu {
  * the call so both the pills and the header it frames read the same menu.
  */
 export function usePullRequestListFilters(props: {
-  readonly environments: readonly { id: string; label: string }[];
+  readonly environments: readonly { id: EnvironmentId; label: string }[];
   readonly environmentId: string | null;
   readonly onEnvironmentChange: (id: string | null) => void;
   readonly value: PullRequestListControls;
@@ -314,6 +259,7 @@ export function usePullRequestListFilters(props: {
   const authors = [
     ...new Set([...(author && author !== "me" ? [author] : []), ...props.authors]),
   ].slice(0, 60);
+  const symbolOf = useEnvironmentSymbol();
   const environmentActions = choices(
     "environment",
     Object.fromEntries([
@@ -321,7 +267,12 @@ export function usePullRequestListFilters(props: {
       ...props.environments.map((environment) => [environment.id, environment.label]),
     ]),
     props.environmentId ?? "",
-  );
+  ).map((action) => {
+    const environment = props.environments.find(
+      (candidate) => id("environment", candidate.id) === action.id,
+    );
+    return environment === undefined ? action : { ...action, image: symbolOf(environment.id) };
+  });
   const stateActions = choices("state", resolveOptions(STATES, m), value.state);
   const involvementActions = choices(
     "involvement",

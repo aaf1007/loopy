@@ -177,6 +177,38 @@ describe("SecretResolver", () => {
     }).pipe(Effect.provide(resolverLayer(driver, () => ({ [personal]: fake(account) }))));
   });
 
+  it.effect("a read that waited its turn uses the provider's config as it is by then", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const unlock = yield* Deferred.make<void>();
+      let account = "a";
+      const { driver, reads } = fakeDriver(
+        (account, reference) => `${account}:${reference}`,
+        (references) =>
+          references.includes("fake://slow")
+            ? Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(unlock)))
+            : Effect.void,
+      );
+      yield* Effect.gen(function* () {
+        const resolver = yield* SecretResolver.SecretResolver;
+        const slow = yield* Effect.forkChild(resolver.read([ref("fake://slow")]));
+        yield* Deferred.await(started);
+        const waiting = yield* Effect.forkChild(resolver.read([ref("fake://openai")]), {
+          startImmediately: true,
+        });
+
+        account = "b";
+        yield* Deferred.succeed(unlock, undefined);
+        yield* Fiber.join(slow);
+        assert.deepStrictEqual(yield* Fiber.join(waiting), ["b:fake://openai"]);
+        assert.deepStrictEqual(reads, [
+          { account: "a", references: ["fake://slow"] },
+          { account: "b", references: ["fake://openai"] },
+        ]);
+      }).pipe(Effect.provide(resolverLayer(driver, () => ({ [personal]: fake(account) }))));
+    }),
+  );
+
   it.effect("does not call a driver for what it cannot read, and reads it later", () => {
     const { driver, reads } = fakeDriver(() => "sk-live");
     const providers: ServerSettings["secretProviders"] = {

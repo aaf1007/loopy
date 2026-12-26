@@ -9,6 +9,7 @@ import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import type { MessageResolver } from "../../i18n/messages";
 import { threadCanArchive } from "../home/threadArchive";
 import { getThreadListV2NewBranchMenuTitle } from "./thread-list-v2-row-appearance";
+import { canMarkThreadUnread } from "./threadListV2";
 
 export type OpenThreadMenuAction =
   | "find"
@@ -180,7 +181,7 @@ export function openThreadMenuItems(
           ),
         ]
       : []),
-    ...(thread.latestRun?.completedAt != null && !running
+    ...(canMarkThreadUnread(thread)
       ? [item("mark-unread", resolve(msg("Mark unread")), "envelope.badge")]
       : []),
     ...(state.canShareWithGuest

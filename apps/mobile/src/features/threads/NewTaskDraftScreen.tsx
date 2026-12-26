@@ -67,6 +67,7 @@ import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
 import {
   clearComposerDraftContent,
+  flushComposerDrafts,
   getComposerDraftSnapshot,
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
@@ -102,7 +103,12 @@ import {
   resolveNewTaskBranchLabel,
   resolveNewTaskWorkspaceLabel,
 } from "./new-task-context-presentation";
-import { incomingShareImports, useIncomingShare } from "../sharing/IncomingShareProvider";
+import {
+  handedShareIdAtom,
+  incomingShareImports,
+  noHandedShareIdAtom,
+  useIncomingShare,
+} from "../sharing/IncomingShareProvider";
 import { idleShareFlagAtom, idleShareImportPhaseAtom } from "./incomingShareImport";
 import { newTaskFlowKey } from "./new-task-flow-state";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
@@ -203,12 +209,10 @@ export function NewTaskDraftScreen(props: {
   const draftBot = useComposerDraftSettings(flow.draftKey).bot;
   const homeBot = useMobileHomeBot(selectedProject?.environmentId ?? null, draftBot);
   // selectedProject falls back to the environment's first project; remember only a chosen one.
-  useRememberThreadProject(
-    selectedProject &&
-      selectedProjectKey === scopedProjectKey(selectedProject.environmentId, selectedProject.id)
-      ? selectedProject
-      : null,
-  );
+  const hasExplicitProject =
+    selectedProject !== null &&
+    selectedProjectKey === scopedProjectKey(selectedProject.environmentId, selectedProject.id);
+  useRememberThreadProject(hasExplicitProject ? selectedProject : null);
   const selectedProjectLabel = (() => {
     if (!selectedProject) return null;
     const scope = projectScopes.find((candidate) =>
@@ -308,25 +312,24 @@ export function NewTaskDraftScreen(props: {
   const loadedBranchesProjectKeyRef = useRef<string | null>(null);
   const [isReturningToProjectPicker, setIsReturningToProjectPicker] = useState(false);
   const incomingShare = props.incomingShareId ? getShare(props.incomingShareId) : null;
-  const requestedInitialProjectAvailable = Boolean(
-    props.initialProjectRef?.environmentId &&
-    props.initialProjectRef.projectId &&
-    projects.some(
-      (project) =>
-        project.environmentId === props.initialProjectRef?.environmentId &&
-        project.id === props.initialProjectRef?.projectId,
-    ),
-  );
+  const hasProject =
+    hasExplicitProject ||
+    Boolean(
+      props.initialProjectRef?.environmentId &&
+      props.initialProjectRef.projectId &&
+      projects.some(
+        (project) =>
+          project.environmentId === props.initialProjectRef?.environmentId &&
+          project.id === props.initialProjectRef?.projectId,
+      ),
+    );
   // A route naming a draft that is gone, or whose project is gone, also
   // returns to the picker; a draft that survives goes along with it.
-  const unopenableRouteDraftKind =
-    props.draftId !== undefined && flow.unopenableRouteDraft?.draftId === props.draftId
-      ? flow.unopenableRouteDraft.kind
-      : null;
-  const pickerDraftId = unopenableRouteDraftKind === "pickProject" ? props.draftId : undefined;
+  const unopenable =
+    flow.unopenableRouteDraft?.flowKey === flowKey ? flow.unopenableRouteDraft : null;
+  const pickerDraftId = unopenable?.kind === "pickProject" ? unopenable.draftId : undefined;
   const isProjectPickerReturnActive =
-    (isReturningToProjectPicker && !requestedInitialProjectAvailable) ||
-    unopenableRouteDraftKind !== null;
+    (isReturningToProjectPicker && !hasProject) || unopenable !== null;
   const isIncomingShareAwaitingServerConfig = Boolean(
     incomingShare?.attachments.some((attachment) => attachment.type === "file") &&
     selectedEnvironmentServerConfig === null,
@@ -348,16 +351,32 @@ export function NewTaskDraftScreen(props: {
     !incomingShare &&
     !hasImportedIncomingShare,
   );
-  const shareImportTarget = (() => {
-    if (!props.incomingShareId || flowKey === undefined || !flow.draftKey) return null;
-    if (!selectedProject || !incomingShare || isIncomingShareAwaitingServerConfig) return null;
+  // The route's share was prepared for the draft's initial project; a handed share joins whichever project is selected.
+  const importTargetFor = (share: typeof incomingShare, requireInitialProject: boolean) => {
+    if (flowKey === undefined || !flow.draftKey || !selectedProject || !share) return null;
+    if (
+      share.attachments.some((attachment) => attachment.type === "file") &&
+      selectedEnvironmentServerConfig === null
+    ) {
+      return null;
+    }
     const initialEnvironmentId = props.initialProjectRef?.environmentId;
     const initialProjectId = props.initialProjectRef?.projectId;
     if (
+      requireInitialProject &&
       initialEnvironmentId &&
       initialProjectId &&
       (selectedProject.environmentId !== initialEnvironmentId ||
         selectedProject.id !== initialProjectId)
+    ) {
+      return null;
+    }
+    // A handed share that another project reserved stays in the inbox and resumes there.
+    if (
+      !requireInitialProject &&
+      share.destination &&
+      (selectedProject.environmentId !== share.destination.environmentId ||
+        selectedProject.id !== share.destination.projectId)
     ) {
       return null;
     }
@@ -369,9 +388,24 @@ export function NewTaskDraftScreen(props: {
         environmentId: String(selectedProject.environmentId),
         projectId: String(selectedProject.id),
       },
-      shareId: incomingShare.id,
+      shareId: share.id,
     };
-  })();
+  };
+  const shareImportTarget = props.incomingShareId ? importTargetFor(incomingShare, true) : null;
+  const handedShareId = useAtomValue(
+    flowKey === undefined ? noHandedShareIdAtom : handedShareIdAtom(flowKey),
+  );
+  // A share handed to this open draft merges in once the route's own share has finished. Not while
+  // submitting: the post-submit clear would drop content the queued message doesn't contain.
+  const handedShareImportTarget =
+    handedShareId && handedShareId !== props.incomingShareId && !incomingShare && !flow.submitting
+      ? importTargetFor(getShare(handedShareId), false)
+      : null;
+  useAtomValue(
+    handedShareImportTarget === null
+      ? idleShareImportPhaseAtom
+      : incomingShareImports.phaseAtom(handedShareImportTarget),
+  );
   const shareImportPhase = useAtomValue(
     shareImportTarget === null
       ? idleShareImportPhaseAtom
@@ -415,11 +449,11 @@ export function NewTaskDraftScreen(props: {
   const appliedInitialProjectKeyRef = useRef<string | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ends the picker return once the project arrives, else replaces the route with the picker next frame
   useEffect(() => {
-    if (isReturningToProjectPicker && requestedInitialProjectAvailable) {
+    if (isReturningToProjectPicker && hasProject) {
       // oxlint-disable-next-line react/set-state-in-effect -- Ends the return-to-picker flow once the requested project arrives from the catalog.
       setIsReturningToProjectPicker(false);
     }
-    if (!isProjectPickerReturnActive) {
+    if (!isProjectPickerReturnActive || !isFocused || flow.submitting) {
       return;
     }
     // Wait for usePreventRemove to disable before replacing, or the transfer guard swallows the fallback.
@@ -433,12 +467,14 @@ export function NewTaskDraftScreen(props: {
     });
     return () => cancelAnimationFrame(frame);
   }, [
+    flow.submitting,
+    isFocused,
     isProjectPickerReturnActive,
     isReturningToProjectPicker,
     navigation,
     pickerDraftId,
     props.incomingShareId,
-    requestedInitialProjectAvailable,
+    hasProject,
   ]);
 
   const lastInitialProjectRefRef = useRef(props.initialProjectRef);
@@ -446,7 +482,8 @@ export function NewTaskDraftScreen(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies the route or catalog project to the draft once projects load, or opens the picker in the navigator
   useEffect(() => {
-    if (props.draftId) {
+    // Reapplying the initial project would silently retarget a draft waiting for a choice.
+    if (props.draftId || (flow.draftKey !== null && !selectedProject)) {
       return;
     }
     if (lastInitialProjectRefRef.current !== props.initialProjectRef) {
@@ -494,8 +531,8 @@ export function NewTaskDraftScreen(props: {
         return;
       }
 
-      if (projects.length > 0) {
-        // oxlint-disable-next-line react/set-state-in-effect -- Route-driven project resolution starts the return-to-picker flow when no project matches.
+      if (projects.length > 0 && !hasExplicitProject) {
+        // oxlint-disable-next-line react/set-state-in-effect -- A missing initial project needs a picker only until the draft has its own selection.
         setIsReturningToProjectPicker(true);
       }
       return;
@@ -535,6 +572,7 @@ export function NewTaskDraftScreen(props: {
     navigation.dispatch(CommonActions.navigate("NewTaskProject"));
   }, [
     goBack,
+    hasExplicitProject,
     isFocused,
     projectScopes,
     projects,
@@ -740,6 +778,10 @@ export function NewTaskDraftScreen(props: {
       clearModelSelection: true,
       clearWorkspaceSelection: true,
       deferAttachmentCleanup: true,
+    });
+    // The outbox already holds the task; a kill before the debounced save would bring the draft back.
+    void flushComposerDrafts().catch((error) => {
+      console.warn("[composer-drafts] failed to persist a sent draft", error);
     });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
     return message.messageId;

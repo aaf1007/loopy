@@ -24,6 +24,7 @@ import {
   clearComposerDraft,
   composerDraftsAtom,
   findNewTaskDraftKeys,
+  retargetNewTaskDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import type { HomeProjectScope } from "../home/homeThreadList";
@@ -152,6 +153,7 @@ export function useProjectActions() {
         })),
         groupMemberCount: members.length,
         hasOtherMembers: members.length < scope.allProjects.length,
+        checkouts: scope.allProjects,
         displayName: scope.title,
         threads,
         unloadedThreadCount: readUnloadedThreadCount(members, threads),
@@ -167,16 +169,19 @@ export function useProjectActions() {
       destructive: true,
       onConfirm: async () => {
         removing.current = true;
+        const removed: EnvironmentProject[] = [];
         await changeMembers(members, failureTitle, async (member) => {
           const result = await deleteProject({
             environmentId: member.environmentId,
             input: { projectId: member.id, force: true },
           });
-          if (result._tag === "Success") await clearProjectDrafts(member);
+          if (result._tag === "Success") removed.push(member);
           return result;
-        }).finally(() => {
-          removing.current = false;
-        });
+        })
+          .then(() => settleRemovedProjectDrafts(plan.draftMoves(removed)))
+          .finally(() => {
+            removing.current = false;
+          });
       },
     });
   };
@@ -184,15 +189,28 @@ export function useProjectActions() {
   return { setPinned, rename, chooseIcon, resetIcon, remove };
 }
 
-async function clearProjectDrafts(project: EnvironmentProject) {
+/** Unsent work moves to a checkout that is left, and goes with the project when none is. */
+export async function settleRemovedProjectDrafts(
+  moves: ReturnType<ReturnType<typeof planProjectRemoval>["draftMoves"]>,
+) {
   try {
     await waitForComposerDraftsLoaded();
-    for (const key of findNewTaskDraftKeys(appAtomRegistry.get(composerDraftsAtom), {
-      environmentId: project.environmentId,
-      projectId: project.id,
-    }))
-      clearComposerDraft(key);
+    for (const { from, to } of moves) {
+      for (const draftKey of findNewTaskDraftKeys(appAtomRegistry.get(composerDraftsAtom), {
+        environmentId: from.environmentId,
+        projectId: from.id,
+      })) {
+        if (to === undefined) clearComposerDraft(draftKey);
+        else
+          retargetNewTaskDraft(
+            draftKey,
+            { environmentId: to.environmentId, projectId: to.id },
+            // Checkouts are grouped by repository, so the pull request still applies.
+            { keepPullRequestWorkspace: true },
+          );
+      }
+    }
   } catch (error) {
-    console.warn("[project-removal] could not clear composer drafts", error);
+    console.warn("[project-removal] could not move or clear composer drafts", error);
   }
 }

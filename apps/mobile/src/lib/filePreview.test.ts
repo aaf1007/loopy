@@ -277,6 +277,7 @@ vi.mock("../components/ui/FilePreviewModal", () => ({
         })
       : null,
 }));
+vi.mock("../components/ui/Toast", () => ({ Toast: () => null }));
 vi.mock("../components/ui/VideoPreviewModal", () => ({ VideoPreviewModal: () => null }));
 vi.mock("../components/ComposerContextSheet", () => ({}));
 vi.mock("../native/useOpenPullRequest", () => ({ useOpenPullRequest: () => vi.fn() }));
@@ -321,6 +322,10 @@ vi.mock("../features/threads/thread-work-log", () => ({ THREAD_DISCLOSURE_TRANSI
 vi.mock("../features/threads/CollapsibleUserMessageBody", () => ({
   CollapsibleUserMessageBody: (props: { children: ReactNode }) => props.children,
 }));
+vi.mock(
+  "../features/threads/MessageBubble",
+  () => import("../features/threads/MessageBubble.android"),
+);
 vi.mock("../features/threads/HtmlRenderWebView", () => ({}));
 vi.mock("../features/threads/McpAppWebView", () => ({}));
 vi.mock("../features/layout/AdaptiveWorkspaceLayout", () => ({

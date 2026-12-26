@@ -10,7 +10,8 @@ change your permission mode, branch, or worktree. Your own defaults apply.
 
 Open the command palette and choose **Copy prompt link**. It copies the draft in the composer.
 When the project is on GitHub, **Copy prompt link with repo and model** also adds the repository
-and the model you picked. Sent messages have a **Copy prompt link** button too.
+and the model you picked. Sent messages have a **Copy prompt link** button too. On iPhone and iPad,
+tap the message first, then long-press its copy button.
 
 You can also write a link by hand:
 

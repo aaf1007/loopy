@@ -80,11 +80,11 @@ const withService = <A, E>(
     readonly fields?: ReadonlyArray<{ readonly name: string; readonly label: string }>;
     readonly directory?: string;
     readonly runStatus?: string;
-    readonly removeFails?: boolean;
     readonly closedFirst?: boolean;
     readonly failedRecords?: number;
+    readonly failedRemoves?: number;
     readonly resolver?: Layer.Layer<SecretResolver.SecretResolver>;
-    readonly afterCreate?: Effect.Effect<void>;
+    readonly afterSet?: Effect.Effect<void>;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -92,6 +92,7 @@ const withService = <A, E>(
     const dispatched: Array<OrchestrationV2ServerCommand> = [];
     let secretStatus = "pending";
     let failedRecords = options.failedRecords ?? 0;
+    let failedRemoves = options.failedRemoves ?? 0;
     const requestThreadId = options.threadId ?? threadId;
     const layerDependencies = Layer.mergeAll(
       NodeCrypto.layer,
@@ -102,7 +103,10 @@ const withService = <A, E>(
         ServerSecretStore.ServerSecretStore.of({
           ...(options.directory === undefined ? {} : { directory: options.directory }),
           get: (name) => Effect.yieldNow.pipe(Effect.as(Option.fromNullishOr(stored.get(name)))),
-          set: (name, value) => Effect.sync(() => void stored.set(name, value)),
+          set: (name, value) =>
+            Effect.sync(() => void stored.set(name, value)).pipe(
+              Effect.andThen(options.afterSet ?? Effect.void),
+            ),
           create: (name, value) =>
             stored.has(name)
               ? Effect.fail(
@@ -117,9 +121,7 @@ const withService = <A, E>(
                     ),
                   } as never),
                 )
-              : Effect.sync(() => void stored.set(name, value)).pipe(
-                  Effect.andThen(options.afterCreate ?? Effect.void),
-                ),
+              : Effect.sync(() => void stored.set(name, value)),
           getOrCreateRandom: (name, bytes) =>
             Effect.sync(() => {
               const existing = stored.get(name);
@@ -129,14 +131,18 @@ const withService = <A, E>(
               return value;
             }),
           remove: (name) =>
-            options.removeFails
-              ? Effect.fail(
+            Effect.suspend(() => {
+              if (failedRemoves > 0) {
+                failedRemoves -= 1;
+                return Effect.fail(
                   new ServerSecretStore.SecretStorePersistError({
                     resource: name,
                     cause: new Error("read-only"),
                   }),
-                )
-              : Effect.sync(() => void stored.delete(name)),
+                );
+              }
+              return Effect.sync(() => void stored.delete(name));
+            }),
         }),
       ),
       Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -342,6 +348,57 @@ it.effect("a save whose record failed can be saved again", () =>
   ),
 );
 
+it.effect("a retry replaces a value that a failed save could not clean up", () =>
+  withService(
+    ({ service, stored }) =>
+      Effect.gen(function* () {
+        const failed = yield* service
+          .answer({ threadId, turnItemId, answer: { type: "save", secret: "first-try" } })
+          .pipe(Effect.flip);
+        assert.equal(failed.reason, "record_failed");
+        assert.equal(valuesOf(stored).length, 1);
+
+        yield* service.answer({
+          threadId,
+          turnItemId,
+          answer: { type: "save", secret: "second-try" },
+        });
+        const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
+        assert.equal(yield* service.consume({ ref, projectId }), "second-try");
+      }),
+    { failedRecords: 1, failedRemoves: 1 },
+  ),
+);
+
+it.effect("declining deletes every value that a failed save could not clean up", () =>
+  withService(
+    ({ service, stored, dispatched }) =>
+      Effect.gen(function* () {
+        const failed = yield* service
+          .answer({
+            threadId,
+            turnItemId,
+            answer: { type: "save", values: { email: "a@acme.dev", password: "a-pw" } },
+          })
+          .pipe(Effect.flip);
+        assert.equal(failed.reason, "record_failed");
+        assert.equal(valuesOf(stored).length, 2);
+
+        yield* service.answer({ threadId, turnItemId, answer: { type: "decline" } });
+        assert.deepEqual(valuesOf(stored), []);
+        assert.include(dispatched[0] as object, { secretStatus: "declined" });
+      }),
+    {
+      failedRecords: 1,
+      failedRemoves: 2,
+      fields: [
+        { name: "email", label: "Email" },
+        { name: "password", label: "Password" },
+      ],
+    },
+  ),
+);
+
 it.effect("a ref only works in the project it was entered for", () =>
   withService(({ service }) =>
     Effect.gen(function* () {
@@ -469,7 +526,7 @@ it.effect("a used value that cannot be deleted is not handed out", () =>
         const failed = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
         assert.include(failed.message, "Could not use");
       }),
-    { removeFails: true },
+    { failedRemoves: Infinity },
   ),
 );
 
@@ -620,7 +677,7 @@ it.effect("a fields answer interrupted between two values keeps neither", () =>
           assert.deepEqual(valuesOf(stored), []);
         }),
       {
-        afterCreate: Deferred.succeed(firstStored, undefined).pipe(Effect.andThen(Effect.never)),
+        afterSet: Deferred.succeed(firstStored, undefined).pipe(Effect.andThen(Effect.never)),
         fields: [
           { name: "email", label: "Email" },
           { name: "password", label: "Password" },
@@ -677,7 +734,7 @@ it.effect("a file is not delivered while its stored copy cannot be removed", () 
           const retried = yield* service.saveToFile({ threadId, turnItemId }).pipe(Effect.flip);
           assert.equal(retried.reason, "consume_failed");
         }),
-      { delivery: "file", directory, removeFails: true },
+      { delivery: "file", directory, failedRemoves: Infinity },
     );
   }).pipe(Effect.provide(NodeServices.layer)),
 );

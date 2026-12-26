@@ -6,7 +6,7 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\
 
 /** Mentions can't contain spaces, so `:`, `/` and `-` split words, as in `@gpt:traex`. */
 function mentionSearchQueries(query: string): ReadonlyArray<string> {
-  const spaced = query.replace(/[:/]+/gu, " ").trim();
+  const spaced = query.toLowerCase().normalize("NFC").replace(/[:/]+/gu, " ").trim();
   const unhyphenated = spaced.replace(/-+/gu, " ").trim();
   // One letter would fill the menu with models and push files out of it.
   if (unhyphenated.replace(/\s+/gu, "").length < 2) return [];
@@ -22,9 +22,8 @@ export function rankComposerModelMentions<T>(
   for (const words of mentionSearchQueries(query)) {
     // Every word must start a word of the model's names. Fuzzy hits would push files out of the `@` menu.
     const tokens = words
-      .toLowerCase()
       .split(/\s+/u)
-      .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(token)}`, "u"));
+      .map((token) => new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])${escapeRegExp(token)}`, "u"));
     const literal = candidates.filter((candidate) => {
       const model = toSearchable(candidate);
       const haystack = [
@@ -35,7 +34,8 @@ export function rankComposerModelMentions<T>(
         model.providerDisplayName,
       ]
         .join(" ")
-        .toLowerCase();
+        .toLowerCase()
+        .normalize("NFC");
       return tokens.every((token) => token.test(haystack));
     });
     const ranked = rankModelPickerSearch(literal, words, toSearchable);
@@ -101,4 +101,20 @@ export function collectComposerModelMentions(
     occurrences.push({ instanceId, model, source: text.slice(start, end), start, end });
   }
   return occurrences;
+}
+
+/** Writes each model mention as its label, for one-line plain text; an unknown model stays raw. */
+export function composerModelMentionsToPlainText(
+  text: string,
+  labelFor: (source: string) => string | undefined,
+): string {
+  let result = "";
+  let cursor = 0;
+  for (const mention of collectComposerModelMentions(text)) {
+    const label = labelFor(mention.source);
+    if (label === undefined) continue;
+    result += text.slice(cursor, mention.start) + label;
+    cursor = mention.end;
+  }
+  return result + text.slice(cursor);
 }

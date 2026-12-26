@@ -13,13 +13,13 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { cn } from "../../lib/cn";
+import { ComposerAttachmentButton } from "../threads/ComposerAttachmentButton";
 import { fileCommentComposerContext } from "../../lib/composerContext";
-import type { DraftComposerImageAttachment } from "../../lib/composerImages";
+import type { ComposerMediaSource, DraftComposerImageAttachment } from "../../lib/composerImages";
 import { convertPastedImagesToAttachments, pickComposerImages } from "../../lib/composerImages";
 import { useNativePaste } from "../../lib/useNativePaste";
 import { uuidv4 } from "../../lib/uuid";
 import { scheduleUnusedComposerAttachmentCleanup } from "../../state/use-composer-drafts";
-import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
 import { appendReviewCommentToDraft } from "../../state/use-thread-composer-state";
 import {
   clearReviewCommentTarget,
@@ -56,6 +56,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   const { codeSurface } = useAppearanceCodeSurface();
   const { environmentId, threadId, viewerPath } = props.route.params;
   const [commentText, setCommentText] = useState("");
+  const [pickingImages, setPickingImages] = useState(false);
   const [attachments, setAttachments] = useState<ReadonlyArray<DraftComposerImageAttachment>>([]);
   const attachmentsRef = useRef(attachments);
   const isMountedRef = useRef(true);
@@ -109,7 +110,11 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   const firstNumber = firstLine ? getReviewUnifiedLineNumber(firstLine) : null;
   const lastNumber = lastLine ? getReviewUnifiedLineNumber(lastLine) : null;
   const canSubmit =
-    commentText.trim().length > 0 && target !== null && !!environmentId && !!threadId;
+    !pickingImages &&
+    commentText.trim().length > 0 &&
+    target !== null &&
+    !!environmentId &&
+    !!threadId;
   const selectionLabel =
     selectedLines.length === 1
       ? firstNumber !== null
@@ -159,16 +164,23 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
     })();
   });
 
-  async function handlePickImages(): Promise<void> {
-    const result = await pickComposerImages({ existingCount: attachmentsRef.current.length });
-    appendImages(result.images);
-    if (result.error && isMountedRef.current) {
-      setPendingConnectionError(result.error);
-    }
+  function handlePickImages(source: ComposerMediaSource): Promise<void> {
+    setPickingImages(true);
+    return pickComposerImages({
+      source,
+      existingCount: attachmentsRef.current.length,
+    })
+      .then((result) => {
+        appendImages(result.images);
+        if (result.error && isMountedRef.current) {
+          Dialog.alert(gt("Could not attach photo or video"), result.error);
+        }
+      })
+      .finally(() => setPickingImages(false));
   }
 
   const handleSubmit = () => {
-    if (!target || !environmentId || !threadId || commentText.trim().length === 0) {
+    if (!canSubmit) {
       return;
     }
 
@@ -205,7 +217,8 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                   accessibilityLabel: gt("Open file"),
                   icon: "doc.text",
                   // Leaving closes the sheet, which would drop what was written.
-                  disabled: commentText.trim().length > 0 || attachments.length > 0,
+                  disabled:
+                    pickingImages || commentText.trim().length > 0 || attachments.length > 0,
                   onPress: openFile,
                 },
               ]
@@ -216,11 +229,13 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
         toolbar={
           target ? (
             <>
-              <ControlPill
-                accessibilityLabel={gt("Add image")}
-                icon="plus"
-                onPress={() => void handlePickImages()}
-              />
+              <ComposerAttachmentButton disabled={pickingImages} onPickMedia={handlePickImages}>
+                <ControlPill
+                  disabled={pickingImages}
+                  accessibilityLabel={gt("Add image")}
+                  icon="plus"
+                />
+              </ComposerAttachmentButton>
               <View className="flex-1" />
               <ControlPill
                 accessibilityLabel={gt("Comment", { $context: "verb, submit button" })}

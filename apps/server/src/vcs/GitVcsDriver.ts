@@ -488,7 +488,7 @@ export class GitVcsDriver extends Context.Service<
       input: GitWriteConfigValueInput,
     ) => Effect.Effect<void, GitCommandError>;
     readonly removeWorktree: (
-      input: VcsRemoveWorktreeInput,
+      input: VcsRemoveWorktreeInput & { readonly allowUntracked?: boolean },
     ) => Effect.Effect<void, GitCommandError>;
     readonly pruneWorktrees: (input: {
       readonly cwd: string;
@@ -540,13 +540,6 @@ function parseCheckpointReflogEntry(line: string) {
 function isLocalReflogCreation(entry: ReturnType<typeof parseCheckpointReflogEntry>) {
   return !entry.fetched && !REF_MOVE_REFLOG_SUBJECT.test(entry.subject);
 }
-
-const WORKSPACE_GIT_HARDENED_CONFIG_ARGS = [
-  "-c",
-  "core.fsmonitor=false",
-  "-c",
-  "core.untrackedCache=false",
-] as const;
 
 const nowFreshness = Effect.fn("GitVcsDriver.nowFreshness")(function* () {
   const now = yield* DateTime.now;
@@ -800,7 +793,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       "GitVcsDriver.listWorkspaceFiles",
       cwd,
       [
-        ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+        ...VcsProcess.WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
         "ls-files",
         "--cached",
         "--others",
@@ -897,7 +890,13 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         vcsProcess,
         "GitVcsDriver.filterIgnoredPaths",
         cwd,
-        [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "check-ignore", "--no-index", "-z", "--stdin"],
+        [
+          ...VcsProcess.WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+          "check-ignore",
+          "--no-index",
+          "-z",
+          "--stdin",
+        ],
         {
           stdin: `${chunk.join("\0")}\0`,
           allowNonZeroExit: true,
@@ -2244,6 +2243,75 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
 
       return true;
     }, Effect.scoped),
+
+    saveIndex: Effect.fn("GitVcsDriver.checkpoints.saveIndex")(
+      function* (cwd) {
+        const operation = "GitVcsDriver.checkpoints.saveIndex";
+        const submodules = yield* listSubmodules(cwd).pipe(Effect.orElseSucceed(() => []));
+        const putSubmodulesBack = yield* Effect.forEach(submodules, checkpoints.saveIndex);
+        const located = yield* execute({
+          operation,
+          cwd,
+          args: ["rev-parse", "--git-path", "index"],
+        });
+        const index = path.resolve(
+          yield* fileSystem.realPath(cwd),
+          located.stdout.replace(/\n$/, ""),
+        );
+        const directory = yield* Effect.acquireRelease(
+          fileSystem.makeTempDirectory({ directory: path.dirname(index), prefix: "t3-index-" }),
+          (created) =>
+            fileSystem.remove(created, { recursive: true }).pipe(Effect.ignore({ log: "Warn" })),
+        );
+        // The file keeps what a tree cannot: conflicts, intent-to-add and entry flags.
+        const copy = path.join(directory, "index");
+        const mtime = yield* Effect.fromOption((yield* fileSystem.stat(index)).mtime);
+        yield* fileSystem.copyFile(index, copy);
+        // Git's racy-entry check needs a copy no newer than the original.
+        const at = Math.floor(mtime.getTime() / 1000);
+        yield* fileSystem.utimes(copy, at, at);
+        // The shared half of a split index can expire while the copy still needs it.
+        yield* execute({
+          operation,
+          cwd,
+          args: [...longPaths, "-c", "core.splitIndex=false", "update-index", "--no-split-index"],
+          env: { GIT_INDEX_FILE: copy },
+        });
+        const lock = `${index}.lock`;
+        // In a subdirectory workspace the index also holds staging that is not this rewind's.
+        const outside = (env?: NodeJS.ProcessEnv) =>
+          execute({
+            operation,
+            cwd,
+            args: ["ls-files", "--stage", "-z", "--", ":(top)", ":(exclude)."],
+            maxOutputBytes: WORKSPACE_FILES_MAX_OUTPUT_BYTES,
+            outputMode: "error",
+            ...(env === undefined ? {} : { env }),
+          }).pipe(Effect.map((listed) => listed.stdout));
+        // Hold Git's own lock, so a Git command running now is not overwritten.
+        const putBack = Effect.acquireUseRelease(
+          fileSystem.writeFileString(lock, "", { flag: "wx" }),
+          () =>
+            Effect.gen(function* () {
+              if ((yield* outside()) !== (yield* outside({ GIT_INDEX_FILE: copy })))
+                return yield* Effect.fail("Staging outside this folder changed since.");
+              yield* fileSystem.rename(copy, index);
+            }),
+          () => fileSystem.remove(lock, { force: true }).pipe(Effect.ignore),
+        ).pipe(
+          Effect.catch((cause) => Effect.logWarning("Could not put staging back", { cwd, cause })),
+        );
+        return Effect.all([putBack, ...putSubmodulesBack], { discard: true });
+      },
+      (effect, cwd) =>
+        effect.pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not save staging before a rewind", { cwd, cause }).pipe(
+              Effect.as(Effect.void),
+            ),
+          ),
+        ),
+    ),
 
     diffCheckpoints: Effect.fn("GitVcsDriver.checkpoints.diffCheckpoints")(function* (input) {
       const operation = "GitVcsDriver.checkpoints.diffCheckpoints";

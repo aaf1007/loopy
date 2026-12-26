@@ -51,6 +51,9 @@ Uploads begin when you add an attachment. All uploads must finish before the
 message can send. Retry or remove a failed upload. On web and desktop, reloading
 before an upload finishes requires you to attach that file again.
 
+On mobile, tap **+** and choose **Take Photo** to attach a picture without
+leaving the message.
+
 You can drag or paste images into the web or desktop composer. HEIC and HEIF
 photos are converted to JPEG there and when selected from the mobile photo
 library; photos over the image limit are also resized to fit. On mobile, you can
@@ -65,7 +68,7 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 On web and desktop, choose **Settings → Chat → Follow-up behavior** to queue
 new messages for a later turn or steer the running turn immediately. The setting
 applies to this client; already queued messages keep their place. Queued messages
-are saved on the server and can be edited or removed before they send.
+are saved on the server and can be edited, moved, or removed before they send.
 When Enter sends, `Cmd+Enter` on macOS or `Ctrl+Enter` on Windows and Linux uses
 the opposite action: it steers when your default is Queue and queues when your
 default is Steer.
@@ -190,7 +193,8 @@ threads follow it after they restart. Suggestions show on web and desktop.
 
 Choose **Edit from here** to rewind the conversation to before a sent message. On
 web and desktop it is beneath the message; on mobile, long-press the copy button
-beneath the message, or tap the pencil when the message has only attachments. Choose **Revert and keep changes** to
+beneath the message, or tap the pencil when the message has only attachments. On iPhone and
+iPad, tap the message first to show its time and buttons. Choose **Revert and keep changes** to
 leave workspace files as they are, or **Revert files too** to put the workspace back
 to its checkpoint from before that message. That also undoes edits you made yourself.
 File restore is only offered for threads running in a worktree, and it is
@@ -280,6 +284,9 @@ images. **Send now** sends a message right away, into the running turn if there 
 turn runs, a slash command moves to the front of the queue instead. You can also edit or
 remove it.
 
+To change the order, hover a queued message on web and desktop and use its up and down arrows. On
+mobile, touch and hold it and choose **Move up** or **Move down**.
+
 If you stop the agent or the server restarts, queued messages keep their order and are held.
 Press **Resume** in an empty composer to continue. For stopped runs and usage limits,
 this uses the provider's native continuation without sending a new prompt. If the provider
@@ -287,7 +294,7 @@ does not support it, send a message to continue instead. If the original request
 the provider, Resume sends that request again.
 
 Sending a new message also resumes the queue, unless it steers a turn that is already
-running. You can edit or remove held messages without starting them.
+running. You can edit, move, or remove held messages without starting them.
 
 The pencil on a queued message opens it in the composer for editing. The original message
 stays in the queue until you save, and it is highlighted while you edit. The message's

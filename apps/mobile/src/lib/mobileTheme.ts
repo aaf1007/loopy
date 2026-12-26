@@ -323,11 +323,56 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
+/** A neutral that stands apart from both the screen and the own bubble. */
+function agentBubbleColor(canvas: string, text: string, ownBubble: string): string {
+  for (let alpha = 0.06; alpha < 0.3; alpha += 0.01) {
+    const candidate = flattenThemeColor(themeColorWithAlpha(text, alpha), canvas);
+    if (
+      themeColorContrastRatio(candidate, canvas) >= 1.12 &&
+      themeColorContrastRatio(candidate, ownBubble) >= 1.1
+    ) {
+      return candidate;
+    }
+  }
+  return flattenThemeColor(themeColorWithAlpha(text, 0.12), canvas);
+}
+
+/** The iPhone thread's bubbles. Everything drawn inside one is matched against that bubble. */
+function threadBubbleVariables(
+  c: ThemeColors,
+  appearance: MobileThemeAppearance,
+  bubbles: { readonly own: string; readonly agent: string } | undefined,
+) {
+  const own = bubbles?.own ?? flattenThemeColor(c.messageSurface, c.canvas);
+  const ownText = bubbles ? "#ffffff" : c.messageForeground;
+  const readableOnOwn = (color: string) =>
+    themeColorContrastRatio(color, own) >= 4.5 ? color : ownText;
+  const agent = bubbles?.agent ?? agentBubbleColor(c.canvas, c.text, own);
+  return {
+    "--color-own-bubble": own,
+    "--color-own-bubble-foreground": ownText,
+    "--color-own-bubble-foreground-muted": readableOnOwn(
+      flattenThemeColor(withAlpha(ownText, 0.78), own),
+    ),
+    "--color-own-bubble-link": bubbles ? ownText : themeColorWithContrast(c.messageAction, own),
+    "--color-own-bubble-fence-bg": flattenThemeColor(
+      `rgba(0, 0, 0, ${bubbles ? 0.62 : appearance === "dark" ? 0.28 : 0.16})`,
+      own,
+    ),
+    "--color-agent-bubble": agent,
+    "--color-agent-bubble-foreground": c.text,
+    "--color-agent-bubble-foreground-muted": themeColorWithContrast(c.textMuted, agent),
+    "--color-agent-bubble-link": themeColorWithContrast(c.messageAction, agent),
+    "--color-agent-bubble-border": flattenThemeColor(themeColorWithAlpha(c.text, 0.2), agent),
+  };
+}
+
 export function createMobileThemeVariables(
   colors: ThemeColors,
   appearance: MobileThemeAppearance,
   groupedCardColor = colors.surface,
   prominentAction: readonly [string, string] = [colors.text, colors.canvas],
+  threadBubbles?: { readonly own: string; readonly agent: string },
 ) {
   const c = nativeColors(colors);
   const groupedCard = themeColorToNativeColor(groupedCardColor);
@@ -433,6 +478,7 @@ export function createMobileThemeVariables(
       c.messageAction,
       c.messageSurface,
     ),
+    ...threadBubbleVariables(c, appearance, threadBubbles),
     "--color-backdrop": withAlpha("#000000", appearance === "dark" ? 0.48 : 0.22),
     "--color-drawer": c.sidebar,
     "--color-drawer-foreground": c.sidebarForeground,
@@ -497,6 +543,9 @@ export function getMobileThemeVariables(
       : themeId !== DEFAULT_MOBILE_THEME_ID && themeId !== "t3-chat"
         ? [colors.messageAction, colors.messageActionForeground]
         : undefined,
+    themeId === DEFAULT_MOBILE_THEME_ID
+      ? { own: "#0071f0", agent: appearance === "dark" ? "#262629" : "#e9e9eb" }
+      : undefined,
   );
 
   return overrides ? ({ ...baseVariables, ...overrides } as MobileThemeVariables) : baseVariables;

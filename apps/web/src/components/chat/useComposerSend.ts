@@ -669,9 +669,15 @@ export function useComposerSend(input: ComposerSendInput) {
       const sendsDraft = hasSendableContent && !sendCtx.answeringPendingUserInput;
       sendInFlightRef.current = true;
       if (capabilities.supportsAttachmentUploads) startDraftAttachmentUploads(snapshot.attachments);
+      const attachmentsPromise = prepareTurnAttachments({
+        environmentId,
+        attachments: snapshot.attachments,
+        usesAttachmentUploads: capabilities.supportsAttachmentUploads,
+        draftTarget: composerDraftTarget,
+      });
       // Cleared at send, like a regular message, so nothing in it can change or vanish mid-start.
       if (sendsDraft) {
-        clearComposerDraftContent(composerDraftTarget);
+        clearComposerDraftContent(composerDraftTarget, { keepSavedUntil: attachmentsPromise });
         if (currentRouteThreadKeyRef.current === routeThreadKey) {
           promptRef.current = "";
           composerRef.current?.resetCursorState();
@@ -679,12 +685,7 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       const started = await settlePromise(async () => {
         if (!hasSendableContent) return onSideChat(undefined);
-        const attachments = await prepareTurnAttachments({
-          environmentId,
-          attachments: snapshot.attachments,
-          usesAttachmentUploads: capabilities.supportsAttachmentUploads,
-          draftTarget: composerDraftTarget,
-        });
+        const attachments = await attachmentsPromise;
         // `onSideChat` forks the thread on screen, which may have changed during the upload.
         if (currentRouteThreadKeyRef.current !== routeThreadKey) return false;
         const attachmentIds = boundAttachmentIds(attachments, snapshot.attachments);
@@ -1450,7 +1451,7 @@ export function useComposerSend(input: ComposerSendInput) {
       : null;
     // Keep new-thread flows from reusing this draft while attachments and worktree setup settle.
     if (sentDraftThreadRef) markPromotedDraftThreadByRef(sentDraftThreadRef);
-    clearComposerDraftContent(composerDraftTarget);
+    clearComposerDraftContent(composerDraftTarget, { keepSavedUntil: turnAttachmentsPromise });
     // The prompt ref and cursor belong to the thread on screen, which may no longer be this one.
     if (currentRouteThreadKeyRef.current === routeThreadKey) {
       promptRef.current = "";

@@ -23,6 +23,7 @@ import {
 import { useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { isStrayEscape } from "~/lib/escapeKey";
 import { observeResize } from "~/lib/observeResize";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -306,14 +307,16 @@ function Canvas({
     if (chatting) return observeResize(el, fit);
   }, [chatting, graph, fit]);
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target;
     if (chatting) {
-      if (event.key === "Escape") {
+      // The floating model picker is outside this element but still reports its keys here.
+      const inside = target instanceof Node && event.currentTarget.contains(target);
+      if (event.key === "Escape" && inside) {
         event.stopPropagation();
-        closeChat();
+        if (!isStrayEscape(event.nativeEvent)) closeChat();
       }
       return;
     }
-    const target = event.target;
     if (
       library ||
       isConfirmDialogActive() ||
@@ -325,6 +328,7 @@ function Canvas({
       return;
     if (event.key === "Escape") {
       event.stopPropagation();
+      if (isStrayEscape(event.nativeEvent)) return;
       if (dragging.current) {
         dragging.current = null;
         move(null);

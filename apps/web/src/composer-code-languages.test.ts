@@ -15,3 +15,7 @@ it("resolves hardware description language fences to their picker entries", () =
     ["verilog", "sv", "System-Verilog", "vhdl"].map((language) => codeLanguageEntry(language)?.id),
   ).toEqual(["verilog", "systemverilog", "systemverilog", "vhdl"]);
 });
+
+it("does not treat Object.prototype keys as language aliases", () => {
+  expect(codeLanguageEntry("constructor")).toBeNull();
+});

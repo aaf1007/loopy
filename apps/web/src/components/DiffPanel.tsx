@@ -79,7 +79,7 @@ import {
   useQuietThreadProjection,
 } from "../state/entities";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
-import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampFormat";
+import { formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
@@ -130,6 +130,7 @@ import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { EditDiffButton } from "./diffs/DiffEditorControls";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
+import { RelativeTime } from "./RelativeTime";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
 import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
 import {
@@ -1260,7 +1261,7 @@ export default function DiffPanel({
                               <span className="flex items-center gap-3">
                                 <span className="min-w-0 flex-1 truncate">{commit.subject}</span>
                                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                                  {formatRelativeTimeLabel(commit.committedAt, undefined, messages)}
+                                  <RelativeTime timestamp={commit.committedAt} />
                                 </span>
                               </span>
                             </TooltipTrigger>

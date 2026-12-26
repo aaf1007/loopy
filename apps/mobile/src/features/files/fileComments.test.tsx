@@ -100,9 +100,6 @@ vi.mock("../../lib/composerImages", () => ({}));
 vi.mock("../../lib/useNativePaste", () => ({ useNativePaste: () => undefined }));
 vi.mock("../../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "comment-1" }));
-vi.mock("../../state/use-remote-environment-registry", () => ({
-  setPendingConnectionError: () => undefined,
-}));
 vi.mock("../../state/use-composer-drafts", () => ({
   scheduleUnusedComposerAttachmentCleanup: () => undefined,
   useComposerDraft: () => fixture.draft,
@@ -115,6 +112,7 @@ vi.mock("../../state/use-thread-composer-state", () => ({
     };
   },
 }));
+vi.mock("../threads/ComposerAttachmentButton", () => ({ ComposerAttachmentButton: () => null }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "light", themeId: "default" }),
 }));

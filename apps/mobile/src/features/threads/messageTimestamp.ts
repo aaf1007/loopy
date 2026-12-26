@@ -12,6 +12,14 @@ function buildFormatters(timeZone: string) {
       timeZone,
     }),
     year: new Intl.DateTimeFormat(undefined, { year: "numeric", timeZone }),
+    weekday: new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone }),
+    // Fixed locale, so the parts can be read back as numbers.
+    calendarDay: new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      timeZone,
+    }),
   };
 }
 
@@ -42,6 +50,33 @@ export function formatMessageTimestamp(
   if (dateWithYear === f.dateWithYear.format(nowMs)) return time;
   const sameYear = f.year.format(timestamp) === f.year.format(nowMs);
   return `${sameYear ? f.date.format(timestamp) : dateWithYear} ${time}`;
+}
+
+/** The calendar day in the current zone, counted so that neighboring days differ by one. */
+export function calendarDayNumber(ms: number = Date.now()): number {
+  const [month, day, year] = currentFormatters().calendarDay.format(ms).split("/").map(Number);
+  return Date.UTC(year!, month! - 1, day!) / 86_400_000;
+}
+
+export type MessageDay =
+  | { readonly kind: "today" }
+  | { readonly kind: "yesterday" }
+  | { readonly kind: "date"; readonly label: string };
+
+/** How a time line names the day of a message: by weekday within the last week, then by date. */
+export function messageDay(input: string, today: number): MessageDay | null {
+  const timestamp = Date.parse(input);
+  if (Number.isNaN(timestamp)) return null;
+  const day = calendarDayNumber(timestamp);
+  const daysAgo = today - day;
+  // A server clock slightly ahead can put a new message on tomorrow's date.
+  if (daysAgo <= 0) return { kind: "today" };
+  if (daysAgo === 1) return { kind: "yesterday" };
+  const f = currentFormatters();
+  if (daysAgo < 7) return { kind: "date", label: f.weekday.format(timestamp) };
+  const yearOf = (dayNumber: number) => new Date(dayNumber * 86_400_000).getUTCFullYear();
+  const sameYear = yearOf(day) === yearOf(today);
+  return { kind: "date", label: (sameYear ? f.date : f.dateWithYear).format(timestamp) };
 }
 
 /** `is24Hour` overrides the locale's hour cycle with the system clock preference when known. */

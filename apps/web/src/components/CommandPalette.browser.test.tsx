@@ -5,7 +5,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
-import { useCommandPaletteStore } from "../commandPaletteStore";
+import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
@@ -25,13 +25,14 @@ vi.mock("../state/server", async (original) => {
   const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
   const { THREAD_JUMP_KEYBINDING_COMMANDS } = await import("@t3tools/contracts");
   // The default jump bindings are desktop-only; these hold in the browser too.
-  const jumpBindings = compileResolvedKeybindingsConfig(
-    THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
+  const keybindings = compileResolvedKeybindingsConfig([
+    ...THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
       key: `mod+${index + 1}`,
       command,
     })),
-  );
-  return { ...actual, primaryServerKeybindingsAtom: Atom.make(jumpBindings) };
+    { key: "mod+r", command: "preview.refresh", when: "previewFocus" },
+  ]);
+  return { ...actual, primaryServerKeybindingsAtom: Atom.make(keybindings) };
 });
 vi.mock("../hooks/useHandleNewThread", async (original) => {
   const actual = await original<typeof import("../hooks/useHandleNewThread")>();
@@ -307,5 +308,103 @@ describe("CommandPalette open intents", () => {
         projectId: ProjectId.make("lima"),
       }),
     );
+  });
+
+  it("shows a command's shortcut on its setting, which those keys never open", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    setup();
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ query: "preview refresh" });
+    await expect
+      .element(page.getByRole("option", { name: /^Preview: Refresh/ }))
+      .toMatchTextContent("Ctrl+R");
+
+    await userEvent.fill(page.getByRole("combobox"), "thread jump 1");
+    await expect
+      .element(page.getByRole("option", { name: /^Thread: Jump: 1/ }))
+      .toMatchTextContent("Ctrl+1");
+    await userEvent.keyboard("{Control>}1{/Control}");
+    expect(useCommandPaletteStore.getState().open).toBe(true);
+  });
+
+  it.each([
+    { view: "a typed search", intent: {}, query: "serv" },
+    { view: "a submenu", intent: { open: "new-thread-in" }, query: "" },
+  ] as const)("runs the second row after one ArrowDown in $view", async ({ intent, query }) => {
+    setup({ projects: [makeProject("server"), makeProject("service")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette(intent);
+    await userEvent.fill(page.getByRole("combobox"), query);
+    const rows = page.getByRole("option");
+    await expect.element(rows.nth(1)).toMatchTextContent("service");
+    await expect.element(rows.first()).toHaveAttribute("data-active");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(rows.nth(1)).toHaveAttribute("data-active");
+    await expect.element(rows.first()).not.toHaveAttribute("data-active");
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() =>
+      expect(entities.handleNewThread).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: ProjectId.make("service") }),
+      ),
+    );
+  });
+
+  it("steps back once from a submenu while Escape is held, and closes on the next press", async () => {
+    setup({ projects: [makeProject("server")] });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({ query: "new thread in" });
+    await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+    await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
+    await userEvent.keyboard("{Escape>4/}");
+
+    const root = page.getByPlaceholder("Search commands, projects, and threads...");
+    await expect.element(root).toHaveFocus();
+    await expect.element(root).toHaveValue("new thread in");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByTestId("command-palette")).not.toBeInTheDocument();
+  });
+
+  it("ignores repeated Escape keydowns after stepping back from file search", async () => {
+    setup();
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    openCommandPalette({});
+    const palette = page.getByTestId("command-palette");
+    await expect.element(palette).toHaveAttribute("data-palette-mode", "command");
+
+    await act(() => {
+      dispatchCommandPalette({
+        _tag: "OpenChildSearch",
+        mode: "files",
+        context: { query: "", linkedThreadSearch: null },
+      });
+    });
+    await expect.element(palette).toHaveAttribute("data-palette-mode", "files");
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(palette).toHaveAttribute("data-palette-mode", "command");
+    await expect
+      .element(page.getByPlaceholder("Search commands, projects, and threads..."))
+      .toHaveFocus();
+
+    await act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(useCommandPaletteStore.getState().open).toBe(true);
+    await expect.element(palette).toHaveAttribute("data-palette-mode", "command");
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(palette).not.toBeInTheDocument();
   });
 });

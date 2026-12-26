@@ -11,6 +11,10 @@ const state = vi.hoisted(() => ({
   actions: undefined as ReadonlyArray<Press & { disabled: boolean }> | undefined,
   changeText: (_text: string) => {},
   dispatched: [] as unknown[],
+  submit: undefined as { readonly disabled: boolean } | undefined,
+  pickMedia: (_source: unknown): unknown => undefined,
+  pickImages: vi.fn(),
+  alert: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -59,21 +63,36 @@ vi.mock("../../components/ui/SheetHeader", () => ({
   },
 }));
 vi.mock("../../components/ui/KeyboardSheetBody", () => ({
-  KeyboardSheetBody: ({ children }: { children: ReactNode }) => children,
+  KeyboardSheetBody: ({ children, toolbar }: { children: ReactNode; toolbar: ReactNode }) => (
+    <>
+      {children}
+      {toolbar}
+    </>
+  ),
 }));
-vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
-vi.mock("../../components/ui/Dialog", () => ({}));
+vi.mock("../../components/ui/ControlPill", () => ({
+  ControlPill: (props: { disabled: boolean }) => {
+    state.submit = props;
+    return null;
+  },
+}));
+vi.mock("../threads/ComposerAttachmentButton", () => ({
+  ComposerAttachmentButton: (props: { onPickMedia: typeof state.pickMedia }) => {
+    state.pickMedia = props.onPickMedia;
+    return null;
+  },
+}));
+vi.mock("../../components/ui/Dialog", () => ({ alert: state.alert }));
 vi.mock("../../components/ui/FilePreviewModal", () => ({ FilePreviewModal: () => null }));
 vi.mock("../../components/ComposerAttachmentStrip", () => ({
   ComposerAttachmentStrip: () => null,
 }));
-vi.mock("../../lib/composerImages", () => ({}));
+vi.mock("../../lib/composerImages", () => ({ pickComposerImages: state.pickImages }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("../../lib/useNativePaste", () => ({ useNativePaste: () => () => {} }));
 vi.mock("../../state/use-composer-drafts", () => ({
   scheduleUnusedComposerAttachmentCleanup: () => {},
 }));
-vi.mock("../../state/use-remote-environment-registry", () => ({}));
 vi.mock("../../state/use-thread-composer-state", () => ({}));
 vi.mock("../settings/appearance/useAppearanceCodeSurface", () => ({
   useAppearanceCodeSurface: () => ({ codeSurface: { rowHeight: 20, fontSize: 12 } }),
@@ -126,7 +145,7 @@ it("lists changed files to jump to, and opens the ones that still exist", async 
   expect(opened).toEqual(["src/kept.ts"]);
 });
 
-it("opens a commented line in the file viewer until something is written", async () => {
+async function openCommentSheet() {
   const line = (
     id: string,
     change: ReviewRenderableLineRow["change"],
@@ -148,7 +167,7 @@ it("opens a commented line in the file viewer until something is written", async
     startIndex: 0,
     endIndex: 1,
   });
-  await using _screen = await render(
+  return render(
     <ReviewCommentComposerSheet
       route={{
         params: {
@@ -159,6 +178,10 @@ it("opens a commented line in the file viewer until something is written", async
       }}
     />,
   );
+}
+
+it("opens a commented line in the file viewer until something is written", async () => {
+  await using _screen = await openCommentSheet();
   await act(async () => state.changeText("Rename this"));
   expect(state.actions?.[0]?.disabled).toBe(true);
   await act(async () => state.changeText(""));
@@ -170,4 +193,24 @@ it("opens a commented line in the file viewer until something is written", async
       params: { environmentId: "env", threadId: "thread", path: ["src", "a.ts"], line: "12" },
     },
   ]);
+});
+
+it("holds the comment while a photo is taken, and says when the camera fails", async () => {
+  const photo = Promise.withResolvers<{ images: []; error: string }>();
+  state.pickImages.mockReturnValue(photo.promise);
+  await using _screen = await openCommentSheet();
+  await act(async () => state.changeText("Rename this"));
+  expect(state.submit?.disabled).toBe(false);
+
+  const source = { takePhoto: async () => null };
+  await act(async () => void state.pickMedia(source));
+  expect(state.pickImages).toHaveBeenCalledWith({ source, existingCount: 0 });
+  expect(state.submit?.disabled).toBe(true);
+  await act(async () => state.changeText(""));
+  expect(state.actions?.[0]?.disabled).toBe(true);
+  await act(async () => state.changeText("Rename this"));
+
+  await act(async () => photo.resolve({ images: [], error: "Could not open the camera." }));
+  expect(state.alert.mock.lastCall).toContain("Could not open the camera.");
+  expect(state.submit?.disabled).toBe(false);
 });

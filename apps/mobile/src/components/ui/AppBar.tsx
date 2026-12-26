@@ -37,6 +37,7 @@ function mailMenuItems(items: ReadonlyArray<AppBarMenuItem>): MailMenu["items"] 
       : {
           type: "action",
           title: item.title,
+          icon: item.icon ? { type: "sfSymbol", name: item.icon } : undefined,
           state: item.selected ? "on" : "off",
           disabled: item.disabled,
           onPress: item.onPress,
@@ -167,7 +168,8 @@ export function AppBar(props: AppBarProps) {
             !(props.guardBack && props.onBack),
           ...(props.guardBack ? { gestureEnabled: false } : undefined),
           title: props.title,
-          unstable_headerSubtitle: props.subtitle || undefined,
+          headerTitle: props.hidesTitle ? "" : undefined,
+          unstable_headerSubtitle: props.hidesTitle ? undefined : props.subtitle || undefined,
           ...(props.matchSearchSurface
             ? { contentStyle: { backgroundColor: themeVariables["--color-sheet-solid"] } }
             : undefined),

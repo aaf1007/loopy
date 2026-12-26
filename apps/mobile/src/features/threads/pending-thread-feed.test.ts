@@ -15,6 +15,7 @@ import {
   createThreadFeedGrouping,
   isCompactionCommandFeedEntry,
   selectPendingAcknowledgedMessages,
+  type ThreadFeedRow,
 } from "./pending-thread-feed";
 
 const pending = (id: string): QueuedThreadMessage => ({
@@ -25,6 +26,103 @@ const pending = (id: string): QueuedThreadMessage => ({
   text: id,
   attachments: [],
   createdAt: "2026-09-06T10:00:00.000Z",
+});
+
+describe("bubble placement", () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 8, 6, 10, minute)).toISOString();
+  const own = (id: string, minute: number, message: object = {}) => {
+    const entry = appendPendingThreadMessages(
+      [],
+      [],
+      [{ ...pending(id), createdAt: at(minute) }],
+    )[0];
+    if (entry?.type !== "message") throw new Error("Expected a message row");
+    return { ...entry, message: { ...entry.message, ...message } } as typeof entry;
+  };
+  const reply = (id: string, minute: number, text = id) =>
+    own(id, minute, { role: "assistant", text });
+  const sent = (id: string) =>
+    ({ type: "sent-message", id, createdAt: at(0), text: id }) as unknown as ThreadFeedRow;
+  const work = (id: string) =>
+    ({
+      type: "run-fold",
+      id,
+      createdAt: at(0),
+      label: "",
+      expanded: false,
+    }) as unknown as ThreadFeedRow;
+  const place = (feed: ReadonlyArray<ThreadFeedRow>, options = {}) =>
+    createThreadFeedGrouping()(feed, options).map((row) =>
+      Object.entries(row.bubble)
+        .filter(([, value]) => value)
+        .map(([key]) => key)
+        .join(" "),
+    );
+
+  it("puts a tail on the last bubble of each side and marks the newest own message", () => {
+    expect(
+      place([own("a", 0), own("b", 1), work("w"), reply("c", 2), reply("d", 3), own("e", 4)]),
+    ).toEqual([
+      "own showsTime",
+      "own endsGroup",
+      "endsGroup",
+      "",
+      "endsGroup",
+      "own endsGroup newestOwn",
+    ]);
+    expect(place([reply("a", 0), work("w"), reply("b", 1), sent("c")])).toEqual([
+      "endsGroup showsTime",
+      "endsGroup",
+      "",
+      "endsGroup",
+    ]);
+  });
+
+  it("starts a group at a time line, a divider and the setup card", () => {
+    const divided = { projectedItem: { item: { type: "user_message", freshContext: true } } };
+    expect(place([own("a", 0), own("b", 16)])[0]).toBe("own endsGroup showsTime");
+    expect(place([own("a", 0), own("b", 1, divided)])[0]).toBe("own endsGroup showsTime");
+    expect(place([own("a", 0), own("b", 1)], { setupAnchorIndex: 0 })[0]).toBe(
+      "own endsGroup showsTime",
+    );
+  });
+
+  it("shows a time first and after more than 15 minutes, measured from the message before", () => {
+    const shown = place([own("a", 0), reply("b", 15), reply("c", 30), own("d", 46)]).map((row) =>
+      row.includes("showsTime"),
+    );
+    expect(shown).toEqual([true, false, false, true]);
+  });
+
+  it("skips a reply with nothing to draw yet", () => {
+    expect(place([reply("a", 0), reply("b", 40, ""), reply("c", 5)])).toEqual([
+      "showsTime",
+      "endsGroup",
+      "endsGroup",
+    ]);
+  });
+
+  it("does not treat agent, guest and automation messages as the person's own", () => {
+    for (const message of [
+      { createdBy: "agent" },
+      { context: { version: 1, records: [], guest: { name: "Sam", text: "Hi" } } },
+      { scheduledTaskId: "task" },
+    ]) {
+      expect(place([own("a", 0), own("b", 1, message)])).toEqual([
+        "own endsGroup showsTime newestOwn",
+        "endsGroup",
+      ]);
+    }
+  });
+
+  it("gives a row a new identity when only its placement changes", () => {
+    const group = createThreadFeedGrouping();
+    const [first, second] = [own("a", 0), reply("b", 1)];
+    const before = group([first, second], {});
+    expect(group([first, second], {})[1]).toBe(before[1]);
+    expect(group([first, second, reply("c", 2)], {})[1]).not.toBe(before[1]);
+    expect(group([first, second, own("d", 2)], {})[0]).not.toBe(before[0]);
+  });
 });
 
 describe("pending timeline messages", () => {

@@ -8,6 +8,7 @@ import {
   flattenThemeColor,
   isDarkThemeColor,
   themeAccentWithContrast,
+  themeColorContrastRatio,
   type MobileThemeVariables,
 } from "./mobileTheme";
 
@@ -55,20 +56,20 @@ const CHIP_CONTRAST = 5;
 const readableChipAccents = new Map<string, string>();
 
 /**
- * A chip keeps one color per theme so it looks the same in a message, a reply and the composer,
- * which means it must read on all of them; the user bubble is usually the hardest. A surface
- * whose text is the opposite shade, like Material You's primary-colored light bubble, can't share
- * a color with the canvas, so chips are matched only against surfaces like the one they sit on.
+ * One color per theme, readable on every thread surface whose text is the same shade. `surface`
+ * matches that surface alone and falls back to its text color where text itself is short of chip contrast.
  */
 export function contextChipAccent(
   accent: string | undefined,
   theme: MobileThemeVariables,
   textColor: string,
+  surface?: string,
 ): string | undefined {
   if (!accent) return undefined;
+  if (surface && themeColorContrastRatio(textColor, surface) < CHIP_CONTRAST) return textColor;
   const screen = theme["--color-screen"];
   const darkText = isDarkThemeColor(textColor);
-  const surfaces = (
+  const threadSurfaces = (
     [
       ["--color-user-bubble", "--color-user-bubble-foreground"],
       ["--color-thread-canvas", "--color-md-body"],
@@ -77,6 +78,7 @@ export function contextChipAccent(
   )
     .filter(([, text]) => isDarkThemeColor(theme[text]) === darkText)
     .map(([surface]) => flattenThemeColor(theme[surface], screen));
+  const surfaces = surface ? [surface] : threadSurfaces;
   const key = [accent, ...surfaces].join();
   let readable = readableChipAccents.get(key);
   if (readable === undefined) {

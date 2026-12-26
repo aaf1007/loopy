@@ -503,6 +503,11 @@ export function markdownForNativeParsing(markdown: string): string {
   return markdownWithWindowsPathDestinations(markdownWithHtml(markdown));
 }
 
+/** Offsets match `markdown`, unlike `parseMarkdownDocument`, which rewrites the text first. */
+export function parseMarkdown(markdown: string): Root {
+  return parser.parse(markdown);
+}
+
 export function parseMarkdownDocument(markdown: string): Root {
   return parser.parse(markdownForNativeParsing(markdown));
 }

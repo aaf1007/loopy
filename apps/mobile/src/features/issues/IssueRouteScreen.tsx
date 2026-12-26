@@ -35,7 +35,6 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { ANDROID_READING_MAX_WIDTH, CHAT_CONTENT_MAX_WIDTH } from "../../lib/layout";
-import { relativeTime } from "../../lib/time";
 import { deriveBottomControlInsets, type NativeLayoutMetrics } from "../../lib/reserved-regions";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
@@ -404,7 +403,6 @@ function IssueCommentCard(props: {
   readonly canReact: boolean;
 }) {
   const gt = useGT();
-  const messages = useMessages();
   const { comment } = props;
   return (
     <View className="gap-3 rounded-2xl bg-grouped-card p-3">
@@ -414,7 +412,7 @@ function IssueCommentCard(props: {
           {comment.author?.login ?? gt("Unknown author")}
         </Text>
         <Text className="text-2xs text-foreground-tertiary">
-          {relativeTime(comment.createdAt, undefined, messages)}
+          <RelativeTime timestamp={comment.createdAt} />
         </Text>
       </View>
       <PullRequestMarkdown markdown={comment.body} />
@@ -496,7 +494,7 @@ function IssueEventRow({
         )}
       </Text>
       <Text className="text-2xs text-foreground-tertiary">
-        {relativeTime(event.createdAt, undefined, messages)}
+        <RelativeTime timestamp={event.createdAt} />
       </Text>
     </View>
   );

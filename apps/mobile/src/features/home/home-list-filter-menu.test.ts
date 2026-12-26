@@ -21,15 +21,28 @@ function environment(
   };
 }
 
-it("offers only switched-on environments, sorted by label", () => {
+it("offers only switched-on environments, sorted by label, with their machine's icon", () => {
   expect(
-    homeListFilterEnvironments([
-      environment("env-studio", "Studio", true),
-      environment("env-laptop", "Laptop", false),
-      environment("env-desk", "Desk", true),
-    ]),
+    homeListFilterEnvironments(
+      [
+        environment("env-studio", "Studio", true),
+        environment("env-laptop", "Laptop", false),
+        environment("env-desk", "Desk", true),
+      ],
+      new Map([["env-studio" as EnvironmentId, "mac-studio"]]),
+    ),
   ).toEqual([
-    { environmentId: "env-desk", label: "Desk", connectionState: "connected" },
-    { environmentId: "env-studio", label: "Studio", connectionState: "connected" },
+    {
+      environmentId: "env-desk",
+      label: "Desk",
+      icon: "server.rack",
+      connectionState: "connected",
+    },
+    {
+      environmentId: "env-studio",
+      label: "Studio",
+      icon: "macstudio",
+      connectionState: "connected",
+    },
   ]);
 });

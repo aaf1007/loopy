@@ -7,6 +7,7 @@ import {
 import { RegistryContext, useAtomMount, useAtomSubscribe, useAtomValue } from "@effect/atom-react";
 import {
   executeAtomQuery,
+  isAwaitingAnswer,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -352,6 +353,22 @@ export function usePullRequestList(targets: readonly ListTarget[]) {
       }),
     [sources, messages],
   );
+  const answeredHeads = useMemo(
+    () =>
+      sources.flatMap(({ target, result, pages }) =>
+        pages === null || result._tag === "Failure"
+          ? []
+          : [
+              {
+                environmentId: target.environmentId,
+                projectId: target.input.projectId,
+                projectIds: target.input.projectIds,
+                head: pages.head,
+              },
+            ],
+      ),
+    [sources],
+  );
   const listing = useMemo(
     () => ({ ...data, entries, errors: [...data.errors, ...errors] }),
     [data, entries, errors],
@@ -359,8 +376,9 @@ export function usePullRequestList(targets: readonly ListTarget[]) {
   return {
     data: listing,
     entries,
+    answeredHeads,
     error: errors.map((error) => error.message).join("\n") || null,
-    isPending: sources.some(({ result }) => result.waiting) && !data.entries.length,
+    isPending: sources.some(({ result }) => isAwaitingAnswer(result)) && !data.entries.length,
     continued: data.continued,
     loadMore,
     onRefresh,

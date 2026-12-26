@@ -134,6 +134,21 @@ describe("project profile controls", () => {
       .first()
       .click();
     await expect.element(input).toHaveFocus();
+    // Opened from the palette it is a submenu, so Escape goes back there instead of cancelling.
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(page.getByPlaceholder("Search commands, projects, and threads..."))
+      .toHaveValue("Switch profile");
+    await page
+      .getByRole("option", { name: /^Switch profile/ })
+      .first()
+      .click();
+    await expect.element(input).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(option("All projects")).not.toHaveAttribute("data-active");
+    // The click left the pointer mid-row, and only a real move counts as hovering.
+    await option("All projects").hover({ position: { x: 4, y: 4 } });
+    await expect.element(option("All projects")).toHaveAttribute("data-active");
     await input.fill("New thread");
     await expect.element(page.getByRole("option")).not.toBeInTheDocument();
     await userEvent.keyboard("{Enter}");

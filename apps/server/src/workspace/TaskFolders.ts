@@ -152,9 +152,11 @@ export class TaskFolders extends Context.Service<
       readonly force: boolean;
       readonly forget: boolean;
       readonly deleteBranch?: string | undefined;
-      readonly inspect?: (
-        checkout: TaskFolderCheckout,
-      ) => Effect.Effect<{ readonly keep: string | null; readonly force: boolean }>;
+      readonly inspect?: (checkout: TaskFolderCheckout) => Effect.Effect<{
+        readonly keep: string | null;
+        readonly force: boolean;
+        readonly allowUntracked?: boolean;
+      }>;
     }) => Effect.Effect<TaskFolderRemoval, TaskFolderError>;
     /**
      * Removes the task folder `path` is the root or the project folder of, for good. False when
@@ -690,11 +692,13 @@ const make = Effect.gen(function* () {
     checkout: TaskFolderCheckout,
     force: boolean,
     deleteBranch: string | undefined,
+    allowUntracked = false,
   ) {
     yield* git.removeWorktree({
       cwd: checkout.repositoryPath,
       path: checkout.worktreePath,
       force,
+      allowUntracked,
     });
     if (deleteBranch !== undefined) {
       yield* git
@@ -714,7 +718,10 @@ const make = Effect.gen(function* () {
     const removed: string[] = [];
     const kept: Array<{ path: string; reason: string }> = [];
     let remaining = taskFolder.repositories;
-    const verdicts = new Map<string, { readonly keep: string | null; readonly force: boolean }>();
+    const verdicts = new Map<
+      string,
+      { readonly keep: string | null; readonly force: boolean; readonly allowUntracked?: boolean }
+    >();
     const verdict = Effect.fnUntraced(function* (checkout: TaskFolderCheckout) {
       const known = verdicts.get(checkout.worktreePath);
       if (known !== undefined) return known;
@@ -762,7 +769,7 @@ const make = Effect.gen(function* () {
           .pipe(Effect.ignoreCause({ log: true }));
         return true;
       }
-      const { keep, force } = yield* verdict(checkout);
+      const { keep, force, allowUntracked } = yield* verdict(checkout);
       if (keep !== null) {
         kept.push({ path: checkout.worktreePath, reason: keep });
         return false;
@@ -771,6 +778,7 @@ const make = Effect.gen(function* () {
         checkout,
         force,
         keepBranchIn.has(checkout.repositoryPath) ? undefined : input.deleteBranch,
+        allowUntracked,
       ).pipe(
         Effect.as(true),
         Effect.tap(() => Effect.sync(() => removed.push(checkout.worktreePath))),

@@ -17,6 +17,9 @@ const {
   execFileSyncMock,
   readFileSyncMock,
   symlinkSyncMock,
+  onMock,
+  offMock,
+  getGPUInfoMock,
 } = vi.hoisted(() => ({
   appendSwitchMock: vi.fn(),
   getSwitchValueMock: vi.fn(),
@@ -29,10 +32,16 @@ const {
   execFileSyncMock: vi.fn(),
   readFileSyncMock: vi.fn(),
   symlinkSyncMock: vi.fn(),
+  onMock: vi.fn(),
+  offMock: vi.fn(),
+  getGPUInfoMock: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
   app: {
+    on: onMock,
+    off: offMock,
+    getGPUInfo: getGPUInfoMock,
     setDesktopName: setDesktopNameMock,
     getVersion: () => "0.0.37",
     isPackaged: true,
@@ -76,7 +85,35 @@ describe("DesktopPreReadyPlatform", () => {
     execFileSyncMock.mockReset();
     readFileSyncMock.mockReset().mockReturnValue("{}");
     symlinkSyncMock.mockReset();
+    onMock.mockReset();
+    offMock.mockReset();
+    getGPUInfoMock.mockReset();
   });
+
+  // Lifting the limit too early would also stop Chromium from falling back to software rendering.
+  it.effect.each([
+    { crashed: "a utility process", type: "Utility", gpuBlocked: true, lifted: false },
+    { crashed: "a GPU process with fallbacks left", type: "GPU", gpuBlocked: false, lifted: false },
+    { crashed: "the last GPU fallback", type: "GPU", gpuBlocked: true, lifted: true },
+  ])("lifts the GPU crash limit after $crashed crashes: $lifted", ({ type, gpuBlocked, lifted }) =>
+    Effect.gen(function* () {
+      getGPUInfoMock.mockImplementation(() =>
+        gpuBlocked ? Promise.reject(new Error("GPU access not allowed")) : Promise.resolve({}),
+      );
+      yield* DesktopPreReadyPlatform.make;
+      const onProcessGone = onMock.mock.calls.find(([event]) => event === "child-process-gone");
+      assert.isDefined(onProcessGone);
+
+      onProcessGone[1]({}, { type });
+      yield* Effect.promise(async () => {
+        for (const { value } of getGPUInfoMock.mock.results) await value.catch(() => {});
+      });
+
+      const switches = appendSwitchMock.mock.calls.map(([name]) => name);
+      assert.equal(switches.includes("disable-gpu-process-crash-limit"), lifted);
+      assert.deepEqual(offMock.mock.calls, lifted ? [onProcessGone] : []);
+    }).pipe(Effect.provideService(HostProcess.Platform, "darwin")),
+  );
 
   it.effect("persists Linux scaling synchronously across relaunches and settings rewrites", () => {
     vi.stubEnv("T3CODE_HOME", "/isolated");

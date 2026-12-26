@@ -3,7 +3,7 @@ import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import { mapAtomCommandResult, settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { msg } from "gt-react";
 
-import { useComposerDraftStore } from "../composerDraftStore";
+import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { m } from "../i18n/messages";
 import { releaseProjectDraftUploads } from "../lib/composerDraftUploads";
 import { readLocalApi } from "../localApi";
@@ -39,11 +39,12 @@ export function useRemoveProjectMembers() {
     if (!api) return false;
 
     const threads = readThreadShells();
-    const { projectThreads, confirmationMessage } = planProjectRemoval(
+    const { projectThreads, confirmationMessage, draftMoves } = planProjectRemoval(
       {
         members,
         groupMemberCount: options.groupMemberCount,
         hasOtherMembers: options.hasOtherMembers,
+        checkouts: allMembers,
         displayName: options.displayName,
         threads,
         unloadedThreadCount: readUnloadedThreadCount(members, threads),
@@ -58,47 +59,58 @@ export function useRemoveProjectMembers() {
     if (checkProjectAccess(members, failureTitle)) return false;
 
     const draftStore = useComposerDraftStore.getState();
-    const remainingMember = allMembers.find(
-      (candidate) =>
-        !members.some(
-          (member) =>
-            member.environmentId === candidate.environmentId && member.id === candidate.id,
-        ),
-    );
-    for (const member of members) {
-      if (checkProjectAccess([member], failureTitle)) return false;
-      const memberThreads = projectThreads.filter(
-        (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
-      );
-      const result = mapAtomCommandResult(
-        await deleteProject({
-          environmentId: member.environmentId,
-          input: { projectId: member.id, force: true },
-        }),
-        () => undefined,
-      );
-      if (result._tag === "Failure") {
-        reportProjectFailure(m(msg('Failed to remove "{title}"', { title: member.title })), result);
-        return false;
+    const removed: Array<SidebarProjectGroupMember> = [];
+    const deleteMembers = async () => {
+      for (const member of members) {
+        if (checkProjectAccess([member], failureTitle)) return false;
+        const result = mapAtomCommandResult(
+          await deleteProject({
+            environmentId: member.environmentId,
+            input: { projectId: member.id, force: true },
+          }),
+          () => undefined,
+        );
+        if (result._tag === "Failure") {
+          reportProjectFailure(
+            m(msg('Failed to remove "{title}"', { title: member.title })),
+            result,
+          );
+          return false;
+        }
+        removed.push(member);
+        await waitForProjectRemoval(scopeProjectRef(member.environmentId, member.id));
       }
+      return true;
+    };
+    const allRemoved = await deleteMembers();
+    for (const { from: member, to: remainingMember } of draftMoves(removed)) {
       const projectRef = scopeProjectRef(member.environmentId, member.id);
-      await waitForProjectRemoval(projectRef);
+      // Besides its latest draft, a checkout keeps every earlier one that still holds content.
+      if (remainingMember) {
+        const drafts = Object.entries(useComposerDraftStore.getState().draftThreadsByThreadKey);
+        for (const [draftId, draft] of drafts) {
+          if (draft.environmentId !== member.environmentId || draft.projectId !== member.id) {
+            continue;
+          }
+          if (draft.promotedTo) continue;
+          draftStore.setDraftThreadContext(DraftId.make(draftId), {
+            projectRef: scopeProjectRef(remainingMember.environmentId, remainingMember.id),
+            environmentSelection: "manual",
+            loadBalancedEnvironmentId: null,
+          });
+        }
+      }
+      // After the move, so only drafts that go with the checkout lose their files.
       releaseProjectDraftUploads(
         projectRef,
-        memberThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
+        projectThreads.flatMap((thread) =>
+          thread.environmentId === member.environmentId && thread.projectId === member.id
+            ? [scopeThreadRef(thread.environmentId, thread.id)]
+            : [],
+        ),
       );
-      const projectDraftThread = draftStore.getDraftThreadByProjectRef(projectRef);
-      if (projectDraftThread && remainingMember) {
-        draftStore.setDraftThreadContext(projectDraftThread.draftId, {
-          projectRef: scopeProjectRef(remainingMember.environmentId, remainingMember.id),
-          environmentSelection: "manual",
-          loadBalancedEnvironmentId: null,
-        });
-      } else if (projectDraftThread) {
-        draftStore.clearDraftThread(projectDraftThread.draftId);
-      }
       draftStore.clearProjectDraftThreadId(projectRef);
     }
-    return true;
+    return allRemoved;
   };
 }

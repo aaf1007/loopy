@@ -58,8 +58,11 @@
     },
     "testflight": {
       "extends": "production",
+      "environment": "preview",
       "env": {
-        "T3CODE_MOBILE_VERSION": "1.0.0"
+        "T3CODE_MOBILE_VERSION": "1.0.0",
+        "T3CODE_MOBILE_UPDATES_ENABLED": "0",
+        "T3CODE_IOS_ASSOCIATED_DOMAINS": "0"
       }
     },
     "production": {

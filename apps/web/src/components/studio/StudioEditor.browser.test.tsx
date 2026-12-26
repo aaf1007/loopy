@@ -3,12 +3,13 @@ import { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/
 import { it, expect, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { StudioEditor } from "./StudioEditor";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { createNode, emptyHistory, type Graph, type History, type Step } from "./studio.logic";
 import type { StudioModels } from "./StudioModels";
+import { useProjectPathSearch } from "~/state/queries";
 
 const rpc = vi.hoisted(() => ({ readFile: vi.fn(), writeFile: vi.fn() }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: (command: unknown) => command }));
@@ -58,6 +59,22 @@ const models: StudioModels = {
   ask: { ...catalog, fallback: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" } },
 };
 
+const source = {
+  environmentId: EnvironmentId.make("local"),
+  cwd: "/example",
+  destination: "Project",
+  live: true,
+  supported: true,
+};
+/** Escapes that must close nothing: a held key repeating, and two ways an input method claims one. */
+const strayEscapes = [{ repeat: true }, { isComposing: true }, { keyCode: 229 }];
+const press = (init: KeyboardEventInit) =>
+  act(() =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init }),
+    ),
+  );
+
 function Harness({ width = 900, graph = emptyHistory.present }: { width?: number; graph?: Graph }) {
   const [history, write] = useState({ ...emptyHistory, present: graph });
   return (
@@ -80,6 +97,10 @@ it("edits a node without routing text shortcuts to the graph and restores focus 
   await screen.getByRole("button", { name: "Expand" }).click();
   await userEvent.keyboard("{Escape}");
   await expect.element(name).toHaveValue("Plan");
+  for (const stray of strayEscapes) {
+    await press(stray);
+    await expect.element(name).toHaveValue("Plan");
+  }
   await userEvent.keyboard("{Escape}");
   const node = screen.getByRole("group", { name: /Plan/ });
   await expect.element(node).toHaveFocus();
@@ -309,6 +330,69 @@ it("won't send Ask Agent a chosen model whose provider went away until another i
   await screen.getByRole("button", { name: "Use the default model" }).click();
   await expect.element(send).toBeEnabled();
   expect(ask).not.toHaveBeenCalled();
+});
+
+it("closes Ask Agent's model picker before the chat", async () => {
+  await using screen = await render(
+    <div style={{ width: 1000, height: 720 }} className="flex flex-col">
+      <StudioEditor
+        history={emptyHistory}
+        write={vi.fn()}
+        ask={vi.fn()}
+        models={models}
+        source={source}
+      />
+    </div>,
+  );
+  const open = screen.getByRole("button", { name: "Ask Agent", exact: true });
+  await open.click();
+  const message = screen.getByRole("textbox", { name: "Message" });
+  await screen.getByRole("button", { name: "Ask Agent model" }).click();
+  const claude = page.getByRole("button", { name: "Claude", exact: true });
+  await expect.element(claude).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(claude).not.toBeInTheDocument();
+  await expect.element(message).toBeVisible();
+
+  await act(() => (message.element() as HTMLElement).focus());
+  for (const stray of strayEscapes) {
+    await press(stray);
+    await expect.element(message).toHaveFocus();
+  }
+  await userEvent.keyboard("{Escape}");
+  await expect.element(message).not.toBeInTheDocument();
+  await expect.element(open).toHaveFocus();
+});
+
+it("clears the file search before closing the picker", async () => {
+  vi.mocked(useProjectPathSearch).mockReturnValue({
+    entries: [],
+    error: null,
+    isPending: false,
+    refresh: vi.fn(),
+    truncated: false,
+  } as never);
+  const guide = createNode("instructions", "Rules", { x: 0, y: 0 });
+  await using screen = await render(
+    <div style={{ width: 900, height: 650 }} className="flex flex-col">
+      <StudioEditor
+        history={{ ...emptyHistory, present: { nodes: [guide], links: [] } }}
+        write={vi.fn()}
+        source={source}
+      />
+    </div>,
+  );
+  await screen.getByRole("group", { name: /Rules/ }).click();
+  await screen.getByRole("button", { name: "Browse instruction files" }).click();
+  const search = page.getByRole("searchbox", { name: "Search by file or folder" });
+  await search.fill("guide");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "Browse instruction files" }))
+    .toBeVisible();
 });
 
 it("keeps an inspector available to a reader and blocks keyboard and mouse changes", async () => {

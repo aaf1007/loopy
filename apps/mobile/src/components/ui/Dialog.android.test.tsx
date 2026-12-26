@@ -158,3 +158,29 @@ it("ignores a late action from a dialog that a newer one replaced", () => {
   expect(olderAction).toHaveBeenCalledOnce();
   expect(container.textContent).toContain("Newer");
 });
+
+it("offers every choice of a list longer than an alert's three buttons", () => {
+  const { container } = mountHost();
+  const onPress = vi.fn();
+  act(() =>
+    Dialog.choose("Snooze until", [
+      { text: "In 1 hour" },
+      { text: "Tonight" },
+      { text: "Tomorrow" },
+      { text: "Custom…", onPress },
+    ]),
+  );
+  const buttons = [...container.querySelectorAll("button")];
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    "In 1 hour",
+    "Tonight",
+    "Tomorrow",
+    "Custom…",
+    "Cancel",
+  ]);
+
+  act(() => buttons[3]!.click());
+
+  expect(onPress).toHaveBeenCalledOnce();
+  expect(container.textContent).not.toContain("Snooze until");
+});

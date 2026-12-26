@@ -1,7 +1,8 @@
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
-import { AuthSettingsWriteScope } from "@t3tools/contracts";
+import { AuthSettingsWriteScope, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -48,7 +49,7 @@ import {
   type ScopedMobileSettingsTarget,
 } from "./settings-scoped-server";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
+import { AutoSettleSettingsRows, SwipeActionsSection } from "./ThreadSettingsSections";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
@@ -580,7 +581,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     {selectedTargets.map((target) => (
                       <SettingsRow
                         key={target.environmentId}
-                        icon="server.rack"
+                        icon={MACHINE_SYMBOLS[resolveEnvironmentMachineKind(target.serverConfig)]}
                         label={target.label}
                         value={gt("Server and provider updates")}
                         onPress={() =>
@@ -643,6 +644,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
             ) : null}
           </>
         )}
+        {/* Saved on this device, so it needs no connected environment. */}
+        {props.page === "threads" ? <SwipeActionsSection /> : null}
       </ScrollView>
     </SettingsScreen>
   );

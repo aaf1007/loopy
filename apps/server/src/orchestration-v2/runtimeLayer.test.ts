@@ -11445,13 +11445,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             runId: second.id,
             text: "Edited second message",
           });
-          yield* orchestrator.dispatch({
-            type: "queued-run.reorder",
-            commandId: CommandId.make(`${threadId}:reorder`),
-            threadId,
-            runId: second.id,
-            beforeRunId: first.id,
-          });
+          // A second press on a stale view repeats the move, which changes nothing.
+          for (const press of ["reorder", "reorder-again"]) {
+            yield* orchestrator.dispatch({
+              type: "queued-run.reorder",
+              commandId: CommandId.make(`${threadId}:${press}`),
+              threadId,
+              runId: second.id,
+              beforeRunId: first.id,
+            });
+          }
         }
         assert.equal(yield* orchestrator.resumeQueuedRuns, 0);
         const resume = {
