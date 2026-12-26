@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
-import type { ImagePickerAsset } from "expo-image-picker";
+import type { ImagePickerAsset, ImagePickerResult } from "expo-image-picker";
 
 // Bytes of image files the tests create, so stored attachments can be read back and measured.
 const imageFiles = new Map<string, string>();
@@ -125,6 +125,20 @@ describe("composer file attachments", () => {
     mocks.size.mockReset();
     mocks.readBase64.mockReset();
     mocks.manipulate.mockReset();
+    mocks.open.mockImplementation((uri: string) => {
+      const encoded = imageFiles.get(uri);
+      if (encoded === undefined) return undefined;
+      const bytes = Uint8Array.from(Buffer.from(encoded, "base64"));
+      let offset = 0;
+      return {
+        readBytes: async (length: number) => {
+          const slice = bytes.subarray(offset, offset + length);
+          offset += slice.byteLength;
+          return slice;
+        },
+        close: vi.fn(),
+      };
+    });
     imageFiles.clear();
     sizeOtherFilesAs(42);
   });
@@ -167,10 +181,10 @@ describe("composer file attachments", () => {
             width: size.width,
             height: size.height,
             release: mocks.release,
-            saveAsync: async (options: { format: string }) => {
+            saveAsync: async (options: { format: string; base64?: boolean }) => {
               const saved = native.encode?.(size, options.format) ?? native.saved;
               if (saved.base64 !== undefined) imageFiles.set(saved.uri, saved.base64);
-              return saved;
+              return options.base64 === false ? { uri: saved.uri } : saved;
             },
           }),
         };
@@ -218,13 +232,12 @@ describe("composer file attachments", () => {
         canceled: false,
         assets: [{ ...photo, fileName: name, mimeType: original.mimeType }],
       });
-      mocks.readBase64.mockResolvedValue(original.base64);
       imageFiles.set(photo.uri, original.base64);
 
       const result = await pickComposerImages({ existingCount: 0 });
 
       expect(mocks.manipulate).not.toHaveBeenCalled();
-      expect(mocks.readBase64).toHaveBeenCalledWith(photo.uri);
+      expect(mocks.readBase64).not.toHaveBeenCalled();
       expect(result.error).toBeNull();
       expect(result.images).toEqual([
         expect.objectContaining({
@@ -325,16 +338,101 @@ describe("composer file attachments", () => {
     });
 
     it("retains a rendered photo when another original cannot be read", async () => {
+      const missing = "file:///picker/missing.gif";
       mocks.pickMedia.mockResolvedValue({
         canceled: false,
-        assets: [{ ...photo, fileName: "missing.gif", mimeType: "image/gif" }, photo],
+        assets: [{ ...photo, uri: missing, fileName: "missing.gif", mimeType: "image/gif" }, photo],
       });
-      mocks.readBase64.mockRejectedValue(new Error("missing file"));
+      const size = mocks.size.getMockImplementation()!;
+      mocks.size.mockImplementation((uri: string) => (uri === missing ? null : size(uri)));
+      const manipulate = mocks.manipulate.getMockImplementation()!;
+      mocks.manipulate.mockImplementation((source: string | Size) => {
+        if (source === missing) throw new Error("missing file");
+        return manipulate(source);
+      });
 
       const result = await pickComposerImages({ existingCount: 0 });
 
       expect(result.images).toEqual([expect.objectContaining({ name: "photo.jpg" })]);
       expect(result.error).toBe("Failed to read 'missing.gif'.");
+    });
+
+    describe("taken with the camera", () => {
+      const capture = "file:///cache/Camera/capture.jpg";
+      const takePhoto = vi.fn<() => Promise<ImagePickerResult | null>>();
+
+      beforeEach(() => {
+        takePhoto.mockReset();
+        takePhoto.mockResolvedValue({
+          canceled: false,
+          assets: [{ ...photo, uri: capture, fileName: "photo.jpg", mimeType: "image/jpeg" }],
+        });
+        // Start of image, then a baseline frame header for 4032x3024.
+        const header = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0x0b, 0xd0, 0x0f, 0xc0]);
+        imageFiles.set(capture, header.toString("base64"));
+        native.size = { width: 4032, height: 3024 };
+      });
+
+      it("stores a scaled photo, then deletes the capture and its scaled copy", async () => {
+        const result = await pickComposerImages({ source: { takePhoto }, existingCount: 0 });
+
+        expect(result).toEqual({
+          images: [
+            expect.objectContaining({
+              name: "photo.jpg",
+              mimeType: "image/jpeg",
+              fileUri: `${STORED}-photo.jpg`,
+            }),
+          ],
+          error: null,
+        });
+        expect(native.resizes).toEqual([{ width: 2000, height: 1500 }]);
+        expect(imageFiles.get(`${STORED}-photo.jpg`)).toBe(rendered.base64);
+        expect(mocks.pickMedia).not.toHaveBeenCalled();
+        expect(mocks.readBase64).not.toHaveBeenCalled();
+        expect(mocks.delete.mock.calls).toEqual([[rendered.uri], [capture]]);
+        expect(mocks.copy.mock.invocationCallOrder[0]!).toBeLessThan(
+          mocks.delete.mock.invocationCallOrder[0]!,
+        );
+      });
+
+      it.each([
+        { reason: "the question was answered meanwhile", accepted: false, error: null },
+        { reason: "storing it fails", accepted: true, error: "disk full" },
+      ])("deletes the capture when $reason", async ({ accepted, error }) => {
+        mocks.copy.mockImplementation(() => {
+          throw new Error("disk full");
+        });
+
+        await expect(
+          pickComposerMedia({
+            source: { takePhoto },
+            existingCount: 0,
+            acceptSelection: () => accepted,
+          }),
+        ).resolves.toEqual({ attachments: [], error });
+        expect(mocks.delete).toHaveBeenCalledWith(capture);
+      });
+
+      it.each([
+        { outcome: "is closed", open: async () => null, error: null },
+        {
+          outcome: "fails",
+          open: () => Promise.reject(new Error("CameraX failed")),
+          error: "Could not open the camera.",
+        },
+      ])("attaches nothing when the camera $outcome", async ({ open, error }) => {
+        takePhoto.mockImplementation(() => {
+          expect(isForegroundHandoffActive()).toBe(true);
+          return open();
+        });
+
+        await expect(
+          pickComposerMedia({ source: { takePhoto }, existingCount: 0 }),
+        ).resolves.toEqual({ attachments: [], error });
+        expect(isForegroundHandoffActive()).toBe(false);
+        expect(mocks.copy).not.toHaveBeenCalled();
+      });
     });
 
     // regression: #11440 render photo library picks to a bounded JPEG off the JS thread
