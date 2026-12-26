@@ -2871,6 +2871,60 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       },
     };
 
+    it.effect("keeps a saved password when the policy hides its server address", () => {
+      const openCode = ProviderInstanceId.make("opencode");
+      const driver = ProviderDriverKind.make("opencode");
+      return Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(
+          config.settingsPath,
+          JSON.stringify({
+            providerInstances: {
+              [openCode]: {
+                driver,
+                enabled: true,
+                config: { serverUrl: "http://127.0.0.1:4096", serverPassword: "saved-password" },
+              },
+            },
+          }),
+        );
+        yield* service.updateSettings({ defaultAutoPull: true });
+        const configIn = (settings: { providerInstances: Record<string, unknown> }) =>
+          (
+            settings.providerInstances[openCode] as {
+              config: { serverUrl?: string; serverPassword?: string };
+            }
+          ).config;
+
+        const sent = ServerSettingsModule.redactServerSettingsForClient(
+          yield* service.getSettings,
+          { secretReferences: true },
+        );
+        assert.isUndefined(configIn(sent).serverUrl);
+        yield* service.updateSettings({
+          providerInstances: {
+            [openCode]: { ...sent.providerInstances[openCode]!, displayName: "Renamed" },
+          },
+        });
+
+        const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
+        assert.equal(configIn(stored).serverUrl, "http://127.0.0.1:4096");
+        assert.equal(configIn(yield* service.getSettings).serverPassword, "saved-password");
+      }).pipe(
+        Effect.provide(
+          layerServerSettings({
+            schemaVersion: 1,
+            organization: "Example Corp",
+            limits: {
+              providers: { instances: { [driver]: { locked: true, binaryPath: "/opt/opencode" } } },
+            },
+          }),
+        ),
+      );
+    });
+
     it.effect("refuses enabling a driver the policy leaves out, and keeps existing ones", () =>
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;
