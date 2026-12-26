@@ -10,6 +10,11 @@ declare module "vite-plus/test/browser" {
   }
 }
 
+// Files on one worker share an origin, so a sidebar folder collapsed in one file would start
+// collapsed in the next. Runs before the test file loads the stores that read storage.
+window.localStorage.clear();
+window.sessionStorage.clear();
+
 // Playwright's mouse outlives each test and each file, so whatever the next test mounts
 // under its last position starts hovered. Registered here rather than in render() so tests
 // that mount without it are covered too. Before each test, not after: a timed-out test keeps
