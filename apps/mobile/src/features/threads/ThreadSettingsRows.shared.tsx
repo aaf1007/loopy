@@ -1,6 +1,7 @@
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { cn } from "../../lib/cn";
@@ -15,6 +16,7 @@ export type ModelRowProps = {
   readonly onToggleFavorite: () => void;
   readonly onToggleHidden?: () => void;
   readonly hiddenUpdatePending?: boolean;
+  readonly showProvider?: boolean;
   readonly isFirst: boolean;
   readonly isLast: boolean;
 };
@@ -37,38 +39,66 @@ type RowSelectionProps = {
 export function ModelRowContent(
   props: ModelRowProps &
     RowSelectionProps & {
-      readonly labelNumberOfLines: number;
-      readonly selectedClassName?: string;
+      readonly subtitleNumberOfLines: number;
     },
 ) {
   const gt = useGT();
+  const badge = props.option.providerBadge;
+  const providerNameLabel = props.showProvider && badge?.showBadge ? badge.displayName : null;
+  const subtitle = [providerNameLabel, props.option.subtitle].filter(Boolean).join(" · ");
   return (
     <View
       style={props.minimumHeight === undefined ? undefined : { minHeight: props.minimumHeight }}
       className={cn(
-        "mx-4 min-h-[44px] flex-row items-center gap-2 bg-grouped-card px-4 android:min-h-[48px]",
-        props.selectedClassName,
-        props.isFirst && "rounded-t-2xl",
-        props.isLast ? "rounded-b-2xl" : "border-b border-border-subtle",
+        "mx-4 min-h-[44px] flex-row items-center bg-grouped-card pl-4 pr-1 android:min-h-[48px] android:pr-0.5",
+        props.isFirst && "rounded-t-2xl pt-1",
+        props.isLast ? "rounded-b-2xl pb-1" : "border-b border-border-subtle",
       )}
     >
       <Pressable
-        accessibilityLabel={[props.option.label, props.option.subtitle].filter(Boolean).join(", ")}
+        accessibilityLabel={[
+          props.option.label,
+          props.showProvider ? props.option.providerLabel : null,
+          props.option.subtitle,
+        ]
+          .filter(Boolean)
+          .join(", ")}
         accessibilityRole="radio"
         accessibilityState={{
           checked: props.selected,
           disabled: props.option.isUnavailable === true || props.option.isHidden === true,
         }}
-        className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-2 active:opacity-70 android:min-h-[48px]"
+        className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70 android:min-h-[48px]"
         disabled={props.option.isUnavailable || props.option.isHidden}
         onPress={props.onPress}
       >
         {props.leadingSelection}
-        <View className="min-w-0 flex-1">
+        {props.showProvider ? (
+          <View className="w-5 shrink-0 items-center justify-center">
+            {badge?.showBadge ? (
+              <ProviderInstanceIcon
+                iconUrl={props.option.providerIconUrl}
+                provider={props.option.providerDriver}
+                displayName={badge.displayName}
+                accentColor={badge.accentColor}
+                showBadge
+                surfaceClassName="border-grouped-card"
+                size={16}
+              />
+            ) : (
+              <ProviderIcon
+                iconUrl={props.option.providerIconUrl}
+                provider={props.option.providerDriver}
+                size={16}
+              />
+            )}
+          </View>
+        ) : null}
+        <View className="min-w-0 flex-1 py-1.5">
           <View className="flex-row items-center gap-2">
             <Text
               className="min-w-0 shrink text-base font-t3-medium text-foreground"
-              numberOfLines={props.labelNumberOfLines}
+              numberOfLines={2}
             >
               {props.option.label}
             </Text>
@@ -97,12 +127,12 @@ export function ModelRowContent(
               </Text>
             ) : null}
           </View>
-          {props.option.subtitle ? (
+          {subtitle ? (
             <Text
               className="text-xs text-foreground-muted"
-              numberOfLines={props.labelNumberOfLines}
+              numberOfLines={props.subtitleNumberOfLines}
             >
-              {props.option.subtitle}
+              {subtitle}
             </Text>
           ) : null}
         </View>
