@@ -99,6 +99,10 @@ import {
   DraftId,
 } from "./composerDraftStore";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
+import {
+  addPreparingComposerImages,
+  cancelPreparingComposerImages,
+} from "./components/chat/preparingComposerImages";
 import { insertInlineContextReference } from "./lib/composerContextReferences";
 import {
   buildMessageContext,
@@ -1266,6 +1270,20 @@ describe("composerDraftStore project draft thread mapping", () => {
     );
     expect(useComposerDraftStore.getState().getDraftThread(draftId)?.threadId).toBe(threadId);
     expect(draftByKey(draftId)?.prompt).toBe("keep me around");
+  });
+
+  it("keeps a draft whose only image is still preparing when remapping its project", () => {
+    const store = useComposerDraftStore.getState();
+    store.setProjectDraftThreadId(projectRef, draftId, { threadId });
+    const file = new File(["image"], "screenshot.png", { type: "image/png" });
+    addPreparingComposerImages(draftId, [{ id: "prep", name: file.name, file, hidden: false }]);
+    try {
+      store.setProjectDraftThreadId(projectRef, otherDraftId, { threadId: otherThreadId });
+
+      expect(useComposerDraftStore.getState().getDraftThread(draftId)?.threadId).toBe(threadId);
+    } finally {
+      cancelPreparingComposerImages(draftId);
+    }
   });
 
   it("clears every session for a project, including unmapped invested drafts", () => {
