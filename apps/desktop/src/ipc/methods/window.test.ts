@@ -16,12 +16,13 @@ import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 import type * as Electron from "electron";
 
-const { focusedWebContents, ownerWindow } = vi.hoisted(() => ({
+const { focusedWebContents, ownerWindow, webContentsFromId } = vi.hoisted(() => ({
   focusedWebContents: vi.fn(),
   ownerWindow: vi.fn(),
+  webContentsFromId: vi.fn(),
 }));
 vi.mock("electron", () => ({
-  webContents: { getFocusedWebContents: focusedWebContents },
+  webContents: { getFocusedWebContents: focusedWebContents, fromId: webContentsFromId },
   BrowserWindow: { fromWebContents: ownerWindow },
 }));
 
@@ -37,6 +38,7 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
+  flushLocalStorage,
   getLocalEnvironmentBootstraps,
   installRelayTelemetryEnabled,
   pickProjectFavicon,
@@ -357,6 +359,24 @@ describe("readMedia", () => {
         mimeType: "",
         data: new Uint8Array(),
       });
+    }),
+  );
+});
+
+describe("flushLocalStorage", () => {
+  it.effect("commits the storage of the window that asked", () =>
+    Effect.gen(function* () {
+      const flushStorageData = vi.fn();
+      webContentsFromId.mockImplementation((id: number) =>
+        id === 7 ? { session: { flushStorageData } } : undefined,
+      );
+
+      yield* flushLocalStorage.handler(undefined, { sender: { id: 7 } });
+      assert.strictEqual(flushStorageData.mock.calls.length, 1);
+
+      // The window can close while its request is on the way.
+      yield* flushLocalStorage.handler(undefined, { sender: { id: 8 } });
+      assert.strictEqual(flushStorageData.mock.calls.length, 1);
     }),
   );
 });
