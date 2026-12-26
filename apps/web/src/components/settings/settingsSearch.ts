@@ -561,11 +561,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "working-shelf",
-    title: msg("Inbox layout"),
+    title: msg("Working section"),
     to: "/settings/general",
-    searchTerms: [
-      msg("hide fold running monitoring threads inbox sidebar shelf working sections single list"),
-    ],
+    searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
     id: "tool-call-visibility",
