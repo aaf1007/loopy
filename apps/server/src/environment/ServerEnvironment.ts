@@ -330,8 +330,9 @@ export const make = Effect.gen(function* () {
   // Publishing opt-in and relay links change at runtime (also from the `t3 connect` CLI), so the
   // capability is read per request. The descriptor is the clients' liveness probe: when file I/O
   // stalls, answer with the last value read and keep one shared read in flight instead of hanging.
+  // Until the first read lands the value is unknown and left out: clients act on an explicit false.
   const scope = yield* Effect.scope;
-  let lastAgentActivityPublishing = false;
+  let lastAgentActivityPublishing: boolean | undefined;
   let pendingRead: Deferred.Deferred<boolean> | undefined;
   const startRead = Effect.suspend(() => {
     if (pendingRead !== undefined) return Effect.succeed(pendingRead);
@@ -363,7 +364,10 @@ export const make = Effect.gen(function* () {
     getDescriptor: agentActivityPublishing.pipe(
       Effect.map((agentActivityPublishing) => ({
         ...descriptor,
-        capabilities: { ...descriptor.capabilities, agentActivityPublishing },
+        capabilities: {
+          ...descriptor.capabilities,
+          ...(agentActivityPublishing === undefined ? {} : { agentActivityPublishing }),
+        },
       })),
     ),
   });
