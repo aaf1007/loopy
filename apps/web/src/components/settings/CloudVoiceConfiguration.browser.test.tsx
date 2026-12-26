@@ -1,5 +1,5 @@
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+import { AuthProvidersManageScope, EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -43,6 +43,7 @@ const grantKey = "t3code:voice-audio-grant:v1";
 async function withVoicePanel(
   route: (url: URL, request: RequestInfo | URL, init?: RequestInit) => Promise<Response> | null,
   body: (screen: Awaited<ReturnType<typeof render>>) => Promise<void>,
+  hasScope: typeof useEnvironmentScope = () => true,
 ) {
   const target = new PrimaryConnectionTarget({
     environmentId: id,
@@ -63,22 +64,19 @@ async function withVoicePanel(
     const url = new URL(request instanceof Request ? request.url : request, window.location.href);
     return route(url, request, init) ?? fetch(request, init);
   });
-  await vi.mocked(useEnvironmentScope).withImplementation(
-    () => true,
-    async () => {
-      await vi.mocked(usePreparedConnection).withImplementation(
-        () => prepared,
-        async () => {
-          await using screen = await render(
-            <SettingsScopeProvider search={{}} onChange={() => {}}>
-              <VoiceSettingsPanel />
-            </SettingsScopeProvider>,
-          );
-          await body(screen);
-        },
-      );
-    },
-  );
+  await vi.mocked(useEnvironmentScope).withImplementation(hasScope, async () => {
+    await vi.mocked(usePreparedConnection).withImplementation(
+      () => prepared,
+      async () => {
+        await using screen = await render(
+          <SettingsScopeProvider search={{}} onChange={() => {}}>
+            <VoiceSettingsPanel />
+          </SettingsScopeProvider>,
+        );
+        await body(screen);
+      },
+    );
+  });
 }
 
 it("cancelling a provider's setup keeps the current destination and writes nothing", async () => {
@@ -144,6 +142,26 @@ it("enables the chosen provider only after a successful setup", async () => {
       await expect.element(destination).toHaveTextContent("OpenAI via Laptop");
       expect(writes).toEqual([{ key: { provider: "work", reference: "op://Work/Voice/key" } }]);
     },
+  );
+});
+
+it("a session that cannot manage providers can only type a key", async () => {
+  chooseAudioDestination({ kind: "environment", environmentId: id });
+  await withVoicePanel(
+    (url) =>
+      url.pathname === "/api/voice/cloud/keys"
+        ? Promise.resolve(Response.json({ openai: false, xai: true }))
+        : null,
+    async (screen) => {
+      await screen.getByRole("combobox", { name: "Transcribe with" }).click();
+      await page.getByRole("option", { name: "OpenAI via Laptop" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect.element(dialog.getByLabelText("OpenAI API key", { exact: true })).toBeVisible();
+      await expect
+        .element(dialog.getByRole("combobox", { name: "OpenAI API key source" }))
+        .not.toBeInTheDocument();
+    },
+    (_environmentId, scope) => scope !== AuthProvidersManageScope,
   );
 });
 
