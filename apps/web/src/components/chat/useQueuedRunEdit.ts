@@ -270,15 +270,14 @@ export function useQueuedRunEdit(input: {
   const focusComposerSoon = () => {
     window.requestAnimationFrame(() => composerRef.current?.focusAtEnd());
   };
-  const clearEditDraft = (runId: RunId) => {
-    const target = queuedRunEditDraftId(routeThreadRef, runId);
-    // A save in flight still sends these uploads.
-    if (isSaving) useComposerDraftStore.getState().clearComposerContent(target);
-    else discardQueuedEditDraft(target);
-  };
+  const clearEditDraft = (runId: RunId) =>
+    discardQueuedEditDraft(queuedRunEditDraftId(routeThreadRef, runId));
+
+  // The save still needs its edit and draft, so neither is replaced or dropped until it settles.
+  const isSaveInFlight = () => editKey in appAtomRegistry.get(queuedRunEdits.savingAtom);
 
   const beginEdit = useStableCallback((request: EditQueuedRunRequest) => {
-    if (activeThreadId === null) return;
+    if (activeThreadId === null || isSaveInFlight()) return;
     if (editing !== null && editing.runId !== request.runId) clearEditDraft(editing.runId);
     const target = queuedRunEditDraftId(routeThreadRef, request.runId);
     const sentText = stripAttachmentOnlyBootstrapPrompt(request.text);
@@ -367,7 +366,7 @@ export function useQueuedRunEdit(input: {
     focusComposerSoon();
   });
   const cancelEdit = useStableCallback(() => {
-    if (editing === null) return;
+    if (editing === null || isSaveInFlight()) return;
     clearEditDraft(editing.runId);
     queuedRunEdits.end(editKey);
     focusComposerSoon();

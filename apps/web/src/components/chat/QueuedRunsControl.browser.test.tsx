@@ -5,6 +5,7 @@ import {
   EnvironmentId,
   MessageId,
   OrchestrationV2DispatchCommandError,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
@@ -18,18 +19,25 @@ import * as Option from "effect/Option";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { Profiler, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   threadState: null as unknown as Atom.Writable<AsyncResult.AsyncResult<EnvironmentThreadState>>,
   workflow: null as unknown,
   commandResult: undefined as unknown,
+  commandInputs: [] as Array<unknown>,
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/thread-workflows"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  deriveThreadQueueWorkflowState: (() => state.workflow) as never,
-}));
+// Tests that set no workflow read the queue from the thread's own runs.
+vi.mock(import("@t3tools/client-runtime/state/thread-workflows"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    deriveThreadQueueWorkflowState: ((
+      ...args: Parameters<typeof actual.deriveThreadQueueWorkflowState>
+    ) => state.workflow ?? actual.deriveThreadQueueWorkflowState(...args)) as never,
+  };
+});
 
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -53,6 +61,27 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
   })) as never,
 }));
 
+// Model mention chips read the environment's provider models from its server config.
+vi.mock(import("../../state/server"), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { Atom } = await import("effect/reactivity");
+  const config = Atom.make({
+    settings: { providerInstances: {} },
+    providers: [
+      {
+        instanceId: "codex",
+        driver: "codex",
+        displayName: "Codex",
+        models: [{ slug: "gpt-6.1", name: "GPT-6.1", isCustom: false, capabilities: {} }],
+      },
+    ],
+  });
+  return {
+    ...actual,
+    serverEnvironment: { ...actual.serverEnvironment, configValueAtom: (() => config) as never },
+  };
+});
+
 // The thread detail atoms are real, fed by one state atom the test writes.
 vi.mock(import("../../state/threads"), async (importOriginal) => {
   const { createEnvironmentThreadDetailAtoms, EMPTY_ENVIRONMENT_THREAD_STATE } =
@@ -74,7 +103,10 @@ vi.mock(import("../../state/threads"), async (importOriginal) => {
 
 vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useAtomCommand: (() => async () => state.commandResult) as never,
+  useAtomCommand: (() => async (value: { readonly input: unknown }) => {
+    state.commandInputs.push(value.input);
+    return state.commandResult;
+  }) as never,
 }));
 
 vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
@@ -96,13 +128,16 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 function setup() {
   state.workflow = null;
   state.commandResult = undefined;
+  state.commandInputs = [];
 }
 
 const baseProps = {
+  canOperateThread: true,
   environmentId: "environment:test" as never,
   optimisticMessages: [],
   threadId: "thread:test" as never,
   editingRunId: null,
+  isSavingEdit: false,
   editBlockedReason: null,
   onEditQueuedRun: () => undefined,
   onCancelEdit: () => undefined,
@@ -355,7 +390,6 @@ it("does not re-render while assistant text streams into the thread", async () =
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
-    canReorder: true,
     queuedRuns: [
       {
         run: { id: "run:queued", userMessageId: "message:queued" },
@@ -410,25 +444,26 @@ it("does not re-render while assistant text streams into the thread", async () =
   expect(renders).toBeGreaterThan(settled);
 });
 
-it("tells the user why Send now was rejected", async () => {
+it.each([
+  { button: "Send now", title: "Could not send queued message" },
+  { button: "Move down", title: "Could not move queued message" },
+])("tells the user why $button was rejected", async ({ button, title }) => {
   setup();
-  const reason = "Target run run:active is stopping and cannot be steered.";
+  const reason = "Run run:first is not queued.";
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:queued", userMessageId: "message:queued" },
-        text: "Follow up",
-        attachments: [],
-      },
-    ],
+    queuedRuns: ["first", "second"].map((id) => ({
+      run: { id: `run:${id}`, userMessageId: `message:${id}` },
+      text: id,
+      attachments: [],
+    })),
   };
   state.commandResult = AsyncResult.failure(
     Cause.fail(
       new OrchestrationV2DispatchCommandError({
-        commandId: CommandId.make("command:promote"),
-        commandType: "queued-message.promote-to-steer",
+        commandId: CommandId.make("command:rejected"),
+        commandType: "queued-run.reorder",
         message: reason,
         detail: reason,
       }),
@@ -440,6 +475,143 @@ it("tells the user why Send now was rejected", async () => {
     </ToastProvider>,
   );
 
-  await page.getByRole("button", { name: "Send now" }).click();
-  await vi.waitFor(() => expect(page.getByText(reason).element()).toBeVisible());
+  await page.getByRole("button", { name: button }).first().click();
+  await expect.element(page.getByText(title)).toBeVisible();
+  await expect.element(page.getByText(reason)).toBeVisible();
+});
+
+const queueRun = (text: string) => ({ id: `run:${text}`, userMessageId: `message:${text}` });
+
+/** The server's thread with `texts` queued in this order. */
+function queuedThread(texts: ReadonlyArray<string>) {
+  const thread = makeThreadProjectionFixture();
+  return AsyncResult.success<EnvironmentThreadState>({
+    ...EMPTY_ENVIRONMENT_THREAD_STATE,
+    data: Option.some({
+      ...thread,
+      runs: texts.map((text, index) => ({
+        ...queueRun(text),
+        status: "queued",
+        ordinal: index + 1,
+        queuePosition: index + 1,
+      })) as never,
+      messages: texts.map((text) => ({
+        id: queueRun(text).userMessageId,
+        role: "user",
+        createdBy: "user",
+        creationSource: "web",
+        text,
+        attachments: [],
+        createdAt: thread.updatedAt,
+      })) as never,
+    }),
+  });
+}
+
+async function renderServerQueue(
+  texts: ReadonlyArray<string>,
+  props: Partial<ComponentProps<typeof QueuedRunsControl>> = {},
+) {
+  await using stack = new AsyncDisposableStack();
+  const registry = stack.adopt(AtomRegistry.make(), (value) => value.dispose());
+  registry.set(state.threadState, queuedThread(texts));
+  stack.use(
+    await renderUi(
+      <RegistryContext.Provider value={registry}>
+        <QueuedRunsControl {...baseProps} {...props} />
+      </RegistryContext.Provider>,
+    ),
+  );
+  const owned = stack.move();
+  return {
+    showQueue: (next: ReadonlyArray<string>) =>
+      act(() => registry.set(state.threadState, queuedThread(next))),
+    [Symbol.asyncDispose]: () => owned.disposeAsync(),
+  };
+}
+
+it("moves a queued message one step per key press and keeps focus on its button", async () => {
+  setup();
+  await using queue = await renderServerQueue(["first", "second", "third"]);
+  const moveDown = page.getByRole("button", { name: "Move down" }).first().element() as HTMLElement;
+  const position = () => moveDown.closest("li")?.getAttribute("aria-label");
+  const pressMoveDown = async (order: ReadonlyArray<string>) => {
+    const reply = Promise.withResolvers<unknown>();
+    state.commandResult = reply.promise;
+    await userEvent.keyboard("{Enter}");
+    // A repeat before the server answers would act on the order it is about to replace.
+    await userEvent.keyboard("{Enter}");
+    await queue.showQueue(order);
+    await act(() => reply.resolve(AsyncResult.success({ sequence: 1 })));
+  };
+
+  moveDown.focus();
+  await pressMoveDown(["second", "first", "third"]);
+  expect(state.commandInputs).toEqual([
+    { threadId: "thread:test", runId: "run:first", beforeRunId: "run:third" },
+  ]);
+  expect(position()).toBe("Queued message 2 of 3, not sent");
+  expect(document.activeElement).toBe(moveDown);
+
+  await pressMoveDown(["second", "third", "first"]);
+  expect(state.commandInputs.slice(1)).toEqual([
+    { threadId: "thread:test", runId: "run:first", beforeRunId: null },
+  ]);
+  expect(position()).toBe("Queued message 3 of 3, not sent");
+  expect(document.activeElement).toBe(moveDown);
+
+  await userEvent.keyboard("{Enter}");
+  expect(state.commandInputs).toHaveLength(2);
+  await page.getByRole("button", { name: "Move up" }).last().click();
+  expect(state.commandInputs[2]).toEqual({
+    threadId: "thread:test",
+    runId: "run:first",
+    beforeRunId: "run:third",
+  });
+});
+
+it.each([
+  { texts: ["first", "second", "third"], props: {}, movable: 3 },
+  { texts: ["first"], props: {}, movable: 0 },
+  { texts: ["first", "second"], props: { canOperateThread: false }, movable: 0 },
+  { texts: ["first", "second"], props: { editingRunId: RunId.make("run:first") }, movable: 1 },
+])(
+  "offers moves on $movable of $texts.length queued messages with $props, never on an unsent one",
+  async ({ texts, props, movable }) => {
+    setup();
+    await using _queue = await renderServerQueue(texts, {
+      ...props,
+      optimisticMessages: [
+        {
+          id: MessageId.make("message:unsent"),
+          inputIntent: "queued_turn",
+          text: "unsent",
+          attachments: [],
+        },
+      ],
+    });
+    const showAll = page.getByRole("button", { name: /^Show all/ });
+    if (texts.length + 1 > 3) await showAll.click();
+    await expect.element(page.getByText("unsent", { exact: true })).toBeVisible();
+    expect(page.getByRole("button", { name: "Move up" }).elements()).toHaveLength(movable);
+  },
+);
+
+it("opens the collapsed queue when a move takes a message out of view", async () => {
+  setup();
+  state.commandResult = AsyncResult.success({ sequence: 1 });
+  await using queue = await renderServerQueue(["first", "second", "third", "fourth"]);
+  await page.getByRole("button", { name: "Move down" }).last().click();
+  await queue.showQueue(["first", "third", "second", "fourth"]);
+  await expect.element(page.getByText("second", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Show fewer" })).toBeVisible();
+});
+
+it("shows model mentions in a queued message as chips", async () => {
+  setup();
+  await using _queue = await renderServerQueue(["Compare with model:codex/gpt-6.1 next"]);
+  await expect
+    .element(page.getByRole("button", { name: "Model GPT-6.1. Show details" }))
+    .toBeVisible();
+  await expect.element(page.getByText("model:codex/gpt-6.1")).not.toBeInTheDocument();
 });

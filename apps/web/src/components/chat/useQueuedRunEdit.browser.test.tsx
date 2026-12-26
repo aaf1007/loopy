@@ -541,7 +541,6 @@ describe("useQueuedRunEdit", () => {
   it.each([
     { transition: "cancel", result: "Success" },
     { transition: "recover", result: "Failure" },
-    { transition: "replace", result: "Success" },
   ] as const)(
     "settles saved attachments after $transition and $result",
     async ({ transition, result }) => {
@@ -587,12 +586,6 @@ describe("useQueuedRunEdit", () => {
       expect(requireHook(hook).isSaving).toBe(true);
       if (transition === "cancel") await act(() => requireHook(hook).cancelEdit());
       if (transition === "recover") await act(() => setRuns(THREAD_A, "running"));
-      if (transition === "replace") {
-        await beginChangedEdit(hook);
-        await act(() =>
-          useComposerDraftStore.getState().addImage(requireHook(hook).draftTarget, image),
-        );
-      }
       expect(readAttachmentUpload(image.id)).toBeDefined();
       expect(revoke).not.toHaveBeenCalled();
       finishSave({ _tag: result });
@@ -604,11 +597,44 @@ describe("useQueuedRunEdit", () => {
       } else {
         expect(readAttachmentUpload(image.id)).toBeDefined();
         expect(revoke).not.toHaveBeenCalled();
-        const owner = transition === "recover" ? THREAD_A : target;
-        expect(useComposerDraftStore.getState().getComposerDraft(owner)?.images).toEqual([image]);
+        expect(useComposerDraftStore.getState().getComposerDraft(THREAD_A)?.images).toEqual([
+          image,
+        ]);
       }
     },
   );
+
+  it.each([
+    { during: "cancels it", attempt: (edit: HookResult) => edit.cancelEdit() },
+    {
+      during: "opens another queued message",
+      attempt: (edit: HookResult) =>
+        edit.beginEdit({
+          runId: RunId.make("run-2"),
+          messageId: MessageId.make("message-2"),
+          text: "second",
+          attachments: [],
+        }),
+    },
+  ])("keeps an edit whose save fails after the user $during", async ({ attempt }) => {
+    const { hook } = setup();
+    const reply = Promise.withResolvers<{ readonly _tag: "Failure" }>();
+    mocks.editQueuedRun.mockReturnValue(reply.promise);
+    await using _screen = await render(view(THREAD_A, "queued", hook));
+    await beginChangedEdit(hook);
+    // Not inside act(): act would hold the attempt until the save settles.
+    const saved = requireHook(hook).saveEdit(savedContent("changed"), () => {});
+    await vi.waitFor(() => expect(mocks.editQueuedRun).toHaveBeenCalledOnce());
+
+    await act(() => attempt(requireHook(hook)));
+    reply.resolve({ _tag: "Failure" });
+    await act(() => saved);
+
+    expect(requireHook(hook).editingRunId).toBe(RUN);
+    expect(
+      useComposerDraftStore.getState().getComposerDraft(requireHook(hook).draftTarget)?.prompt,
+    ).toBe("changed");
+  });
 
   it("leaves a newer edit alone when a save from before navigation finishes", async () => {
     const { hook } = setup();
