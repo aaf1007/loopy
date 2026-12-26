@@ -100,6 +100,7 @@ export function scrollCommandPaletteRowIntoView(
 interface CommandPaletteVirtualizedResultsProps extends Omit<CommandPaletteResultsProps, "groups"> {
   rows: ReadonlyArray<CommandPaletteRow>;
   listRef: RefObject<LegendListRef | null>;
+  onHoverItem?: (value: string) => void;
 }
 
 /** Pass flat items with virtualized to Command, scroll highlights via listRef, and handle Enter for
@@ -145,6 +146,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
               keybindings={props.keybindings}
               isActive={props.highlightedItemValue === row.item.value}
               onExecuteItem={props.onExecuteItem}
+              onHoverItem={(value) => props.onHoverItem?.(value)}
             />
           )
         }
@@ -243,9 +245,14 @@ function CommandPaletteResultRow(props: {
   isActive: boolean;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  onHoverItem?: (value: string) => void;
 }) {
   const shortcutLabel = props.item.shortcutCommand
-    ? shortcutLabelForCommand(props.keybindings, props.item.shortcutCommand)
+    ? shortcutLabelForCommand(
+        props.keybindings,
+        props.item.shortcutCommand,
+        props.item.shortcutContext && { context: props.item.shortcutContext },
+      )
     : null;
 
   return (
@@ -265,6 +272,11 @@ function CommandPaletteResultRow(props: {
               (typeof props.item.title === "string" ? props.item.title : "Thread"),
           );
         }
+      }}
+      // Base UI reports no hover on the row it already highlights, even if the user never chose it.
+      // WebKit also sends zero-delta moves when rows change under a resting pointer.
+      onMouseMove={(event) => {
+        if (event.movementX !== 0 || event.movementY !== 0) props.onHoverItem?.(props.item.value);
       }}
       onMouseDown={(event) => {
         event.preventDefault();
