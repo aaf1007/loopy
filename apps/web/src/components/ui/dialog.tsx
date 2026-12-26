@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isStrayEscape } from "~/lib/escapeKey";
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { Button, type ButtonVariant } from "~/components/ui/button";
@@ -43,10 +44,18 @@ function renderRetainedPopup(props: ComponentProps<"div">, state: { open: boolea
   );
 }
 
-function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
+function Dialog<Payload>({ onOpenChange, ...props }: DialogPrimitive.Root.Props<Payload>) {
   return (
     <ControlledOpenContext value={props.open}>
-      <DialogPrimitive.Root {...props} />
+      <DialogPrimitive.Root
+        {...props}
+        onOpenChange={(open, eventDetails) => {
+          if (eventDetails.reason === "escape-key" && isStrayEscape(eventDetails.event)) {
+            return eventDetails.cancel();
+          }
+          onOpenChange?.(open, eventDetails);
+        }}
+      />
     </ControlledOpenContext>
   );
 }

@@ -1,6 +1,7 @@
 import { T } from "gt-react";
 import { type ReactNode } from "react";
 
+import { isStrayEscape } from "../lib/escapeKey";
 import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "./ui/sheet";
 
 export function RightPanelSheet(props: {
@@ -12,10 +13,13 @@ export function RightPanelSheet(props: {
   return (
     <Sheet
       open={props.open}
-      onOpenChange={(open) => {
-        if (!open) {
-          props.onClose();
+      onOpenChange={(open, eventDetails) => {
+        if (open) return;
+        // Base UI's dismiss handler fires on held Esc repeats after a nested popup closes.
+        if (eventDetails.reason === "escape-key" && isStrayEscape(eventDetails.event)) {
+          return eventDetails.cancel();
         }
+        props.onClose();
       }}
     >
       <SheetPopup

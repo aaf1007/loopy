@@ -254,3 +254,40 @@ it("keeps the narrow row usable and reveals a hidden approval without navigating
   expect(screen.router?.state.location.pathname).toBe("/local/thread");
   expect(useComposerDraftStore.getState()).toBe(drafts);
 });
+
+it("closes one layer of the switcher and the editor per Escape", async () => {
+  using _setup = setup([work]);
+  await using _screen = await render(<Footer />);
+  const strayEscape = (init: KeyboardEventInit) =>
+    act(() =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init }),
+      ),
+    );
+  const switcher = page.getByRole("dialog", { name: "Project profiles" });
+  await button("Project profiles").click();
+  await button("More actions for Loopy").click();
+  await expect.element(menuItem("Edit")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menuItem("Edit")).not.toBeInTheDocument();
+  await expect.element(button("More actions for Loopy")).toHaveFocus();
+  await strayEscape({ repeat: true });
+  await expect.element(switcher).toHaveAttribute("data-open");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(switcher).not.toBeInTheDocument();
+
+  await act(() => openProjectProfileEditor({ profile: work }));
+  await nameField().fill("Draft");
+  const search = page.getByRole("searchbox", { name: "Search projects" });
+  await search.fill("web");
+  for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+    await strayEscape(init);
+    await expect.element(search).toHaveValue("web");
+  }
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
+  await strayEscape({ repeat: true });
+  await expect.element(nameField()).toHaveValue("Draft");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(nameField()).not.toBeInTheDocument();
+});

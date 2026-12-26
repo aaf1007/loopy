@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./menu";
 import { Sidebar, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from "./sidebar";
 
 function CollapseFromInside() {
@@ -161,6 +162,49 @@ it("keeps closed mobile sheet contents mounted and reports the sheet only while 
   await userEvent.keyboard("{Escape}");
   await expect.element(sheetMounted).toHaveTextContent("false");
   expect(document.querySelector('[data-mobile="true"]')?.textContent).toContain("Sheet contents");
+});
+
+it("keeps the mobile sheet open when a held Esc repeats after closing a menu in it or an input method claims Esc", async () => {
+  await page.viewport(390, 844);
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar>
+        <Menu>
+          <MenuTrigger>Switch profile</MenuTrigger>
+          <MenuPopup>
+            <MenuItem>Work</MenuItem>
+          </MenuPopup>
+        </Menu>
+      </Sidebar>
+      <SidebarTrigger />
+    </SidebarProvider>,
+    { router: false /* no routes involved */ },
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+  const trigger = page.getByRole("button", { name: "Switch profile" });
+  await userEvent.click(trigger);
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+
+  const sheet = page.getByRole("dialog", { name: "Sidebar" });
+  for (const stray of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
+    await act(() =>
+      trigger.element().dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          ...stray,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    await expect.element(sheet, { message: JSON.stringify(stray) }).toHaveAttribute("data-open");
+  }
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).not.toBeInTheDocument();
 });
 
 it("opens the mobile sheet without a transition while panel animations are off", async () => {

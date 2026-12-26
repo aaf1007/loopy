@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { shortcutLabelForCommand } from "../../keybindings";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { isStrayEscape } from "../../lib/escapeKey";
 import { cn } from "../../lib/utils";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { useUiStateStore } from "../../uiStateStore";
@@ -52,7 +53,15 @@ export function ProjectProfileMenu({
   );
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(next, eventDetails) => {
+          if (eventDetails.reason === "escape-key" && isStrayEscape(eventDetails.event)) {
+            return eventDetails.cancel();
+          }
+          setOpen(next);
+        }}
+      >
         <SharedTooltipTrigger
           label={shortcut ? `${label} (${shortcut})` : label}
           render={
