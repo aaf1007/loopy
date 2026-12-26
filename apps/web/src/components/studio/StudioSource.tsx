@@ -13,6 +13,7 @@ import {
   UnlinkIcon,
 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
+import { clearSearchOnEscape } from "~/lib/escapeKey";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { projectEnvironment } from "~/state/projects";
 import { useProjectPathSearch } from "~/state/queries";
@@ -180,11 +181,14 @@ function SourcePicker({
           <span className="truncate text-xs text-muted-foreground">{target.destination}</span>
           <div className="flex items-center gap-2">
             <Input
-              type="search"
+              type="text"
+              role="searchbox"
+              enterKeyHint="search"
               placeholder={gt("Search by file or folder")}
               aria-label={gt("Search by file or folder")}
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
+              onKeyDown={(event) => clearSearchOnEscape(event, filter, () => setFilter(""))}
             />
             <Button
               size="icon"

@@ -4,6 +4,7 @@ import { T, useGT } from "gt-react";
 import { WorkflowIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
+import { clearSearchOnEscape } from "~/lib/escapeKey";
 import { useServerConfigs } from "~/state/entities";
 import { serverEnvironment } from "~/state/server";
 import { useUiStateStore } from "~/uiStateStore";
@@ -158,11 +159,14 @@ export function WorkflowLibrary({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-3">
         <Input
-          type="search"
+          type="text"
+          role="searchbox"
+          enterKeyHint="search"
           size="sm"
           className="min-w-40 flex-1"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => clearSearchOnEscape(event, query, () => setQuery(""))}
           placeholder={gt("Search workflows…")}
           aria-label={gt("Search workflows")}
         />

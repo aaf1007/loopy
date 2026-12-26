@@ -5,7 +5,7 @@ import { cdp, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
@@ -120,7 +120,22 @@ it("selects the current match when Find closes, and a second Escape closes the f
   await editor.find("first");
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(editor.hasFocus);
-  expect(editor.onDone).not.toHaveBeenCalled();
+  const code = editor.container.querySelector("diffs-container")!.shadowRoot!.activeElement!;
+  for (const stray of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
+    await act(() =>
+      code.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          ...stray,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    editor.hasFocus();
+    expect(editor.onDone, JSON.stringify(stray)).not.toHaveBeenCalled();
+  }
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(editor.onDone).toHaveBeenCalled());
 });

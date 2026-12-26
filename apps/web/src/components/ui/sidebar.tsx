@@ -27,6 +27,7 @@ import {
 import { resolveSidebarState, type ResponsiveSidebarState } from "./sidebarState";
 import * as Schema from "effect/Schema";
 import { announceSidebarVisibility } from "~/lib/accessibilityAnnouncements";
+import { isStrayEscape } from "~/lib/escapeKey";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "calc(100vw - var(--spacing) * 3)";
@@ -327,7 +328,12 @@ function Sidebar({
     return (
       <SidebarInstanceContext value={instanceContextValue}>
         <Sheet
-          onOpenChange={setOpenMobile}
+          onOpenChange={(open, eventDetails) => {
+            if (eventDetails.reason === "escape-key" && isStrayEscape(eventDetails.event)) {
+              return eventDetails.cancel();
+            }
+            setOpenMobile(open);
+          }}
           onOpenChangeComplete={(open) => {
             if (!open) setMobileSheetMounted(false);
           }}

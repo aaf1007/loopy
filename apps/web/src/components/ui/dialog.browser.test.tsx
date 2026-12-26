@@ -1,10 +1,11 @@
 import { createRef } from "react";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { requestConfirmDialog, resetConfirmDialogForTests } from "~/confirmDialog";
 import { act, render } from "../../../test/render";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
+import { AlertDialog, AlertDialogPopup, AlertDialogTitle } from "./alert-dialog";
 import { Button } from "./button";
 import {
   Dialog,
@@ -105,4 +106,40 @@ describe("dialog initial focus", () => {
 
     await expect.element(page.getByRole("dialog")).toHaveFocus();
   });
+});
+
+it.each([
+  { kind: "dialog", Root: Dialog, Popup: DialogPopup, Title: DialogTitle },
+  { kind: "confirmation", Root: AlertDialog, Popup: AlertDialogPopup, Title: AlertDialogTitle },
+])("closes a $kind on a fresh Escape, not on a held or IME one", async ({ Root, Popup, Title }) => {
+  const onOpenChange = vi.fn();
+  await using _screen = await render(
+    <Root defaultOpen onOpenChange={onOpenChange}>
+      <Popup>
+        <Title>Edit bot</Title>
+        <input aria-label="Name" />
+      </Popup>
+    </Root>,
+  );
+  const name = page.getByRole("textbox", { name: "Name" });
+  await act(() => (name.element() as HTMLElement).focus());
+
+  for (const stray of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
+    await act(() =>
+      name.element().dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          ...stray,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    await expect.element(name).toHaveFocus();
+    expect(onOpenChange, JSON.stringify(stray)).not.toHaveBeenCalled();
+  }
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(name).not.toBeInTheDocument();
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false, expect.anything());
 });

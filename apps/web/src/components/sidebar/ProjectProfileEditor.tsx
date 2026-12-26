@@ -10,6 +10,7 @@ import {
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 
+import { clearSearchOnEscape } from "../../lib/escapeKey";
 import { cn, randomUUID } from "../../lib/utils";
 import { PROJECT_ICON_COLORS } from "../../projectIconColors";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -171,11 +172,14 @@ export function ProjectProfileEditor({
           </Label>
           <Input
             id={searchId}
-            type="search"
+            type="text"
+            role="searchbox"
+            enterKeyHint="search"
             aria-label={gt("Search projects")}
             placeholder={gt("Search projects")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => clearSearchOnEscape(event, query, () => setQuery(""))}
           />
           <div className="max-h-60 overflow-y-auto overscroll-contain">
             {matches.map(({ key, label, detail }) => (

@@ -24,6 +24,7 @@ import { createPortal } from "react-dom";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { DIFF_SURFACE_THEME_UNSAFE_CSS, resolveDiffThemeName } from "~/lib/diffRendering";
+import { isStrayEscape } from "~/lib/escapeKey";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { useDebouncedValue } from "~/state/queries";
 import { closeFindIntoCode } from "../files/closeFindIntoCode";
@@ -333,8 +334,7 @@ function WorkingFileEditor({
       onClickCapture={(event) => closeFindIntoCode(event, attached.current)}
       onKeyDownCapture={(event) => {
         closeFindIntoCode(event, attached.current);
-        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
-          return;
+        if (event.key !== "Escape" || event.defaultPrevented) return;
         // Pierre consumes Escape for selection cleanup. Leave it to the find panel when open.
         if (
           event.nativeEvent
@@ -345,8 +345,9 @@ function WorkingFileEditor({
             )
         )
           return;
-        event.preventDefault();
         event.stopPropagation();
+        if (isStrayEscape(event.nativeEvent)) return;
+        event.preventDefault();
         close();
       }}
     >

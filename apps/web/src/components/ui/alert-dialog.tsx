@@ -1,6 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { useRender } from "@base-ui/react/use-render";
 
+import { isStrayEscape } from "~/lib/escapeKey";
 import { cn } from "~/lib/utils";
 import {
   DIALOG_BACKDROP_CLASS,
@@ -14,10 +15,21 @@ import {
   useDialogActionInitialFocus,
 } from "~/components/ui/dialog";
 
-function AlertDialog<Payload>(props: AlertDialogPrimitive.Root.Props<Payload>) {
+function AlertDialog<Payload>({
+  onOpenChange,
+  ...props
+}: AlertDialogPrimitive.Root.Props<Payload>) {
   return (
     <ControlledOpenContext value={props.open}>
-      <AlertDialogPrimitive.Root {...props} />
+      <AlertDialogPrimitive.Root
+        {...props}
+        onOpenChange={(open, eventDetails) => {
+          if (eventDetails.reason === "escape-key" && isStrayEscape(eventDetails.event)) {
+            return eventDetails.cancel();
+          }
+          onOpenChange?.(open, eventDetails);
+        }}
+      />
     </ControlledOpenContext>
   );
 }

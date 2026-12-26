@@ -1,6 +1,6 @@
 import { EnvironmentId, ProjectId, type StudioSummary } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { cdp, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -72,10 +72,17 @@ it("reads every page of each project, says which project failed, and opens a wor
     .element(screen.getByRole("alert").getByText("Could not load the workflows of API."))
     .toBeVisible();
 
-  await userEvent.fill(screen.getByRole("searchbox", { name: "Search workflows" }), "release");
+  const search = screen.getByRole("searchbox", { name: "Search workflows" });
+  await userEvent.fill(search, "release");
   await expect
     .element(screen.getByRole("link"))
     .toHaveAttribute("href", "/studio?env=laptop&project=web&workflow=w1");
+  await cdp().send("Input.imeSetComposition", { text: "た", selectionStart: 1, selectionEnd: 1 });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).not.toHaveValue("");
+  await cdp().send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
 
   rpc.list.mockClear();
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
