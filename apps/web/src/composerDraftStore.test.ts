@@ -584,12 +584,13 @@ describe("composerDraftStore file attachments", () => {
     const marker: ComposerFileAttachment = { ...makeFile("file-marker"), file: null };
     store.addFiles(threadRef, [marker]);
     expect(store.getComposerDraft(threadRef)?.files.every(composerFileNeedsReattach)).toBe(true);
+    store.addFiles(threadRef, [makeFile("file-same-metadata")], { allowDuplicates: true });
 
     const repicked = makeFile("file-repicked");
     store.addFiles(threadRef, [repicked]);
 
     const files = store.getComposerDraft(threadRef)?.files;
-    expect(files?.map((file) => file.id)).toEqual(["file-repicked"]);
+    expect(files?.map((file) => file.id)).toEqual(["file-repicked", "file-same-metadata"]);
     expect(files?.[0]?.file).not.toBeNull();
     expect(files?.some(composerFileNeedsReattach)).toBe(false);
   });
