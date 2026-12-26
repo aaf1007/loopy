@@ -651,6 +651,48 @@ describe("mobile task permissions", () => {
     },
   );
 
+  it.each([
+    { was: "a typed answer", typed: "Rust, please", kept: "Keep my draft\n\nRust, please" },
+    { was: "an unedited suggestion", initialAnswer: "Use Go", kept: "Keep my draft" },
+    {
+      was: "an edited suggestion",
+      initialAnswer: "Use Go",
+      typed: "Use Go 1.26",
+      kept: "Keep my draft\n\nUse Go 1.26",
+    },
+  ])(
+    "keeps the user's own words in the thread draft when an option replaces $was",
+    ({ was, initialAnswer, typed, kept }) => {
+      const requestId = RuntimeRequestId.make(`replaced-${was}`);
+      const question = {
+        ...state.question,
+        ...(initialAnswer === undefined ? {} : { initialAnswer }),
+      };
+      state.pendingRequests = {
+        approvals: [],
+        userInputs: [
+          {
+            requestId,
+            createdAt: "2026-09-05T00:00:00.000Z",
+            responseCapability: "live",
+            dismissible: false,
+            questions: [question],
+          },
+        ],
+      };
+      if (typed !== undefined) {
+        useSelectedThreadRequests().onChangeUserInputCustomAnswer(requestId, question.id, typed);
+      }
+
+      useSelectedThreadRequests().onSelectUserInputOption(requestId, question, "TypeScript");
+
+      expect(useSelectedThreadRequests().activePendingUserInputAnswers).toEqual({
+        [question.id]: "TypeScript",
+      });
+      expect(state.draft.text).toBe(kept);
+    },
+  );
+
   it("keeps answer drafts editable after revocation while blocking their submission", async () => {
     state.pendingRequests = {
       approvals: [],

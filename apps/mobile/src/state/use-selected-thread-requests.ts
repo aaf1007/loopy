@@ -37,6 +37,7 @@ import {
   type PendingThreadRequests,
   type ThreadUserInputQuestion,
   appendUnsentAnswers,
+  displacedCustomAnswer,
   onThreadRequestsResolved,
   pruneResolvedUserInputDrafts,
   resolvedQuestionDraftKeys,
@@ -74,23 +75,24 @@ function seededDraft(
   return seedUserInputDraftAnswers([question], drafts ?? {})[question.id];
 }
 
+/** Returns the typed answer text the option replaced, "" when none. */
 function setUserInputDraftOption(
   requestKey: string,
   question: ThreadUserInputQuestion,
   value: string,
-): void {
+): string {
   const current = appAtomRegistry.get(userInputDraftsByRequestKeyAtom);
+  const next = togglePendingUserInputOptionSelection(
+    question,
+    seededDraft(current[requestKey], question),
+    value,
+  );
   appAtomRegistry.set(userInputDraftsByRequestKeyAtom, {
     ...current,
-    [requestKey]: {
-      ...current[requestKey],
-      [question.id]: togglePendingUserInputOptionSelection(
-        question,
-        seededDraft(current[requestKey], question),
-        value,
-      ),
-    },
+    [requestKey]: { ...current[requestKey], [question.id]: next },
   });
+  // Only a stored draft is the user's text; a suggested answer they never edited is not.
+  return displacedCustomAnswer(current[requestKey]?.[question.id], next);
 }
 
 function setUserInputDraftCustomAnswer(
@@ -317,7 +319,15 @@ export function useSelectedThreadRequests() {
       selectedThreadShell.id,
       requestId,
     );
-    setUserInputDraftOption(requestKey, question, value);
+    // The typed text is the user's own words: keep it in the thread's draft, not nowhere.
+    const displaced = setUserInputDraftOption(requestKey, question, value);
+    if (displaced) {
+      const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
+      setComposerDraftText(
+        threadKey,
+        appendUnsentAnswers(getComposerDraftSnapshot(threadKey).text, [displaced]),
+      );
+    }
   };
 
   const onChangeUserInputCustomAnswer = (

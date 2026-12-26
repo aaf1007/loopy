@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
+import { togglePendingUserInputOptionSelection } from "./pendingUserInput.ts";
 import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
   createQuestionHistoryProjector,
@@ -27,6 +28,7 @@ import {
   makeThreadRequestsResolvedAnnouncer,
   onThreadRequestsResolved,
   appendUnsentAnswers,
+  displacedCustomAnswer,
   pruneResolvedUserInputDrafts,
   resolvedQuestionDraftKeys,
   seedUserInputDraftAnswers,
@@ -200,6 +202,27 @@ describe("returning unsent answers", () => {
     expect(appendUnsentAnswers("my draft\n", ["Deep teal", "Large"])).toBe(
       "my draft\n\nDeep teal\n\nLarge",
     );
+  });
+});
+
+describe("displacedCustomAnswer", () => {
+  const question = { id: "color", options: [{ label: "Red" }, { label: "Green" }] };
+
+  it("hands back typed text an option replaced", () => {
+    const draft = { customAnswer: "Neither. Use a deep teal gradient. " };
+    const next = togglePendingUserInputOptionSelection(question, draft, "Green");
+    expect(displacedCustomAnswer(draft, next)).toBe("Neither. Use a deep teal gradient.");
+  });
+
+  it("hands back nothing when the option was not taken or nothing was typed", () => {
+    const draft = { customAnswer: "teal" };
+    expect(
+      displacedCustomAnswer(draft, togglePendingUserInputOptionSelection(question, draft, "Blue")),
+    ).toBe("");
+    const blank = { customAnswer: "  " };
+    expect(
+      displacedCustomAnswer(blank, togglePendingUserInputOptionSelection(question, blank, "Red")),
+    ).toBe("");
   });
 });
 
