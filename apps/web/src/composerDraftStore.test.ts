@@ -181,6 +181,7 @@ function resetComposerDraftStore() {
     logicalProjectDraftThreadKeyByLogicalProjectKey: {},
     backgroundSubmissionThreadKeys: {},
     promotedDraftRedirects: {},
+    sendingDraftsByThreadKey: {},
     stickyModelSelectionByProvider: {},
     stickyOptionsByModelByProvider: {},
     stickyActiveProvider: null,
@@ -928,6 +929,27 @@ describe("composerDraftStore project draft thread mapping", () => {
     }
   });
 
+  it("does not save an environment's message that is still uploading after it is removed", () => {
+    const store = useComposerDraftStore.getState();
+    const localThreadRef = scopeThreadRef(TEST_ENVIRONMENT_ID, threadId);
+    const localThreadKey = threadKeyFor(threadId, TEST_ENVIRONMENT_ID);
+    const upload = Promise.withResolvers<void>();
+    store.setPrompt(localThreadRef, "message being sent");
+    store.clearComposerContent(localThreadRef, { keepSavedUntil: upload.promise });
+    expect(useComposerDraftStore.getState().sendingDraftsByThreadKey).toHaveProperty(
+      localThreadKey,
+    );
+
+    clearComposerDraftsEnvironment(TEST_ENVIRONMENT_ID);
+
+    const next = useComposerDraftStore.getState();
+    expect(next.sendingDraftsByThreadKey).not.toHaveProperty(localThreadKey);
+    expect(partializeComposerDraftStoreState(next).draftsByThreadKey).not.toHaveProperty(
+      localThreadKey,
+    );
+    upload.resolve();
+  });
+
   it("removes a draft's previous project mapping when retargeted in place", () => {
     const store = useComposerDraftStore.getState();
     store.setProjectDraftThreadId(projectRef, draftId, { threadId });
@@ -1166,6 +1188,32 @@ describe("composerDraftStore project draft thread mapping", () => {
     expect(useComposerDraftStore.getState().getDraftSession(draftId)?.branch).toBe("retry-base");
     expect(draftByKey(freshId)?.prompt).toBe("new work");
     expect(draftByKey(draftId)?.prompt).toBe("retry work");
+  });
+
+  it("restores a sent draft unpromoted when reloaded before its uploads finish", async () => {
+    const store = useComposerDraftStore.getState();
+    store.setProjectDraftThreadId(projectRef, draftId, { threadId });
+    store.setPrompt(draftId, "unsent message");
+    markPromotedDraftThreadByRef(scopeThreadRef(TEST_ENVIRONMENT_ID, threadId));
+    const upload = Promise.withResolvers<void>();
+    store.clearComposerContent(draftId, { keepSavedUntil: upload.promise });
+    const reload = () =>
+      useComposerDraftStore.persist.getOptions().merge!(
+        JSON.parse(
+          JSON.stringify(partializeComposerDraftStoreState(useComposerDraftStore.getState())),
+        ),
+        useComposerDraftStore.getInitialState(),
+      );
+
+    const duringUpload = reload();
+    expect(duringUpload.draftThreadsByThreadKey[draftId]?.promotedTo).toBeNull();
+    expect(duringUpload.draftsByThreadKey[draftId]?.prompt).toBe("unsent message");
+
+    upload.resolve();
+    await upload.promise;
+    expect(reload().draftThreadsByThreadKey[draftId]?.promotedTo).toEqual(
+      scopeThreadRef(TEST_ENVIRONMENT_ID, threadId),
+    );
   });
 
   it("moves composer edits made during promotion to the canonical thread", () => {
@@ -2641,6 +2689,27 @@ describe("composerDraftStore inline context references", () => {
     const reopened = draftFor(threadId, TEST_ENVIRONMENT_ID);
     expect(reopened).toMatchObject({ prompt: `${reviewLink} `, reviewComments: resolved });
     expect(reopened?.resolvedReviewComments).toBeUndefined();
+  });
+
+  it("restores a message with its resolved comment when reloaded before its uploads finish", async () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(threadRef, "unsent message");
+    store.addReviewComment(threadRef, reviewComment);
+    store.resolveReviewComment(threadRef, "rc-1");
+    const upload = Promise.withResolvers<void>();
+    store.clearComposerContent(threadRef, { keepSavedUntil: upload.promise });
+    const saved = () =>
+      partializeComposerDraftStoreState(useComposerDraftStore.getState()).draftsByThreadKey[
+        scopedThreadKey(threadRef)
+      ];
+    expect(saved()).toMatchObject({
+      prompt: "unsent message",
+      resolvedReviewComments: [reviewComment],
+    });
+
+    upload.resolve();
+    await upload.promise;
+    expect(saved()).toMatchObject({ prompt: "", resolvedReviewComments: [reviewComment] });
   });
 
   it("drops the draft with its last resolved comment", () => {
