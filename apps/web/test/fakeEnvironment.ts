@@ -3,6 +3,7 @@
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
 import {
   type AssetCreateUrlResult,
+  type AuthEnvironmentScope,
   AuthStandardClientScopes,
   type BotDirectory,
   EnvironmentId,
@@ -633,6 +634,8 @@ export function installFakeEnvironment(
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
+    /** What this session may do. Defaults to everything a paired client gets. */
+    readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
     /** Serves these bots, and the No project folder their Homes live in. */
     readonly bots?: BotDirectory;
   },
@@ -674,7 +677,7 @@ export function installFakeEnvironment(
       return json({
         authenticated: true,
         auth,
-        scopes: AuthStandardClientScopes,
+        scopes: options?.scopes ?? AuthStandardClientScopes,
         sessionMethod: "browser-session-cookie",
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
