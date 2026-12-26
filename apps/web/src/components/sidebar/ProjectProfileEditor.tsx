@@ -4,6 +4,7 @@ import {
 } from "@t3tools/client-runtime/saved-views";
 import {
   PROJECT_PROFILE_COLORS,
+  PROJECT_PROFILE_ICONS,
   type ProjectProfile,
 } from "@t3tools/client-runtime/state/project-profiles";
 import { T, useGT, useMessages } from "gt-react";
@@ -18,6 +19,7 @@ import { Checkbox } from "../ui/checkbox";
 import { DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { profileIcons, profileIconKey } from "./projectProfileIcons";
 
 export function ProjectProfileEditor({
   profile,
@@ -38,6 +40,13 @@ export function ProjectProfileEditor({
   const [name, setName] = useState(profile?.name ?? "");
   const [color, setColor] = useState(
     profile?.color ?? PROJECT_PROFILE_COLORS[profiles.length % PROJECT_PROFILE_COLORS.length]!,
+  );
+  const [icon, setIcon] = useState(() =>
+    profile
+      ? profileIconKey(profile)
+      : (PROJECT_PROFILE_ICONS.find(
+          (key) => !profiles.some((item) => profileIconKey(item) === key),
+        ) ?? profileIconKey({ color })),
   );
   const [editedKeys, setEditedKeys] = useState<readonly string[] | null>(null);
   const projectKeys = editedKeys ?? initialKeys;
@@ -70,11 +79,12 @@ export function ProjectProfileEditor({
     if (profile) {
       const { id } = profile;
       if (name.trim() !== profile.name) dispatch({ type: "rename", id, name });
+      if (icon !== profile.icon) dispatch({ type: "set-icon", id, icon });
       if (color !== profile.color) dispatch({ type: "recolor", id, color });
       if (editedKeys) dispatch({ type: "set-membership", id, projectKeys });
     } else {
       const id = randomUUID();
-      dispatch({ type: "create", profile: { id, name, color, projectKeys } });
+      dispatch({ type: "create", profile: { id, name, icon, color, projectKeys } });
       dispatch({ type: "select", id });
     }
     onClose();
@@ -111,6 +121,28 @@ export function ProjectProfileEditor({
             </p>
           ) : null}
         </div>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium">
+            <T>Icon</T>
+          </legend>
+          <div className="flex flex-wrap gap-1">
+            {PROJECT_PROFILE_ICONS.map((key) => {
+              const { Icon, label } = profileIcons[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-label={messages(label)}
+                  aria-pressed={key === icon}
+                  className="grid size-8 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-10"
+                  onClick={() => setIcon(key)}
+                >
+                  <Icon aria-hidden className="size-4" />
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
         <fieldset>
           <legend className="mb-1 text-sm font-medium">
             <T>Color</T>

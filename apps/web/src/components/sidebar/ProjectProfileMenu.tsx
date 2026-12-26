@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { ProjectProfile } from "@t3tools/client-runtime/state/project-profiles";
 import { T, useGT } from "gt-react";
 import {
@@ -10,6 +11,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { shortcutLabelForCommand } from "../../keybindings";
+import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { useUiStateStore } from "../../uiStateStore";
@@ -43,11 +46,15 @@ export function ProjectProfileMenu({
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<ProjectProfile | null>(null);
   const label = gt("Project profiles");
+  const shortcut = shortcutLabelForCommand(
+    useAtomValue(primaryServerKeybindingsAtom),
+    "projectProfile.switch",
+  );
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <SharedTooltipTrigger
-          label={label}
+          label={shortcut ? `${label} (${shortcut})` : label}
           render={
             <PopoverTrigger
               render={<Button variant="ghost-muted" size="icon-xs" aria-label={label} />}

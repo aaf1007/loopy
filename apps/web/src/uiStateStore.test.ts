@@ -284,6 +284,7 @@ describe("project profile persistence", () => {
     dispatch({ type: "select", id: work.id });
     dispatch({ type: "rename", id: work.id, name: "  Desktop  " });
     dispatch({ type: "recolor", id: work.id, color: "violet" });
+    dispatch({ type: "set-icon", id: work.id, icon: "music" });
     dispatch({ type: "reorder", id: home.id, toIndex: 0 });
     const workView = {
       expandedById: { [websiteKey]: false },
@@ -307,7 +308,7 @@ describe("project profile persistence", () => {
     const reloaded = await openWindow(local, session);
     expect(reloaded().projectProfiles).toEqual([
       home,
-      { ...work, name: "Desktop", color: "violet" },
+      { ...work, name: "Desktop", color: "violet", icon: "music" },
     ]);
     expect(reloaded().pullRequestMergeMethod).toBe("squash");
     expect(reloaded().activeProjectProfileId).toBe(work.id);

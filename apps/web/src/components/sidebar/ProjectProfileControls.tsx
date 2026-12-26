@@ -15,7 +15,6 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useSidebarProjectGroups } from "../../hooks/useSidebarProjectGroups";
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
-import { projectIconColorClassName } from "../../projectIconColors";
 import {
   createSidebarProjectScopeResolver,
   resolveSidebarProjectScopeKeys,
@@ -33,6 +32,7 @@ import {
   projectProfileEditorAtom,
   type ProjectProfileEditorRequest,
 } from "./projectProfileEditorState";
+import { profileIcons, profileIconKey } from "./projectProfileIcons";
 import { ProjectProfileMenu } from "./ProjectProfileMenu";
 import { useProjectActivitySelector } from "./useProjectActivitySelector";
 
@@ -151,7 +151,24 @@ function ProjectProfileSwitcher({
       <div
         role="group"
         aria-label={menuLabel}
-        className="relative flex min-w-0 items-center [--profile-size:--spacing(7)] @min-[11rem]/footer:[--profile-size:--spacing(8)] pointer-coarse:@min-[12rem]/footer:[--profile-size:--spacing(10)]"
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          const buttons = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
+          );
+          const index = buttons.findIndex((button) => button === event.target);
+          if (index < 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const forward =
+            (event.key === "ArrowRight") !==
+            (getComputedStyle(event.currentTarget).direction === "rtl");
+          const next = buttons[(index + (forward ? 1 : -1) + buttons.length) % buttons.length]!;
+          next.focus();
+          next.click();
+        }}
+        className="relative flex min-w-0 items-center justify-center [--profile-size:--spacing(7)] @min-[11rem]/footer:[--profile-size:--spacing(8)] pointer-coarse:@min-[12rem]/footer:[--profile-size:--spacing(10)]"
       >
         <ProfileButton
           label={allLabel}
@@ -192,7 +209,7 @@ function ProjectProfileSwitcher({
         >
           <PlusIcon />
         </SharedTooltipTrigger>
-        <div className="ms-auto shrink-0">
+        <div className="shrink-0">
           <ProjectProfileMenu items={items} activeId={activeProjectProfileId} onSelect={select} />
         </div>
         <ProfileAnnouncement
@@ -224,6 +241,7 @@ function ProfileButton({
   indicator: ProjectActivitySummary["indicator"];
   onSelect: () => void;
 }) {
+  const Icon = profile ? profileIcons[profileIconKey(profile)].Icon : LayersIcon;
   return (
     <SharedTooltipTrigger
       label={
@@ -249,12 +267,12 @@ function ProfileButton({
       <span
         aria-hidden
         className={cn(
-          "relative grid size-5 place-items-center rounded-full bg-current/10 text-xs font-semibold motion-safe:transition-shadow motion-safe:duration-150",
-          profile ? projectIconColorClassName(profile.color) : "text-sidebar-foreground",
-          active && "ring-2 ring-current ring-offset-1 ring-offset-sidebar",
+          "relative grid size-5 place-items-center",
+          active ? "text-sidebar-foreground" : "text-muted-foreground",
         )}
       >
-        {profile ? Array.from(label)[0]?.toLocaleUpperCase() : <LayersIcon className="size-3.5" />}
+        <Icon className="size-4" strokeWidth={1.75} />
+        {active ? <span className="absolute -bottom-1 size-1 rounded-full bg-current" /> : null}
         {indicator ? (
           <span
             className={cn(
