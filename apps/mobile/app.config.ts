@@ -268,7 +268,8 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     ...(appleTeamId ? { appleTeamId } : {}),
-    ...(clerkFrontendApiHost
+    // Signing fails when the App Store profile lacks this capability. Email-code sign-in works without it.
+    ...(clerkFrontendApiHost && repoEnv.T3CODE_IOS_ASSOCIATED_DOMAINS !== "0"
       ? {
           associatedDomains: [
             `applinks:${clerkFrontendApiHost}`,
