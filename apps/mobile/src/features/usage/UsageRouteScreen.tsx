@@ -1,3 +1,4 @@
+import { useEnvironmentSymbol } from "../../state/environmentSymbol";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -228,6 +229,7 @@ function UsageScreen(props: {
     const id = EnvironmentId.make(value);
     setSelectedEnvironmentIds((selected) => toggleUsageEnvironment(selected, environments, id));
   };
+  const symbolOf = useEnvironmentSymbol();
   const environmentMenu = {
     title: gt("Filter usage environments"),
     icon:
@@ -244,6 +246,7 @@ function UsageScreen(props: {
       ...environments.map((environment) => ({
         id: environment.environmentId,
         title: environment.label,
+        icon: symbolOf(environment.environmentId),
         subtitle: usageEnvironmentStatus(environment, refreshingUsage, m),
         selected:
           selectedEnvironmentIds === null || selectedEnvironmentIds.has(environment.environmentId),

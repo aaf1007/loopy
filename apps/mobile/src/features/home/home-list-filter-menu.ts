@@ -1,4 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
+import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
@@ -11,15 +12,20 @@ import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 export interface HomeListFilterMenuEnvironment {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly icon: (typeof MACHINE_SYMBOLS)[EnvironmentMachineKind];
 }
 
-export function homeListFilterEnvironments(environments: ReadonlyArray<WorkspaceEnvironment>) {
+export function homeListFilterEnvironments(
+  environments: ReadonlyArray<WorkspaceEnvironment>,
+  machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>,
+) {
   return Arr.sort(
     environments
       .filter((environment) => environment.isEnabled)
       .map((environment) => ({
         environmentId: environment.environmentId,
         label: environment.environmentLabel,
+        icon: MACHINE_SYMBOLS[machineByEnvironmentId.get(environment.environmentId) ?? "server"],
         connectionState: environment.connectionState,
       })),
     Order.mapInput(Order.String, (environment: { readonly label: string }) => environment.label),
@@ -59,6 +65,7 @@ export function buildHomeListFilterMenuItems(
         ...props.environments.map((environment) => ({
           id: `environment:${environment.environmentId}`,
           title: environment.label,
+          icon: environment.icon,
           selected: props.selectedEnvironmentId === environment.environmentId,
           onPress: () => props.onEnvironmentChange(environment.environmentId),
         })),

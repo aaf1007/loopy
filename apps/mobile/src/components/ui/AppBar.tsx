@@ -37,6 +37,7 @@ function mailMenuItems(items: ReadonlyArray<AppBarMenuItem>): MailMenu["items"] 
       : {
           type: "action",
           title: item.title,
+          icon: item.icon ? { type: "sfSymbol", name: item.icon } : undefined,
           state: item.selected ? "on" : "off",
           disabled: item.disabled,
           onPress: item.onPress,

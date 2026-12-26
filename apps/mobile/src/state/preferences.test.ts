@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -30,7 +31,9 @@ vi.mock("../lib/runtime", async () => {
 
 import { createMobilePreferencesState } from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
+import * as MobileDatabase from "../persistence/mobile-database";
 import * as MobilePreferences from "../persistence/mobile-preferences";
+import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 
 function deferred<A>() {
   let resolve!: (value: A) => void;
@@ -233,4 +236,39 @@ describe("mobile preferences state", () => {
       registry.dispose();
     }),
   );
+
+  it.effect("keeps streaming haptics off after a restart", () => {
+    let saved = Option.none<MobileDatabase.StoredPreferencesJson>();
+    const withFreshStore = <A, E>(
+      use: (store: MobilePreferences.MobilePreferencesStore["Service"]) => Effect.Effect<A, E>,
+    ) =>
+      MobilePreferences.MobilePreferencesStore.pipe(
+        Effect.flatMap(use),
+        Effect.provide(
+          MobilePreferences.layer.pipe(
+            Layer.provide(
+              Layer.mock(MobileDatabase.MobileDatabase)({
+                loadPreferencesJson: Effect.sync(() => saved),
+                savePreferencesJson: (payload, updatedAt) =>
+                  Effect.sync(() => {
+                    saved = Option.some({ payload, updatedAt });
+                  }),
+              }),
+            ),
+            Layer.provide(
+              Layer.mock(MobileSecureStorage.MobileSecureStorage)({
+                getItem: () => Effect.succeed(null),
+                removeItem: () => Effect.void,
+              }),
+            ),
+          ),
+        ),
+      );
+    return Effect.gen(function* () {
+      yield* withFreshStore((store) => store.savePatch({ streamingHapticsEnabled: false }));
+      expect(yield* withFreshStore((store) => store.load)).toEqual({
+        streamingHapticsEnabled: false,
+      });
+    });
+  });
 });
