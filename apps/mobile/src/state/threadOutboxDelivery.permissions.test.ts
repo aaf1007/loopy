@@ -45,6 +45,7 @@ const state = vi.hoisted(() => ({
   modelUnavailable: vi.fn(() => false),
   familyMount: vi.fn(() => () => {}),
   threadShells: null as unknown as Atom.Writable<ReadonlyArray<unknown>>,
+  existingThreads: {} as Readonly<Record<string, unknown>>,
   manager: null as unknown as ReturnType<
     typeof import("./thread-outbox-manager").createThreadOutboxManager
   >,
@@ -121,6 +122,14 @@ vi.mock("./git", async () => ({
     preparePullRequestThread: state.command(await import("effect/Effect"), state.checkout),
   },
 }));
+vi.mock("./orchestration", async () => {
+  const { Atom, AsyncResult } = await import("effect/reactivity");
+  return {
+    orchestrationEnvironment: {
+      threadLinkMetadata: () => Atom.make(AsyncResult.success(state.existingThreads)),
+    },
+  };
+});
 vi.mock("../lib/modelOptions", () => ({ isModelSelectionUnavailable: state.modelUnavailable }));
 vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid", randomHex: () => "abcd" }));
 vi.mock("../lib/attachmentUpload", () => ({ prepareTurnAttachments: state.prepare }));
@@ -175,7 +184,7 @@ vi.mock("./use-composer-drafts", async () => {
     setFreshSessionPending: vi.fn(),
     undoComposerDraftMerge: vi.fn(),
     updateComposerDraftSettings: vi.fn(),
-    waitForComposerDraftsLoaded: vi.fn(),
+    waitForComposerDraftsLoaded: vi.fn(async () => {}),
   };
 });
 
@@ -363,6 +372,25 @@ describe("queued task operation access", () => {
     setOperateGrant("secondary", true);
     await runDrain();
     expect(state.start).toHaveBeenCalledOnce();
+    expect(remaining()).toEqual([]);
+  });
+
+  it.each([
+    {
+      outcome: "hands back",
+      thread: "archived",
+      existing: { thread: {} },
+      draftText: "Keep this draft separate\nKeep this queued",
+    },
+    { outcome: "drops", thread: "deleted", existing: {}, draftText: "Keep this draft separate" },
+  ])("$outcome a follow-up whose thread was $thread elsewhere", async ({ existing, draftText }) => {
+    setOperateGrant("secondary", true);
+    state.existingThreads = existing;
+    appAtomRegistry.set(state.threadShells, []);
+    await state.manager.enqueue(message());
+    await runDrain();
+    expect(state.draftText).toBe(draftText);
+    expect(state.start).not.toHaveBeenCalled();
     expect(remaining()).toEqual([]);
   });
 
