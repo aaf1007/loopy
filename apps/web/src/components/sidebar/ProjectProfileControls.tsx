@@ -164,7 +164,7 @@ function ProjectProfileSwitcher({
         <div className="min-w-0">
           <div
             ref={strip}
-            className="flex max-w-[round(down,100%,var(--profile-size))] snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+            className="flex min-w-(--profile-size) max-w-[round(down,100%,var(--profile-size))] snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
           >
             {items.map(({ profile, indicator, status }) => (
               <ProfileButton
