@@ -90,6 +90,22 @@ const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: tru
 const nameField = () => page.getByRole("textbox", { name: "Name" });
 const state = useUiStateStore.getState;
 
+it("keeps a single profile clickable at fractional zoom", async () => {
+  using _setup = setup([work]);
+  await using screen = await render(
+    <div style={{ zoom: 1.1 }}>
+      <Footer />
+    </div>,
+  );
+  const profile = screen.getByRole("button", { name: "Loopy", exact: true }).element();
+  const rect = profile.getBoundingClientRect();
+  expect(
+    profile.contains(
+      document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+    ),
+  ).toBe(true);
+});
+
 it("creates overlapping profiles from the utilities and +, validates names and cancels without saving", async () => {
   using _setup = setup();
   await using screen = await render(<Footer />);
