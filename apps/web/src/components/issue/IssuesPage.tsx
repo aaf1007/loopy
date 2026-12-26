@@ -574,7 +574,7 @@ export function IssuesPage() {
       title={gt("Issues unavailable")}
       error={gt("Update this environment's Loopy server to browse issues.")}
     />
-  ) : noneAnswered && list.isPending ? (
+  ) : noneAnswered && list.awaitingFirstAnswer ? (
     <PullRequestListGhost />
   ) : noneAnswered && list.error ? (
     <PullRequestsUnavailableState

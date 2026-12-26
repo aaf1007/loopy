@@ -304,6 +304,39 @@ describe("createMergedIssueListAtoms", () => {
     }
   });
 
+  it("does not count a retry after a failure as a first load, unless another list is on its first", () => {
+    const initial = (): AsyncResult.AsyncResult<IssueListResult, string> =>
+      AsyncResult.initial(true);
+    const results = { retried: Atom.make(initial()), other: Atom.make(initial()) };
+    const listings = createMergedIssueListAtoms(
+      {
+        list: (target) => (target.environmentId === "retried" ? results.retried : results.other),
+        refreshList: () => {},
+      },
+      String,
+    );
+    const registry = AtomRegistry.make();
+    try {
+      const listing = listings.atom(
+        ["retried", "other"].map((id) => ({
+          environmentId: EnvironmentId.make(id),
+          input: { state: "open" },
+        })),
+      );
+      registry.mount(listing);
+      const retrying = AsyncResult.failure<IssueListResult, string>(Cause.fail("offline"), {
+        waiting: true,
+      });
+      registry.set(results.retried, retrying);
+      expect(registry.get(listing)).toMatchObject({ isPending: true, awaitingFirstAnswer: true });
+
+      registry.set(results.other, retrying);
+      expect(registry.get(listing)).toMatchObject({ isPending: true, awaitingFirstAnswer: false });
+    } finally {
+      registry.dispose();
+    }
+  });
+
   it("retries only failed environments, leaving one still loading to finish", () => {
     const registry = AtomRegistry.make();
     const targets = ["slow", "flaky"].map((environmentId) => ({
