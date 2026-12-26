@@ -135,4 +135,18 @@ describe("chat file chip paths", () => {
       relativePath: "src/discord/events/user.ts:261:7",
     });
   });
+
+  it("copies the full path as the relative one when the file is in another project", async () => {
+    const meta = resolveMarkdownFileLinkMeta("user.ts:261", cwd);
+    if (!meta) throw new Error("Expected a file link");
+    const hostPath = await resolveMarkdownFileHostPath({
+      meta,
+      cwd,
+      findWorkspaceMatch: async () => String.raw`C:\Users\alice\bot\src\user.ts`,
+    });
+
+    expect(markdownFileCopyPaths(meta, hostPath, cwd).relativePath).toBe(
+      String.raw`C:\Users\alice\bot\src\user.ts:261`,
+    );
+  });
 });

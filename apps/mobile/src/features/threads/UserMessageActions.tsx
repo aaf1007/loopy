@@ -1,5 +1,5 @@
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { PROMPT_LINK_MAX_PROMPT_LENGTH } from "@t3tools/shared/promptLinks";
+import { PROMPT_LINK_MAX_PROMPT_LENGTH, sanitizeLinkedPrompt } from "@t3tools/shared/promptLinks";
 import { useGT } from "gt-react-native";
 import { type ColorValue, Pressable } from "react-native";
 
@@ -61,7 +61,8 @@ export function UserMessageActions(props: {
             attributes: { disabled: edit.disabled },
           },
         ]),
-    ...(linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH
+    ...(linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH ||
+    sanitizeLinkedPrompt(linkText).text.length === 0
       ? []
       : [{ id: "copy-prompt-link", title: gt("Copy prompt link"), image: "link" }]),
   ];
