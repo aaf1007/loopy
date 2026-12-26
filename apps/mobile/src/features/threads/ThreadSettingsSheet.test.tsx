@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import type { ModelOption } from "../../lib/modelOptions";
 
-const { Children, nothing } = vi.hoisted(() => ({
+const { Children, favorites, nothing } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
+  favorites: { current: [] as { provider: string; model: string }[] },
   nothing: () => null,
 }));
 
@@ -40,7 +41,7 @@ vi.mock("@effect/atom-react", async () => ({
   RegistryContext: (await import("react")).createContext({ get: () => new Map() }),
   useAtomMount: () => {},
   useAtomValue: (atom: unknown) =>
-    atom === "configs" ? new Map() : AsyncResult.success({ modelFavorites: [] }),
+    atom === "configs" ? new Map() : AsyncResult.success({ modelFavorites: favorites.current }),
 }));
 vi.mock("@legendapp/list/reanimated", () => ({
   AnimatedLegendList: <Item extends { readonly key: string }>({
@@ -49,7 +50,13 @@ vi.mock("@legendapp/list/reanimated", () => ({
   }: {
     data: readonly Item[];
     renderItem: (props: { item: Item }) => ReactNode;
-  }) => data.map((item) => <div key={item.key}>{renderItem({ item })}</div>),
+  }) => (
+    <ul>
+      {data.map((item) => (
+        <li key={item.key}>{renderItem({ item })}</li>
+      ))}
+    </ul>
+  ),
 }));
 vi.mock("../../native/createV5StackNavigator", () => ({
   createV5StackNavigator: () => ({
@@ -108,8 +115,22 @@ vi.mock("./ChatGptSharingStatus", () => ({ ChatGptSharingStatus: nothing }));
 vi.mock("./new-task-flow-provider", () => ({}));
 vi.mock("./ThreadSettingsRows", () => ({
   ChoiceRow: nothing,
-  ModelRow: ({ option, onPress }: { option: ModelOption; onPress: () => void }) => (
-    <button onClick={onPress}>{option.label}</button>
+  ModelRow: ({
+    option,
+    selected,
+    showProvider,
+    onPress,
+  }: {
+    option: ModelOption;
+    selected: boolean;
+    showProvider?: boolean;
+    onPress: () => void;
+  }) => (
+    <button onClick={onPress}>
+      {[showProvider && option.providerLabel, option.label, selected && "selected"]
+        .filter(Boolean)
+        .join(" ")}
+    </button>
   ),
 }));
 
@@ -150,6 +171,7 @@ const press = (label: string) =>
   );
 
 beforeEach(() => {
+  favorites.current = [];
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div");
   root = createRoot(container);
@@ -193,5 +215,82 @@ describe("ThreadSettingsPickerScreen", () => {
 
     expect(onSelectModel.mock.calls[0]?.[0].slug).toBe("large");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("lists a favorite once: under Favorites, or in its provider's list while that is collapsed", () => {
+    const fxModel = (slug: string, subtitle: string): ModelOption => ({
+      ...model(slug),
+      key: `fx:${slug}`,
+      subtitle,
+      providerKey: "fx",
+      providerLabel: "fx",
+      providerDriver: "fx",
+      selection: { instanceId: ProviderInstanceId.make("fx"), model: slug },
+    });
+    const grok = fxModel("grok-build", "Grok");
+    favorites.current = [
+      { provider: "codex", model: "large" },
+      { provider: "fx", model: "grok-build" },
+      { provider: "fx", model: "kimi" },
+    ];
+    act(() =>
+      root.render(
+        <ThreadSettingsPickerScreen
+          environmentId={EnvironmentId.make("local")}
+          projectId={null}
+          cwd={null}
+          providerGroups={[
+            {
+              providerKey: "codex",
+              providerLabel: "Codex",
+              models: [model("small"), model("large"), model("tiny")],
+            },
+            {
+              providerKey: "fx",
+              providerLabel: "fx",
+              models: [grok, fxModel("grok-fast", "Grok"), fxModel("kimi", "Kimi")],
+              subProviders: [{ name: "Grok" }, { name: "Kimi" }],
+            },
+          ]}
+          selectedModel={grok.selection}
+          prompt=""
+          onPromptChange={() => {}}
+          onSelectModel={() => {}}
+          optionDescriptors={[]}
+          onUpdateOptionSelections={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    );
+    const outline = () =>
+      [...container.querySelectorAll("li")].map((item) => item.textContent).filter(Boolean);
+
+    expect(outline()).toEqual([
+      "Favorites",
+      "Codex large",
+      "fx grok-build selected",
+      "fx kimi",
+      "Codex",
+      "small",
+      "tiny",
+      "fx",
+      "Grok",
+      "grok-fast",
+    ]);
+
+    press("Favorites");
+
+    expect(outline()).toEqual([
+      "Favorites3",
+      "Codex",
+      "large",
+      "small",
+      "tiny",
+      "fx",
+      "Grok",
+      "grok-build selected",
+      "grok-fast",
+      "Kimi1",
+    ]);
   });
 });
