@@ -77,7 +77,9 @@ export function removeWorktreeContents(worktreePath: string) {
     fs.renameSync(worktreePath, to);
   };
   // Beside the worktree, so the moves stay on its filesystem.
-  const prefix = `${worktreePath}.removing-`;
+  // A name near the filesystem's limit has no room for the suffix, so only its start is used.
+  const name = NodePath.basename(worktreePath).slice(0, 60);
+  const prefix = NodePath.join(NodePath.dirname(worktreePath), `${name}.removing-`);
   const asides: string[] = [];
   try {
     try {

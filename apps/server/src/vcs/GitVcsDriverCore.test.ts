@@ -8586,6 +8586,27 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("removes a worktree whose name leaves no room for a suffix", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const pathService = yield* Path.Path;
+        const parent = yield* makeTmpDir("git-worktrees-");
+        const worktreePath = pathService.join(parent, "n".repeat(250));
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* driver.createWorktree({
+          cwd,
+          path: worktreePath,
+          refName: initialBranch,
+          newRefName: "feature/long-name",
+        });
+
+        removeWorktreeContents(worktreePath);
+
+        assert.deepEqual(NodeFS.readdirSync(parent), []);
+      }),
+    );
+
     it.effect("removes a worktree on a disk with no room for a new folder", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -9986,9 +10007,15 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         yield* driver.fetchRemote({ cwd, remoteName: "origin" });
         assert.equal(yield* reflog(), reflogBefore);
 
+        const refsBefore = yield* driver.readLocalStatusRefSnapshot(cwd);
+        yield* driver.fetchRemote({ cwd, remoteName: "origin" });
+        assert.equal(yield* driver.readLocalStatusRefSnapshot(cwd), refsBefore);
+
         yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/develop"]);
         yield* driver.fetchRemote({ cwd, remoteName: "origin" });
         assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "develop");
+        // Both branches are at one commit, so no ref moved; status must still be read again.
+        assert.notEqual(yield* driver.readLocalStatusRefSnapshot(cwd), refsBefore);
       }),
     );
 

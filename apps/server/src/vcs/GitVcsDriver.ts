@@ -2278,10 +2278,25 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           env: { GIT_INDEX_FILE: copy },
         });
         const lock = `${index}.lock`;
+        // In a subdirectory workspace the index also holds staging that is not this rewind's.
+        const outside = (env?: NodeJS.ProcessEnv) =>
+          execute({
+            operation,
+            cwd,
+            args: ["ls-files", "--stage", "-z", "--", ":(top)", ":(exclude)."],
+            maxOutputBytes: WORKSPACE_FILES_MAX_OUTPUT_BYTES,
+            outputMode: "error",
+            ...(env === undefined ? {} : { env }),
+          }).pipe(Effect.map((listed) => listed.stdout));
         // Hold Git's own lock, so a Git command running now is not overwritten.
         const putBack = Effect.acquireUseRelease(
           fileSystem.writeFileString(lock, "", { flag: "wx" }),
-          () => fileSystem.rename(copy, index),
+          () =>
+            Effect.gen(function* () {
+              if ((yield* outside()) !== (yield* outside({ GIT_INDEX_FILE: copy })))
+                return yield* Effect.fail("Staging outside this folder changed since.");
+              yield* fileSystem.rename(copy, index);
+            }),
           () => fileSystem.remove(lock, { force: true }).pipe(Effect.ignore),
         ).pipe(
           Effect.catch((cause) => Effect.logWarning("Could not put staging back", { cwd, cause })),

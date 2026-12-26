@@ -492,6 +492,34 @@ it.layer(layerTest)("CheckpointStore.layer", (it) => {
     );
   });
 
+  describe("saveIndex", () => {
+    it.effect("puts a subdirectory's staging back unless the rest of the repository changed", () =>
+      Effect.gen(function* () {
+        const tmp = yield* makeTmpDir();
+        yield* initRepoWithCommit(tmp);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const cwd = NodePath.join(tmp, "app");
+        yield* fileSystem.makeDirectory(cwd);
+        yield* writeTextFile(NodePath.join(cwd, "inside.txt"), "staged\n");
+        yield* git(cwd, ["add", "inside.txt"]);
+        const checkpointStore = yield* CheckpointStore.CheckpointStore;
+        const staged = git(tmp, ["diff", "--cached", "--name-only"]);
+
+        const putBack = yield* checkpointStore.saveIndex(cwd);
+        yield* git(cwd, ["reset", "--quiet", "--", "."]);
+        yield* putBack;
+        expect(yield* staged).toBe("app/inside.txt");
+
+        const putBackLate = yield* checkpointStore.saveIndex(cwd);
+        yield* git(cwd, ["reset", "--quiet", "--", "."]);
+        yield* writeTextFile(NodePath.join(tmp, "outside.txt"), "staged since\n");
+        yield* git(tmp, ["add", "outside.txt"]);
+        yield* putBackLate;
+        expect(yield* staged).toBe("outside.txt");
+      }).pipe(Effect.scoped),
+    );
+  });
+
   describe("listAuthoredPaths", () => {
     it.effect("leaves out paths that only a merged upstream changed", () =>
       Effect.gen(function* () {

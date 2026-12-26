@@ -1062,6 +1062,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   >();
   const statusFetchProcesses = yield* Semaphore.make(4);
   const remoteHeadRefreshedAt = new Map<string, number>();
+  // Moving `<remote>/HEAD` between branches at one commit changes no object ID.
+  const remoteHeadMoves = new Map<string, number>();
 
   const executeRaw: GitVcsDriver.GitVcsDriver["Service"]["execute"] = Effect.fnUntraced(
     function* (input) {
@@ -1637,6 +1639,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       if ((yield* resolveDefaultBranchName(fetchCwd, remoteName, gitDirArgs)) === before) return;
       yield* invalidateListRefsSnapshots(gitCommonDir, currentListRefsGeneration(gitCommonDir));
       yield* Cache.invalidate(defaultBranchCache, gitCommonDir);
+      remoteHeadMoves.set(gitCommonDir, (remoteHeadMoves.get(gitCommonDir) ?? 0) + 1);
     },
     (effect) => Effect.ignore(effect),
   );
@@ -2116,7 +2119,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const shallow = (yield* fileSystem.exists(shallowPath))
         ? yield* fileSystem.readFileString(shallowPath)
         : "";
-      return `${result.stdout}\0${symbolicHead.stdout}\0${shallow}`;
+      const headMoves = remoteHeadMoves.get(gitCommonDir) ?? 0;
+      return `${result.stdout}\0${symbolicHead.stdout}\0${shallow}\0${headMoves}`;
     },
     Effect.orElseSucceed(() => null),
   );
