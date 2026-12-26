@@ -72,6 +72,7 @@ import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { pullRequestEnvironment, usePullRequestTurnRefresh } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { PullRequestStackMenu } from "./PullRequestStackMenu";
@@ -151,6 +152,8 @@ import {
   type PullRequestChatSubject,
   type PullRequestFinding,
   shouldRefreshPullRequestActivity,
+  PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY,
+  PullRequestCommentOrderSchema,
 } from "./pullRequestDetail.logic";
 import { resolvePickableEnvironments } from "./pullRequestProjectAssignment.logic";
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
@@ -466,7 +469,11 @@ export function PullRequestDetailPanel({
     else setTab(next);
     onTabChange?.(next);
   };
-  const [timelineOrder, setTimelineOrder] = useState<"newest" | "oldest">("newest");
+  const [timelineOrder, setTimelineOrder] = useLocalStorage(
+    PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY,
+    "newest",
+    PullRequestCommentOrderSchema,
+  );
   const [codeCommitScope, setCodeCommitScope] = useState<{
     readonly pullRequestKey: string;
     readonly oid: string | null;

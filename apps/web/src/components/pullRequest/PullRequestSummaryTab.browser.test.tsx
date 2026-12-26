@@ -4,7 +4,7 @@ import {
   type ClientSettings,
 } from "@t3tools/contracts";
 import { EnvironmentId, ProjectId, type PullRequestDetailView } from "@t3tools/contracts";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
@@ -56,6 +56,7 @@ function setup() {
 import "~/index.css";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { act, render as renderUi } from "../../../test/render";
+import { PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY } from "./pullRequestDetail.logic";
 import { PullRequestSummaryTab } from "./PullRequestSummaryTab";
 
 const detail: PullRequestDetailView = {
@@ -271,6 +272,38 @@ it("shows a comment's exact time in the chosen 24-hour clock", async () => {
   await vi.waitFor(() =>
     expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toBe(expected),
   );
+});
+
+it("keeps the chosen comment order on the next pull request", async () => {
+  setup();
+  const forgetOrder = () => localStorage.removeItem(PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY);
+  forgetOrder();
+  onTestFinished(forgetOrder);
+  const comments = ["First remark", "Second remark"].map((body, index) => ({
+    id: `${index}`,
+    kind: "review-comment" as const,
+    body,
+    author: { login: "reviewer", name: null, avatarUrl: null },
+    createdAt: `2026-09-0${index + 1}T00:00:00Z`,
+    url: null,
+    path: null,
+    reviewState: null,
+  }));
+  const value = { ...detail, comments, commentCount: 2 };
+  const expectOrder = (screen: Awaited<ReturnType<typeof render>>, order: string[]) =>
+    vi.waitFor(() => expect(screen.visibleText().match(/(First|Second) remark/g)).toEqual(order));
+  {
+    await using screen = await render(value);
+    await expectOrder(screen, ["Second remark", "First remark"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show oldest comments first" }));
+    await expectOrder(screen, ["First remark", "Second remark"]);
+  }
+  await using screen = await render({
+    ...value,
+    number: 2,
+    url: "https://github.com/owner/repo/pull/2",
+  });
+  await expectOrder(screen, ["First remark", "Second remark"]);
 });
 
 it("scrolls from the keyboard after a click inside it", async () => {
