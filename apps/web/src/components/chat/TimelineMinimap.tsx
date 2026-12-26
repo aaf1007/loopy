@@ -95,7 +95,7 @@ export function TimelineMinimap({
 
   const moveActiveIndex = (delta: number) => {
     setActiveIndex((current) => {
-      const base = current ?? 0;
+      const base = current ?? resolvedCurrentIndex ?? 0;
       return Math.max(0, Math.min(items.length - 1, base + delta));
     });
   };
@@ -154,14 +154,25 @@ export function TimelineMinimap({
             className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             onBlur={() => setActiveIndex(null)}
             onClick={(event) => {
-              const nextIndex = resolveActiveIndexFromPointer(event);
+              const withoutPointer = event.detail === 0;
+              const nextIndex = withoutPointer
+                ? (resolvedActiveIndex ?? resolvedCurrentIndex ?? 0)
+                : resolveActiveIndexFromPointer(event);
               const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
               if (selectedItem) {
                 onSelect(selectedItem);
               }
-              event.currentTarget.blur();
+              if (!withoutPointer) event.currentTarget.blur();
             }}
             onFocus={() => setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0)}
+            // Capture so Escape dismisses the preview before embedded side-chat bubble listeners.
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Escape" || activeItem === null || event.defaultPrevented) return;
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setActiveIndex(null);
+            }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -175,11 +186,6 @@ export function TimelineMinimap({
               } else if (event.key === "End") {
                 event.preventDefault();
                 setActiveIndex(items.length - 1);
-              } else if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                if (activeItem) {
-                  onSelect(activeItem);
-                }
               }
             }}
             onMouseLeave={() => setActiveIndex(null)}

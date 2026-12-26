@@ -35,6 +35,7 @@ import "~/index.css";
 import { environmentThreadDetails } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { TimelineMinimap } from "./TimelineMinimap";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../../lib/workspaceFocus";
 import { resolveTimelineIsAtEnd } from "./MessagesTimeline.logic";
 import { makeStreamingTimelineFixture } from "../../test-fixtures";
@@ -908,6 +909,87 @@ describe("MessagesTimeline messages", () => {
     }
   });
 
+  it("dismisses the minimap preview card on Escape while keeping focus on the jump button", async () => {
+    await using screen = await renderTimeline(
+      [0, 1, 2].flatMap((i) => [
+        message(`Question ${i}`, {}, `user-${i}`),
+        message(`Answer ${i}`, { role: "assistant" }, `assistant-${i}`),
+      ]),
+    );
+    const minimap = screen.getByTestId("timeline-minimap");
+    const jumpButton = minimap.getByRole("button", { name: /^Jump to message:/ });
+    await expect.element(jumpButton).toBeVisible();
+
+    const escapes: Array<{ target: "pane" | "window"; defaultPrevented: boolean }> = [];
+    const listeners = new AbortController();
+    using _cleanup = { [Symbol.dispose]: () => listeners.abort() };
+    const onEscape = (target: "pane" | "window") => (e: KeyboardEvent) => {
+      if (e.key === "Escape") escapes.push({ target, defaultPrevented: e.defaultPrevented });
+    };
+    const opts = { signal: listeners.signal };
+    minimap.element().parentElement!.addEventListener("keydown", onEscape("pane"), opts);
+    window.addEventListener("keydown", onEscape("window"), opts);
+
+    await act(() => {
+      (jumpButton.element() as HTMLElement).focus();
+    });
+    await expect.element(jumpButton).toHaveFocus();
+    const previewCard = jumpButton.getByText(/^Question \d$/);
+    await expect.element(previewCard).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(previewCard).not.toBeInTheDocument();
+    await expect.element(jumpButton).toHaveFocus();
+    await vi.waitFor(() => expect(escapes).toEqual([]));
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(escapes).toEqual([
+        { target: "pane", defaultPrevented: false },
+        { target: "window", defaultPrevented: false },
+      ]),
+    );
+  });
+
+  it("keeps the selected minimap turn on assistive activation without pointer coordinates", async () => {
+    const onSelect = vi.fn();
+    const items = Array.from({ length: 4 }, (_, index) => ({
+      id: `turn-${index}`,
+      rowIndex: index,
+      userText: `Prompt ${index + 1}`,
+      assistantText: null,
+    }));
+    await using screen = await render(
+      <div style={{ position: "relative", height: "240px", width: "200px" }}>
+        <TimelineMinimap
+          hasPersistentGutter
+          hitStripWidth={24}
+          currentIndex={2}
+          atEnd={false}
+          items={items}
+          stripMap={new Map()}
+          onWheel={() => {}}
+          onSelect={onSelect}
+        />
+      </div>,
+    );
+    const button = screen.container.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Jump to message"]',
+    )!;
+    await act(() => button.focus());
+    // The accessibility API dispatches activation with no pointer coordinates.
+    await act(() => button.click());
+    expect(onSelect).toHaveBeenLastCalledWith(items[2]);
+    expect(document.activeElement).toBe(button);
+    // Escape clears the preview but leaves focus here, so Enter and Space still pick a turn.
+    for (const key of ["{Enter}", " "]) {
+      onSelect.mockClear();
+      await userEvent.keyboard("{Escape}");
+      await userEvent.keyboard(key);
+      expect(onSelect).toHaveBeenLastCalledWith(items[2]);
+    }
+  });
+
   it("preserves XML-like tags and comparisons in user messages as text", async () => {
     const source = [
       'Without reading a file, do you have <global-agent-instructions scope="workspace">',
@@ -1355,6 +1437,77 @@ describe("MessagesTimeline citations", () => {
       expect(cited?.textContent).toContain("the cited answer");
       expect(cited?.contains(document.activeElement)).toBe(true);
     });
+  });
+
+  it("keeps the citation highlight through an IME Escape", async () => {
+    await using _screen = await renderTimeline(
+      [
+        message("A question", {}, "question"),
+        message("the cited answer", { role: "assistant" }, "cited"),
+      ],
+      { citationRequest: CITATION_REQUEST, citationHistory: { _tag: "found" } },
+    );
+    const highlighted = () => document.querySelector("[data-citation-highlighted]");
+    await vi.waitFor(() => expect(highlighted()).not.toBeNull());
+    const pressEscape = (init: KeyboardEventInit, prevented = false) =>
+      act(() => {
+        const event = new KeyboardEvent("keydown", {
+          key: "Escape",
+          ...init,
+          bubbles: true,
+          cancelable: true,
+        });
+        // The composer's editor prevents every plain Escape before it reaches the document.
+        if (prevented) event.preventDefault();
+        document.body.dispatchEvent(event);
+      });
+
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      await pressEscape(init);
+      expect(highlighted()).not.toBeNull();
+    }
+    await pressEscape({ keyCode: 27 }, true);
+    expect(highlighted()).toBeNull();
+  });
+
+  it("keeps the citation highlight when Escape closes Find in Thread", async () => {
+    const props = baseProps();
+    const entries = [
+      message("A question", {}, "question"),
+      message("the cited answer", { role: "assistant" }, "cited"),
+    ];
+    const renderWithFind = (findOpen: boolean) => (
+      <>
+        <div data-side-chat-pane="side">
+          <div data-thread-find-bar />
+        </div>
+        {findOpen ? (
+          <div data-thread-find-bar>
+            <input type="search" aria-label="Find in thread" />
+          </div>
+        ) : null}
+        <MessagesTimeline
+          {...props}
+          timelineEntries={entries}
+          citationRequest={CITATION_REQUEST}
+          citationHistory={{ _tag: "found" }}
+        />
+      </>
+    );
+    await using screen = await renderElement(renderWithFind(true));
+    const highlighted = () => document.querySelector("[data-citation-highlighted]");
+    await vi.waitFor(() => expect(highlighted()).not.toBeNull());
+
+    const findInput = screen
+      .getByRole("searchbox", { name: "Find in thread" })
+      .element() as HTMLInputElement;
+    findInput.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(highlighted()).not.toBeNull();
+
+    await screen.rerender(renderWithFind(false));
+    await userEvent.keyboard("{Escape}");
+    expect(highlighted()).toBeNull();
   });
 
   it("opens the superseded attempt that folds the cited response", async () => {
