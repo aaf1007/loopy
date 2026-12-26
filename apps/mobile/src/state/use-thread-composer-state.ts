@@ -95,6 +95,7 @@ import {
   insertComposerDraftContext,
   clearComposerDraft,
   clearComposerDraftContent,
+  flushComposerDrafts,
   composerContextImportsAtom,
   getComposerDraftSnapshot,
   isFreshSessionPending,
@@ -123,6 +124,7 @@ import { environmentThreadDetails } from "./threads";
 import {
   endQueuedRunEdit,
   getQueuedRunEdit,
+  keptQueuedEditAttachments,
   queuedEditDraftKey,
   removeQueuedRunEditAttachment,
   resolveQueuedEditPayload,
@@ -505,18 +507,12 @@ export function useThreadComposerState(input: {
     if (edit === null) return;
     const draft = getComposerDraftSnapshot(queuedEditDraftKey(threadKey, edit.runId));
     const text = draft.text.trim();
-    if (
-      text.length === 0 &&
-      edit.existingAttachments.length === 0 &&
-      draft.attachments.length === 0
-    ) {
+    const keptAttachments = keptQueuedEditAttachments(edit, draft.context);
+    if (text.length === 0 && keptAttachments.length === 0 && draft.attachments.length === 0) {
       Dialog.alert(m(msg("Add a message")), m(msg("A queued message cannot be left empty.")));
       return;
     }
-    if (
-      edit.existingAttachments.length + draft.attachments.length >
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS
-    ) {
+    if (keptAttachments.length + draft.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
       Dialog.alert(
         m(msg("Too many attachments")),
         m(
@@ -919,6 +915,10 @@ export function useThreadComposerState(input: {
     enqueuePromise.then(
       () => {
         setKeepFullHistory(threadKey, false);
+        // The outbox now holds the message; a kill before the debounced save would bring the draft back.
+        void flushComposerDrafts().catch((error) => {
+          console.warn("[composer-drafts] failed to persist a sent draft", error);
+        });
         scheduleUnusedComposerAttachmentCleanup(attachments);
       },
       (error: unknown) => {
