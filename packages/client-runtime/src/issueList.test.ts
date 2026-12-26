@@ -110,6 +110,7 @@ describe("continueIssuePage", () => {
     );
     expect(issueMoreFailureForHost(githubFailed, "github.com")).toBe("GitHub page failed");
     expect(issueMoreFailureForHost(githubFailed, "linear.app")).toBeNull();
+    expect(githubFailed.moreFailed).toBe(true);
     const linearFailed = continueIssuePage(
       githubFailed,
       { failure: "Linear page failed" },
