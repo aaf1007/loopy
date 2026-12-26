@@ -2,9 +2,11 @@
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 
+import type { Preferences } from "../../persistence/mobile-preferences";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentThreadDetails } from "../../state/threads";
 
 export interface StreamingMessageMark {
@@ -32,16 +34,25 @@ function latestStreamingAssistantMessage(
  * throttle window, so a fast stream reads as texture rather than a buzz.
  */
 export function shouldTickStreamHaptic(input: {
+  readonly enabled: boolean;
   readonly previous: StreamingMessageMark | null;
   readonly latest: StreamingMessageMark | null;
   readonly lastTickAt: number;
   readonly now: number;
 }): boolean {
+  if (!input.enabled) return false;
   const { previous, latest } = input;
   if (latest === null) return false;
   if (previous?.id !== latest.id) return true;
   if (latest.textLength <= previous.textLength) return false;
   return input.now - input.lastTickAt >= STREAM_HAPTIC_THROTTLE_MS;
+}
+
+/** On unless switched off. Off while preferences load, so a saved "off" never ticks first. */
+export function streamingHapticsEnabled(
+  preferences: AsyncResult.AsyncResult<Preferences, unknown>,
+): boolean {
+  return AsyncResult.isSuccess(preferences) && preferences.value.streamingHapticsEnabled !== false;
 }
 
 const streamHapticsFamily = Atom.family((key: string) => {
@@ -51,13 +62,22 @@ const streamHapticsFamily = Atom.family((key: string) => {
     let seeded = false;
     let previous: StreamingMessageMark | null = null;
     let lastTickAt = 0;
+    let enabled = false;
+    get.subscribe(
+      mobilePreferencesAtom,
+      (preferences) => {
+        enabled = streamingHapticsEnabled(preferences);
+      },
+      { immediate: true },
+    );
     // `subscribe`, not `get`: a rebuild per streaming tick would reset the mark.
     get.subscribe(
       environmentThreadDetails.threadAtom(ref),
       (thread) => {
         const latest = latestStreamingAssistantMessage(thread);
         const now = Date.now();
-        const tick = seeded && shouldTickStreamHaptic({ previous, latest, lastTickAt, now });
+        const tick =
+          seeded && shouldTickStreamHaptic({ enabled, previous, latest, lastTickAt, now });
         seeded = true;
         previous = latest;
         if (!tick) return;
