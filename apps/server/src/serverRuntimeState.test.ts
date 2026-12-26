@@ -235,6 +235,15 @@ describe("server ownership", () => {
             (spy) => Effect.sync(() => spy.mockRestore()),
           );
         }
+        // The clock does not wait for real I/O, so the check answers within the tick that started it.
+        const stat = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            vi
+              .spyOn(NodeFS.promises, "stat")
+              .mockImplementation(async (file) => NodeFS.statSync(file, { bigint: true })),
+          ),
+          (spy) => Effect.sync(() => spy.mockRestore()),
+        );
         yield* ServerOwnership.acquireServerOwnership(statePath);
         if (operation === "unlink") {
           yield* fs.remove(lockPath);
@@ -271,6 +280,8 @@ describe("server ownership", () => {
         yield* TestClock.adjust("15 seconds");
         assert.deepEqual(messages, expected);
         assert.lengthOf(warnings, operation === "stat error" ? 1 : 0);
+        // A synchronous stat would block the event loop until the disk answers.
+        if (operation === "unchanged") assert.lengthOf(stat.mock.calls, 4);
       }).pipe(
         Effect.provide(
           Layer.merge(layerOwnership, Logger.layer([logger], { mergeWithExisting: false })),
