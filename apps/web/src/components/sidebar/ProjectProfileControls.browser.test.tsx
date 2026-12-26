@@ -178,12 +178,14 @@ it("edits, reorders and removes profiles while retaining offline membership and 
   await button("More actions for Home").click();
   await menuItem("Edit").click();
   await nameField().fill("Personal");
+  await button("Rocket").click();
   await button("Teal").click();
   await page.getByRole("checkbox", { name: "loopy" }).click();
   await button("Save").click();
   expect(state().projectProfiles[0]).toMatchObject({
     name: "Personal",
     color: "teal",
+    icon: "rocket",
     projectKeys: [websiteKey, "offline", appKey],
   });
   for (const name of ["Personal", "Loopy"]) {
@@ -242,6 +244,12 @@ it("keeps the narrow row usable and reveals a hidden approval without navigating
   expect(state().activeProjectProfileId).toBe(work.id);
   button("All projects").element().focus();
   await userEvent.keyboard("{Enter}");
+  expect(state().activeProjectProfileId).toBeNull();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(last).toHaveFocus();
+  await expect.element(last).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(button("All projects")).toHaveFocus();
   expect(state().activeProjectProfileId).toBeNull();
   expect(screen.router?.state.location.pathname).toBe("/local/thread");
   expect(useComposerDraftStore.getState()).toBe(drafts);

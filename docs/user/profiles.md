@@ -10,7 +10,7 @@ sign-ins. Profiles are available on web and desktop.
 ## Create a profile
 
 1. Choose **New project profile** at the bottom of the sidebar.
-2. Enter a name, pick a color and select the projects to include. A project can belong to several
+2. Enter a name, pick an icon and color, then select the projects to include. A project can belong to several
    profiles.
 3. Choose **Save**. Loopy switches to the new profile.
 
@@ -19,7 +19,9 @@ sync to your other computers or to the phone app.
 
 ## Switch profiles
 
-Select a profile at the bottom of the sidebar. **All projects** shows everything again. Each window
+Select an icon at the bottom of the sidebar. A dot marks the active profile. Hover over an icon
+to see its name. With a profile icon focused, use the Left and Right arrows to switch profiles.
+**All projects** shows everything again. Each window
 keeps its own selection, so you can have a different profile open in each one.
 
 You can also switch from the command palette, with

@@ -27,8 +27,21 @@ const ProjectProfileAppearance = Schema.Struct({
 });
 export type ProjectProfileAppearance = typeof ProjectProfileAppearance.Type;
 
+export const PROJECT_PROFILE_ICONS = [
+  "work",
+  "home",
+  "design",
+  "labs",
+  "code",
+  "rocket",
+  "music",
+  "game",
+] as const;
+export type ProjectProfileIcon = (typeof PROJECT_PROFILE_ICONS)[number];
+
 export const ProjectProfile = Schema.Struct({
   ...SavedViewIdentity.fields,
+  icon: Schema.optionalKey(Schema.Literals(PROJECT_PROFILE_ICONS)),
   color: Schema.Literals(PROJECT_PROFILE_COLORS),
   appearance: Schema.optionalKey(ProjectProfileAppearance),
   projectKeys: Schema.Array(Schema.String),
@@ -44,6 +57,7 @@ export interface ProjectProfileState {
 export type ProjectProfileAction =
   | { readonly type: "create"; readonly profile: ProjectProfile }
   | { readonly type: "rename"; readonly id: string; readonly name: string }
+  | { readonly type: "set-icon"; readonly id: string; readonly icon: ProjectProfileIcon }
   | { readonly type: "recolor"; readonly id: string; readonly color: ProjectProfile["color"] }
   | {
       readonly type: "set-appearance";
@@ -79,7 +93,7 @@ export function reduceProjectProfiles(
     return { ...state, activeProjectProfileId: null, sidebarProjectScopeKeys: keys };
   }
   if (action.type === "create") {
-    const { id, name, color, projectKeys, appearance } = action.profile;
+    const { id, name, color, projectKeys, appearance, icon } = action.profile;
     if (!id.trim() || projectProfiles.some((profile) => profile.id === id)) return state;
     if (savedViewNameError(name, projectProfiles)) return state;
     const profile = {
@@ -87,6 +101,7 @@ export function reduceProjectProfiles(
       name: name.trim(),
       color,
       projectKeys: uniqueKeys(projectKeys),
+      ...(icon && { icon }),
       ...(appearance && { appearance }),
     };
     return { ...state, projectProfiles: [...projectProfiles, profile] };
@@ -135,6 +150,10 @@ export function reduceProjectProfiles(
       updated[index] = { ...profile, name };
       break;
     }
+    case "set-icon":
+      if (profile.icon === action.icon) return state;
+      updated[index] = { ...profile, icon: action.icon };
+      break;
     case "recolor":
       if (profile.color === action.color) return state;
       updated[index] = { ...profile, color: action.color };
