@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 import { useCommitOnBlur } from "../hooks/useCommitOnBlur";
 import { AppRouteModal } from "./AppRouteModal";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 
 vi.mock("./chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 
@@ -66,5 +67,75 @@ describe("AppRouteModal", () => {
     await userEvent.keyboard("{Escape}");
 
     await expect.element(settings).toHaveAttribute("data-open");
+  });
+
+  it("stays open when Esc only cancels an input method's composition", async () => {
+    const onCommit = vi.fn();
+    await using _screen = await render(
+      <AppRouteModal label="Settings">
+        <CommitOnBlurField onCommit={onCommit} />
+      </AppRouteModal>,
+      { router: "/settings/general" },
+    );
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const field = page.getByRole("textbox", { name: "Instructions" });
+    await field.fill("Keep");
+
+    for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+      await act(() =>
+        field.element().dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            ...composition,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      );
+      await expect.element(settings).toHaveAttribute("data-open");
+      await expect.element(field).toHaveFocus();
+    }
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("stays open when a held Esc repeats after closing a nested menu", async () => {
+    await using _screen = await render(
+      <AppRouteModal label="Usage">
+        <Menu>
+          <MenuTrigger>All providers</MenuTrigger>
+          <MenuPopup>
+            <MenuItem>Claude</MenuItem>
+          </MenuPopup>
+        </Menu>
+      </AppRouteModal>,
+      { router: "/usage" },
+    );
+    const usage = page.getByRole("dialog", { name: "Usage" });
+    const trigger = page.getByRole("button", { name: "All providers" });
+    await expect.element(usage).toHaveFocus();
+
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("menu")).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+    await expect.element(usage).toHaveAttribute("data-open");
+
+    await act(() =>
+      trigger.element().dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    await expect.element(usage).toHaveAttribute("data-open");
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(usage).not.toBeInTheDocument();
   });
 });

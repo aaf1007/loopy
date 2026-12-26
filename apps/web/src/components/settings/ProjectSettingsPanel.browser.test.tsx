@@ -383,6 +383,16 @@ describe("project settings permissions", () => {
     expect(nameInput(screen).value).toBe("Renamed");
   });
 
+  it("puts the saved name back on Escape instead of renaming", async () => {
+    setup();
+    await using screen = await mountPanel();
+    await userEvent.fill(nameInput(screen), "Half-typed");
+    await userEvent.keyboard("{Escape}");
+    expect(nameInput(screen).value).toBe("Shared repo");
+    await act(() => nameInput(screen).blur());
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
   it("stops before the next member if its grant is revoked during an earlier update", async () => {
     setup();
     const firstUpdate = deferred<AsyncResult.Success<void>>();
