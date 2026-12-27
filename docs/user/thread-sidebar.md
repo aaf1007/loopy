@@ -196,6 +196,12 @@ cannot drag or move threads within it. Your saved order returns when you turn it
 
 ### Group threads by project
 
+On iOS and Android, turn off **Settings → General → Group threads by project** to see one list
+across projects on Home and in the sidebar. Select **All projects** if you previously filtered
+the list to one project. By default, the thread you last messaged appears first below your pins.
+You can change that order under **Settings → General → Thread order**. Turning grouping back on
+restores the projects you had open or collapsed on that device.
+
 On web and desktop, the sidebar groups active threads under their project. To list threads by what
 needs you instead, choose **Settings → General → Sidebar layout → Inbox**. Each device keeps its own
 choice. In the Projects layout, pinned threads stay on top, threads without a project are listed

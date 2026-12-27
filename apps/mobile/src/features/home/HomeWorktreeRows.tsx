@@ -37,7 +37,11 @@ import type {
   ThreadListV2ListItem,
 } from "../threads/threadListV2";
 import { HomeProjectMenu } from "./HomeProjectMenu";
-import { groupHomeProjects, type HomeProjectScope } from "./homeThreadList";
+import {
+  homeProjectSections,
+  type HomeProjectScope,
+  type HomeProjectSectionsInput,
+} from "./homeThreadList";
 import { groupHomeWorktrees } from "./homeWorktrees";
 
 export type StartCheckoutChat = (
@@ -361,31 +365,12 @@ export function HomeProjectRow({
   );
 }
 
-export function useHomeProjectSections(input: {
-  readonly items: readonly ThreadListV2ListItem[];
-  readonly scopes: readonly HomeProjectScope[];
-  readonly selectedProject: HomeProjectScope | null;
-  readonly searchQuery: string;
-}) {
+export function useHomeProjectSections(input: HomeProjectSectionsInput) {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const save = useAtomCommand(saveMobilePreferences);
-  const collapsed = AsyncResult.isSuccess(preferences)
-    ? preferences.value.collapsedProjectGroups
-    : undefined;
-  const showProjects =
-    !input.searchQuery.trim() && !input.selectedProject && input.scopes.length > 0;
+  const settings = AsyncResult.isSuccess(preferences) ? preferences.value : null;
   return {
-    showProjects,
-    items: showProjects
-      ? groupHomeProjects(
-          input.items,
-          input.scopes,
-          new Set(collapsed),
-          new Set(
-            AsyncResult.isSuccess(preferences) ? preferences.value.collapsedWorktrees : undefined,
-          ),
-        )
-      : input.items,
+    ...homeProjectSections(input, settings),
     toggleCheckout: (id: string) => {
       void save({
         transform: (current) => ({

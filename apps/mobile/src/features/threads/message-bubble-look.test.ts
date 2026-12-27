@@ -53,6 +53,9 @@ describe("thread bubble colors", () => {
 
     const agent = theme["--color-agent-bubble"];
     const reply = looks.reply.nativeTextStyle;
+    for (const color of [reply.codeColor, reply.strongColor]) {
+      expect(contrast(color, reply.codeBlockBackgroundColor)).toBeGreaterThanOrEqual(4.5);
+    }
     for (const color of [reply.color, reply.linkColor, reply.inlineCodeColor]) {
       expect(contrast(color, agent)).toBeGreaterThanOrEqual(4.5);
     }
@@ -90,7 +93,6 @@ describe("thread bubble colors", () => {
     const looks = androidThreadBubbleLooks(theme, user, { nativeTextStyle: base });
     expect(looks.own).toBe(user);
     expect(looks.reply.nativeTextStyle).toBe(base);
-    expect(looks.replyCard.nativeTextStyle).toBe(base);
   });
 });
 

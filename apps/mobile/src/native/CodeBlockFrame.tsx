@@ -21,7 +21,6 @@ export function CodeBlockFrame(props: {
       style={[
         styles.block,
         {
-          borderRadius: textStyle.standaloneBlock ? 16 : 8,
           backgroundColor: textStyle.codeBlockBackgroundColor,
           borderColor: textStyle.dividerColor,
         },
@@ -82,6 +81,7 @@ export function CodeBlockHeaderButton(props: {
 
 const styles = StyleSheet.create({
   block: {
+    borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },

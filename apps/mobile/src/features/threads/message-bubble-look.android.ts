@@ -1,5 +1,6 @@
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
 import type {
+  MarkdownStyleSet,
   MessageBubbleLook,
   MessageGapInput,
   MessageStatusInput,
@@ -37,7 +38,7 @@ export function messageStatus(input: MessageStatusInput): string | null {
 export function threadBubbleLooks(
   theme: MobileThemeVariables,
   user: MessageBubbleLook,
-  assistant: ThreadBubbleLooks["replyCard"],
+  assistant: MarkdownStyleSet,
 ): ThreadBubbleLooks {
   return {
     own: user,
@@ -46,6 +47,5 @@ export function threadBubbleLooks(
       bubbleColor: theme["--color-agent-bubble"],
       typingDotColor: theme["--color-agent-bubble-foreground-muted"],
     },
-    replyCard: assistant,
   };
 }

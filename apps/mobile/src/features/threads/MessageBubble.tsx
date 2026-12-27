@@ -95,11 +95,16 @@ export function ReplyPieces(props: { readonly children: ReactNode }) {
   return <View style={{ gap: 3 }}>{props.children}</View>;
 }
 
-export function ReplyBubble(props: ReplyBubbleProps) {
-  const { color } = props;
+function useReplyWidth(percentWidth: boolean) {
   const availableWidth = use(MarkdownImageAvailableWidthContext);
   const width = Math.floor(availableWidth * REPLY_MAX_WIDTH);
-  const maxWidth = props.percentWidth ? (`${REPLY_MAX_WIDTH * 100}%` as const) : width;
+  const maxWidth = percentWidth ? (`${REPLY_MAX_WIDTH * 100}%` as const) : width;
+  return { width, maxWidth };
+}
+
+export function ReplyBubble(props: ReplyBubbleProps) {
+  const { color } = props;
+  const { width, maxWidth } = useReplyWidth(props.percentWidth);
   return (
     <View
       className="min-w-0 self-start rounded-[20px]"
@@ -110,6 +115,7 @@ export function ReplyBubble(props: ReplyBubbleProps) {
       <View
         pointerEvents="box-none"
         style={{
+          gap: 12,
           paddingHorizontal: BUBBLE_HORIZONTAL_PADDING,
           paddingVertical: BUBBLE_VERTICAL_PADDING,
         }}
@@ -122,14 +128,21 @@ export function ReplyBubble(props: ReplyBubbleProps) {
   );
 }
 
-export function ReplyCard(props: { readonly children: ReactNode }) {
-  return <View className="w-full">{props.children}</View>;
+export function ReplyCard(props: Pick<ReplyBubbleProps, "children" | "percentWidth">) {
+  const { width, maxWidth } = useReplyWidth(props.percentWidth);
+  return (
+    <View style={{ width: maxWidth }}>
+      <MarkdownImageAvailableWidthContext value={width}>
+        {props.children}
+      </MarkdownImageAvailableWidthContext>
+    </View>
+  );
 }
 
-/** A reply that is only a card has no bubble to tap, so its time stays visible. */
+/** Code, tables and media own their taps, so a reply without prose always shows its time. */
 export function ReplyTime(props: ReplyTimeProps) {
-  const hasBubble = splitReplyPieces(props.markdown).some((piece) => piece.kind === "prose");
-  if (hasBubble && !props.revealed) return null;
+  if (!props.revealed && splitReplyPieces(props.markdown).some((piece) => piece.kind === "prose"))
+    return null;
   return (
     <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
       {props.time}

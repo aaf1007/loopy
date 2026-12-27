@@ -193,6 +193,7 @@ import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
 import { markdownReferenceDefinitions, withReferenceDefinitions } from "../../lib/markdownDocument";
 import { splitReplyPieces } from "../../lib/replyPieces";
+import type { ReplyPart, ReplyPiece } from "../../lib/replyPieces.types";
 import { hasWideMarkdownBlock } from "../../lib/wideMarkdownBlocks";
 import {
   SelectableMarkdownText,
@@ -200,7 +201,6 @@ import {
   type MarkdownImageRenderer,
   type MarkdownImageSourceResolver,
   type MarkdownLinkCustomization,
-  type NativeMarkdownTextStyle,
   type SelectableMarkdownSkill,
 } from "../../native/SelectableMarkdownText";
 
@@ -213,6 +213,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { ReplyTable } from "./ReplyTable";
 import {
   type BubblePress,
   MessageBubble,
@@ -232,7 +233,11 @@ import {
   threadBubbleLooks,
   TYPING_ROW_HEIGHT,
 } from "./message-bubble-look";
-import type { MessageBubbleLook, ThreadBubbleLooks } from "./message-bubble-look.types";
+import type {
+  MarkdownStyleSet,
+  MessageBubbleLook,
+  ThreadBubbleLooks,
+} from "./message-bubble-look.types";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useConversationBarOverhang } from "./conversationBar";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
@@ -1270,17 +1275,11 @@ interface MarkdownStyleSets extends ThreadBubbleLooks {
   readonly assistant: MarkdownStyleSet;
 }
 
-/** Puts a reply's prose in bubbles and its blocks in cards; without it the reply is plain text. */
 interface ReplyBubbles {
   readonly tail: boolean;
   readonly percentWidth: boolean;
   readonly color: string;
-  readonly cardStyles: MarkdownStyleSet;
   readonly press?: BubblePress | undefined;
-}
-
-interface MarkdownStyleSet {
-  readonly nativeTextStyle: NativeMarkdownTextStyle;
 }
 
 const ARTIFACT_TEMPLATE_SYMBOL_BY_KIND: Record<
@@ -1478,6 +1477,10 @@ function AssistantMarkdownBlocks(props: {
   const { fileEmbedLabel } = props.linkHandlers;
   const inBubbles = bubbles !== undefined;
   const { blocks, definitions, lastBubbleOffset } = useMemo(() => {
+    const piecesFor = (markdown: string): readonly ReplyPiece[] =>
+      inBubbles
+        ? splitReplyPieces(markdown, fileEmbedLabel)
+        : [{ kind: "prose", markdown, sourceOffset: 0 }];
     const blocks = splitMarkdownDetails(props.markdown, m).map((block) =>
       block.kind === "details"
         ? block
@@ -1488,10 +1491,7 @@ function AssistantMarkdownBlocks(props: {
                 ? segment
                 : {
                     ...segment,
-                    pieces: (inBubbles
-                      ? splitReplyPieces(segment.markdown, fileEmbedLabel)
-                      : [{ kind: "prose" as const, markdown: segment.markdown, sourceOffset: 0 }]
-                    ).filter(
+                    pieces: piecesFor(segment.markdown).filter(
                       (piece) =>
                         renderCodexInlineDirectivesAsMarkdown(piece.markdown).trim().length > 0,
                     ),
@@ -1506,22 +1506,28 @@ function AssistantMarkdownBlocks(props: {
             segment.kind === "artifact-template"
               ? []
               : segment.pieces
-                  .filter((piece) => piece.kind === "prose")
+                  .filter((piece) => piece.kind !== "card")
                   .map((piece) => block.sourceOffset + segment.sourceOffset + piece.sourceOffset),
           ),
     );
     const [first] = blocks;
     const [segment] = first?.kind === "markdown" ? first.segments : [];
     // A reply rendered as one document resolves its own references; skip the extra parse.
-    const whole =
-      segment?.kind === "markdown" && segment.pieces[0]?.markdown.length === props.markdown.length;
+    const firstPiece = segment?.kind === "markdown" ? segment.pieces[0] : undefined;
+    const whole = firstPiece?.markdown.length === props.markdown.length && !firstPiece.parts;
     return {
       blocks,
       definitions: props.definitions ?? (whole ? [] : markdownReferenceDefinitions(props.markdown)),
       lastBubbleOffset: bubbleOffsets.at(-1),
     };
   }, [m, props.markdown, props.definitions, inBubbles, fileEmbedLabel]);
-  const inBubble = (key: string, offset: number, wide: boolean, content: ReactNode) =>
+  const inBubble = (
+    key: string,
+    offset: number,
+    wide: boolean,
+    press: BubblePress | undefined,
+    content: ReactNode,
+  ) =>
     bubbles ? (
       <ReplyBubble
         key={key}
@@ -1529,7 +1535,7 @@ function AssistantMarkdownBlocks(props: {
         color={bubbles.color}
         wide={wide}
         percentWidth={bubbles.percentWidth}
-        press={bubbles.press}
+        press={press}
       >
         {content}
       </ReplyBubble>
@@ -1543,6 +1549,7 @@ function AssistantMarkdownBlocks(props: {
         key,
         block.sourceOffset,
         true,
+        bubbles?.press,
         <MarkdownDetailsFold key={key} summary={block.summary} initiallyOpen={block.open}>
           <AssistantMarkdownBlocks
             {...props}
@@ -1568,39 +1575,56 @@ function AssistantMarkdownBlocks(props: {
       return segment.pieces.map((piece) => {
         const pieceOffset = offset + piece.sourceOffset;
         const key = `markdown:${pieceOffset}`;
-        const card = bubbles !== undefined && piece.kind === "card";
-        const styles = card ? bubbles.cardStyles : props.markdownStyles;
-        const text = (
-          <SelectableMarkdownText
-            key={key}
-            markdown={renderCodexInlineDirectivesAsMarkdown(
-              withReferenceDefinitions(piece.markdown, definitions),
-            )}
-            skills={props.skills}
-            models={props.models}
-            textStyle={styles.nativeTextStyle}
-            onCopyThought={props.onCopyThought}
-            onCiteText={
-              props.onCiteText
-                ? (text) =>
-                    props.onCiteText?.(
-                      text,
-                      `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
-                    )
-                : undefined
-            }
-            {...props.linkHandlers}
-            {...(bubbles?.press && !card ? { onTextPress: bubbles.press.onPress } : {})}
-            renderImage={props.renderImage}
-          />
-        );
-        return card ? (
-          <ReplyCard key={key}>{text}</ReplyCard>
+        const press = piece.kind === "prose" ? bubbles?.press : undefined;
+        const parts: readonly ReplyPart[] = piece.parts ?? [piece];
+        const text = parts.map((part) => {
+          const partKey = `markdown:${offset + part.sourceOffset}`;
+          if (part.table) {
+            return (
+              <ReplyTable
+                key={partKey}
+                table={part.table}
+                markdown={part.markdown}
+                textStyle={props.markdownStyles.nativeTextStyle}
+              />
+            );
+          }
+          return (
+            <SelectableMarkdownText
+              key={partKey}
+              markdown={renderCodexInlineDirectivesAsMarkdown(
+                withReferenceDefinitions(part.markdown, definitions),
+              )}
+              skills={props.skills}
+              models={props.models}
+              textStyle={props.markdownStyles.nativeTextStyle}
+              onCopyThought={props.onCopyThought}
+              onCiteText={
+                props.onCiteText
+                  ? (text) =>
+                      props.onCiteText?.(
+                        text,
+                        `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`,
+                      )
+                  : undefined
+              }
+              {...props.linkHandlers}
+              {...(press ? { onTextPress: press.onPress } : {})}
+              renderImage={props.renderImage}
+            />
+          );
+        });
+        return bubbles && piece.kind === "card" ? (
+          <ReplyCard key={key} percentWidth={bubbles.percentWidth}>
+            {text}
+          </ReplyCard>
         ) : (
           inBubble(
             key,
             pieceOffset,
-            hasWideMarkdownBlock(piece.markdown, WIDE_MARKDOWN_BLOCK_OPTIONS),
+            piece.parts !== undefined ||
+              hasWideMarkdownBlock(piece.markdown, WIDE_MARKDOWN_BLOCK_OPTIONS),
+            press,
             text,
           )
         );
@@ -2257,7 +2281,6 @@ function renderFeedEntry(
               tail: props.bubble.endsGroup,
               percentWidth: props.duoColumns,
               color: markdownStyles.reply.bubbleColor,
-              cardStyles: markdownStyles.replyCard,
             }}
             linkHandlers={props.markdownLinkHandlers}
             onUseArtifactTemplate={props.onUseArtifactTemplate}
@@ -2892,7 +2915,6 @@ function renderFeedEntry(
                 tail: props.bubble.endsGroup,
                 percentWidth: props.duoColumns,
                 color: markdownStyles.reply.bubbleColor,
-                cardStyles: markdownStyles.replyCard,
                 press,
               }}
               linkHandlers={props.markdownLinkHandlers}

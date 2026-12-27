@@ -237,7 +237,7 @@ describe("mobile preferences state", () => {
     }),
   );
 
-  it.effect("keeps streaming haptics off after a restart", () => {
+  it.effect("keeps disabled mobile preferences and collapsed projects after a restart", () => {
     let saved = Option.none<MobileDatabase.StoredPreferencesJson>();
     const withFreshStore = <A, E>(
       use: (store: MobilePreferences.MobilePreferencesStore["Service"]) => Effect.Effect<A, E>,
@@ -265,10 +265,13 @@ describe("mobile preferences state", () => {
         ),
       );
     return Effect.gen(function* () {
-      yield* withFreshStore((store) => store.savePatch({ streamingHapticsEnabled: false }));
-      expect(yield* withFreshStore((store) => store.load)).toEqual({
+      const preferences = {
         streamingHapticsEnabled: false,
-      });
+        groupThreadsByProject: false,
+        collapsedProjectGroups: ["studio"],
+      };
+      yield* withFreshStore((store) => store.savePatch(preferences));
+      expect(yield* withFreshStore((store) => store.load)).toEqual(preferences);
     });
   });
 });
