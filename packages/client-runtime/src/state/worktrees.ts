@@ -1,9 +1,14 @@
-import type { EnvironmentId, ProjectId, ThreadId, VcsCheckout } from "@t3tools/contracts";
+import {
+  isListedThreadLineage,
+  type EnvironmentId,
+  type ProjectId,
+  type ThreadId,
+  type VcsCheckout,
+} from "@t3tools/contracts";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 
 import { AsyncResult, Atom } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "./models.ts";
-import { isThreadWorking } from "./threadInbox.ts";
 import type { createVcsEnvironmentAtoms } from "./vcs.ts";
 
 export interface InventoryTarget {
@@ -111,20 +116,40 @@ export function checkoutKey(project: Pick<Project, "environmentId" | "id">, path
   ]);
 }
 
-export function isCheckoutBusy(input: {
+type CheckoutPeer = Pick<
+  EnvironmentThreadShell,
+  | "environmentId"
+  | "projectId"
+  | "id"
+  | "title"
+  | "worktreePath"
+  | "archivedAt"
+  | "settledOverride"
+  | "lineage"
+> & { readonly source: Pick<EnvironmentThreadShell["source"], "activityRunStatus"> };
+
+export function sharedCheckout(input: {
   readonly project: Project;
+  readonly threadId?: ThreadId;
   readonly worktreePath: string | null;
-  readonly threads: readonly EnvironmentThreadShell[];
-}): boolean {
+  readonly threads: readonly CheckoutPeer[];
+}) {
   const { project } = input;
   const path = normalizeProjectPathForComparison(input.worktreePath ?? project.workspaceRoot);
-  return input.threads.some(
-    (thread) =>
-      thread.environmentId === project.environmentId &&
-      thread.projectId === project.id &&
-      isThreadWorking(thread) &&
-      normalizeProjectPathForComparison(thread.worktreePath ?? project.workspaceRoot) === path,
-  );
+  let idle: CheckoutPeer | undefined;
+  for (const thread of input.threads) {
+    if (
+      thread.id === input.threadId ||
+      !isListedThreadLineage(thread.lineage) ||
+      thread.environmentId !== project.environmentId ||
+      thread.projectId !== project.id ||
+      normalizeProjectPathForComparison(thread.worktreePath ?? project.workspaceRoot) !== path
+    )
+      continue;
+    if (thread.source.activityRunStatus != null) return { title: thread.title, busy: true };
+    if (!thread.archivedAt && thread.settledOverride !== "settled") idle ??= thread;
+  }
+  return idle ? { title: idle.title, busy: false } : null;
 }
 
 export interface WorktreeGroup<P, T, D> {

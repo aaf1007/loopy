@@ -272,7 +272,12 @@ describe("resolveProjectSettings with a t3.json", () => {
     expect(fromFile.sources.defaultThreadEnvMode).toBe("project-file");
 
     const builtIn = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, null);
-    expect(builtIn.settings.defaultThreadEnvMode).toBe("local");
+    expect(builtIn.settings.defaultThreadEnvMode).toBe("worktree");
+    expect(
+      resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, {
+        defaultThreadEnvMode: "local",
+      }).settings.defaultThreadEnvMode,
+    ).toBe("local");
     expect(builtIn.sources.defaultThreadEnvMode).toBe("environment");
     const nullOverride = resolveProjectSettings(
       {

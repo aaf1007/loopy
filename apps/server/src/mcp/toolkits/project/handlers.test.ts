@@ -120,9 +120,8 @@ const clientLaunchHarness = (input: {
       ...(input.newWorktreesStartFromOrigin === undefined
         ? {}
         : { newWorktreesStartFromOrigin: input.newWorktreesStartFromOrigin }),
-      ...(input.defaultThreadEnvMode === undefined
-        ? {}
-        : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
+      // The placeholder project has no directory to inspect. Real repositories exercise inheritance.
+      defaultThreadEnvMode: input.defaultThreadEnvMode ?? (input.workspaceRoot ? null : "local"),
       ...(input.overrideModel === undefined
         ? {}
         : {
@@ -1040,7 +1039,7 @@ it.effect("a worktree launch that omits startFromOrigin follows the new-worktree
 it.effect("a launch that omits its workspace follows the new-threads-in-a-worktree default", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    for (const source of ["setting", "project-file"] as const) {
+    for (const source of ["built-in", "setting", "project-file"] as const) {
       const repo = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-launch-env-mode-" });
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
       const { projectId, dependencies } = clientLaunchHarness({

@@ -4722,7 +4722,8 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Cambiando de rama...",
-  "c74eac64ba75ee6b": "Otro hilo está trabajando en esta copia del repositorio. Los cambios se comparten.",
+  "3628a6a1a50e89fe": "{thread} está usando esta copia. Espera o usa un nuevo árbol de trabajo.",
+  "495d1aa6783d66b9": "Copia de trabajo compartida con {thread}",
   "bfb226487ee3e3da": "Hilo adjunto no disponible",
   "3d047cec50a41e9f": "\"{title}\" está en otra máquina. Vuelve a su máquina o quítalo del borrador.",
   "6c43021ec1cd0d05": "\"{title}\" está en otra máquina. Vuelve a {owner} o quítalo del borrador.",

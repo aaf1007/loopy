@@ -4723,7 +4723,8 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Changement de branche...",
-  "c74eac64ba75ee6b": "Un autre fil travaille dans cette copie du dépôt. Les modifications sont partagées.",
+  "3628a6a1a50e89fe": "{thread} utilise cette copie de travail. Patientez ou utilisez un nouveau worktree.",
+  "495d1aa6783d66b9": "Copie de travail partagée avec {thread}",
   "bfb226487ee3e3da": "Fil joint indisponible",
   "3d047cec50a41e9f": "« {title} » est sur une autre machine. Revenez sur sa machine ou retirez-le du brouillon.",
   "6c43021ec1cd0d05": "« {title} » est sur une autre machine. Revenez sur {owner} ou retirez-le du brouillon.",

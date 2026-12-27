@@ -1,8 +1,8 @@
 # Working with threads
 
-Use a new thread for a separate task. Choose **New worktree** when its code changes
-need a separate branch and working directory. Threads in the same checkout share its
-branch, so T3 Code refuses a branch switch there while one of them is working.
+By default, a new thread in a Git project starts in a **New worktree** with its own
+branch and files. Choose **Current checkout** to work with your existing edits.
+If you already set a workspace preference, Loopy keeps it.
 
 ## Start a thread
 
@@ -88,10 +88,12 @@ away. The list starts closed each time Loopy opens. Hiding a worktree changes no
 - On mobile, filter to one project. Use the **Worktrees** or **Threads** switch and the
   **+** beside the checkout you want. Tap **Show N more worktrees** for the others.
 
-Two conversations in a worktree share files, including uncommitted edits. Starting a
-second chat leaves the branch and setup alone. If a thread is already working there,
-coordinate edits or choose a new worktree. Settling a conversation leaves a sibling’s
-checkout in place.
+A **Shared checkout** notice names another chat using the same branch and files,
+including uncommitted edits. A branch switch there affects both chats. Independent
+chats in one Git checkout take turns. If you see **Checkout in use**, send your
+message again when the other chat finishes or start a new worktree to work in parallel.
+Side chats and agents delegated to share the checkout can still work with their
+parent thread. Settling one chat leaves the other chat’s checkout in place.
 
 Check the folder and host in the worktree tooltip if two branches look alike. A detached
 checkout shows the folder and a short commit ID. If a folder moves or the host goes

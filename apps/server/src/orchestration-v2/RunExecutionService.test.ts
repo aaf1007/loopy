@@ -3905,14 +3905,16 @@ it.effect.each(["completed", "failed"] as const)(
 it.effect.each([
   { name: "ends once the root turn finishes beside background work", openSubagent: false },
   { name: "stays while a run-owned subagent continues", openSubagent: true },
-])("preview activity $name", ({ openSubagent }) =>
+])("preview activity and checkout protection $name", ({ openSubagent }) =>
   Effect.gen(function* () {
     const key = `preview-activity:background:${openSubagent}`;
+    const released = yield* Deferred.make<void>();
     const consumerWaiting = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
     const providerInstanceId = ProviderInstanceId.make("codex");
     yield* captureRootRunTermination({
       key,
+      retainCheckout: Effect.succeed(Deferred.succeed(released, undefined).pipe(Effect.asVoid)),
       shouldFinalizeRun: () => Effect.succeed(true),
       hasPendingBackgroundWorkForThread: () => Effect.succeed(true),
       events: (ids) =>
@@ -3947,9 +3949,11 @@ it.effect.each([
           assert.isFalse(yield* Deferred.isDone(closed));
           const activity = yield* PreviewAgentActivity.PreviewAgentActivity;
           assert.equal(yield* activity.active(ThreadId.make(`thread:${key}`)), openSubagent);
+          assert.equal(yield* Deferred.isDone(released), !openSubagent);
           yield* Deferred.succeed(release, undefined);
         }),
     });
+    assert.isTrue(yield* Deferred.isDone(released));
   }),
 );
 
@@ -4069,6 +4073,7 @@ it.effect.each(["completed", "failed"] as const)(
 );
 
 function captureRootRunTermination(input: {
+  readonly retainCheckout?: Effect.Effect<Effect.Effect<void>>;
   readonly key: string;
   readonly shouldFinalizeRun: () => Effect.Effect<boolean, ProjectionStore.ProjectionStoreV2Error>;
   readonly rejectTerminalWrite?: boolean;
@@ -4239,6 +4244,7 @@ function captureRootRunTermination(input: {
     const previewActivityEnded = yield* Effect.gen(function* () {
       const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
       const start = runExecution.startRootRun({
+        ...(input.retainCheckout ? { retainCheckout: input.retainCheckout } : {}),
         commandId: CommandId.make(`command:${input.key}`),
         appThread: rootAppThread(ids.threadId),
         providerSessionId: ProviderSessionId.make(`session:${input.key}`),

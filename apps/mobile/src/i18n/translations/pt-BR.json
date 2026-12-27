@@ -4723,7 +4723,8 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Trocando de branch...",
-  "c74eac64ba75ee6b": "Outra thread está trabalhando neste checkout. As alterações são compartilhadas.",
+  "3628a6a1a50e89fe": "{thread} está usando este checkout. Aguarde ou use uma nova árvore de trabalho.",
+  "495d1aa6783d66b9": "Checkout compartilhado com {thread}",
   "bfb226487ee3e3da": "Thread anexada indisponível",
   "3d047cec50a41e9f": "\"{title}\" está em outra máquina. Volte para a máquina dela ou remova-a do rascunho.",
   "6c43021ec1cd0d05": "\"{title}\" está em outra máquina. Volte para {owner} ou remova-a do rascunho.",
