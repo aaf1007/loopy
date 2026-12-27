@@ -3,7 +3,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { MaximizeIcon, MinimizeIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
@@ -23,11 +23,11 @@ import {
 import { registerThreadPane } from "./chat/threadContextDrag";
 import {
   dropIntoThreadPane,
+  nextPaneId,
   paneTargetKey,
   positionThreadPanes,
   resizeThreadSplit,
   threadPanes,
-  updateThreadPane,
   type ThreadDropZone,
   type ThreadLayout,
   type ThreadPane,
@@ -38,12 +38,15 @@ import { Button } from "./ui/button";
 import { SidebarInset } from "./ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
-interface Workspace {
-  readonly layout: ThreadLayout;
-  readonly activeId: number;
-  readonly routeKey: string;
-  readonly maximized: boolean;
-}
+import {
+  addGroup,
+  currentGroup,
+  groupContaining,
+  removePane,
+  routeSplitViews,
+  updateGroup,
+  useSplitViews,
+} from "./chat/splitViews";
 
 export function ThreadWorkspace({
   target,
@@ -55,15 +58,44 @@ export function ThreadWorkspace({
   const navigate = useNavigate();
   const composer = useComposerHandleContext();
   const desktop = useMediaQuery("md");
-  const nextId = useRef(0);
+  const saved = useSplitViews();
+  const hasDraft =
+    target.kind === "draft" ||
+    saved.groups.some((group) =>
+      threadPanes(group.layout).some((pane) => pane.target.kind === "draft"),
+    );
+  const drafts = useComposerDraftStore((state) =>
+    hasDraft ? state.draftThreadsByThreadKey : null,
+  );
+  const redirects = useComposerDraftStore((state) =>
+    hasDraft ? state.promotedDraftRedirects : null,
+  );
+  const resolveTarget = (value: ThreadRouteTarget): ThreadRouteTarget => {
+    if (value.kind === "server") return value;
+    const ref = resolveActiveThreadRouteRef(
+      value,
+      drafts?.[value.draftId] ?? null,
+      redirects?.[value.draftId] ?? null,
+    );
+    return ref ? { kind: "server", threadRef: ref } : value;
+  };
   const routeKey = paneTargetKey(target);
-  const [workspace, setWorkspace] = useState<Workspace>(() => ({
-    layout: { kind: "pane", id: 0, target },
-    activeId: 0,
-    routeKey,
-    maximized: false,
-  }));
-  const { layout, activeId, maximized } = workspace;
+  const state = routeSplitViews(saved, target, redirects, drafts);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publish router and draft redirects to the sidebar before paint
+  useLayoutEffect(() => {
+    if (state !== saved && useSplitViews.getState() === saved) useSplitViews.setState(state);
+  }, [state, saved]);
+  const group = currentGroup(state);
+  // Keep pointer movement local to the canvas. Commit one ratio to the sidebar and storage on release.
+  const [preview, setPreview] = useState<{ groupId: number; id: number; ratio: number } | null>(
+    null,
+  );
+  const layout: ThreadLayout =
+    group && group.id === preview?.groupId
+      ? resizeThreadSplit(group.layout, preview.id, preview.ratio)
+      : (group?.layout ?? { kind: "pane", id: 0, target });
+  const activeId = group?.activeId ?? 0;
+  const maximized = state.maximized;
   const split = layout.kind === "split";
   const [workspaceBounds, setWorkspaceBounds] = useState({ left: 0, top: 0, width: 0, height: 0 });
   const measureWorkspace = (node: HTMLElement) => {
@@ -85,40 +117,6 @@ export function ThreadWorkspace({
   const { panes, dividers, fits } = positionThreadPanes(layout, workspaceBounds);
   const showPaneControls = split && desktop && fits;
   const tiled = showPaneControls && !maximized;
-  // A draft can finish its first send while another pane owns the URL. Keep the
-  // draft mounted for the editor handoff, but match its sidebar thread immediately.
-  const hasDraft =
-    target.kind === "draft" || panes.some(({ pane }) => pane.target.kind === "draft");
-  const drafts = useComposerDraftStore((state) =>
-    hasDraft ? state.draftThreadsByThreadKey : null,
-  );
-  const redirects = useComposerDraftStore((state) =>
-    hasDraft ? state.promotedDraftRedirects : null,
-  );
-  const resolveTarget = (value: ThreadRouteTarget): ThreadRouteTarget => {
-    if (value.kind === "server") return value;
-    const ref = resolveActiveThreadRouteRef(
-      value,
-      drafts?.[value.draftId] ?? null,
-      redirects?.[value.draftId] ?? null,
-    );
-    return ref ? { kind: "server", threadRef: ref } : value;
-  };
-  const findPane = (key: string) =>
-    panes.find(({ pane }) => paneTargetKey(resolveTarget(pane.target)) === key)?.pane;
-
-  // The URL always names the active pane. Sidebar clicks and history either select a
-  // visible thread or replace just that pane, including when a draft becomes a thread.
-  if (workspace.routeKey !== routeKey) {
-    const nextActiveId = findPane(paneTargetKey(resolveTarget(target)))?.id ?? activeId;
-    setWorkspace({
-      ...workspace,
-      routeKey,
-      activeId: nextActiveId,
-      layout: updateThreadPane(layout, nextActiveId, (pane) => ({ ...pane, target })) ?? layout,
-    });
-  }
-
   const select = (requested: ThreadRouteTarget) => {
     const next = resolveTarget(requested);
     if (paneTargetKey(next) === routeKey) return;
@@ -143,33 +141,32 @@ export function ThreadWorkspace({
       select({ kind: "server", threadRef: ref });
       return;
     }
-    const newId = ++nextId.current;
-    setWorkspace((current) => ({
-      ...current,
-      layout: dropIntoThreadPane(current.layout, { paneId: pane.id, ref, zone, newId }),
-    }));
+    const next = dropIntoThreadPane(layout, {
+      paneId: pane.id,
+      ref,
+      zone,
+      newId: nextPaneId(layout),
+    });
+    if (group) updateGroup({ ...group, layout: next });
+    else useSplitViews.setState(addGroup(state, next, activeId));
   };
   const close = (pane: ThreadPane) => {
-    const remaining = updateThreadPane(layout, pane.id, () => null);
-    if (!remaining) return;
-    const open = threadPanes(remaining);
-    const next = open.find((other) => other.id === activeId) ?? open[0]!;
-    setWorkspace({ ...workspace, layout: remaining, activeId: next.id, maximized: false });
-    if (pane.id === activeId) select(next.target);
+    if (!group) return;
+    const next = threadPanes(layout).find((other) => other.id !== pane.id);
+    useSplitViews.setState(removePane(state, group, pane.id));
+    if (pane.id === activeId && next) select(next.target);
   };
   const resize = (id: number, ratio: number) => {
-    setWorkspace((current) => ({
-      ...current,
-      layout: resizeThreadSplit(current.layout, id, ratio),
-    }));
+    if (group) updateGroup({ ...group, layout: resizeThreadSplit(group.layout, id, ratio) });
   };
   return (
     <SidebarInset
       ref={measureWorkspace}
+      data-thread-workspace=""
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
       inert={background}
     >
-      {panes.map(({ pane, bounds }) => {
+      {panes.map(({ pane, bounds }, index) => {
         const active = pane.id === activeId;
         const hidden = background || (!active && !tiled);
         const activate = () => {
@@ -182,7 +179,12 @@ export function ThreadWorkspace({
               if (!node || !desktop || (split && !tiled) || hidden) return;
               return registerThreadPane(node, {
                 tiled,
-                accepts: (ref) => !findPane(scopedThreadKey(ref)),
+                accepts: (ref) =>
+                  !groupContaining(state, scopedThreadKey(ref)) &&
+                  !panes.some(
+                    (other) =>
+                      paneTargetKey(resolveTarget(other.pane.target)) === scopedThreadKey(ref),
+                  ),
                 drop: (ref, zone) => drop(pane, ref, zone),
               });
             }}
@@ -202,9 +204,12 @@ export function ThreadWorkspace({
                 "[--workspace-native-controls-inset:0px]",
               showPaneControls &&
                 "[--workspace-controls-right:calc(var(--workspace-native-controls-inset)+4.5rem)] [&_[data-chat-header]]:pr-(--workspace-controls-right)",
+              showPaneControls &&
+                panes.length > 4 &&
+                "[--workspace-controls-right:calc(var(--workspace-native-controls-inset)+6rem)]",
               tiled &&
                 active &&
-                "after:pointer-events-none after:absolute after:inset-0 after:z-50 after:inset-ring after:inset-ring-primary/30",
+                "after:pointer-events-none after:absolute after:inset-0 after:z-50 after:inset-ring-2 after:inset-ring-info-foreground/55",
               !active && !tiled && "hidden",
             )}
             style={tiled ? bounds : undefined}
@@ -218,7 +223,17 @@ export function ThreadWorkspace({
                 <HiddenThreadContext value={hidden}>
                   <TiledThreadContext value={tiled}>
                     <ComposerHandleContext value={active ? composer : null}>
-                      <ThreadRouteView target={pane.target} background={!active || background} />
+                      {/* Keep the draft editor mounted until its route finishes redirecting. */}
+                      <ThreadRouteView
+                        target={
+                          active &&
+                          target.kind === "draft" &&
+                          paneTargetKey(pane.target) === state.routeKey
+                            ? target
+                            : pane.target
+                        }
+                        background={!active || background}
+                      />
                     </ComposerHandleContext>
                   </TiledThreadContext>
                 </HiddenThreadContext>
@@ -226,10 +241,11 @@ export function ThreadWorkspace({
             </div>
             {showPaneControls && (
               <ThreadPaneControls
+                number={panes.length > 4 ? index + 1 : null}
                 maximized={maximized}
                 onMaximize={() => {
                   activate();
-                  setWorkspace((current) => ({ ...current, maximized: !current.maximized }));
+                  useSplitViews.setState({ maximized: !maximized });
                 }}
                 onClose={() => close(pane)}
               />
@@ -248,6 +264,9 @@ export function ThreadWorkspace({
                 : workspaceBounds.top + divider.bounds.top
             }
             onResize={resize}
+            onPreview={(id, ratio) =>
+              setPreview(group && ratio !== null ? { groupId: group.id, id, ratio } : null)
+            }
           />
         ))}
     </SidebarInset>
@@ -255,10 +274,12 @@ export function ThreadWorkspace({
 }
 
 function ThreadPaneControls({
+  number,
   maximized,
   onMaximize,
   onClose,
 }: {
+  number: number | null;
   maximized: boolean;
   onMaximize: () => void;
   onClose: () => void;
@@ -268,6 +289,11 @@ function ThreadPaneControls({
   const closeLabel = gt("Close chat pane");
   return (
     <div className="absolute top-(--workspace-controls-top) right-[calc(var(--workspace-native-controls-inset)+0.5rem)] z-50 flex h-(--workspace-topbar-height) items-center gap-1 [-webkit-app-region:no-drag]">
+      {number !== null && (
+        <span className="rounded bg-muted px-1 text-xs font-medium tabular-nums text-muted-foreground">
+          {number}
+        </span>
+      )}
       <Tooltip>
         <TooltipTrigger
           render={

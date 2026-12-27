@@ -3,6 +3,14 @@ import * as Cause from "effect/Cause";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useThreadActions } from "./useThreadActions";
+import {
+  addGroup,
+  emptyViews,
+  routeSplitViews,
+  useSplitViews,
+} from "../components/chat/splitViews";
+import { layoutThreadSelection, threadPanes } from "../components/chat/threadLayout";
+import { DraftId } from "../composerDraftStore";
 import { threadEnvironment } from "../state/threads";
 import { toastManager } from "../components/ui/toast";
 import { useThreadUndoNotice } from "./showThreadUndoNotice";
@@ -52,7 +60,13 @@ vi.mock("./useHandleNewThread", () => ({
     router.state.location.href = "/draft/project";
   },
 }));
-vi.mock("../composerDraftStore", () => ({ useComposerDraftStore: () => vi.fn() }));
+vi.mock("../composerDraftStore", async () => {
+  const Schema = await import("effect/Schema");
+  return {
+    DraftId: Schema.String.pipe(Schema.brand("DraftId")),
+    useComposerDraftStore: () => vi.fn(),
+  };
+});
 vi.mock("../lib/composerDraftUploads", () => ({ releaseComposerDraftUploads: vi.fn() }));
 vi.mock("../terminalUiStateStore", () => ({ useTerminalUiStateStore: () => vi.fn() }));
 vi.mock("../uiStateStore", () => ({ useUiStateStore: () => vi.fn() }));
@@ -270,6 +284,68 @@ describe("archive navigation", () => {
 });
 
 describe("delete navigation", () => {
+  it("keeps the unsent draft selected while a sibling is being deleted", async () => {
+    const draft = { kind: "draft", draftId: DraftId.make("keep") } as const;
+    const deleting = { kind: "server", threadRef: target } as const;
+    const other = { ...deleting, threadRef: { ...target, threadId: ThreadId.make("other") } };
+    const layout = layoutThreadSelection([other, deleting, draft], { width: 1200, height: 800 })!;
+    const previous = useSplitViews.getState();
+    try {
+      useSplitViews.setState(routeSplitViews(addGroup(emptyViews, layout, 1), deleting));
+      router.state.matches[0]!.params = { ...target };
+      commands.delete.mockImplementation(async () => {
+        router.state.matches[0]!.params = { draftId: draft.draftId };
+        useSplitViews.setState((s) => routeSplitViews(s, draft));
+        for (const listener of router.history.listeners) listener({ action: { type: "REPLACE" } });
+        return { _tag: "Success", value: undefined };
+      });
+      expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(useSplitViews.getState().groups[0]?.activeId).toBe(2);
+    } finally {
+      useSplitViews.setState(previous, true);
+    }
+  });
+  it("keeps the pane the user selected while a delete was in flight", async () => {
+    router.state.matches[0]!.params = { ...target };
+    commands.delete.mockImplementation(async () => {
+      router.state.matches[0]!.params = { ...target, threadId: "another-pane" };
+      for (const listener of router.history.listeners) listener({ action: { type: "REPLACE" } });
+      return { _tag: "Success", value: undefined };
+    });
+    expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+  it.each([2, 3])(
+    "focuses a surviving sibling after deleting the focused pane of %i",
+    async (count) => {
+      const sibling = {
+        environmentId: EnvironmentId.make("other"),
+        threadId: ThreadId.make("keep"),
+      };
+      const refs = [sibling, target, { ...target, threadId: ThreadId.make("last") }].slice(
+        0,
+        count,
+      );
+      const panes = refs.map((threadRef) => ({ kind: "server" as const, threadRef }));
+      const layout = layoutThreadSelection(panes, { width: 1200, height: 800 })!;
+      const previous = useSplitViews.getState();
+      try {
+        useSplitViews.setState(routeSplitViews(addGroup(emptyViews, layout, 1), panes[1]!));
+        router.state.matches[0]!.params = { ...target };
+        expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+        expect(router.navigate).toHaveBeenCalledWith(
+          expect.objectContaining({ to: "/$environmentId/$threadId", params: sibling }),
+        );
+        const { groups } = useSplitViews.getState();
+        expect(groups.flatMap((g) => threadPanes(g.layout).map((p) => p.target))).toEqual(
+          count === 2 ? [] : [panes[0], panes[2]],
+        );
+      } finally {
+        useSplitViews.setState(previous, true);
+      }
+    },
+  );
   it.each([
     { type: "REPLACE", by: "the app's missing-thread redirect", fallsBack: true },
     { type: "PUSH", by: "the user opening another thread", fallsBack: false },

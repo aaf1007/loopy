@@ -24,6 +24,7 @@ import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 import { useRouter } from "@tanstack/react-router";
 
+import { forgetSplitTarget } from "../components/chat/splitViews";
 import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../components/Sidebar.logic";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentSession, readEnvironmentScope } from "../state/session";
@@ -273,6 +274,7 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
   useRightPanelStore.getState().removeThread(ref);
   useDiffPanelStore.getState().removeThread(ref);
   usePreviewMiniPlayerStore.getState().removeThread(ref);
+  return forgetSplitTarget(scopedThreadKey(ref));
 }
 
 /** A No project thread that already has its own folder, on a server that can promote it. */
@@ -672,23 +674,40 @@ export function useThreadActions() {
       threadRef,
     );
     clearTerminalUiState(threadRef);
-    clearDeletedThreadPanelState(threadRef);
+    const removedPane = clearDeletedThreadPanelState(threadRef);
 
-    if (shouldNavigateToFallback && !navigatedDuringDelete) {
-      const fallbackThread = fallbackThreadId
-        ? readThreadShell(scopeThreadRef(threadRef.environmentId, fallbackThreadId))
-        : null;
-      await navigateAfterThreadDeletion(() =>
-        fallbackThread
+    // Selecting another pane also replaces history, just like the missing-thread redirect.
+    const currentRoute = getCurrentRouteThreadRef();
+    if (
+      shouldNavigateToFallback &&
+      !navigatedDuringDelete &&
+      (!removedPane || removedPane.wasFocused) &&
+      (!currentRoute || scopedThreadKey(currentRoute) === scopedThreadKey(threadRef))
+    ) {
+      const sibling = removedPane?.sibling;
+      const fallbackThread =
+        !sibling && fallbackThreadId
+          ? readThreadShell(scopeThreadRef(threadRef.environmentId, fallbackThreadId))
+          : null;
+      await navigateAfterThreadDeletion(() => {
+        if (sibling?.kind === "draft") {
+          return router.navigate({
+            to: "/draft/$draftId",
+            params: { draftId: sibling.draftId },
+            replace: true,
+          });
+        }
+        const next =
+          sibling?.threadRef ??
+          (fallbackThread && scopeThreadRef(fallbackThread.environmentId, fallbackThread.id));
+        return next
           ? router.navigate({
               to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(
-                scopeThreadRef(fallbackThread.environmentId, fallbackThread.id),
-              ),
+              params: buildThreadRouteParams(next),
               replace: true,
             })
-          : router.navigate({ to: "/", replace: true }),
-      );
+          : router.navigate({ to: "/", replace: true });
+      });
     }
 
     if (!shouldDeleteWorktree || !orphanedWorktreePath || !threadProject) {

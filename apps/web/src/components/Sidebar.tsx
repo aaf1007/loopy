@@ -2,6 +2,9 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m } from "../i18n/messages";
 import { jumpToThreadNeedingYou } from "../attentionJump";
+import { SidebarSplitViews } from "./sidebar/SidebarSplitViews";
+import { addGroup, groupContaining, useSplitViews } from "./chat/splitViews";
+import { layoutThreadSelection, paneTargetKey, threadPanes } from "./chat/threadLayout";
 import { SidebarBots } from "./bots/SidebarBots";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
@@ -491,6 +494,7 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly splitKeys: ReadonlySet<string>;
   readonly projectScopeKey: string | null;
   readonly projectIdsByEnvironment: ReadonlyMap<EnvironmentId, readonly ProjectId[]> | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
@@ -567,8 +571,16 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const outsideSplit = (list: readonly EnvironmentThreadShell[]) =>
+    input.splitKeys.size === 0
+      ? list
+      : list.filter((thread) => !input.splitKeys.has(threadShellKey(thread)));
+  const pinnedThreads = outsideSplit(partition.pinnedThreads);
+  const activeThreads = outsideSplit(partition.activeThreads);
+  const workingThreads = outsideSplit(partition.workingThreads);
+  const snoozedThreads = outsideSplit(partition.snoozedThreads);
+  const settledThreads = outsideSplit(partition.settledThreads);
+  const splitWorkingCount = partition.workingThreads.length - workingThreads.length;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: olderSettledScopes([...serverConfigs.keys()], input.projectIdsByEnvironment),
@@ -686,15 +698,21 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+    snoozedThreads,
+    settledThreads,
+    splitWorkingCount,
     threads,
     workingShelfEnabled,
     threadSortOrder,
     searchableThreads: [
-      ...pinnedThreads,
-      ...activeThreads,
-      ...workingThreads,
-      ...snoozedThreads,
-      ...settledThreads,
+      ...partition.pinnedThreads,
+      ...partition.activeThreads,
+      ...partition.workingThreads,
+      ...partition.snoozedThreads,
+      ...partition.settledThreads,
     ],
     settledVisibleCount,
     settledCount,
@@ -725,8 +743,8 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    settledThreadKeys: new Set(partition.settledThreads.map(threadShellKey)),
+    snoozedThreadKeys: new Set(partition.snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -1408,12 +1426,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     },
   );
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+  const groupKeys = useSplitViews(
+    useShallow((state) =>
+      state.groups.flatMap((group) =>
+        threadPanes(group.layout).map((pane) => paneTargetKey(pane.target)),
+      ),
+    ),
+  );
+  // The server shell can arrive before the draft route redirects. Reserve both keys during handoff.
+  const splitDraftKeys = useComposerDraftStore(
+    useShallow((state) =>
+      groupKeys.flatMap((key) => {
+        if (!key.startsWith("draft:")) return [];
+        const id = key.slice("draft:".length);
+        const session = state.draftThreadsByThreadKey[id];
+        const ref = session?.promotedTo ?? state.promotedDraftRedirects[id] ?? session;
+        return ref ? [scopedThreadKey(ref)] : [];
+      }),
+    ),
+  );
+  const splitKeys = new Set([...groupKeys, ...splitDraftKeys]);
+  const { draftIds: allDraftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     botHomes,
   );
+  const draftIds = allDraftIds.filter((id) => !splitKeys.has(`draft:${id}`));
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = isSearchingThreads ? EMPTY_DRAFT_IDS : draftIds;
@@ -1435,6 +1474,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeReorderableThreadKeys,
     activeThreads,
     workingThreads,
+    splitWorkingCount,
     snoozedThreads,
     settledThreads,
     snoozeNow,
@@ -1469,6 +1509,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
+    splitKeys,
     projectScopeKey,
     projectIdsByEnvironment,
     scopedProjectKeys,
@@ -2305,6 +2346,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned, new, or filtered-to project, so it can start a thread.
     if (
       !hasProjectFolders &&
+      splitKeys.size === 0 &&
       !showThreadsSection &&
       pinnedThreads.length +
         activeThreads.length +
@@ -2322,7 +2364,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const activeRows = rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
-    if (workingThreads.length > 0) {
+    if (workingThreads.length + splitWorkingCount > 0) {
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
     }
@@ -2833,6 +2875,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const thread = threadByKeyRef.current.get(threadKey);
         return thread ? [thread] : [];
       });
+      const splitTargets = selectedThreads.map((thread) => ({
+        kind: "server" as const,
+        threadRef: scopeThreadRef(thread.environmentId, thread.id),
+      }));
+      const canGroup =
+        !isMobile &&
+        count > 1 &&
+        splitTargets.every(
+          (target) => !groupContaining(useSplitViews.getState(), paneTargetKey(target)),
+        );
+      const selectionLayout = () => {
+        const area = document.querySelector("[data-thread-workspace]")?.getBoundingClientRect();
+        return area ? layoutThreadSelection(splitTargets, area) : null;
+      };
       const settlingThreads = selectedThreads.filter(
         (thread) => thread.settledOverride !== "settled",
       );
@@ -2867,6 +2923,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
+            ...(canGroup
+              ? [
+                  {
+                    id: "new-split-view",
+                    label: gt("Open in new split view"),
+                    disabled: !selectionLayout(),
+                  },
+                ]
+              : []),
             ...(unpinMenuItem
               ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
               : []),
@@ -2921,6 +2986,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null || selectionChanged()) return;
+      if (clicked.value === "new-split-view") {
+        const layout = selectionLayout();
+        const first = splitTargets[0];
+        if (!layout || !first) return;
+        const state = useSplitViews.getState();
+        const next = addGroup(state, layout, 0);
+        if (state === next) return;
+        clearSelection();
+        useSplitViews.setState(next);
+        void navigateToThread(first.threadRef);
+        return;
+      }
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads
@@ -3827,6 +3904,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {!isSearchingThreads && splitKeys.size > 0 && (
+              <SidebarSplitViews
+                threads={listedThreads}
+                onSelect={(target) =>
+                  target.kind === "draft"
+                    ? navigateToDraft(target.draftId)
+                    : void navigateToThread(target.threadRef)
+                }
+                onContextMenu={handleThreadContextMenu}
+              />
+            )}
           </SidebarGroup>
         }
       >
@@ -3920,6 +4008,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {!isSearchingThreads &&
           !hasProjectFolders &&
+          splitKeys.size === 0 &&
           visibleDraftSessionCount === 0 &&
           pinnedThreads.length +
             activeThreads.length +
@@ -4368,6 +4457,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 className="mt-auto"
                                 label={gt("Working", { $context: "sidebar section" })}
                                 count={workingThreads.length}
+                                detail={
+                                  splitWorkingCount > 0
+                                    ? gt("+ {count} in split", { count: splitWorkingCount })
+                                    : undefined
+                                }
                                 toggle={{
                                   expanded: workingShelfExpanded,
                                   onToggle: toggleWorkingShelf,
@@ -4380,7 +4474,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <SidebarSectionHeader
                                 key="snoozed-shelf-header"
                                 marker="snoozed-header"
-                                className={cn(workingThreads.length === 0 && "mt-auto")}
+                                className={cn(
+                                  workingThreads.length + splitWorkingCount === 0 && "mt-auto",
+                                )}
                                 label={gt("Snoozed", { $context: "sidebar section" })}
                                 count={snoozedThreads.length}
                                 toggle={{
@@ -4396,7 +4492,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 key="settled-shelf-header"
                                 marker="settled-header"
                                 className={cn(
-                                  workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
+                                  workingThreads.length +
+                                    splitWorkingCount +
+                                    snoozedThreads.length ===
+                                    0 && "mt-auto",
                                 )}
                                 label={gt("Settled", { $context: "sidebar section" })}
                                 count={settledCount}

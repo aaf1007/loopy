@@ -1,6 +1,7 @@
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 
+import { forgetSplitTarget } from "../components/chat/splitViews";
 import { cancelPreparingComposerImages } from "../components/chat/preparingComposerImages";
 import {
   type ComposerThreadTarget,
@@ -32,6 +33,7 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
   cancelPreparingComposerImages(composerTargetKey(target));
   cancelPreparingComposerImages(key);
   if (discardsSession) {
+    forgetSplitTarget(`draft:${target}`);
     store.clearDraftThread(target);
   } else {
     store.clearComposerContent(target);

@@ -175,3 +175,59 @@ export function positionThreadPanes(layout: ThreadLayout, size: { width: number;
   place(layout, { left: 0, top: 0, width: size.width, height: size.height });
   return { panes, dividers, fits: panes.every(({ bounds }) => fitsPane(bounds)) };
 }
+
+export function nextPaneId(layout: ThreadLayout): number {
+  if (layout.kind === "pane") return layout.id + 1;
+  return Math.max(layout.id + 1, nextPaneId(layout.first), nextPaneId(layout.second));
+}
+
+export function canFitThreadPanes(count: number, size: Pick<Box, "width" | "height">) {
+  return (
+    count <= Math.floor(size.width / PANE_MIN_WIDTH) * Math.floor(size.height / PANE_MIN_HEIGHT)
+  );
+}
+
+export function layoutThreadSelection(
+  targets: readonly ThreadRouteTarget[],
+  size: Pick<Box, "width" | "height">,
+): ThreadLayout | null {
+  return layoutThreadGrid(
+    targets.map((target, id) => ({ kind: "pane", id, target })),
+    size,
+  );
+}
+
+/** Keep pane ids when an existing group needs a different grid to fit. */
+export function layoutThreadGrid(
+  members: readonly ThreadPane[],
+  size: Pick<Box, "width" | "height">,
+): ThreadLayout | null {
+  const count = members.length;
+  if (count < 2 || !canFitThreadPanes(count, size)) return null;
+  const columns = Math.floor(size.width / PANE_MIN_WIDTH);
+  const rows = Math.floor(size.height / PANE_MIN_HEIGHT);
+  const width = Math.min(columns, Math.max(Math.ceil(Math.sqrt(count)), Math.ceil(count / rows)));
+  const panes = [...members];
+  let divider = Math.max(...panes.map((pane) => pane.id)) + 1;
+  function divide(nodes: ThreadLayout[], axis: Split["axis"]): ThreadLayout {
+    if (nodes.length === 1) return nodes[0]!;
+    const pivot = Math.ceil(nodes.length / 2);
+    return {
+      kind: "split",
+      axis,
+      id: divider++,
+      ratio: pivot / nodes.length,
+      first: divide(nodes.slice(0, pivot), axis),
+      second: divide(nodes.slice(pivot), axis),
+    };
+  }
+  if (count === 3 && width === 2) {
+    return divide([panes[0]!, divide(panes.slice(1), "y")], "x");
+  }
+  const height = Math.ceil(count / width);
+  const bands: ThreadLayout[] = [];
+  for (let i = 0; i < height; i++) {
+    bands.push(divide(panes.splice(0, Math.ceil(panes.length / (height - i))), "x"));
+  }
+  return divide(bands, "y");
+}

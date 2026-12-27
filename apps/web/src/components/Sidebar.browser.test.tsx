@@ -14,6 +14,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import * as shelfHooks from "../state/olderSettledShelf";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/workspaceFocus";
@@ -58,6 +59,8 @@ import { useUiStateStore } from "../uiStateStore";
 import { readLocalApi } from "../localApi";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
+import { addGroup, emptyViews, useSplitViews } from "./chat/splitViews";
+import { layoutThreadSelection } from "./chat/threadLayout";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
@@ -1272,5 +1275,105 @@ describe("sidebar projects layout", () => {
       expect.stringContaining("Older active"),
       expect.stringContaining("Newer idle"),
     ]);
+  });
+});
+
+describe("sidebar split views", () => {
+  function setup(stack: DisposableStack) {
+    stack.use(emptyDrafts());
+    const previous = useSplitViews.getState();
+    const settings = getClientSettings();
+    stack.defer(() => {
+      useSplitViews.setState(previous, true);
+      __setClientSettingsForTests(settings);
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: false,
+      sidebarWorkingShelfEnabled: true,
+    });
+    const app = project("app");
+    const local = app.environmentId;
+    vi.mocked(useProjects).mockReturnValue([app]);
+    vi.mocked(usePrimaryEnvironmentId).mockReturnValue(local);
+    vi.mocked(useConnectedEnvironmentIds).mockReturnValue([local]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: scopeProjectRef(local, app.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    return { local, app };
+  }
+
+  it("opens a new group even when the previous group with that number was folded", async () => {
+    using stack = new DisposableStack();
+    const { local, app } = setup(stack);
+    const threads = [1, 2, 3, 4, 5, 6].map((i) => threadShell(app.id, i));
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    const pair = (offset: number) =>
+      layoutThreadSelection(
+        threads
+          .slice(offset, offset + 2)
+          .map((t) => ({ kind: "server", threadRef: scopeThreadRef(local, t.id) })),
+        { width: 960, height: 680 },
+      )!;
+    useSplitViews.setState(addGroup(addGroup(emptyViews, pair(0), 0), pair(2), 0));
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await userEvent.click(screen.getByText("Split view 2", { exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Manage Split view 2" }));
+    await userEvent.click(page.getByText("Dissolve split view"));
+    await act(() => useSplitViews.setState((s) => addGroup(s, pair(4), 0)));
+    expect(screen.container.querySelectorAll("[data-split-view] [data-sidebar-row]")).toHaveLength(
+      2,
+    );
+    expect(
+      screen.container.querySelector('[data-split-view] [aria-current="page"]')?.textContent,
+    ).toContain("Thread 5");
+  });
+
+  it("keeps working panes together in Inbox until their split view is dissolved", async () => {
+    using stack = new DisposableStack();
+    const { local, app } = setup(stack);
+    const running = (index: number) =>
+      asLaunchingThread({ ...threadShell(app.id, index), runtime: null });
+    const members = [running(30), ...[31, 32, 33, 34].map((i) => threadShell(app.id, i))];
+    vi.mocked(useQuietThreadShells).mockReturnValue([...members, running(35)]);
+    const layout = layoutThreadSelection(
+      members.map((thread) => ({ kind: "server", threadRef: scopeThreadRef(local, thread.id) })),
+      { width: 1200, height: 800 },
+    )!;
+    useSplitViews.setState(addGroup(emptyViews, layout, 4));
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const working = screen.getByTestId("sidebar-working-shelf-toggle");
+    expect(working.element().textContent).toMatch(/Working\s*1\s*\+ 1 in split/);
+    await userEvent.click(working);
+    const group = screen.container.querySelector("[data-split-view]")!;
+    expect(group.querySelectorAll("[data-sidebar-row]")).toHaveLength(4);
+    expect(group.querySelector('[aria-current="page"]')?.textContent).toContain("Thread 34");
+    await userEvent.click(screen.getByRole("button", { name: "Show all 5" }));
+    expect(group.querySelectorAll("[data-sidebar-row]")).toHaveLength(5);
+    const runningPane = '[data-sidebar-row="local:thread-30"]';
+    expect(screen.container.querySelectorAll(runningPane)).toHaveLength(1);
+    expect(group.querySelector(runningPane)?.getAttribute("aria-label")).toContain("Working");
+
+    await userEvent.click(screen.getByRole("button", { name: "Manage Split view 1" }));
+    await userEvent.click(page.getByText("Dissolve split view"));
+    expect(working.element().textContent).toMatch(/Working\s*2$/);
+    expect(screen.container.querySelector("[data-split-view]")).toBeNull();
+    expect(screen.container.querySelectorAll(runningPane)).toHaveLength(1);
   });
 });
