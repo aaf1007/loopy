@@ -1,12 +1,9 @@
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "../../index.css";
 import { render } from "../../../test/render";
-import { readNotificationFocusId, setNotificationFocus } from "../../notificationFocus";
-import { useUiStateStore } from "../../uiStateStore";
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -32,40 +29,6 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
   useScopedSettings: ((selector: never) => useClientSettings(selector)) as never,
   useUpdateScopedSettings: () => updateSettings,
 }));
-
-it("enables, changes and turns off profile focus independently of disabled notifications", async () => {
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => {
-    setNotificationFocus(null);
-  });
-  const { work, home } = projectProfileFixtures();
-  const dispatch = useUiStateStore.getState().dispatchProjectProfile;
-  await using screen = await render(<NotificationSettings />);
-  const focus = screen.getByRole("combobox", { name: "Profile focus" });
-  await expect.element(focus).toBeDisabled();
-  for (const profile of [work, home]) {
-    dispatch({ type: "create", profile });
-    cleanup.defer(() => dispatch({ type: "delete", id: profile.id }));
-  }
-  await expect.element(focus).toBeEnabled();
-  await expect.element(focus).toHaveTextContent("Off");
-  await focus.click();
-  await page.getByRole("option", { name: work.name }).click();
-  expect(readNotificationFocusId()).toBe(work.id);
-  dispatch({ type: "rename", id: work.id, name: "Studio" });
-  await expect.element(focus).toHaveTextContent("Studio");
-  await focus.click();
-  await page.getByRole("option", { name: home.name }).click();
-  expect(readNotificationFocusId()).toBe(home.id);
-  await focus.click();
-  await expect.element(page.getByRole("option", { name: home.name })).toHaveFocus();
-  await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-  await expect.element(page.getByRole("option", { name: "Off" })).toHaveFocus();
-  await userEvent.keyboard("{Enter}");
-  await expect.element(focus).toHaveTextContent("Off");
-  expect(readNotificationFocusId()).toBeNull();
-  expect(updateSettings).not.toHaveBeenCalled();
-});
 
 it("turns single thread states off and on from the keyboard and resets them together", async () => {
   using cleanup = new DisposableStack();

@@ -13,7 +13,6 @@ import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
 import { m } from "../i18n/messages";
 import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
-import { projectProfileCommands } from "./projectProfileCommands";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -66,11 +65,10 @@ export function installCommandPaletteCommands(
 
   const disposeCommands = registerCommands(
     {
-      ...projectProfileCommands,
       "appearance.cycle": (event) => {
         consume(event);
         if (event.repeat) return;
-        const { appearanceMode } = getThemeSnapshot("global");
+        const { appearanceMode } = getThemeSnapshot();
         const index = APPEARANCE_OPTIONS.findIndex((option) => option.mode === appearanceMode);
         const nextMode = APPEARANCE_OPTIONS[(index + 1) % APPEARANCE_OPTIONS.length]!.mode;
         if (!setAppearanceMode(nextMode)) {
@@ -95,7 +93,7 @@ export function installCommandPaletteCommands(
       },
       "themeEditor.toggle": (event) => {
         consume(event);
-        const { theme, themeHalves, resolvedTheme } = getThemeSnapshot("global");
+        const { theme, themeHalves, resolvedTheme } = getThemeSnapshot();
         toggleThemeEditorForTheme({ theme, themeHalves, initialAppearance: resolvedTheme });
       },
       "usage.open": (event) => {

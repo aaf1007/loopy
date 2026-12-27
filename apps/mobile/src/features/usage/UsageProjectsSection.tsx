@@ -1,5 +1,5 @@
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import type { ProfileTotals } from "@t3tools/client-runtime/state/usage-profile";
+import type { ProjectUsageTotals } from "@t3tools/client-runtime/state/usage-by-project";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { useGT, useLocale } from "gt-react-native";
 import { useState } from "react";
@@ -48,7 +48,7 @@ export function UsageProjectsSection(props: {
     { label: gt("Unavailable"), totals: usage.excluded.unavailable },
     { label: gt("Detail limit reached"), totals: usage.excluded.truncated },
   ].filter(({ totals }) => totals.records > 0);
-  const figures = (totals: ProfileTotals) => {
+  const figures = (totals: ProjectUsageTotals) => {
     const cost =
       totals.records === totals.unpricedRecords
         ? gt("Unpriced")

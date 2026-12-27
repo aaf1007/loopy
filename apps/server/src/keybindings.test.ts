@@ -196,6 +196,11 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
           { key: "mod+x", command: "invalid.command" },
           { key: "mod+", command: "sidebar.toggle" },
           { key: "mod+a+++", command: "sidebar.toggle" },
+          // Older versions wrote these shortcuts to every user's config.
+          { key: "mod+alt+p", command: "projectProfile.switch" },
+          { key: "mod+alt+]", command: "projectProfile.next" },
+          { key: "mod+alt+[", command: "projectProfile.previous" },
+          { key: "mod+alt+shift+p", command: "projectProfile.recent" },
         ]),
       );
 

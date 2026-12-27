@@ -78,9 +78,6 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
-import { useUiStateStore } from "../../uiStateStore";
-import { canReadUsageProfile } from "@t3tools/client-runtime/state/usage-profile";
-import { UsageProfileFilter, UsageProfileReport } from "./UsageProfile";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
@@ -212,9 +209,6 @@ export function UsagePage() {
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
   const showingTasks = metric === "tasks";
-  const profiles = useUiStateStore((state) => state.projectProfiles);
-  const scoped = !showingLimits && !showingTasks && !!preferences.profileId;
-  const profile = profiles.find(({ id }) => id === preferences.profileId);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
@@ -231,15 +225,7 @@ export function UsagePage() {
     shown,
     isPartial,
     refresh,
-  } = useUsage(
-    scoped ? { ...window, includeProjectUsage: true } : window,
-    selectedEnvironmentIds,
-    hiddenProviders,
-  );
-  const visibleEnvironments = scoped ? environments.filter(canReadUsageProfile) : environments;
-  const visibleSelection = scoped
-    ? selectedEnvironments.filter(canReadUsageProfile)
-    : selectedEnvironments;
+  } = useUsage(window, selectedEnvironmentIds, hiddenProviders);
   const merged = shown?.merged ?? answeredUsage;
   const shownWindow = shown?.window ?? window;
   const shownHourly = shownWindow.resolution === "hour";
@@ -253,7 +239,9 @@ export function UsagePage() {
     reportFailure: false,
   });
 
-  const canReadDiagnostics = visibleSelection.some((environment) => environment.canReadDiagnostics);
+  const canReadDiagnostics = selectedEnvironments.some(
+    (environment) => environment.canReadDiagnostics,
+  );
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
     const nextPreferences = { ...preferences, ...patch };
@@ -393,7 +381,7 @@ export function UsagePage() {
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
   const metricOptionLabel = VIEW_OPTIONS.find((option) => option.value === metric)?.label;
   const topbarContent = (
-    <div className="grid w-full min-w-0 grid-cols-1 items-center gap-x-3 gap-y-1 py-2 @md/usage-header:grid-cols-[minmax(0,1fr)_auto] @4xl/usage-header:flex">
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 @4xl/usage-header:flex">
       <WorkspaceBreadcrumb ariaLabel={gt("Usage breadcrumb")} className="min-w-0">
         <WorkspaceBreadcrumbItem>
           <h1>
@@ -403,8 +391,8 @@ export function UsagePage() {
         <WorkspaceBreadcrumbSeparator />
         <WorkspaceBreadcrumbItem className="min-w-10 shrink">
           <UsageEnvironmentFilter
-            environments={visibleEnvironments}
-            selectedEnvironments={visibleSelection}
+            environments={environments}
+            selectedEnvironments={selectedEnvironments}
             selectedEnvironmentIds={selectedEnvironmentIds}
             onSelectionChange={setSelectedEnvironmentIds}
             showUsageStatus={!showingLimits && !showingTasks}
@@ -412,7 +400,7 @@ export function UsagePage() {
             isPartial={isPartial}
             duplicateSources={merged.duplicateSources}
             contractMismatches={merged.contractMismatches}
-            onOpenModelPrices={scoped ? null : () => setPriceDialog({})}
+            onOpenModelPrices={() => setPriceDialog({})}
           />
         </WorkspaceBreadcrumbItem>
         <WorkspaceBreadcrumbSeparator />
@@ -544,29 +532,7 @@ export function UsagePage() {
 
         <ScrollArea className="min-h-0 flex-1" observeContent>
           <WorkspacePageContainer width="wide">
-            {!showingLimits && !showingTasks && (
-              <UsageProfileFilter
-                profiles={profiles}
-                profileId={preferences.profileId}
-                onChange={(profileId) => updatePreferences({ profileId })}
-              />
-            )}
-            {scoped ? (
-              profile ? (
-                <UsageProfileReport
-                  key={profile.id}
-                  profile={profile}
-                  environments={selectedEnvironments}
-                  window={window}
-                  metric={metric === "tokens" ? "tokens" : "cost"}
-                  hiddenProviders={hiddenProviders}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {gt("Profile unavailable. Choose another profile or All projects.")}
-                </p>
-              )
-            ) : selectedEnvironments.length === 0 ? (
+            {selectedEnvironments.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
@@ -622,7 +588,7 @@ export function UsagePage() {
           </WorkspacePageContainer>
         </ScrollArea>
       </div>
-      {showingLimits || showingTasks || scoped ? null : (
+      {showingLimits || showingTasks ? null : (
         <UsageModelDialogHost
           models={merged.models}
           environments={selectedEnvironments}
@@ -1250,7 +1216,7 @@ function UsageEnvironmentFilter({
   readonly isPartial: boolean;
   readonly duplicateSources: readonly string[];
   readonly contractMismatches: MergedUsage["contractMismatches"];
-  readonly onOpenModelPrices: (() => void) | null;
+  readonly onOpenModelPrices: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -1361,15 +1327,11 @@ function UsageEnvironmentFilter({
             contractMismatches={contractMismatches}
           />
         ) : null}
-        {onOpenModelPrices && (
-          <>
-            <MenuSeparator />
-            <MenuItem onClick={onOpenModelPrices}>
-              <SlidersHorizontalIcon aria-hidden />
-              <T>Model prices</T>
-            </MenuItem>
-          </>
-        )}
+        <MenuSeparator />
+        <MenuItem onClick={onOpenModelPrices}>
+          <SlidersHorizontalIcon aria-hidden />
+          <T>Model prices</T>
+        </MenuItem>
       </MenuPopup>
     </Menu>
   );

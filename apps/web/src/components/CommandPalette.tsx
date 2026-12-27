@@ -82,7 +82,6 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
-  LayersIcon,
   MessageSquareIcon,
   PaletteIcon,
   PawPrintIcon,
@@ -198,7 +197,6 @@ import { resolvePastedPath } from "@t3tools/shared/path";
 import {
   dispatchCommandPalette,
   getCommandPaletteReturnFocus,
-  openedWithProfileShortcut,
   useCommandPaletteMount,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
@@ -283,7 +281,6 @@ import {
 } from "./CommandPaletteAddProject";
 import { useCommandPaletteThreadActions } from "./CommandPaletteThreadActions";
 import { useCommandPaletteThreadItems } from "./CommandPaletteThreadItems";
-import { useCommandPaletteProfileItems } from "./CommandPaletteProfileItems";
 import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
 import {
   PORT_FORWARD_GROUP_PREFIX,
@@ -349,12 +346,6 @@ function openIntentView(
       return {
         addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: NEW_THREAD_IN_GROUP, label: resolve(msg("Projects")), items: [] }],
-      };
-    case "project-profiles":
-    case "recent-profiles":
-      return {
-        addonIcon: <LayersIcon className={ADDON_ICON_CLASS} />,
-        groups: [{ value: intent.kind, label: "", items: [] }],
       };
     case "change-theme":
       return {
@@ -472,8 +463,6 @@ function CommandPaletteDialog(props: {
         if (restoreWorkspaceFocusFromPalette()) return false;
         const returnFocus = getCommandPaletteReturnFocus();
         if (returnFocus === false) return false;
-        // Focusing the composer here would swallow the next profile shortcut.
-        if (openedWithProfileShortcut()) return returnFocus === document.body ? false : returnFocus;
         const composer = composerHandleRef?.current;
         // Behind the Settings modal the composer is inert and cannot take focus.
         if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
@@ -549,12 +538,7 @@ function OpenCommandPaletteDialog(props: {
   const setQuery = (query: string) => dispatchSearch({ type: "query", query });
   const deferredQuery = useDeferredValue(query);
   const isActionsOnly = deferredQuery.startsWith(">");
-  const profileItems = useCommandPaletteProfileItems();
-  const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(() =>
-    props.openIntent?.kind === "recent-profiles"
-      ? (profileItems.recentGroup.items[0]?.value ?? null)
-      : null,
-  );
+  const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
   const resultListRef = useRef<LegendListRef | null>(null);
   // A pushed view drops the typed highlight until the user moves it again.
   const highlightClearedRef = useRef(viewStack.length > 0);
@@ -657,12 +641,6 @@ function OpenCommandPaletteDialog(props: {
     query: deferredQuery,
   });
   const currentView = viewStack.at(-1)?.view ?? null;
-  const profileGroup =
-    currentView?.groups[0]?.value === "recent-profiles"
-      ? profileItems.recentGroup
-      : currentView?.groups[0]?.value === "project-profiles"
-        ? profileItems.switchGroup
-        : null;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
   const [browseGeneration, setBrowseGeneration] = useState(0);
   const [browseNavigation] = useState(createBrowseNavigationCoordinator);
@@ -813,10 +791,7 @@ function OpenCommandPaletteDialog(props: {
         )
       : "";
   const canBrowsePaths =
-    profileGroup === null &&
-    browseEnvironmentId !== null &&
-    !isRemoteProjectRepositoryStep &&
-    newProjectFlow === null;
+    browseEnvironmentId !== null && !isRemoteProjectRepositoryStep && newProjectFlow === null;
   const browsePath = getFilesystemBrowsePath(query, browseEnvironmentPlatform, canBrowsePaths);
   const isBrowsing = browsePath.isBrowsing;
   const browseDirectoryPath = browsePath.directoryPath;
@@ -1835,7 +1810,6 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  actionItems.push(...profileItems.actions);
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);
 
@@ -2177,11 +2151,10 @@ function OpenCommandPaletteDialog(props: {
   }));
   const sourceSelectionViewValue =
     addProjectEnvironmentId === null ? null : `sources:${addProjectEnvironmentId}`;
-  const activeGroups = profileGroup
-    ? [profileGroup]
-    : addProjectEnvironmentId !== null &&
-        currentView !== null &&
-        currentView.groups[0]?.value === sourceSelectionViewValue
+  const activeGroups =
+    addProjectEnvironmentId !== null &&
+    currentView !== null &&
+    currentView.groups[0]?.value === sourceSelectionViewValue
       ? buildAddProjectSourceGroups(
           addProjectEnvironmentId,
           buildPaletteRemoteSourceReadiness(sourceControlDiscovery.data, messages),
@@ -2210,9 +2183,9 @@ function OpenCommandPaletteDialog(props: {
   const searchedGroups = filterCommandPaletteGroups(
     {
       activeGroups,
-      query: profileGroup ? query : deferredQuery,
+      query: deferredQuery,
       isInSubmenu: currentView !== null,
-      ...(profileGroup === null && deferredQuery.trim().length > 0
+      ...(deferredQuery.trim().length > 0
         ? {
             allOptions: {
               rootGroups,
@@ -2883,18 +2856,14 @@ function OpenCommandPaletteDialog(props: {
   const autoHighlightsFirstRow =
     !isBrowsing && !isRemoteProjectCloneFlow && newProjectFlow === null;
 
-  const inputPlaceholder = profileGroup
-    ? gt("Search profiles…")
-    : newProjectFlow !== null
+  const inputPlaceholder =
+    newProjectFlow !== null
       ? gt("Project name")
       : (remoteProjectInputPlaceholder(addProjectCloneFlow, messages) ??
         getCommandPaletteInputPlaceholder(paletteMode, messages));
   const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
-  // The profile shortcuts open a quick switcher, where Escape cancels instead of stepping back.
-  const isProfileSwitcher = profileGroup !== null && props.openIntent?.kind === profileGroup.value;
-  const escapeStepsBack = isSubmenu && !isProfileSwitcher;
   const handleSubmenuEscape = useStableCallback((): boolean => {
-    if (!escapeStepsBack) return false;
+    if (!isSubmenu) return false;
     popView();
     return true;
   });
@@ -2989,38 +2958,6 @@ function OpenCommandPaletteDialog(props: {
       platform: navigator.platform,
       context: { modelPickerOpen: false, editableFocus: true },
     });
-    if (profileGroup && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-      const repeatRecent =
-        profileGroup.value === "recent-profiles" &&
-        command === "projectProfile.recent" &&
-        (event.metaKey || event.ctrlKey || event.altKey || /^F\d+$/.test(event.key)) &&
-        event.key !== "Tab" &&
-        !event.getModifierState("AltGraph");
-      const arrow =
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        (event.key === "ArrowDown" || event.key === "ArrowUp");
-      if (repeatRecent || arrow) {
-        (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
-        event.preventDefault();
-        event.stopPropagation();
-        const values = resultRows.itemValues;
-        if (values.length === 0) return;
-        const current = highlightedItemValue === null ? 0 : values.indexOf(highlightedItemValue);
-        const delta = event.key === "ArrowUp" ? -1 : 1;
-        const index = current < 0 ? 0 : (current + delta + values.length) % values.length;
-        highlightClearedRef.current = false;
-        setHighlightedItemValue(values[index]!);
-        scrollCommandPaletteRowIntoView(
-          resultListRef.current,
-          resultRows.rowIndexByItemIndex[index]!,
-          index === 0,
-        );
-        return;
-      }
-    }
     if (command === "thread.pin") {
       const highlightedItem = findHighlightedCommandPaletteItem(
         displayedGroups,
@@ -3155,12 +3092,6 @@ function OpenCommandPaletteDialog(props: {
         displayedGroups,
         highlightedItemValue ?? firstItemValue ?? null,
       );
-      if (profileGroup && !highlightedItem) {
-        // A different window may have deleted the previewed row. Never accept its replacement by index.
-        (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
-        event.preventDefault();
-        return;
-      }
       if (highlightedItem) {
         (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
         event.preventDefault();
@@ -3392,11 +3323,7 @@ function OpenCommandPaletteDialog(props: {
   // The first row shows as active until the user highlights one, matching what Enter runs.
   const previewValue =
     highlightedItemValue ?? (autoHighlightsFirstRow ? (resultRows.itemValues[0] ?? null) : null);
-  const footerTrailing = profileGroup ? (
-    <span className="sr-only" role="status">
-      {findHighlightedCommandPaletteItem(displayedGroups, previewValue)?.title}
-    </span>
-  ) : canOpenProjectFromFileManager ? (
+  const footerTrailing = canOpenProjectFromFileManager ? (
     <CommandFooterAction
       disabled={isPickingProjectFolder}
       onClick={() => {
@@ -3418,7 +3345,7 @@ function OpenCommandPaletteDialog(props: {
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label={gt("Command palette")}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}
-      escapeLabel={escapeStepsBack ? gt("Back") : isProfileSwitcher ? gt("Cancel") : undefined}
+      escapeLabel={isSubmenu ? gt("Back") : undefined}
       footerActionLabel={footerActionLabel}
       footerTrailing={footerTrailing}
       inputAccessory={inputAccessory}
@@ -3457,7 +3384,7 @@ function OpenCommandPaletteDialog(props: {
       items={resultRows.itemValues}
       virtualized
       onItemHighlighted={(value, eventDetails) => {
-        if (eventDetails.reason === "none" && (profileGroup || highlightClearedRef.current)) return;
+        if (eventDetails.reason === "none" && highlightClearedRef.current) return;
         highlightClearedRef.current = false;
         setHighlightedItemValue(typeof value === "string" ? value : null);
         const rowIndex = resultRows.rowIndexByItemIndex[eventDetails.index];
@@ -3508,8 +3435,7 @@ function OpenCommandPaletteDialog(props: {
         keybindings={keybindings}
         onExecuteItem={executeItem}
         onHoverItem={(value) => {
-          // Arrow keys move a profile view's highlight without Base UI, so it misses hovers there.
-          if (!highlightClearedRef.current && profileGroup === null) return;
+          if (!highlightClearedRef.current) return;
           highlightClearedRef.current = false;
           setHighlightedItemValue(value);
         }}
@@ -3534,9 +3460,7 @@ function OpenCommandPaletteDialog(props: {
                   ? { emptyStateMessage: gt("Searching thread messages…") }
                   : isThreadSearchFailed
                     ? { emptyStateMessage: gt("Couldn't search thread messages.") }
-                    : profileGroup
-                      ? { emptyStateMessage: gt("No results found.") }
-                      : {})}
+                    : {})}
       />
     </CommandPaletteContent>
   );

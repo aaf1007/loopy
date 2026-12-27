@@ -41,8 +41,6 @@ import {
   usePanelNavigationSuppression,
 } from "../panelAnimations";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
-import { registerProfileSwipe } from "../shortcuts/profileSwipe";
-import { useUiStateStore } from "../uiStateStore";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import ThreadSidebar from "./Sidebar";
 import { SidebarHeaderWidthProbe, type SidebarHeaderWidths } from "./sidebar/SidebarChrome";
@@ -390,7 +388,6 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   useSidebarTranslucency();
-  const hasProfiles = useUiStateStore((state) => state.projectProfiles.length > 0);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -441,7 +438,6 @@ export function AppSidebarLayout({
               side="left"
               collapsible="offcanvas"
               data-app-sidebar=""
-              ref={hasProfiles ? registerProfileSwipe : undefined}
               {...sidebarArea}
               role="navigation"
               aria-label={gt("Threads")}

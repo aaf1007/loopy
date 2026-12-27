@@ -1,5 +1,4 @@
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
-import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -9,8 +8,6 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   buildSidebarProjectSnapshots,
-  createSidebarProjectScopeResolver,
-  scopedSidebarProjectGroups,
   resolveSidebarProjectScopeKey,
   getSidebarProjectSettingsKey,
 } from "./sidebarProjectGrouping";
@@ -50,73 +47,6 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 }
 
 describe("environment grouping", () => {
-  it("keeps only the online copy of a grouped repository for worktrees and new threads", () => {
-    const { projects, settings, local, remote, work, clone, app } = projectProfileFixtures();
-    const groups = buildSidebarProjectSnapshots({
-      projects,
-      settings,
-      primaryEnvironmentId: local,
-      resolveEnvironmentLabel: () => null,
-    });
-    const resolve = createSidebarProjectScopeResolver({
-      projects,
-      settings,
-      groups,
-      connectedEnvironmentIds: [remote],
-      canClearMissingScope: false,
-    });
-    const visible = scopedSidebarProjectGroups(
-      groups,
-      resolve({ kind: "profile", profile: work }),
-      local,
-    );
-    const group = visible.find((entry) => entry.id === clone.id)!;
-    expect(group.environmentId).toBe(remote);
-    expect(group.environmentPresence).toBe("remote-only");
-    expect(group.memberProjectRefs).toEqual([{ environmentId: remote, projectId: clone.id }]);
-    expect(group.memberProjects.map((member) => member.environmentId)).toEqual([remote]);
-    expect(
-      buildSidebarProjectPickerEntries({
-        groups: [group],
-        preferredProjectRef: { environmentId: local, projectId: app.id },
-      })[0]?.targetProject.environmentId,
-    ).toBe(remote);
-  });
-
-  it("uses the manual scratch alias for profiles without widening a missing named scope", () => {
-    const { app, appKey, local, settings, work } = projectProfileFixtures();
-    const projects = [{ ...app, isScratch: true as const }];
-    const groups = buildSidebarProjectSnapshots({
-      projects,
-      settings,
-      primaryEnvironmentId: local,
-      groupScratchProjects: true,
-      resolveEnvironmentLabel: () => null,
-    });
-    const resolve = createSidebarProjectScopeResolver({
-      groups,
-      projects,
-      settings,
-      connectedEnvironmentIds: [local],
-      canClearMissingScope: true,
-    });
-    const profile = { ...work, projectKeys: [appKey, groups[0]!.projectKey] };
-    const named = resolve({ kind: "profile", profile });
-    expect(named.projectKeys).toEqual([groups[0]!.projectKey]);
-    expect(named.projectRefs).toEqual([{ environmentId: local, projectId: app.id }]);
-    expect(resolve({ kind: "manual", projectKeys: [appKey] }).projectRefs).toEqual(
-      named.projectRefs,
-    );
-    expect(resolve({ kind: "manual", projectKeys: ["missing"] }).kind).toBe("all");
-    expect(
-      resolve({ kind: "profile", profile: { ...profile, projectKeys: ["missing"] } }),
-    ).toMatchObject({
-      kind: "profile",
-      scopedProjectKeys: new Set(),
-      unavailableProjectKeys: ["missing"],
-    });
-  });
-
   it("opens physical scratch settings from the merged filter, including a remote thread target", () => {
     const local = makeProject({
       title: "No project",

@@ -1,13 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { WorkflowIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 
 import { clearSearchOnEscape } from "~/lib/escapeKey";
-import { useServerConfigs } from "~/state/entities";
-import { serverEnvironment } from "~/state/server";
-import { useUiStateStore } from "~/uiStateStore";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ScrollArea } from "../ui/scroll-area";
@@ -20,31 +16,8 @@ import {
   workflowLibraryProjectKey,
   workflowLibraryRows,
   type WorkflowLibraryProject,
-  type WorkflowLibraryRow,
   type WorkflowLibraryScope,
 } from "./workflowLibrary.logic";
-
-const WorkflowBatchDialog = lazy(() =>
-  import("./WorkflowBatchDialog").then((module) => ({ default: module.WorkflowBatchDialog })),
-);
-
-function BatchButton({
-  project,
-  onClick,
-}: {
-  project: WorkflowLibraryProject;
-  onClick: () => void;
-}) {
-  const gt = useGT();
-  const permitted = useAtomValue(
-    serverEnvironment.workflowBatchStart.permissionAtom(project.environmentId),
-  );
-  return permitted ? (
-    <Button variant="outline" size="xs" onClick={onClick}>
-      {gt("Run across a profile")}
-    </Button>
-  ) : null;
-}
 
 const scopeValue = (scope: WorkflowLibraryScope) =>
   JSON.stringify([scope.env ?? null, scope.project ?? null]);
@@ -131,9 +104,6 @@ export function WorkflowLibrary({
   /** Absent when this client may not create workflows. */
 }) {
   const gt = useGT();
-  const configs = useServerConfigs();
-  const profiles = useUiStateStore((state) => state.projectProfiles);
-  const [batch, setBatch] = useState<WorkflowLibraryRow | null>(null);
   const [query, setQuery] = useState("");
   const { entries, refresh } = useWorkflowLibrary(projects);
   const rows = workflowLibraryRows(projects, entries, scope, query);
@@ -211,10 +181,7 @@ export function WorkflowLibrary({
         <ScrollArea className="min-h-0 flex-1">
           <ul className="flex flex-col gap-1 px-2 pb-4" aria-label={gt("Workflows")}>
             {rows.map(({ project, summary }) => (
-              <li
-                key={`${workflowLibraryProjectKey(project)}\u0000${summary.id}`}
-                className="flex items-center gap-2"
-              >
+              <li key={`${workflowLibraryProjectKey(project)}\u0000${summary.id}`}>
                 <Link
                   to="/studio"
                   search={{
@@ -222,7 +189,7 @@ export function WorkflowLibrary({
                     project: project.projectId,
                     workflow: summary.id,
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="flex min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <WorkflowIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">
@@ -235,21 +202,11 @@ export function WorkflowLibrary({
                     <RelativeLabel value={new Date(summary.updatedAt).toISOString()} />
                   </span>
                 </Link>
-                {profiles.length > 0 &&
-                configs.get(project.environmentId)?.environment.capabilities.workflowBatches &&
-                configs.get(project.environmentId)?.settings.workflowsEnabled ? (
-                  <BatchButton project={project} onClick={() => setBatch({ project, summary })} />
-                ) : null}
               </li>
             ))}
           </ul>
         </ScrollArea>
       )}
-      {batch ? (
-        <Suspense fallback={null}>
-          <WorkflowBatchDialog profiles={profiles} row={batch} onClose={() => setBatch(null)} />
-        </Suspense>
-      ) : null}
     </div>
   );
 }

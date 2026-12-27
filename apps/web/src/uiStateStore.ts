@@ -3,17 +3,6 @@ import { PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
-import type { ProjectProfileAction } from "@t3tools/client-runtime/state/project-profiles";
-
-import {
-  applyProjectProfileAction,
-  persistProjectProfileWindow,
-  PROJECT_PROFILES_KEY,
-  readProjectProfileWindow,
-  refreshProjectProfiles,
-  type ProjectProfileView,
-  type ProjectProfileWindow,
-} from "./projectProfileStorage";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
 const LEGACY_PERSISTED_STATE_KEYS = [
@@ -45,7 +34,7 @@ export interface PersistedUiState {
 export interface UiProjectState {
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
-  readonly sidebarProjectScopeKeys: string[];
+  sidebarProjectScopeKeys: string[];
 }
 
 export interface UiThreadState {
@@ -274,6 +263,20 @@ function setDefaultAdvertisedEndpointKey(state: UiState, key: string | null): Ui
   };
 }
 
+function setSidebarProjectScopeKeys(state: UiState, projectKeys: readonly string[]): UiState {
+  const nextKeys = sanitizeStringArray(projectKeys);
+  if (
+    nextKeys.length === state.sidebarProjectScopeKeys.length &&
+    nextKeys.every((key, index) => key === state.sidebarProjectScopeKeys[index])
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    sidebarProjectScopeKeys: nextKeys,
+  };
+}
+
 function setPullRequestMergeMethod(state: UiState, method: PullRequestMergeMethod): UiState {
   return state.pullRequestMergeMethod === method
     ? state
@@ -357,9 +360,7 @@ export function reorderProjects(
   };
 }
 
-interface UiStateStore extends UiState, ProjectProfileWindow {
-  dispatchProjectProfile: (action: ProjectProfileAction) => void;
-  setProjectProfileView: (id: string | null, view: ProjectProfileView) => void;
+interface UiStateStore extends UiState {
   markThreadVisited: (threadId: string, visitedAt: string) => void;
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
@@ -373,16 +374,8 @@ interface UiStateStore extends UiState, ProjectProfileWindow {
   ) => void;
 }
 
-const persistedState = readPersistedState();
 export const useUiStateStore = create<UiStateStore>((set) => ({
-  ...persistedState,
-  ...readProjectProfileWindow(persistedState.sidebarProjectScopeKeys),
-  dispatchProjectProfile: (action) => set((state) => applyProjectProfileAction(state, action)),
-  setProjectProfileView: (id, view) =>
-    set((state) => {
-      if (id !== null && !state.projectProfiles.some((profile) => profile.id === id)) return state;
-      return { projectProfileViews: new Map(state.projectProfileViews).set(id, view) };
-    }),
+  ...readPersistedState(),
   markThreadVisited: (threadId, visitedAt) =>
     set((state) => markThreadVisited(state, threadId, visitedAt)),
   markThreadUnread: (threadId, latestTurnCompletedAt) =>
@@ -390,7 +383,7 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setDefaultAdvertisedEndpointKey: (key) =>
     set((state) => setDefaultAdvertisedEndpointKey(state, key)),
   setSidebarProjectScopeKeys: (projectKeys) =>
-    set((state) => applyProjectProfileAction(state, { type: "manual", projectKeys })),
+    set((state) => setSidebarProjectScopeKeys(state, projectKeys)),
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
@@ -400,35 +393,9 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
     ),
 }));
 
-useUiStateStore.subscribe((state, previous) => {
-  if (
-    state.activeProjectProfileId !== previous.activeProjectProfileId ||
-    state.recentProjectProfileIds !== previous.recentProjectProfileIds ||
-    state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys ||
-    state.projectProfileViews !== previous.projectProfileViews
-  ) {
-    persistProjectProfileWindow(state);
-  }
-  if (
-    state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys ||
-    state.projectExpandedById !== previous.projectExpandedById ||
-    state.projectOrder !== previous.projectOrder ||
-    state.threadLastVisitedAtById !== previous.threadLastVisitedAtById ||
-    state.defaultAdvertisedEndpointKey !== previous.defaultAdvertisedEndpointKey ||
-    state.pullRequestMergeMethod !== previous.pullRequestMergeMethod
-  ) {
-    debouncedPersistState.maybeExecute(state);
-  }
-});
+useUiStateStore.subscribe((state) => debouncedPersistState.maybeExecute(state));
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  // Pin the inherited manual scope before another window changes the legacy preference.
-  persistProjectProfileWindow(useUiStateStore.getState());
-  window.addEventListener("storage", (event) => {
-    if (event.key === PROJECT_PROFILES_KEY || event.key === null) {
-      useUiStateStore.setState(refreshProjectProfiles);
-    }
-  });
   window.addEventListener("beforeunload", () => {
     debouncedPersistState.flush();
   });

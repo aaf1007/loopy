@@ -1,6 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
 import { projectUsageFixture } from "@t3tools/client-runtime/state/usage-fixture";
-import { selectProfileUsage } from "@t3tools/client-runtime/state/usage-profile";
 import {
   AuthDiagnosticsReadScope,
   ProjectId,
@@ -9,7 +8,6 @@ import {
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -147,30 +145,15 @@ afterEach(() => {
   registry.dispose();
 });
 
-it("shows the figures web's report gives the same projects", () => {
-  const hosts = [host("a"), host("b")];
-  const web = selectProfileUsage({
-    environments: hosts.map((entry) => ({
-      ...entry,
-      isConnected: true,
-      isPending: false,
-      error: null,
-    })),
-    projectRefs: hosts.map(({ environmentId }) => ({ environmentId, projectId })),
-    hiddenProviders: new Set(),
-    modelKey: null,
-  });
-  const [loopy, website] = [...web.byProject.values()];
-  const { unattributed, unsupported } = web.excluded;
-
-  show(hosts);
+it("separates same-ID projects by host and counts shared usage once", () => {
+  show([host("a"), host("b")]);
   expect(rows("By project")).toEqual([
-    `Loopy, ${formatUsd(loopy!.costUsd)}, a · ${formatTokens(loopy!.totalTokens)} tokens`,
-    `Website, ${formatUsd(website!.costUsd)}, b · ${formatTokens(website!.totalTokens)} tokens`,
+    "Loopy, $1.00, a · 25 tokens",
+    "Website, $1.00, b · 25 tokens",
   ]);
   expect(rows("Not matched to a project")).toEqual([
-    `Unattributed, Unpriced, ${formatTokens(unattributed.totalTokens)} tokens`,
-    `Unsupported, ${formatUsd(unsupported.costUsd)}, ${formatTokens(unsupported.totalTokens)} tokens`,
+    "Unattributed, Unpriced, 10 tokens",
+    "Unsupported, $0.50, 10 tokens",
   ]);
   expect(container.textContent).not.toContain("Coverage is incomplete");
 });

@@ -15,7 +15,6 @@ import previewKelpBay from "../../../../assets/loopy/illustrated/preview-kelp-ba
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { useClientSettings } from "../hooks/useSettings";
-import { useProfileScene } from "../profileAppearance";
 import { primaryServerConfigAtom } from "../state/server";
 
 export type SidebarStageBackdropVariant = "preview" | "nightly" | "dev";
@@ -87,7 +86,7 @@ const OTTER_IMAGES: Record<
 
 /** Preview artwork shows the chosen scene; the other channels keep their own. */
 function useStageScene(variant: SidebarStageBackdropVariant): SidebarScene {
-  const chosenScene = useProfileScene(useClientSettings((settings) => settings.sidebarScene));
+  const chosenScene = useClientSettings((settings) => settings.sidebarScene);
   if (variant === "preview") return chosenScene;
   return variant === "nightly" ? "night-sky" : "blueprint";
 }
