@@ -8,6 +8,7 @@ import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
 import type { SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
+  activeThreadSplitActions,
   dropThreadContext,
   endThreadContextDrag,
   moveThreadContextDrag as moveThreadContextDragGhost,
@@ -2167,7 +2168,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const threads = contextDragThreads();
     const threadRef = parseScopedThreadKey(contextDragKeyRef.current ?? "");
     const title = (threadRef && readThreadShell(threadRef)?.title.trim()) || gt("Thread");
-    moveThreadContextDragGhost(point, { title, count: threads.length });
+    moveThreadContextDragGhost(point, { title, threads });
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
@@ -3214,9 +3215,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 projectRef.projectId === thread.projectId,
             ),
           ) ?? null;
+        const splitActions = activeThreadSplitActions(threadRef);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildThreadActionMenuItems({
+              split: splitActions?.options ?? null,
               canOperate: readEnvironmentScope(
                 threadRef.environmentId,
                 AuthOrchestrationOperateScope,
@@ -3272,6 +3275,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "split-right":
+          case "split-below":
+            splitActions?.split(clicked.value === "split-right" ? "right" : "bottom");
+            return;
           case "filter-by-project":
             if (threadProjectGroup) {
               setProjectScopeKeys(

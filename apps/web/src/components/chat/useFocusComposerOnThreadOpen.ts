@@ -21,6 +21,8 @@ export function useFocusComposerOnThreadOpen(
         frame = window.requestAnimationFrame(() => {
           // Double-clicking a sidebar row opens its thread and its rename field in one gesture.
           if (document.activeElement?.matches("[data-sidebar-row] input")) return;
+          // Switching panes by clicking inside an editor must keep the clicked caret position.
+          if (root.closest("[data-thread-tiled]") && root.contains(document.activeElement)) return;
           focusComposer();
         });
       },

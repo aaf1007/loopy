@@ -2834,6 +2834,9 @@
   "a707abf0a4a73ffa": "Cerrar terminal ({shortcut})",
   "9206ecf328948f90": "Cerrar terminal",
   "9b1326a11cfe3308": "Aún no hay sesiones de terminal en este hilo.",
+  "e5a3b78bd874f441": "Restaurar paneles de chat",
+  "b6a39e91d204a9f2": "Maximizar panel de chat",
+  "2c9284683801075b": "Cerrar panel de chat",
   "2ac142f34e5dabc2": "Repositorios en el nuevo worktree: {selection}",
   "c514773a8031f00b": "Filtrar repositorios",
   "e32b730f6d27753f": "Elige los repositorios en los que trabaja este hilo",
@@ -2948,6 +2951,8 @@
   "bd86c9f5e546d3d9": "Rama",
   "3f0d3c192663b1fe": "Descartar borrador",
   "0d8761c57796fb94": "Buscar en el hilo",
+  "80436754eec0a2fe": "Dividir a la derecha",
+  "b22df1718de9d1ad": "Dividir abajo",
   "182ddc0acf67e55e": "Nuevo hilo en {branch}",
   "47d5db2958bd01c9": "Desfijar hilo",
   "f51626441b9dfc39": "Fijar hilo",
@@ -4506,6 +4511,9 @@
       "v": "v"
     }
   ],
+  "9f273a0eacda5a05": "Dividir a la izquierda",
+  "70ffefbf81005fe4": "Dividir arriba",
+  "769f231f896262d3": "Abrir aquí",
   "e58a1d884fa1d8f2": "Detalles del hilo",
   "43c5fbd02c6f330a": "Mostrar menos",
   "de45b075b016cb14": [
@@ -4713,6 +4721,7 @@
   ],
   "92347683e33e9f02": "Reenviar a este equipo, para cualquier app aquí",
   "3c7763243445b28d": "Detener servidor",
+  "815d602494acc7ca": "Cambiar el tamaño de los paneles de chat",
   "991cc9fb37606c91": "(respuesta vacía)",
   "36e4b8d2db087296": "Bifurcar desde esta respuesta",
   "c92a0bab54261695": "Responder a esta respuesta",

@@ -165,7 +165,7 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col @max-[32rem]/thread-pane:[--chat-pane-gutter:1.25rem]"
         style={
           {
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
@@ -177,7 +177,7 @@ export function ChatCanvas({
         <div
           ref={widthProbeRef}
           aria-hidden
-          className="pointer-events-none invisible absolute h-0 w-(--chat-content-max-width) min-w-[40rem] box-content ps-3 sm:ps-12"
+          className="pointer-events-none invisible absolute h-0 w-(--chat-content-max-width) min-w-[40rem] box-content ps-3 sm:ps-(--chat-pane-gutter)"
         />
         {children}
       </div>

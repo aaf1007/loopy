@@ -6,6 +6,8 @@ import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "split-right"
+  | "split-below"
   | "new-thread-on-branch"
   | "filter-by-project"
   | "turn-into-project"
@@ -95,6 +97,7 @@ export function buildDraftActionMenuItems(
 
 export interface ThreadActionMenuState {
   readonly canOperate: boolean;
+  readonly split?: { right: boolean; bottom: boolean } | null;
   readonly canFind?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
@@ -133,6 +136,8 @@ export interface ThreadActionMenuState {
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
+    "split-right",
+    "split-below",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -153,6 +158,12 @@ export function buildThreadActionMenuItems(
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
+      : []),
+    ...(state.split?.right
+      ? [{ id: "split-right" as const, label: resolve(msg("Split right")), icon: "panel-right" }]
+      : []),
+    ...(state.split?.bottom
+      ? [{ id: "split-below" as const, label: resolve(msg("Split below")), icon: "panel-bottom" }]
       : []),
     ...(listed && state.branch
       ? [

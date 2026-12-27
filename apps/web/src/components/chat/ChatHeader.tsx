@@ -275,6 +275,7 @@ export const ChatHeader = memo(function ChatHeader({
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
         rightPanelOpen ? "pr-10" : "pr-24",
+        "@max-[14rem]/chat-header:absolute @max-[14rem]/chat-header:inset-x-5 @max-[14rem]/chat-header:bottom-2 @max-[14rem]/chat-header:pr-0",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
@@ -299,6 +300,7 @@ export const ChatHeader = memo(function ChatHeader({
                   <ProjectFavicon project={activeProject} className="size-3.5" />
                   <MiddleTruncate
                     data-slot="workspace-breadcrumb-text"
+                    className="@min-[14rem]/chat-header:@max-[18rem]/chat-header:hidden"
                     value={activeProjectName ?? ""}
                     showTitle={false}
                     variant="cap-aligned"
@@ -318,7 +320,7 @@ export const ChatHeader = memo(function ChatHeader({
         ) : null}
         {checkout ? (
           <>
-            <WorkspaceBreadcrumbItem className="max-w-[35%] shrink">
+            <WorkspaceBreadcrumbItem className="max-w-[35%] shrink @max-[24rem]/chat-header:hidden">
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -345,7 +347,7 @@ export const ChatHeader = memo(function ChatHeader({
                 </TooltipPopup>
               </Tooltip>
             </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbSeparator className="@max-[24rem]/chat-header:hidden" />
           </>
         ) : null}
         {parentThreadLink ? (

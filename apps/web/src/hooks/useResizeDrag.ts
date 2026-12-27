@@ -1,4 +1,5 @@
 import { type PointerEvent, useState } from "react";
+import { flushSync } from "react-dom";
 
 export interface ResizeBounds {
   readonly min: number;
@@ -6,26 +7,30 @@ export interface ResizeBounds {
 }
 
 interface ResizeSession {
-  width: number;
-  edge: "left" | "right";
-  /** Pointer widths are clamped to these before `resize` sees them. */
+  size: number;
+  edge: "left" | "right" | "bottom";
+  /** Pointer sizes are clamped to these before `resize` sees them. */
   bounds: ResizeBounds;
-  resize: (width: number) => number;
-  finish: (width: number, moved: boolean) => void;
+  resize: (size: number) => number;
+  finish?: (size: number, moved: boolean) => void;
   cleanup?: (committed: boolean) => void;
 }
 
-function clampToBounds(width: number, bounds: ResizeBounds): number {
-  return Math.max(bounds.min, Math.min(bounds.max, width));
+function pointerPosition(event: PointerEvent, session: ResizeSession) {
+  return session.edge === "bottom" ? event.clientY : event.clientX;
+}
+
+function clampToBounds(size: number, bounds: ResizeBounds): number {
+  return Math.max(bounds.min, Math.min(bounds.max, size));
 }
 
 interface ActiveDrag<T extends HTMLElement> {
   session: ResizeSession;
   target: T;
   pointerId: number;
-  startX: number;
-  pendingX: number;
-  width: number;
+  startPosition: number;
+  pendingPosition: number;
+  size: number;
   moved: boolean;
   frame: number | null;
   onBlur: () => void;
@@ -37,10 +42,11 @@ function createResizeDrag<T extends HTMLElement>() {
   const flush = () => {
     const active = drag;
     if (!active) return;
-    const delta = (active.pendingX - active.startX) * (active.session.edge === "left" ? -1 : 1);
+    const delta =
+      (active.pendingPosition - active.startPosition) * (active.session.edge === "left" ? -1 : 1);
     if (Math.abs(delta) > 2) active.moved = true;
-    active.width = active.session.resize(
-      clampToBounds(active.session.width + delta, active.session.bounds),
+    active.size = active.session.resize(
+      clampToBounds(active.session.size + delta, active.session.bounds),
     );
   };
 
@@ -60,14 +66,14 @@ function createResizeDrag<T extends HTMLElement>() {
     document.body.style.removeProperty("cursor");
     document.body.style.removeProperty("user-select");
     active.session.cleanup?.(commit);
-    if (commit) active.session.finish(active.width, active.moved);
+    if (commit) active.session.finish?.(active.size, active.moved);
   };
 
   const end = (event: PointerEvent<T>, usePosition: boolean) => {
     const active = drag;
     if (!active || active.pointerId !== event.pointerId) return;
     event.preventDefault();
-    if (usePosition) active.pendingX = event.clientX;
+    if (usePosition) active.pendingPosition = pointerPosition(event, active.session);
     finish(true);
   };
 
@@ -98,26 +104,27 @@ function createResizeDrag<T extends HTMLElement>() {
         session,
         target: event.currentTarget,
         pointerId: event.pointerId,
-        startX: event.clientX,
-        pendingX: event.clientX,
-        width: session.width,
+        startPosition: pointerPosition(event, session),
+        pendingPosition: pointerPosition(event, session),
+        size: session.size,
         moved: false,
         frame: null,
         onBlur,
       };
-      document.body.style.cursor = "col-resize";
+      document.body.style.cursor = session.edge === "bottom" ? "row-resize" : "col-resize";
       document.body.style.userSelect = "none";
     },
     onPointerMove(event: PointerEvent<T>) {
       const active = drag;
       if (!active || active.pointerId !== event.pointerId) return;
       event.preventDefault();
-      active.pendingX = event.clientX;
-      if (Math.abs(event.clientX - active.startX) > 2) active.moved = true;
+      active.pendingPosition = pointerPosition(event, active.session);
+      if (Math.abs(active.pendingPosition - active.startPosition) > 2) active.moved = true;
       if (active.frame !== null) return;
       active.frame = requestAnimationFrame(() => {
         active.frame = null;
-        flush();
+        // Commit the new pane bounds before ResizeObserver measures this frame's contents.
+        flushSync(flush);
       });
     },
     onPointerUp: (event: PointerEvent<T>) => end(event, true),

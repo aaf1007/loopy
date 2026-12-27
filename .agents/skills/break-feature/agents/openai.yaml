@@ -1,0 +1,4 @@
+interface:
+  display_name: "Try to Break a Feature"
+  short_description: "Find reproducible bugs in a feature or pull request"
+  default_prompt: "Use $break-feature with a cheap model such as Haiku to try to break the current change. Report the smallest reproducible failures and any gaps. Leave production code unchanged."

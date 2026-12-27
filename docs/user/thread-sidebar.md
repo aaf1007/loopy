@@ -98,6 +98,26 @@ checkout shows the folder and a short commit ID. If a folder moves or the host g
 offline, the previous conversations remain visible. Reconnect and use **Refresh worktrees**
 in the project menu. If the original folder is gone, start a draft in the correct checkout.
 
+## Work in several chats
+
+On web and desktop, drag a thread from the sidebar to an edge of the open chat.
+The highlight shows where the new pane will go. Release to split, or press `Escape`
+to cancel. You can also choose **Split right** or **Split below** from a thread’s
+sidebar menu when there’s room.
+
+Drag another thread to an edge of any pane to split it again. Drop in the middle
+to replace that pane, or on the message box to attach the thread as context.
+Click a pane to direct shortcuts and sidebar navigation to it. Selecting a thread
+that’s already visible focuses its pane.
+
+Drag a divider to resize the chats or double-click it to divide the space evenly.
+You can also focus the divider and use the arrow keys. Maximize a pane to work
+in it alone, then restore the layout. If the window gets too small for all the
+panes, Loopy shows the active chat until there’s room again.
+
+Closing a pane leaves the conversation and its draft in place. The layout
+stays in this window until you leave the chat workspace or reload.
+
 ## Pin and reorder threads
 
 Pin a thread from its menu to keep it above your active work.

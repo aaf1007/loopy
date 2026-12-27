@@ -2835,6 +2835,9 @@
   "a707abf0a4a73ffa": "Terminal schließen ({shortcut})",
   "9206ecf328948f90": "Terminal schließen",
   "9b1326a11cfe3308": "Noch keine Terminal-Sitzungen für diesen Thread.",
+  "e5a3b78bd874f441": "Chatbereiche wiederherstellen",
+  "b6a39e91d204a9f2": "Chatbereich maximieren",
+  "2c9284683801075b": "Chatbereich schließen",
   "2ac142f34e5dabc2": "Repositorys im neuen Worktree: {selection}",
   "c514773a8031f00b": "Repositorys filtern",
   "e32b730f6d27753f": "Wähle die Repositorys, an denen dieser Thread arbeitet",
@@ -2949,6 +2952,8 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Entwurf verwerfen",
   "0d8761c57796fb94": "Im Thread suchen",
+  "80436754eec0a2fe": "Rechts teilen",
+  "b22df1718de9d1ad": "Unten teilen",
   "182ddc0acf67e55e": "Neuer Thread auf {branch}",
   "47d5db2958bd01c9": "Thread loslösen",
   "f51626441b9dfc39": "Thread anheften",
@@ -4510,6 +4515,9 @@
       "v": "v"
     }
   ],
+  "9f273a0eacda5a05": "Links teilen",
+  "70ffefbf81005fe4": "Oben teilen",
+  "769f231f896262d3": "Hier öffnen",
   "e58a1d884fa1d8f2": "Thread-Details",
   "43c5fbd02c6f330a": "Weniger anzeigen",
   "de45b075b016cb14": [
@@ -4716,6 +4724,7 @@
   ],
   "92347683e33e9f02": "An diesen Rechner weiterleiten, für jede App hier",
   "3c7763243445b28d": "Server stoppen",
+  "815d602494acc7ca": "Größe der Chatbereiche ändern",
   "991cc9fb37606c91": "(leere Antwort)",
   "36e4b8d2db087296": "Ab dieser Antwort forken",
   "c92a0bab54261695": "Auf diese Antwort antworten",

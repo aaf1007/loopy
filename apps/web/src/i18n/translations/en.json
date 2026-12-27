@@ -2834,6 +2834,9 @@
   "a707abf0a4a73ffa": "Close Terminal ({shortcut})",
   "9206ecf328948f90": "Close Terminal",
   "9b1326a11cfe3308": "No terminal sessions for this thread yet.",
+  "e5a3b78bd874f441": "Restore chat panes",
+  "b6a39e91d204a9f2": "Maximize chat pane",
+  "2c9284683801075b": "Close chat pane",
   "2ac142f34e5dabc2": "Repositories in the new worktree: {selection}",
   "c514773a8031f00b": "Filter repositories",
   "e32b730f6d27753f": "Choose the repositories this thread works on",
@@ -2948,6 +2951,8 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Discard draft",
   "0d8761c57796fb94": "Find in thread",
+  "80436754eec0a2fe": "Split right",
+  "b22df1718de9d1ad": "Split below",
   "182ddc0acf67e55e": "New thread on {branch}",
   "47d5db2958bd01c9": "Unpin thread",
   "f51626441b9dfc39": "Pin thread",
@@ -4508,6 +4513,9 @@
       "v": "v"
     }
   ],
+  "9f273a0eacda5a05": "Split left",
+  "70ffefbf81005fe4": "Split above",
+  "769f231f896262d3": "Open here",
   "e58a1d884fa1d8f2": "Thread details",
   "43c5fbd02c6f330a": "Show less",
   "de45b075b016cb14": [
@@ -4715,6 +4723,7 @@
   ],
   "92347683e33e9f02": "Forward to this machine, for any app here",
   "3c7763243445b28d": "Stop server",
+  "815d602494acc7ca": "Resize chat panes",
   "991cc9fb37606c91": "(empty response)",
   "36e4b8d2db087296": "Fork from this response",
   "c92a0bab54261695": "Reply to this response",

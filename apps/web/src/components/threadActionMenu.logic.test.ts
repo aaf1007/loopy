@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
+import {
+  buildThreadActionMenuItems,
+  threadActionRequiresOperate,
+  type ThreadActionMenuState,
+} from "./threadActionMenu.logic";
 
 const baseState: ThreadActionMenuState = {
   canOperate: true,
@@ -27,6 +31,24 @@ const baseState: ThreadActionMenuState = {
 };
 
 describe("buildThreadActionMenuItems", () => {
+  it.each([
+    { right: true, bottom: false, action: "split-right" },
+    { right: false, bottom: true, action: "split-below" },
+  ] as const)(
+    "offers $action when it fits, even for read-only threads",
+    ({ right, bottom, action }) => {
+      const items = buildThreadActionMenuItems({
+        ...baseState,
+        canOperate: false,
+        split: { right, bottom },
+      });
+      expect(items.filter((item) => item.id.startsWith("split-")).map((item) => item.id)).toEqual([
+        action,
+      ]);
+      expect(threadActionRequiresOperate(action)).toBe(false);
+    },
+  );
+
   it.each([false, true])(
     "disables both lifecycle directions without permission (reversed: %s)",
     (reversed) => {
