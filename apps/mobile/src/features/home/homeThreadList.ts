@@ -23,6 +23,7 @@ import type { HomeProjectScope } from "./homeProjectScope";
 import { groupHomeWorktrees } from "./homeWorktrees";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { scopedThreadKey, scopedProjectKey } from "../../lib/scopedEntities";
+import type { Preferences } from "../../persistence/mobile-preferences";
 import type { ThreadListV2ListItem, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
@@ -178,6 +179,39 @@ export function sortHomeProjectScopes(input: {
       }),
     ),
   );
+}
+
+export interface HomeProjectSectionsInput {
+  readonly items: readonly ThreadListV2ListItem[];
+  readonly scopes: readonly HomeProjectScope[];
+  readonly selectedProject: HomeProjectScope | null;
+  readonly searchQuery: string;
+}
+
+export function homeProjectSections(
+  input: HomeProjectSectionsInput,
+  settings: Pick<
+    Preferences,
+    "groupThreadsByProject" | "collapsedProjectGroups" | "collapsedWorktrees"
+  > | null,
+) {
+  if (
+    settings?.groupThreadsByProject === false ||
+    input.searchQuery.trim() ||
+    input.selectedProject ||
+    input.scopes.length === 0
+  ) {
+    return { showProjects: false, items: input.items };
+  }
+  return {
+    showProjects: true,
+    items: groupHomeProjects(
+      input.items,
+      input.scopes,
+      new Set(settings?.collapsedProjectGroups),
+      new Set(settings?.collapsedWorktrees),
+    ),
+  };
 }
 
 export function groupHomeProjects(

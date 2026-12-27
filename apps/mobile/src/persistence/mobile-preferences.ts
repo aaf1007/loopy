@@ -186,6 +186,7 @@ export interface Preferences {
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly threadSwipes?: ThreadSwipePreferences;
+  readonly groupThreadsByProject?: boolean;
   readonly workingShelfEnabled?: boolean;
   readonly sidebarThreadSortOrder?: SidebarThreadSortOrder;
   readonly useLastProjectForNewThreads?: boolean;
@@ -289,6 +290,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
     threadSwipes?: ThreadSwipePreferences;
+    groupThreadsByProject?: boolean;
     workingShelfEnabled?: boolean;
     sidebarThreadSortOrder?: SidebarThreadSortOrder;
     useLastProjectForNewThreads?: boolean;
@@ -452,6 +454,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isThreadSwipePreferences(parsed.threadSwipes)) {
     preferences.threadSwipes = parsed.threadSwipes;
+  }
+  if (typeof parsed.groupThreadsByProject === "boolean") {
+    preferences.groupThreadsByProject = parsed.groupThreadsByProject;
   }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;

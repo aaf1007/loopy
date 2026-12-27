@@ -10,6 +10,7 @@ import {
   buildHomeProjectScopes,
   findHomeProjectScope,
   groupHomeProjects,
+  homeProjectSections,
 } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { groupHomeWorktrees } from "./homeWorktrees";
@@ -55,6 +56,47 @@ function makeThread(
 }
 
 describe("home project scopes", () => {
+  it("interleaves projects by last user message with project grouping off", () => {
+    const environmentId = EnvironmentId.make("local");
+    const projects = ["web", "mobile"].map((title) =>
+      makeProject({ environmentId, id: ProjectId.make(title), title }),
+    );
+    const thread = (project: string, title: string, hour: number) =>
+      makeThread({
+        environmentId,
+        projectId: ProjectId.make(project),
+        id: ThreadId.make(title),
+        title,
+        latestUserAuthoredMessageAt: `2026-06-01T${hour}:00:00.000Z`,
+      });
+    const layout = buildThreadListV2Items({
+      threads: [
+        thread("web", "oldest", 10),
+        thread("web", "latest", 12),
+        thread("mobile", "middle", 11),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: "2026-06-01T13:00:00.000Z",
+    });
+    const { items } = homeProjectSections(
+      {
+        items: buildThreadListV2ListItems({ items: layout.items, pendingTasks: [] }),
+        scopes: buildHomeProjectScopes({
+          projects,
+          environmentId: null,
+          projectGroupingMode: "separate",
+        }),
+        selectedProject: null,
+        searchQuery: "",
+      },
+      { groupThreadsByProject: false },
+    );
+    expect(
+      items.map((row) => (row.type === "v2-thread" ? row.item.thread.title : row.type)),
+    ).toEqual(["latest", "middle", "oldest"]);
+  });
+
   it("collapses one host's project without hiding pins, shelves or another host's chats", () => {
     const projectId = ProjectId.make("app");
     const projects = ["local", "remote"].map((title) =>
@@ -95,15 +137,17 @@ describe("home project scopes", () => {
       workingShelfExpanded: true,
       workingShelfHeaderIndex: 4,
     });
-    const labels = (collapsed: Set<string>) =>
-      groupHomeProjects(items, scopes, collapsed).map((item) =>
+    const input = { items, scopes, searchQuery: "", selectedProject: null };
+    const saved = { collapsedProjectGroups: [scopes[0]!.key] };
+    const labels = (settings: Parameters<typeof homeProjectSections>[1]) =>
+      homeProjectSections(input, settings).items.map((item) =>
         item.type === "v2-project"
           ? [item.title, item.expanded, item.count]
           : item.type === "v2-thread"
             ? item.item.thread.title
             : item.type,
       );
-    expect(labels(new Set([scopes[0]!.key]))).toEqual([
+    const grouped = [
       "pin",
       ["local", false, 1],
       ["remote", true, 2],
@@ -111,8 +155,14 @@ describe("home project scopes", () => {
       "second",
       "v2-working-shelf",
       "busy",
-    ]);
-    expect(labels(new Set())).toEqual([
+    ];
+    expect(labels(saved)).toEqual(grouped);
+    expect(homeProjectSections(input, { ...saved, groupThreadsByProject: false })).toEqual({
+      showProjects: false,
+      items,
+    });
+    expect(labels({ ...saved, groupThreadsByProject: true })).toEqual(grouped);
+    expect(labels(null)).toEqual([
       "pin",
       ["local", true, 1],
       "hidden",

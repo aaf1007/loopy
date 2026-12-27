@@ -32,7 +32,7 @@ export function ReplyBubble(props: ReplyBubbleProps) {
   return props.children;
 }
 
-export function ReplyCard(props: { readonly children: ReactNode }) {
+export function ReplyCard(props: Pick<ReplyBubbleProps, "children" | "percentWidth">) {
   return props.children;
 }
 

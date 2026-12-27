@@ -255,25 +255,32 @@ const THREAD_ORDER_OPTIONS: ReadonlyArray<{
   { order: "manual", label: msg("Manual") },
 ];
 
-export function WorkingSectionSettings() {
+export function SidebarSettingsSection() {
   const gt = useGT();
   const m = useMessages();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const preferencesReady = AsyncResult.isSuccess(preferences) && !preferences.waiting;
-  const workingShelfEnabled =
-    AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled === true;
-  const threadSortOrder: SidebarThreadSortOrder = AsyncResult.isSuccess(preferences)
-    ? (preferences.value.sidebarThreadSortOrder ?? DEFAULT_SIDEBAR_THREAD_SORT_ORDER)
-    : DEFAULT_SIDEBAR_THREAD_SORT_ORDER;
+  const settings = AsyncResult.isSuccess(preferences) ? preferences.value : null;
+  const threadSortOrder = settings?.sidebarThreadSortOrder ?? DEFAULT_SIDEBAR_THREAD_SORT_ORDER;
 
   return (
     <View className="gap-3">
       <SettingsSection title={gt("Sidebar")}>
         <SettingsSwitchRow
+          icon="folder"
+          label={gt("Group threads by project")}
+          subtitle={gt("Turn off to see threads from all projects in one list.")}
+          value={settings?.groupThreadsByProject !== false}
+          disabled={!preferencesReady}
+          onValueChange={(value) => {
+            void savePreferences({ groupThreadsByProject: value });
+          }}
+        />
+        <SettingsSwitchRow
           icon="bolt.circle"
           label={gt("Working section")}
-          value={workingShelfEnabled}
+          value={settings?.workingShelfEnabled === true}
           onValueChange={(value) => {
             void savePreferences({ workingShelfEnabled: value });
           }}

@@ -18,8 +18,6 @@ export interface NativeMarkdownTextStyle {
   readonly linkUnderline?: boolean;
   /** Syntax colors for a code surface whose shade differs from the app's appearance. */
   readonly codeAppearance?: "light" | "dark";
-  /** The document is one block drawn as a card of its own. */
-  readonly standaloneBlock?: boolean;
   readonly fontSize: number;
   readonly lineHeight: number;
   readonly fontFamily: string;

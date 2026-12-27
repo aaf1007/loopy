@@ -1,7 +1,10 @@
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
 
-export interface MessageBubbleLook {
+export interface MarkdownStyleSet {
   readonly nativeTextStyle: NativeMarkdownTextStyle;
+}
+
+export interface MessageBubbleLook extends MarkdownStyleSet {
   readonly bubbleColor: string;
   /** "Show full message", drawn inside the bubble. */
   readonly actionColor: string;
@@ -12,13 +15,10 @@ export interface MessageBubbleLook {
 export interface ThreadBubbleLooks {
   /** The person's own messages. */
   readonly own: MessageBubbleLook;
-  readonly reply: {
-    readonly nativeTextStyle: NativeMarkdownTextStyle;
+  readonly reply: MarkdownStyleSet & {
     readonly bubbleColor: string;
     readonly typingDotColor: string;
   };
-  /** Code, tables and images standing between a reply's bubbles. */
-  readonly replyCard: { readonly nativeTextStyle: NativeMarkdownTextStyle };
 }
 
 export interface MessageStatusInput {

@@ -1,5 +1,6 @@
 import { isDarkThemeColor, type MobileThemeVariables } from "../../lib/mobileTheme";
 import type {
+  MarkdownStyleSet,
   MessageBubbleLook,
   MessageGapInput,
   MessageStatusInput,
@@ -46,7 +47,7 @@ export function messageStatus(input: MessageStatusInput): string | null {
 export function threadBubbleLooks(
   theme: MobileThemeVariables,
   user: MessageBubbleLook,
-  assistant: ThreadBubbleLooks["replyCard"],
+  assistant: MarkdownStyleSet,
 ): ThreadBubbleLooks {
   const own = theme["--color-own-bubble"];
   const ownText = theme["--color-own-bubble-foreground"];
@@ -92,6 +93,8 @@ export function threadBubbleLooks(
         mutedColor: agentText,
         linkColor: theme["--color-agent-bubble-link"],
         inlineCodeColor: agentMuted,
+        codeColor: theme["--color-foreground"],
+        codeBlockBackgroundColor: theme["--color-screen"],
         fileTextColor: agentText,
         quoteMarkerColor: agentBorder,
         dividerColor: agentBorder,
@@ -99,6 +102,5 @@ export function threadBubbleLooks(
         contextChipBorderColor: agentBorder,
       },
     },
-    replyCard: { nativeTextStyle: { ...assistant.nativeTextStyle, standaloneBlock: true } },
   };
 }

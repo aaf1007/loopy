@@ -54,7 +54,7 @@ function enrichedStyle(
   const boldFontWeight = Platform.OS === "android" ? "bold" : undefined;
   // Keep the radius modest: iOS clips square table-cell borders without stroking the corner arcs.
   const block = {
-    marginTop: style.standaloneBlock ? 0 : 4,
+    marginTop: 4,
     marginBottom: 12,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
@@ -117,7 +117,6 @@ function enrichedStyle(
       fontFamily: monospace,
       fontSize: style.fontSize * 0.9,
       ...block,
-      borderRadius: style.standaloneBlock ? 16 : block.borderRadius,
       padding: 12,
       syntaxColors: dark
         ? {

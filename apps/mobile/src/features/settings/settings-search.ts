@@ -100,6 +100,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("english", { $context: "settings search keyword" }),
     msg("project grouping", { $context: "settings search keyword" }),
     msg("group projects", { $context: "settings search keyword" }),
+    msg("Group threads by project"),
     msg("organization", { $context: "settings search keyword" }),
     msg("sidebar", { $context: "settings search keyword" }),
     msg("working section", { $context: "settings search keyword" }),
