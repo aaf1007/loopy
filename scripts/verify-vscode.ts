@@ -262,6 +262,8 @@ export const verifyVSCode = Effect.fn("verifyVSCode")(function* (options: {
   yield* fs.writeFileString(
     path.join(state, "userdata/settings.json"),
     yield* encodeSettings({
+      // VS Code lists only conversations in the checkout it has open.
+      defaultThreadEnvMode: "local",
       providerInstances: {
         sidebarReplay: {
           displayName: "Replay",
