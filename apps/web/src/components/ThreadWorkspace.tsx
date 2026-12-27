@@ -137,10 +137,6 @@ export function ThreadWorkspace({
     }
   };
   const drop = (pane: ThreadPane, ref: ScopedThreadRef, zone: ThreadDropZone) => {
-    if (zone === "center" && pane.id === activeId) {
-      select({ kind: "server", threadRef: ref });
-      return;
-    }
     const next = dropIntoThreadPane(layout, {
       paneId: pane.id,
       ref,
@@ -149,6 +145,7 @@ export function ThreadWorkspace({
     });
     if (group) updateGroup({ ...group, layout: next });
     else useSplitViews.setState(addGroup(state, next, activeId));
+    if (zone === "center" && pane.id === activeId) select({ kind: "server", threadRef: ref });
   };
   const close = (pane: ThreadPane) => {
     if (!group) return;
@@ -209,7 +206,7 @@ export function ThreadWorkspace({
                 "[--workspace-controls-right:calc(var(--workspace-native-controls-inset)+6rem)]",
               tiled &&
                 active &&
-                "after:pointer-events-none after:absolute after:inset-0 after:z-50 after:inset-ring-2 after:inset-ring-info-foreground/55",
+                "after:pointer-events-none after:absolute after:top-[calc(var(--workspace-topbar-height)/2)] after:left-2 after:z-50 after:h-4 after:w-[3px] after:-translate-y-1/2 after:rounded-full after:bg-info-foreground",
               !active && !tiled && "hidden",
             )}
             style={tiled ? bounds : undefined}

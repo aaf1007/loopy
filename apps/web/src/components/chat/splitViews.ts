@@ -285,8 +285,6 @@ export function movePane(
   return layout ? replaceGroup(moved, { ...destination, layout }) : state;
 }
 
-// A direct link at startup must never overwrite the last saved pane. Once in a
-// layout, normal navigation replaces its focused pane unless the target is open.
 export function routeSplitViews(
   saved: SplitViews,
   route: ThreadRouteTarget,
@@ -312,14 +310,7 @@ export function routeSplitViews(
       maximized: group.id === state.current && state.maximized,
     };
   }
-  const current = currentGroup(state);
-  if (!current || state.routeKey === null)
-    return { ...state, current: null, routeKey, maximized: false };
-  const layout = updateThreadPane(current.layout, current.activeId, (pane) => ({
-    ...pane,
-    target,
-  }))!;
-  return { ...replaceGroup(state, { ...current, layout }), routeKey };
+  return { ...state, current: null, routeKey, maximized: false };
 }
 
 export function updateGroup(group: SplitView) {

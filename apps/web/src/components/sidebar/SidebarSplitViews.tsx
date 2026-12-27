@@ -222,12 +222,7 @@ function SplitViewList({
             key={group.id}
             data-split-view={group.id}
             aria-label={name}
-            className={cn(
-              "shrink-0 rounded-xl border p-1",
-              active
-                ? "border-info-foreground/20 bg-info-foreground/8"
-                : "border-sidebar-border bg-sidebar-row-hover/50",
-            )}
+            className="shrink-0 rounded-xl border border-sidebar-border bg-sidebar-row-hover/50 p-1"
           >
             <div className="flex h-7 items-center gap-1 ps-1">
               {editing === group.id ? (
@@ -262,7 +257,14 @@ function SplitViewList({
                           else open(focusedPane(group).target);
                         }}
                       >
-                        <PanelsTopLeftIcon className="size-4 shrink-0 text-sidebar-muted-foreground" />
+                        <PanelsTopLeftIcon
+                          className={cn(
+                            "size-4 shrink-0",
+                            active && folded
+                              ? "text-info-foreground"
+                              : "text-sidebar-muted-foreground",
+                          )}
+                        />
                         <span className="truncate">{name}</span>
                         {isOpen ? (
                           <ChevronDownIcon className="size-3 shrink-0 text-sidebar-muted-foreground" />
@@ -349,7 +351,7 @@ function SplitViewList({
                       className={cn(
                         "group/pane flex h-8 items-center rounded-lg pe-1",
                         selected
-                          ? "bg-info-foreground/15 font-semibold text-sidebar-foreground ring-1 ring-inset ring-info-foreground/15"
+                          ? "bg-sidebar-row-active font-semibold text-sidebar-foreground"
                           : "text-sidebar-foreground/80 hover:bg-sidebar-row-hover",
                       )}
                     >

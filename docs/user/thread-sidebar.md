@@ -109,8 +109,8 @@ sidebar menu when there’s room.
 
 Drag another thread to an edge of any pane to split it again. Drop in the middle
 to replace that pane, or on the message box to attach the thread as context.
-Click a pane to direct shortcuts and sidebar navigation to it. Selecting a thread
-that’s already visible focuses its pane.
+Click a pane to direct shortcuts to it. A small mark beside the header shows
+which pane has focus. Selecting a visible thread in the sidebar focuses its pane.
 
 Drag a divider to resize the chats or double-click it to divide the space evenly.
 You can also focus the divider and use the arrow keys. Maximize a pane to work
@@ -122,17 +122,19 @@ remains, it becomes a regular chat again.
 
 ### Keep several split views
 
-To start another layout, select threads with Cmd-click on macOS or Ctrl-click
+Open a thread outside your split views to see it on its own. Your existing
+layouts stay intact. Drag another thread to an edge of that chat to start a
+new split view.
+
+You can also select threads with Cmd-click on macOS or Ctrl-click
 on Windows and Linux. Right-click the selection and choose **Open in new split
 view**. The selected threads must fit in the available space. Use the menu on
 the group to name it.
 
 Choose a group in the sidebar to return to its last focused pane. Opening a
-thread from another group switches to that group. Opening an ungrouped thread
-replaces the focused pane. The previous thread goes back to its usual place in
-the sidebar. Loopy remembers your groups, pane sizes, and focus in this browser
-or desktop app when you restart. Tabs in the same browser profile share groups
-and can focus different chats.
+thread from another group switches to that group. Loopy remembers your groups,
+pane sizes, and focus in this browser or desktop app when you restart. Tabs
+in the same browser profile share groups and can focus different chats.
 
 Threads in a group show their activity there. In Inbox, the **Working** count
 shows separately how many are in split views. Choose a group's attention

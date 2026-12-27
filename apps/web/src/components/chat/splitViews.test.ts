@@ -34,7 +34,7 @@ const second = layout(thread("4"), thread("5"), thread("6"), thread("7"));
 const both = addGroup(addGroup(emptyViews, first, 0), second, 0);
 
 describe("split views", () => {
-  it("restores the saved dividers and focus, replacing only the focused pane for an outside thread", () => {
+  it("opens an outside thread on its own and preserves the saved dividers and focus", () => {
     const resized = resizeThreadSplit(first, first.id, 0.4);
     const views = addGroup(addGroup(emptyViews, resized, 0), second, 0);
     const active = routeSplitViews(routeSplitViews(views, thread("2")), thread("6"));
@@ -42,16 +42,17 @@ describe("split views", () => {
     expect(focusedPane(currentGroup(saved)!).target).toEqual(thread("6"));
     expect(saved.groups[0]!.layout).toEqual(resized);
     const opened = routeSplitViews(saved, thread("6"));
-    const replaced = routeSplitViews(opened, thread("2", "other"));
-    expect(threadPanes(currentGroup(replaced)!.layout).map((p) => p.target)).toEqual([
-      thread("4"),
-      thread("5"),
-      thread("2", "other"),
-      thread("7"),
-    ]);
-    const back = routeSplitViews(replaced, thread("2"));
+    const outside = thread("2", "other");
+    const standalone = routeSplitViews({ ...opened, maximized: true }, outside);
+    expect(standalone.current).toBeNull();
+    expect(standalone.maximized).toBe(false);
+    expect(standalone.groups).toEqual(saved.groups);
+    const next = addGroup(standalone, layout(outside, thread("8")), 0);
+    expect(focusedPane(currentGroup(next)!).target).toEqual(outside);
+    const back = routeSplitViews(next, thread("2"));
     expect(currentGroup(back)?.layout).toEqual(resized);
-    expect(back.groups[1]).toBe(replaced.groups[1]);
+    expect(back.groups[1]).toEqual(saved.groups[1]);
+    expect(back.groups[2]).toEqual(currentGroup(next));
   });
   it("opens an unrelated startup URL without editing any saved group", () => {
     const state = routeSplitViews(restoreSplitViews(both), thread("external"));
