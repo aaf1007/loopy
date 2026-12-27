@@ -209,8 +209,10 @@ export function createWorkspaceFocusController(doc: Document) {
     return false;
   };
   const focus = (name: string, restore = true, selector?: string) => {
+    // Named commands follow the selected thread. F6 below still visits every visible pane.
     const areas = Array.from(doc.querySelectorAll<HTMLElement>(AREA_SELECTOR)).filter(
-      isWorkspaceElementVisible,
+      (area) =>
+        !area.closest('[data-thread-pane-active="false"]') && isWorkspaceElementVisible(area),
     );
     const area =
       name === "content"

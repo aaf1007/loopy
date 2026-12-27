@@ -2834,6 +2834,9 @@
   "a707abf0a4a73ffa": "Stäng terminal ({shortcut})",
   "9206ecf328948f90": "Stäng terminal",
   "9b1326a11cfe3308": "Inga terminalsessioner för den här tråden än.",
+  "e5a3b78bd874f441": "Återställ chattpaneler",
+  "b6a39e91d204a9f2": "Maximera chattpanel",
+  "2c9284683801075b": "Stäng chattpanel",
   "2ac142f34e5dabc2": "Repon i den nya worktreen: {selection}",
   "c514773a8031f00b": "Filtrera repon",
   "e32b730f6d27753f": "Välj vilka repon den här tråden arbetar i",
@@ -2948,6 +2951,8 @@
   "bd86c9f5e546d3d9": "Gren",
   "3f0d3c192663b1fe": "Kasta utkast",
   "0d8761c57796fb94": "Sök i tråden",
+  "80436754eec0a2fe": "Dela åt höger",
+  "b22df1718de9d1ad": "Dela nedåt",
   "182ddc0acf67e55e": "Ny tråd på {branch}",
   "47d5db2958bd01c9": "Lossa tråd",
   "f51626441b9dfc39": "Fäst tråd",
@@ -4507,6 +4512,9 @@
       "v": "v"
     }
   ],
+  "9f273a0eacda5a05": "Dela åt vänster",
+  "70ffefbf81005fe4": "Dela uppåt",
+  "769f231f896262d3": "Öppna här",
   "e58a1d884fa1d8f2": "Tråddetaljer",
   "43c5fbd02c6f330a": "Visa mindre",
   "de45b075b016cb14": [
@@ -4714,6 +4722,7 @@
   ],
   "92347683e33e9f02": "Vidarebefordra till den här datorn, för alla appar här",
   "3c7763243445b28d": "Stoppa server",
+  "815d602494acc7ca": "Ändra storlek på chattpaneler",
   "991cc9fb37606c91": "(tomt svar)",
   "36e4b8d2db087296": "Forka från det här svaret",
   "c92a0bab54261695": "Svara på det här svaret",

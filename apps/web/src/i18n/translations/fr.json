@@ -2834,6 +2834,9 @@
   "a707abf0a4a73ffa": "Fermer le terminal ({shortcut})",
   "9206ecf328948f90": "Fermer le terminal",
   "9b1326a11cfe3308": "Pas encore de session de terminal pour ce fil.",
+  "e5a3b78bd874f441": "Rétablir les volets de discussion",
+  "b6a39e91d204a9f2": "Agrandir le volet de discussion",
+  "2c9284683801075b": "Fermer le volet de discussion",
   "2ac142f34e5dabc2": "Dépôts dans le nouveau worktree : {selection}",
   "c514773a8031f00b": "Filtrer les dépôts",
   "e32b730f6d27753f": "Choisissez les dépôts sur lesquels ce fil travaille",
@@ -2948,6 +2951,8 @@
   "bd86c9f5e546d3d9": "Branche",
   "3f0d3c192663b1fe": "Abandonner le brouillon",
   "0d8761c57796fb94": "Rechercher dans le fil",
+  "80436754eec0a2fe": "Scinder à droite",
+  "b22df1718de9d1ad": "Scinder en dessous",
   "182ddc0acf67e55e": "Nouveau fil sur {branch}",
   "47d5db2958bd01c9": "Désépingler le fil",
   "f51626441b9dfc39": "Épingler le fil",
@@ -4507,6 +4512,9 @@
       "v": "v"
     }
   ],
+  "9f273a0eacda5a05": "Scinder à gauche",
+  "70ffefbf81005fe4": "Scinder au-dessus",
+  "769f231f896262d3": "Ouvrir ici",
   "e58a1d884fa1d8f2": "Détails du fil",
   "43c5fbd02c6f330a": "Afficher moins",
   "de45b075b016cb14": [
@@ -4714,6 +4722,7 @@
   ],
   "92347683e33e9f02": "Rediriger vers cette machine, pour toute app ici",
   "3c7763243445b28d": "Arrêter le serveur",
+  "815d602494acc7ca": "Redimensionner les volets de discussion",
   "991cc9fb37606c91": "(réponse vide)",
   "36e4b8d2db087296": "Créer un fork depuis cette réponse",
   "c92a0bab54261695": "Répondre à cette réponse",

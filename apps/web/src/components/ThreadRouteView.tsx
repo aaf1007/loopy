@@ -5,11 +5,10 @@ import { visibilityParentKey } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { T } from "gt-react";
+import { memo, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
-import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
-import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import {
@@ -49,9 +48,9 @@ export function useOpenThreadFamily(threadRef: ScopedThreadRef | null, missing: 
  * Unkeyed so navigating between server threads reuses one ChatView. Rendered by the `_chat`
  * layout, since an element only survives a route swap when the same parent renders it. Draft
  * promotion runs in the draft store; this only follows the redirect it leaves behind.
- * `background` keeps the thread mounted, inert and in place under Settings or Usage.
+ * Only the focused pane can redirect the route.
  */
-export function ThreadRouteView({
+export const ThreadRouteView = memo(function ThreadRouteView({
   target,
   background = false,
 }: {
@@ -235,15 +234,17 @@ export function ThreadRouteView({
     );
   }
 
+  if (background && !view && (redirect || renderState === "missing")) {
+    return (
+      <p className="m-auto text-sm text-muted-foreground">
+        <T>This thread is no longer available.</T>
+      </p>
+    );
+  }
   return (
-    <SidebarInset
-      className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
-      inert={background}
-    >
-      <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
-      </BackgroundThreadContext>
+    <>
+      {view}
       {background ? null : redirect}
-    </SidebarInset>
+    </>
   );
-}
+});

@@ -2834,6 +2834,9 @@
   "a707abf0a4a73ffa": "Fechar terminal ({shortcut})",
   "9206ecf328948f90": "Fechar terminal",
   "9b1326a11cfe3308": "Ainda não há sessões de terminal nesta thread.",
+  "e5a3b78bd874f441": "Restaurar painéis de conversa",
+  "b6a39e91d204a9f2": "Maximizar painel de conversa",
+  "2c9284683801075b": "Fechar painel de conversa",
   "2ac142f34e5dabc2": "Repositórios no novo worktree: {selection}",
   "c514773a8031f00b": "Filtrar repositórios",
   "e32b730f6d27753f": "Escolha os repositórios em que esta thread trabalha",
@@ -2948,6 +2951,8 @@
   "bd86c9f5e546d3d9": "Branch",
   "3f0d3c192663b1fe": "Descartar rascunho",
   "0d8761c57796fb94": "Localizar na thread",
+  "80436754eec0a2fe": "Dividir à direita",
+  "b22df1718de9d1ad": "Dividir abaixo",
   "182ddc0acf67e55e": "Nova thread em {branch}",
   "47d5db2958bd01c9": "Desafixar thread",
   "f51626441b9dfc39": "Fixar thread",
@@ -4507,6 +4512,9 @@
       "v": "v"
     }
   ],
+  "9f273a0eacda5a05": "Dividir à esquerda",
+  "70ffefbf81005fe4": "Dividir acima",
+  "769f231f896262d3": "Abrir aqui",
   "e58a1d884fa1d8f2": "Detalhes da thread",
   "43c5fbd02c6f330a": "Mostrar menos",
   "de45b075b016cb14": [
@@ -4713,6 +4721,7 @@
   ],
   "92347683e33e9f02": "Encaminhar para esta máquina, para qualquer app aqui",
   "3c7763243445b28d": "Parar servidor",
+  "815d602494acc7ca": "Redimensionar painéis de conversa",
   "991cc9fb37606c91": "(resposta vazia)",
   "36e4b8d2db087296": "Criar fork a partir desta resposta",
   "c92a0bab54261695": "Responder a esta resposta",

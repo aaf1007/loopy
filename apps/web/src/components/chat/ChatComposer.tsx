@@ -89,6 +89,7 @@ import {
   replaceTextRange,
 } from "../../composer-logic";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
+import { useComposerHandleContext } from "../../composerHandleContext";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
 import {
@@ -3292,8 +3293,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const openModelPickerStable = useStableCallback(openModelPicker);
 
+  const paletteComposerRef = useComposerHandleContext();
   useImperativeHandle(
-    composerRef,
+    (handle: ChatComposerHandle | null) => {
+      composerRef.current = handle;
+      if (paletteComposerRef) paletteComposerRef.current = handle;
+    },
     () => ({
       focusAtEnd: () => {
         composerEditorRef.current?.focusAtEnd();

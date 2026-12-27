@@ -63,6 +63,24 @@ describe("workspace area focus", () => {
     expect(document.activeElement).toBe(panel.button);
   });
 
+  it("targets the active chat for composer commands and cycles through both panes", () => {
+    using fixture = setup();
+    const left = fixture.area(
+      "composer",
+      2,
+      fixture.append('<div data-thread-pane-active="false"></div>'),
+    );
+    const right = fixture.area(
+      "composer",
+      2,
+      fixture.append('<div data-thread-pane-active="true"></div>'),
+    );
+    fixture.controller.focus("composer");
+    expect(document.activeElement).toBe(right.button);
+    fixture.controller.move(-1);
+    expect(document.activeElement).toBe(left.button);
+  });
+
   it("moves back out of a side chat whose areas reuse the main chat's names", () => {
     using fixture = setup();
     const composer = fixture.area("composer", 2);

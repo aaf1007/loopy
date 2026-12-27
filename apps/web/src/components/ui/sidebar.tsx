@@ -513,7 +513,7 @@ function SidebarRail({
     setTargetWidth(width);
 
     return {
-      width,
+      size: width,
       edge: side === "left" ? "right" : "left",
       bounds: { min: options.minWidth, max: options.maxWidth },
       resize(nextWidth) {
