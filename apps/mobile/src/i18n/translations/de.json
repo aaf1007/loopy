@@ -4729,7 +4729,8 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Branch wird gewechselt...",
-  "c74eac64ba75ee6b": "Ein anderer Thread arbeitet in diesem Checkout. Änderungen betreffen beide Threads.",
+  "3628a6a1a50e89fe": "{thread} nutzt diesen Checkout. Warte oder verwende einen neuen Worktree.",
+  "495d1aa6783d66b9": "Gemeinsamer Checkout mit {thread}",
   "bfb226487ee3e3da": "Angehängter Thread nicht verfügbar",
   "3d047cec50a41e9f": "„{title}“ ist auf einem anderen Rechner. Wechsle zurück zu seinem Rechner oder entferne ihn aus dem Entwurf.",
   "6c43021ec1cd0d05": "„{title}“ ist auf einem anderen Rechner. Wechsle zurück zu {owner} oder entferne ihn aus dem Entwurf.",

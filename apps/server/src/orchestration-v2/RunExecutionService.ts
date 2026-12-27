@@ -649,6 +649,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly attemptId: RunAttemptId;
   /** Waits for a baseline started with `forkBaseline`; without it the run captures one itself. */
   readonly baseline?: Effect.Effect<void>;
+  readonly retainCheckout?: Effect.Effect<Effect.Effect<void>>;
   readonly providerTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly resume?: boolean;
@@ -1716,9 +1717,6 @@ export const layer: Layer.Layer<
         // Held text writes nothing, so its item would take a position only
         // when finally written, behind every item that began after it.
         const reservedHeldTurnItemIds = new Set<TurnItemId>();
-        // Ends once the root turn and the children it drives settle. Background commands such
-        // as a dev server keep this consumer alive afterwards and must not pin preview focus.
-        const endPreviewActivity = yield* previewAgentActivity.begin(input.run.threadId);
         // Per-event routing and lifecycle bookkeeping share the run's tracing boundary.
         const routeEvent = Effect.fnUntraced(function* (
           event: ProviderAdapter.ProviderAdapterV2Event,
@@ -2026,6 +2024,11 @@ export const layer: Layer.Layer<
           yield* trackChildLifecycle(event, deliveredEvent !== null);
           yield* scheduleIdleFlush;
         });
+        // Background commands can outlive the agent and its children. They must
+        // neither pin preview focus nor hold the checkout after the turn settles.
+        const endPreviewActivity = yield* previewAgentActivity.begin(input.run.threadId);
+        const releaseCheckout = yield* input.retainCheckout ?? Effect.succeed(Effect.void);
+        const endAgentActivity = Effect.andThen(releaseCheckout, endPreviewActivity);
         const providerEventFiber = yield* eventSink
           .consumeProviderEvents(
             eventSubscription.events.pipe(
@@ -2038,7 +2041,7 @@ export const layer: Layer.Layer<
                     yield* ingestEvent(yield* routeEvent(event));
                   }),
             Effect.gen(function* () {
-              if (yield* agentTurnsSettled) yield* endPreviewActivity;
+              if (yield* agentTurnsSettled) yield* endAgentActivity;
               return yield* shouldStopProviderEventIngestion;
             }),
             Ref.get(rootTerminalSeen).pipe(Effect.map((seen) => !seen)),
@@ -2257,7 +2260,7 @@ export const layer: Layer.Layer<
                   );
                 }),
             ),
-            Effect.ensuring(endPreviewActivity),
+            Effect.ensuring(endAgentActivity),
             Effect.ensuring(eventSubscription.close),
             Effect.forkDetach,
           );

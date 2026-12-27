@@ -3066,7 +3066,63 @@ effectIt.effect.each([
   }),
 );
 
-effectIt.effect("starts another provider in the same checkout while a turn is pending", () =>
+effectIt.effect(
+  "refuses an independent thread in an occupied Git checkout before it can run a shell",
+  () => {
+    const harness = makeLocalCommandHarness({
+      text: "Continue",
+      worktreePath: "/tmp/provider-start-shared-checkout",
+      failReadsAfterRunning: true,
+    });
+    return Effect.gen(function* () {
+      const service = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
+      const initial = harness.projection();
+      const runId = initial.runs.at(-1)!.id;
+      const threadId = ThreadId.make("other-thread");
+      const other = {
+        ...initial,
+        thread: {
+          ...initial.thread,
+          id: threadId,
+          lineage: { ...initial.thread.lineage, rootThreadId: threadId },
+        },
+        runs: initial.runs.map((run) => ({ ...run, threadId })),
+      };
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const running = yield* Deferred.make<Effect.Effect<void>>();
+      harness.startRootRun.mockImplementationOnce((input) =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(entered, undefined);
+          yield* Deferred.await(release);
+          yield* Deferred.succeed(running, yield* input.retainCheckout!);
+        }),
+      );
+      const first = yield* service
+        .start({ threadId: initial.thread.id, runId })
+        .pipe(Effect.forkChild());
+      yield* Deferred.await(entered);
+      harness.setProjection(other);
+      yield* service.start({ threadId, runId });
+      expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+      expect(harness.open).toHaveBeenCalledOnce();
+      expect(harness.startRootRun).toHaveBeenCalledOnce();
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(first);
+      harness.setProjection(other);
+      yield* service.start({ threadId, runId });
+      expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+      expect(harness.startRootRun).toHaveBeenCalledOnce();
+      const finish = yield* Deferred.await(running);
+      yield* finish;
+      harness.setProjection(other);
+      yield* service.start({ threadId, runId });
+      expect(harness.startRootRun).toHaveBeenCalledTimes(2);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
+effectIt.effect("keeps checkout reservations local to the running server instance", () =>
   Effect.gen(function* () {
     const worktreePath = "/tmp/provider-start-shared-checkout";
     const turnEntered = yield* Deferred.make<void>();

@@ -4731,7 +4731,8 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Switching branch...",
-  "c74eac64ba75ee6b": "Another thread is working in this checkout. Changes are shared.",
+  "3628a6a1a50e89fe": "Checkout in use by {thread}. Wait or use a new worktree.",
+  "495d1aa6783d66b9": "Shared checkout with {thread}",
   "bfb226487ee3e3da": "Attached thread unavailable",
   "3d047cec50a41e9f": "\"{title}\" is on another machine. Switch back to its machine or remove it from the draft.",
   "6c43021ec1cd0d05": "\"{title}\" is on another machine. Switch back to {owner} or remove it from the draft.",

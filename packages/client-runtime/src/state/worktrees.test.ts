@@ -3,6 +3,7 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import {
   getOrphanedWorktreePathForThread,
   groupWorktreeThreads,
+  sharedCheckout,
   staleInventoryTargets,
   unsettledCheckoutThreads,
 } from "./worktrees.ts";
@@ -164,3 +165,59 @@ it.each([
     assert.equal(getOrphanedWorktreePathForThread(threads, id), expected);
   },
 );
+
+it("shows an unsettled checkout peer, prioritizes a running one and ignores the open chat", () => {
+  const project = {
+    id: ProjectId.make("atlas"),
+    environmentId: EnvironmentId.make("local"),
+    workspaceRoot: "/repo",
+  };
+  const self = {
+    id: ThreadId.make("here"),
+    projectId: project.id,
+    environmentId: project.environmentId,
+    worktreePath: null,
+    title: "Here",
+    lineage: {
+      rootThreadId: ThreadId.make("here"),
+      parentThreadId: null,
+      relationshipToParent: null,
+    },
+    archivedAt: null,
+    settledOverride: null,
+    source: { activityRunStatus: null },
+  };
+  const another = { ...self, id: ThreadId.make("there"), title: "There" };
+  const input = { project, threadId: self.id, worktreePath: null };
+  const unrelated = [
+    self,
+    { ...another, worktreePath: "/wt" },
+    { ...another, environmentId: EnvironmentId.make("other") },
+    { ...another, projectId: ProjectId.make("other") },
+    { ...another, settledOverride: "settled" as const },
+    { ...another, archivedAt: "yesterday" },
+    {
+      ...another,
+      lineage: {
+        rootThreadId: self.id,
+        parentThreadId: self.id,
+        relationshipToParent: "subagent" as const,
+      },
+    },
+  ];
+  assert.isNull(sharedCheckout({ ...input, threads: unrelated }));
+  assert.deepEqual(sharedCheckout({ ...input, threads: [another] }), {
+    title: "There",
+    busy: false,
+  });
+  const busy = { ...another, title: "Release", source: { activityRunStatus: "waiting" as const } };
+  assert.deepEqual(sharedCheckout({ ...input, threads: [another, busy] }), {
+    title: "Release",
+    busy: true,
+  });
+  assert.equal(
+    sharedCheckout({ ...input, worktreePath: "/wt", threads: [{ ...busy, worktreePath: "/wt/" }] })
+      ?.title,
+    "Release",
+  );
+});

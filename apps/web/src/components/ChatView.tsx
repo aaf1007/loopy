@@ -3866,11 +3866,15 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
-                    {isLocalDraftThread &&
-                      activeProject &&
+                    {activeProject &&
                       !activeProjectIsScratch &&
+                      !checkoutPending &&
+                      sideChatParentRef === null &&
+                      isGitRepo &&
+                      multipleModelSelections === null &&
                       (activeWorktreePath || envMode === "local") && (
                         <SharedCheckoutNotice
+                          threadId={activeThread.id}
                           project={activeProject}
                           worktreePath={activeWorktreePath}
                         />

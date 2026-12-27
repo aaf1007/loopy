@@ -1,7 +1,6 @@
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { isCheckoutBusy } from "@t3tools/client-runtime/state/worktrees";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { SharedCheckoutNotice } from "./SharedCheckoutNotice";
 import { MobileBotChoice, MobileBotHomeHero, useMobileHomeBot } from "./MobileBots";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
@@ -72,11 +71,7 @@ import {
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
-import {
-  useEnvironmentServerConfig,
-  useNavigationThreadShells,
-  useProjects,
-} from "../../state/entities";
+import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
 import { useProjectClone } from "../../state/projectClones";
 import { projectEnvironment } from "../../state/projects";
 import { sourceControlEnvironment } from "../../state/sourceControl";
@@ -122,20 +117,6 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 // so the project and environment pickers move into the composer controls instead.
 const SHORT_DRAFT_VIEWPORT_HEIGHT = 380;
 const HEADING_PROJECT_SLOT = "\uE000";
-
-function SharedCheckoutNotice(props: {
-  readonly project: EnvironmentProject;
-  readonly worktreePath: string | null;
-}) {
-  const gt = useGT();
-  const threads = useNavigationThreadShells();
-  if (!isCheckoutBusy({ ...props, threads })) return null;
-  return (
-    <Text accessibilityRole="alert" textRole="footnote" className="text-foreground-muted">
-      {gt("Another thread is working in this checkout. Changes are shared.")}
-    </Text>
-  );
-}
 
 function NewTaskWorkspaceIcon(props: {
   readonly workspaceMode: "local" | "worktree";
@@ -1083,6 +1064,7 @@ export function NewTaskDraftScreen(props: {
       {viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? contextControls : null}
       {selectedProject &&
       !selectedProject.isScratch &&
+      flow.isGitRepo &&
       (flow.selectedWorktreePath || flow.workspaceMode === "local") ? (
         <SharedCheckoutNotice project={selectedProject} worktreePath={flow.selectedWorktreePath} />
       ) : null}

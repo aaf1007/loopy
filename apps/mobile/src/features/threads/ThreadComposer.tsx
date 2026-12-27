@@ -1,3 +1,4 @@
+import { SharedCheckoutNotice } from "./SharedCheckoutNotice";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
@@ -752,6 +753,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         className="relative w-full self-center"
         style={{ maxWidth: props.contentMaxWidth }}
       >
+        {!props.isDraft &&
+        project &&
+        !project.isScratch &&
+        !props.selectedThread.lineage.sideChat &&
+        (props.selectedThread.branch || props.selectedThread.worktreePath) ? (
+          <SharedCheckoutNotice
+            project={project}
+            threadId={props.selectedThread.id}
+            worktreePath={props.selectedThread.worktreePath}
+          />
+        ) : null}
         {props.draftControls}
         {!isSubmissionLocked &&
         composerMenu.trigger &&

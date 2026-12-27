@@ -4729,7 +4729,8 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Byter gren...",
-  "c74eac64ba75ee6b": "En annan tråd arbetar i samma arbetskopia. Ändringar delas mellan trådarna.",
+  "3628a6a1a50e89fe": "{thread} använder den här arbetskopian. Vänta eller använd ett nytt arbetsträd.",
+  "495d1aa6783d66b9": "Delad arbetskopia med {thread}",
   "bfb226487ee3e3da": "Den bifogade tråden är inte tillgänglig",
   "3d047cec50a41e9f": "”{title}” finns på en annan dator. Byt tillbaka till dess dator eller ta bort den från utkastet.",
   "6c43021ec1cd0d05": "”{title}” finns på en annan dator. Byt tillbaka till {owner} eller ta bort den från utkastet.",
