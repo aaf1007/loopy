@@ -1,14 +1,14 @@
 ---
 name: test-t3-app
-description: Test Loopy's shared web UI through its built-in Browser panel against isolated development state. Use for browser verification, browser pairing recovery, and test fixtures. Use test-t3-desktop for native Electron and test-t3-mobile for native mobile verification.
+description: Test Loopy's shared web UI through its built-in Browser panel against isolated development state. Use for browser verification, browser pairing recovery, and test fixtures.
 ---
 
 # Test Loopy in the Browser panel
 
-Use T3's built-in Browser panel for verification. Follow the recovery steps
+Use Loopy's built-in Browser panel for verification. Follow the recovery steps
 below before declaring it unavailable. Do not install or switch to another
 automation system. For the native Electron window, use
-[test-t3-desktop](../test-t3-desktop/SKILL.md). For native mobile testing, use
+the [Electron guide](../break-feature/references/electron.md). For native mobile testing, use
 [test-t3-mobile](../test-t3-mobile/SKILL.md).
 
 ## Start the app

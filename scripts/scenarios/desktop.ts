@@ -13,7 +13,7 @@ interface Desktop {
   readonly app: ElectronApplication;
   readonly page: Page;
   readonly window: Awaited<ReturnType<ElectronApplication["browserWindow"]>>;
-  readonly t3: T3State;
+  readonly replay: T3State;
 }
 
 const closeDesktop = Effect.fn("desktop.close")(function* (app: ElectronApplication) {
@@ -79,7 +79,7 @@ export function withDesktop(check: (desktop: Desktop) => Promise<void>) {
           page.setDefaultTimeout(15_000);
           await page.waitForFunction(() => "desktopBridge" in globalThis);
           const window = await app.browserWindow(page);
-          await check({ app, page, window, t3: makeState(home, env).state });
+          await check({ app, page, window, replay: makeState(home, env).state });
         },
         catch: (cause) => new ScenarioError({ message: `Desktop check failed: ${cause}` }),
       });

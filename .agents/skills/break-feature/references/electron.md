@@ -1,48 +1,39 @@
----
-name: test-t3-desktop
-description: Verify Loopy in its native Electron desktop window on macOS. Use for desktop QA, window sizing, title bars, focus, shortcuts, IPC, and reproducing a web UI change in the built desktop app.
----
+# Native Electron checks for Loopy
 
-# Test Loopy desktop
-
-**Use a cheap model for QA**, such as Haiku or Luna, when choosing a model for
-the check. For chats inside Loopy, use the free **Replay (dev)** provider. Only
-use a live provider when the behavior depends on it, and choose its cheapest
-suitable model unless the user specifies one.
-
-For Browser panel checks use [test-t3-app](../test-t3-app/SKILL.md). For iOS or
-Android use [test-t3-mobile](../test-t3-mobile/SKILL.md).
+Use this guide when a failure depends on the desktop shell, window sizing,
+focus, shortcuts or IPC. The fixture uses the free **Replay (dev)** provider.
 
 ## Run the built app
 
-From the repository root, run `vp run --filter=@t3tools/desktop build` after
+From the repository root, run `vp run --filter=./apps/desktop build` after
 changes to the renderer, desktop shell or backend. The primary agent runs the
 native check on a Mac with a graphical session.
 
-[withDesktop](../../../scripts/scenarios/desktop.ts) launches the checkout's
+[withDesktop](../../../../scripts/scenarios/desktop.ts) launches the checkout's
 Electron build with its bundled server, a temporary OS profile, a test keychain
 and a fresh Loopy home. It skips onboarding, disables paid providers, and closes
 the app and removes the profile when the callback exits, including on failure.
 Keep evidence outside that profile. Never point the fixture at an installed app
 or a live data directory.
 
-Adapt the callback to the feature. This example opens two Replay chats, drags
-one to the right edge and checks that the original draft survived.
+Adapt the callback to the feature. This example cancels a drag just before the
+drop, retries it, then checks that the original draft survived.
 
 ```sh
 node --input-type=module <<'JS'
 import { withDesktop } from "./scripts/scenarios/desktop.ts";
+import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const out = await mkdtemp(join(tmpdir(), "loopy-proof-"));
 console.log("Screenshots", out);
-await withDesktop(async ({ app, page, window, t3 }) => {
+await withDesktop(async ({ app, page, window, replay }) => {
   console.log("Electron", await app.evaluate(() => process.versions.electron));
   await window.evaluate(w => w.setBounds({ width: 1100, height: 780 }));
-  const project = await t3.project("atlas");
-  const chat = title => t3.thread({ project, title, messages: [title] });
+  const project = await replay.project("atlas");
+  const chat = title => replay.thread({ project, title, messages: [title] });
   const left = await chat("Map the project");
   const right = await chat("Review the changes");
   const row = t => page.locator(`[data-sidebar-row$=":${t.threadId}"]`);
@@ -56,16 +47,23 @@ await withDesktop(async ({ app, page, window, t3 }) => {
   await capture("before");
   const from = await row(right).boundingBox();
   const to = await pane(left).boundingBox();
-  await page.mouse.move(from.x + 72, from.y + from.height / 2);
-  await page.mouse.down();
-  try {
-    await page.mouse.move(from.x + 88, from.y + from.height / 2);
-    await page.mouse.move(to.x + to.width - 45, to.y + to.height / 2, { steps: 12 });
-    await page.locator('[data-thread-drop-preview="right"]').waitFor();
-  } finally {
-    await page.mouse.up();
+  const preview = page.locator('[data-thread-drop-preview="right"]');
+  for (const action of ["cancel", "drop"]) {
+    await page.mouse.move(from.x + 72, from.y + from.height / 2);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(from.x + 88, from.y + from.height / 2);
+      await page.mouse.move(to.x + to.width - 45, to.y + to.height / 2, { steps: 12 });
+      await preview.waitFor();
+      if (action === "cancel") await page.keyboard.press("Escape");
+    } finally {
+      await page.mouse.up();
+    }
+    await preview.waitFor({ state: "hidden" });
+    if (action === "cancel") assert.equal(await pane(right).count(), 0);
   }
   await editor(right).waitFor();
+  assert.equal(await page.locator("[data-thread-pane]").count(), 2);
   await editor(left).filter({ hasText: "Keep this draft" }).waitFor();
   await capture("after");
 });
@@ -80,10 +78,10 @@ JS
   errors during continuous pointer movement.
 - Switch between the affected views, type distinct drafts, use the relevant
   keyboard shortcuts and check where focus and any sent message land. Use
-  `t3.thread` with `model: "approval"` or `"question"` for pending-input states.
+  `replay.thread` with `model: "approval"` or `"question"` for pending-input states.
 - For split chats, also try a nested split, a resize mid-drag, Escape, dropping
   on the composer, and switching panes during a draft's first send. See the
-  [web scenario](../../../scripts/scenarios/sidebar-thread-splits.e2e.ts) for the expected results.
+  [web scenario](../../../../scripts/scenarios/sidebar-thread-splits.e2e.ts) for the expected results.
 - Inspect the screenshots. Report the Electron build, actions, results and any
   gaps. Renderer captures omit OS decorations. For physical title-bar dragging,
   traffic-light clicks or switching between Mac apps, use native input when
