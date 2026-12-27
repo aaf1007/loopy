@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Loopy Desktop"
+  short_description: "Check native Loopy windows with isolated Replay chats"
+  default_prompt: "Use $test-t3-desktop to verify the affected flow in Loopy’s native Electron window using a cheap model and free Replay fixtures."

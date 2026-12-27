@@ -50,7 +50,10 @@ export const SCENARIO_MACHINE_ENV = {
 
 const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
-export const prepareHome = Effect.fn("startApp.prepareHome")(function* (home: string) {
+export const prepareHome = Effect.fn("startApp.prepareHome")(function* (
+  home: string,
+  options?: { readonly replayAgentPath: string },
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.remove(home, { recursive: true, force: true });
@@ -66,20 +69,37 @@ export const prepareHome = Effect.fn("startApp.prepareHome")(function* (home: st
   const noModel = path.join(home, "bin/no-model");
   yield* fs.writeFileString(noModel, "#!/bin/sh\necho 'scenarios run no model' >&2\nexit 1\n");
   yield* fs.chmod(noModel, 0o755);
+  // The bundled desktop server cannot discover the checkout's replay agent beside its entry point.
+  const replay = options
+    ? {
+        devReplay: {
+          displayName: "Replay (dev)",
+          driver: "acpRegistry",
+          config: {
+            source: "local",
+            commandPath: yield* HostProcess.ExecutablePath,
+            commandArgs: [options.replayAgentPath],
+          },
+        },
+      }
+    : {};
   yield* fs.writeFileString(
     path.join(home, "userdata/settings.json"),
     yield* encodeSettings({
       defaultModelSelection: REPLAY,
-      providerInstances: Object.fromEntries(
-        REAL_PROVIDERS.map((driver) => [
-          driver,
-          {
+      providerInstances: {
+        ...replay,
+        ...Object.fromEntries(
+          REAL_PROVIDERS.map((driver) => [
             driver,
-            enabled: false,
-            ...(driver === "codex" ? { config: { binaryPath: noModel } } : {}),
-          },
-        ]),
-      ),
+            {
+              driver,
+              enabled: false,
+              ...(driver === "codex" ? { config: { binaryPath: noModel } } : {}),
+            },
+          ]),
+        ),
+      },
     }),
   );
 });
