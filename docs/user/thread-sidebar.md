@@ -115,8 +115,33 @@ You can also focus the divider and use the arrow keys. Maximize a pane to work
 in it alone, then restore the layout. If the window gets too small for all the
 panes, Loopy shows the active chat until there’s room again.
 
-Closing a pane leaves the conversation and its draft in place. The layout
-stays in this window until you leave the chat workspace or reload.
+Closing a pane leaves the conversation and its draft in place. When one pane
+remains, it becomes a regular chat again.
+
+### Keep several split views
+
+To start another layout, select threads with Cmd-click on macOS or Ctrl-click
+on Windows and Linux. Right-click the selection and choose **Open in new split
+view**. The selected threads must fit in the available space. Use the menu on
+the group to name it.
+
+Choose a group in the sidebar to return to its last focused pane. Opening a
+thread from another group switches to that group. Opening an ungrouped thread
+replaces the focused pane. The previous thread goes back to its usual place in
+the sidebar. Loopy remembers your groups, pane sizes, and focus in this browser
+or desktop app when you restart. Tabs in the same browser profile share groups
+and can focus different chats.
+
+Threads in a group show their activity there. In Inbox, the **Working** count
+shows separately how many are in split views. Choose a group's attention
+indicator to open a thread that needs you. Use **Show all** to see every
+thread in a large group.
+
+Use a pane’s sidebar menu to move it to another group or close it. If the
+destination is dimmed, enlarge the window to make room for another pane.
+To return all the threads to their usual places, choose **Dissolve split view**
+from the group menu. This keeps all conversations and drafts and lets work
+continue.
 
 ## Pin and reorder threads
 

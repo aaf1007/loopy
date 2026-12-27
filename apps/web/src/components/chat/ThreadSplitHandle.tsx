@@ -9,10 +9,12 @@ export function ThreadSplitHandle({
   divider,
   origin,
   onResize,
+  onPreview,
 }: {
   divider: ThreadDivider;
   origin: number;
   onResize: (id: number, ratio: number) => void;
+  onPreview: (id: number, ratio: number | null) => void;
 }) {
   const gt = useGT();
   const { axis, bounds, offset, min, max } = divider;
@@ -22,7 +24,12 @@ export function ThreadSplitHandle({
     if (length > 0) onResize(divider.id, Math.min(max, Math.max(min, size)) / length);
     return size;
   };
-  const resizeAtPointer = useStableCallback((position: number) => resize(position - origin));
+  const resizeAtPointer = useStableCallback((position: number) => {
+    const size = position - origin;
+    if (length > 0) onPreview(divider.id, Math.min(max, Math.max(min, size)) / length);
+    return size;
+  });
+  const finishResize = useStableCallback(resize);
   const {
     ref,
     refresh,
@@ -36,6 +43,8 @@ export function ThreadSplitHandle({
     size: origin + offset,
     bounds: { min: origin + min, max: origin + max },
     resize: resizeAtPointer,
+    finish: finishResize,
+    cleanup: () => onPreview(divider.id, null),
   }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the captured pointer over the divider if the window or sidebar moves during a drag
   useLayoutEffect(

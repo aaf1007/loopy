@@ -26,10 +26,13 @@ describe("sidebar list motion", () => {
     const above = rows[7]!;
     const before = above.getBoundingClientRect().top;
 
+    rows[8]!.dataset.sidebarRow = "env:thread";
     rows[8]!.remove();
     motion.update(true);
     for (const animation of above.getAnimations()) animation.pause();
 
     expect(above.getBoundingClientRect().top).toBe(before);
+    expect(list.querySelector("[inert]")).not.toBeNull();
+    expect(list.querySelector("[data-sidebar-row]")).toBeNull();
   });
 });

@@ -5,6 +5,10 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { currentGroup, focusedPane, useSplitViews } from "../components/chat/splitViews";
+import { threadPanes } from "../components/chat/threadLayout";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { buildThreadRouteParams } from "../threadRoutes";
 import { isElectron } from "../env";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
@@ -59,6 +63,37 @@ function IndexDraftLanding() {
     if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
       return;
     }
+    const saved = useSplitViews.getState();
+    const group = saved.routeKey === null ? currentGroup(saved) : undefined;
+    if (group) {
+      const pane = [focusedPane(group), ...threadPanes(group.layout)].find(({ target }) =>
+        target.kind === "draft"
+          ? useComposerDraftStore.getState().getDraftSession(target.draftId)
+          : threads.some(
+              (thread) =>
+                thread.environmentId === target.threadRef.environmentId &&
+                thread.id === target.threadRef.threadId,
+            ),
+      );
+      if (pane) {
+        startedAttemptRef.current = attempt;
+        const { target } = pane;
+        if (target.kind === "server")
+          void router.navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(target.threadRef),
+            replace: true,
+          });
+        else
+          void router.navigate({
+            to: "/draft/$draftId",
+            params: { draftId: target.draftId },
+            replace: true,
+          });
+        return;
+      }
+      if (!bootstrapped) return;
+    }
     const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
     if (readProject(projectRef) === null) {
       return;
@@ -73,7 +108,7 @@ function IndexDraftLanding() {
       .catch(() => {
         setStartState((state) => ({ ...state, failed: true }));
       });
-  }, [attempt, handleNewThread, mostRecentProject]);
+  }, [attempt, handleNewThread, mostRecentProject, router, threads, bootstrapped]);
 
   if (mostRecentProject !== null) {
     return startState.failed ? (
