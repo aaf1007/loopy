@@ -45,10 +45,6 @@ Open **Changes** beside the conversation. Select the pencil to edit the working 
 
 [Review a single turn or compare the whole branch](./docs/user/source-control.md), then commit, push and open a pull request from Loopy.
 
-## Organize projects with profiles
-
-Save a group of projects as a [profile](./docs/user/profiles.md), such as one for work and one for personal projects. Switch between them from the bottom of the sidebar. The open conversation, your unsent draft and any running agents stay as they are.
-
 ## Keep a bot for recurring work
 
 Give a [bot](./docs/user/bots.md) a name, standing instructions and a model. Talk to it in its own Home chat, or bring it into a thread to review code. You decide what it remembers and which MCP tools it can use.

@@ -20,7 +20,7 @@ import { serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { botHostIssue, type BotRef } from "./botTeams";
+import { botHostIssue } from "./botAvailability";
 
 export function useBots(environmentId: EnvironmentId, enabled = true) {
   const host = useEnvironment(environmentId);
@@ -38,20 +38,10 @@ export function useBots(environmentId: EnvironmentId, enabled = true) {
     ...query,
     data: query.isSuccess ? query.data : null,
     host: host?.label ?? environmentId,
-    homeAvailable: !!host?.serverConfig?.scratchWorkspaceRoot,
     issue: issue ?? (query.error ? msg("Bot unavailable") : null),
     available: !issue,
     manage: !issue && manage,
   };
-}
-
-export function useBotMember({ environmentId, botId }: BotRef) {
-  const directory = useBots(environmentId);
-  const bot = directory.data?.bots.find((candidate) => candidate.id === botId);
-  const issue =
-    directory.issue ??
-    (!directory.data ? msg("Loading…") : !bot ? msg("Bot no longer available") : null);
-  return { ...directory, bot, issue };
 }
 
 /** The bot whose Home `selection` names, once the bot list has loaded. */

@@ -16,7 +16,6 @@ Review the audience before hosting the full site.
 - [Install T3 Code](./user/install.md)
 - [Messages and context](./user/composer.md)
 - [Working with threads](./user/thread-sidebar.md)
-- [Project profiles](./user/profiles.md)
 - [Bots, memory and MCP connectors](./user/bots.md)
 - [See a project's work](./user/work.md)
 - [Design a visual workflow](./user/studio.md)

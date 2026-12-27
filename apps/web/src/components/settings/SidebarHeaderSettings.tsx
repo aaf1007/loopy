@@ -24,7 +24,7 @@ import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayo
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
-export const OTTER_LABELS: Record<SidebarOtter, string> = {
+const OTTER_LABELS: Record<SidebarOtter, string> = {
   floating: msg("Floating", { $context: "an otter floating on its back" }),
   sunny: msg("Sunny", { $context: "otter name" }),
   scout: msg("Scout", { $context: "otter name" }),
@@ -35,7 +35,7 @@ export const OTTER_LABELS: Record<SidebarOtter, string> = {
   icon: msg("App icon"),
 };
 
-export const SCENE_LABELS: Record<SidebarScene, string> = {
+const SCENE_LABELS: Record<SidebarScene, string> = {
   "golden-hour": msg("Golden hour"),
   "kelp-bay": msg("Kelp bay"),
   aurora: msg("Aurora", { $context: "northern lights scene" }),
@@ -147,7 +147,7 @@ export function SidebarHeaderSettings() {
   );
 }
 
-export function headerNotice(
+function headerNotice(
   stage: ReturnType<typeof resolveSidebarStageBackdropVariant>,
   mode: EnvironmentIdentificationMode,
   gt: ReturnType<typeof useGT>,
@@ -159,13 +159,7 @@ export function headerNotice(
   return null;
 }
 
-export function SidebarHeaderPreview({
-  otter,
-  scene,
-}: {
-  otter: SidebarOtter;
-  scene: SidebarScene;
-}) {
+function SidebarHeaderPreview({ otter, scene }: { otter: SidebarOtter; scene: SidebarScene }) {
   return (
     <div
       aria-hidden

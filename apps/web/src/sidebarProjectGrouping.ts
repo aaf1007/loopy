@@ -11,11 +11,6 @@ import {
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import {
-  createProjectScopeResolver,
-  type ResolvedProjectScope,
-} from "@t3tools/client-runtime/state/project-profiles";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "./i18n/messages";
@@ -128,88 +123,6 @@ export function resolveSidebarProjectScopeKeys(input: {
   ];
 }
 
-export function createSidebarProjectScopeResolver(input: {
-  readonly groups: readonly SidebarProjectSnapshot[];
-  readonly projects: readonly Project[];
-  readonly settings: ProjectGroupingSettings;
-  readonly connectedEnvironmentIds: readonly EnvironmentId[];
-  readonly canClearMissingScope: boolean;
-}) {
-  return createProjectScopeResolver({
-    groups: input.groups.map(({ projectKey, archived, memberProjectRefs }) => ({
-      key: projectKey,
-      archived,
-      memberProjectRefs,
-    })),
-    projects: input.projects,
-    connectedEnvironmentIds: input.connectedEnvironmentIds,
-    resolveMissingKey: (key) => resolveSidebarProjectScopeKey({ ...input, key }),
-  });
-}
-
-function sidebarMemberPresence(
-  members: readonly SidebarProjectGroupMember[],
-  primaryEnvironmentId: EnvironmentId | null,
-) {
-  const remoteMembers = members.filter(
-    (member) => primaryEnvironmentId !== null && member.environmentId !== primaryEnvironmentId,
-  );
-  const environmentPresence: EnvironmentPresence =
-    remoteMembers.length === 0
-      ? "local-only"
-      : remoteMembers.length === members.length
-        ? "remote-only"
-        : "mixed";
-  const remoteEnvironmentLabels = [
-    ...new Set(
-      remoteMembers.flatMap((member) => (member.environmentLabel ? [member.environmentLabel] : [])),
-    ),
-  ];
-  return { remoteMembers, environmentPresence, remoteEnvironmentLabels };
-}
-
-/** A repository can still have a folder when only one of its hosts is available. */
-export function scopedSidebarProjectGroups(
-  groups: readonly SidebarProjectSnapshot[],
-  scope: ResolvedProjectScope,
-  primaryEnvironmentId: EnvironmentId | null,
-): SidebarProjectSnapshot[] {
-  if (scope.kind === "all") return [];
-  const included = new Set(scope.projectKeys);
-  return groups.flatMap((group) => {
-    if (!included.has(group.projectKey)) return [];
-    if (scope.kind === "manual") return [group];
-    const memberProjectRefs = group.memberProjectRefs.filter((ref) =>
-      scope.scopedProjectKeys.has(scopedProjectKey(ref)),
-    );
-    if (memberProjectRefs.length === group.memberProjectRefs.length) return [group];
-    const memberProjects = group.memberProjects.filter((member) =>
-      scope.scopedProjectKeys.has(`${member.environmentId}:${member.id}`),
-    );
-    const representative =
-      memberProjects.find(
-        (member) => member.environmentId === group.environmentId && member.id === group.id,
-      ) ?? memberProjects[0];
-    if (!representative) return [];
-    const { environmentPresence, remoteEnvironmentLabels } = sidebarMemberPresence(
-      memberProjects,
-      primaryEnvironmentId,
-    );
-    return [
-      {
-        ...group,
-        ...representative,
-        environmentPresence,
-        remoteEnvironmentLabels,
-        memberProjectRefs,
-        memberProjects,
-        groupedProjectCount: memberProjects.length,
-        pinned: memberProjects.some((member) => member.pinnedAt != null),
-      },
-    ];
-  });
-}
-
 export function buildPhysicalToLogicalProjectKeyMap(input: {
   projects: ReadonlyArray<Project>;
   settings: ProjectGroupingSettings;
@@ -264,10 +177,20 @@ export function buildSidebarProjectSnapshots(
           member.id === group.representative.id,
       ) ?? members[0]!;
 
-    const { remoteMembers, environmentPresence, remoteEnvironmentLabels } = sidebarMemberPresence(
-      members,
-      input.primaryEnvironmentId,
+    const hasLocal =
+      input.primaryEnvironmentId !== null &&
+      members.some((member) => member.environmentId === input.primaryEnvironmentId);
+    const hasRemote =
+      input.primaryEnvironmentId !== null
+        ? members.some((member) => member.environmentId !== input.primaryEnvironmentId)
+        : false;
+    const remoteMembers = members.filter(
+      (member) =>
+        input.primaryEnvironmentId !== null && member.environmentId !== input.primaryEnvironmentId,
     );
+    const remoteEnvironmentLabels = remoteMembers
+      .flatMap((member) => (member.environmentLabel ? [member.environmentLabel] : []))
+      .filter((label, index, labels) => labels.indexOf(label) === index);
     const isDesktopLocal = input.isDesktopLocalEnvironment ?? (() => false);
     const isWsl = input.isWslEnvironment ?? (() => false);
     const allRemoteMembersAreDesktopLocal =
@@ -281,7 +204,8 @@ export function buildSidebarProjectSnapshots(
       projectKey: group.key,
       displayName: group.label,
       groupedProjectCount: members.length,
-      environmentPresence,
+      environmentPresence:
+        hasLocal && hasRemote ? "mixed" : hasRemote ? "remote-only" : "local-only",
       allRemoteMembersAreDesktopLocal,
       allRemoteMembersAreWsl,
       memberProjects: members,

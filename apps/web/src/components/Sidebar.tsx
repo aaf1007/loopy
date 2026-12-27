@@ -43,7 +43,6 @@ import {
   createInboxReturnTracker,
   isThreadWorking,
 } from "@t3tools/client-runtime/state/thread-inbox";
-import { projectSelection } from "@t3tools/client-runtime/state/project-profiles";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   nextShownOrder,
@@ -59,6 +58,7 @@ import {
 } from "@t3tools/client-runtime/state/models";
 import {
   parseScopedThreadKey,
+  scopedProjectKey,
   scopeProjectRef,
   scopeThreadRef,
   scopedThreadKey,
@@ -118,10 +118,6 @@ import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import {
-  useSidebarProfileExpansion,
-  useSidebarProfileScroll,
-} from "./sidebar/useSidebarProfileView";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
   pickableProjectGroups,
@@ -130,8 +126,7 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
-  createSidebarProjectScopeResolver,
-  scopedSidebarProjectGroups,
+  resolveSidebarProjectScopeKeys,
   getSidebarProjectSettingsKey,
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
@@ -291,7 +286,6 @@ import {
 } from "./ui/combobox";
 import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
-import { ProfileCatchUp } from "./sidebar/ProfileCatchUp";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipProvider } from "./ui/tooltip";
 import {
@@ -397,22 +391,13 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const SETTLED_TAIL_INITIAL_COUNT = 10;
 const SETTLED_TAIL_PAGE_COUNT = 25;
-function useShelfExpansion(
-  shelf: "settled" | "snoozed" | "working",
-  expansion: ReturnType<typeof useSidebarProfileExpansion>,
-) {
-  const [saved, setSaved] = useLocalStorage(
+function useShelfExpansion(shelf: "settled" | "snoozed" | "working") {
+  const [expanded, setExpanded] = useLocalStorage(
     `t3code:sidebar:${shelf}-expanded`,
     false,
     Schema.Boolean,
   );
-  const key = `shelf:${shelf}`;
-  const expanded = expansion ? (expansion.expandedById[key] ?? false) : saved;
-  const toggle = () => {
-    if (expansion) expansion.setExpanded(key, !expanded);
-    else setSaved((value) => !value);
-  };
-  return [expanded, toggle] as const;
+  return [expanded, () => setExpanded((value) => !value)] as const;
 }
 
 const inboxReturns = createInboxReturnTracker();
@@ -507,7 +492,6 @@ function routeThreadOnly(
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
-  readonly profileId: string | null;
   readonly projectIdsByEnvironment: ReadonlyMap<EnvironmentId, readonly ProjectId[]> | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
@@ -555,37 +539,21 @@ function useSidebarThreads(input: {
   const nowMinute = useNowMinute();
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const expansion = useSidebarProfileExpansion(input.profileId);
-  const [settledShelfExpanded, toggleSettledShelf] = useShelfExpansion("settled", expansion);
-  const [snoozedShelfExpanded, toggleSnoozedShelf] = useShelfExpansion("snoozed", expansion);
-  const [workingShelfExpanded, toggleWorkingShelf] = useShelfExpansion("working", expansion);
+  const [settledShelfExpanded, toggleSettledShelf] = useShelfExpansion("settled");
+  const [snoozedShelfExpanded, toggleSnoozedShelf] = useShelfExpansion("snoozed");
+  const [workingShelfExpanded, toggleWorkingShelf] = useShelfExpansion("working");
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
-  const folderExpanded = (group: SidebarProjectSnapshot) =>
-    expansion
-      ? (expansion.expandedById[sidebarFolderRowId(group.projectKey)] ?? true)
-      : resolveProjectExpanded(projectExpandedById, sidebarFolderExpansionKeys(group));
-  // Keep the pages the user expanded in each profile. A manual filter still starts fresh.
-  const [settledCounts, setSettledCounts] = useState<ReadonlyMap<string | null, number>>(
-    () => new Map(),
-  );
-  const [manualTail, setManualTail] = useState({
+  const [settledTail, setSettledTail] = useState({
     scopeKey: projectScopeKey,
     count: SETTLED_TAIL_INITIAL_COUNT,
   });
-  if (manualTail.scopeKey !== projectScopeKey) {
-    setManualTail({ scopeKey: projectScopeKey, count: SETTLED_TAIL_INITIAL_COUNT });
+  if (settledTail.scopeKey !== projectScopeKey) {
+    setSettledTail({ scopeKey: projectScopeKey, count: SETTLED_TAIL_INITIAL_COUNT });
   }
-  const manual = input.profileId === null && projectScopeKey !== null;
-  const settledVisibleCount = manual
-    ? manualTail.count
-    : (settledCounts.get(input.profileId) ?? SETTLED_TAIL_INITIAL_COUNT);
-  const showMoreSettled = () => {
-    const count = settledVisibleCount + SETTLED_TAIL_PAGE_COUNT;
-    if (manual) setManualTail({ scopeKey: projectScopeKey, count });
-    else setSettledCounts(new Map(settledCounts).set(input.profileId, count));
-  };
+  const settledVisibleCount =
+    settledTail.scopeKey === projectScopeKey ? settledTail.count : SETTLED_TAIL_INITIAL_COUNT;
 
   const partition = partitionSidebarThreads({
     threads,
@@ -656,7 +624,12 @@ function useSidebarThreads(input: {
           // No project's threads form the Threads section, which has no header to reopen it.
           const foldsAll = foldAllFolders && folder.group.isScratch !== true;
           const collapsed =
-            foldsAll || (folder.group.isScratch !== true && !folderExpanded(folder.group));
+            foldsAll ||
+            (folder.group.isScratch !== true &&
+              !resolveProjectExpanded(
+                projectExpandedById,
+                sidebarFolderExpansionKeys(folder.group),
+              ));
           return {
             group: folder.group,
             collapsed,
@@ -682,7 +655,6 @@ function useSidebarThreads(input: {
     refreshWorktrees,
   } = useSidebarWorktrees({
     folders: flatFolders,
-    expansion,
     threads,
     pinnedThreads,
     serverConfigs,
@@ -728,7 +700,11 @@ function useSidebarThreads(input: {
     settledCount,
     olderSettledShelf,
     hiddenSettledCount: Math.max(0, settledCount - visibleSettledThreads.length),
-    showMoreSettled,
+    showMoreSettled: () =>
+      setSettledTail((current) => ({
+        scopeKey: current.scopeKey,
+        count: current.count + SETTLED_TAIL_PAGE_COUNT,
+      })),
     settledShelfExpanded,
     toggleSettledShelf,
     snoozedShelfExpanded,
@@ -741,9 +717,8 @@ function useSidebarThreads(input: {
     toggleInactiveWorktrees,
     refreshWorktrees,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
-      const expanded = !folderExpanded(group);
-      if (expansion) expansion.setExpanded(sidebarFolderRowId(group.projectKey), expanded);
-      else setProjectExpanded(sidebarFolderExpansionKeys(group), expanded);
+      const keys = sidebarFolderExpansionKeys(group);
+      setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
     },
     renderedSettledThreads,
     visibleSnoozedThreads,
@@ -1151,8 +1126,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const environmentMachineById = useEnvironmentMachines();
   const projectGroupsRef = useRef(projectGroups);
-  const selection = useUiStateStore(useShallow(projectSelection));
-  const profileId = selection.kind === "profile" ? selection.profile.id : null;
+  const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
   const [projectScopeMenuState, dispatchProjectScopeMenu] = useReducer(
     reduceSidebarProjectScopeMenuState,
@@ -1225,15 +1199,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   };
+  // A scope whose project is gone reads as all projects once every snapshot has
+  // loaded. The stored keys are left alone, so the scope returns with its project.
+  // An archived project's scope reads as all projects, matching the menu.
   const scopeGroups = pickableProjectGroups(projectGroups);
-  const resolveScope = createSidebarProjectScopeResolver({
+  const archivedProjectKeys = new Set(
+    projectGroups.filter((project) => project.archived).map((project) => project.projectKey),
+  );
+  const chosenProjectScopeKeys = resolveSidebarProjectScopeKeys({
     groups: projectGroups,
-    projects,
+    keys: persistedProjectScopeKeys,
     settings: projectGroupingSettings,
-    connectedEnvironmentIds,
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
-  });
-  const chosenScope = resolveScope(selection);
+  }).filter((key) => !archivedProjectKeys.has(key));
+  const chosenProjectGroups = scopeGroups.filter((project) =>
+    chosenProjectScopeKeys.includes(project.projectKey),
+  );
+  const chosenProjectRefs = chosenProjectGroups.flatMap((project) => project.memberProjectRefs);
+  const chosenScopeProjectKeys = chosenProjectScopeKeys.length
+    ? new Set(chosenProjectRefs.map(scopedProjectKey))
+    : null;
   const threads = useQuietThreadShells();
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
@@ -1253,38 +1238,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
 
-  // History, the palette and links can open a hidden thread. Render the wider list
-  // on the first frame of the new route so the active row's ref can scroll to it.
+  // History, the palette and links can open a thread the scope hides or the list
+  // scrolled away; a remount starts at the top, so each mount scrolls to the open
+  // thread once. Render decides the widening, so the first frame of the new route
+  // already lists the row; the active row's ref callback scrolls to it.
   const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRowThreadKey,
-    targetKey:
-      routeThreadKey ?? (routeTarget?.kind === "draft" ? `draft:${routeTarget.draftId}` : null),
-    profileId,
     routeKeyInPlace,
     isSearching: isSearchingThreads,
-    scopedProjectKeys: chosenScope.scopedProjectKeys,
+    scopedProjectKeys: chosenScopeProjectKeys,
     delegatedUnderParent,
     findThread: (key) => threads.find((candidate) => threadShellKey(candidate) === key),
   });
-  if (revealWidensScope && isSearchingThreads) {
-    setThreadSearchQuery("");
-    setSearchHighlightKey(null);
-  }
-  const scope = revealWidensScope ? resolveScope({ kind: "all" }) : chosenScope;
-  const { projectKeys: projectScopeKeys, scopedProjectKeys } = scope;
-  const emptyProfile = scope.kind === "profile" && scope.projectRefs.length === 0;
+  const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey =
-    scope.kind === "all" ? null : JSON.stringify([profileId, scope.projectKeys, scope.projectRefs]);
-  const visibleProfileId = scope.kind === "profile" ? profileId : null;
-  useSidebarProfileScroll({
-    content: sidebarContentRef,
-    profileId: visibleProfileId,
-    manual: scope.kind === "manual",
-    searching: isSearchingThreads,
-    unavailable: emptyProfile,
-    revealing: revealWidensScope,
-  });
+    projectScopeKeys.length === 0 ? null : JSON.stringify([projectScopeKeys, chosenProjectRefs]);
   const toggleProjectScopeKey = (key: string) =>
     setProjectScopeKeys(
       projectScopeKeys.includes(key)
@@ -1317,7 +1286,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectScopeMenuState.open,
   );
   const selectedProjectScopeItem =
-    projectScopeKeys.length > 1 || emptyProfile
+    projectScopeKeys.length > 1
       ? null
       : (projectScopeItems.find((item) => item.value === (projectScopeKeys[0] ?? "all")) ??
         projectScopeItems.find((item) => item.value === "all")!);
@@ -1327,11 +1296,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     matches: (item, query) =>
       projectScopeFilter.contains(item, query, (candidate) => candidate.label),
   });
-  const scopedProjectGroups = scopedSidebarProjectGroups(scopeGroups, scope, primaryEnvironmentId);
+  const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
+  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   const projectIdsByEnvironment =
-    scope.kind === "all" ? null : new Map<EnvironmentId, ProjectId[]>();
+    scopedProjectKeys === null ? null : new Map<EnvironmentId, ProjectId[]>();
   if (projectIdsByEnvironment) {
-    for (const { environmentId, projectId } of scope.projectRefs) {
+    for (const { environmentId, projectId } of chosenProjectRefs) {
       const ids = projectIdsByEnvironment.get(environmentId);
       if (ids) ids.push(projectId);
       else projectIdsByEnvironment.set(environmentId, [projectId]);
@@ -1410,7 +1380,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // The Projects layout's groups in display order: open projects, archived ones with active
   // threads, then No project. A filter shows just the chosen projects.
   const projectsLayoutGroups = boringSidebarEnabled
-    ? scope.kind === "all"
+    ? scopedProjectKeys === null
       ? orderProjectsLayoutGroups(
           scopeGroups,
           projectGroups.filter((project) => project.archived),
@@ -1500,7 +1470,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeysById,
   } = useSidebarThreads({
     projectScopeKey,
-    profileId: visibleProfileId,
     projectIdsByEnvironment,
     scopedProjectKeys,
     serverConfigs,
@@ -1689,10 +1658,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   // The Projects layout lists No project's threads in a Threads section below the projects.
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
-  const scratchTargetEnvironmentId =
-    scope.kind === "profile"
-      ? (scopedProjectGroups.find((group) => group.isScratch)?.environmentId ?? null)
-      : scratchEnvironmentId(null);
+  const scratchTargetEnvironmentId = scratchEnvironmentId(null);
   const threadsFolder = projectFolders?.find((folder) => folder.group.isScratch === true) ?? null;
   const showThreadsSection =
     projectFolders !== null && (threadsFolder !== null || scratchTargetEnvironmentId !== null);
@@ -3556,9 +3522,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
-      scopedProjectGroups:
-        boringSidebarEnabled && scope.kind !== "profile" ? [] : scopedProjectGroups,
-      preferVisible: scope.kind === "profile",
+      // The folder sidebar's header button always opens the picker.
+      scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
       viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
     });
     if (scopedProjectRef) {
@@ -3567,7 +3532,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return;
     }
     if (
-      (!emptyProfile || event?.shiftKey) &&
       shouldCreateNewThreadInCurrentProject(
         event?.shiftKey ?? false,
         scopeGroups.length,
@@ -3754,7 +3718,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             const project = projectGroupByScopeKey.get(item.value) ?? null;
             const isSelected = project
               ? projectScopeKeys.includes(item.value)
-              : scope.kind === "all";
+              : projectScopeKeys.length === 0;
             return (
               <ComboboxItem
                 key={item.value}
@@ -3863,7 +3827,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-            <ProfileCatchUp navigate={navigateToThread} />
           </SidebarGroup>
         }
       >
@@ -3871,17 +3834,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {!isSearchingThreads && (
             <SidebarBots active={routeThreadRef} draft={newThreadContext.activeDraftThread} />
           )}
-          {emptyProfile ? (
-            <div
-              role="status"
-              className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
-            >
-              <span>{gt("No projects available in this profile")}</span>
-              <Button size="sm" variant="outline" onClick={() => setProjectScopeKeys([])}>
-                <T>Show all projects</T>
-              </Button>
-            </div>
-          ) : isSearchingThreads ? (
+          {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <TooltipProvider
                 key="sidebar-thread-search-tooltips-150"
@@ -3965,8 +3918,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {!emptyProfile &&
-          !isSearchingThreads &&
+          {!isSearchingThreads &&
           !hasProjectFolders &&
           visibleDraftSessionCount === 0 &&
           pinnedThreads.length +

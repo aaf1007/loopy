@@ -40,7 +40,7 @@ export function useCommandPaletteThemeItems() {
     setAppearanceMode,
     setTheme,
     setThemeHalf,
-  } = useTheme("global");
+  } = useTheme();
   const themeCards = useThemeCards();
   const gt = useGT();
   const messages = useMessages();

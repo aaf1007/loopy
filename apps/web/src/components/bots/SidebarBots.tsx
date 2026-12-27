@@ -1,6 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { BotSummary, EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import type { DraftSessionState } from "~/composerDraftStore";
@@ -22,83 +22,14 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
-import { botKey, type BotRef, type BotTeam } from "./botTeams";
-import { useBotMember, useBots, useBotWrite, useOpenBotHome } from "./useBots";
-import { useActiveBotTeam } from "./useBotTeam";
+import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 type SidebarBotProps = {
   active: ScopedThreadRef | null;
   draft: DraftSessionState | null;
 };
 
-export function SidebarBots(props: SidebarBotProps) {
-  const team = useActiveBotTeam();
-  return team ? (
-    <ProfileBots key={team.profile.id} name={team.profile.name} members={team.members} {...props} />
-  ) : (
-    <AllBots {...props} />
-  );
-}
-
-function ProfileBots({
-  name,
-  members,
-  ...props
-}: SidebarBotProps & { name: string; members: BotTeam }) {
-  const gt = useGT();
-  const [expanded, setExpanded] = useState(true);
-  const [showAll, setShowAll] = useState(false);
-  const heading = gt("Bots · {profile}", { profile: name });
-  return (
-    <section className="mx-0.5 mb-1" aria-label={heading} data-testid="sidebar-bots">
-      <div className="flex items-center gap-1">
-        <CollapsibleSectionHeader expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {heading}
-        </CollapsibleSectionHeader>
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          onClick={() => {
-            setShowAll(!showAll);
-            setExpanded(true);
-          }}
-        >
-          {showAll ? gt("Profile team") : gt("All bots")}
-        </Button>
-      </div>
-      {expanded &&
-        (showAll ? (
-          <AllBots {...props} />
-        ) : (
-          members.map((member) => <TeamBot key={botKey(member)} member={member} {...props} />)
-        ))}
-    </section>
-  );
-}
-
-function TeamBot({ member, ...props }: SidebarBotProps & { member: BotRef }) {
-  const resolve = useMessages();
-  const { bot, host, issue, manage, homeAvailable } = useBotMember(member);
-  if (!bot)
-    return (
-      <div className="px-2.5 py-1 text-xs text-sidebar-muted-foreground">
-        <div className="truncate">{host}</div>
-        {issue && resolve(issue)}
-      </div>
-    );
-  return (
-    <SidebarBot
-      {...props}
-      environmentId={member.environmentId}
-      bot={bot}
-      host={host}
-      manage={manage}
-      homeAvailable={homeAvailable}
-    />
-  );
-}
-
-function AllBots({ active, draft }: SidebarBotProps) {
+export function SidebarBots({ active, draft }: SidebarBotProps) {
   const { environments } = useEnvironments();
   const capable = environments.filter((entry) => entry.serverConfig?.environment.capabilities.bots);
   return capable.map(({ environmentId, label, serverConfig }) => (
@@ -186,7 +117,6 @@ function HostBots({
 function SidebarBot({
   bot,
   environmentId,
-  host,
   active,
   draft,
   manage,
@@ -194,7 +124,6 @@ function SidebarBot({
 }: SidebarBotProps & {
   bot: BotSummary;
   environmentId: EnvironmentId;
-  host?: string;
   manage: boolean;
   homeAvailable: boolean;
 }) {
@@ -229,7 +158,6 @@ function SidebarBot({
           type="button"
           disabled={opening || (!canOpen && !manage)}
           aria-current={selected ? "page" : undefined}
-          aria-description={host}
           aria-label={
             canOpen
               ? gt("Open {name} Home", { name: bot.name })
@@ -240,9 +168,6 @@ function SidebarBot({
         >
           <BotAvatar avatar={bot.avatar} size={21} />
           <span className="min-w-0 truncate">{bot.name}</span>
-          {host && (
-            <span className="min-w-0 truncate text-xs text-sidebar-muted-foreground">{host}</span>
-          )}
           <span className="ms-auto flex shrink-0 items-center gap-1.5">
             {!bot.enabled ? (
               <span className="text-xs text-sidebar-muted-foreground">{gt("Disabled")}</span>

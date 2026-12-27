@@ -1,5 +1,3 @@
-import { projectProfileFixtures } from "@t3tools/client-runtime/state/project-profile-fixtures";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { AnyRouter } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -13,9 +11,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, stubGlobal } from "../../test/render";
-import { readNotificationFocusId, setNotificationFocus } from "../notificationFocus";
 import { NOTIFICATION_RECEIPTS_KEY } from "../threadNotifications";
-import { useUiStateStore } from "../uiStateStore";
 import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.logic";
 
 const state = vi.hoisted(() => ({
@@ -49,18 +45,6 @@ vi.mock(import("../state/shell"), async (original) => {
     environmentShell: {
       ...actual.environmentShell,
       stateValueAtom: ((id: string) => shellAtom(id)) as never,
-    },
-  };
-});
-vi.mock(import("../state/projects"), async (original) => {
-  const actual = await original();
-  return {
-    ...actual,
-    environmentProjects: {
-      ...actual.environmentProjects,
-      get projectsAtom() {
-        return projectsAtom as never;
-      },
     },
   };
 });
@@ -100,7 +84,6 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
     return () => state.settingsListeners.delete(listener);
   }) as never,
   getClientSettings: (() => ({
-    ...fixtures.settings,
     notificationMode: state.mode,
     notificationStates: state.states,
     inAppNotificationsEnabled: state.inApp,
@@ -115,10 +98,6 @@ vi.mock(import("../threadNotifications"), async (original) => ({
 
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 
-const fixtures = projectProfileFixtures();
-const projectsAtom = Atom.make<readonly EnvironmentProject[]>(fixtures.projects).pipe(
-  Atom.keepAlive,
-);
 const drainNotifications = () => navigator.locks.request(NOTIFICATION_RECEIPTS_KEY, () => {});
 
 let registry: AtomRegistry.AtomRegistry;
@@ -277,32 +256,14 @@ function setup() {
     openOtherWindow: () => {
       const other = AtomRegistry.make();
       stack.defer(() => other.dispose());
-      other.set(environmentIdsAtom, [fixtures.local]);
-      const update = (snapshot: unknown) => other.set(shellAtom(fixtures.local), snapshot);
-      update(shell({ projectId: fixtures.personal.id }));
+      other.set(environmentIdsAtom, ["one"]);
+      const update = (snapshot: unknown) => other.set(shellAtom("one"), snapshot);
+      update(shell());
       const otherWindow = new DisposableStack();
       otherWindow.defer(startThreadNotifications(other, router));
       stack.use(otherWindow);
       return { update, close: () => otherWindow.dispose() };
     },
-    useProfiles: () => {
-      const dispatch = useUiStateStore.getState().dispatchProjectProfile;
-      for (const profile of [fixtures.work, fixtures.home]) {
-        dispatch({ type: "create", profile });
-        stack.defer(() => dispatch({ type: "delete", id: profile.id }));
-      }
-      stack.defer(() => {
-        setNotificationFocus(null);
-      });
-      setNotificationFocus(fixtures.work.id);
-      testRegistry.set(environmentIdsAtom, [fixtures.local, fixtures.remote]);
-      for (const id of [fixtures.local, fixtures.remote]) {
-        testRegistry.set(shellAtom(id), shell({ projectId: fixtures.personal.id }));
-      }
-      return dispatch;
-    },
-    setProjects: (projects: readonly EnvironmentProject[]) =>
-      testRegistry.set(projectsAtom, projects),
     setEnvironmentIds: (ids: ReadonlyArray<string>) => testRegistry.set(environmentIdsAtom, ids),
     openThread: (environmentId: string, threadId: string) => {
       route.params = { environmentId, threadId };
@@ -559,121 +520,18 @@ const completion = (turnId: string, seconds = "01") => ({
   latestTurn: { turnId, state: "completed", completedAt: `2026-09-13T07:00:${seconds}.000Z` },
 });
 
-it.each([
-  { scope: "member", project: fixtures.app, quiet: false },
-  { scope: "overlap", project: fixtures.website, quiet: false },
-  { scope: "outside", project: fixtures.personal, quiet: true },
-  {
-    scope: "unknown",
-    project: { ...fixtures.website, environmentId: fixtures.local },
-    quiet: false,
-  },
-  { scope: "projectless", project: { ...fixtures.personal, isScratch: true }, quiet: false },
-])(
-  "applies Focus to $scope completions while preserving permitted urgent alerts",
-  async ({ scope, project, quiet }) => {
-    await using app = setup();
-    app.useProfiles();
-    if (scope === "projectless")
-      app.setProjects([{ ...fixtures.personal, isScratch: true }, fixtures.app]);
-    state.mode = "notifications-and-sound";
-    app.start();
-    const update = (change: Partial<typeof thread>) =>
-      state.shells.set(project.environmentId, shell({ projectId: project.id, ...change }));
-    update(completion("first"));
-    await drainNotifications();
-    expect(TestNotification.sent).toHaveLength(quiet ? 0 : 1);
-    expect(state.sound).toHaveBeenCalledTimes(quiet ? 0 : 1);
-    expect(state.badge).toHaveBeenLastCalledWith(1);
-    update({ hasPendingApprovals: true });
-    update({ hasPendingUserInput: true });
-    update({
-      latestTurn: { turnId: "failed", state: "error", completedAt: "2026-09-13T07:00:02.000Z" },
-    });
-    await drainNotifications();
-    expect(TestNotification.sent.slice(-3).map(({ title }) => title)).toEqual([
-      "Approval needed",
-      "Input needed",
-      "Thread failed",
-    ]);
-    expect(state.sound).toHaveBeenCalledTimes(quiet ? 3 : 4);
-
-    state.mode = "off";
-    state.inApp = true;
-    focused = true;
-    app.changeSettings();
-    update({ ...completion("snoozed", "03"), snoozed: true });
-    update(completion("banner", "04"));
-    update({ hasPendingUserInput: true, pendingRequestId: "next" });
-    await drainNotifications();
-    expect(state.toast).toHaveBeenCalledTimes(quiet ? 1 : 2);
-    expect(state.toast).toHaveBeenLastCalledWith(
-      expect.objectContaining({ title: "Input needed" }),
-    );
-    state.inApp = false;
-    app.changeSettings();
-    setNotificationFocus(null);
-    update(completion("disabled", "05"));
-    update({ hasPendingApprovals: true });
-    await drainNotifications();
-    expect(state.toast).toHaveBeenCalledTimes(quiet ? 1 : 2);
-    expect(state.sound).toHaveBeenCalledTimes(quiet ? 3 : 4);
-    expect(TestNotification.sent).toHaveLength(quiet ? 3 : 4);
-  },
-);
-
-it("follows membership edits, never a sidebar switch, and stops focusing a deleted profile", async () => {
+it("claims one delivery across two windows, even when one reconnects", async () => {
   await using app = setup();
-  const dispatch = app.useProfiles();
-  app.start();
-  const update = (seconds: string) =>
-    state.shells.set(
-      fixtures.local,
-      shell({ projectId: fixtures.personal.id, ...completion(seconds, seconds) }),
-    );
-  dispatch({ type: "select", id: fixtures.home.id });
-  update("01");
-  await drainNotifications();
-  expect(TestNotification.sent).toHaveLength(0);
-  dispatch({ type: "set-membership", id: fixtures.work.id, projectKeys: [fixtures.personalKey] });
-  update("02");
-  await drainNotifications();
-  expect(TestNotification.sent).toHaveLength(1);
-  dispatch({ type: "set-membership", id: fixtures.work.id, projectKeys: [fixtures.appKey] });
-  update("03");
-  dispatch({ type: "delete", id: fixtures.work.id });
-  expect(readNotificationFocusId()).toBeNull();
-  update("04");
-  await drainNotifications();
-  expect(TestNotification.sent).toHaveLength(2);
-});
-
-it("claims one delivery across two windows, even when one reconnects after Focus ends", async () => {
-  await using app = setup();
-  app.useProfiles();
   state.mode = "notifications-and-sound";
   app.start();
   const { update: other, close } = app.openOtherWindow();
-  const first = (snapshot: unknown) => state.shells.set(fixtures.local, snapshot);
-  const outside = { projectId: fixtures.personal.id };
-  const done = shell({ ...outside, ...completion("quiet") });
-  other({ ...done, status: "cached" });
-  first(done);
-  await drainNotifications();
-  setNotificationFocus(null);
-  other(done);
-  first({ ...done, status: "cached" });
-  first(done);
-  await drainNotifications();
-  expect(TestNotification.sent).toHaveLength(0);
-  expect(state.sound).not.toHaveBeenCalled();
-
-  const approval = shell({ ...outside, hasPendingApprovals: true });
+  const first = (snapshot: unknown) => state.shells.set("one", snapshot);
+  const approval = shell({ hasPendingApprovals: true });
   first(approval);
   other(approval);
   await drainNotifications();
   expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Approval needed"]);
-  const allowed = shell({ ...outside, ...completion("allowed", "02") });
+  const allowed = shell({ ...completion("allowed", "02") });
   first({ ...approval, status: "cached" });
   other(allowed);
   await drainNotifications();
@@ -685,7 +543,7 @@ it("claims one delivery across two windows, even when one reconnects after Focus
   ]);
   expect(state.sound).toHaveBeenCalledTimes(2);
 
-  const input = shell({ ...outside, hasPendingUserInput: true });
+  const input = shell({ hasPendingUserInput: true });
   other(input);
   close();
   first(input);
@@ -697,43 +555,19 @@ it("claims one delivery across two windows, even when one reconnects after Focus
   ]);
 });
 
-it("does not release a quiet background completion when Focus ends during the grace period", async () => {
+it("keeps desktop permission and sound preferences independent", async () => {
   await using app = setup();
-  using _timers = fakeTimers();
-  app.useProfiles();
-  app.start();
-  const wake = {
-    ...toV2ThreadShell({ ...thread, projectId: fixtures.personal.id, ...completion("wake") }),
-    latestRunBackgroundWake: true,
-  };
-  state.shells.set(fixtures.local, { status: "live", snapshot: Option.some({ threads: [wake] }) });
-  setNotificationFocus(null);
-  vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
-  await drainNotifications();
-  expect(TestNotification.sent).toHaveLength(0);
-  expect(state.badge).toHaveBeenLastCalledWith(1);
-});
-
-it("keeps desktop permission and sound preferences independent of Focus", async () => {
-  await using app = setup();
-  app.useProfiles();
   TestNotification.permission = "denied";
   app.start();
-  state.shells.set(fixtures.local, shell({ projectId: fixtures.app.id, ...completion("inside") }));
-  state.shells.set(
-    fixtures.local,
-    shell({ projectId: fixtures.personal.id, hasPendingApprovals: true }),
-  );
+  state.shells.set("one", shell({ ...completion("inside") }));
+  state.shells.set("one", shell({ hasPendingApprovals: true }));
   await drainNotifications();
   expect(TestNotification.sent).toHaveLength(0);
   expect(state.sound).not.toHaveBeenCalled();
   expect(state.badge).toHaveBeenLastCalledWith(0);
   state.mode = "sound";
   app.changeSettings();
-  state.shells.set(
-    fixtures.local,
-    shell({ projectId: fixtures.personal.id, hasPendingUserInput: true }),
-  );
+  state.shells.set("one", shell({ hasPendingUserInput: true }));
   await drainNotifications();
   expect(state.sound).toHaveBeenCalledExactlyOnceWith("input", expect.any(Function));
   expect(TestNotification.sent).toHaveLength(0);

@@ -1,21 +1,10 @@
-import { scopedProjectKey } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
-import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import type { ProjectProfile } from "@t3tools/client-runtime/state/project-profiles";
-import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { NotificationState, NotificationStates } from "@t3tools/contracts/settings";
 import {
   effectiveSnoozed,
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
 
-import {
-  buildSidebarProjectSnapshots,
-  createSidebarProjectScopeResolver,
-} from "../sidebarProjectGrouping";
 import type { SidebarThreadStatus } from "./Sidebar.logic";
 
 export type ThreadNotificationKind = "input" | "completion";
@@ -51,39 +40,6 @@ export function withoutMutedRequests(
     pendingSubagentRequest: states[subagentState] ? (thread.pendingSubagentRequest ?? null) : null,
     pendingGuestMessageCount: states.request ? (thread.pendingGuestMessageCount ?? 0) : 0,
   };
-}
-
-/** Only a known project outside the chosen profile can be quieted. */
-export function isOutsideNotificationFocus(input: {
-  readonly destination: ScopedProjectRef;
-  readonly projects: readonly EnvironmentProject[];
-  readonly connectedEnvironmentIds: readonly EnvironmentId[];
-  readonly settings: ProjectGroupingSettings;
-  readonly profile: ProjectProfile;
-}): boolean {
-  const { destination, projects, connectedEnvironmentIds, settings, profile } = input;
-  if (!connectedEnvironmentIds.includes(destination.environmentId)) return false;
-  const matches = projects.filter(
-    (project) =>
-      project.environmentId === destination.environmentId && project.id === destination.projectId,
-  );
-  if (matches.length !== 1 || matches[0]?.isScratch || matches[0]?.archivedAt != null) return false;
-  const groups = buildSidebarProjectSnapshots({
-    projects,
-    settings,
-    groupScratchProjects: true,
-    primaryEnvironmentId: null,
-    resolveEnvironmentLabel: () => null,
-  });
-  const resolve = createSidebarProjectScopeResolver({
-    groups,
-    projects,
-    settings,
-    connectedEnvironmentIds,
-    canClearMissingScope: false,
-  });
-  const scope = resolve({ kind: "profile", profile });
-  return scope.kind === "profile" && !scope.scopedProjectKeys.has(scopedProjectKey(destination));
 }
 
 export interface ThreadNotificationObservation {

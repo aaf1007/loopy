@@ -79,7 +79,6 @@ export type ThemeFile = Readonly<{
 }>;
 
 const customThemeListeners = new Set<() => void>();
-const customThemeSaveListeners = new Set<() => void>();
 type CustomThemeLibrarySnapshot =
   | Readonly<{
       status: "ready";
@@ -1318,12 +1317,6 @@ export class ThemeLibraryStorageError extends Schema.TaggedError<ThemeLibrarySto
   }
 }
 
-/** Storage events cover other windows, but never the renderer that made the edit. */
-export function subscribeToCustomThemeSaves(listener: () => void): () => void {
-  customThemeSaveListeners.add(listener);
-  return () => customThemeSaveListeners.delete(listener);
-}
-
 function saveCustomThemes(
   storedThemes: ReadonlyArray<unknown>,
   themes: ReadonlyArray<ThemeDefinition>,
@@ -1341,7 +1334,6 @@ function saveCustomThemes(
     });
   }
   notifyCustomThemeListeners();
-  for (const listener of customThemeSaveListeners) listener();
 }
 
 function requireWritableCustomThemeLibrary(
@@ -1755,30 +1747,7 @@ export function applyThemeColorPreview(
   setThemePreviewAppearance(appearance);
 }
 
-export function withProfileAccent(
-  colors: ThemeColors,
-  appearance: ThemeAppearance,
-  accent: string | null,
-): ThemeColors {
-  if (!accent) return colors;
-  const opaque = themeColorToHex(accent)?.slice(0, 7);
-  if (!opaque) return colors;
-  const action = readableThemeColorOn(opaque, colors.canvas, 4.5);
-  const focus = readableThemeColorOn(action, colors.sidebar, 3.1);
-  const controls = updateThemeColorFamily(appearance, colors, "messageAction", action);
-  return {
-    ...controls,
-    accent: controls.messageAction,
-    accentForeground: controls.messageActionForeground,
-    focus,
-  };
-}
-
-export function applyThemePalette(
-  theme: ThemePreference,
-  appearance?: ThemeAppearance,
-  accent: string | null = null,
-): void {
+export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppearance): void {
   if (typeof document === "undefined") return;
 
   const root = document.documentElement;
@@ -1789,17 +1758,10 @@ export function applyThemePalette(
   applyThemeCss(palette?.css);
   applyThemeBackground(palette?.id);
 
-  if (palette) root.dataset.themeId = palette.id;
-  else delete root.dataset.themeId;
-  if (accent) root.dataset.profileAccent = "true";
-  else delete root.dataset.profileAccent;
-
-  if (palette || accent) {
-    const mode = appearance ?? legacyThemeMode(theme) ?? palette?.appearance ?? "light";
-    const base = palette
-      ? (getThemeColorsForMode(palette, mode) ?? palette.colors)
-      : getStandardPaintedThemeColors(mode);
-    const colors = withProfileAccent(base, mode, accent);
+  if (palette) {
+    root.dataset.themeId = palette.id;
+    const mode = appearance ?? legacyThemeMode(theme) ?? palette.appearance;
+    const colors = getThemeColorsForMode(palette, mode) ?? palette.colors;
     for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
@@ -1807,6 +1769,7 @@ export function applyThemePalette(
     return;
   }
 
+  delete root.dataset.themeId;
   for (const variable of Object.values(APP_THEME_VARIABLES)) {
     root.style.removeProperty(variable);
   }
