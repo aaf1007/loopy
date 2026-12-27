@@ -151,16 +151,25 @@ test(
     await expect(editor(main)).toContainText("Keep my draft");
     await app.screenshot("turn-in-right-pane");
 
-    // The first send can finish after focus has already moved to the other pane.
+    // Start a separate split without replacing either pane in the first one.
     await browser.locator(`${pane(right)} [aria-label="New thread in atlas"]`).click();
     const draft = browser.locator('[data-thread-pane^="draft:"] [data-testid="composer-editor"]');
+    await expect(draft).toBeVisible();
+    await expect(browser.locator("[data-thread-pane]")).toHaveCount(1);
+    await drag(row(below), original.left + 20, original.height / 2);
+    await browser.locator('[data-thread-drop-preview="left"]').waitFor();
+    await browser.mouse.up();
+    await expect(editor(below)).toBeVisible();
+    await expect(browser.locator("[data-split-view]")).toHaveCount(2);
+
+    // The first send can finish after focus has already moved to the other pane.
     await draft.fill("Audit the sample project");
-    const originalEditor = await box(`${pane(main)} [data-testid="composer-editor"]`);
-    await browser.mouse.move(originalEditor.left + 20, originalEditor.top + 20);
+    const otherEditor = await box(`${pane(below)} [data-testid="composer-editor"]`);
+    await browser.mouse.move(otherEditor.left + 20, otherEditor.top + 20);
     await browser.keyboard.press("Enter");
     await browser.mouse.down();
     await browser.mouse.up();
-    await browser.locator(`${pane(main)}[data-thread-pane-active=true]`).waitFor();
+    await browser.locator(`${pane(below)}[data-thread-pane-active=true]`).waitFor();
     const sent = '[data-sidebar-row][aria-label^="Audit the sample project"]';
     await browser.locator(sent).waitFor();
     await drag(sent, left.left + left.width / 2, left.top + 40);
@@ -170,6 +179,9 @@ test(
     await expect(browser.locator('[data-thread-pane-active="true"]')).toContainText(
       "Audit the sample project",
     );
+    await screen.getByText("Split view 1", { exact: true }).tap();
+    await browser.locator(`${pane(right)}[data-thread-pane-active=true]`).waitFor();
     await expect(editor(main)).toContainText("Keep my draft");
+    expect((await box(pane(main))).width).toBe(left.width + 24);
   },
 );
