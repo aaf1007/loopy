@@ -1,0 +1,161 @@
+import { expect } from "e2e";
+import {
+  ORCHESTRATION_V2_WS_METHODS as actions,
+  ProviderInstanceId,
+  type FixLocation,
+  WS_METHODS,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import { chromium } from "playwright-core";
+import { T3_HOME } from "../e2e.config.ts";
+import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+
+const initial = "export const total = 55;\n";
+const fixed = "export const total = 50;\n";
+const task = "Match the cart total to the item price";
+
+async function screenshot() {
+  const path = T3_HOME + "/cart-report.png";
+  const browser = await chromium.launch({ chromiumSandbox: true, env: {} });
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 144 }, offline: true });
+    await page.setContent(`<style>body{font:18px system-ui;color:#141521;margin:16px}
+    b{float:right}p{margin:8px 0}hr{border:0;border-top:1px solid #ccc}</style>
+    <p>Desk lamp<b>$50</b></p><p>Delivery<b>Free</b></p><hr><p>Total<b>$55</b></p>`);
+    await page.screenshot({ path });
+  } finally {
+    await browser.close();
+  }
+  return path;
+}
+
+const session = (url: string) => {
+  const use = <A, E>(
+    call: (rpc: Effect.Success<ReturnType<typeof rpcClient>>) => Effect.Effect<A, E>,
+  ) => runPromise(Effect.flatMap(rpcClient(T3_HOME, url), call).pipe(Effect.scoped));
+  return {
+    use,
+    create: (name: string, model: string) =>
+      use((rpc) =>
+        rpc[WS_METHODS.botsWrite]({
+          type: "create",
+          profile: {
+            name,
+            avatar: "Scout",
+            modelSelection: { instanceId: ProviderInstanceId.make("devReplay"), model },
+            soul: "Review the cart.",
+            memoryMode: "manual",
+            grants: [],
+            enabled: true,
+          },
+        }),
+      ),
+    feed: (location: FixLocation) =>
+      use((rpc) =>
+        rpc[WS_METHODS.repairFeed](location).pipe(
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+          Effect.map((items) => items[0]!.job),
+        ),
+      ),
+  };
+};
+
+test(
+  "Home reviews a screenshot, follows a supervised worker and checks the exact private copy",
+  WEB,
+  async ({ t3, app, screen, browser }) => {
+    const project = await t3.project("Shop", { "cart.ts": initial });
+    const { use, create, feed } = session(app.baseUrl ?? "");
+    const owner = await create("Loopy", "home");
+    const worker = await create("Cart QA", "approval");
+    const location = { kind: "home", id: owner.id } as const;
+    const button = (name: string) => screen.getByRole("button", name, { exact: true });
+    const editor = browser.locator('[data-testid="composer-editor"]');
+    const card = screen.getByRole("region", "Project repair");
+    try {
+      await browser.setViewport({ width: 1330, height: 915 });
+      await t3.open("/");
+      await button("Open Loopy Home").click();
+      await button("Loopy details").waitFor();
+      await editor.fill("Keep this private draft");
+      await expect(editor).toContainText("Keep this private draft");
+      await button("Fix a project").click();
+      await expect(screen.getByRole("textbox", "Bug report")).toHaveValue(
+        "Keep this private draft",
+      );
+      await screen.getByRole("textbox", "Bug report").fill(task);
+      await screen.getByRole("combobox", "Target project").click();
+      await screen.getByRole("option", "Shop", { exact: true }).click();
+      await screen.getByRole("combobox", "Coding bot").click();
+      await screen.getByRole("option", "Cart QA").click();
+      await browser
+        .locator('input[accept="image/png,image/jpeg,image/webp"]')
+        .setInputFiles(await screenshot());
+      await screen.getByRole("img", "Screenshot").waitFor();
+      await screen.getByRole("checkbox", "Check a file").click();
+      await screen.getByRole("textbox", "File path").fill("cart.ts");
+      await screen.getByRole("textbox", "Exact text").fill("total = 50");
+      await app.screenshot("report");
+      await button("Review request").click();
+      await expect(button("Approve once")).toBeEnabled({ timeout: 20000 });
+      const pending = await feed(location);
+      if (pending.phase !== "pending") throw new Error("Expected a single pending review");
+      expect(pending.threadId).toBeNull();
+      expect(pending.worktreePath).toBeNull();
+      expect(pending.worker?.id).toBe(worker.id);
+      expect(pending.before?.passed).toBe(false);
+      expect(pending.screenshot?.name).toBe("screenshot.png");
+      await app.screenshot("consent");
+      await button("Approve once").click();
+      await card.getByText("Waiting for you").waitFor({ timeout: 45000 });
+      await expect(editor).toContainText("Keep this private draft");
+      const started = await feed(location);
+      if (started.phase !== "launched" || !started.threadId || !started.worktreePath)
+        throw new Error("Missing worker");
+      const threadId = started.threadId;
+      const projection = await use((rpc) => rpc[actions.getThreadProjection]({ threadId }));
+      expect(projection.thread.bot?.id).toBe(worker.id);
+      expect(projection.thread.runtimeMode).toBe("approval-required");
+      expect(projection.thread.worktreePath).toBe(started.worktreePath);
+      expect(projection.messages[0]?.text).toBe(task);
+      expect(projection.messages[0]?.attachments).toHaveLength(1);
+      const path = started.worktreePath + "/cart.ts";
+      expect(path).not.toBe(project + "/cart.ts");
+      await app.screenshot("waiting");
+      await button("Open in Code").click();
+      await button("Back to Loopy").waitFor();
+      await button("Approve").click();
+      await button("Check file").waitFor({ timeout: 45000 });
+      await button("Check file").click();
+      await card.getByText(/File check failed at/).waitFor();
+      await app.screenshot("worker");
+      // Replay never edits the fixture. Mutate only this worker to prove the check is independent.
+      await runPromise(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, fixed)),
+      );
+      await button("Recheck").click();
+      await card.getByText(/File check passed at/).waitFor();
+      await button("Back to Loopy").click();
+      await expect(editor).toContainText("Keep this private draft");
+      await card.getByText(/File check passed at/).waitFor();
+      expect(
+        await runPromise(
+          Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(project + "/cart.ts")),
+        ),
+      ).toBe(initial);
+      await app.screenshot("result");
+      await browser.setViewport({ width: 390, height: 844 });
+      await app.screenshot("result-narrow");
+      await button("Dismiss").click();
+      await expect(card).toHaveCount(0);
+    } finally {
+      for (const entry of [worker, owner]) {
+        await use((rpc) => rpc[WS_METHODS.botsWrite]({ type: "enable", ...entry, enabled: false }));
+      }
+    }
+  },
+);
