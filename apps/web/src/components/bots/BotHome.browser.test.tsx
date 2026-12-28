@@ -435,8 +435,14 @@ it("keeps an unsent Home draft behind its bot across a reload", async () => {
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Plan my week");
   await expect.element(openHome).toHaveAttribute("aria-current", "page");
   expect(drafts.elements()).toHaveLength(1);
-  await page.getByRole("button", { name: "Brief me" }).click();
+  const brief = page.getByRole("button", { name: "Brief me" });
+  const shortcut = brief.element();
+  await brief.click();
   await expect.element(page.getByRole("button", { name: "Run once" })).toBeVisible();
+  expect(shortcut).not.toBeVisible();
+  await revealHomeTools();
+  await expect.element(brief).toBeVisible();
+  await chatTools().click();
   await page.getByRole("button", { name: "Close brief" }).click();
   await page.getByRole("button", { name: "Checkout demo" }).click();
   await expect.element(page.getByRole("textbox", { name: "Bug report" })).toBeVisible();

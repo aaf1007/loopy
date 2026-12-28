@@ -3751,6 +3751,7 @@ export default function ChatView(props: ChatViewProps) {
         threadId={activeThread.id}
         draftId={isLocalDraftThread ? draftId : null}
         selection={botSelection}
+        showStarters={isDraftHeroState}
         offerFix={offerFix && (!projectTools || composerAttachmentKind === "image")}
         initialRevision={activeThreadShell?.bot?.revision}
         busy={activeRunningTurnId !== null}

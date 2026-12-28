@@ -156,7 +156,12 @@ test(
       await expect(row).toContainText("File check passed");
       await app.screenshot("result");
       await browser.setViewport({ width: 390, height: 844 });
+      await expect(button("Chat tools")).toHaveAttribute("aria-expanded", "false");
+      await expect(button("Fix a project")).toBeHidden();
       await app.screenshot("result-narrow");
+      await button("Chat tools").click();
+      await expect(button("Fix a project")).toBeVisible();
+      await button("Chat tools").click();
       await button("Dismiss").click();
       await expect(card).toHaveCount(0);
     } finally {

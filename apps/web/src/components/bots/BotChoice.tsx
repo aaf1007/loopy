@@ -63,6 +63,7 @@ export function BotChoice({
   selection,
   initialRevision,
   busy,
+  showStarters,
   offerFix = false,
   inComposer = false,
   privateWorktree = false,
@@ -73,6 +74,7 @@ export function BotChoice({
   selection: BotSelection | undefined;
   initialRevision: number | undefined;
   busy: boolean;
+  showStarters: boolean;
   offerFix?: boolean;
   inComposer?: boolean;
   privateWorktree?: boolean;
@@ -94,7 +96,11 @@ export function BotChoice({
       : null,
   );
   const fix = offerFix ? (
-    <Button size="xs" variant="outline" onClick={() => requestFix({ environmentId, threadId })}>
+    <Button
+      size={selection?.home ? "sm-pill" : "xs"}
+      variant="outline"
+      onClick={() => requestFix({ environmentId, threadId })}
+    >
       {gt("Checkout demo")}
     </Button>
   ) : null;
@@ -128,7 +134,7 @@ export function BotChoice({
           ? "px-3 pt-2"
           : "py-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-background before:to-transparent",
         hasHomeHeader &&
-          !draftId &&
+          !showStarters &&
           !warning &&
           !bot.pending &&
           !turn &&
@@ -202,7 +208,7 @@ export function BotChoice({
         ) : null)}
       {selection?.home && bot?.enabled && canRead && brief && (
         <Button
-          size="xs"
+          size="sm-pill"
           variant="outline"
           onClick={() => {
             requestFix(null);
@@ -214,7 +220,7 @@ export function BotChoice({
       )}
       {selection?.home && bot?.enabled && canRead && canRepair && (
         <Button
-          size="xs"
+          size="sm-pill"
           variant="outline"
           onClick={() => requestRepair({ environmentId, threadId })}
         >
@@ -223,7 +229,7 @@ export function BotChoice({
       )}
       {selection?.home && bot?.enabled && canRead && canWatch && (
         <Button
-          size="xs"
+          size="sm-pill"
           variant="outline"
           onClick={() => requestWatch({ environmentId, threadId })}
         >
