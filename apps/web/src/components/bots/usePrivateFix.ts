@@ -19,12 +19,17 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { openBrief } from "./botPanel";
 import type { DraftId } from "~/composerDraftStore";
 
-const targetAtom = Atom.make<(ScopedThreadRef & { morning?: true }) | null>(null).pipe(
-  Atom.withLabel("private-fix:request"),
-);
+const targetAtom = Atom.make<(ScopedThreadRef & { morning?: true; repair?: true }) | null>(
+  null,
+).pipe(Atom.withLabel("private-fix:request"));
 export function requestFix(target: ScopedThreadRef | null) {
   if (target) openBrief(null);
   appAtomRegistry.set(targetAtom, target);
+}
+
+export function requestRepair(target: ScopedThreadRef) {
+  openBrief(null);
+  appAtomRegistry.set(targetAtom, { ...target, repair: true });
 }
 
 export function requestMorning(target: ScopedThreadRef) {
@@ -80,12 +85,13 @@ export function usePrivateFix({
   const unavailable = enabled && !!key && seenIn === key && (offline || !!query.error);
   const next = results.length || unavailable ? key : null;
   if (next !== seenIn) setSeenIn(next);
-  const requested =
-    available && target?.environmentId === environmentId && target.threadId === threadId;
+  const active = target?.environmentId === environmentId && target.threadId === threadId;
+  const requested = available && active && !target.repair;
   return {
     available,
     ready,
     requested,
+    repairRequested: active && target.repair === true,
     morning: requested && target?.morning === true,
     results,
     visible: requested || results.length > 0 || unavailable,

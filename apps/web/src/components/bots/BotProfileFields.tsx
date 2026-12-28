@@ -14,7 +14,7 @@ import { useRef, useState } from "react";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { getCustomModelOptionsByInstance } from "~/modelSelection";
-import { providerInstanceEntriesFor } from "~/providerInstances";
+import { providerInstanceEntriesFor, type ProviderInstanceEntry } from "~/providerInstances";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
@@ -55,29 +55,32 @@ async function readAvatar(file: File): Promise<string | null> {
   }
 }
 
-function BotModelPicker({
+export function BotModelPicker({
   environmentId,
   projectId,
   selection,
   tools,
+  repairModels,
   choose,
 }: {
   environmentId: EnvironmentId;
   projectId: ProjectId | null;
   selection: ModelSelection | null;
   tools: boolean;
+  repairModels?: readonly ProviderInstanceEntry[];
   choose: (value: ModelSelection | null) => void;
 }) {
   const gt = useGT();
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const entries = providerInstanceEntriesFor(providers, settings, projectId);
+  const label = repairModels ? gt("Worker model") : gt("Model for new chats");
+  const entries = repairModels ?? providerInstanceEntriesFor(providers, settings, projectId);
   const selected = entries.find((entry) => entry.instanceId === selection?.instanceId);
   const active = selected ?? entries[0];
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Label>{gt("Model for new chats")}</Label>
+      <Label>{label}</Label>
       {active ? (
         <ProviderModelPicker
           environmentId={environmentId}
@@ -92,14 +95,18 @@ function BotModelPicker({
             selection?.model ?? "",
           )}
           isComposerOwned={false}
-          triggerAriaLabel={gt("Model for new chats")}
-          {...(!selection && { triggerLabel: gt("Chat default") })}
+          triggerAriaLabel={label}
+          {...(!selection && {
+            triggerLabel: repairModels ? gt("Choose a model") : gt("Chat default"),
+          })}
           onInstanceModelChange={(instanceId, model) =>
             choose(pickModelSelection(selection, instanceId, model))
           }
         />
       ) : (
-        <span className="text-sm text-muted-foreground">{gt("Chat default")}</span>
+        <span className="text-sm text-muted-foreground">
+          {repairModels ? gt("No available models") : gt("Chat default")}
+        </span>
       )}
       {selection && selected && (
         <TraitsPicker
@@ -113,7 +120,7 @@ function BotModelPicker({
           }
         />
       )}
-      {selection && (
+      {selection && !repairModels && (
         <Button
           size="icon-xs"
           variant="ghost-muted"

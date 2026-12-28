@@ -2342,3 +2342,57 @@ it("offers a private check for an attached screenshot in a direct coding thread 
   expect(drafts.getComposerDraft(ref)?.images[0]?.id).toBe("shot");
   expect(dispatchedCommands().some((c) => c.type === "message.dispatch")).toBe(false);
 });
+
+it("reviews a project repair from Home without sending the original draft or starting work", async () => {
+  const drafts = useComposerDraftStore.getState();
+  using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    projectRepairs: true,
+  });
+  using _feed = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+  const actions: RepairAction[] = [];
+  using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+    actions.push(input);
+    return Effect.succeed({ id: "0b2a4104-14e9-481a-8fb3-18b7de070a01" });
+  });
+  drafts.setPrompt(scopeThreadRef(ENVIRONMENT_ID, home.id), "My private notes");
+  await using _app = await renderApp(homePath);
+  await page.viewport(390, 844);
+  await page.getByRole("button", { name: "Expand composer" }).click();
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Fix a project" }).click();
+  const report = page.getByRole("textbox", { name: "Bug report" });
+  const review = page.getByRole("button", { name: "Review request" });
+  await expect.element(report).toHaveValue("My private notes");
+  await expect.element(review).toBeDisabled();
+  await report.fill("Show the cart total");
+  await page.getByRole("combobox", { name: "Target project" }).click();
+  await page.getByRole("option", { name: "render", exact: true }).click();
+  await expect.element(review).toBeEnabled();
+  await page.getByRole("checkbox", { name: "Check a file" }).click();
+  await expect.element(review).toBeDisabled();
+  const path = page.getByRole("textbox", { name: "File path" });
+  await path.fill("../cart.ts");
+  await page.getByRole("textbox", { name: "Exact text" }).fill("total = 50");
+  await expect.element(review).toBeDisabled();
+  await path.fill("src/cart.ts");
+  await expect.element(review).toBeEnabled();
+  await review.click();
+  await expect.element(report).not.toBeInTheDocument();
+  expect(actions).toEqual([
+    {
+      action: "propose",
+      request: {
+        task: "Show the cart total",
+        projectId: PROJECT_ID,
+        modelSelection: home.modelSelection,
+        worker: null,
+        origin: { kind: "home", id: BOT_ID, revision: 1 },
+        screenshot: null,
+        check: { path: "src/cart.ts", expectation: "contains", text: "total = 50" },
+      },
+    },
+  ]);
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("My private notes");
+});

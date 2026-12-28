@@ -14,7 +14,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 
-function useCanRepair(environmentId: EnvironmentId) {
+export function useCanRepair(environmentId: EnvironmentId) {
   const host = useEnvironment(environmentId);
   const allowed = useAtomValue(serverEnvironment.repairAction.permissionAtom(environmentId));
   return !!(

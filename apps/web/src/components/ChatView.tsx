@@ -4,9 +4,10 @@ import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
+import { FixRequest } from "./bots/FixRequest";
 import { useProjectRepairs } from "./bots/useProjectRepairs";
 import { Button } from "./ui/button";
-import { usePrivateFix } from "./bots/usePrivateFix";
+import { requestFix, usePrivateFix } from "./bots/usePrivateFix";
 import { BotBriefPanel } from "./bots/BotBriefPanel";
 import { useHomeBot } from "./bots/useBots";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
@@ -1777,7 +1778,9 @@ export default function ChatView(props: ChatViewProps) {
     isLead,
     home: homeBot,
   });
-  const hasRepairs = repairs.items.length > 0 || repairs.unavailable;
+  const repairOpen =
+    privateFix.repairRequested && !briefOpen && (!!homeBot || (isLead && !!fixProjectId));
+  const hasRepairs = repairOpen || repairs.items.length > 0 || repairs.unavailable;
   const fixOrigin =
     repairs.origin ??
     privateFix.results.find(({ job }) => job.threadId === activeThreadId)?.job.origin;
@@ -3322,11 +3325,13 @@ export default function ChatView(props: ChatViewProps) {
   ].join(",");
   const requestedPanel = briefOpen
     ? "brief"
-    : privateFix.requested
-      ? privateFix.morning
-        ? "morning"
-        : "fix"
-      : null;
+    : repairOpen
+      ? "repair"
+      : privateFix.requested
+        ? privateFix.morning
+          ? "morning"
+          : "fix"
+        : null;
   const previousPanel = useRef({ routeThreadKey, requestedPanel });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveal the footer on an explicit open, preserving the reading position on return or background updates
   useEffect(() => {
@@ -3467,7 +3472,8 @@ export default function ChatView(props: ChatViewProps) {
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const showCheckoutPanel = privateFix.requested || privateFix.unavailable;
-  const hasBotPanel = !!activeThread && (showCheckoutPanel || repairs.unavailable || !!briefOpen);
+  const hasBotPanel =
+    !!activeThread && (showCheckoutPanel || repairOpen || repairs.unavailable || !!briefOpen);
   const timelineFooter =
     !hasBotPanel &&
     pendingHandoff === null &&
@@ -3485,6 +3491,32 @@ export default function ChatView(props: ChatViewProps) {
                   {gt("Retry")}
                 </Button>
               </div>
+            )}
+            {repairOpen && (
+              <section
+                aria-label={gt("Fix a project")}
+                className="@container my-2 min-w-0 rounded-2xl border bg-card p-3 text-sm"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && !e.defaultPrevented) {
+                    e.stopPropagation();
+                    requestFix(null);
+                  }
+                }}
+              >
+                <FixRequest
+                  key={scopedThreadKey(scopeThreadRef(environmentId, activeThread.id))}
+                  canPropose={repairs.ready}
+                  thread={scopeThreadRef(environmentId, activeThread.id)}
+                  draftId={isLocalDraftThread ? draftId : null}
+                  projectId={homeBot ? null : fixProjectId}
+                  home={homeBot}
+                  selection={botSelection?.id}
+                  repair={{
+                    model: activeThread.modelSelection,
+                    pending: repairs.items.find(({ job }) => job.phase === "pending")?.job,
+                  }}
+                />
+              </section>
             )}
             {showCheckoutPanel && (!briefOpen || privateFix.unavailable) && (
               <PrivateFixPanel

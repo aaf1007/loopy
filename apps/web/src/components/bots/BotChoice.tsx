@@ -5,7 +5,8 @@ import {
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { requestFix } from "./usePrivateFix";
+import { useCanRepair } from "./useProjectRepairs";
+import { requestFix, requestRepair } from "./usePrivateFix";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon, CodeXmlIcon, PlusIcon } from "lucide-react";
 import type { DraftId } from "~/composerDraftStore";
@@ -79,6 +80,7 @@ export function BotChoice({
   const resolve = useMessages();
   const { environmentId, projectId } = target;
   const { data, host, manage, issue } = useBots(environmentId);
+  const canRepair = useCanRepair(environmentId);
   const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const bots = data?.bots.filter((item) => item.enabled) ?? [];
@@ -206,6 +208,15 @@ export function BotChoice({
           }}
         >
           {gt("Brief me")}
+        </Button>
+      )}
+      {selection?.home && bot?.enabled && canRead && canRepair && (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => requestRepair({ environmentId, threadId })}
+        >
+          {gt("Fix a project")}
         </Button>
       )}
       {fix}

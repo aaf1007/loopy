@@ -1,4 +1,5 @@
-import { requestFix, requestMorning, useCanFix } from "../bots/usePrivateFix";
+import { useCanRepair } from "../bots/useProjectRepairs";
+import { requestFix, requestRepair, requestMorning, useCanFix } from "../bots/usePrivateFix";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -222,6 +223,7 @@ function LeadActions({
   const { environmentId } = threadRef;
   const writable = useAtomValue(threadLeads.write.permissionAtom(environmentId));
   const write = useAtomCommand(threadLeads.write, { reportFailure: false });
+  const offerRepair = useCanRepair(environmentId);
   const offerFix = useCanFix(environmentId);
   const offerWorkers =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.leadWorkers;
@@ -319,7 +321,7 @@ function LeadActions({
           >
             {lead.completed ? gt("Reopen goal") : gt("Mark complete")}
           </Button>
-          {offerFix && !lead.completed && (
+          {(offerFix || offerRepair) && !lead.completed && (
             <Menu>
               <MenuTrigger
                 render={
@@ -333,22 +335,36 @@ function LeadActions({
                 <EllipsisIcon />
               </MenuTrigger>
               <MenuPopup align="end">
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    requestMorning(threadRef);
-                  }}
-                >
-                  {gt("Morning plan")}
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    requestFix(threadRef);
-                  }}
-                >
-                  {gt("Checkout demo")}
-                </MenuItem>
+                {offerRepair && (
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      requestRepair(threadRef);
+                    }}
+                  >
+                    {gt("Fix a project")}
+                  </MenuItem>
+                )}
+                {offerFix && (
+                  <>
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        requestMorning(threadRef);
+                      }}
+                    >
+                      {gt("Morning plan")}
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        requestFix(threadRef);
+                      }}
+                    >
+                      {gt("Checkout demo")}
+                    </MenuItem>
+                  </>
+                )}
               </MenuPopup>
             </Menu>
           )}
