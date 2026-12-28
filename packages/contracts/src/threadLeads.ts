@@ -16,7 +16,7 @@ export const LEAD_GOAL_LIMIT = 500;
 export const LEAD_LINK_LIMIT = 100;
 const Goal = TrimmedNonEmptyString.check(Schema.isMaxLength(LEAD_GOAL_LIMIT));
 
-const LEAD_TASK_LIMIT = 500;
+export const LEAD_TASK_LIMIT = 500;
 const Task = TrimmedNonEmptyString.check(Schema.isMaxLength(LEAD_TASK_LIMIT));
 const RequestId = Schema.String.check(Schema.isUUID());
 const WorkerBot = Schema.Struct({
