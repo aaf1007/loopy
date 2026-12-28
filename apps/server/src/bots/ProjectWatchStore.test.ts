@@ -1,28 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { proposal } from "./repair.testkit.ts";
+import { record } from "./watch.testkit.ts";
 import * as Store from "./ProjectWatchStore.ts";
-
-const record: Store.WatchRecord = {
-  version: 0,
-  slot: null,
-  report: null,
-  plan: {
-    id: proposal.id,
-    owner: proposal.origin,
-    projectId: proposal.projectId,
-    projectTitle: proposal.projectTitle,
-    workspaceRoot: proposal.workspaceRoot,
-    revision: 1,
-    timeZone: "America/Vancouver",
-    activeSince: proposal.createdAt,
-    expiresAt: "2027-01-04T07:00:00.000Z",
-    reviewUntil: proposal.expiresAt,
-    check: { path: "cart.ts", expectation: "contains", text: "total = 50" },
-    state: "active",
-  },
-};
 
 it.effect(
   "only one host claims the morning and a stale completion cannot replace a new agreement",
