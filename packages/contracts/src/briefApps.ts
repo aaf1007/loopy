@@ -45,6 +45,9 @@ export const BriefEntry = Schema.Struct({
     Schema.Struct({ start: IsoDateTime, end: IsoDateTime, alternative: IsoDateTime }),
   ),
   cancelled: Schema.optionalKey(Schema.Boolean),
+  allDay: Schema.optionalKey(Schema.Literal(true)),
+  /** On the calendar without blocking time, so it never counts as a conflict. */
+  free: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BriefEntry = typeof BriefEntry.Type;
 export const BriefCoverage = Schema.Struct({
@@ -68,6 +71,8 @@ export const BriefDraft = Schema.Struct({
   ...BriefDraftRef.fields,
   text: message,
   review: Schema.Boolean,
+  /** The source no longer returns the message this reply answers. */
+  missing: Schema.optionalKey(Schema.Literal(true)),
   title: label,
 });
 export type BriefDraft = typeof BriefDraft.Type;

@@ -17,7 +17,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 import * as Bots from "./BotService.ts";
 import { conflict } from "./BotStore.ts";
-import { newest, readPages, type BriefReader } from "./BriefReader.ts";
+import {
+  newest,
+  openSession,
+  readPages,
+  type BriefReader,
+  type BriefReadIssue,
+  type BriefSession,
+} from "./BriefReader.ts";
 import { decisionsForDay } from "./briefDecisions.ts";
 
 const isBotError = Schema.is(BotError);
@@ -25,10 +32,19 @@ const storageError = (error: unknown) =>
   isBotError(error)
     ? error
     : new BotError({ code: "storage", message: "Could not access private drafts on this host." });
+const settle = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.scoped, Effect.mapError(storageError));
 const invalid = () =>
   new BotError({ code: "invalid", message: "Check the selected sources and time zone." });
 const denied = () =>
   new BotError({ code: "denied", message: "Access changed. Select your sources again." });
+const uncheckable = (issue: BriefReadIssue) =>
+  issue === "denied"
+    ? denied()
+    : new BotError({
+        code: "offline",
+        message: "Could not check the original message. Try again.",
+      });
 const manual = { key: "manual", revision: 1 } as const;
 const sourceFor = (access: BriefAccess, ref: BriefSourceRef) =>
   access.sources.find((source) => source.key === ref.key && source.revision === ref.revision);
@@ -44,10 +60,12 @@ type StoredDraft = {
   checkout_checked: number;
 };
 export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
-  reader: BriefReader,
+  reader: Pick<BriefReader, "current">,
   bot: string,
   ref: BriefSourceRef,
-  contextSource?: { known: readonly BriefEntry[] } | { authorize: Effect.Effect<void, BotError> },
+  contextSource?:
+    | { known: readonly BriefEntry[] }
+    | { authorize: Effect.Effect<void, BotError>; editing: readonly string[] },
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows =
@@ -55,18 +73,33 @@ export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
       WHERE bot_id=${bot} AND source=${ref.key} AND source_revision=${ref.revision} ORDER BY updated_at DESC LIMIT 50`;
   const drafts: BriefDraft[] = [];
   const context: BriefEntry[] = [];
-  for (const row of rows) {
-    if (ref.key !== "manual") {
-      if (!contextSource) return yield* denied();
-      const current =
-        "known" in contextSource
-          ? contextSource.known.find((item) => item.source === ref.key && item.id === row.entry)
-          : yield* Effect.andThen(contextSource.authorize, () =>
-              reader.current(ref, row.entry).pipe(Effect.orElseSucceed(() => null)),
-            );
-      if (!current) continue;
-      context.push(current);
+  const live = ref.key !== "manual";
+  if (live) {
+    if (!contextSource) return yield* denied();
+    if ("known" in contextSource)
+      context.push(...contextSource.known.filter((item) => item.source === ref.key));
+    else {
+      const wanted = new Map(
+        [
+          ...contextSource.editing.map((entry) => ({ entry })),
+          ...rows.map((row) => ({ entry: row.entry, revision: row.entry_revision })),
+        ].map((item) => [item.entry, item]),
+      );
+      if (wanted.size) {
+        yield* contextSource.authorize;
+        const reply = yield* Effect.result(reader.current(ref, [...wanted.values()]));
+        // Without a fresh check, even the saved text could belong to an account that lost access.
+        if (reply._tag === "Failure") return { drafts, context, issue: reply.failure };
+        context.push(
+          ...reply.success.filter((item) => item.source === ref.key && wanted.has(item.id)),
+        );
+      }
     }
+  }
+  for (const row of rows) {
+    const current = context.find((item) => item.id === row.entry);
+    const missing = live && !current;
+    if (missing && contextSource && "known" in contextSource) continue;
     drafts.push({
       source: { key: ref.key, revision: ref.revision },
       entry: row.entry,
@@ -76,10 +109,11 @@ export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
       text: row.body,
       ...(row.checkout_checked ? { checkoutChecked: true as const } : {}),
       ...(row.calendar_context ? { calendarContext: row.calendar_context } : {}),
-      review: ref.key !== "manual" && context.at(-1)?.revision !== row.entry_revision,
+      review: live && current?.revision !== row.entry_revision,
+      ...(missing ? { missing } : {}),
     });
   }
-  return { drafts, context };
+  return { drafts, context, issue: null };
 });
 
 export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) {
@@ -103,12 +137,14 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     return row?.checked_at ?? null;
   });
   const readSource = Effect.fn("BriefApps.readSource")(function* (
+    session: BriefSession,
     bot: string,
     source: BriefSource,
     observedAt: string,
     start: string,
     end: string,
     authorize: Effect.Effect<void, BotError>,
+    timeZone: string,
   ) {
     const previous = yield* checkpoint(bot, source);
     const since =
@@ -116,14 +152,14 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
         ? start
         : (previous ?? DateTime.formatIso(DateTime.makeUnsafe(Date.parse(observedAt) - dayMs)));
     const until = source.kind === "calendar" ? end : observedAt;
-    const { entries, state } = yield* readPages(reader, source, since, until, authorize);
+    const { entries, state } = yield* readPages(session, source, since, until, authorize, timeZone);
     const coverage: BriefCoverage = {
       key: source.key,
       state,
       lastSuccess: state === "checked" ? observedAt : previous,
       since,
     };
-    return { source, coverage, entries };
+    return { source, coverage, entries, previous };
   });
   const read = Effect.fn("BriefApps.read")(function* (input: BriefAppsInput) {
     yield* bots.requireRevision(input);
@@ -147,8 +183,9 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const start = DateTime.formatIso(day);
     const end = DateTime.formatIso(DateTime.add(day, { days: 1 }));
     const authorize = recheck(input, access);
+    const session = yield* openSession(reader);
     const readings = yield* Effect.forEach(selected, (source) =>
-      readSource(input.id, source, observedAt, start, end, authorize),
+      readSource(session, input.id, source, observedAt, start, end, authorize, input.timeZone),
     );
     const messages = readings.find((item) => item.source.kind === "mail");
     const agenda = readings.find((item) => item.source.kind === "calendar");
@@ -169,18 +206,20 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const saved = !selected.length
       ? yield* draftsFor(reader, input.id, manual)
       : readable
-        ? yield* draftsFor(reader, input.id, messages.source, { authorize })
-        : { drafts: [], context: [] };
-    // The checkpoint only covers new mail. Refresh the source of an open edit without receiving its text.
-    if (readable && input.editing?.length) {
-      const present = new Set([...mail, ...saved.context].map((item) => item.id));
-      for (const entry of new Set(input.editing)) {
-        if (present.has(entry)) continue;
-        yield* authorize;
-        const current = yield* reader.current(messages.source, entry).pipe(Effect.mapError(denied));
-        if (current && current.source === messages.source.key && current.id === entry)
-          mail.push(current);
-      }
+        ? // The checkpoint only covers new mail. Refresh the source of an open edit without receiving its text.
+          yield* draftsFor(session, input.id, messages.source, {
+            authorize,
+            editing: input.editing ?? [],
+          })
+        : { drafts: [], context: [], issue: null };
+    if (messages && saved.issue) {
+      messages.coverage = {
+        ...messages.coverage,
+        state: saved.issue,
+        lastSuccess: messages.previous,
+      };
+      // Access ended during this read, so its earlier pages go too.
+      if (saved.issue === "denied") mail.length = 0;
     }
     const currentMail = newest([...mail, ...saved.context]);
     const entries = [...currentMail, ...calendar];
@@ -212,7 +251,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
       }),
     );
     return result;
-  }, Effect.mapError(storageError));
+  }, settle);
   const writeDraft = Effect.fn("BriefApps.writeDraft")(function* (input: BriefDraftInput) {
     yield* bots.requireRevision(input);
     const access = yield* reader.access;
@@ -222,11 +261,15 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     if (!isManual) {
       const source = sourceFor(access, ref);
       if (!source || source.kind !== "mail") return yield* denied();
-      const current = yield* reader.current(source, input.entry).pipe(Effect.mapError(denied));
-      if (!current) return yield* denied();
-      if (input.change.type === "keep" && current.revision !== input.entryRevision)
-        return yield* conflict();
-      title = current.title;
+      if (input.change.type === "keep") {
+        const session = yield* openSession(reader);
+        const [current] = yield* session
+          .current(source, [{ entry: input.entry, revision: input.entryRevision }])
+          .pipe(Effect.mapError(uncheckable));
+        if (!current) return yield* denied();
+        if (current.revision !== input.entryRevision) return yield* conflict();
+        title = current.title;
+      }
     } else if (input.change.type === "keep") {
       title = input.change.text.trim().slice(0, 80);
     }
@@ -267,6 +310,6 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
         } satisfies BriefDraft;
       }),
     );
-  }, Effect.mapError(storageError));
+  }, settle);
   return { read, writeDraft, changes: reader.changes };
 });

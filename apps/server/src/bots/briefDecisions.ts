@@ -20,6 +20,7 @@ export function decisionsForDay({
   end: number;
 }) {
   const decisions: BriefDecision[] = [];
+  const busy = calendar.filter((event) => !event.free);
   for (const item of mail) {
     const request = item.meeting;
     if (!request) {
@@ -29,7 +30,7 @@ export function decisionsForDay({
     const from = Date.parse(request.start);
     const until = Date.parse(request.end);
     const alternative = Date.parse(request.alternative);
-    const conflicts = calendar.filter((event) => intersects(event, from, until));
+    const conflicts = busy.filter((event) => intersects(event, from, until));
     const canSuggest =
       complete &&
       conflicts.length > 0 &&
@@ -38,7 +39,7 @@ export function decisionsForDay({
       until > from &&
       alternative >= Math.max(now, until) &&
       alternative + (until - from) <= end &&
-      !calendar.some((event) => intersects(event, alternative, alternative + until - from));
+      !busy.some((event) => intersects(event, alternative, alternative + until - from));
     decisions.push({
       ...reference(item),
       kind: "request",
@@ -48,9 +49,14 @@ export function decisionsForDay({
   }
   for (const [index, event] of calendar.entries()) {
     if (!event.end || Date.parse(event.end) <= now) continue;
-    const conflicts = calendar
-      .slice(index + 1)
-      .filter((other) => intersects(other, Date.parse(event.at), Date.parse(event.end!)));
+    const conflicts = event.free
+      ? []
+      : calendar
+          .slice(index + 1)
+          .filter(
+            (other) =>
+              !other.free && intersects(other, Date.parse(event.at), Date.parse(event.end!)),
+          );
     if (conflicts.length)
       decisions.push({ ...reference(event), kind: "overlap", related: conflicts.map(reference) });
     else if (

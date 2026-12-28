@@ -284,6 +284,68 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
+it.effect("keeps a reply reviewable when its message is gone and hides it when unverified", () =>
+  Effect.gen(function* () {
+    yield* clock;
+    const feed = source(fixture());
+    let issue: "offline" | "denied" | null = null;
+    const service = yield* BriefApps.make({
+      ...feed.reader,
+      current: (ref, entries) => (issue ? Effect.fail(issue) : feed.reader.current(ref, entries)),
+    });
+    const edit = {
+      ...bot,
+      source: inbox,
+      entry: request.id,
+      entryRevision: 1,
+      version: 0,
+      change: { type: "keep" as const, text: "Thursday?" },
+    };
+    const saved = yield* service.writeDraft(edit);
+    issue = "denied";
+    const revoked = yield* service.read(input);
+    assert.deepEqual(
+      revoked.entries.map((item) => item.id),
+      [planning.id],
+    );
+    assert.deepInclude(revoked.coverage[0], { state: "denied", lastSuccess: null });
+    issue = null;
+    yield* service.read(input);
+    issue = "offline";
+    yield* TestClock.adjust("5 minutes");
+    const unverified = yield* service.read(input);
+    assert.deepEqual(unverified.drafts, []);
+    assert.strictEqual(unverified.coverage[0]?.state, "offline");
+    assert.strictEqual(unverified.coverage[0]?.lastSuccess, morning);
+    assert.strictEqual((yield* service.writeDraft(edit).pipe(Effect.flip)).code, "offline");
+    issue = null;
+    feed.update(fixture([planning], []));
+    const archived = yield* service.read(input);
+    assert.strictEqual(archived.coverage[0]?.since, morning);
+    assert.deepInclude(archived.drafts[0], { text: "Thursday?", missing: true, review: true });
+    const discard = { ...edit, version: saved!.version, change: { type: "discard" as const } };
+    yield* service.writeDraft(discard);
+    assert.deepEqual((yield* service.read(input)).drafts, []);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("shows an event that does not block time without calling it a conflict", () =>
+  Effect.gen(function* () {
+    yield* clock;
+    const holiday = { ...planning, id: "holiday", free: true as const, allDay: true as const };
+    const feed = source(fixture([{ ...holiday, at: day("08:00"), end: day("23:30") }, planning]));
+    const report = yield* (yield* BriefApps.make(feed.reader)).read(input);
+    assert.deepEqual(
+      report.decisions.map((item) => [item.entry, item.kind, item.related.length]),
+      [
+        ["proposal", "request", 1],
+        ["holiday", "meeting", 0],
+      ],
+    );
+    assert.strictEqual(report.decisions[0]?.suggested, day("22:30"));
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("discards late results and rolls back successful checkpoints on an access change", () =>
   Effect.gen(function* () {
     yield* clock;

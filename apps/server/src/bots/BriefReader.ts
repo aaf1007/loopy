@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Digest from "effect/crypto/Digest";
 import * as Hex from "effect/encoding/Hex";
 import { ServerConfig } from "../config.ts";
@@ -35,6 +36,7 @@ const SupportRoute = Schema.Struct({
   deadline: Schema.optionalKey(IsoDateTime),
 });
 export type SupportRoute = typeof SupportRoute.Type;
+export type BriefRef = { entry: string; revision?: number };
 export type BriefReader = {
   routes?: (source: BriefSourceRef) => Effect.Effect<readonly SupportRoute[], BriefReadIssue>;
   access: Effect.Effect<BriefAccess, BotError>;
@@ -44,12 +46,18 @@ export type BriefReader = {
     since: string;
     until: string;
     offset: number;
+    timeZone?: string;
   }) => Effect.Effect<BriefPage, BriefReadIssue>;
+  /** Omits entries the source no longer has. */
   current: (
     source: BriefSourceRef,
-    entry: string,
-  ) => Effect.Effect<BriefEntry | null, BriefReadIssue>;
+    entries: readonly BriefRef[],
+  ) => Effect.Effect<readonly BriefEntry[], BriefReadIssue>;
+  /** Reads in one scope share a connection. It opens on the first read that needs it. */
+  session?: Effect.Effect<BriefSession, never, Scope.Scope>;
 };
+export type BriefSession = Pick<BriefReader, "page" | "current">;
+export const openSession = (reader: BriefReader) => reader.session ?? Effect.succeed(reader);
 
 const emptyAccess: BriefAccess = { version: "none", sources: [], unavailable: false };
 const feed = Schema.Struct({
@@ -130,8 +138,9 @@ export const makeReader = (
     routes: Effect.fn("BriefReader.routes")(function* (ref) {
       return (yield* find(ref)).routes;
     }),
-    current: Effect.fn("BriefReader.current")(function* (ref, id) {
-      return (yield* find(ref)).items.find((item) => item.id === id) ?? null;
+    current: Effect.fn("BriefReader.current")(function* (ref, entries) {
+      const wanted = new Set(entries.map((item) => item.entry));
+      return (yield* find(ref)).items.filter((item) => wanted.has(item.id));
     }),
     page: Effect.fn("BriefReader.page")(function* ({ source, since, until, offset }) {
       const { source: scope, items } = yield* find(source);
@@ -183,18 +192,21 @@ export const reader = Effect.gen(function* () {
 
 const maxEntries = 50;
 export const readPages = Effect.fn("BriefReader.readPages")(function* (
-  reader: BriefReader,
+  reader: Pick<BriefReader, "page">,
   source: BriefSource,
   since: string,
   until: string,
   authorize: Effect.Effect<void, BotError> = Effect.void,
+  timeZone?: string,
 ) {
   const records: BriefEntry[] = [];
   let state: BriefReadIssue | "checked" | "truncated" = "checked";
   let offset: number | null = 0;
   while (offset !== null) {
     yield* authorize;
-    const reply = yield* Effect.result(reader.page({ source, since, until, offset }));
+    const reply = yield* Effect.result(
+      reader.page({ source, since, until, offset, ...(timeZone ? { timeZone } : {}) }),
+    );
     if (reply._tag === "Failure") {
       records.length = 0;
       state = reply.failure;
