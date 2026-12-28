@@ -110,6 +110,7 @@ test(
       await button("Approve").waitFor();
       await button("Approve").click();
       await expect(button("Stop generation")).not.toBeVisible({ timeout: 60000 });
+      await button("Expand composer").click();
       await editor.fill("Worker notes");
       await button("Back to Lead").click();
       await expect(editor).toContainText("Unsent release notes");
