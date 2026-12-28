@@ -37,6 +37,7 @@ import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventStore from "./EventStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as LeadMembership from "../project/LeadMembership.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 
@@ -284,6 +285,7 @@ const layerBase: Layer.Layer<
   EventSinkV2,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const leadMembership = yield* LeadMembership.LeadMembership;
     const threadViewers = yield* ThreadViewers.ThreadViewers;
     const commandReceipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
     const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
@@ -453,6 +455,12 @@ const layerBase: Layer.Layer<
         yield* Effect.forEach(storedEvents, (stored) => projectionStore.apply(stored.event), {
           concurrency: 1,
         });
+        // Only committed commands end coordination. Replaying historical archive events must not.
+        for (const { event } of storedEvents) {
+          if (event.type === "thread.archived" || event.type === "thread.deleted") {
+            yield* leadMembership.removeThread(event.threadId);
+          }
+        }
         const sequence = storedEvents.at(-1)?.sequence;
         if (sequence !== undefined) {
           const batch = yield* CurrentProviderBatch;
@@ -805,6 +813,30 @@ const layerBase: Layer.Layer<
             return { ...existing, committed: false as const, cancelledEffectIds: [] };
           }
 
+          const reject = Effect.fnUntraced(function* (error: string) {
+            const receipt: CommandReceiptStore.CommandReceiptV2 = {
+              commandId: input.commandId,
+              threadId: input.threadId,
+              commandType: input.commandType,
+              acceptedAt: input.acceptedAt,
+              resultSequence: yield* eventStore.latestSequence({ threadId: input.threadId }),
+              status: "rejected",
+              error,
+            };
+            yield* commandReceipts.upsert(receipt);
+            return { receipt, storedEvents: [], committed: false as const, cancelledEffectIds: [] };
+          });
+
+          // Bot settings can change after binding, while the workspace is being prepared.
+          if (input.commandType === "thread.create") {
+            const bot = input.events.find((event) => event.type === "thread.created")?.payload.bot;
+            if (bot) {
+              const matches =
+                yield* sql`SELECT 1 FROM bot_profiles WHERE id=${bot.id} AND revision=${bot.revision}`;
+              if (!matches.length) return yield* reject("The selected bot has changed.");
+            }
+          }
+
           // Planning does not lock the source. Once deletion commits, maintenance
           // can remove its checkpoints, so a new fork must not revive that history.
           if (input.commandType === "thread.fork") {
@@ -816,24 +848,8 @@ const layerBase: Layer.Layer<
                 SELECT 1 FROM orchestration_v2_projection_threads
                 WHERE thread_id = ${sourceId} AND deleted_at IS NULL
               `;
-              if (source.length === 0) {
-                const receipt: CommandReceiptStore.CommandReceiptV2 = {
-                  commandId: input.commandId,
-                  threadId: input.threadId,
-                  commandType: input.commandType,
-                  acceptedAt: input.acceptedAt,
-                  resultSequence: yield* eventStore.latestSequence({ threadId: input.threadId }),
-                  status: "rejected",
-                  error: "Cannot fork a missing or deleted thread.",
-                };
-                yield* commandReceipts.upsert(receipt);
-                return {
-                  receipt,
-                  storedEvents: [],
-                  committed: false as const,
-                  cancelledEffectIds: [],
-                };
-              }
+              if (source.length === 0)
+                return yield* reject("Cannot fork a missing or deleted thread.");
             }
           }
 
@@ -951,6 +967,12 @@ const layerBase: Layer.Layer<
             }
             const event = yield* eventStore.appendProjectEvent(input.event);
             yield* projectStore.apply(event);
+            if (
+              event.type === "project.deleted" ||
+              (event.type === "project.meta-updated" && event.payload.archivedAt != null)
+            ) {
+              yield* leadMembership.removeProject(event.payload.projectId);
+            }
             const receipt = { ...reserved, resultSequence: event.sequence };
             yield* commandReceipts.upsert(receipt);
             return { receipt, event };
@@ -1316,7 +1338,7 @@ const layerBase: Layer.Layer<
         ),
     } satisfies EventSinkV2Shape);
   }),
-);
+).pipe(Layer.provide(LeadMembership.layer));
 
 /** Share the worker's outbox instance: enqueue wakeups are in-memory. */
 export const layerFromStores = layerBase;

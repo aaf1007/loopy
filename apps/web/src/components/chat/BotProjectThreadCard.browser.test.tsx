@@ -10,6 +10,26 @@ import { expect, it, vi } from "vite-plus/test";
 const state = vi.hoisted(() => ({
   shells: new Map<string, unknown>(),
   openPullRequest: vi.fn(),
+  authorized: true,
+}));
+
+vi.mock(import("../bots/useBots"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useHomeBot: () =>
+    state.authorized
+      ? {
+          homeThreadId: ThreadId.make("home"),
+          id: "bot",
+          name: "Scout",
+          enabled: true,
+          revision: 1,
+          avatar: "Scout",
+          modelSelection: null,
+          pending: 0,
+          toolCount: 0,
+          needsReview: false,
+        }
+      : null,
 }));
 
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
@@ -51,6 +71,7 @@ const launchedThreads = [
 
 function setupShells() {
   state.shells.clear();
+  state.authorized = true;
   state.openPullRequest.mockReset();
   state.openPullRequest.mockImplementation((event: Event) => event.preventDefault());
   state.shells.set("home", { bot: { id: "bot", home: true, revision: 1, projectId: null } });
@@ -73,7 +94,10 @@ function setupShells() {
 }
 
 /** Created-thread summary cards as a chat shows them after its run's final message. */
-const createdThreadCards = (parent: string, onOpen: (threadId: string) => void) => (
+const createdThreadCards = (
+  parent: string,
+  onOpen: (threadId: ThreadId, environmentId?: EnvironmentId) => void,
+) => (
   <div className="flex w-[560px] flex-col gap-2 bg-background p-4">
     {[...launchedThreads, { id: "gone", title: "Earlier thread" }].map((thread) => (
       <V2LifecycleRow
@@ -91,7 +115,7 @@ const createdThreadCards = (parent: string, onOpen: (threadId: string) => void) 
         environmentId={environmentId}
         resourceSummary
         runs={[]}
-        onOpenThread={(threadId) => onOpen(threadId)}
+        onOpenThread={onOpen}
       />
     ))}
   </div>
@@ -112,21 +136,28 @@ it("shows how each project thread launched from Home is doing", async () => {
   }
   await expect.element(screen.getByText("Usage limit reached.")).toBeVisible();
   await expect.element(screen.getByText("loopy").first()).toBeVisible();
-  // A thread the snapshot no longer holds keeps its card and link, without a status.
-  await expect.element(screen.getByText("Earlier thread")).toBeVisible();
+  await expect.element(screen.getByText("Earlier thread")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Project thread unavailable")).toBeVisible();
 });
 
 it("opens a launched thread and its pull request", async () => {
   setupShells();
-  const opened: string[] = [];
-  await using screen = await render(createdThreadCards("home", (id) => opened.push(id)));
-  await screen.getByRole("button", { name: "Open Fix login" }).click();
-  await screen.getByRole("button", { name: "Open Earlier thread" }).click();
-  expect(opened).toEqual(["working", "gone"]);
+  const opened = vi.fn();
+  await using screen = await render(createdThreadCards("home", opened));
+  const links = screen.getByRole("button", { name: "Open in Code" });
+  expect(links.elements()).toHaveLength(launchedThreads.length);
+  await links.nth(1).click();
+  expect(opened).toHaveBeenCalledExactlyOnceWith("working", environmentId);
   const link = screen.getByRole("link", { name: "#7" });
   await expect.element(link).toHaveAttribute("href", pullRequestUrl);
   await link.click();
   expect(state.openPullRequest).toHaveBeenCalledWith(expect.anything(), pullRequestUrl);
+  state.authorized = false;
+  await screen.rerender(createdThreadCards("home", () => {}));
+  await expect.element(link).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Fix login")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Usage limit reached.")).not.toBeInTheDocument();
+  expect(links.elements()).toHaveLength(0);
 });
 
 it("keeps the plain card for threads created outside a bot's Home", async () => {

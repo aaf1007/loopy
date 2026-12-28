@@ -178,6 +178,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @theme inline {
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: calc(1.125 / 0.8125);
+  --text-chat: 0.9375rem;
+  --text-chat--line-height: calc(1.375 / 0.9375);
+  --radius-bubble: 1.0625rem;
+  --shadow-chat: 0 2px 8px rgb(11 24 34 / 4%), 0 4px 15px rgb(11 24 34 / 3%);
   /* Two steps below Tailwind's text-xs (12px) for dense UI: metadata rows,
      badges, counters, keyboard hints and diagnostics tables. 2xs is 11px,
      3xs is 10px. Provider icon overlays use 4xs (8px) and 5xs (7px) to fit
@@ -282,6 +288,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-background: var(--background);
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
+  --color-conversation-accent: var(--conversation-accent, var(--info-foreground));
   --color-message-action: var(--message-action);
   --color-message-action-foreground: var(--message-action-foreground);
   --color-message-action-hover: var(--message-action-hover);
@@ -1196,12 +1203,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --update-foreground: var(--primary);
   /* Keep every sidebar primitive on the same light surface hierarchy, including
      portaled mobile sheets and settings navigation outside the app sidebar. */
-  --sidebar: var(--color-zinc-50);
+  --sidebar: #f7f7f8;
   --sidebar-foreground: var(--foreground);
   --sidebar-muted-foreground: var(--muted-foreground);
   --sidebar-control-surface: var(--color-zinc-100);
   --sidebar-row-hover: var(--color-zinc-25);
-  --sidebar-row-active: var(--color-white);
+  --sidebar-row-active: color-mix(in srgb, var(--sidebar-foreground) 8%, var(--sidebar));
   --sidebar-row-selected: var(--color-white);
   --sidebar-border: var(--border);
   --sidebar-stage-fade: var(--sidebar);
@@ -1270,12 +1277,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --muted-foreground: var(--color-zinc-500);
   --border: var(--color-zinc-200);
   --input: var(--color-zinc-300);
-  --sidebar: var(--color-zinc-50);
+  --sidebar: #f7f7f8;
   --sidebar-foreground: var(--color-zinc-900);
   --sidebar-muted-foreground: var(--color-zinc-500);
   --sidebar-control-surface: var(--color-zinc-100);
   --sidebar-row-hover: var(--color-zinc-25);
-  --sidebar-row-active: var(--color-white);
+  --sidebar-row-active: color-mix(in srgb, var(--sidebar-foreground) 8%, var(--sidebar));
   --sidebar-row-selected: var(--color-white);
   --sidebar-border: var(--color-zinc-200);
   --sidebar-stage-fade: var(--sidebar);
@@ -2398,8 +2405,55 @@ code {
   --trees-git-untracked-color-override: initial;
 }
 
+[data-chat-column] {
+  --conversation-bubble: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  @variant dark {
+    --conversation-bubble: color-mix(in srgb, var(--foreground) 10%, var(--background));
+  }
+}
+
+html:not([data-theme-id]:not([data-theme-id=""])) {
+  --conversation-accent: #0b72e7;
+}
+
+html:not([data-theme-id]:not([data-theme-id=""])) [data-conversation-dialog] {
+  --primary: var(--conversation-accent);
+  --primary-foreground: var(--color-white);
+}
+
+/* The built-in palette uses the same neutral surfaces throughout a conversation.
+   A chosen theme keeps its own canvas, chrome and raised surfaces. */
+html:not([data-theme-id]:not([data-theme-id=""]))
+  :is([data-conversation-layout], [data-thread-window-bar], [data-thread-sidebar]) {
+  --background: var(--color-white);
+  --sidebar: #f7f7f8;
+  --card: var(--color-white);
+  --foreground: #202023;
+  --muted-foreground: #69696e;
+  --border: #eaeaec;
+  --conversation-bubble: #f3f3f4;
+  --message-surface: var(--conversation-bubble);
+  --message-action: var(--conversation-accent);
+  --message-action-foreground: var(--color-white);
+
+  @variant dark {
+    --conversation-bubble: #28282e;
+    --background: #18181b;
+    --sidebar: #1c1c1f;
+    --card: #212125;
+    --surface-raised: var(--card);
+    --foreground: #f3f3f4;
+    --muted-foreground: #adaeb4;
+    --border: #333338;
+  }
+}
+
 /* Chat width setting. Comfortable keeps the default --chat-content-max-width,
    which sizes the timeline lane, the composer, and ChatCanvas's width probe. */
+:root:not([data-chat-width="wide"], [data-chat-width="full"]) [data-conversation-layout] {
+  --chat-content-max-width: 38.875rem;
+}
+
 :root[data-chat-width="wide"] {
   --chat-content-max-width: 72rem;
 }

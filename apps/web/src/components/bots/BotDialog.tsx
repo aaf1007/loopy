@@ -1,4 +1,4 @@
-import type { BotDirectory, BotDocument, BotProfile } from "@t3tools/contracts";
+import type { BotDirectory, BotDocument, BotProfile, BotStarter } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { useEnvironment } from "~/state/environments";
@@ -19,7 +19,7 @@ import { BotAvatar } from "./BotAvatar";
 import { BotConnectors, type ConnectorEditorTarget } from "./BotConnectors";
 import { BotMemory } from "./BotMemory";
 import { BotProfileFields } from "./BotProfileFields";
-import type { BotPanel, BotTab } from "./botPanel";
+import { openBotPanel, openBrief, type BotPanel, type BotTab } from "./botPanel";
 import { selectDraftBot, useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 const emptyProfile: BotProfile = {
@@ -30,6 +30,21 @@ const emptyProfile: BotProfile = {
   enabled: true,
   memoryMode: "ask",
   grants: [],
+};
+
+const starters: Record<BotStarter, BotProfile> = {
+  loopy: {
+    ...emptyProfile,
+    name: "Loopy",
+    avatar: "Sunny",
+    soul: "Help me organize my day. Identify decisions, link to their sources, and keep replies private until I approve them.",
+  },
+  bolt: {
+    ...emptyProfile,
+    name: "Bolt",
+    avatar: "Bolt",
+    soul: "Help me troubleshoot project bugs. Reproduce the reported behavior, prepare a private fix within the approved scope and explain what you tested.",
+  },
 };
 
 function profileOf(document: BotDocument | null): BotProfile {
@@ -44,11 +59,14 @@ export default function BotDialog({ target, close }: Props) {
   const gt = useGT();
   const { botId, environmentId } = target;
   const directory = useBots(environmentId);
+  const openHome = useOpenBotHome(environmentId);
+  const choices = directory.data?.bots.filter((bot) => bot.enabled) ?? [];
   const detail = useEnvironmentQuery(
-    directory.manage && botId
+    directory.manage && botId && !target.details
       ? serverEnvironment.botsGet({ environmentId, input: { id: botId } })
       : null,
   );
+  const summary = target.details && directory.data?.bots.find((bot) => bot.id === botId);
   const unavailable = !directory.manage
     ? gt("Bot settings are unavailable on this host.")
     : directory.error || detail.error;
@@ -59,8 +77,143 @@ export default function BotDialog({ target, close }: Props) {
         if (!open) close();
       }}
     >
-      <DialogPopup className="max-w-xl">
-        {directory.manage && directory.data && (!botId || detail.data) ? (
+      <DialogPopup
+        variant={target.details ? "conversation" : "default"}
+        className={target.details ? undefined : "max-w-xl"}
+      >
+        {target.details ? (
+          summary ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  <span className="block truncate pe-6 text-base">{summary.name}</span>
+                </DialogTitle>
+                <div className="flex min-w-0 items-center gap-3">
+                  <BotAvatar avatar={summary.avatar} size={40} />
+                  <div className="min-w-0">
+                    <span className="block truncate text-sm font-medium">
+                      {summary.starter === "loopy"
+                        ? gt("Daily assistant")
+                        : summary.starter === "bolt"
+                          ? gt("Coding agent")
+                          : directory.host}
+                    </span>
+                    <DialogDescription>
+                      {summary.starter === "loopy"
+                        ? gt("Connects requests to projects. You choose who handles each job.")
+                        : summary.starter === "bolt"
+                          ? directory.host
+                          : gt(
+                              "Your ongoing chat with {name}. Project work stays in its own thread.",
+                              { name: summary.name },
+                            )}
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              <DialogPanel>
+                <dl className="divide-y divide-border/60 border-b border-border/60 text-caption">
+                  <div className="flex justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">{gt("Scope")}</dt>
+                    <dd className="text-end">{gt("Home · No project")}</dd>
+                  </div>
+                  <div className="flex justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">{gt("Access")}</dt>
+                    <dd className="text-end">
+                      {!summary.enabled
+                        ? gt("Disabled")
+                        : summary.needsReview
+                          ? gt("Review connector access")
+                          : gt("Ask before starting project work")}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-3 text-caption leading-5 text-muted-foreground">
+                  {gt(
+                    "Each project thread keeps its own history. Only the approved task goes to the worker.",
+                  )}
+                </p>
+              </DialogPanel>
+              <DialogFooter variant="bare">
+                <Button size="pill" variant="inverse" onClick={close}>
+                  <span className="max-w-32 truncate">
+                    {gt("Open {name} chat", { name: summary.name })}
+                  </span>
+                </Button>
+                {directory.manage && (
+                  <>
+                    <Button
+                      size="pill"
+                      variant="ghost"
+                      onClick={() =>
+                        openBotPanel({ environmentId, botId: summary.id, tab: "memory" })
+                      }
+                    >
+                      {gt("Memory", { $context: "saved bot notes" })}
+                    </Button>
+                    <Button
+                      size="pill"
+                      variant="ghost"
+                      onClick={() => openBotPanel({ environmentId, botId: summary.id })}
+                    >
+                      {gt("Edit bot")}
+                    </Button>
+                  </>
+                )}
+              </DialogFooter>
+            </>
+          ) : (
+            <DialogHeader>
+              <DialogTitle>{gt("Bots")}</DialogTitle>
+              <DialogDescription>
+                {directory.data || directory.issue ? gt("Bot unavailable") : gt("Loading…")}
+              </DialogDescription>
+            </DialogHeader>
+          )
+        ) : target.brief && directory.available && directory.data ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{gt("Morning brief")}</DialogTitle>
+              <DialogDescription>
+                {gt("Choose a bot on {host}, then select what to read.", { host: directory.host })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogPanel>
+              <div className="flex flex-col gap-2">
+                {choices.map((bot) => (
+                  <Button
+                    key={bot.id}
+                    variant="outline"
+                    onClick={async () => {
+                      await openHome(bot);
+                      close();
+                      openBrief({ environmentId, botId: bot.id });
+                    }}
+                  >
+                    <BotAvatar avatar={bot.avatar} size={20} />
+                    {bot.name}
+                  </Button>
+                ))}
+                {directory.manage &&
+                  !directory.data.bots.some((bot) => bot.starter === "loopy") && (
+                    <Button
+                      variant="outline"
+                      onClick={() => openBotPanel({ environmentId, starter: "loopy" })}
+                    >
+                      {gt("Set up Loopy")}
+                    </Button>
+                  )}
+                {!choices.length &&
+                  (!directory.manage ||
+                    directory.data.bots.some((bot) => bot.starter === "loopy")) && (
+                    <p className="text-sm text-muted-foreground">
+                      {gt("Enable a bot to prepare a brief.")}
+                    </p>
+                  )}
+              </div>
+            </DialogPanel>
+          </>
+        ) : directory.manage && directory.data && (!botId || detail.data) ? (
           <BotEditor
             target={target}
             close={close}
@@ -103,7 +256,8 @@ function BotEditor({
   const [connector, setConnector] = useState<ConnectorEditorTarget | null>(null);
   const write = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
-  const saved = profileOf(document);
+  const [starter, setStarter] = useState<BotStarter | undefined>(target.starter);
+  const saved = starter && !document ? starters[starter] : profileOf(document);
   const profile = edits?.profile ?? saved;
   const stale = edits && JSON.stringify(edits.base) !== JSON.stringify(saved);
   const canSave = !!profile.name.trim() && !!profile.soul.trim() && !stale && !write.saving;
@@ -120,7 +274,7 @@ function BotEditor({
     const result = await write.save(
       document
         ? { type: "update", id: document.id, revision: document.revision, profile: value }
-        : { type: "create", profile: value },
+        : { type: "create", profile: value, ...(starter ? { starter } : {}) },
     );
     if (!result) return;
     close();
@@ -130,6 +284,7 @@ function BotEditor({
       selectDraftBot(draftId, bot, environmentId);
     } else if (environment?.serverConfig?.scratchWorkspaceRoot) {
       await openHome(bot);
+      if (starter === "loopy") openBrief({ environmentId, botId: bot.id });
     }
   }
   const host = environment?.label ?? environmentId;
@@ -173,6 +328,48 @@ function BotEditor({
             {gt("Home is unavailable on this host. Select the bot in a new project chat.")}
           </p>
         )}
+        {tab === "profile" &&
+          !document &&
+          !edits &&
+          environment?.serverConfig?.environment?.capabilities.botBrief && (
+            <div className="mb-4 grid gap-2">
+              <div role="group" aria-label={gt("Starter bots")} className="flex flex-wrap gap-2">
+                {(["loopy", "bolt"] as const)
+                  .filter(
+                    (key) =>
+                      (key !== "bolt" ||
+                        environment?.serverConfig?.environment?.capabilities.privateFixes) &&
+                      !directory.bots.some((bot) => bot.starter === key),
+                  )
+                  .map((key) => (
+                    <Button
+                      key={key}
+                      size="sm"
+                      variant={starter === key ? "secondary" : "outline"}
+                      aria-pressed={starter === key}
+                      onClick={() => setStarter(key)}
+                    >
+                      <BotAvatar avatar={starters[key].avatar} size={18} />
+                      {starters[key].name}
+                    </Button>
+                  ))}
+                {starter && (
+                  <Button size="sm" variant="ghost-muted" onClick={() => setStarter(undefined)}>
+                    {gt("Start blank")}
+                  </Button>
+                )}
+              </div>
+              {starter && (
+                <p className="text-xs text-muted-foreground">
+                  {starter === "loopy"
+                    ? gt(
+                        "Get a morning brief from projects you select. Nothing runs until you ask.",
+                      )
+                    : gt("Reproduce a bug and check a private fix in a project thread.")}
+                </p>
+              )}
+            </div>
+          )}
         {tab === "profile" && (
           <BotProfileFields
             environmentId={environmentId}

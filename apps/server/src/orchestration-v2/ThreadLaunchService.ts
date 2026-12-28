@@ -127,6 +127,8 @@ export interface ThreadLaunchInput {
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
   readonly bot?: BotSelection;
+  /** Host-reviewed launches bind only the profile that was approved. */
+  readonly expectedBotRevision?: number;
   /** The linked environment this launch is for, if one asked for it. */
   readonly linkOrigin?: OrchestrationV2LinkOrigin;
   /** The parent there, when that environment's agent delegated this as a task. */
@@ -1438,7 +1440,7 @@ const make = Effect.gen(function* () {
                 return yield* unavailable("Choose a bot when starting a new conversation.");
               }
               const providers = yield* providerRegistry.getProviders;
-              return yield* bots.value.bind({
+              const binding = yield* bots.value.bind({
                 selection: input.bot!,
                 driver: providers.find(
                   (provider) => provider.instanceId === input.modelSelection.instanceId,
@@ -1447,6 +1449,12 @@ const make = Effect.gen(function* () {
                   ? null
                   : input.projectId,
               });
+              if (
+                input.expectedBotRevision !== undefined &&
+                binding.revision !== input.expectedBotRevision
+              )
+                return yield* unavailable("The selected bot has changed.");
+              return binding;
             }).pipe(Effect.mapError(mapError(input, "resolve-bot")))
           : undefined;
       yield* threads.assertProviderInstanceEnabled({

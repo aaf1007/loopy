@@ -90,7 +90,20 @@ describe("reduceCommandPaletteUiState", () => {
     ).toBeNull();
   });
 
-  it("keeps the session across mode switches so only intents start the palette over", () => {
+  it.each([
+    { _tag: "ToggleMode", mode: "command" },
+    { _tag: "SetOpen", open: true },
+  ] as const)("resets a closing palette when reopened by $_tag", (action) => {
+    const closed = reduceCommandPaletteUiState(
+      { open: true, mode: "command", openIntent: null, session: 3 },
+      { _tag: "SetOpen", open: false },
+    );
+    const opened = reduceCommandPaletteUiState(closed, action);
+    expect(opened).toMatchObject({ open: true, session: 4 });
+    expect(reduceCommandPaletteUiState(opened, { _tag: "SetOpen", open: true })).toEqual(opened);
+  });
+
+  it("keeps the session across open mode switches until another intent", () => {
     let state: CommandPaletteUiState = {
       open: false,
       mode: "command",
@@ -943,7 +956,10 @@ describe("returning from file and content search", () => {
     const closed = reduceCommandPaletteUiState(child, { _tag: "SetOpen", open: false });
     expect(closed).toEqual({ open: false, mode: "files", openIntent: null, session: 0 });
     expect(reduceCommandPaletteUiState(closed, { _tag: "BackToCommand" })).toEqual(closed);
-    expect(reduceCommandPaletteUiState(closed, { _tag: "SetOpen", open: true })).toEqual(root);
+    expect(reduceCommandPaletteUiState(closed, { _tag: "SetOpen", open: true })).toEqual({
+      ...root,
+      session: 1,
+    });
   });
 });
 

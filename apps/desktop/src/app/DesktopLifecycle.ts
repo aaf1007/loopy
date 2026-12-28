@@ -12,6 +12,7 @@ import type * as Electron from "electron";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { stopChildProcessesBeforeExit, stopZygotesBeforeExit } from "./DesktopExitChildren.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
@@ -140,6 +141,34 @@ const exitIfShutdownStalled = Effect.fn("desktop.lifecycle.exitIfShutdownStalled
   yield* electronApp.exit(0);
 });
 
+// destroy() skips beforeunload. Give the main renderer one bounded chance
+// to write debounced drafts before its session is committed.
+const flushPendingState = Effect.fn("desktop.lifecycle.flushPendingState")(
+  function* () {
+    const windows = yield* ElectronWindow.ElectronWindow;
+    const main = yield* windows.main;
+    if (Option.isNone(main)) return;
+    const contents = main.value.webContents;
+    const ipc = contents.ipc;
+    yield* Effect.callback<void>((resume) => {
+      const flushed = () => resume(Effect.void);
+      const remove = () => ipc.removeListener(IpcChannels.PENDING_STATE_FLUSHED_CHANNEL, flushed);
+      ipc.once(IpcChannels.PENDING_STATE_FLUSHED_CHANNEL, flushed);
+      try {
+        contents.send(IpcChannels.FLUSH_PENDING_STATE_CHANNEL);
+      } catch (cause) {
+        remove();
+        throw cause;
+      }
+      return Effect.sync(remove);
+    }).pipe(Effect.timeout("500 millis"));
+    contents.session.flushStorageData();
+  },
+  Effect.catchCause((cause) =>
+    logLifecycleError("failed to flush window state before quit", { cause }),
+  ),
+);
+
 function handleBeforeQuit(
   event: Electron.Event,
   runEffect: <A, E>(
@@ -170,6 +199,7 @@ function handleBeforeQuit(
       yield* startWaitingForShutdown(quit);
       yield* Ref.set(state.quitting, true);
       yield* logLifecycleInfo("before-quit received");
+      yield* flushPendingState();
       yield* requestDesktopShutdownAndWait(
         electronWindow.destroyAll.pipe(
           Effect.catchCause((cause) =>

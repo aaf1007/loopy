@@ -11,10 +11,21 @@ export type BotPanel = {
   threadId?: ThreadId;
   draftId?: DraftId;
   tab?: BotTab;
+  brief?: boolean;
+  details?: boolean;
+  starter?: import("@t3tools/contracts").BotStarter;
 };
 
 export const botPanelAtom = Atom.make<BotPanel | null>(null).pipe(Atom.withLabel("bot-panel"));
 
 export function openBotPanel(target: BotPanel | null): void {
   appAtomRegistry.set(botPanelAtom, target);
+}
+
+export const briefTargetAtom = Atom.make<{ environmentId: EnvironmentId; botId: string } | null>(
+  null,
+).pipe(Atom.withLabel("bot-brief-target"));
+
+export function openBrief(target: { environmentId: EnvironmentId; botId: string } | null) {
+  appAtomRegistry.set(briefTargetAtom, target);
 }

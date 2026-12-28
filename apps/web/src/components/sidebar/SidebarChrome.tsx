@@ -5,7 +5,9 @@ import {
   SettingsIcon,
   WorkflowIcon,
 } from "lucide-react";
+import type { EnvironmentMachineKind } from "@t3tools/contracts";
 import type { ReactNode } from "react";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -33,6 +35,7 @@ import {
   useSidebarStageBackdropVariant,
   type SidebarStageBackdropVariant,
 } from "../SidebarStageBackdrop";
+import { PixelMascot } from "../bots/PixelMascot";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -55,17 +58,64 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 
+function ThreadBrand() {
+  const gt = useGT();
+  const stage = useEnvironmentStageLabel();
+  const mode = useEnvironmentIdentificationMode();
+  const channel = mode === "none" ? null : resolveEnvironmentIdentificationPillLabel(stage);
+  return (
+    <Link
+      to="/"
+      aria-label={gt("{appName} home", { appName: APP_BASE_NAME })}
+      className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-caption font-medium tracking-tight text-foreground outline-none [-webkit-app-region:no-drag] hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-[23rem]:mr-12"
+    >
+      <PixelMascot avatar="Sunny" size={17} />
+      {APP_BASE_NAME}
+      {channel && (
+        <span
+          data-environment-identification="pill"
+          className="absolute ms-20 text-2xs font-normal text-muted-foreground max-sm:hidden"
+        >
+          {channel}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+export function ThreadWindowBar({ isElectron }: { isElectron: boolean }) {
+  return (
+    <div
+      data-thread-window-bar=""
+      className={cn(
+        "fixed inset-x-0 top-0 z-30 flex h-(--workspace-topbar-height) items-center justify-center border-b border-sidebar-border bg-sidebar",
+        isElectron && "drag-region",
+      )}
+    >
+      {isElectron && (
+        <div className="absolute left-(--workspace-titlebar-content-left) hidden md:flex">
+          <HistoryNavigationButton direction="back" onBackdrop={false} />
+          <HistoryNavigationButton direction="forward" onBackdrop={false} />
+        </div>
+      )}
+      <ThreadBrand />
+    </div>
+  );
+}
+
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
+  windowBar = false,
 }: {
   isElectron: boolean;
+  windowBar?: boolean;
 }) {
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
   const backdropVariant = resolveSidebarStageBackdropVariant(
     stageLabel,
-    environmentIdentificationMode,
+    windowBar ? "none" : environmentIdentificationMode,
   );
   const pillLabel =
     environmentIdentificationMode === "pill"
@@ -87,25 +137,36 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt("Toggle main sidebar")}
         />
       </div>
-      {/* A narrow sidebar drops the pill, then the wordmark, then the brand: history keeps its keys. */}
-      <div className="@container/sidebar-header relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5 md:ml-[var(--workspace-titlebar-content-left)]">
-        <div className="flex min-w-0 items-center gap-1">
-          <SidebarBrand variant={backdropVariant} besideHistory={isElectron} />
-          {isElectron ? (
-            <div className="hidden items-center md:@min-[3.5rem]/sidebar-header:flex">
-              <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
-              <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-            </div>
-          ) : null}
+      {windowBar ? (
+        <div className="flex min-w-0 flex-1 justify-center pe-8">
+          <ThreadBrand />
         </div>
-        {pillLabel ? (
-          <div className="ml-1 flex h-7 items-center">
-            <Badge data-environment-identification="pill" size="sm" variant="secondary">
-              {pillLabel}
-            </Badge>
+      ) : (
+        <>
+          {/* A narrow sidebar drops the pill, then the wordmark, then the brand: history keeps its keys. */}
+          <div className="@container/sidebar-header relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5 md:ml-[var(--workspace-titlebar-content-left)]">
+            <div className="flex min-w-0 items-center gap-1">
+              <SidebarBrand variant={backdropVariant} besideHistory={isElectron} />
+              {isElectron ? (
+                <div className="hidden items-center md:@min-[3.5rem]/sidebar-header:flex">
+                  <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
+                  <HistoryNavigationButton
+                    direction="forward"
+                    onBackdrop={backdropVariant !== null}
+                  />
+                </div>
+              ) : null}
+            </div>
+            {pillLabel ? (
+              <div className="ml-1 flex h-7 items-center">
+                <Badge data-environment-identification="pill" size="sm" variant="secondary">
+                  {pillLabel}
+                </Badge>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
+        </>
+      )}
     </div>
   );
 });
@@ -268,7 +329,8 @@ function SidebarUtilityItem({
   );
 }
 
-const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+type SidebarHostProps = { host: { name: string; machine: EnvironmentMachineKind } | null };
+const SidebarUtilityMenu = memo(function SidebarUtilityMenu({ host }: SidebarHostProps) {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
@@ -329,12 +391,25 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </SidebarMenuItem>
       ) : (
         <>
-          <SidebarUtilityItem
-            icon={<SettingsIcon />}
-            label={gt("Settings")}
-            tour="settings"
-            onClick={handleSettingsClick}
-          />
+          {host && (
+            <SidebarMenuItem className="min-w-0 flex-1">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="flex min-w-0 items-center gap-1.5 ps-2 text-xs text-sidebar-muted-foreground" />
+                  }
+                >
+                  <EnvironmentMachineIcon
+                    aria-hidden
+                    kind={host.machine}
+                    className="size-3.5 shrink-0"
+                  />
+                  <span className="truncate">{host.name}</span>
+                </TooltipTrigger>
+                <TooltipPopup side="top">{host.name}</TooltipPopup>
+              </Tooltip>
+            </SidebarMenuItem>
+          )}
           {pullRequestsSupported ? (
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
@@ -361,6 +436,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={gt("Usage")}
             onClick={handleUsageClick}
           />
+          <SidebarUtilityItem
+            icon={<SettingsIcon />}
+            label={gt("Settings")}
+            tour="settings"
+            onClick={handleSettingsClick}
+          />
         </>
       )}
       <SidebarThreadUndoNotice />
@@ -369,12 +450,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({ host }: SidebarHostProps) {
   return (
     <SidebarFooter>
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
-      <SidebarUtilityMenu />
+      <SidebarUtilityMenu host={host} />
     </SidebarFooter>
   );
 });

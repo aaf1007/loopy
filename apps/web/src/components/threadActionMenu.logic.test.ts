@@ -135,3 +135,21 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);
   });
 });
+
+describe("Lead actions", () => {
+  it.each([
+    ["promote-to-lead", "Promote to Lead", true],
+    ["edit-lead", "Edit Lead", true],
+    ["open-lead", "Open Lead", false],
+  ] as const)(
+    "offers %s only when available on a project thread",
+    (leadAction, label, requiresOperate) => {
+      const item = (state: ThreadActionMenuState) =>
+        buildThreadActionMenuItems(state).find((row) => row.id === leadAction);
+      expect(item(baseState)).toBeUndefined();
+      expect(item({ ...baseState, leadAction, botHome: true })).toBeUndefined();
+      expect(item({ ...baseState, leadAction, isRunning: true })).toMatchObject({ label });
+      expect(threadActionRequiresOperate(leadAction)).toBe(requiresOperate);
+    },
+  );
+});

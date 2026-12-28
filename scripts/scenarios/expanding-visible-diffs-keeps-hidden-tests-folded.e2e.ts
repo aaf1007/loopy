@@ -12,14 +12,15 @@ test(
       "notes.txt": "Old implementation notes\n",
       "notes.test.ts": "const expected = 1;\n",
     });
+    const thread = await t3.thread({ project, title: "Diff folds", messages: ["first"] });
+    const checkout = await t3.checkoutPath(thread, project);
     await runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        yield* fs.writeFileString(`${project}/notes.txt`, "New implementation notes\n");
-        yield* fs.writeFileString(`${project}/notes.test.ts`, "const expected = 2;\n");
+        yield* fs.writeFileString(`${checkout}/notes.txt`, "New implementation notes\n");
+        yield* fs.writeFileString(`${checkout}/notes.test.ts`, "const expected = 2;\n");
       }),
     );
-    const thread = await t3.thread({ project, title: "Diff folds", messages: ["first"] });
 
     await t3.open(thread);
     await screen.getByText("first fixture turn complete", { exact: false }).waitFor();

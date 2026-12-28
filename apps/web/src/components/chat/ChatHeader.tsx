@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   type BotSummary,
   type EnvironmentId,
+  type FixOrigin,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -13,7 +14,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
+import { ChevronDownIcon, EllipsisIcon, GitBranchIcon, SlidersHorizontalIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -24,6 +25,8 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { ThreadSplitPicker } from "./ThreadSplitPicker";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
@@ -35,6 +38,7 @@ import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { openBotPanel } from "../bots/botPanel";
 import { BotAvatar } from "../bots/BotAvatar";
 import { ProjectFavicon } from "../ProjectFavicon";
 import {
@@ -48,18 +52,22 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { offerThreadTitleEditor } from "~/threadTitleEditor";
 import { useClientSettings } from "../../hooks/useSettings";
+import { BackToBot } from "./BotWorkerNavigation";
+import { LeadControl } from "./LeadControl";
 import { GuestShareIndicator } from "./GuestShareControls";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  fixOrigin?: FixOrigin | undefined;
   checkout?: { name: string; path: string; onNewThread: () => void } | undefined;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
+  showThreadTools?: boolean;
   activeProject: EnvironmentProject | null;
   /** The bot whose Home this is: the header names the bot in place of a project and title. */
-  homeBot?: Pick<BotSummary, "name" | "avatar"> | null | undefined;
+  homeBot?: Pick<BotSummary, "id" | "name" | "avatar"> | null | undefined;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
@@ -84,9 +92,11 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  fixOrigin,
   checkout,
   activeThreadLinkOrigin,
   isServerThread,
+  showThreadTools = false,
   activeProject,
   homeBot,
   parentThreadLink,
@@ -132,6 +142,7 @@ export const ChatHeader = memo(function ChatHeader({
       ? renaming.title
       : null;
   const isRenamingTitle = renamingTitle !== null;
+  const stacked = !!activeProject && !homeBot && !parentThreadLink && !isRenamingTitle;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the breadcrumb list DOM via ResizeObserver, a frame and font loads to collapse the parent title
   useEffect(() => {
     const list = breadcrumbContainerRef.current?.querySelector("ol");
@@ -274,14 +285,22 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : "pr-24",
+        stacked && showThreadTools && "@container/chat-actions",
+        homeBot ? "px-8" : rightPanelOpen && "pe-10",
+        "in-data-thread-tiled:pe-8 in-data-thread-tiled:ps-0",
+        homeBot &&
+          "in-data-thread-tiled:@min-[21rem]/chat-header:ps-(--workspace-controls-right) in-data-thread-tiled:@min-[21rem]/chat-header:ms-3",
         "@max-[14rem]/chat-header:absolute @max-[14rem]/chat-header:inset-x-5 @max-[14rem]/chat-header:bottom-2 @max-[14rem]/chat-header:pr-0",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
+      {isServerThread ? (
+        <BackToBot worker={activeThreadRef} fixOrigin={fixOrigin} onOpenThread={onOpenThread} />
+      ) : null}
       <WorkspaceBreadcrumb
         ariaLabel={gt("Thread breadcrumb")}
-        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        className={cn("flex-1", !homeBot && "overflow-clip [overflow-clip-margin:2px]")}
+        stacked={stacked}
       >
         {activeProject && !homeBot ? (
           <>
@@ -293,14 +312,18 @@ export const ChatHeader = memo(function ChatHeader({
                       type="button"
                       aria-label={gt("New thread in {project}", { project: activeProjectName })}
                       onClick={onNewThreadInProject}
-                      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      className="inline-flex min-h-5 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground pointer-coarse:min-h-6 transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     />
                   }
                 >
-                  <ProjectFavicon project={activeProject} className="size-3.5" />
+                  {!stacked && <ProjectFavicon project={activeProject} className="size-3.5" />}
                   <MiddleTruncate
                     data-slot="workspace-breadcrumb-text"
-                    className="@min-[14rem]/chat-header:@max-[18rem]/chat-header:hidden"
+                    className={
+                      stacked
+                        ? undefined
+                        : "max-[29rem]:hidden @min-[14rem]/chat-header:@max-[29rem]/chat-header:hidden"
+                    }
                     value={activeProjectName ?? ""}
                     showTitle={false}
                     variant="cap-aligned"
@@ -313,21 +336,25 @@ export const ChatHeader = memo(function ChatHeader({
                 </TooltipPopup>
               </Tooltip>
             </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator>
-              <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
-            </WorkspaceBreadcrumbSeparator>
+            {(!stacked || checkout) && (
+              <WorkspaceBreadcrumbSeparator
+                className={cn(stacked && "max-[32rem]:hidden @max-[32rem]/chat-header:hidden")}
+              >
+                <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
+              </WorkspaceBreadcrumbSeparator>
+            )}
           </>
         ) : null}
         {checkout ? (
           <>
-            <WorkspaceBreadcrumbItem className="max-w-[35%] shrink @max-[24rem]/chat-header:hidden">
+            <WorkspaceBreadcrumbItem className="max-w-[35%] shrink max-[32rem]:hidden @max-[32rem]/chat-header:hidden">
               <Tooltip>
                 <TooltipTrigger
                   render={
                     <button
                       type="button"
                       aria-label={gt("New thread in {checkout}", { checkout: checkout.name })}
-                      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      className="inline-flex min-h-5 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground pointer-coarse:min-h-6 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       onClick={checkout.onNewThread}
                       disabled={!canOperateThread}
                     />
@@ -347,7 +374,9 @@ export const ChatHeader = memo(function ChatHeader({
                 </TooltipPopup>
               </Tooltip>
             </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator className="@max-[24rem]/chat-header:hidden" />
+            {!stacked && (
+              <WorkspaceBreadcrumbSeparator className="max-[32rem]:hidden @max-[32rem]/chat-header:hidden" />
+            )}
           </>
         ) : null}
         {parentThreadLink ? (
@@ -386,7 +415,14 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
+        <WorkspaceBreadcrumbItem
+          current
+          className={cn(
+            "min-w-10 flex-1",
+            homeBot && "justify-center",
+            stacked && "order-first basis-full text-sm",
+          )}
+        >
           {renamingTitle !== null ? (
             <input
               autoFocus
@@ -408,10 +444,21 @@ export const ChatHeader = memo(function ChatHeader({
               onFocus={(event) => event.currentTarget.select()}
               onKeyDown={handleRenameKeyDown}
             />
-          ) : homeBot && !isServerThread ? (
-            <h2 className="flex min-w-0 items-center gap-1.5">
-              <BotHomeTitle bot={homeBot} />
-            </h2>
+          ) : homeBot ? (
+            <div className="flex h-10 min-w-0 items-center rounded-full border border-foreground/5 bg-card pe-2 ps-3 shadow-chat md:h-[2.6875rem]">
+              <BotHomeTitle bot={homeBot} environmentId={activeThreadEnvironmentId} />
+              {isServerThread && (
+                <button
+                  type="button"
+                  aria-label={gt("Thread actions for {title}", { title: homeBot.name })}
+                  aria-haspopup="menu"
+                  onClick={openMenuFromTitle}
+                  className="cursor-pointer rounded-sm p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <ChevronDownIcon aria-hidden data-thread-title-chevron className="size-3.5" />
+                </button>
+              )}
+            </div>
           ) : isServerThread ? (
             <Tooltip>
               <TooltipTrigger
@@ -419,33 +466,25 @@ export const ChatHeader = memo(function ChatHeader({
                   <button
                     type="button"
                     aria-label={gt("Thread actions for {title}", {
-                      title: homeBot?.name ?? activeThreadTitle,
+                      title: activeThreadTitle,
                     })}
                     aria-haspopup="menu"
                     onClick={openMenuFromTitle}
-                    onDoubleClick={
-                      canOperateThread && !homeBot ? handleTitleDoubleClick : undefined
-                    }
+                    onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
                     className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   />
                 }
               >
-                {homeBot ? (
-                  <h2 className="flex min-w-0 items-center gap-1.5">
-                    <BotHomeTitle bot={homeBot} />
-                  </h2>
-                ) : (
-                  <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
-                    <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
-                  </h2>
-                )}
+                <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
+                  <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+                </h2>
                 <ChevronDownIcon
                   aria-hidden
                   data-thread-title-chevron
                   className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
                 />
               </TooltipTrigger>
-              <TooltipPopup side="top">{homeBot?.name ?? activeThreadTitle}</TooltipPopup>
+              <TooltipPopup side="top">{activeThreadTitle}</TooltipPopup>
             </Tooltip>
           ) : (
             <Tooltip>
@@ -480,20 +519,65 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {homeBot && !rightPanelOpen && (
+        <button
+          type="button"
+          className="absolute end-3 flex size-8 cursor-pointer in-data-thread-tiled:hidden items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          aria-label={gt("Bot details")}
+          onClick={() =>
+            openBotPanel({
+              environmentId: activeThreadEnvironmentId,
+              botId: homeBot.id,
+              details: true,
+            })
+          }
+        >
+          <SlidersHorizontalIcon aria-hidden className="size-4" />
+        </button>
+      )}
+      {isServerThread && !homeBot && activeProject ? (
+        <LeadControl threadRef={activeThreadRef} onOpenThread={onOpenThread} />
+      ) : null}
+      {showThreadTools && stacked && !rightPanelOpen && !covered && (
+        <div className="hidden shrink-0 items-center gap-1 md:@min-[40rem]/chat-actions:flex">
+          <ThreadSplitPicker source={activeThreadRef} />
+          {isServerThread || onOpenProjectSettings ? (
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={isServerThread ? gt("More thread actions") : gt("Project settings")}
+              onClick={isServerThread ? openMenuFromTitle : onOpenProjectSettings}
+            >
+              <EllipsisIcon aria-hidden className="size-4" />
+            </Button>
+          ) : null}
+        </div>
+      )}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>
   );
 });
 
-function BotHomeTitle({ bot }: { bot: Pick<BotSummary, "name" | "avatar"> }) {
+function BotHomeTitle({
+  bot,
+  environmentId,
+}: {
+  bot: Pick<BotSummary, "id" | "name" | "avatar">;
+  environmentId: EnvironmentId;
+}) {
   const gt = useGT();
   return (
     <>
-      <BotAvatar avatar={bot.avatar} size={16} />
-      <WorkspaceBreadcrumbText dir={textDirection(bot.name)}>{bot.name}</WorkspaceBreadcrumbText>
-      <span className="shrink-0 text-xs font-normal text-muted-foreground">
-        {gt("Home · No project")}
-      </span>
+      <button
+        type="button"
+        aria-label={gt("{name} details", { name: bot.name })}
+        className="inline-flex min-w-0 items-center gap-2 rounded-full px-0.5 py-1.5 pe-1 enabled:cursor-pointer enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        onClick={() => openBotPanel({ environmentId, botId: bot.id, details: true })}
+      >
+        <BotAvatar avatar={bot.avatar} size={23} />
+        <WorkspaceBreadcrumbText dir={textDirection(bot.name)}>{bot.name}</WorkspaceBreadcrumbText>
+      </button>
+      <span className="sr-only">{gt("Home · No project")}</span>
     </>
   );
 }

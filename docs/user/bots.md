@@ -4,13 +4,37 @@ A bot gives you a familiar assistant in different conversations. You can keep a 
 bot’s job and preferences the same while giving it a fresh look at each project. Each bot
 belongs to one host. Choose the host that can reach the services you use.
 
+## Get a quick brief
+
+On desktop or web, choose **Set up Loopy** to start with a ready-made bot. If you
+already have bots, choose **New bot** and select Loopy, or open an existing bot’s
+Home. You can collapse **Bots** and work from Inbox or Projects at any time.
+
+Choose **Brief me** in Home or search for it in the command palette. In an ongoing chat,
+open **Chat tools** with the **+** beside your message to show **Brief me**, attachments
+and the model picker. Your draft stays put when you close the tools. Select projects
+on this host and choose **Run once**. With nothing selected, **Show example** opens a
+sample. The brief reads status without starting a chat turn or a worker. Open a decision
+to answer it in the original thread. Choose **Refresh** for an updated snapshot, or
+**Change sources** to remove projects. **Open Work** shows the full work list.
+
+Where available, choose **Use selected text or drafts** to paste a message. Expand the
+message to edit a reply. **Keep** saves it privately on this host. Leave the text box
+empty on your next visit to find saved replies. **Copy** puts a reply on your clipboard.
+**Discard** removes your saved copy. Loopy never sends the reply.
+
+Some test hosts also offer sample mail and calendar sources. Check the account, time
+zone and coverage before using a suggested time. A **Morning plan** on these hosts
+records what you want to review on demand. It never schedules work. You can pause,
+resume or revoke the plan. Each private fix needs separate approval.
+
 ## Create Jira Scout
 
-On desktop or web, choose **New bot** above Projects. You can also search Settings for
+On desktop or web, choose **New bot** beside **Bots**. You can also search Settings for
 **Bots and connectors**. If you connect to more than one machine, check the host name
 before you start.
 
-1. Name the bot **Jira Scout**. Choose an otter or upload an image.
+1. Name the bot **Jira Scout**. Choose a pixel mascot or upload an image.
 2. Choose the model for new chats. If the model offers effort levels, choose one beside it.
    To use a connector, pick **Codex** or **Claude Code**.
 3. Write a **Soul**. These are standing instructions for every conversation with Scout.
@@ -43,7 +67,7 @@ Scout in a project instead.
 ## Work with Scout in a project
 
 Threads for project work belong to their project, not to Home. To review code, use **+** on the [worktree](./thread-sidebar.md#worktrees)
-you want. Choose Scout above the composer before sending your first message. Check the
+you want. Choose Scout in the composer before sending your first message. Check the
 branch in the header, then ask “Which tickets could this diff address?” The conversation
 stays under that worktree. A second thread there sees the same files and starts with its
 own history. You can choose a different bot or **No bot** for the second thread.
@@ -69,9 +93,32 @@ Scout uses another turn to send a short result with links to the thread and any 
 If you don’t name a project, or the request could fit more than one, Scout asks which
 project to use. To work with Scout inside a project instead, start it there as above.
 
+### Try a private checkout fix
+
+On a test host with the guest checkout sample, choose **Checkout demo** in a new Home.
+In an ongoing chat or a project draft, open **Chat tools** with **+** to find it.
+In a Lead, open **More Lead actions**. Describe the problem or attach a screenshot, then confirm
+whether a guest saw a $55 total on a $50 order. Only the confirmed test steps go to
+the worker. You can select an eligible coding bot or leave **No bot** selected.
+
+Choose **Review request** to check the host, project, starting commit and limits.
+**Approve once** starts a separate worktree and keeps you in the chat. **Check only**
+leaves the code untouched. To cancel a run, choose **Stop**. Existing edits stay on disk.
+
+Use **Try checkout** to compare the recorded failure and current behavior. **Open in
+Code** takes you to the worker. When both conversations are saved, ungrouped and
+fit together, **Open beside** can put them side by side. Use the back arrow in the
+worker’s header to return to the original conversation, even after more coding turns.
+
+If checkout results stop updating while the chat stays connected, choose **Retry**
+to restore the results without resubmitting your report. Changes to the tested files
+require a fresh check. **Keep locally** leaves the patch in the worktree without
+committing or publishing it.
+
 ## Decide what Scout remembers
 
-Open **Memory** in a Scout chat, choose **Add note**, write one fact and check its scope
+In Home, select Scout’s name and open **Memory**. In a project chat, find **Memory** under **Chat tools**.
+Choose **Add note**, write one fact and check its scope
 before choosing **Remember**.
 
 | Save this                                  | Choose this scope       | Where Scout can use it                                   |

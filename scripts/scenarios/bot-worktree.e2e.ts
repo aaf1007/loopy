@@ -60,8 +60,9 @@ test(
       .fill("Prepare three short stand-up bullets. Link Jira tickets and flag blockers.");
     await app.screenshot("profile");
     await button("Create bot").click();
-    await expect(browser.locator('[data-testid="bot-choice"]')).toContainText("Jira Scout");
+    await button("Jira Scout details").waitFor();
     await app.screenshot("home");
+    await button("Jira Scout details").click();
     await button("Memory").click();
     await button("Add note").click();
     await browser.locator("#bot-note").fill("Keep stand-up summaries to three bullets.");
@@ -79,7 +80,7 @@ test(
     await expect(homeRow).toHaveCount(0);
     await startInWorktree();
     await button("Choose bot").click();
-    await screen.getByRole("menuitem", "Jira Scout").click();
+    await screen.getByRole("menuitem", "Jira Scout Scenario", { exact: true }).click();
     await expect(button("Choose bot")).toContainText("Jira Scout");
     await app.screenshot("worktree-bot");
     await send("Review the sidebar changes.");

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Guest checkout</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f5f2;
+      color: #1d3028;
+      font: 16px system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      margin: 24px;
+      padding: 28px;
+      background: white;
+      border: 1px solid #dfe3db;
+      border-radius: 18px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 24px;
+      letter-spacing: -0.7px;
+    }
+    p {
+      margin: 0;
+      color: #52645c;
+      font-size: 14px;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+      margin: 24px 0;
+    }
+    button {
+      flex: 1;
+      padding: 12px 0;
+      background: white;
+      border: 1px solid #cbd4cf;
+      border-radius: 9px;
+      color: inherit;
+      font: inherit;
+    }
+    button[aria-pressed="true"] {
+      background: #1d503f;
+      color: white;
+      border-color: #1d503f;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px 0;
+      margin: 0 0 24px;
+    }
+    dd {
+      margin: 0;
+      text-align: right;
+    }
+    .total {
+      padding-top: 16px;
+      border-top: 1px solid #dfe3db;
+      font-weight: 650;
+      font-size: 19px;
+    }
+  </style>
+  <main>
+    <h1>Guest checkout</h1>
+    <p>Free shipping on orders of $50 or more</p>
+    <nav aria-label="Choose a subtotal">
+      <button value="4999">$49.99</button>
+      <button value="5000">$50.00</button>
+      <button value="5001">$50.01</button>
+    </nav>
+    <dl aria-live="polite">
+      <dt>Subtotal</dt>
+      <dd id="subtotal"></dd>
+      <dt>Shipping</dt>
+      <dd id="shipping"></dd>
+      <dt class="total">Total</dt>
+      <dd class="total" id="total"></dd>
+    </dl>
+    <p>Local test order. No payment will be taken.</p>
+  </main>
+  <script>
+    const money = (cents) => "$" + (cents / 100).toFixed(2);
+    const buttons = document.querySelectorAll("button");
+    function select(button) {
+      const subtotalCents = Number(button.value);
+      const shippingCents = subtotalCents > 5000 ? 0 : 500;
+      for (const item of buttons) item.setAttribute("aria-pressed", String(item === button));
+      document.getElementById("subtotal").textContent = money(subtotalCents);
+      document.getElementById("shipping").textContent = money(shippingCents);
+      document.getElementById("total").textContent = money(subtotalCents + shippingCents);
+    }
+    for (const button of buttons) button.addEventListener("click", () => select(button));
+    select(buttons[1]);
+  </script>
+</html>

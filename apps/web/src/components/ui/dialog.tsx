@@ -16,6 +16,8 @@ import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { Button, type ButtonVariant } from "~/components/ui/button";
 import {
+  CONVERSATION_BACKDROP_CLASS,
+  CONVERSATION_POPUP_CLASS,
   DIALOG_BACKDROP_CLASS,
   DIALOG_MEDIA_BACKDROP_CLASS,
   DIALOG_MEDIA_POPUP_CLASS,
@@ -88,12 +90,16 @@ function DialogBackdrop({
   className,
   variant = "default",
   ...props
-}: DialogPrimitive.Backdrop.Props & { variant?: "default" | "media" }) {
+}: DialogPrimitive.Backdrop.Props & { variant?: "default" | "media" | "conversation" }) {
   return (
     <DialogPrimitive.Backdrop
       forceRender
       className={cn(
-        variant === "media" ? DIALOG_MEDIA_BACKDROP_CLASS : DIALOG_BACKDROP_CLASS,
+        variant === "media"
+          ? DIALOG_MEDIA_BACKDROP_CLASS
+          : variant === "conversation"
+            ? CONVERSATION_BACKDROP_CLASS
+            : DIALOG_BACKDROP_CLASS,
         className,
       )}
       data-slot="dialog-backdrop"
@@ -120,14 +126,14 @@ function DialogPopup({
   className,
   children,
   showCloseButton = true,
-  bottomStickOnMobile = true,
   variant = "default",
+  bottomStickOnMobile = variant !== "conversation",
   mediaControlsPlacement = "outside",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   bottomStickOnMobile?: boolean;
-  variant?: "default" | "media" | "workspace";
+  variant?: "default" | "media" | "workspace" | "conversation";
   mediaControlsPlacement?: "inside" | "outside";
 }) {
   const gt = useGT();
@@ -141,12 +147,15 @@ function DialogPopup({
             ? "relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background outline-none"
             : variant === "media"
               ? DIALOG_MEDIA_POPUP_CLASS
-              : DIALOG_POPUP_CLASS,
+              : variant === "conversation"
+                ? CONVERSATION_POPUP_CLASS
+                : DIALOG_POPUP_CLASS,
           variant !== "workspace" && "row-start-2 text-popover-foreground",
           variant === "default" && "max-h-full max-w-lg",
           variant !== "workspace" && bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
           className,
         )}
+        data-conversation-dialog={variant === "conversation" || undefined}
         data-slot="dialog-popup"
         initialFocus={initialFocus}
         render={renderRetainedPopup}
@@ -210,6 +219,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       className={cn(
         "flex flex-col gap-2 p-6 in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pb-3 max-sm:pb-4",
+        "in-data-conversation-dialog:px-5 in-data-conversation-dialog:pt-5",
         className,
       )}
       data-slot="dialog-header"
@@ -231,6 +241,7 @@ function DialogFooter({
         "flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]",
         variant === "default" && "border-t bg-muted/72 py-4",
         variant === "bare" && "py-4",
+        "in-data-conversation-dialog:flex-row in-data-conversation-dialog:flex-wrap in-data-conversation-dialog:items-center in-data-conversation-dialog:justify-start sm:in-data-conversation-dialog:justify-start in-data-conversation-dialog:px-5",
         className,
       )}
       data-slot="dialog-footer"
@@ -242,7 +253,10 @@ function DialogFooter({
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
-      className={cn("wrap-anywhere font-semibold text-xl leading-snug", className)}
+      className={cn(
+        "wrap-anywhere font-semibold text-xl leading-snug in-data-conversation-dialog:text-chat in-data-conversation-dialog:pe-6",
+        className,
+      )}
       data-slot="dialog-title"
       {...props}
     />
@@ -252,7 +266,10 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
 function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props) {
   return (
     <DialogPrimitive.Description
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn(
+        "text-muted-foreground text-sm in-data-conversation-dialog:text-caption",
+        className,
+      )}
       data-slot="dialog-description"
       {...props}
     />
@@ -268,6 +285,7 @@ function DialogPanel({
     <ScrollArea scrollFade={scrollFade}>
       <div
         className={cn(
+          "in-data-conversation-dialog:space-y-3 in-data-conversation-dialog:px-5",
           "space-y-4 p-6 in-[[data-slot=dialog-popup]:has([data-slot=dialog-header])]:pt-1 in-[[data-slot=dialog-popup]:has([data-slot=dialog-footer]:not(.border-t))]:pb-1",
           className,
         )}

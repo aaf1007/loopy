@@ -1,3 +1,4 @@
+import { mascotLayers } from "@t3tools/client-runtime/bot-mascots";
 import {
   AuthOrchestrationOperateScope,
   BOT_OTTERS,
@@ -8,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Image, Pressable, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -63,35 +65,26 @@ export function MobileBotHomeHero({ bot }: { readonly bot: BotSummary }) {
 }
 
 export function MobileBotAvatar({ bot, size }: { bot: BotSummary; size: number }) {
-  const index = BOT_OTTERS.findIndex((name) => name === bot.avatar);
-  const pair = index >= 4;
+  const mascot = BOT_OTTERS.find((name) => name === bot.avatar);
   return (
     <View
       accessible
       accessibilityLabel={bot.name}
       accessibilityRole="image"
-      className="overflow-hidden rounded-full"
       style={{ width: size, height: size }}
     >
-      <Image
-        source={
-          index === -1
-            ? { uri: bot.avatar }
-            : pair
-              ? require("@t3tools/shared/assets/bot-pair.png")
-              : require("@t3tools/shared/assets/bot-otters.png")
-        }
-        style={
-          index === -1
-            ? { width: size, height: size }
-            : {
-                width: size * 2,
-                height: pair ? size : size * 2,
-                left: index % 2 ? -size : 0,
-                top: index === 2 || index === 3 ? -size : 0,
-              }
-        }
-      />
+      {mascot ? (
+        <Svg width={size} height={size} viewBox="0 0 16 16" fill="#fff">
+          {mascotLayers(mascot).map((layer) => (
+            <Path key={layer.d} {...layer} />
+          ))}
+        </Svg>
+      ) : (
+        <Image
+          source={{ uri: bot.avatar }}
+          style={{ width: size, height: size, borderRadius: size / 2 }}
+        />
+      )}
     </View>
   );
 }
@@ -138,7 +131,7 @@ export function MobileBotChoice(props: {
   const button = (
     <Pressable
       disabled={props.disabled || selection?.home}
-      className="min-h-11 max-w-full shrink flex-row items-center gap-1.5 rounded-xl px-2 active:bg-foreground/5"
+      className="min-h-[44px] max-w-full shrink flex-row items-center gap-1.5 rounded-xl px-2 active:bg-foreground/5 android:min-h-[48px]"
     >
       {bot ? (
         <MobileBotAvatar bot={bot} size={23} />

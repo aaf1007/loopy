@@ -2,6 +2,8 @@ import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
+  AuthPreviewOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
@@ -1020,4 +1022,150 @@ it.effect("requires provider management to send /logout through chat", () =>
       "manager",
     ]);
   }).pipe(Effect.scoped),
+);
+
+it.effect.each([
+  { scopes: [AuthOrchestrationOperateScope], missing: AuthOrchestrationReadScope },
+  { scopes: [AuthOrchestrationReadScope], missing: AuthOrchestrationOperateScope },
+])("denies briefs without $missing before loading a project", ({ scopes, missing }) =>
+  Effect.gen(function* () {
+    const method = WS_METHODS.botsBrief;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+      ),
+    );
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          group.toLayerHandler(method, () => Effect.die("unauthorized read")),
+          RpcAuthorization.layer(scopes),
+        ),
+      ),
+    );
+    const input = {
+      id: "249341a5-4fc7-4bcd-998a-2f0124ba1775",
+      revision: 1,
+      projectIds: [ProjectId.make("docs")],
+    };
+    expect(yield* client[method](input).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: missing,
+    });
+  }),
+);
+
+it.effect("keeps Lead records private and requires both thread grants for changes", () =>
+  Effect.gen(function* () {
+    const tested = [WS_METHODS.threadLeadsSubscribe, WS_METHODS.threadLeadsWrite] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as readonly string[]).includes(tag),
+      ),
+    );
+    const handlers = Layer.merge(
+      group.toLayerHandler(WS_METHODS.threadLeadsSubscribe, () =>
+        Stream.succeed({ revision: 1, leads: [] }),
+      ),
+      group.toLayerHandler(WS_METHODS.threadLeadsWrite, () => Effect.void),
+    );
+    const input = {
+      thread: { environmentId: EnvironmentId.make("host"), threadId: ThreadId.make("a") },
+      projectId: ProjectId.make("project"),
+      expectedRevision: 1,
+      change: { type: "stop" as const },
+    };
+    for (const scopes of [
+      [],
+      [AuthOrchestrationOperateScope],
+      [AuthOrchestrationReadScope],
+      [AuthOrchestrationReadScope, AuthOrchestrationOperateScope],
+    ]) {
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+      );
+      const read = client[WS_METHODS.threadLeadsSubscribe]({}).pipe(Stream.runCollect);
+      if (scopes.includes(AuthOrchestrationReadScope)) expect(yield* read).toHaveLength(1);
+      else
+        expect(yield* read.pipe(Effect.flip)).toMatchObject({
+          requiredPermission: AuthOrchestrationReadScope,
+        });
+      const write = client[WS_METHODS.threadLeadsWrite](input);
+      if (scopes.length === 2) yield* write;
+      else
+        expect(yield* write.pipe(Effect.flip)).toMatchObject({
+          requiredPermission: scopes.includes(AuthOrchestrationReadScope)
+            ? AuthOrchestrationOperateScope
+            : AuthOrchestrationReadScope,
+        });
+    }
+  }),
+);
+
+it.effect("rejects any missing host scope before opening a private worker, plan or preview", () =>
+  Effect.gen(function* () {
+    const tested = [
+      WS_METHODS.privateFixAction,
+      WS_METHODS.privateFixFeed,
+      WS_METHODS.privateFixWork,
+      WS_METHODS.privateFixTry,
+      WS_METHODS.morningDecision,
+      WS_METHODS.morningReview,
+    ] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as readonly string[]).includes(tag),
+      ),
+    );
+    const full = [
+      AuthProvidersManageScope,
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthFilesystemReadScope,
+      AuthFilesystemWriteScope,
+      AuthSourceControlWriteScope,
+      AuthPreviewOperateScope,
+    ];
+    const ref = { jobId: "0957ac5c-1661-4d49-88b9-3c82976ef1fc", revision: 1 };
+    const owner = { kind: "home" as const, id: ref.jobId };
+    const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.privateFixAction, () => Effect.succeed(ref)),
+      group.toLayerHandler(WS_METHODS.privateFixWork, () => Stream.succeed([])),
+      group.toLayerHandler(WS_METHODS.privateFixFeed, () => Stream.succeed({ results: [] })),
+      group.toLayerHandler(WS_METHODS.privateFixTry, () =>
+        Effect.succeed({ before: "before", now: "now", afterId: ref.jobId }),
+      ),
+      group.toLayerHandler(WS_METHODS.morningReview, () =>
+        Stream.succeed({ plan: null, report: null }),
+      ),
+      group.toLayerHandler(WS_METHODS.morningDecision, () => Effect.void),
+    );
+    for (const omit of [...full, null]) {
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            handlers,
+            RpcAuthorization.layer(full.filter((permission) => permission !== omit)),
+          ),
+        ),
+      );
+      const calls = [
+        client[WS_METHODS.privateFixAction]({ ...ref, action: "approve" }).pipe(Effect.asVoid),
+        client[WS_METHODS.privateFixTry]({ ...ref, afterId: ref.jobId, subtotalCents: 5000 }).pipe(
+          Effect.asVoid,
+        ),
+        client[WS_METHODS.privateFixFeed](owner).pipe(Stream.runDrain),
+        client[WS_METHODS.privateFixWork]({ projectId: ProjectId.make("store") }).pipe(
+          Stream.runDrain,
+        ),
+        client[WS_METHODS.morningReview](owner).pipe(Stream.runDrain),
+        client[WS_METHODS.morningDecision]({ id: ref.jobId, revision: 1, action: "confirm" }),
+      ];
+      for (const call of calls) {
+        if (!omit) yield* call;
+        else expect(yield* call.pipe(Effect.flip)).toMatchObject({ requiredPermission: omit });
+      }
+    }
+  }),
 );

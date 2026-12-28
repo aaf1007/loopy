@@ -328,6 +328,21 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     });
   };
   const scrollToEndStable = useStableCallback(scrollToEnd);
+  const showCheckout = async (jobId: string) => {
+    const list = legendListRef.current;
+    if (!list) return;
+    const rows = list.getState().data as readonly MessagesTimelineRow[];
+    const index = rows.findIndex((row) => row.kind === "checkout" && row.value.job.jobId === jobId);
+    if (index < 0) return;
+    viewportRef.current?.navigate({ releasesFollow: true });
+    await list.scrollToIndex({ index, animated: false, viewOffset: CHAT_TIMELINE_ANCHOR_OFFSET });
+    if (list !== legendListRef.current) return;
+    const status = list
+      .getScrollableNode()
+      ?.querySelector<HTMLButtonElement>(`[data-checkout-status="${CSS.escape(jobId)}"]`);
+    if (status?.getAttribute("aria-expanded") === "false") status.click();
+    status?.focus({ preventScroll: true });
+  };
   // The list does not follow footer layout, so the resting composer cannot scroll it. Growth
   // above the composer (a new notice) would cover the last rows instead.
   const followedInsetRef = useRef(composerTimelineInset);
@@ -533,10 +548,12 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   return {
     showScrollToBottom,
     timelineLiveFollowEnabled,
+    timelineAtEnd: follow.mode === "following" || follow.atEnd,
     onComposerPageScrollKeyDownStable,
     onComposerPageScrollKeyUpStable,
     onComposerPageScrollReleaseStable,
     scrollToEnd,
+    showCheckout,
     onTimelineAnchorReadyStable,
     onTimelineAnchorSizeChangedStable,
     onTimelineFooterGrowStable,

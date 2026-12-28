@@ -139,6 +139,10 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as StudioAgent from "./project/StudioAgent.ts";
+import * as BriefApps from "./bots/BriefApps.ts";
+import * as BriefReader from "./bots/BriefReader.ts";
+import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
+import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
 import * as StudioRuns from "./project/StudioRuns.ts";
@@ -263,6 +267,7 @@ import * as DefectReporter from "./observability/DefectReporter.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import * as ThreadLeads from "./project/ThreadLeads.ts";
 import * as AgentSettingsChanges from "./agentSettings/AgentSettingsChanges.ts";
 import { requiredScopeForDeviceList, rpcAuthorizationError } from "./auth/RpcAuthorization.ts";
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
@@ -1469,6 +1474,7 @@ export const layerWsRpc = (
   reportProfiles: ServerBrowser.ProfileReporter,
   settingsClient: { readonly secretReferences: boolean },
   studioUpdates?: Reactivity.Reactivity,
+  fixes?: PrivateFixes.Service,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -1522,6 +1528,9 @@ export const layerWsRpc = (
       const studioAgent = yield* StudioAgent.StudioAgent;
       const studio = yield* StudioStorage.StudioStorage;
       const bots = yield* BotService;
+      const botBrief = yield* BotBrief.make;
+      const privateFixes = fixes ?? PrivateFixes.unavailableService;
+      const briefApps = yield* BriefApps.make(yield* BriefReader.reader);
       const studioLibrary = yield* StudioLibrary.StudioLibrary;
       const updates = studioUpdates ?? (yield* Reactivity.make);
       const studioRuns = yield* StudioRuns.StudioRuns;
@@ -1575,6 +1584,7 @@ export const layerWsRpc = (
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
       const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
+      const threadLeads = yield* ThreadLeads.ThreadLeads;
       const agentSettingsChanges = yield* AgentSettingsChanges.AgentSettingsChanges;
       const repositoryIdentityResolver =
         yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -2434,7 +2444,18 @@ export const layerWsRpc = (
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
           providerSessionManager.subscribePromptSuggestion(input.threadId),
-        [WS_METHODS.botsSubscribe]: () => bots.subscribe,
+        [WS_METHODS.botsSubscribe]: () =>
+          privateFixes.directory(bots.subscribe, currentSession.scopes),
+        [WS_METHODS.morningDecision]: privateFixes.morningDecision,
+        [WS_METHODS.morningReview]: privateFixes.morningReview,
+        [WS_METHODS.privateFixAction]: privateFixes.action,
+        [WS_METHODS.privateFixFeed]: privateFixes.feed,
+        [WS_METHODS.privateFixWork]: privateFixes.work,
+        [WS_METHODS.privateFixTry]: privateFixes.preview,
+        [WS_METHODS.botsBriefAccess]: () => briefApps.changes,
+        [WS_METHODS.botsBriefApps]: (input) => briefApps.read(input),
+        [WS_METHODS.botsBriefDraft]: (input) => briefApps.writeDraft(input),
+        [WS_METHODS.botsBrief]: (input) => botBrief.read(input),
         [WS_METHODS.botsGet]: ({ id }) => bots.get(id),
         [WS_METHODS.botsGetConnector]: ({ id }) => bots.getConnector(id),
         [WS_METHODS.botsTestConnector]: (input) => bots.testConnector(input),
@@ -3132,6 +3153,8 @@ export const layerWsRpc = (
         [WS_METHODS.projectCloneRetry]: (input) =>
           projectCloneTracker.retry(input.projectId).pipe(Effect.map((applied) => ({ applied }))),
         [WS_METHODS.subscribeProjectClones]: () => projectCloneTracker.stream,
+        [WS_METHODS.threadLeadsSubscribe]: () => threadLeads.subscribe,
+        [WS_METHODS.threadLeadsWrite]: threadLeads.write,
         [WS_METHODS.agentSettingsChangesSubscribe]: () =>
           agentSettingsChanges.pending(currentSession.scopes),
         [WS_METHODS.agentSettingsChangesUndo]: ({ changeId }) =>
@@ -3861,6 +3884,10 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const sql = yield* SqlClient.SqlClient;
     const studioUpdates = yield* Reactivity.make;
+    const privateFixes =
+      (yield* ServerConfig.ServerConfig).devUrl === undefined
+        ? PrivateFixes.unavailableService
+        : yield* PrivateFixes.make;
     return HttpRouter.add(
       "GET",
       "/ws",
@@ -3936,6 +3963,7 @@ export const layer = Layer.unwrap(
               reportProfiles,
               readSettingsClient(url.value),
               studioUpdates,
+              privateFixes,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

@@ -95,7 +95,7 @@ sidebar. Renaming a bot or choosing a different otter leaves its ID, memory and 
 
 ### Start project work from Home
 
-Home launches work as an ordinary top-level thread in a project the user named, never as a
+The conversational MCP handoff launches work as an ordinary top-level thread in a project the user named, never as a
 delegated child of Home. The work belongs to that project. It takes the project's model and
 worktree defaults and its permission mode, capped at Home's. It has no bot binding. Only the
 brief the bot writes crosses over: the new thread gets no sender, so its agent cannot read
@@ -116,6 +116,25 @@ launched run completes or fails, so the bot can write a short result. Each wake 
 bot turn. A stopped run and a run that ends while the server is down do not wake Home; the
 card still shows their state. Later turns in the project thread belong to the user and
 never report.
+
+## Scope of private activity
+
+A Lead coordinates existing threads independently of provider lineage, agent delegation
+and bot identity. Editing that role cannot change the files, session or permissions of
+a linked thread. Ending the role invalidates pending launches. A worker the user has
+already started owns its own run.
+
+Keep project briefs, private replies and checkout evidence outside chat history.
+Publishing them as turn items would also give the provider, guest views and future
+turns a copy. The checkout pilot binds a one-time request to its originating conversation
+on the owning host. Only a fixed reproducer reaches the project. The result follows the
+original run and the host’s evidence for a specific revision, even when someone sends
+another message to that worker. This path must never trigger a second Home turn.
+
+A worktree protects an existing checkout but cannot confine commands or credentials.
+A saved morning review authorizes reads only. Running code unattended requires a separate
+execution boundary that can enforce the approved files, network, tools, budget and time
+limits independently of any provider instructions.
 
 ## How memory changes
 

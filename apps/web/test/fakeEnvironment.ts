@@ -6,6 +6,8 @@ import {
   type AuthEnvironmentScope,
   AuthStandardClientScopes,
   type BotDirectory,
+  type ThreadLeadSnapshot,
+  type ThreadLeadWrite,
   EnvironmentId,
   EventId,
   ExecutionEnvironmentDescriptor,
@@ -115,15 +117,29 @@ export const CLAUDE_PROVIDER = {
 const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
 const makeServerConfig = (
   providers: ReadonlyArray<unknown>,
-  supportsIssues = false,
-  supportsBots = false,
+  capabilities: {
+    issues?: boolean;
+    bots?: boolean;
+    threadLeads?: boolean;
+    botBrief?: boolean;
+    briefApps?: boolean;
+    privateFixes?: boolean;
+  } = {},
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues, bots: supportsBots },
+      capabilities: {
+        ...descriptor.capabilities,
+        issues: capabilities.issues ?? false,
+        bots: capabilities.bots ?? false,
+        threadLeads: capabilities.threadLeads ?? false,
+        botBrief: capabilities.botBrief ?? false,
+        briefApps: capabilities.briefApps ?? false,
+        privateFixes: capabilities.privateFixes ?? false,
+      },
     },
-    ...(supportsBots ? { scratchWorkspaceRoot: SCRATCH_ROOT } : {}),
+    ...(capabilities.bots ? { scratchWorkspaceRoot: SCRATCH_ROOT } : {}),
     auth,
     cwd: "/workspace/render",
     keybindingsConfigPath: "/workspace/.t3/keybindings.json",
@@ -245,9 +261,12 @@ export interface FakeThread {
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
   readonly isolatedChild?: { readonly parent: ThreadId; readonly branch: string };
+  readonly worktreePath?: string;
   readonly branch?: string;
   /** Leaves the last visit to the client's own store, as servers without visit tracking do. */
   readonly visitsKeptByClient?: true;
+  readonly lastVisitedAt?: OrchestrationV2ThreadShell["lastVisitedAt"];
+  readonly lastErrorClass?: OrchestrationV2ThreadShell["lastErrorClass"];
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
   readonly olderSettled?: true;
   readonly id: ThreadId;
@@ -260,6 +279,7 @@ export interface FakeThread {
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
+  readonly pendingRuntimeRequest?: OrchestrationV2ThreadShell["pendingRuntimeRequest"];
 }
 
 /** A thread of `turns` user prompts, each answered in markdown with a list and inline code. */
@@ -346,7 +366,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: thread.isolatedChild?.branch ?? thread.branch ?? "main",
-    worktreePath: thread.isolatedChild ? "/worktrees/" + thread.id : null,
+    worktreePath: thread.isolatedChild ? "/worktrees/" + thread.id : (thread.worktreePath ?? null),
     subagentThreadCount: threads.filter(
       (candidate) => candidate.isolatedChild?.parent === thread.id,
     ).length,
@@ -362,10 +382,13 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     createdBy: thread.providerSubagentOf ? "agent" : "user",
     creationSource: thread.providerSubagentOf ? "provider" : "web",
     latestRunId: latest?.id ?? null,
+    latestRunStartedAt: latest?.startedAt,
+    latestRunCompletedAt: latest?.completedAt,
     activeRunId: latest?.status === "running" ? latest.id : null,
     // Idle reads as waiting on the user, which shows a per-second duration in the sidebar.
     status: latest?.status ?? "idle",
-    pendingRuntimeRequest: null,
+    ...(thread.lastErrorClass && { lastErrorClass: thread.lastErrorClass }),
+    pendingRuntimeRequest: thread.pendingRuntimeRequest ?? null,
     latestVisibleMessage: null,
     latestUserMessageAt: AT,
     hasActionableProposedPlan: false,
@@ -376,7 +399,9 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     archivedAt: null,
     settledOverride: thread.olderSettled ? "settled" : null,
     settledAt: thread.olderSettled ? AT : null,
-    ...(thread.visitsKeptByClient ? {} : { lastVisitedAt: AT }),
+    ...(thread.visitsKeptByClient
+      ? {}
+      : { lastVisitedAt: thread.lastVisitedAt === undefined ? AT : thread.lastVisitedAt }),
     deletedAt: null,
   };
 }
@@ -638,21 +663,37 @@ export function installFakeEnvironment(
     readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
     /** Serves these bots, and the No project folder their Homes live in. */
     readonly bots?: BotDirectory;
+    readonly botBrief?: boolean;
+    readonly briefApps?: boolean;
+    readonly privateFixes?: boolean;
+    readonly leads?: {
+      readonly subscribe: () => Stream.Stream<ThreadLeadSnapshot>;
+      readonly write: (input: ThreadLeadWrite) => Effect.Effect<void>;
+    };
   },
 ): Disposable {
   threads = fixtures;
+  if (options?.leads) {
+    handlers[WS_METHODS.threadLeadsSubscribe] = options.leads.subscribe;
+    handlers[WS_METHODS.threadLeadsWrite] = options.leads.write;
+  }
   const bots = options?.bots;
   if (bots) {
     handlers[WS_METHODS.botsSubscribe] = () => subscribe([bots]);
+    handlers[WS_METHODS.projectsEnsureScratch] = () =>
+      Effect.succeed({ projectId: SCRATCH_PROJECT_ID });
   } else {
     delete handlers[WS_METHODS.botsSubscribe];
   }
   baseServerConfig = {
-    ...makeServerConfig(
-      options?.providers ?? [CODEX_PROVIDER],
-      fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
-      bots !== undefined,
-    ),
+    ...makeServerConfig(options?.providers ?? [CODEX_PROVIDER], {
+      issues: fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
+      bots: bots !== undefined,
+      threadLeads: options?.leads !== undefined,
+      botBrief: options?.botBrief === true,
+      briefApps: options?.briefApps === true,
+      privateFixes: options?.privateFixes === true,
+    }),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];
@@ -698,6 +739,9 @@ export function installFakeEnvironment(
       pendingDispatches = [];
       pendingAssetUrls = [];
       delete handlers[WS_METHODS.botsSubscribe];
+      delete handlers[WS_METHODS.projectsEnsureScratch];
+      delete handlers[WS_METHODS.threadLeadsSubscribe];
+      delete handlers[WS_METHODS.threadLeadsWrite];
     },
   };
 }
@@ -755,6 +799,20 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
 export async function emitTerminalMetadata(event: TerminalMetadataStreamEvent): Promise<void> {
   if (terminalMetadataSubscriber === null) throw new Error("No terminal metadata subscription");
   await Effect.runPromise(Queue.offer(terminalMetadataSubscriber, event));
+}
+
+export async function emitThreadShell(thread: FakeThread): Promise<void> {
+  if (!shellSubscriber) throw new Error("No shell subscription");
+  threads = threads.map((row) => (row.id === thread.id ? thread : row));
+  sequence += 1;
+  await Effect.runPromise(
+    Queue.offer(shellSubscriber, {
+      kind: "thread.updated",
+      sequence,
+      location: "active",
+      thread: shellOf(thread),
+    }),
+  );
 }
 
 /** Whether the app holds a live subscription to the thread, so events reach it. */

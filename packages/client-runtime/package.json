@@ -235,6 +235,10 @@
       "types": "./src/relay/index.ts",
       "default": "./src/relay/index.ts"
     },
+    "./state/threadLeads": {
+      "types": "./src/state/threadLeads.ts",
+      "default": "./src/state/threadLeads.ts"
+    },
     "./state/agentSettingsChanges": {
       "types": "./src/state/agentSettingsChanges.ts",
       "default": "./src/state/agentSettingsChanges.ts"
@@ -270,6 +274,10 @@
     "./queued-run-edit": {
       "types": "./src/queuedRunEdit.ts",
       "default": "./src/queuedRunEdit.ts"
+    },
+    "./bot-mascots": {
+      "types": "./src/botMascots.ts",
+      "default": "./src/botMascots.ts"
     },
     "./clock": {
       "types": "./src/clock.ts",

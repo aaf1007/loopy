@@ -2008,6 +2008,54 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:testconnector",
       tag: WS_METHODS.botsTestConnector,
     }),
+    morningReview: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:morningReview",
+      tag: WS_METHODS.morningReview,
+      idleTtlMs: 0,
+    }),
+    morningDecision: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:morningDecision",
+      tag: WS_METHODS.morningDecision,
+    }),
+    privateFixFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:privateFixFeed",
+      tag: WS_METHODS.privateFixFeed,
+      idleTtlMs: 0,
+    }),
+    privateFixWork: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:privateFixWork",
+      tag: WS_METHODS.privateFixWork,
+      idleTtlMs: 0,
+    }),
+    privateFixAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:privateFixAction",
+      tag: WS_METHODS.privateFixAction,
+    }),
+    privateFixTry: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:privateFixTry",
+      tag: WS_METHODS.privateFixTry,
+    }),
+    botsBriefAccess: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      idleTtlMs: 0,
+      label: "environment-data:bots:briefAccess",
+      tag: WS_METHODS.botsBriefAccess,
+    }),
+    botsBriefApps: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:briefApps",
+      tag: WS_METHODS.botsBriefApps,
+    }),
+    botsBriefDraft: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:briefDraft",
+      tag: WS_METHODS.botsBriefDraft,
+    }),
+    botsBrief: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:brief",
+      tag: WS_METHODS.botsBrief,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     botsWrite: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:bots:write",
       tag: WS_METHODS.botsWrite,

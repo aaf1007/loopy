@@ -3,6 +3,7 @@ import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./gi
 import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -18,6 +19,7 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [WS_METHODS.threadLeadsWrite]: AuthOrchestrationOperateScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
@@ -91,6 +93,16 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsTestConnector]: AuthProvidersManageScope,
+  [WS_METHODS.morningReview]: AuthProvidersManageScope,
+  [WS_METHODS.morningDecision]: AuthProvidersManageScope,
+  [WS_METHODS.privateFixAction]: AuthProvidersManageScope,
+  [WS_METHODS.privateFixFeed]: AuthProvidersManageScope,
+  [WS_METHODS.privateFixWork]: AuthProvidersManageScope,
+  [WS_METHODS.privateFixTry]: AuthProvidersManageScope,
+  [WS_METHODS.botsBriefAccess]: AuthProvidersManageScope,
+  [WS_METHODS.botsBriefApps]: AuthProvidersManageScope,
+  [WS_METHODS.botsBriefDraft]: AuthProvidersManageScope,
+  [WS_METHODS.botsBrief]: AuthOrchestrationReadScope,
   [WS_METHODS.botsWrite]: AuthProvidersManageScope,
   [WS_METHODS.workflowBatchPreview]: AuthOrchestrationOperateScope,
   [WS_METHODS.workflowBatchStart]: AuthOrchestrationOperateScope,
@@ -134,6 +146,36 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (
+    method === WS_METHODS.morningDecision ||
+    method === WS_METHODS.morningReview ||
+    method === WS_METHODS.privateFixAction ||
+    method === WS_METHODS.privateFixFeed ||
+    method === WS_METHODS.privateFixWork ||
+    method === WS_METHODS.privateFixTry
+  ) {
+    return [
+      AuthProvidersManageScope,
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthFilesystemReadScope,
+      AuthFilesystemWriteScope,
+      AuthSourceControlWriteScope,
+      AuthPreviewOperateScope,
+    ];
+  }
+  if (
+    method === WS_METHODS.botsBriefAccess ||
+    method === WS_METHODS.botsBriefApps ||
+    method === WS_METHODS.botsBriefDraft
+  ) {
+    return [AuthProvidersManageScope, AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
+  }
+  if (method === WS_METHODS.botsBrief) {
+    return [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
+  }
+  if (method === WS_METHODS.threadLeadsWrite)
+    return [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

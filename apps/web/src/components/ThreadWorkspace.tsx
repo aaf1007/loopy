@@ -160,7 +160,7 @@ export function ThreadWorkspace({
     <SidebarInset
       ref={measureWorkspace}
       data-thread-workspace=""
-      className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
+      className="h-full min-h-0 overflow-hidden overscroll-y-none"
       inert={background}
     >
       {panes.map(({ pane, bounds }, index) => {
@@ -191,7 +191,7 @@ export function ThreadWorkspace({
             className={cn(
               "absolute flex min-h-0 min-w-0 flex-col",
               tiled
-                ? "@container/thread-pane [contain:layout_paint] [--workspace-topbar-height:44px]"
+                ? "@container/thread-pane [contain:layout_paint] [--chat-pane-gutter:1.75rem] [--workspace-topbar-height:3.5rem] has-data-bot-home:[--workspace-topbar-height:4.1875rem]"
                 : "inset-0",
               tiled &&
                 (bounds.top > 0 || bounds.left > 0) &&
@@ -206,7 +206,7 @@ export function ThreadWorkspace({
                 "[--workspace-controls-right:calc(var(--workspace-native-controls-inset)+6rem)]",
               tiled &&
                 active &&
-                "after:pointer-events-none after:absolute after:top-[calc(var(--workspace-topbar-height)/2)] after:left-2 after:z-50 after:h-4 after:w-[3px] after:-translate-y-1/2 after:rounded-full after:bg-info-foreground",
+                "after:pointer-events-none after:absolute after:top-[calc(var(--workspace-topbar-height)/2)] after:left-2 after:z-50 after:h-4 after:w-[3px] after:-translate-y-1/2 after:rounded-full after:bg-conversation-accent",
               !active && !tiled && "hidden",
             )}
             style={tiled ? bounds : undefined}

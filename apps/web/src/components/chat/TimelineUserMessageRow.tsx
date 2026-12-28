@@ -842,9 +842,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       </div>
     ) : null;
 
-  // Touch shows actions all the time, and narrow lanes have no room beside the
-  // bubble, so both keep the actions on their own line.
-  const floatActions = row.groupedWithNext === true && !coarsePointer;
+  // Leave space for always-visible touch actions. Pointer users can reveal them beside the bubble.
+  const floatActions = (row.groupedWithNext === true || ctx.conversationLayout) && !coarsePointer;
   const messageActions = (
     <div
       className={cn(
@@ -904,7 +903,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   return (
     <div
-      className="group @container flex flex-col items-end gap-1"
+      className="group @container relative flex flex-col items-end gap-1 in-data-bot-home:pb-3"
       data-user-message-attribution={folded ? "agent" : undefined}
     >
       {userMessage.attribution === "t3code" ? (
@@ -940,14 +939,21 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       ) : null}
       <div
         className={cn(
-          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
+          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground in-data-conversation-layout:max-w-[96%] in-data-conversation-layout:rounded-3xl sm:in-data-conversation-layout:max-w-[80%]",
           (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+            : !mediaOnly &&
+                !fileCardsOnly &&
+                !audioOnly &&
+                "bg-message in-data-bot-home:[--message-surface:var(--contrast-foreground)] in-data-bot-home:[--contrast-message-foreground:var(--background)]",
+          !folded &&
+            !mediaOnly &&
+            !fileCardsOnly &&
+            !audioOnly &&
+            "p-3 in-data-conversation-layout:py-2 sm:in-data-conversation-layout:px-3.5 sm:in-data-conversation-layout:py-2.25",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
@@ -1126,6 +1132,9 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         <div
           className={cn(
             "flex w-full max-w-[80%] justify-end pe-1",
+            ctx.conversationLayout &&
+              !coarsePointer &&
+              "pointer-events-none absolute end-0 top-full z-10 w-fit rounded-lg bg-background shadow-sm group-hover:pointer-events-auto focus-within:pointer-events-auto in-data-bot-home:-mt-3",
             floatActions && "@min-[37rem]:hidden",
             ACTIONS_REVEAL_CLASS_NAME,
           )}

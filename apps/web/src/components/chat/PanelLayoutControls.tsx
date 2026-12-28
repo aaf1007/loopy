@@ -1,4 +1,5 @@
 import {
+  EllipsisIcon,
   PanelBottomIcon,
   PanelRightIcon,
   SquareMenuIcon,
@@ -14,12 +15,15 @@ import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
+import { Button } from "../ui/button";
+import { Menu, MenuTrigger, MenuPopup, MenuCheckboxItem } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 /** Matches the right inset of `ThreadPanelHeaderControl`. */
 const THREAD_PANEL_HEADER_INSET_PX = 12;
 
 export interface PanelLayoutControlsProps {
+  compact?: boolean;
   showThreadPanelControl?: boolean;
   showTerminalControl?: boolean;
   showRightPanelControl?: boolean;
@@ -40,6 +44,7 @@ export interface PanelLayoutControlsProps {
 }
 
 export const PanelLayoutControls = memo(function PanelLayoutControls({
+  compact = false,
   showThreadPanelControl = true,
   showTerminalControl = true,
   showRightPanelControl = true,
@@ -59,6 +64,51 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   onToggleRightPanel,
 }: PanelLayoutControlsProps) {
   const gt = useGT();
+  if (compact) {
+    return (
+      <Menu>
+        <MenuTrigger
+          render={<Button variant="ghost-muted" size="icon-xs" aria-label={gt("Pane tools")} />}
+        >
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {showThreadPanelControl && (
+            <MenuCheckboxItem
+              closeOnClick
+              checked={threadPanelOpen}
+              onCheckedChange={onToggleThreadPanel}
+            >
+              <SquareMenuIcon />
+              {gt("Toggle thread details panel")}
+            </MenuCheckboxItem>
+          )}
+          {showTerminalControl && (
+            <MenuCheckboxItem
+              closeOnClick
+              checked={terminalOpen}
+              onCheckedChange={onToggleTerminal}
+              disabled={!terminalAvailable}
+            >
+              <PanelBottomIcon />
+              {gt("Toggle terminal drawer")}
+            </MenuCheckboxItem>
+          )}
+          {showRightPanelControl && (
+            <MenuCheckboxItem
+              closeOnClick
+              checked={rightPanelOpen}
+              onCheckedChange={onToggleRightPanel}
+              disabled={!rightPanelAvailable}
+            >
+              <PanelRightIcon />
+              {gt("Toggle right panel")}
+            </MenuCheckboxItem>
+          )}
+        </MenuPopup>
+      </Menu>
+    );
+  }
   const threadPanelToggle = (
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"

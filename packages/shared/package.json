@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./threadWork": {
+      "types": "./src/threadWork.ts",
+      "import": "./src/threadWork.ts"
+    },
     "./agentCursor": {
       "types": "./src/agentCursor.ts",
       "import": "./src/agentCursor.ts"

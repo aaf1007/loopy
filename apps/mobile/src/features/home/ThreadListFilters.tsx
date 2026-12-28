@@ -32,7 +32,7 @@ export function ThreadListFilters(props: {
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -props.gutter, overflow: "visible" }}
-      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10, gap: 8 }}
+      contentContainerStyle={{ paddingHorizontal: 20, minHeight: 44, alignItems: "center", gap: 8 }}
     >
       <ListFilterMenu
         label={selectedEnvironment?.label ?? gt("All environments")}
@@ -112,7 +112,7 @@ export function ThreadListFilters(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt("Reset thread filters")}
-          className="h-8 w-8 items-center justify-center"
+          className="size-[44px] items-center justify-center"
           onPress={() => {
             props.onEnvironmentChange(null);
             props.onProjectChange(null);

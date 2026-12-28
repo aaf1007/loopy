@@ -1419,7 +1419,17 @@ it.effect(
         }),
         bot: { id: created.id, home: false },
       };
-      const result = yield* launches.launch(input);
+      const rejected = yield* launches
+        .launch({
+          ...input,
+          expectedBotRevision: created.revision + 1,
+          threadId: ThreadId.make("stale-worker"),
+          commandId: CommandId.make("stale-worker-approval"),
+        })
+        .pipe(Effect.flip);
+      assert.include(rejected.message, "bot has changed");
+      assert.isNull(yield* threads.getThreadShell(ThreadId.make("stale-worker")));
+      const result = yield* launches.launch({ ...input, expectedBotRevision: created.revision });
       const shell = yield* threads.getThreadShell(result.threadId);
       assert.deepEqual(shell?.bot, { ...created, projectId, home: false });
       assert.deepEqual(result.projection.thread.bot, shell?.bot);
@@ -1440,6 +1450,19 @@ it.effect(
       );
       assert.notProperty(stripped, "bot");
       yield* service.write({ type: "enable", ...created, enabled: false });
+      if (stripped.type !== "thread.create") return assert.fail("Expected a create command");
+      const stale = ThreadId.make("changed-after-bind");
+      const rejection = yield* threads
+        .dispatch({
+          ...stripped,
+          type: "thread.create",
+          threadId: stale,
+          commandId: CommandId.make("changed-after-bind"),
+          bot: shell!.bot!,
+        })
+        .pipe(Effect.flip);
+      assert.include(rejection.message, "bot has changed");
+      assert.isNull(yield* threads.getThreadShell(stale));
       const failed = yield* launches
         .launch({
           ...launchInput({ command: "disabled-bot", thread: "disabled-bot" }),

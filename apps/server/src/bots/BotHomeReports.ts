@@ -102,6 +102,7 @@ const make = Effect.gen(function* () {
       text,
       notification: {
         source: { kind: "system" },
+        homeReport: { threadId: run.threadId, runId: run.id },
         outcome: run.status,
         summary: `Project thread${label === undefined ? "" : ` "${label}"`} ${failed ? "failed" : "finished"}`,
         detail: text,

@@ -1,3 +1,5 @@
+import { isListedThreadLineage } from "@t3tools/contracts";
+import { requestFix } from "./bots/usePrivateFix";
 import { openBotPanel } from "./bots/botPanel";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { decodeMsg, msg, T, useGT, useMessages, Var } from "gt-react";
@@ -54,6 +56,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
@@ -295,6 +298,7 @@ import { Checkbox } from "./ui/checkbox";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
+import { LeadHost } from "./chat/LeadEditor";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isPreviewDesktop } from "../branding";
@@ -372,6 +376,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
   return (
     <ComposerHandleContext value={composerHandleRef}>
+      <LeadHost />
       <ThreadContextDragGhost />
       <CommandDialog
         open={state.open || tour !== null}
@@ -811,6 +816,9 @@ function OpenCommandPaletteDialog(props: {
     : activeDraftThread
       ? scopeThreadRef(activeDraftThread.environmentId, activeDraftThread.threadId)
       : null;
+  const mayFix = useAtomValue(
+    serverEnvironment.privateFixAction.permissionAtom(previewPanelThreadRef?.environmentId ?? null),
+  );
   const activeThreadPreviewOpen = useRightPanelStore(
     (state) => selectActiveRightPanel(state.byThreadKey, previewPanelThreadRef) === "preview",
   );
@@ -1461,7 +1469,48 @@ function OpenCommandPaletteDialog(props: {
       });
     }
 
+    if (
+      previewPanelThreadRef &&
+      (activeThread?.bot?.home ||
+        activeDraftThread?.bot?.home ||
+        (currentProject &&
+          !currentProject.isScratch &&
+          (!activeThread || isListedThreadLineage(activeThread.lineage)))) &&
+      environments.some(
+        (host) =>
+          host.environmentId === previewPanelThreadRef.environmentId &&
+          host.serverConfig?.environment.capabilities.privateFixes,
+      ) &&
+      mayFix
+    ) {
+      actionItems.push({
+        kind: "action",
+        value: "action:fix-checkout",
+        title: gt("Checkout demo"),
+        searchTerms: ["guest checkout", "screenshot", "bug", "private fix"],
+        icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+        run: async () => requestFix(previewPanelThreadRef),
+      });
+    }
     for (const host of environments) {
+      if (
+        host.serverConfig?.environment.capabilities.botBrief &&
+        host.serverConfig.scratchWorkspaceRoot &&
+        readEnvironmentScope(host.environmentId, AuthOrchestrationReadScope) &&
+        readEnvironmentScope(host.environmentId, AuthOrchestrationOperateScope)
+      ) {
+        actionItems.push({
+          kind: "action",
+          value: "action:brief:" + host.environmentId,
+          title:
+            environments.length > 1
+              ? gt("Brief me · {host}", { host: host.label })
+              : gt("Brief me"),
+          searchTerms: ["morning brief", "bots", "project activity", host.label],
+          icon: <BellDotIcon className={ITEM_ICON_CLASS} />,
+          run: async () => openBotPanel({ environmentId: host.environmentId, brief: true }),
+        });
+      }
       if (
         !host.serverConfig?.environment.capabilities.bots ||
         !readEnvironmentScope(host.environmentId, AuthProvidersManageScope) ||

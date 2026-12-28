@@ -6,6 +6,7 @@ import { AuthOrchestrationOperateScope, AuthSourceControlWriteScope } from "@t3t
 import { act, render } from "../../test/render";
 import { CommandPalette } from "./CommandPalette";
 import { openCommandPalette } from "../commandPaletteBus";
+import { leadEditorAtom } from "../state/threadLeads";
 import { primaryServerKeybindingsAtom } from "../state/server";
 
 const scopes = vi.hoisted(() => ({
@@ -39,7 +40,11 @@ const githubAvailable = {
 vi.mock("@effect/atom-react", async (original) => ({
   ...(await original<typeof import("@effect/atom-react")>()),
   useAtomValue: (atom: unknown) =>
-    atom === primaryServerKeybindingsAtom ? DEFAULT_RESOLVED_KEYBINDINGS : [],
+    atom === primaryServerKeybindingsAtom
+      ? DEFAULT_RESOLVED_KEYBINDINGS
+      : atom === leadEditorAtom
+        ? null
+        : [],
 }));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",

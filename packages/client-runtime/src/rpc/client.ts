@@ -72,6 +72,10 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeServerLifecycle
   | typeof WS_METHODS.scheduledTasksSubscribe
   | typeof WS_METHODS.reviewCommentsSubscribe
+  | typeof WS_METHODS.morningReview
+  | typeof WS_METHODS.privateFixFeed
+  | typeof WS_METHODS.privateFixWork
+  | typeof WS_METHODS.botsBriefAccess
   | typeof WS_METHODS.botsSubscribe
   | typeof WS_METHODS.studioPreferences
   | typeof WS_METHODS.workflowsSubscribe
@@ -90,6 +94,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeVcsBranch
   | typeof WS_METHODS.subscribeWorktreeSetup
   | typeof WS_METHODS.subscribeProjectClones
+  | typeof WS_METHODS.threadLeadsSubscribe
   | typeof WS_METHODS.agentSettingsChangesSubscribe
   | typeof WS_METHODS.terminalAttach
   | typeof WS_METHODS.terminalObserve;

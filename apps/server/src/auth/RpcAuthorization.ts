@@ -193,6 +193,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.sourceControlAppAccess]: AuthOrchestrationReadScope,
   [WS_METHODS.sourceControlStarred]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeProjectClones]: AuthOrchestrationReadScope,
+  [WS_METHODS.threadLeadsSubscribe]: AuthOrchestrationReadScope,
   // The stored change decides what else each needs: AgentSettingsChanges lists, undoes and keeps
   // one only for a session that could make the same edit by hand.
   [WS_METHODS.agentSettingsChangesSubscribe]: AuthOrchestrationReadScope,

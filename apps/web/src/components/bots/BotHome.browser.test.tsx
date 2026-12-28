@@ -1,11 +1,35 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { ThreadId, type BotDirectory, type BotSummary } from "@t3tools/contracts";
+import {
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
+import {
+  ThreadId,
+  BotError,
+  WS_METHODS,
+  type CheckoutRun,
+  type FixResult,
+  type FixTry,
+  type MorningSnapshot,
+  type FixAction,
+  type BotBriefInput,
+  type BotBriefResult,
+  type BotDirectory,
+  type BotSummary,
+  type BotCheckoutStatus,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+import { addGroup, emptyViews, useSplitViews } from "../chat/splitViews";
+import { openBotPanel, openBrief } from "./botPanel";
+import { layoutThreadSelection } from "../chat/threadLayout";
 import { AppRoot } from "~/AppRoot";
 // The thread route loads ChatView lazily; importing it here keeps its first transform out of the test's timeout.
 import "~/components/ChatView";
@@ -13,17 +37,27 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
 import { getRouter } from "~/router";
+import { useUiStateStore } from "~/uiStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
   SCRATCH_PROJECT_ID,
+  answerRpc,
+  isThreadSubscribed,
+  emitThreadShell,
+  assistantItem,
+  dispatchedCommands,
+  emitThreadEvent,
   installFakeEnvironment,
   threadWithHistory,
+  threadWithQuestion,
+  runningRun,
+  userItem,
   type FakeDriver,
   type FakeThread,
 } from "../../../test/fakeEnvironment";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 
 // The socket is the only fake layer; see test/appScenarios.renders.tsx.
 vi.mock(
@@ -87,6 +121,14 @@ async function renderApp(initialEntry: string, settings: Partial<ClientSettings>
     },
   };
 }
+
+const chatTools = () => page.getByRole("button", { name: "Chat tools" });
+const revealHomeTools = async () => {
+  const trigger = chatTools();
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+};
 
 const sidebarRow = (threadId: ThreadId) =>
   document.querySelector(`[data-thread-item="${ENVIRONMENT_ID}:${threadId}"]`);
@@ -167,8 +209,168 @@ it("leaves a bot's Home out of the Inbox layout too", async () => {
   expect(sidebarRow(home.id)).toBeNull();
 });
 
-it("keeps an unsent Home draft behind its bot across a reload", async () => {
+it("keeps Home and the editor available when switching layouts and searching threads", async () => {
+  const drafts = useComposerDraftStore.getState();
+  using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const layout = page.getByRole("button", { name: "Sidebar layout" });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(layout).toHaveTextContent("Inbox");
+  await editor.click();
+  await userEvent.keyboard("Still here");
+  await expect.element(editor).toHaveTextContent("Still here");
+  await expect.element(chatTools()).toHaveAttribute("aria-expanded", "false");
+  expect(editor.element().closest("[data-home-composer]")).not.toBeNull();
+  (chatTools().element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const brief = page.getByRole("button", { name: "Brief me" });
+  await expect.element(brief).toBeVisible();
+  const briefButton = brief.element();
+  await chatTools().click();
+  await expect.element(chatTools()).toHaveAttribute("aria-expanded", "false");
+  expect(briefButton).not.toBeVisible();
+  for (const name of ["Projects", "Inbox"]) {
+    await layout.click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+    await expect.element(layout).toHaveAttribute("aria-expanded", "false");
+    await expect.element(layout).toHaveTextContent(name);
+    await expect
+      .element(page.getByRole("button", { name: "Open Jira Scout Home" }))
+      .toHaveAttribute("aria-current", "page");
+  }
+  const search = page.getByRole("combobox", { name: "Search threads" });
+  await search.click();
+  await expect.element(search).toHaveFocus();
+  await userEvent.keyboard("Review");
+  await expect.element(search).toHaveValue("Review");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
+  await expect.element(editor).toHaveTextContent("Still here");
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${home.id}`);
+});
+
+it("keeps the project bot and its tools in the composer without replacing the draft", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    privateFixes: true,
+  });
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [] }).pipe(Stream.concat(Stream.never)),
+  );
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const editor = page.getByTestId("composer-editor");
+  const bot = page.getByRole("button", { name: "Bot settings" });
+  await expect.element(bot).toHaveTextContent("Jira Scout");
+  await editor.click();
+  await userEvent.keyboard("Keep my branch");
+  const shell = editor.element().closest("[data-slot=composer-shell]")!;
+  expect(shell.contains(bot.element())).toBe(true);
+  expect(shell.contains(chatTools().element())).toBe(true);
+  await chatTools().click();
+  await expect.element(page.getByRole("menuitem", { name: "Memory" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Attach files" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Checkout demo" }).click();
+  await expect.element(page.getByRole("textbox", { name: "Bug report" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.element(editor).toHaveTextContent("Keep my branch");
+});
+
+it.each([
+  { layout: "Inbox", boringSidebarEnabled: false },
+  { layout: "Projects", boringSidebarEnabled: true },
+])(
+  "keeps direct coding in the project composer in $layout",
+  async ({ layout, boringSidebarEnabled }) => {
+    const coding = { ...threadWithHistory(`provider-only-${layout}`, 1), branch: "review/cart" };
+    using _environment = installFakeEnvironment([coding], { bots: directory(null) });
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${coding.id}`, { boringSidebarEnabled });
+    const editor = page.getByTestId("composer-editor");
+    await expect.element(editor).toBeVisible();
+    const shell = editor.element().closest("[data-slot=composer-shell]")!;
+    await vi.waitFor(() => expect(shell).toHaveAttribute("data-project-composer"));
+    await vi.waitFor(() => expect(shell.textContent).toContain("review/cart"));
+    await expect
+      .element(page.getByRole("button", { name: "Bot settings" }))
+      .not.toBeInTheDocument();
+    await editor.click();
+    await userEvent.keyboard("Check the cart");
+    await expect.element(page.getByRole("button", { name: "Submit message" })).toBeEnabled();
+    await expect.element(editor).toHaveTextContent("Check the cart");
+  },
+);
+
+it("keeps checkout, access and provider controls together in a wide coding draft", async () => {
   using _environment = installFakeEnvironment([], { bots: directory(null) });
+  const initial = useComposerDraftStore.getState();
+  using _store = {
+    [Symbol.dispose]: () => useComposerDraftStore.setState(initial, true),
+  };
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  const id = DraftId.make("provider-draft");
+  initial.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), id, {
+    threadId: ThreadId.make("new-code"),
+  });
+  await using _app = await renderApp(`/draft/${id}`, { boringSidebarEnabled: false });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(page.getByRole("button", { name: "Choose bot" })).toBeVisible();
+  const shell = editor.element().closest<HTMLElement>("[data-slot=composer-shell]")!;
+  const strip = () => shell.querySelector<HTMLElement>("[data-slot=composer-context-strip]")!;
+  const middle = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.y + rect.height / 2;
+  };
+  const checkWide = () => {
+    const controls = shell.querySelector<HTMLElement>("[data-chat-composer-footer-controls]")!;
+    expect(strip()).toBeVisible();
+    expect(controls).toBeVisible();
+    const access = page.getByRole("button", { name: /^Permissions:/ }).element();
+    expect(access).toBeVisible();
+    expect(Math.abs(middle(access) - middle(controls))).toBeLessThanOrEqual(1);
+    expect(strip().getBoundingClientRect().right).toBeLessThanOrEqual(
+      controls.getBoundingClientRect().left,
+    );
+    expect(shell.scrollWidth).toBeLessThanOrEqual(shell.clientWidth + 1);
+  };
+  await vi.waitFor(checkWide);
+  const model = page.getByRole("button", { name: "GPT-5.4", exact: true });
+  await model.click();
+  await expect.element(page.getByPlaceholder("Search models...")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  const permissions = page.getByRole("button", { name: /^Permissions:/ });
+  await permissions.click();
+  await expect.element(permissions).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(permissions).toHaveAttribute("aria-expanded", "false");
+  await page.viewport(390, 844);
+  await vi.waitFor(() => {
+    expect(strip()).toBeVisible();
+    expect(shell.clientWidth).toBeLessThan(390);
+    expect(shell.scrollWidth).toBeLessThanOrEqual(shell.clientWidth + 1);
+  });
+  await page.viewport(1360, 880);
+  await vi.waitFor(checkWide);
+  await editor.click();
+  await userEvent.keyboard("Review guest shipping");
+  await expect.element(editor).toHaveTextContent("Review guest shipping");
+});
+
+it("keeps an unsent Home draft behind its bot across a reload", async () => {
+  using _environment = installFakeEnvironment([], {
+    bots: directory(null),
+    botBrief: true,
+    privateFixes: true,
+  });
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [] }).pipe(Stream.concat(Stream.never)),
+  );
   const initial = useComposerDraftStore.getState();
   using _store = {
     [Symbol.dispose]: () => useComposerDraftStore.setState(initial, true),
@@ -187,7 +389,18 @@ it("keeps an unsent Home draft behind its bot across a reload", async () => {
   });
   initial.setPrompt(projectDraftId, "Fix the flaky login test");
 
-  await using app = await renderApp(`/draft/${projectDraftId}`);
+  await using app = await renderApp(`/draft/${projectDraftId}`, { boringSidebarEnabled: false });
+  const chooseBot = page.getByRole("button", { name: "Choose bot" });
+  await expect.element(chooseBot).toHaveTextContent("No bot");
+  await expect
+    .element(page.getByText("Use your provider directly, or choose a bot before sending."))
+    .toBeVisible();
+  await chooseBot.click();
+  await expect.element(page.getByRole("menuitem", { name: "No bot" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  const projectComposer = page.getByTestId("composer-editor");
+  await expect.element(projectComposer).toHaveTextContent("Fix the flaky login test");
+  expect(projectComposer.element().closest("[data-home-composer]")).toBeNull();
   const openHome = page.getByRole("button", { name: "Open Jira Scout Home" });
   await expect.element(openHome).toBeVisible();
   const drafts = page.getByTestId("sidebar-draft-row");
@@ -197,19 +410,1699 @@ it("keeps an unsent Home draft behind its bot across a reload", async () => {
   await userEvent.click(openHome);
   await expect
     .element(
-      page.getByText(
-        "Your ongoing chat with Jira Scout. Work it starts in a project shows under Projects.",
-      ),
+      page.getByText("Your ongoing chat with Jira Scout. Project work stays in its own thread."),
     )
     .toBeVisible();
   expect(app.router.state.location.pathname).toBe(`/draft/${draftId}`);
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Plan my week");
   await expect.element(openHome).toHaveAttribute("aria-current", "page");
   expect(drafts.elements()).toHaveLength(1);
+  await page.getByRole("button", { name: "Brief me" }).click();
+  await expect.element(page.getByRole("button", { name: "Run once" })).toBeVisible();
+  await page.getByRole("button", { name: "Close brief" }).click();
+  await page.getByRole("button", { name: "Checkout demo" }).click();
+  await expect.element(page.getByRole("textbox", { name: "Bug report" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Plan my week");
 
   await app.router.navigate({ href: `/draft/${projectDraftId}` });
   await userEvent.click(openHome);
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Plan my week");
   expect(app.router.state.location.pathname).toBe(`/draft/${draftId}`);
   expect(Object.keys(useComposerDraftStore.getState().draftThreadsByThreadKey)).toHaveLength(2);
+});
+
+it("reuses one unsent Home when the palette opens a bot twice before scratch resolves", async () => {
+  using _environment = installFakeEnvironment([projectWork], { bots: directory(null) });
+  const previous = useComposerDraftStore.getState();
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  try {
+    await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+    await expect.element(page.getByRole("button", { name: "Open Jira Scout Home" })).toBeVisible();
+    await act(() => openBotPanel({ environmentId: ENVIRONMENT_ID, brief: true }));
+    const choose = page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Jira Scout", exact: true });
+    await expect.element(choose).toBeVisible();
+    const button = choose.element() as HTMLButtonElement;
+    await act(() => {
+      button.click();
+      button.click();
+    });
+    await expect
+      .element(page.getByRole("button", { name: "Open Jira Scout Home" }))
+      .toHaveAttribute("aria-current", "page");
+    const drafts = Object.entries(useComposerDraftStore.getState().draftThreadsByThreadKey);
+    expect(drafts).toHaveLength(1);
+    expect(app.router.state.location.pathname).toBe(`/draft/${drafts[0]![0]}`);
+    expect(drafts[0]![1].bot).toEqual({ id: BOT_ID, home: true });
+    expect(
+      dispatchedCommands().filter(
+        (item) => item.type === "thread.create" || item.type === "message.dispatch",
+      ),
+    ).toEqual([]);
+  } finally {
+    openBrief(null);
+    openBotPanel(null);
+    useComposerDraftStore.setState(previous, true);
+  }
+});
+
+function handoff(name: string, { turns = 1, legacy = false, live = false } = {}) {
+  const worker = threadWithHistory(name, 1);
+  const history = threadWithHistory(home.id, turns);
+  const run = history.runs[Math.floor(turns / 2)]!;
+  const card = {
+    ...assistantItem(home.id, run.id, "approved-card", run.ordinal * 2, ""),
+    type: "thread_created" as const,
+    title: "Original title",
+    targetThreadId: worker.id,
+    targetRunId: worker.runs[0]!.id,
+    targetProviderInstanceId: worker.modelSelection!.instanceId,
+    targetModel: worker.modelSelection!.model,
+  };
+  const origin = {
+    ...home,
+    runs: history.runs,
+    items: live ? history.items : [...history.items, card],
+  };
+  const sibling = threadWithHistory("sibling", 1);
+  const environment = installFakeEnvironment(
+    [origin, worker, sibling, projectWork],
+    legacy
+      ? { extraProjects: [{ id: SCRATCH_PROJECT_ID, title: "scratch" }] }
+      : { bots: directory(home.id) },
+  );
+  const drafts = useComposerDraftStore.getState();
+  const views = useSplitViews.getState();
+  const target = (thread: FakeThread) => ({
+    kind: "server" as const,
+    threadRef: scopeThreadRef(ENVIRONMENT_ID, thread.id),
+  });
+  const source = target(home);
+  const job = target(worker);
+  drafts.setPrompt(source.threadRef, "Unsent at Home");
+  drafts.setPrompt(job.threadRef, "Unsent in Code");
+  const pair = (other: FakeThread) =>
+    layoutThreadSelection([target(sibling), target(other)], { width: 960, height: 720 })!;
+  return {
+    source,
+    card,
+    job,
+    worker,
+    pair,
+    [Symbol.dispose]() {
+      environment[Symbol.dispose]();
+      useComposerDraftStore.setState(drafts, true);
+      useSplitViews.setState(views, true);
+    },
+  };
+}
+
+const activePane = () =>
+  document.querySelector('[data-thread-pane-active="true"]')?.getAttribute("data-thread-pane");
+const homePath = `/${ENVIRONMENT_ID}/${home.id}`;
+
+it("searches from Split, excludes Home and keeps the coding draft focused", async () => {
+  using fixture = handoff("second-project");
+  useSplitViews.setState(emptyViews, true);
+  const source = scopeThreadRef(ENVIRONMENT_ID, projectWork.id);
+  useComposerDraftStore.getState().setPrompt(source, "Keep my review draft");
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const split = page.getByRole("button", { name: "Split", exact: true });
+  await expect.element(split).toBeVisible();
+  await page.viewport(540, 880);
+  await expect.element(split).not.toBeInTheDocument();
+  await page.viewport(1360, 880);
+  await split.click();
+  const option = page.getByRole("option", { name: /Thread second-project/ });
+  await expect.element(option).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: /flag at stand-up|Review the sidebar/ }))
+    .not.toBeInTheDocument();
+  await page.getByPlaceholder("Search threads or projects...").fill("second-project");
+  await expect
+    .element(page.getByRole("option", { name: /Thread sibling/ }))
+    .not.toBeInTheDocument();
+  await option.click();
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-thread-pane]")).toHaveLength(2));
+  expect(activePane()).toBe(scopedThreadKey(source));
+  expect(
+    document.querySelector('[data-thread-pane-active="false"]')?.getAttribute("data-thread-pane"),
+  ).toBe(scopedThreadKey(fixture.job.threadRef));
+  expect(
+    page
+      .getByTestId("composer-editor")
+      .elements()
+      .some((el) => el.textContent?.includes("Keep my review draft")),
+  ).toBe(true);
+  expect(useSplitViews.getState().groups).toHaveLength(1);
+  await expect.element(split).not.toBeInTheDocument();
+});
+
+it("shows the existing project card once when a Home completion report arrives", async () => {
+  using fixture = handoff("ordinary");
+  useSplitViews.setState(emptyViews, true);
+  await using _app = await renderApp(homePath, { boringSidebarEnabled: false });
+  const open = page.getByRole("button", { name: "Open in Code" });
+  await expect.element(open).toBeVisible();
+  const report = {
+    ...assistantItem(home.id, home.runs[0]!.id, "completion", 20, ""),
+    type: "notification" as const,
+    source: { kind: "system" as const },
+    outcome: "completed" as const,
+    summary: "A project thread finished",
+    homeReport: { threadId: fixture.worker.id, runId: fixture.worker.runs[0]!.id },
+  };
+  await act(() => emitThreadEvent(home.id, { type: "turn-item.updated", payload: report }));
+  await act(() =>
+    emitThreadEvent(home.id, {
+      type: "turn-item.updated",
+      payload: {
+        ...assistantItem(home.id, home.runs[0]!.id, "notice", 21, ""),
+        type: "notification",
+        source: { kind: "system" },
+        outcome: "completed",
+        summary: "An unrelated update",
+      },
+    }),
+  );
+  await expect.element(page.getByText("An unrelated update")).toBeVisible();
+  await expect.element(page.getByText("A project thread finished")).not.toBeInTheDocument();
+  expect(open.elements()).toHaveLength(1);
+  const card = open.element().closest("[data-project-thread-status]");
+  expect(card?.getAttribute("data-project-thread-status")).toBe("done");
+  const next = runningRun(fixture.worker.id, "unrelated-run", 2, "next-request");
+  await act(() => emitThreadShell({ ...fixture.worker, runs: [...fixture.worker.runs, next] }));
+  await expect.element(page.getByTestId("sidebar-bots")).toBeVisible();
+  expect(
+    open
+      .element()
+      .closest("[data-project-thread-status]")
+      ?.getAttribute("data-project-thread-status"),
+  ).toBe("done");
+  await act(() =>
+    emitThreadShell({
+      ...fixture.worker,
+      runs: [...fixture.worker.runs, { ...next, status: "failed" }],
+    }),
+  );
+  expect(
+    open
+      .element()
+      .closest("[data-project-thread-status]")
+      ?.getAttribute("data-project-thread-status"),
+  ).toBe("done");
+});
+
+it("opens the same approved worker alone, returning to Home with both drafts and the earlier split intact", async () => {
+  using fixture = handoff("approved-job", { turns: 7 });
+  const saved = addGroup(emptyViews, fixture.pair(projectWork), 1);
+  useSplitViews.setState(saved, true);
+  await using app = await renderApp(homePath);
+  const open = page.getByRole("button", { name: "Open in Code" });
+  const back = page.getByRole("button", { name: "Back to Jira Scout" });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(open).toBeVisible();
+  const viewport = open.element().closest<HTMLElement>(".messages-timeline-scroll")!;
+  await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+  await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })));
+  open.element().scrollIntoView({ block: "center" });
+  await vi.waitFor(() =>
+    expect(viewport.scrollTop + viewport.clientHeight).toBeLessThan(viewport.scrollHeight - 100),
+  );
+  const top = open.element().getBoundingClientRect().top;
+  for (let visit = 0; visit < 2; visit++) {
+    await expect.element(open).toBeVisible();
+    expect(open.elements()).toHaveLength(1);
+    expect(app.router.state.location.pathname).toBe(homePath);
+    await expect.element(editor).toHaveTextContent("Unsent at Home");
+    await open.click();
+    await expect.element(back).toBeVisible();
+    expect(activePane()).toBe(scopedThreadKey(fixture.job.threadRef));
+    expect(useSplitViews.getState().current).toBeNull();
+    await expect.element(editor).toHaveTextContent("Unsent in Code");
+    await back.click();
+    await expect.element(open).toBeVisible();
+    expect(activePane()).toBe(scopedThreadKey(fixture.source.threadRef));
+    expect(useSplitViews.getState().groups).toEqual(saved.groups);
+    await vi.waitFor(() =>
+      expect(Math.abs(open.element().getBoundingClientRect().top - top)).toBeLessThan(3),
+    );
+  }
+  expect(
+    dispatchedCommands().filter(
+      (command) => command.type === "thread.create" || command.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+  await page.getByRole("button", { name: /^Split view 1/ }).click();
+  await vi.waitFor(() =>
+    expect(activePane()).toBe(scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, projectWork.id))),
+  );
+});
+
+it("focuses an existing worker pane without offering to move it", async () => {
+  using fixture = handoff("grouped-job", { live: true });
+  const saved = addGroup(emptyViews, fixture.pair(fixture.worker), 0);
+  useSplitViews.setState(saved, true);
+  await using _app = await renderApp(homePath);
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toHaveTextContent("Unsent at Home");
+  await editor.click();
+  for (const title of ["Original title", "Updated title"]) {
+    await act(() =>
+      emitThreadEvent(home.id, { type: "turn-item.updated", payload: { ...fixture.card, title } }),
+    );
+  }
+  const open = page.getByRole("button", { name: "Open in Code" });
+  await expect.element(open).toBeVisible();
+  await expect.element(editor).toHaveFocus();
+  expect(open.elements()).toHaveLength(1);
+  expect(activePane()).toBe(scopedThreadKey(fixture.source.threadRef));
+  expect(useSplitViews.getState().groups).toEqual(saved.groups);
+  await expect.element(page.getByRole("button", { name: "Open beside" })).not.toBeInTheDocument();
+  await open.click();
+  await expect.element(page.getByRole("button", { name: "Back to Jira Scout" })).toBeVisible();
+  expect(activePane()).toBe(scopedThreadKey(fixture.job.threadRef));
+  expect(useSplitViews.getState().groups).toEqual([{ ...saved.groups[0], activeId: 1 }]);
+});
+
+it("only pairs Home with an ungrouped job on explicit request when both panes fit", async () => {
+  using fixture = handoff("beside-job");
+  useSplitViews.setState(emptyViews, true);
+  await using _app = await renderApp(homePath);
+  const beside = page.getByRole("button", { name: "Open beside" });
+  await expect.element(beside).toBeVisible();
+  await page.viewport(540, 880);
+  await expect.element(beside).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Open in Code" })).toBeVisible();
+  expect(useSplitViews.getState().groups).toHaveLength(0);
+  await page.viewport(1360, 880);
+  await beside.click();
+  const back = page.getByRole("button", { name: "Back to Jira Scout" });
+  await expect.element(back).toBeVisible();
+  expect(activePane()).toBe(scopedThreadKey(fixture.job.threadRef));
+  expect(useSplitViews.getState().groups).toHaveLength(1);
+  expect(sidebarRow(home.id)).toBeNull();
+  expect(document.querySelector("[data-split-views]")?.textContent).not.toContain(home.title);
+  expect(document.querySelector("[data-split-views]")?.textContent).toContain("Jira Scout");
+  await expect.element(beside).not.toBeInTheDocument();
+  await back.click();
+  await vi.waitFor(() => expect(activePane()).toBe(scopedThreadKey(fixture.source.threadRef)));
+  const editors = page.getByTestId("composer-editor");
+  await expect.element(editors.nth(0)).toHaveTextContent("Unsent at Home");
+  await expect.element(editors.nth(1)).toHaveTextContent("Unsent in Code");
+  await page.getByRole("button", { name: "Close chat pane" }).nth(1).click();
+  await expect.element(beside).toBeVisible();
+  expect(useSplitViews.getState().groups).toHaveLength(0);
+  await page.getByRole("button", { name: "Open in Code" }).click();
+  await expect.element(editors).toHaveTextContent("Unsent in Code");
+});
+
+it("leaves a result on the original Open chat path on hosts without bot support", async () => {
+  using fixture = handoff("older-job", { legacy: true });
+  useSplitViews.setState(emptyViews, true);
+  await using _app = await renderApp(homePath);
+  const open = page.getByRole("button", { name: "Open chat" });
+  await expect.element(open).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Open beside" })).not.toBeInTheDocument();
+  await open.click();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Unsent in Code");
+  expect(activePane()).toBe(scopedThreadKey(fixture.job.threadRef));
+  expect(useSplitViews.getState().groups).toHaveLength(0);
+  await expect
+    .element(page.getByRole("button", { name: "Back to Jira Scout" }))
+    .not.toBeInTheDocument();
+});
+
+const briefResult: BotBriefResult = {
+  observedAt: "2026-12-23T08:00:00.000Z",
+  items: [
+    {
+      projectId: PROJECT_ID,
+      threadId: projectWork.id,
+      title: "Stale private status",
+      reason: "stale",
+      updatedAt: "2026-12-21T08:00:00.000Z",
+    },
+  ],
+  total: 1,
+  working: 0,
+  unavailable: [],
+};
+
+it("reads a project brief once from Home without subscribing to the project transcript", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+  });
+  const reads: BotBriefInput[] = [];
+  using _brief = answerRpc(WS_METHODS.botsBrief, (input: BotBriefInput) => {
+    reads.push(input);
+    return Effect.succeed(briefResult);
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`);
+  await revealHomeTools();
+  const open = page.getByRole("button", { name: "Brief me" });
+  await open.click();
+  await page.getByRole("checkbox", { name: /render/ }).click();
+  expect(reads).toEqual([]);
+  await page.getByRole("button", { name: "Run once" }).click();
+  const item = page.getByRole("button", { name: /Stale private status.*Refresh PR status/ });
+  await expect.element(item).toBeVisible();
+  expect(isThreadSubscribed(projectWork.id)).toBe(false);
+  (item.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(item).not.toBeInTheDocument();
+  await act(() => emitThreadShell({ ...projectWork, title: "More recent project title" }));
+  await expect.element(page.getByText("More recent project title", { exact: true })).toBeVisible();
+  await open.click();
+  await expect.element(page.getByRole("button", { name: "Run once" })).toBeDisabled();
+  await page.getByRole("button", { name: "Close brief" }).click();
+  expect(reads).toEqual([{ id: BOT_ID, revision: 1, projectIds: [PROJECT_ID] }]);
+  expect(isThreadSubscribed(projectWork.id)).toBe(false);
+  expect(
+    dispatchedCommands().filter(
+      (item) => item.type === "thread.create" || item.type === "message.dispatch",
+    ),
+  ).toEqual([]);
+});
+
+it("drops a late brief after the profile is disabled and restored", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+  });
+  const disabled = Promise.withResolvers<BotDirectory>();
+  const restored = Promise.withResolvers<BotDirectory>();
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<BotBriefResult>();
+  using _directory = answerRpc(WS_METHODS.botsSubscribe, () =>
+    Stream.succeed(directory(home.id)).pipe(
+      Stream.concat(Stream.fromEffect(Effect.promise(() => disabled.promise))),
+      Stream.concat(Stream.fromEffect(Effect.promise(() => restored.promise))),
+      Stream.concat(Stream.never),
+    ),
+  );
+  using _brief = answerRpc(WS_METHODS.botsBrief, () =>
+    Effect.promise(() => {
+      started.resolve();
+      return response.promise;
+    }),
+  );
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`);
+  await revealHomeTools();
+  const open = page.getByRole("button", { name: "Brief me" });
+  await open.click();
+  await page.getByRole("checkbox", { name: /render/ }).click();
+  await page.getByRole("button", { name: "Run once" }).click();
+  await started.promise;
+  await act(async () => {
+    disabled.resolve({
+      bots: [{ ...scout(home.id), revision: 2, enabled: false }],
+      connectors: [],
+    });
+  });
+  await expect.element(open).not.toBeInTheDocument();
+  await expect.element(page.getByRole("region", { name: "Morning brief" })).not.toBeInTheDocument();
+  await act(async () => {
+    response.resolve(briefResult);
+  });
+  await act(async () => {
+    restored.resolve({ bots: [{ ...scout(home.id), revision: 3 }], connectors: [] });
+  });
+  await expect.element(open).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Run once" })).toBeDisabled();
+  await expect.element(page.getByText("Stale private status")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Close brief" }).click();
+});
+
+function checkoutResult(worker: FakeThread): FixResult {
+  const jobId = "0b2a4104-14e9-481a-8fb3-18b7de070a01";
+  const baseSha = "1".repeat(40);
+  const stamp = "2026-12-20T09:12:00.000Z";
+  const beforeId = "45632691-050d-48c5-9a0c-73619e2a12f2";
+  const afterId = "54732691-050d-4234-8abc-52619e2a12f2";
+  const run = (after: boolean): CheckoutRun => ({
+    id: after ? afterId : beforeId,
+    baselineId: after ? beforeId : null,
+    jobId,
+    baseSha,
+    revision: (after ? "1" : "2").repeat(64),
+    worktreeId: "4".repeat(64),
+    checkId: "5".repeat(64),
+    route: "https://checkout.invalid/guest",
+    state: "guest",
+    viewport: { width: 480, height: 440 },
+    browserVersion: "129",
+    startedAt: stamp,
+    finishedAt: stamp,
+    observations: ([4999, 5000, 5001] as const).map((subtotalCents) => {
+      const shippingCents = subtotalCents < 5000 || (!after && subtotalCents === 5000) ? 500 : 0;
+      return {
+        subtotalCents,
+        shippingCents,
+        totalCents: subtotalCents + shippingCents,
+        expectedTotalCents: subtotalCents === 4999 ? 5499 : subtotalCents,
+        passed: after || subtotalCents !== 5000,
+        captureId: "a".repeat(64),
+      };
+    }),
+    passed: after ? 3 : 2,
+    failed: after ? 0 : 1,
+    exitCode: after ? 0 : 1,
+    diff: after ? "- subtotalCents > 5000\n+ subtotalCents >= 5000" : "",
+  });
+  return {
+    job: {
+      jobId,
+      revision: 4,
+      projectId: PROJECT_ID,
+      projectTitle: "Storefront",
+      source: "text",
+      guest: true,
+      baseSha,
+      access: "repair",
+      origin: { kind: "home", id: BOT_ID, revision: 1 },
+      worker: { id: "67d18e6a-c8da-4eef-b49d-aaaf0b86ac51", revision: 1 },
+      workerName: "Bolt",
+      workspaceRoot: "/workspace/render",
+      worktreePath: "/workspace/checkout-workers/" + jobId,
+      threadId: worker.id,
+      runId: worker.runs[0]!.id,
+      phase: "verified",
+      updatedAt: stamp,
+      expiresAt: "2026-12-20T09:22:00.000Z",
+      reason: null,
+      baselineId: beforeId,
+      afterId,
+    },
+    proof: { baseline: run(false), after: run(true) },
+  };
+}
+
+function checkoutConversation() {
+  const job = threadWithHistory("shipping", 1);
+  const fix = checkoutResult(job);
+  const worker: FakeThread = {
+    ...job,
+    title: "Guest shipping",
+    branch: "fix/shipping",
+    worktreePath: fix.job.worktreePath,
+    bot: {
+      id: fix.job.worker!.id,
+      revision: fix.job.worker!.revision,
+      home: false,
+      projectId: PROJECT_ID,
+    },
+    items: job.items.map((item) => {
+      if (item.type === "user_message")
+        return { ...item, text: "Check the guest shipping fee at $50." };
+      if (item.type === "assistant_message")
+        return { ...item, text: "I updated the free shipping condition in checkout.html." };
+      return item;
+    }),
+  };
+  const origin = {
+    ...home,
+    items: home.items.map((item) => {
+      if (item.type === "user_message")
+        return { ...item, text: "Can you fix the $5 shipping bug before the demo?" };
+      if (item.type === "assistant_message")
+        return {
+          ...item,
+          text: "Bolt can reproduce the fee, prepare a private fix and test the $50 cutoff.",
+        };
+      return item;
+    }),
+  };
+  const bots = (status: BotCheckoutStatus, updatedAt = fix.job.updatedAt): BotDirectory => ({
+    bots: [
+      {
+        ...scout(home.id),
+        name: "Loopy",
+        avatar: "Sunny",
+        starter: "loopy",
+        checkout: { status, updatedAt },
+      },
+      { ...scout(null), id: fix.job.worker!.id, name: "Bolt", avatar: "Bolt", starter: "bolt" },
+    ],
+    connectors: [],
+  });
+  return { origin, worker, fix, bots };
+}
+
+function recoverableFeed(results: readonly FixResult[], disconnect: Promise<void>) {
+  const initial = Stream.succeed({ results });
+  let first = true;
+  return () => {
+    if (!first) return initial.pipe(Stream.concat(Stream.never));
+    first = false;
+    return initial.pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.promise(() => disconnect).pipe(
+            Effect.andThen(Effect.fail(new BotError({ code: "offline", message: "Feed closed" }))),
+          ),
+        ),
+      ),
+    );
+  };
+}
+
+it("jumps from a morning report to the matching earlier result without leaving Home", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  const history = threadWithHistory(home.id, 14);
+  const planId = "0b2a4104-14e9-481a-8fb3-18b7de070a03";
+  const source = {
+    key: "support",
+    revision: 1,
+    kind: "mail",
+    account: "care@example.invalid",
+    label: "Customer care",
+    sample: true,
+  } as const;
+  const assignment = {
+    id: planId,
+    revision: 2,
+    source: { key: source.key, revision: 1 },
+    entry: "case-one",
+    entryRevision: 1,
+  };
+  const { projectId, projectTitle, workspaceRoot, baseSha } = fix.job;
+  const first: FixResult = {
+    ...fix,
+    job: { ...fix.job, createdAt: "2026-03-15T09:00:00.000Z", assignment },
+  };
+  const next: FixResult = {
+    job: {
+      ...fix.job,
+      jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a02",
+      phase: "expired",
+      baselineId: null,
+      afterId: null,
+      threadId: null,
+      runId: null,
+    },
+    proof: null,
+  };
+  const snapshot: MorningSnapshot = {
+    plan: {
+      id: planId,
+      revision: 2,
+      state: "active",
+      owner: fix.job.origin,
+      projectId,
+      projectTitle,
+      workspaceRoot,
+      baseSha,
+      source,
+      calendar: null,
+      timeZone: "UTC",
+      expiresAt: fix.job.expiresAt,
+    },
+    report: {
+      observedAt: fix.job.updatedAt,
+      sourceVersion: "one",
+      limited: false,
+      brief: null,
+      meetings: [],
+      items: [
+        {
+          entry: assignment.entry,
+          entryRevision: 1,
+          at: fix.job.updatedAt,
+          due: null,
+          title: "Guest order charged shipping",
+          eligible: true,
+        },
+      ],
+    },
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...origin, items: history.items, runs: history.runs }, worker, projectWork],
+    {
+      bots: bots("expired"),
+      botBrief: true,
+      briefApps: true,
+      privateFixes: true,
+    },
+  );
+  const disconnect = Promise.withResolvers<void>();
+  using _feed = answerRpc(
+    WS_METHODS.privateFixFeed,
+    recoverableFeed([next, first], disconnect.promise),
+  );
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.succeed({ version: "one", sources: [source], unavailable: false }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  using _morning = answerRpc(WS_METHODS.morningReview, () =>
+    Stream.succeed(snapshot).pipe(Stream.concat(Stream.never)),
+  );
+  await using app = await renderApp(homePath, { boringSidebarEnabled: false });
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  await page.getByRole("button", { name: "Morning plan" }).click();
+  const view = page.getByRole("button", { name: "Show checkout result" });
+  await expect.element(view, { timeout: 2500 }).toBeVisible();
+  await view.click();
+  const earlier = page
+    .getByRole("article", { name: "Guest checkout result" })
+    .getByRole("button", { name: "3 checks passed" });
+  await expect.element(earlier, { timeout: 2200 }).toHaveFocus();
+  await expect.element(earlier, { timeout: 2000 }).toHaveAttribute("aria-expanded", "true");
+  const preview = page.getByRole("button", { name: "Try checkout" });
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().getBoundingClientRect().bottom).toBeLessThan(
+    page.getByTestId("bot-choice").element().getBoundingClientRect().top,
+  );
+  const bounds = earlier.element().getBoundingClientRect();
+  expect(bounds.top).toBeGreaterThan(20);
+  expect(bounds.bottom).toBeLessThan(
+    page.getByTestId("composer-editor").element().getBoundingClientRect().top,
+  );
+  expect(app.router.state.location.pathname).toBe(homePath);
+  await page.getByRole("button", { name: /Scroll to end/ }).click();
+  await expect.element(view).toBeVisible();
+  await act(async () => disconnect.resolve());
+  await expect.element(view).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText("Reconnect to this host to check the request."))
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Review private fix" })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Pause plan" })).toBeEnabled();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.element(view).toBeVisible();
+  await page.getByRole("button", { name: "Close plan" }).click();
+});
+
+const png =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+it("keeps each checkout under its original reply across follow-ups, preview and rechecks", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  using _environment = installFakeEnvironment([origin, worker, projectWork], {
+    bots: bots({ passed: 3 }),
+    botBrief: true,
+    privateFixes: true,
+  });
+  const next = Promise.withResolvers<FixResult[]>();
+  using _directory = answerRpc(WS_METHODS.botsSubscribe, () =>
+    Stream.succeed(bots({ passed: 3 })).pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.as(
+            Effect.promise(() => next.promise),
+            bots("approval"),
+          ),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  const initial = { ...fix, job: { ...fix.job, createdAt: fix.job.updatedAt } };
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [initial] }).pipe(
+      Stream.concat(
+        Stream.fromEffect(Effect.promise(async () => ({ results: await next.promise }))),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  using _try = answerRpc(WS_METHODS.privateFixTry, (input: FixTry) =>
+    Effect.succeed({ before: png, now: png, afterId: input.afterId }),
+  );
+  await using _app = await renderApp(homePath, { boringSidebarEnabled: false });
+  await page.viewport(1344, 800);
+  const cards = page.getByRole("article", { name: "Guest checkout result" });
+  const first = cards.first();
+  await expect.element(first).toBeVisible();
+  await first.getByRole("button", { name: "Try checkout" }).click();
+  const preview = first.getByRole("group", { name: "Subtotal" });
+  await expect.element(preview).toBeVisible();
+  const question = "Can I tell the customer it's live?";
+  const answer = "The fix is still private. I can draft a reply for your review.";
+  const time = DateTime.makeUnsafe("2026-12-20T09:14:00.000Z");
+  const run = {
+    ...runningRun(origin.id, "after-check", 2, "ask"),
+    requestedAt: time,
+    startedAt: time,
+    completedAt: time,
+    status: "completed" as const,
+  };
+  await act(async () => {
+    await emitThreadEvent(origin.id, { type: "run.updated", payload: run });
+    for (const item of [
+      userItem(origin.id, run.id, "ask", 2, question),
+      assistantItem(origin.id, run.id, "reply", 3, answer),
+    ]) {
+      await emitThreadEvent(origin.id, {
+        type: "turn-item.updated",
+        payload: { ...item, startedAt: time, updatedAt: time, completedAt: time },
+      });
+    }
+    await emitThreadShell({ ...origin, runs: [...origin.runs, run] });
+  });
+  const after = page.getByText(answer);
+  const follow = page.getByText(question);
+  const position = () => {
+    expect(first.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      follow.element().getBoundingClientRect().top + 1,
+    );
+    expect(after.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      page.getByTestId("composer-editor").element().getBoundingClientRect().top,
+    );
+    expect(after.element().getBoundingClientRect().top).toBeGreaterThan(0);
+  };
+  await expect.element(after).toBeVisible();
+  await vi.waitFor(position);
+  await expect.element(preview).toBeVisible();
+  await first.getByRole("button", { name: "Close preview" }).click();
+  await vi.waitFor(position);
+  const createdAt = "2026-12-20T09:16:00.000Z";
+  const second: FixResult = {
+    job: {
+      ...fix.job,
+      jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a02",
+      phase: "proposed",
+      threadId: null,
+      runId: null,
+      createdAt,
+      updatedAt: createdAt,
+      baselineId: null,
+      afterId: null,
+    },
+    proof: null,
+  };
+  await act(async () =>
+    next.resolve([
+      second,
+      { ...initial, job: { ...initial.job, revision: 6, updatedAt: "2026-12-20T09:19:00.000Z" } },
+    ]),
+  );
+  await expect.element(cards.nth(1).getByRole("button", { name: "Approve once" })).toBeVisible();
+  await vi.waitFor(() => {
+    position();
+    const consent = cards.nth(1).getByRole("button", { name: "Approve once" }).element();
+    const shortcuts = chatTools().element().closest("[data-slot=composer-shell]")!;
+    expect(consent.getBoundingClientRect().bottom + 4).toBeLessThanOrEqual(
+      shortcuts.getBoundingClientRect().top,
+    );
+    expect(after.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      cards.nth(1).element().getBoundingClientRect().top,
+    );
+  });
+  await expect
+    .element(page.getByTestId("sidebar-bots").getByText("Waiting for approval"))
+    .toBeVisible();
+  expect(cards.elements()).toHaveLength(2);
+});
+
+it("keeps a reader on earlier messages when a new checkout needs their attention", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  using _try = answerRpc(WS_METHODS.privateFixTry, (input: FixTry) =>
+    Effect.succeed({ before: png, now: png, afterId: input.afterId }),
+  );
+  const history = threadWithHistory(home.id, 8);
+  using _environment = installFakeEnvironment(
+    [{ ...origin, items: history.items, runs: history.runs }, worker],
+    { bots: bots({ passed: 3 }), botBrief: true, privateFixes: true },
+  );
+  const next = Promise.withResolvers<FixResult[]>();
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [fix] }).pipe(
+      Stream.concat(
+        Stream.fromEffect(Effect.promise(async () => ({ results: await next.promise }))),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  await using _app = await renderApp(homePath, { boringSidebarEnabled: false });
+  const card = page.getByRole("article", { name: "Guest checkout result" });
+  await expect.element(card).toBeVisible();
+  const viewport = card.element().closest<HTMLElement>(".messages-timeline-scroll")!;
+  await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(400));
+  await card.getByRole("button", { name: "Try checkout" }).click();
+  const preview = page.getByRole("group", { name: "Subtotal" });
+  await expect.element(preview).toBeVisible();
+  await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })));
+  viewport.scrollTop -= 360;
+  const end = page.getByRole("button", { name: /Scroll to end/ });
+  await expect.element(end).toBeVisible();
+  await revealHomeTools();
+  const controls = page.getByTestId("bot-choice").element();
+  await expect.element(page.getByRole("button", { name: "Brief me" })).toBeVisible();
+  const backdrop = controls.parentElement!;
+  expect(getComputedStyle(backdrop).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  expect(backdrop.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(
+    viewport.getBoundingClientRect().bottom - 1,
+  );
+  const top = viewport.scrollTop;
+  const previousHeight = viewport.scrollHeight;
+  const approval: FixResult = {
+    job: {
+      ...fix.job,
+      jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a02",
+      phase: "proposed",
+      threadId: null,
+      runId: null,
+      baselineId: null,
+      afterId: null,
+    },
+    proof: null,
+  };
+  await act(async () => next.resolve([approval, fix]));
+  const approve = page.getByRole("button", { name: "Approve once" });
+  await expect.element(approve).toBeInTheDocument();
+  await vi.waitFor(() => expect(viewport.scrollHeight).toBeGreaterThan(previousHeight));
+  await expect.element(preview).toBeVisible();
+  await expect.element(end).toBeVisible();
+  expect(Math.abs(viewport.scrollTop - top)).toBeLessThan(2);
+  await end.click();
+  await expect.element(approve).toBeVisible();
+  await vi.waitFor(() =>
+    expect(approve.element().getBoundingClientRect().bottom).toBeLessThan(
+      page.getByTestId("composer-editor").element().getBoundingClientRect().top,
+    ),
+  );
+});
+
+it("distinguishes kept, interrupted, expired, failed and stale evidence and hides it on feed loss", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  const { after } = fix.proof!;
+  const previous = { revision: after.revision, finishedAt: after.finishedAt };
+  const failedRun: CheckoutRun = {
+    ...after,
+    passed: 1,
+    failed: 2,
+    exitCode: 1,
+    diff: "- subtotalCents > 5000\n+ subtotalCents >= 5100",
+    observations: after.observations.map((row) => ({
+      ...row,
+      totalCents: row.subtotalCents + 500,
+      shippingCents: 500,
+      passed: row.subtotalCents === 4999,
+    })),
+  };
+  const states = [
+    ["kept", "Kept locally"],
+    ["stale", "Checkout changed · recheck needed"],
+    ["failed", "2 checks failed"],
+    ["stopped", "Interrupted · work preserved"],
+    ["expired", "Approval expired"],
+    ["unavailable", "Evidence unavailable"],
+  ] as const;
+  const updates = states.map(([phase, label], index) => {
+    const planned = phase === "expired";
+    const value: FixResult = {
+      job: {
+        ...fix.job,
+        phase,
+        revision: 5 + index,
+        ...(planned
+          ? { threadId: null, runId: null, baselineId: null, afterId: null }
+          : { lastCheck: previous }),
+        reason: phase === "stopped" ? "interrupted" : phase === "unavailable" ? "browser" : null,
+      },
+      proof:
+        phase === "kept"
+          ? fix.proof
+          : phase === "failed"
+            ? { baseline: fix.proof!.baseline, after: failedRun }
+            : null,
+    };
+    return { phase, label, value, next: Promise.withResolvers<void>() };
+  });
+  const disconnect = Promise.withResolvers<void>();
+  using _environment = installFakeEnvironment([origin, worker], {
+    bots: bots({ passed: 3 }),
+    botBrief: true,
+    privateFixes: true,
+  });
+  using _status = answerRpc(WS_METHODS.botsSubscribe, () =>
+    Stream.succeed(bots({ passed: 3 })).pipe(
+      Stream.concat(
+        Stream.fromIterable(updates).pipe(
+          Stream.mapEffect(({ next, phase }) =>
+            Effect.promise(async () => {
+              await next.promise;
+              return bots(
+                phase === "kept" ? { passed: 3 } : phase === "stopped" ? "interrupted" : phase,
+              );
+            }),
+          ),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  let opened = 0;
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    ++opened > 1
+      ? Stream.succeed({ results: [] }).pipe(Stream.concat(Stream.never))
+      : Stream.succeed({ results: [fix] }).pipe(
+          Stream.concat(
+            Stream.fromIterable(updates).pipe(
+              Stream.mapEffect(({ next, value }) =>
+                Effect.promise(async () => {
+                  await next.promise;
+                  return { results: [value] };
+                }),
+              ),
+            ),
+          ),
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.promise(() => disconnect.promise).pipe(
+                Effect.andThen(
+                  Effect.fail(new BotError({ code: "offline", message: "Feed closed" })),
+                ),
+              ),
+            ),
+          ),
+        ),
+  );
+  await using _app = await renderApp(homePath, { boringSidebarEnabled: false });
+  await page.viewport(1344, 740);
+  const card = page.getByRole("article", { name: "Guest checkout result" });
+  await expect.element(card.getByText("3 checks passed")).toBeVisible();
+  for (const { phase, label, next } of updates) {
+    await act(async () => next.resolve());
+    await expect.element(card.getByText(label, { exact: true })).toBeVisible();
+    await expect.element(card.getByText("3 checks passed")).not.toBeInTheDocument();
+    if (phase === "stale" || phase === "unavailable") {
+      expect(card.getByText(/Last recorded check/).element().textContent).toContain(
+        previous.revision.slice(0, 10),
+      );
+      await expect.element(card.getByRole("button", { name: "Recheck" })).toBeVisible();
+    }
+    if (phase !== "kept" && phase !== "failed")
+      await expect
+        .element(card.getByRole("button", { name: "Try checkout" }))
+        .not.toBeInTheDocument();
+    if (phase === "expired")
+      await expect
+        .element(card.getByRole("button", { name: "Approve once" }))
+        .not.toBeInTheDocument();
+    expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth + 1);
+  }
+  await act(async () => disconnect.resolve());
+  await expect.element(card).not.toBeInTheDocument();
+  await expect
+    .element(page.getByText("Reconnect to this host to check the request."), { timeout: 2500 })
+    .toBeVisible();
+  await expect.element(page.getByText(fix.job.workspaceRoot)).not.toBeInTheDocument();
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  await expect.element(page.getByRole("button", { name: "Close brief" })).toBeVisible();
+  await expect
+    .element(page.getByText("Reconnect to this host to check the request."))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect
+    .element(page.getByText("Reconnect to this host to check the request."))
+    .not.toBeInTheDocument();
+  await expect.element(card).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Close brief" }).click();
+  expect(opened).toBe(2);
+});
+
+it("keeps one approval, progress and verified card in the same Home with the user's draft and focus", async () => {
+  const drafts = useComposerDraftStore.getState();
+  using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  const { origin, worker, fix, bots } = checkoutConversation();
+  const proposal: FixResult = {
+    job: {
+      ...fix.job,
+      phase: "proposed",
+      revision: 1,
+      threadId: null,
+      runId: null,
+      baselineId: null,
+      afterId: null,
+    },
+    proof: null,
+  };
+  const running: FixResult = {
+    job: { ...fix.job, phase: "checking", revision: 2, baselineId: null, afterId: null },
+    proof: null,
+  };
+  const start = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<void>();
+  const stages = <T,>(first: T, second: T, last: T) =>
+    Stream.succeed(first).pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.as(
+            Effect.promise(() => start.promise),
+            second,
+          ),
+        ),
+      ),
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.as(
+            Effect.promise(() => done.promise),
+            last,
+          ),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    );
+  using _environment = installFakeEnvironment([origin], {
+    bots: bots("approval"),
+    botBrief: true,
+    privateFixes: true,
+  });
+  using _directory = answerRpc(WS_METHODS.botsSubscribe, () =>
+    stages(bots("approval"), bots("working"), bots({ passed: 3 })),
+  );
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    stages({ results: [proposal] }, { results: [running] }, { results: [fix] }),
+  );
+  const commands: FixAction[] = [];
+  using _action = answerRpc(WS_METHODS.privateFixAction, (input: FixAction) => {
+    commands.push(input);
+    return Effect.as(
+      Effect.sync(() => start.resolve()),
+      {
+        jobId: proposal.job.jobId,
+        revision: 2,
+      },
+    );
+  });
+  const homePath = `/${ENVIRONMENT_ID}/${home.id}`;
+  await using app = await renderApp(homePath, { boringSidebarEnabled: false });
+  await page.viewport(1344, 660);
+  const card = page.getByRole("article", { name: "Guest checkout result" });
+  const status = page.getByTestId("sidebar-bots");
+  await expect.element(status.getByText("Waiting for approval")).toBeVisible();
+  expect(sidebarRow(worker.id)).toBeNull();
+  await expect.element(card.getByRole("button", { name: "Open in Code" })).not.toBeInTheDocument();
+  await expect.element(card.getByText("Private worktree", { exact: false })).toBeVisible();
+  await expect.element(card.getByText(fix.job.workspaceRoot)).not.toBeVisible();
+  await expect.element(card.getByText(/up to 2 minutes/)).toBeVisible();
+  const reviewScope = card.getByRole("button", { name: "Review scope" });
+  await reviewScope.click();
+  await expect.element(card.getByText(fix.job.workspaceRoot)).toBeVisible();
+  await reviewScope.click();
+  await expect.element(card.getByText(fix.job.workspaceRoot)).not.toBeVisible();
+  const editor = page.getByTestId("composer-editor");
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  await expect.element(page.getByRole("button", { name: "Close brief" })).toBeVisible();
+  await expect
+    .element(card.getByRole("button", { name: "Approve once" }), { timeout: 2300 })
+    .toBeVisible();
+  const checkNarrowActions = async (label: string) => {
+    await page.viewport(390, 844);
+    const action = card.getByRole("button", { name: label, exact: true });
+    await expect.element(action).toBeVisible();
+    await vi.waitFor(() => {
+      const bounds = action.element().getBoundingClientRect();
+      expect(bounds.top).toBeGreaterThan(40);
+      expect(bounds.bottom).toBeLessThan(editor.element().getBoundingClientRect().top);
+      expect(bounds.left).toBeGreaterThanOrEqual(0);
+      expect(bounds.right).toBeLessThanOrEqual(390);
+    });
+    await page.viewport(1344, 660);
+  };
+  await checkNarrowActions("Approve once");
+  await page.getByRole("button", { name: "Close brief" }).click();
+  await editor.click();
+  await userEvent.keyboard("Keep my draft");
+  await card.getByRole("button", { name: "Approve once" }).click();
+  await expect.element(status.getByText("Working")).toBeVisible();
+  await act(() => emitThreadShell(worker));
+  await expect.element(card.getByText("Reproducing the guest total")).toBeVisible();
+  await expect.element(card.getByRole("button", { name: "Open in Code" })).toBeVisible();
+  await page.getByRole("button", { name: "Checkout demo" }).click();
+  const request = page.getByRole("region", { name: "Private checkout" });
+  await expect.element(request.getByRole("button", { name: "Review request" })).toBeVisible();
+  await expect.element(card.getByRole("button", { name: "Stop" })).toBeVisible();
+  await checkNarrowActions("Stop");
+  await request.getByRole("button", { name: "Cancel" }).click();
+  await editor.click();
+  await act(async () => {
+    done.resolve();
+  });
+  await expect.element(status.getByText("3 checks passed")).toBeVisible();
+  await expect.element(card.getByText("3 checks passed")).toBeVisible();
+  expect(card.elements()).toHaveLength(1);
+  await expect.element(editor).toHaveFocus();
+  await expect.element(editor).toHaveTextContent("Keep my draft");
+  expect(app.router.state.location.pathname).toBe(homePath);
+  expect(commands).toEqual([{ action: "approve", jobId: fix.job.jobId, revision: 1 }]);
+});
+
+it("keeps the Home conversation, checkout and primary actions readable at desktop and narrow widths", async () => {
+  const views = useSplitViews.getState();
+  using _views = { [Symbol.dispose]: () => useSplitViews.setState(views, true) };
+  useSplitViews.setState(emptyViews, true);
+  const { origin, worker, fix, bots } = checkoutConversation();
+  using _environment = installFakeEnvironment([origin, worker, projectWork], {
+    bots: bots({ passed: 3 }),
+    botBrief: true,
+    privateFixes: true,
+  });
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [fix] }).pipe(Stream.concat(Stream.never)),
+  );
+  const requested: number[] = [];
+  using _try = answerRpc(WS_METHODS.privateFixTry, (input: FixTry) => {
+    requested.push(input.subtotalCents);
+    return Effect.succeed({ before: png, now: png, afterId: input.afterId });
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const result = page.getByRole("article", { name: "Guest checkout result" });
+  const beside = result.getByRole("button", { name: "Open beside" });
+  await expect.element(result).toBeVisible();
+  await expect.element(result.getByText("3 checks passed").first()).toBeVisible();
+  await expect.element(page.getByTestId("sidebar-bots").getByText("3 checks passed")).toBeVisible();
+  await expect.element(page.getByText(/Bolt can reproduce/)).toBeVisible();
+  await expect.element(page.getByRole("textbox", { name: "Message Loopy" })).toBeVisible();
+  for (const width of [1344, 390]) {
+    await page.viewport(width, width === 390 ? 805 : 800);
+    if (width === 390) await expect.element(beside).not.toBeInTheDocument();
+    else await expect.element(beside).toBeVisible();
+    await expect.element(result.getByRole("button", { name: "Open in Code" })).toBeVisible();
+    await expect.element(result.getByRole("button", { name: "Try checkout" })).toBeVisible();
+    const element = result.element();
+    const rect = element.getBoundingClientRect();
+    expect(rect.height).toBeLessThanOrEqual(166);
+    if (width === 1344) {
+      expect(rect.width).toBeCloseTo(390, 0);
+      expect(beside.element().getBoundingClientRect().top).toBeLessThan(
+        result.getByRole("button", { name: "Try checkout" }).element().getBoundingClientRect()
+          .bottom,
+      );
+    }
+    for (const control of element.querySelectorAll("summary,button[aria-expanded]")) {
+      if (!control.checkVisibility()) continue;
+      expect(control.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+    }
+    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1);
+    const lane = element.closest(".chat-content-lane");
+    expect(lane).not.toBeNull();
+    expect(
+      Math.abs(
+        element.getBoundingClientRect().left -
+          document.querySelector("[data-slot='composer-shell']")!.getBoundingClientRect().left,
+      ),
+    ).toBeLessThanOrEqual(1);
+    expect(element.scrollHeight).toBeLessThanOrEqual(element.clientHeight + 1);
+    expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${home.id}`);
+  }
+  await page.viewport(1344, 800);
+  const actions = result.getByRole("button", { name: "Checkout actions" });
+  await actions.click();
+  await expect.element(page.getByRole("menuitem", { name: "Keep locally" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Checks and changes" }).click();
+  await expect.element(result.getByRole("table")).toBeVisible();
+  const table = result.getByRole("table").element();
+  await result.getByText("Checks and changes").click();
+  expect(table).not.toBeVisible();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Scope and worktree" }).click();
+  await expect.element(result.getByText(fix.job.workspaceRoot, { exact: true })).toBeVisible();
+  await result.getByText("Scope and worktree").click();
+  await page.getByRole("button", { name: "Loopy details" }).click();
+  const details = page.getByRole("dialog");
+  await expect.element(details.getByText("Ask before starting project work")).toBeVisible();
+  await expect.element(details.getByText("Home · No project")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(details).not.toBeInTheDocument();
+  await result.getByRole("button", { name: "Try checkout" }).click();
+  const subtotals = result.getByRole("group", { name: "Subtotal" });
+  const current = subtotals.getByRole("button", { name: "$50.00" });
+  await expect.element(current).toHaveAttribute("aria-pressed", "true");
+  await page.viewport(390, 844);
+  const beforeToggle = result.getByRole("button", { name: "Before · recorded" });
+  const nowToggle = result.getByRole("button", { name: "Now · this worktree" });
+  await expect.element(nowToggle, { timeout: 1700 }).toHaveAttribute("aria-pressed", "true");
+  await beforeToggle.click();
+  await expect.element(result.getByRole("img", { name: "Before · recorded" })).toBeVisible();
+  await expect.element(nowToggle).toHaveAttribute("aria-pressed", "false");
+  await nowToggle.click();
+  await expect.element(result.getByRole("img", { name: "Now · this worktree" })).toBeVisible();
+  await page.viewport(1344, 800);
+  await expect.element(beforeToggle, { timeout: 2500 }).not.toBeInTheDocument();
+  await expect.element(result.getByRole("img", { name: "Before · recorded" })).toBeVisible();
+  const above = subtotals.getByRole("button", { name: "$50.01" });
+  await above.click();
+  await expect.element(above).toHaveAttribute("aria-pressed", "true");
+  await expect.element(current).toHaveAttribute("aria-pressed", "false");
+  expect(requested).toEqual([5000, 5001]);
+  await result.getByRole("button", { name: "Close preview" }).click();
+  await beside.click();
+  await expect.element(page.getByRole("button", { name: "Back to Loopy" })).toBeVisible();
+  const homeKey = scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, home.id));
+  const workerKey = scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, worker.id));
+  const assertSplit = async (active: string) => {
+    await vi.waitFor(() => expect(activePane()).toBe(active));
+    await expect.element(result.nth(0)).toBeVisible();
+    await expect.element(result.nth(1)).toBeVisible();
+    await expect
+      .element(result.nth(0).getByRole("button", { name: "Focus thread" }), { timeout: 2200 })
+      .toBeVisible();
+    expect(
+      result
+        .elements()
+        .map((card) => card.closest("[data-thread-pane]")?.getAttribute("data-thread-pane")),
+    ).toEqual([homeKey, workerKey]);
+    return result.elements().map((card) => card.getBoundingClientRect().toJSON());
+  };
+  const before = await assertSplit(workerKey);
+  const editors = page.getByTestId("composer-editor");
+  await editors.first().click();
+  expect(await assertSplit(homeKey)).toEqual(before);
+  await editors.nth(1).click();
+  expect(await assertSplit(workerKey)).toEqual(before);
+  const pair = page.getByRole("button", { name: "Loopy + Guest shipping" });
+  await expect.element(pair).toHaveAttribute("aria-expanded", "false");
+  await pair.click();
+  const expanded = page.getByRole("button", { name: /^Split view 1/ });
+  await expect.element(expanded).toHaveAttribute("aria-expanded", "true");
+  await expanded.click();
+  await expect.element(pair).toHaveAttribute("aria-expanded", "false");
+  const workerReply = page.getByText("I updated the free shipping condition in checkout.html.");
+  await expect.element(workerReply).toBeVisible();
+  const replyRow = workerReply.element().closest("[data-timeline-row-kind=message]")!;
+  const author = replyRow.querySelector('[aria-label="Bolt"]')!;
+  expect(author.getBoundingClientRect().bottom).toBeLessThan(
+    workerReply.element().getBoundingClientRect().top,
+  );
+  expect(result.nth(1).element().querySelector('[aria-label="Bolt"]')).toBeNull();
+  const panes = page.getByRole("button", { name: "Pane tools" });
+  expect(panes.elements()).toHaveLength(2);
+  await panes.nth(1).click();
+  await page.getByRole("menuitemcheckbox", { name: "Toggle thread details panel" }).click();
+  const paneDetails = page.getByRole("dialog", { name: "Thread details" });
+  await expect.element(paneDetails).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(paneDetails).not.toBeInTheDocument();
+  expect(await assertSplit(workerKey)).toEqual(before);
+});
+
+it("keeps a private result after earlier history when its worker reply has not loaded", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  const history = threadWithHistory("earlier", 1);
+  const earlier = history.runs[0]!;
+  const visible = {
+    ...worker,
+    runs: [{ ...earlier, threadId: worker.id }],
+    items: [
+      userItem(worker.id, earlier.id, "earlier-user", 0, "Check the address field."),
+      assistantItem(worker.id, earlier.id, "earlier-answer", 1, "The address is valid."),
+    ],
+  };
+  using _environment = installFakeEnvironment([origin, visible], {
+    bots: bots({ passed: 3 }),
+    botBrief: true,
+    privateFixes: true,
+  });
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [fix] }).pipe(Stream.concat(Stream.never)),
+  );
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${worker.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const card = page.getByRole("article", { name: "Guest checkout result" });
+  await expect.element(card).toBeVisible();
+  const previous = page
+    .getByText("The address is valid.")
+    .element()
+    .closest("[data-timeline-row-kind=message]")!;
+  expect(previous.querySelector('[aria-label="Bolt"]')).toBeNull();
+  expect(previous.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    card.element().getBoundingClientRect().top,
+  );
+});
+
+it("keeps the return to Home in the worker header after several later turns at 390px", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  const history = threadWithHistory(worker.id, 14);
+  using _environment = installFakeEnvironment(
+    [origin, { ...worker, items: history.items, runs: history.runs }],
+    { bots: bots({ passed: 3 }), botBrief: true, privateFixes: true },
+  );
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [fix] }).pipe(Stream.concat(Stream.never)),
+  );
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${worker.id}`, {
+    boringSidebarEnabled: false,
+  });
+  await page.viewport(390, 844);
+  const back = page.getByRole("button", { name: "Back to Loopy" });
+  await expect.element(back, { timeout: 2400 }).toBeVisible();
+  expect(back.element().closest("article")).toBeNull();
+  const bounds = back.element().getBoundingClientRect();
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  const header = back.element().closest("[data-chat-header]")!.getBoundingClientRect();
+  expect(header.top).toBeLessThanOrEqual(44);
+  expect(bounds.top).toBeGreaterThanOrEqual(header.top);
+  expect(bounds.bottom).toBeLessThanOrEqual(header.bottom);
+  await back.click();
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(homePath));
+  await expect.element(back).not.toBeInTheDocument();
+});
+
+it("keeps one collapsed attention cue and follows the Home job from the shared bot directory", async () => {
+  const summary = (status?: BotCheckoutStatus): BotDirectory => ({
+    bots: [
+      {
+        ...scout(home.id),
+        ...(status ? { checkout: { status, updatedAt: "2026-12-20T09:12:00.000Z" } } : {}),
+      },
+    ],
+    connectors: [],
+  });
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    privateFixes: true,
+  });
+  const updates = [
+    ["working", "Working"],
+    [{ passed: 3 }, "3 checks passed"],
+    ["stale", "Recheck needed"],
+    ["failed", "Checkout failed"],
+    [undefined, /^Chat · /],
+  ] as const;
+  const channel = updates.map(([value, label]) => ({
+    value,
+    label,
+    next: Promise.withResolvers<BotDirectory>(),
+  }));
+  using _bots = answerRpc(WS_METHODS.botsSubscribe, () =>
+    Stream.succeed(summary("approval")).pipe(
+      Stream.concat(
+        Stream.fromIterable(channel).pipe(
+          Stream.mapEffect(({ next }) => Effect.promise(() => next.promise)),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  let opened = 0;
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () => {
+    opened++;
+    return Stream.never;
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const bots = page.getByTestId("sidebar-bots");
+  const toggle = bots.getByRole("button", { name: "Bots", exact: true });
+  await expect.element(bots.getByText("Waiting for approval")).toBeVisible();
+  await toggle.click();
+  await expect.element(bots.getByRole("img", { name: "Needs you" })).toBeVisible();
+  await expect.element(toggle).toHaveAccessibleDescription("Needs you");
+  await toggle.click();
+  for (const { value, label, next } of channel) {
+    await act(async () => {
+      next.resolve(summary(value));
+    });
+    await expect.element(bots.getByText(label, { exact: true })).toBeVisible();
+  }
+  expect(opened).toBe(1);
+});
+
+it("shows ordinary questions, approvals and failures on collapsed Bots without private fixes", async () => {
+  const asking = threadWithQuestion(home.id, "Who should review this?");
+  const request = asking.runtimeRequests![0]!;
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    privateFixes: false,
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const bots = page.getByTestId("sidebar-bots");
+  const toggle = bots.getByRole("button", { name: "Bots", exact: true });
+  const cue = bots.getByRole("img", { name: "Needs you" });
+  const add = bots.getByRole("button", { name: "New bot" });
+  await expect.element(bots.getByText("Jira Scout")).toBeVisible();
+  await toggle.click();
+  const before = add.element().getBoundingClientRect().left;
+  const failure = { ...home.runs[0]!, status: "failed" as const };
+  for (const update of [
+    { pendingRuntimeRequest: request },
+    { pendingRuntimeRequest: { ...request, kind: "command" as const } },
+    { runs: [failure], lastVisitedAt: null },
+  ]) {
+    await act(() => emitThreadShell({ ...home, ...update }));
+    await expect.element(cue, { timeout: 2200 }).toBeVisible();
+    await expect.element(toggle).toHaveAccessibleDescription("Needs you");
+    expect(cue.elements()).toHaveLength(1);
+    expect(cue.element().getBoundingClientRect().width).toBeGreaterThan(20);
+    expect(add.element().getBoundingClientRect().left).toBeCloseTo(before, 0);
+    expect(isThreadSubscribed(home.id)).toBe(false);
+    await act(() => emitThreadShell(home));
+    await expect.element(cue).not.toBeInTheDocument();
+  }
+  await toggle.click();
+});
+
+it("shows Home working and failed ahead of an older verified result", async () => {
+  const { origin, bots } = checkoutConversation();
+  using _environment = installFakeEnvironment([origin, projectWork], {
+    bots: bots({ passed: 3 }),
+    privateFixes: true,
+  });
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () => Stream.never);
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const sidebar = page.getByTestId("sidebar-bots");
+  const pass = sidebar.getByText("3 checks passed");
+  await expect.element(pass).toBeVisible();
+  // The directory can deliver a result before the shell subscribes to project updates.
+  await vi.waitFor(() => expect(sidebarRow(projectWork.id)).not.toBeNull());
+  const time = DateTime.makeUnsafe("2026-12-20T09:14:00.000Z");
+  const active = {
+    ...runningRun(home.id, "follow-up", 2, "user-follow-up"),
+    requestedAt: time,
+    startedAt: time,
+  };
+  for (const [status, label] of [
+    ["running", "Working"],
+    ["failed", "Chat failed"],
+  ] as const) {
+    await act(() => emitThreadShell({ ...origin, runs: [...origin.runs, { ...active, status }] }));
+    await expect
+      .element(sidebar.getByText(label, { exact: true }), { timeout: 2200 })
+      .toBeVisible();
+    await expect.element(pass).not.toBeInTheDocument();
+  }
+  expect(isThreadSubscribed(home.id)).toBe(false);
+});
+
+it("opening a failed Home settles its row and collapsed cue on a host without checkouts", async () => {
+  const { threadLastVisitedAtById } = useUiStateStore.getState();
+  using _state = {
+    [Symbol.dispose]: () => useUiStateStore.setState({ threadLastVisitedAtById }),
+  };
+  useUiStateStore.setState({ threadLastVisitedAtById: {} });
+  const failed = {
+    ...home,
+    visitsKeptByClient: true as const,
+    runs: [{ ...home.runs[0]!, status: "failed" as const }],
+  };
+  using _environment = installFakeEnvironment([failed, projectWork], {
+    bots: directory(home.id),
+    privateFixes: false,
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const sidebar = page.getByTestId("sidebar-bots");
+  const toggle = sidebar.getByRole("button", { name: "Bots", exact: true });
+  await expect.element(sidebar.getByText("Chat failed")).toBeVisible();
+  await toggle.click();
+  await expect.element(toggle).toHaveAccessibleDescription("Needs you");
+  await toggle.click();
+  await sidebar.getByRole("button", { name: "Open Jira Scout Home" }).click();
+  await expect.element(sidebar.getByText("Continue chatting"), { timeout: 2500 }).toBeVisible();
+  await toggle.click();
+  await expect.element(toggle).not.toHaveAccessibleDescription("Needs you");
+  await toggle.click();
+});
+
+it("keeps an unread Home failure visible when an approval expires or work is interrupted", async () => {
+  const { origin, bots } = checkoutConversation();
+  const time = DateTime.makeUnsafe("2026-12-20T09:14:00.000Z");
+  const failed = {
+    ...origin,
+    runs: [{ ...home.runs[0]!, status: "failed" as const, completedAt: time }],
+  };
+  const updates = ["expired", "approval", "interrupted", "approval", "stopped"] as const;
+  const channel = updates.map((status) => ({ status, next: Promise.withResolvers<void>() }));
+  using _environment = installFakeEnvironment([failed, projectWork], {
+    bots: bots("approval"),
+    privateFixes: true,
+  });
+  using _bots = answerRpc(WS_METHODS.botsSubscribe, () =>
+    Stream.succeed(bots("approval")).pipe(
+      Stream.concat(
+        Stream.fromIterable(channel).pipe(
+          Stream.mapEffect(({ status, next }) =>
+            Effect.promise(async () => {
+              await next.promise;
+              return bots(status, "2026-12-20T09:18:00.000Z");
+            }),
+          ),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const sidebar = page.getByTestId("sidebar-bots");
+  const toggle = sidebar.getByRole("button", { name: "Bots", exact: true });
+  await expect.element(sidebar.getByText("Waiting for approval")).toBeVisible();
+  for (const { status, next } of channel) {
+    await act(async () => next.resolve());
+    const label = status === "approval" ? "Waiting for approval" : "Chat failed";
+    await expect.element(sidebar.getByText(label), { timeout: 1800 }).toBeVisible();
+    await toggle.click();
+    await expect.element(toggle).toHaveAccessibleDescription("Needs you");
+    await toggle.click();
+  }
+  await act(() => emitThreadShell({ ...failed, lastVisitedAt: time }));
+  await expect.element(sidebar.getByText("Stopped")).toBeVisible();
+  await toggle.click();
+  await expect.element(toggle).not.toHaveAccessibleDescription("Needs you");
+  await toggle.click();
+});
+
+it.each(["unread", "read", "usage limit"])(
+  "a later approval and checkout replace the Home failure (%s)",
+  async (state) => {
+    const { origin, bots } = checkoutConversation();
+    const time = DateTime.makeUnsafe("2026-12-20T09:14:00.000Z");
+    const failed = {
+      ...origin,
+      runs: [{ ...home.runs[0]!, status: "failed" as const, completedAt: time }],
+    };
+    const approval = Promise.withResolvers<BotDirectory>();
+    const newer = Promise.withResolvers<BotDirectory>();
+    using _environment = installFakeEnvironment([failed, projectWork], {
+      bots: bots({ passed: 3 }),
+      privateFixes: true,
+    });
+    using _bots = answerRpc(WS_METHODS.botsSubscribe, () =>
+      Stream.succeed(bots({ passed: 3 })).pipe(
+        Stream.concat(Stream.fromEffect(Effect.promise(() => approval.promise))),
+        Stream.concat(Stream.fromEffect(Effect.promise(() => newer.promise))),
+        Stream.concat(Stream.never),
+      ),
+    );
+    using _feed = answerRpc(WS_METHODS.privateFixFeed, () => Stream.never);
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+      boringSidebarEnabled: false,
+    });
+    const sidebar = page.getByTestId("sidebar-bots");
+    const failure = sidebar.getByText("Chat failed", { exact: true });
+    await expect.element(failure).toBeVisible();
+    if (state === "read") {
+      await act(() => emitThreadShell({ ...failed, lastVisitedAt: time }));
+      await expect.element(sidebar.getByText("Continue chatting"), { timeout: 2200 }).toBeVisible();
+    }
+    if (state === "usage limit") {
+      await act(() => emitThreadShell({ ...failed, lastErrorClass: "usage_limit" }));
+      await expect
+        .element(sidebar.getByText("Usage limit reached"), { timeout: 2200 })
+        .toBeVisible();
+    }
+    await expect.element(sidebar.getByText("3 checks passed")).not.toBeInTheDocument();
+    await act(async () => approval.resolve(bots("approval", "2026-12-20T09:15:00.000Z")));
+    await expect.element(sidebar.getByText("Waiting for approval")).toBeVisible();
+    await expect.element(failure).not.toBeInTheDocument();
+    await act(async () => newer.resolve(bots({ passed: 3 }, "2026-12-20T09:18:00.000Z")));
+    await expect.element(sidebar.getByText("3 checks passed")).toBeVisible();
+    await expect.element(failure).not.toBeInTheDocument();
+  },
+);
+
+it("offers a private check for an attached screenshot in a direct coding thread and keeps the attachment local", async () => {
+  const coding = threadWithHistory("direct", 1);
+  const ref = scopeThreadRef(ENVIRONMENT_ID, coding.id);
+  const drafts = useComposerDraftStore.getState();
+  using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  using _environment = installFakeEnvironment([coding], {
+    bots: directory(null),
+    privateFixes: true,
+  });
+  const disconnect = Promise.withResolvers<void>();
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, recoverableFeed([], disconnect.promise));
+  const commands: FixAction[] = [];
+  using _action = answerRpc(WS_METHODS.privateFixAction, (input: FixAction) => {
+    commands.push(input);
+    return Effect.succeed({ jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a01", revision: 1 });
+  });
+  drafts.setPrompt(ref, "Private order details");
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${coding.id}`);
+  const trigger = page.getByRole("button", { name: "Checkout demo" });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toHaveTextContent("Private order details");
+  await expect.element(trigger).not.toBeInTheDocument();
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const file = new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "private.png", {
+    type: "image/png",
+  });
+  await act(() => {
+    drafts.addImage(ref, {
+      id: "shot",
+      name: file.name,
+      type: "image",
+      file,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      previewUrl: "data:image/png;base64," + png,
+    });
+  });
+  await expect.element(trigger).toBeVisible();
+  await trigger.click();
+  await expect.element(page.getByRole("img", { name: "Checkout screenshot" })).toBeVisible();
+  const review = page.getByRole("button", { name: "Review request" });
+  await expect.element(review).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Did a guest/ }).click();
+  const report = page.getByRole("textbox", { name: "Bug report" });
+  await report.fill("Shipping charged twice");
+  await expect.element(review).toBeEnabled();
+  await act(async () => disconnect.resolve());
+  await expect
+    .element(page.getByText("Reconnect to this host to check the request."))
+    .toBeVisible();
+  await expect.element(report).toHaveValue("Shipping charged twice");
+  await expect.element(review).toBeDisabled();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.element(review).toBeEnabled();
+  await expect.element(report).toHaveValue("Shipping charged twice");
+  expect(commands).toEqual([]);
+  await review.click();
+  await expect.element(review).not.toBeInTheDocument();
+  expect(commands).toEqual([
+    {
+      action: "propose",
+      projectId: PROJECT_ID,
+      origin: { kind: "thread", threadId: coding.id, leadRevision: null },
+      worker: null,
+      source: "screenshot",
+      guest: true,
+      access: "repair",
+    },
+  ]);
+  await expect.element(editor).toHaveTextContent("Private order details");
+  expect(drafts.getComposerDraft(ref)?.images[0]?.id).toBe("shot");
+  expect(dispatchedCommands().some((c) => c.type === "message.dispatch")).toBe(false);
 });

@@ -56,6 +56,7 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       environmentId={ctx.activeThreadEnvironmentId}
       item={item}
       resourceSummary={row.resourceSummary}
+      homeOutcome={row.homeOutcome}
       runs={ctx.runs}
       onOpenThread={ctx.onOpenThread}
     />

@@ -759,6 +759,32 @@ describe("composerDraftStore context persistence", () => {
     }
   });
 
+  it("saves the last edit on desktop quit before the debounce fires", async () => {
+    const storage = createMemoryStorage();
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), {
+        desktopBridge: { onFlushPendingState: (fn: () => void) => listeners.add(fn) },
+      }),
+    );
+    vi.useFakeTimers();
+    vi.resetModules();
+    try {
+      const { useComposerDraftStore: store } = await import("./composerDraftStore");
+      const thread = scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("quitting"));
+      store.getState().setPrompt(thread, "One last edit");
+      expect(storage.getItem(COMPOSER_DRAFT_STORAGE_KEY) ?? "").not.toContain("One last edit");
+      for (const flush of listeners) flush();
+      expect(storage.getItem(COMPOSER_DRAFT_STORAGE_KEY)).toContain("One last edit");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   // regression: #35010 typing a draft in one tab erased drafts another tab saved after it loaded
   it("keeps a draft another tab saved after this tab loaded", async () => {
     const sharedStorage = createMemoryStorage();
@@ -1262,6 +1288,19 @@ describe("composerDraftStore project draft thread mapping", () => {
     );
     expect(useComposerDraftStore.getState().getDraftThread(draftId)).toBeNull();
     expect(draftByKey(draftId)).toBeUndefined();
+  });
+
+  it("keeps unsent bot Homes addressable when a second bot opens the same scratch project", () => {
+    const store = useComposerDraftStore.getState();
+    const bot = { id: "b7bb9ad9-4c3d-457f-a02d-92a42ca95ddf", home: true };
+    store.setProjectDraftThreadId(projectRef, draftId, { threadId, bot });
+    store.setProjectDraftThreadId(projectRef, otherDraftId, {
+      threadId: otherThreadId,
+      bot: { id: "de84e0aa-5dcc-4f32-8908-0593904f5356", home: true },
+    });
+    expect(store.getDraftSession(draftId)?.bot).toEqual(bot);
+    const persisted = partializeComposerDraftStoreState(useComposerDraftStore.getState());
+    expect(persisted.draftThreadsByThreadKey[draftId]?.bot).toEqual(bot);
   });
 
   it("keeps a draft with an open page when remapping a project to a new draft thread", () => {

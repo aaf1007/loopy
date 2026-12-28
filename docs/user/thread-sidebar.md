@@ -25,6 +25,20 @@ a connected one if any is connected.
 When you change a new thread's project, T3 Code stays in the current environment
 if that project exists there. Otherwise it selects an environment that has it.
 
+### Coordinate related threads
+
+On a supported desktop or web host, open the menu of a saved project thread and
+choose **Promote to Lead**. Set a goal and select any threads you want to follow
+in that project. You can also use the command palette. Promotion keeps the same
+conversation, files, model and permissions. It starts no work.
+
+Choose **Lead** in the thread header to see linked conversations and delegated
+agents. Open a pending decision to handle it in its original thread. Use **Edit
+Lead** to change the goal or links. **Mark complete** keeps the links so you can
+review or reopen the goal. **Stop leading** removes the goal and links. Your
+conversations, drafts and independently started work remain available. A new
+promotion starts with no links or prior approvals.
+
 ### Start without a project
 
 A thread does not need a project. To start one without a project, click **or
@@ -80,7 +94,7 @@ away. The list starts closed each time Loopy opens. Hiding a worktree changes no
   Choose **+** on the project to use its main working directory. To create a separate
   checkout, use **New worktree** from the project menu.
 - From an open conversation, use the branch in the header or **New thread here** in the
-  command palette. To bring a [bot](./bots.md) into the new thread, select it above the
+  command palette. To bring a [bot](./bots.md) into the new thread, select it in the
   composer before sending.
 - Choose **Show flat thread list** to return to one list for that project. Choose
   **Group threads by worktree** to bring back the folders. Loopy remembers this choice
@@ -102,7 +116,11 @@ in the project menu. If the original folder is gone, start a draft in the correc
 
 ## Work in several chats
 
-On web and desktop, drag a thread from the sidebar to an edge of the open chat.
+On web and desktop, choose **Split** in a wide project chat and search for another
+thread on the same machine. Pick a result to open it on the right. Threads in saved
+split views stay with their existing group.
+
+You can also drag a thread from the sidebar to an edge of the open chat.
 The highlight shows where the new pane will go. Release to split, or press `Escape`
 to cancel. You can also choose **Split right** or **Split below** from a thread’s
 sidebar menu when there’s room.
@@ -251,9 +269,9 @@ the list to one project. By default, the thread you last messaged appears first 
 You can change that order under **Settings → General → Thread order**. Turning grouping back on
 restores the projects you had open or collapsed on that device.
 
-On web and desktop, the sidebar groups active threads under their project. To list threads by what
-needs you instead, choose **Settings → General → Sidebar layout → Inbox**. Each device keeps its own
-choice. In the Projects layout, pinned threads stay on top, threads without a project are listed
+On web and desktop, select the layout name at the top of the sidebar to switch between
+**Projects** and **Inbox**. Projects groups threads by project. Inbox lists them by activity.
+You can also change this in **Settings → General → Sidebar layout**. Each device keeps its own choice. In the Projects layout, pinned threads stay on top, threads without a project are listed
 under **Threads** below the projects, Snoozed and Settled stay below that, and there is no Working
 section. A [bot's Home](./bots.md#talk-to-scout-at-home) opens from **Bots** instead. Unsent drafts sit in their project or under **Threads**, marked **Draft**, or at the top
 when their project isn't in the list.

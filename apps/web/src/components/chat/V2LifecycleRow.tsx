@@ -67,6 +67,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { InlineButton } from "../ui/button";
 import { LoopyMark } from "../LoopyMark";
+import type { HomeReportOutcome } from "./MessagesTimeline.logic";
 import { CreatedThreadSummary } from "./BotProjectThreadCard";
 import { ImplementationReviewControl } from "./ImplementationReviewControl";
 
@@ -76,6 +77,7 @@ export function V2LifecycleRow(props: {
   readonly item: OrchestrationV2TurnItem;
   readonly environmentId: EnvironmentId;
   readonly resourceSummary?: boolean | undefined;
+  readonly homeOutcome?: HomeReportOutcome | undefined;
   readonly runs: ReadonlyArray<HandoffTimelineRun>;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
 }) {
@@ -117,9 +119,10 @@ export function V2LifecycleRow(props: {
     if (props.resourceSummary) {
       return (
         <CreatedThreadSummary
+          homeOutcome={props.homeOutcome}
           environmentId={props.environmentId}
           item={item}
-          onOpen={() => props.onOpenThread(item.targetThreadId)}
+          onOpen={() => props.onOpenThread(item.targetThreadId, props.environmentId)}
         />
       );
     }

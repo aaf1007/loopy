@@ -1,6 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
+import { readLeadAction, runLeadAction } from "../state/threadLeads";
+import { buildThreadRouteParams } from "../threadRoutes";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
   type AtomCommandResult,
@@ -164,6 +166,7 @@ export function useThreadActionMenu(input: {
         snoozePresets,
         canShareWithGuest,
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        leadAction: readLeadAction(threadRef)?.id,
         botHome: isBotHome(thread),
       },
       resolve,
@@ -208,6 +211,19 @@ export function useThreadActionMenu(input: {
         }
       };
       switch (action) {
+        case "promote-to-lead":
+        case "edit-lead":
+        case "open-lead":
+          runLeadAction(
+            threadRef,
+            action,
+            (target) =>
+              void router.navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(target),
+              }),
+          );
+          return;
         case "find":
           onFind?.(threadRef);
           return;

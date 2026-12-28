@@ -34,6 +34,7 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { cn } from "../lib/utils";
 import { useWindowControlsInset } from "../lib/windowControlsOverlay";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { useEnvironmentIdentificationMode } from "../hooks/useSettings";
 import {
   PanelAnimationSuppressionProvider,
@@ -43,7 +44,11 @@ import {
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import ThreadSidebar from "./Sidebar";
-import { SidebarHeaderWidthProbe, type SidebarHeaderWidths } from "./sidebar/SidebarChrome";
+import {
+  SidebarHeaderWidthProbe,
+  ThreadWindowBar,
+  type SidebarHeaderWidths,
+} from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
@@ -275,7 +280,13 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
   };
 }
 
-function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
+function SidebarControl({
+  showSidebar,
+  windowBar,
+}: {
+  readonly showSidebar: boolean;
+  readonly windowBar: boolean;
+}) {
   const gt = useGT();
   const router = useRouter();
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
@@ -284,7 +295,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const isSidebarVisible = useSidebarVisibility();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
-  const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
+  const stageBackdropVariant = useSidebarStageBackdropVariant(
+    windowBar ? "none" : environmentIdentificationMode,
+  );
   const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {
     context: { usagePageOpen },
   });
@@ -388,6 +401,8 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   useSidebarTranslucency();
+  const { shownTarget } = useShownThreadRouteTarget();
+  const windowBar = showSidebar && shownTarget !== null;
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -415,7 +430,7 @@ export function AppSidebarLayout({
   const windowControlsInsetStyle = useWindowControlsInset();
   const sidebarProviderStyle = {
     "--sidebar-width": `${clampThreadSidebarWidth(
-      storedSidebarWidth ?? resolveThreadSidebarDefaultWidth(headerWidths.full),
+      storedSidebarWidth ?? resolveThreadSidebarDefaultWidth(windowBar ? 0 : headerWidths.full),
       sidebarMinimumWidth,
       sidebarMaximumWidth,
     )}px`,
@@ -426,11 +441,16 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0!"
+        className={cn(
+          "h-dvh! min-h-0!",
+          windowBar && !isElectron && "[--workspace-topbar-height:40px]",
+        )}
+        hasWindowBar={windowBar}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
       >
+        {windowBar && <ThreadWindowBar isElectron={isElectron} />}
         {showSidebar ? (
           <>
             <SidebarHeaderWidthProbe isElectron={isElectron} onWidthsChange={setHeaderWidths} />
@@ -438,6 +458,12 @@ export function AppSidebarLayout({
               side="left"
               collapsible="offcanvas"
               data-app-sidebar=""
+              data-thread-sidebar={windowBar || undefined}
+              className={
+                windowBar
+                  ? "md:mt-(--workspace-topbar-height) md:h-[calc(100svh-var(--workspace-topbar-height))]"
+                  : undefined
+              }
               {...sidebarArea}
               role="navigation"
               aria-label={gt("Threads")}
@@ -452,14 +478,14 @@ export function AppSidebarLayout({
               }}
               style={windowControlsInsetStyle}
             >
-              <ThreadSidebar routeReveal={sidebarRouteReveal} />
+              <ThreadSidebar routeReveal={sidebarRouteReveal} windowBar={windowBar} />
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
           </>
         ) : null}
         {children}
         <BackgroundThreadAnnouncer />
-        <SidebarControl showSidebar={showSidebar} />
+        <SidebarControl showSidebar={showSidebar} windowBar={windowBar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>

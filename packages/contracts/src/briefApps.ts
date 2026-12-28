@@ -1,0 +1,104 @@
+import * as Schema from "effect/Schema";
+import { IsoDateTime, NonNegativeInt, PositiveInt } from "./baseSchemas.ts";
+import { BotGet } from "./bots.ts";
+
+const label = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160));
+const key = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9._-]{1,100}$/));
+const scope = { ...BotGet.fields, revision: PositiveInt };
+const message = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000));
+export const BriefSourceRef = Schema.Struct({ key, revision: PositiveInt });
+export type BriefSourceRef = typeof BriefSourceRef.Type;
+export const BriefSource = Schema.Struct({
+  ...BriefSourceRef.fields,
+  kind: Schema.Literals(["mail", "calendar"]),
+  account: label,
+  label,
+  sample: Schema.Boolean,
+});
+export type BriefSource = typeof BriefSource.Type;
+
+export const BriefAccess = Schema.Struct({
+  sources: Schema.Array(BriefSource),
+  version: label,
+  unavailable: Schema.Boolean,
+});
+export type BriefAccess = typeof BriefAccess.Type;
+export const BriefAppsInput = Schema.Struct({
+  ...scope,
+  timeZone: label,
+  sources: Schema.Array(BriefSourceRef).check(Schema.isMaxLength(2)),
+  selectedText: Schema.optionalKey(message),
+  selectedTextId: Schema.optionalKey(Schema.String.check(Schema.isUUID())),
+  editing: Schema.optionalKey(Schema.Array(key).check(Schema.isMaxLength(100))),
+});
+export type BriefAppsInput = typeof BriefAppsInput.Type;
+export const BriefEntry = Schema.Struct({
+  id: key,
+  source: key,
+  revision: PositiveInt,
+  title: label,
+  excerpt: Schema.String.check(Schema.isMaxLength(450)),
+  at: IsoDateTime,
+  end: Schema.optionalKey(IsoDateTime),
+  due: Schema.optionalKey(IsoDateTime),
+  meeting: Schema.optionalKey(
+    Schema.Struct({ start: IsoDateTime, end: IsoDateTime, alternative: IsoDateTime }),
+  ),
+  cancelled: Schema.optionalKey(Schema.Boolean),
+});
+export type BriefEntry = typeof BriefEntry.Type;
+export const BriefCoverage = Schema.Struct({
+  key,
+  state: Schema.Literals(["checked", "truncated", "denied", "offline", "limited", "incomplete"]),
+  lastSuccess: Schema.NullOr(IsoDateTime),
+  since: IsoDateTime,
+});
+export type BriefCoverage = typeof BriefCoverage.Type;
+export const BriefDraftRef = Schema.Struct({
+  source: BriefSourceRef,
+  entry: key,
+  entryRevision: PositiveInt,
+  version: NonNegativeInt,
+});
+const checkoutChecked = Schema.optionalKey(Schema.Literal(true));
+const calendarContext = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(512)));
+export const BriefDraft = Schema.Struct({
+  calendarContext,
+  checkoutChecked,
+  ...BriefDraftRef.fields,
+  text: message,
+  review: Schema.Boolean,
+  title: label,
+});
+export type BriefDraft = typeof BriefDraft.Type;
+export const BriefDraftInput = Schema.Struct({
+  ...scope,
+  ...BriefDraftRef.fields,
+  change: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("keep"),
+      text: message,
+      calendarContext,
+      checkoutChecked,
+    }),
+    Schema.Struct({ type: Schema.Literal("discard") }),
+  ]),
+});
+export type BriefDraftInput = typeof BriefDraftInput.Type;
+export const BriefDecision = Schema.Struct({
+  source: key,
+  entry: key,
+  kind: Schema.Literals(["reply", "overlap", "meeting", "request"]),
+  related: Schema.Array(Schema.Struct({ source: key, entry: key })),
+  suggested: Schema.optionalKey(IsoDateTime),
+});
+export type BriefDecision = typeof BriefDecision.Type;
+export const BriefAppsResult = Schema.Struct({
+  observedAt: IsoDateTime,
+  version: label,
+  coverage: Schema.Array(BriefCoverage),
+  entries: Schema.Array(BriefEntry),
+  decisions: Schema.Array(BriefDecision),
+  drafts: Schema.Array(BriefDraft),
+});
+export type BriefAppsResult = typeof BriefAppsResult.Type;

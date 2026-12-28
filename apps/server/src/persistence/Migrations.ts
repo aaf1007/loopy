@@ -119,7 +119,13 @@ import Migration0108 from "./Migrations/108_AgentFeedback.ts";
 import Migration0109 from "./Migrations/109_IssueTrackerAccounts.ts";
 import Migration0110 from "./Migrations/110_Workflows.ts";
 import Migration0111 from "./Migrations/111_SupersededRunAttemptIndex.ts";
+import Migration0125 from "./Migrations/125_DraftCheckoutContext.ts";
+import Migration0124 from "./Migrations/124_MorningReviews.ts";
+import Migration0123 from "./Migrations/123_PrivateFixes.ts";
+import Migration0122 from "./Migrations/122_CheckoutEvidence.ts";
+import Migration0121 from "./Migrations/121_BriefSources.ts";
 import Migration0119 from "./Migrations/119_AgentSettingsChanges.ts";
+import Migration0120 from "./Migrations/120_ThreadLeads.ts";
 import Migration0118 from "./Migrations/118_BotHomeIndexJsonValid.ts";
 import Migration0117 from "./Migrations/117_GitHubStartFailures.ts";
 import Migration0116 from "./Migrations/116_StudioAutomations.ts";
@@ -249,6 +255,12 @@ const migrationEntries = [
   [117, "GitHubStartFailures", Migration0117],
   [118, "BotHomeIndexJsonValid", Migration0118],
   [119, "AgentSettingsChanges", Migration0119],
+  [120, "ThreadLeads", Migration0120],
+  [121, "BriefSources", Migration0121],
+  [122, "CheckoutEvidence", Migration0122],
+  [123, "PrivateFixes", Migration0123],
+  [124, "MorningReviews", Migration0124],
+  [125, "DraftCheckoutContext", Migration0125],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

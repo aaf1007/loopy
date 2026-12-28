@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { leadWorkPriority, leadWorkStatus } from "./threadLeads.ts";
 import type { ThreadRuntimeSummary } from "./models.ts";
 import {
   groupWorkThreads,
@@ -96,6 +97,13 @@ const subagentLineage = {
 const failedRun = { ...thread().latestRun!, status: "failed" as const };
 
 const cases: ReadonlyArray<readonly [string, Partial<Thread>, WorkGroup]> = [
+  ["a finished turn with checks running", { checkout: "checking" }, "working"],
+  ["a checkout regression", { checkout: "failed" }, "failed"],
+  ["a private result to review", { checkout: "review" }, "needs-you"],
+  ["an obsolete checkout result", { checkout: "stale" }, "needs-you"],
+  ["an explicitly settled checkout", { checkout: "failed", settledOverride: "settled" }, "done"],
+  ["an approval during checkout", { checkout: "checking", hasPendingApprovals: true }, "needs-you"],
+  ["a later turn in progress", { checkout: "review", runtime: runtime("running") }, "working"],
   ["a pending approval", { hasPendingApprovals: true }, "needs-you"],
   ["a subagent's approval", { pendingSubagentRequest: "approval" }, "needs-you"],
   ["a question", { hasPendingUserInput: true }, "needs-you"],
@@ -271,4 +279,29 @@ describe("groupWorkThreads", () => {
     expect(groups.working).toEqual([]);
     expect(groups["ready-to-merge"]).toEqual([]);
   });
+});
+
+it("orders Lead decisions and failed checks before progress, leaving absent evidence unknown", () => {
+  const statuses = [
+    thread({ runtime: runtime("running") }),
+    thread({ latestRun: null }),
+    thread({ pullRequests: [pullRequest({ checksState: "failing" })] }),
+    thread({ pullRequests: [pullRequest(null)] }),
+    thread({ hasPendingUserInput: true, hasPendingApprovals: true }),
+  ].map(leadWorkStatus);
+  expect(statuses.sort((a, b) => leadWorkPriority(a) - leadWorkPriority(b))).toEqual([
+    "needs-you",
+    "checks-failed",
+    "working",
+    "unknown",
+    "unknown",
+  ]);
+});
+
+it("points user-only requests at the agent while leaving coordinator questions alone", () => {
+  const agent = thread({ lineage: subagentLineage, hasPendingUserInput: true });
+  expect(leadWorkStatus(agent)).toBe("working");
+  expect(leadWorkStatus({ ...agent, source: { pendingRuntimeRequest: { userOnly: true } } })).toBe(
+    "needs-you",
+  );
 });

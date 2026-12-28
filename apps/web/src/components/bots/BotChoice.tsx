@@ -5,15 +5,20 @@ import {
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { requestFix } from "./usePrivateFix";
 import { useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronDownIcon, PawPrintIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, CodeXmlIcon, PlusIcon } from "lucide-react";
 import type { DraftId } from "~/composerDraftStore";
+import { cn } from "~/lib/utils";
+import { useEnvironment } from "~/state/environments";
+import { useEnvironmentScope } from "~/state/session";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { BotAvatar } from "./BotAvatar";
-import { openBotPanel } from "./botPanel";
+import { openBotPanel, openBrief } from "./botPanel";
 import { botChoiceIssue, type BotTarget } from "./botAvailability";
 import { selectDraftBot, useBots } from "./useBots";
 
@@ -31,16 +36,16 @@ export function BotHomeHeading({
     <div className="mx-auto flex max-w-full flex-col items-center gap-2">
       {bot && (
         <div className="inline-flex [@media(max-height:34rem)]:hidden">
-          <BotAvatar avatar={bot.avatar} size={68} />
+          <BotAvatar avatar={bot.avatar} size={52} />
         </div>
       )}
-      <h1 className="max-w-full truncate text-center text-2xl tracking-tight sm:text-3xl">
+      <h1 className="max-w-full truncate text-center text-lg font-semibold tracking-tight">
         {bot?.name ?? gt("Home")}
       </h1>
-      <p className="text-sm text-muted-foreground">{gt("Home · No project")}</p>
+      <p className="text-xs text-muted-foreground">{gt("Home · No project")}</p>
       {bot && (
         <p className="max-w-sm text-center text-xs text-muted-foreground">
-          {gt("Your ongoing chat with {name}. Work it starts in a project shows under Projects.", {
+          {gt("Your ongoing chat with {name}. Project work stays in its own thread.", {
             name: bot.name,
           })}
         </p>
@@ -56,6 +61,9 @@ export function BotChoice({
   selection,
   initialRevision,
   busy,
+  offerFix = false,
+  inComposer = false,
+  privateWorktree = false,
 }: {
   target: BotTarget;
   threadId: ThreadId;
@@ -63,11 +71,16 @@ export function BotChoice({
   selection: BotSelection | undefined;
   initialRevision: number | undefined;
   busy: boolean;
+  offerFix?: boolean;
+  inComposer?: boolean;
+  privateWorktree?: boolean;
 }) {
   const gt = useGT();
   const resolve = useMessages();
   const { environmentId, projectId } = target;
   const { data, host, manage, issue } = useBots(environmentId);
+  const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
+  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const bots = data?.bots.filter((item) => item.enabled) ?? [];
   const bot = data?.bots.find((item) => item.id === selection?.id);
   const changed = bot && initialRevision !== undefined && initialRevision < bot.revision;
@@ -76,9 +89,16 @@ export function BotChoice({
       ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } })
       : null,
   );
-  if (!selection && (!bots.length || !draftId)) return null;
+  const fix = offerFix ? (
+    <Button size="xs" variant="outline" onClick={() => requestFix({ environmentId, threadId })}>
+      {gt("Checkout demo")}
+    </Button>
+  ) : null;
+  const fixOnly = !selection && (!bots.length || !draftId);
+  if (fixOnly && !fix) return null;
   const panel = { environmentId, ...(projectId && { projectId }), ...(!draftId && { threadId }) };
   const canSelect = draftId && !selection?.home;
+  const hasHomeHeader = selection?.home && bot;
   const warning = issue
     ? resolve(issue)
     : selection && data && !bot
@@ -98,60 +118,97 @@ export function BotChoice({
     ));
   return (
     <div
-      className="flex min-w-0 flex-wrap items-center gap-1 pb-1 text-xs text-muted-foreground"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground empty:hidden",
+        inComposer
+          ? "px-3 pt-2"
+          : "py-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-background before:to-transparent",
+        hasHomeHeader &&
+          !draftId &&
+          !warning &&
+          !bot.pending &&
+          !turn &&
+          "group-has-data-home-composer/composer-stack:hidden",
+      )}
+      data-bot-controls
       data-testid="bot-choice"
     >
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="xs"
-              variant="ghost-muted"
-              className="min-w-0 shrink"
-              disabled={!canSelect && (!bot || !manage)}
-              aria-label={canSelect ? gt("Choose bot") : gt("Bot settings")}
-            />
-          }
-        >
-          {bot ? <BotAvatar avatar={bot.avatar} size={18} /> : <PawPrintIcon />}
-          <span className="truncate">{bot?.name ?? gt("Bot")}</span>
-          {selection?.home && gt("Home")}
-          <ChevronDownIcon />
-        </MenuTrigger>
-        <MenuPopup side="top" align="start" className="max-w-[min(22rem,85vw)]">
-          {canSelect && (
-            <>
-              <MenuItem onClick={() => selectDraftBot(draftId, null, environmentId)}>
-                {gt("No bot")}
-                {!selection && <CheckIcon className="ms-auto" />}
-              </MenuItem>
-              {allBots}
-              {manage && (
-                <MenuItem onClick={() => openBotPanel({ ...panel, draftId })}>
-                  <PlusIcon />
-                  {gt("New bot")}
+      {(!hasHomeHeader || warning) && !fixOnly && (
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="xs"
+                variant={inComposer && canSelect ? "outline" : inComposer ? "ghost" : "ghost-muted"}
+                className="min-w-0 shrink"
+                disabled={!canSelect && (!bot || !manage)}
+                aria-label={canSelect ? gt("Choose bot") : gt("Bot settings")}
+              />
+            }
+          >
+            {bot ? <BotAvatar avatar={bot.avatar} size={18} /> : <CodeXmlIcon />}
+            <span className="ms-0.5 truncate">
+              {bot?.name ?? (selection ? gt("Bot") : gt("No bot"))}
+            </span>
+            {selection?.home && gt("Home")}
+            <ChevronDownIcon />
+          </MenuTrigger>
+          <MenuPopup side="top" align="start" className="max-w-[min(22rem,85vw)]">
+            {canSelect && (
+              <>
+                <MenuItem onClick={() => selectDraftBot(draftId, null, environmentId)}>
+                  {gt("No bot")}
+                  {!selection && <CheckIcon className="ms-auto" />}
                 </MenuItem>
-              )}
-            </>
-          )}
-          {bot && manage && (
-            <>
-              {canSelect && <MenuSeparator />}
-              <MenuItem onClick={() => openBotPanel({ ...panel, botId: bot.id })}>
-                {gt("Edit bot")}
-              </MenuItem>
-              <MenuItem onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "memory" })}>
-                {gt("Memory", { $context: "saved bot notes" })}
-              </MenuItem>
-              <MenuItem
-                onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "connectors" })}
-              >
-                {gt("Connectors")}
-              </MenuItem>
-            </>
-          )}
-        </MenuPopup>
-      </Menu>
+                {allBots}
+                {manage && (
+                  <MenuItem onClick={() => openBotPanel({ ...panel, draftId })}>
+                    <PlusIcon />
+                    {gt("New bot")}
+                  </MenuItem>
+                )}
+              </>
+            )}
+            {bot && manage && (
+              <>
+                {canSelect && <MenuSeparator />}
+                <MenuItem onClick={() => openBotPanel({ ...panel, botId: bot.id })}>
+                  {gt("Edit bot")}
+                </MenuItem>
+                <MenuItem onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "memory" })}>
+                  {gt("Memory", { $context: "saved bot notes" })}
+                </MenuItem>
+                <MenuItem
+                  onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "connectors" })}
+                >
+                  {gt("Connectors")}
+                </MenuItem>
+              </>
+            )}
+          </MenuPopup>
+        </Menu>
+      )}
+      {inComposer &&
+        !warning &&
+        !fixOnly &&
+        (privateWorktree ? (
+          <span>· {gt("Private worktree")}</span>
+        ) : !selection && canSelect ? (
+          <span>· {gt("Optional bot")}</span>
+        ) : null)}
+      {selection?.home && bot?.enabled && canRead && brief && (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => {
+            requestFix(null);
+            openBrief({ environmentId, botId: bot.id });
+          }}
+        >
+          {gt("Brief me")}
+        </Button>
+      )}
+      {fix}
       {warning && (
         <span role="status" className="text-warning-foreground">
           {warning}
@@ -160,7 +217,7 @@ export function BotChoice({
       {!warning && bot && turn?.id === bot.id && turn.revision < bot.revision && (
         <span role="status">{gt("Updated for the next turn")}</span>
       )}
-      {bot && manage && (
+      {bot && manage && ((!hasHomeHeader && !inComposer) || bot.pending > 0) && (
         <Button
           size="xs"
           variant="ghost-muted"

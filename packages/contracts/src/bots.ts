@@ -133,7 +133,29 @@ export const BotDocument = Schema.Struct({
   notes: Schema.Array(BotNote),
 });
 export type BotDocument = typeof BotDocument.Type;
+export const BotStarter = Schema.Literals(["loopy", "bolt"]);
+export type BotStarter = typeof BotStarter.Type;
+const BotCheckoutStatus = Schema.Union([
+  Schema.Literals([
+    "approval",
+    "working",
+    "failed",
+    "stale",
+    "unavailable",
+    "stopped",
+    "interrupted",
+    "reproduced",
+    "expired",
+  ]),
+  Schema.Struct({ passed: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 })) }),
+]);
+export type BotCheckoutStatus = typeof BotCheckoutStatus.Type;
+
 export const BotSummary = Schema.Struct({
+  checkout: Schema.optionalKey(
+    Schema.Struct({ status: BotCheckoutStatus, updatedAt: IsoDateTime }),
+  ),
+  starter: Schema.optionalKey(BotStarter),
   ...Revision,
   name: Label,
   avatar: BotAvatar,
@@ -167,7 +189,11 @@ export const BotMemoryChange = Schema.Union([
 ]);
 export type BotMemoryChange = typeof BotMemoryChange.Type;
 export const BotWrite = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("create"), profile: BotProfile }),
+  Schema.Struct({
+    type: Schema.Literal("create"),
+    profile: BotProfile,
+    starter: Schema.optionalKey(BotStarter),
+  }),
   Schema.Struct({ type: Schema.Literal("update"), ...Revision, profile: BotProfile }),
   Schema.Struct({ type: Schema.Literal("enable"), ...Revision, enabled: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("memory"), ...Revision, change: BotMemoryChange }),

@@ -155,7 +155,7 @@ function NewThreadButton(props: {
             })
           : gt("New thread in {project}", { project: props.project.title })
       }
-      className="size-11 items-center justify-center rounded-full active:bg-foreground/10"
+      className="size-[44px] items-center justify-center rounded-full active:bg-foreground/10 android:size-[48px]"
       onPress={() =>
         props.onStart(
           props.project,
@@ -246,7 +246,7 @@ export function HomeWorktreeRow(props: {
         onPress={() => props.onToggle(item.key)}
         accessibilityRole="button"
         accessibilityState={{ expanded: item.expanded }}
-        className="min-h-12 flex-1 flex-row items-center gap-2 rounded-lg pr-1 active:bg-foreground/5"
+        className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-lg pr-1 active:bg-foreground/5 android:min-h-[48px]"
       >
         <SymbolView
           name={item.expanded ? "chevron.down" : "chevron.right"}
@@ -321,7 +321,7 @@ export function HomeProjectRow({
       accessibilityRole="button"
       accessibilityState={{ expanded: item.expanded }}
       onPress={() => onToggle(item.scopeKey)}
-      className="min-h-12 flex-row items-center gap-2 rounded-lg pr-2 active:bg-foreground/5"
+      className="min-h-[44px] flex-row items-center gap-2 rounded-lg pr-2 active:bg-foreground/5 android:min-h-[48px]"
     >
       <SymbolView
         name={item.expanded ? "chevron.down" : "chevron.right"}

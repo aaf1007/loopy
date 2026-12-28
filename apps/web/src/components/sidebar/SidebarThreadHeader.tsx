@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -8,6 +8,8 @@ import {
   type RefObject,
 } from "react";
 
+import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
@@ -29,6 +31,38 @@ export interface SidebarThreadHeaderProps {
   searchResultCount: number;
   activeSearchResultIndex: number;
   onClearSearch: () => void;
+}
+
+function ThreadLayoutPicker() {
+  const gt = useGT();
+  const projects = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const inboxLabel = gt("Inbox", { $context: "sidebar layout" });
+  const projectsLabel = gt("Projects", { $context: "sidebar layout" });
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<SidebarMenuButton variant="heading" aria-label={gt("Sidebar layout")} />}
+      >
+        <span className="truncate">{projects ? projectsLabel : inboxLabel}</span>
+        <ChevronDownIcon className="size-3.5" aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuRadioGroup
+          value={projects ? "projects" : "inbox"}
+          onValueChange={(value) =>
+            void updateClientSettings({ boringSidebarEnabled: value === "projects" })
+          }
+        >
+          <MenuRadioItem closeOnClick value="inbox">
+            {inboxLabel}
+          </MenuRadioItem>
+          <MenuRadioItem closeOnClick value="projects">
+            {projectsLabel}
+          </MenuRadioItem>
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
 }
 
 export function SidebarThreadHeader({
@@ -57,9 +91,22 @@ export function SidebarThreadHeader({
     : gt("New thread");
 
   return (
-    <div className="flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
-        <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+    <div className="group/search flex h-[2.3125rem] items-center gap-0.5">
+      {!searchQuery && (
+        <div className="min-w-0 flex-1 group-has-[input:focus]/search:hidden">
+          <ThreadLayoutPicker />
+        </div>
+      )}
+      <div
+        className={cn(
+          "relative flex h-8 min-w-0 items-center gap-1 rounded-md text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70",
+          searchQuery ? "flex-1 ps-7" : "w-7 focus-within:flex-1 focus-within:ps-7",
+        )}
+      >
+        <SearchIcon
+          aria-hidden
+          className="pointer-events-none absolute start-1.5 size-4 shrink-0 text-(--sidebar-icon-color)"
+        />
         <SidebarInput
           ref={searchInputRef}
           nativeInput
@@ -78,6 +125,7 @@ export function SidebarThreadHeader({
               ? `sidebar-thread-search-result-${activeSearchResultIndex}`
               : undefined
           }
+          collapsed={!searchQuery}
           className="min-w-0 flex-1"
         />
         {isSearching ? (

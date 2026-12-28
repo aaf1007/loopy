@@ -1,3 +1,4 @@
+import * as NodeEvents from "node:events";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -10,6 +11,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import type * as Electron from "electron";
 
+import * as IpcChannels from "../ipc/channels.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
@@ -68,10 +70,13 @@ const layerElectronTheme = Layer.succeed(ElectronTheme.ElectronTheme, {
   onUpdated: () => Effect.void,
 });
 
-function layerElectronWindow(destroyAll: Effect.Effect<void> = Effect.void) {
+function layerElectronWindow(
+  destroyAll: Effect.Effect<void> = Effect.void,
+  main?: Electron.BrowserWindow,
+) {
   return Layer.succeed(ElectronWindow.ElectronWindow, {
     create: () => Effect.die("unexpected window creation"),
-    main: Effect.die("unexpected main window read"),
+    main: Effect.succeed(Option.fromNullishOr(main)),
     currentMainOrFirst: Effect.die("unexpected current window read"),
     focusedMainOrFirst: Effect.die("unexpected focused window read"),
     setMain: () => Effect.void,
@@ -167,67 +172,93 @@ describe("DesktopLifecycle", () => {
     },
   );
 
-  it.effect("destroys windows before waiting for backend shutdown", () =>
-    Effect.gen(function* () {
-      const appListeners = new Map<string, (...args: readonly unknown[]) => void>();
-      const shutdownRequested = yield* Deferred.make<void>();
-      const allowShutdown = yield* Deferred.make<void>();
-      const quitRequested = yield* Deferred.make<void>();
-      const events: string[] = [];
+  it.effect.each(["responsive", "unresponsive", "closed"] as const)(
+    "offers the %s renderer a bounded draft flush before shutting down",
+    (renderer) =>
+      Effect.gen(function* () {
+        const appListeners = new Map<string, (...args: readonly unknown[]) => void>();
+        const shutdownRequested = yield* Deferred.make<void>();
+        const allowShutdown = yield* Deferred.make<void>();
+        const quitRequested = yield* Deferred.make<void>();
+        const events: string[] = [];
 
-      const quit = Effect.sync(() => {
-        events.push("quit");
-      }).pipe(Effect.andThen(Deferred.succeed(quitRequested, undefined)), Effect.asVoid);
-      const destroyAll = Effect.sync(() => {
-        events.push("destroy");
-      });
-      const flushMainWindowBounds = Effect.sync(() => {
-        events.push("flush");
-      });
+        const quit = Effect.sync(() => {
+          events.push("quit");
+        }).pipe(Effect.andThen(Deferred.succeed(quitRequested, undefined)), Effect.asVoid);
+        const ipc = new NodeEvents.EventEmitter();
+        const main = {
+          webContents: {
+            ipc,
+            send(channel: string) {
+              events.push(channel);
+              if (renderer === "closed") throw new Error("Window closed");
+              if (renderer === "responsive") ipc.emit(IpcChannels.PENDING_STATE_FLUSHED_CHANNEL);
+            },
+            session: { flushStorageData: () => events.push("commit") },
+          },
+        } as unknown as Electron.BrowserWindow;
+        const destroyAll = Effect.sync(() => {
+          events.push("destroy");
+        });
+        const flushMainWindowBounds = Effect.sync(() => {
+          events.push("flush");
+        });
 
-      const layerDesktopShutdown = Layer.succeed(DesktopShutdown.DesktopShutdown, {
-        request: Effect.sync(() => {
-          events.push("request");
-        }).pipe(Effect.andThen(Deferred.succeed(shutdownRequested, undefined)), Effect.asVoid),
-        awaitRequest: Deferred.await(shutdownRequested),
-        markComplete: Deferred.succeed(allowShutdown, undefined).pipe(Effect.asVoid),
-        awaitComplete: Deferred.await(allowShutdown),
-        isComplete: Deferred.isDone(allowShutdown),
-      });
+        const layerDesktopShutdown = Layer.succeed(DesktopShutdown.DesktopShutdown, {
+          request: Effect.sync(() => {
+            events.push("request");
+          }).pipe(Effect.andThen(Deferred.succeed(shutdownRequested, undefined)), Effect.asVoid),
+          awaitRequest: Deferred.await(shutdownRequested),
+          markComplete: Deferred.succeed(allowShutdown, undefined).pipe(Effect.asVoid),
+          awaitComplete: Deferred.await(allowShutdown),
+          isComplete: Deferred.isDone(allowShutdown),
+        });
 
-      const layerEnvironment = Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
-        platform: "darwin",
-        isDevelopment: false,
-      } as DesktopEnvironment.DesktopEnvironment["Service"]);
+        const layerEnvironment = Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+          platform: "darwin",
+          isDevelopment: false,
+        } as DesktopEnvironment.DesktopEnvironment["Service"]);
 
-      const layer = DesktopLifecycle.layer.pipe(
-        Layer.provideMerge(layerElectronApp(appListeners, quit)),
-        Layer.provideMerge(layerElectronTheme),
-        Layer.provideMerge(layerElectronWindow(destroyAll)),
-        Layer.provideMerge(layerDesktopWindow({ flushMainWindowBounds })),
-        Layer.provideMerge(layerEnvironment),
-        Layer.provideMerge(layerDesktopShutdown),
-        Layer.provideMerge(DesktopState.layer),
-      );
+        const layer = DesktopLifecycle.layer.pipe(
+          Layer.provideMerge(layerElectronApp(appListeners, quit)),
+          Layer.provideMerge(layerElectronTheme),
+          Layer.provideMerge(layerElectronWindow(destroyAll, main)),
+          Layer.provideMerge(layerDesktopWindow({ flushMainWindowBounds })),
+          Layer.provideMerge(layerEnvironment),
+          Layer.provideMerge(layerDesktopShutdown),
+          Layer.provideMerge(DesktopState.layer),
+        );
 
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
-          yield* lifecycle.register;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+            yield* lifecycle.register;
 
-          const event = { preventDefault: () => undefined } as Electron.Event;
-          appListeners.get("before-quit")?.(event);
+            const event = { preventDefault: () => undefined } as Electron.Event;
+            appListeners.get("before-quit")?.(event);
 
-          yield* Deferred.await(shutdownRequested);
-          const eventsBeforeCleanup = [...events];
-          yield* Deferred.succeed(allowShutdown, undefined);
-          yield* Deferred.await(quitRequested);
+            if (renderer === "unresponsive") {
+              yield* TestClock.adjust("499 millis");
+              assert.deepEqual(events, [IpcChannels.FLUSH_PENDING_STATE_CHANNEL]);
+              yield* TestClock.adjust("1 millis");
+            }
+            yield* Deferred.await(shutdownRequested);
+            const eventsBeforeCleanup = [...events];
+            yield* Deferred.succeed(allowShutdown, undefined);
+            yield* Deferred.await(quitRequested);
 
-          assert.deepEqual(eventsBeforeCleanup, ["flush", "destroy", "request"]);
-          assert.deepEqual(events, ["flush", "destroy", "request", "quit"]);
-        }),
-      ).pipe(Effect.provide(layer));
-    }),
+            assert.deepEqual(eventsBeforeCleanup, [
+              IpcChannels.FLUSH_PENDING_STATE_CHANNEL,
+              ...(renderer === "responsive" ? ["commit"] : []),
+              "flush",
+              "destroy",
+              "request",
+            ]);
+            assert.deepEqual(events, [...eventsBeforeCleanup, "quit"]);
+            assert.equal(ipc.listenerCount(IpcChannels.PENDING_STATE_FLUSHED_CHANNEL), 0);
+          }),
+        ).pipe(Effect.provide(layer));
+      }),
   );
 
   it.effect("relaunches without the app link that launched it", () =>

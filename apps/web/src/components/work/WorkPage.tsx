@@ -7,6 +7,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import {
   groupWorkThreads,
+  resolveCheckoutWork,
   WORK_DONE_PAGE_SIZE,
   WORK_GROUPS,
   type WorkGroup,
@@ -15,6 +16,12 @@ import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thr
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import type { FixWorkItem, ScopedProjectRef } from "@t3tools/contracts";
+import { environmentPresentations } from "~/state/presentation";
+import { serverEnvironment } from "~/state/server";
+import { environmentShell } from "~/state/shell";
 
 import { isElectron } from "~/env";
 import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
@@ -63,6 +70,29 @@ interface WorkActions {
   readonly unsettle: (thread: EnvironmentThreadShell) => void;
 }
 
+type WorkThread = EnvironmentThreadShell & { readonly checkout?: FixWorkItem["status"] };
+
+const checkoutWorkAtom = Atom.family((projects: ReadonlyArray<ScopedProjectRef> | undefined) =>
+  Atom.make((get) => {
+    const entries = new Map<string, FixWorkItem["status"]>();
+    for (const { environmentId, projectId } of projects ?? []) {
+      const config = get(environmentPresentations.serverConfigsAtom).get(environmentId);
+      if (
+        !config?.environment.capabilities.privateFixes ||
+        get(environmentShell.statusAtom(environmentId)) !== "live" ||
+        !get(serverEnvironment.privateFixAction.permissionAtom(environmentId))
+      )
+        continue;
+      const result = get(serverEnvironment.privateFixWork({ environmentId, input: { projectId } }));
+      if (result._tag !== "Success") continue;
+      for (const item of result.value) {
+        entries.set(scopedThreadKey(scopeThreadRef(environmentId, item.threadId)), item.status);
+      }
+    }
+    return entries;
+  }),
+);
+
 export function WorkPage() {
   const search = useSearch({ from: "/_chat/work" });
   const navigate = useNavigate();
@@ -85,7 +115,17 @@ export function WorkPage() {
       memberKeys.has(`${thread.environmentId}:${thread.projectId}`) &&
       !hiddenThreadKeys.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
   );
-  const grouped = groupWorkThreads(projectThreads);
+  const checkoutWork = useAtomValue(checkoutWorkAtom(group?.memberProjectRefs));
+  const grouped = groupWorkThreads<WorkThread>(
+    checkoutWork.size
+      ? projectThreads.map((thread) => {
+          const checkout = checkoutWork.get(
+            scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+          );
+          return checkout ? { ...thread, checkout } : thread;
+        })
+      : projectThreads,
+  );
   const titles = new Map(
     projectThreads.map((thread) => [
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
@@ -307,7 +347,7 @@ function WorkThreadItem({
   actions,
   card,
 }: {
-  thread: EnvironmentThreadShell;
+  thread: WorkThread;
   group: WorkGroup;
   parentTitle: string | null;
   actions: WorkActions;
@@ -320,6 +360,7 @@ function WorkThreadItem({
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
   );
+  const checkout = resolveCheckoutWork(thread);
   const status = resolveThreadStatusPill({
     thread: {
       ...thread,
@@ -343,7 +384,22 @@ function WorkThreadItem({
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {/* The group already says it is working, so the row stays still. */}
-        {status ? (
+        {checkout ? (
+          <span
+            className={cn(
+              "shrink-0 text-xs",
+              checkout === "failed" ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {checkout === "checking"
+              ? gt("Testing checkout")
+              : checkout === "review"
+                ? gt("Review checkout")
+                : checkout === "failed"
+                  ? gt("Checkout checks failed")
+                  : gt("Recheck checkout")}
+          </span>
+        ) : status ? (
           <ThreadStatusLabel status={{ ...status, pulse: false }} compact />
         ) : (
           <span aria-hidden className="size-3.5 shrink-0" />

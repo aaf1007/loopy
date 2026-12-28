@@ -9,6 +9,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
+import { BotBadge } from "../bots/BotAvatar";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
@@ -25,6 +26,9 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 
+const HOME_REPLY_CLASSES =
+  "in-data-bot-home:w-fit in-data-bot-home:max-w-full in-data-bot-home:rounded-bubble in-data-bot-home:rounded-es-sm in-data-bot-home:bg-(--conversation-bubble) in-data-bot-home:px-3.5 in-data-bot-home:py-2.25 max-sm:in-data-bot-home:px-3 max-sm:in-data-bot-home:py-2";
+
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -39,9 +43,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
 
   return (
     <>
-      <div className="relative min-w-0 px-1 py-0.5">
-        <MessageAuthorHeading>Loopy</MessageAuthorHeading>
-        <div data-thread-find-text="true">
+      <div className="relative min-w-0 px-1 py-0.5 in-data-conversation-layout:px-0">
+        {row.checkoutWorker && ctx.threadRef ? (
+          <div className="mb-4 flex min-w-0 items-center gap-1.5 text-caption">
+            <BotBadge
+              environmentId={ctx.threadRef.environmentId}
+              id={row.checkoutWorker.id}
+              size={23}
+            />
+            <span className="truncate font-medium">{row.checkoutWorker.name}</span>
+            <span className="shrink-0 text-muted-foreground">· {gt("Private worktree")}</span>
+          </div>
+        ) : (
+          <MessageAuthorHeading>Loopy</MessageAuthorHeading>
+        )}
+        <div data-thread-find-text="true" className={messageText ? HOME_REPLY_CLASSES : undefined}>
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
@@ -76,7 +92,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         ) : null}
         {row.showAssistantMeta ? (
           <AssistantMessageMeta
-            className="mt-1.5"
+            className="mt-1.5 in-data-bot-home:mt-0"
             projectedItem={row.projectedItem}
             message={row.message}
             showCopyButton={row.showAssistantCopyButton}
@@ -97,7 +113,7 @@ export function SentMessageTimelineRow({
   const ctx = use(TimelineRowCtx);
 
   return (
-    <div className="min-w-0 px-1 py-0.5">
+    <div className={cn("min-w-0 px-1 py-0.5", HOME_REPLY_CLASSES)}>
       <MessageAuthorHeading>Loopy</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
@@ -179,7 +195,7 @@ export function AssistantMetaTimelineRow({
   row: Extract<TimelineRow, { kind: "assistant-meta" }>;
 }) {
   return (
-    <div className="px-1">
+    <div className="group/assistant px-1">
       <AssistantMessageMeta
         className="mt-0.5"
         projectedItem={row.projectedItem}
@@ -215,7 +231,7 @@ function AssistantMessageMeta({
       className={cn(
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
         alwaysVisible
-          ? "opacity-100"
+          ? "opacity-100 pointer-fine:in-data-bot-home:opacity-0 pointer-fine:in-data-bot-home:focus-within:opacity-100 pointer-fine:in-data-bot-home:group-hover/assistant:opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
         className,
       )}

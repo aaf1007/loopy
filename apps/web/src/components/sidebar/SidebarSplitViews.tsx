@@ -13,7 +13,9 @@ import {
   PanelsTopLeftIcon,
   ShieldQuestionIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { useHomeBot } from "../bots/useBots";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import { cn } from "../../lib/utils";
@@ -137,6 +139,18 @@ function workspaceSize() {
   );
 }
 
+function HomePaneTitle({
+  thread,
+  children,
+}: {
+  thread: EnvironmentThreadShell;
+  children: (name: string) => ReactNode;
+}) {
+  const gt = useGT();
+  const home = useHomeBot(thread.environmentId, thread.bot);
+  return children(home?.name ?? gt("Bot Home"));
+}
+
 export function SidebarSplitViews(props: Props) {
   const current = useSplitViews((s) => s.current);
   return <SplitViewList key={current} {...props} current={current} />;
@@ -151,7 +165,9 @@ function SplitViewList({
   const gt = useGT();
   const groups = useSplitViews((s) => s.groups);
   const visits = useUiStateStore((s) => s.threadLastVisitedAtById);
-  const [folded, setFolded] = useState(false);
+  const wide = useMediaQuery("lg");
+  const maximized = useSplitViews((s) => s.maximized);
+  const [folded, setFolded] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [bounds, setBounds] = useState<ReturnType<typeof workspaceSize> | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -190,16 +206,25 @@ function SplitViewList({
       {groups.map((group) => {
         const name = groupName(group);
         const active = current === group.id;
-        const isOpen = active && !folded;
         const entries = threadPanes(group.layout).map((pane, index) => {
           const key = paneTargetKey(pane.target);
           const thread = byKey.get(key);
           const title =
             pane.target.kind === "draft"
               ? gt("Unsent draft")
-              : thread?.title || gt("Unavailable thread");
+              : thread?.bot?.home
+                ? gt("Bot Home")
+                : thread?.title || gt("Unavailable thread");
           return { pane, index, key, title, status: activity(thread, visits[key]) };
         });
+        const home =
+          active && !group.name && wide && !maximized && entries.length === 2
+            ? entries.find((entry) => byKey.get(entry.key)?.bot?.home)
+            : undefined;
+        const pairHome = home && byKey.get(home.key);
+        const companion = home && entries.find((entry) => entry !== home);
+        const isOpen = active && !(folded ?? !!pairHome);
+        const compact = !isOpen && !!pairHome && !!companion;
         const focus = entries.find((entry) => entry.pane.id === group.activeId)!;
         const all = active && expanded;
         const offset =
@@ -222,7 +247,11 @@ function SplitViewList({
             key={group.id}
             data-split-view={group.id}
             aria-label={name}
-            className="shrink-0 rounded-xl border border-sidebar-border bg-sidebar-row-hover/50 p-1"
+            className={
+              compact
+                ? "shrink-0 rounded-lg bg-sidebar-row-active px-1"
+                : "shrink-0 rounded-xl border border-sidebar-border bg-sidebar-row-hover/50 p-1"
+            }
           >
             <div className="flex h-7 items-center gap-1 ps-1">
               {editing === group.id ? (
@@ -265,15 +294,29 @@ function SplitViewList({
                               : "text-sidebar-muted-foreground",
                           )}
                         />
-                        <span className="truncate">{name}</span>
+                        <span className={cn("truncate", compact && "text-caption font-medium")}>
+                          {compact ? (
+                            <HomePaneTitle thread={pairHome}>
+                              {(botName) => (
+                                <>
+                                  {botName} + {companion.title}
+                                </>
+                              )}
+                            </HomePaneTitle>
+                          ) : (
+                            name
+                          )}
+                        </span>
                         {isOpen ? (
                           <ChevronDownIcon className="size-3 shrink-0 text-sidebar-muted-foreground" />
                         ) : (
                           <ChevronRightIcon className="size-3 shrink-0 text-sidebar-muted-foreground" />
                         )}
-                        <span className="text-xs font-normal text-sidebar-muted-foreground tabular-nums">
-                          {entries.length}
-                        </span>
+                        {!compact && (
+                          <span className="text-xs font-normal text-sidebar-muted-foreground tabular-nums">
+                            {entries.length}
+                          </span>
+                        )}
                       </button>
                     }
                   />
@@ -342,10 +385,10 @@ function SplitViewList({
             </div>
             {isOpen && (
               <div className="mt-0.5 flex flex-col gap-px">
-                {shown.map(({ pane, index, key, title, status }) => {
+                {shown.map(({ pane, index, key, title: fallback, status }) => {
                   const selected = pane.id === group.activeId;
                   const signal = status ? signals[status] : null;
-                  return (
+                  const renderPane = (title: string) => (
                     <div
                       key={pane.id}
                       className={cn(
@@ -443,6 +486,14 @@ function SplitViewList({
                         </Menu>
                       </div>
                     </div>
+                  );
+                  const thread = byKey.get(key);
+                  return thread?.bot?.home ? (
+                    <HomePaneTitle key={pane.id} thread={thread}>
+                      {renderPane}
+                    </HomePaneTitle>
+                  ) : (
+                    renderPane(fallback)
                   );
                 })}
                 {entries.length > previewCount && (

@@ -378,3 +378,37 @@ it.live("checks connector and profile revisions for every call in open conversat
     ),
   ),
 );
+
+it.live("creates each starter once per host while leaving custom profiles independent", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const create = bots.write({ type: "create", starter: "loopy", profile: base });
+      const saved = yield* create;
+      assert.strictEqual((yield* Effect.flip(create)).code, "conflict");
+      yield* bots.requireRevision(saved);
+      const edited = yield* bots.write({
+        ...saved,
+        type: "update",
+        profile: { ...base, name: "Daily" },
+      });
+      assert.strictEqual(
+        Option.getOrThrow(yield* Stream.runHead(bots.subscribe)).bots[0]?.starter,
+        "loopy",
+      );
+      assert.strictEqual((yield* bots.requireRevision(saved).pipe(Effect.flip)).code, "conflict");
+      yield* bots.write({ type: "create", profile: base });
+      yield* bots.write({ type: "create", starter: "bolt", profile: base });
+      const disabled = yield* bots.write({
+        ...edited,
+        type: "update",
+        profile: { ...base, enabled: false },
+      });
+      assert.strictEqual(
+        (yield* bots.requireRevision(disabled).pipe(Effect.flip)).code,
+        "disabled",
+      );
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

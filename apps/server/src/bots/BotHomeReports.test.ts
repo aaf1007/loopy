@@ -267,6 +267,7 @@ it.effect("reports a launched run's result and pull request to Home once", () =>
     assert.deepInclude(report!.notification, {
       source: { kind: "system" },
       outcome: "completed",
+      homeReport: { threadId: targetThreadId, runId: targetRun.id },
       summary: 'Project thread "Fix login" finished',
     });
     assert.include(

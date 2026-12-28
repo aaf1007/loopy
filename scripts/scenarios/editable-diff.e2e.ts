@@ -12,13 +12,14 @@ test(
       "notes.txt": "original\n",
       "greeting.ts": 'const greeting = "hello";\n',
     });
-    const path = project + "/notes.txt";
+    const thread = await t3.thread({ project, title: "Review changes", messages: ["first"] });
+    const checkout = await t3.checkoutPath(thread, project);
+    const path = checkout + "/notes.txt";
     const write = (text: string) =>
       runPromise(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, text)));
     const read = () =>
       runPromise(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)));
     await write("working\n");
-    const thread = await t3.thread({ project, title: "Review changes", messages: ["first"] });
     await t3.open(thread);
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
     const focused = () =>
@@ -120,7 +121,7 @@ test(
     await button("Done").tap();
     await button("Edit greeting.ts").waitFor();
     const contents = await runPromise(
-      Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(project + "/greeting.ts")),
+      Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(checkout + "/greeting.ts")),
     );
     expect(contents).toBe('export const greeting = "hello";\n');
     await app.screenshot("new-change");

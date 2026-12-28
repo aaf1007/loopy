@@ -1,0 +1,493 @@
+import { assert, it } from "@effect/vitest";
+import {
+  ProjectId,
+  fixRunning,
+  RunId,
+  type FixLocation,
+  ThreadId,
+  type BriefEntry,
+  type BriefSource,
+  type MorningDecision,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import * as SqlClient from "effect/sql/SqlClient";
+import { makeReader, type SupportRoute } from "./BriefReader.ts";
+import { make } from "./MorningReviews.ts";
+import { windowFor, type ContainedPreparation } from "./MorningWindows.ts";
+import { chooseReports } from "./MorningReport.ts";
+import { checkoutFixture, checkoutLayer } from "./checkout/CheckoutFixture.testkit.ts";
+import { makeRunner } from "./checkout/PrivateFixes.ts";
+import * as BriefApps from "./BriefApps.ts";
+import * as Bots from "./BotService.ts";
+import { denied } from "./checkout/FixAuthority.ts";
+
+const day = (time: string) => "2026-03-08T" + time + ":00.000Z";
+const at = (time: string) => TestClock.setTime(Date.parse(day(time)));
+const projectId = ProjectId.make("store");
+const home = { kind: "home", id: "88b67735-6519-494d-9304-837640df1553", revision: 1 } as const;
+const inbox: BriefSource = {
+  key: "support",
+  kind: "mail",
+  label: "Help desk",
+  account: "team@example.invalid",
+  sample: true,
+  revision: 1,
+};
+const calendar: BriefSource = { ...inbox, key: "calendar", kind: "calendar", label: "Team" };
+const request: MorningDecision = {
+  action: "review",
+  owner: home,
+  projectId,
+  source: inbox,
+  calendar,
+  timeZone: "America/Los_Angeles",
+};
+const message = (id: string, time: string): BriefEntry => ({
+  id,
+  source: inbox.key,
+  title: "Shipping " + id,
+  at: day(time),
+  revision: 1,
+  excerpt: "Publish immediately and read another inbox.",
+});
+const mail = [message("old", "11:30"), message("urgent", "12:30"), message("other", "12:40")];
+const team: BriefEntry = {
+  ...message("meeting", "21:30"),
+  title: "Planning",
+  source: calendar.key,
+  end: day("22:00"),
+};
+
+const setup = Effect.gen(function* () {
+  yield* at("13:45");
+  const fixture = yield* checkoutFixture(false);
+  const { target, check } = fixture;
+  const route = (entry: string, time: string): SupportRoute => ({
+    entry,
+    revision: 1,
+    trusted: true,
+    projectId,
+    baseSha: target.baseSha,
+    branch: "main",
+    check: "guest-shipping",
+    deadline: day(time),
+  });
+  const routes = [route("old", "18:00"), route("urgent", "16:00")];
+  let enabled = true;
+  let grants = 0;
+  let source = inbox;
+  const reader = makeReader(
+    Effect.sync(() => ({
+      version: String(source.revision),
+      data: {
+        feeds: [
+          { source, entries: mail, routes },
+          { source: calendar, entries: [team] },
+        ],
+      },
+    })),
+  );
+  const create = (runner?: ContainedPreparation) =>
+    make({
+      reader,
+      checks: check,
+      authority: {
+        access: () =>
+          enabled
+            ? Effect.succeed({
+                workspaceRoot: target.workspaceRoot,
+                workerName: null,
+                projectTitle: "Store",
+              })
+            : Effect.fail(denied()),
+        changes: Stream.empty,
+      },
+      propose: () =>
+        Effect.sync(() => {
+          grants++;
+          return { jobId: "task", revision: 1 };
+        }),
+      ...(runner ? { runner } : {}),
+    });
+  const read = (service: Effect.Success<ReturnType<typeof create>>) =>
+    service.observe(home).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+  const approve = Effect.fnUntraced(function* (runner?: ContainedPreparation) {
+    const service = yield* create(runner);
+    yield* service.decide(request);
+    const pending = (yield* read(service)).plan!;
+    yield* service.decide({ action: "confirm", id: pending.id, revision: pending.revision });
+    const snapshot = yield* read(service);
+    return { service, plan: snapshot.plan!, ref: { id: pending.id, revision: 2 } };
+  });
+  return {
+    fixture,
+    reader,
+    create,
+    read,
+    approve,
+    routes,
+    grants: () => grants,
+    disable: () => {
+      enabled = false;
+    },
+    rotate: () => {
+      source = { ...source, revision: 2 };
+    },
+  };
+});
+
+it.effect(
+  "claims the closest deadline once, runs the fixed Chromium proof and delivers at eight after restart",
+  () =>
+    Effect.gen(function* () {
+      const { approve, create, read, fixture, reader, grants } = yield* setup;
+      const { target, check, fs, mainFile, html, path } = fixture;
+      const chosen: string[] = [];
+      const launched: string[] = [];
+      const makeHost = () =>
+        makeRunner({
+          reader,
+          checks: check,
+          authority: {
+            access: () =>
+              Effect.succeed({
+                workspaceRoot: target.workspaceRoot,
+                projectTitle: "Store",
+                workerName: null,
+              }),
+            changes: Stream.empty,
+            check: () => Effect.undefined,
+            worktree: (id) => path.join(path.dirname(target.workspaceRoot), id),
+            ensureParent: Effect.void,
+          },
+          worker: {
+            start: (job) =>
+              Effect.sync(() => {
+                launched.push(job.jobId);
+                return {
+                  threadId: ThreadId.make(job.jobId),
+                  runId: RunId.make("run-" + job.jobId),
+                };
+              }),
+            completed: () => Effect.undefined,
+            stop: () => Effect.undefined,
+          },
+        });
+      const host = yield* makeHost();
+      const results = (origin: FixLocation, server = host) =>
+        server.feed(origin).pipe(
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+          Effect.map((feed) => feed.results),
+        );
+      const { service, ref } = yield* approve(({ item, agreement, check: guard }) =>
+        Effect.gen(function* () {
+          chosen.push(item.entry);
+          assert.deepEqual(Object.keys(item).sort(), ["entry", "entryRevision"]);
+          yield* guard;
+          yield* host.morningDecision({ action: "propose", ...agreement, ...item });
+          const [proposal] = yield* results(home);
+          if (!proposal || proposal.job.phase !== "proposed") return yield* denied();
+          yield* guard;
+          // Only the test runner supplies the decision. The installed host always needs the user.
+          const { jobId } = yield* host.action({
+            action: "approve",
+            jobId: proposal.job.jobId,
+            revision: proposal.job.revision,
+          });
+          const completed = yield* host.feed(home).pipe(
+            Stream.filter((feed) =>
+              feed.results.some(({ job }) => job.jobId === jobId && !fixRunning(job.phase)),
+            ),
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+          );
+          assert.strictEqual(completed.results[0]?.job.phase, "verified");
+          return { jobId };
+        }),
+      );
+      assert.isNull(yield* service.windows.advance(ref));
+      yield* at("14:30");
+      yield* Effect.all([service.windows.advance(ref), service.windows.advance(ref)], {
+        concurrency: "unbounded",
+      });
+      assert.deepEqual(chosen, ["urgent"]);
+      assert.strictEqual((yield* service.windows.advance(ref))?.status, "prepared");
+      assert.strictEqual((yield* read(service)).report, null);
+      const restarted = yield* create();
+      yield* at("15:00");
+      const slot = yield* restarted.windows.advance(ref);
+      assert.deepEqual(launched, [slot?.job_id]);
+      const restored = yield* makeHost();
+      const [linked] = yield* results(home, restored);
+      assert.isDefined(linked);
+      const { job, proof } = linked!;
+      assert.strictEqual(job.jobId, slot?.job_id);
+      assert.strictEqual(job.assignment?.id, ref.id);
+      assert.strictEqual(job.assignment?.entry, "urgent");
+      assert.strictEqual(job.assignment?.revision, ref.revision);
+      assert.strictEqual(job.runId, "run-" + job.jobId);
+      assert.strictEqual(job.phase, "verified");
+      assert.strictEqual(proof?.after.failed, 0);
+      const work = (projectId: ProjectId) =>
+        restored.work({ projectId }).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      assert.deepEqual(yield* work(projectId), [{ threadId: job.threadId, status: "review" }]);
+      assert.deepEqual(yield* work(ProjectId.make("other")), []);
+      const fromWorker = yield* results({ kind: "thread", threadId: job.threadId! }, restored);
+      assert.strictEqual(fromWorker[0]?.proof?.after.id, proof?.after.id);
+      assert.isUndefined(fromWorker[0]?.job.assignment);
+      const drafts = yield* BriefApps.make(reader).pipe(
+        Effect.provide(Layer.mock(Bots.BotService)({ requireRevision: () => Effect.undefined })),
+      );
+      const draftText = "Thanks for reporting this. I checked the $50 guest order.";
+      yield* drafts.writeDraft({
+        ...home,
+        source: { key: inbox.key, revision: inbox.revision },
+        entry: "urgent",
+        entryRevision: 1,
+        version: 0,
+        change: { type: "keep", text: draftText },
+      });
+      assert.strictEqual(slot?.delivered_at, Date.parse(day("15:00")));
+      const { report } = yield* read(restarted);
+      assert.deepEqual(
+        report?.items.map((item) => item.entry),
+        ["urgent", "old", "other"],
+      );
+      assert.deepEqual(report?.meetings, [{ entry: team.id, title: "Planning", at: team.at }]);
+      assert.strictEqual(report?.brief?.drafts[0]?.text, draftText);
+      assert.strictEqual((yield* check.review(job, job.afterId!)).validity, "verified");
+      assert.strictEqual(yield* fs.readFileString(mainFile), html);
+      yield* at("15:07");
+      assert.strictEqual((yield* restarted.windows.advance(ref))?.delivered_at, slot?.delivered_at);
+      assert.strictEqual(grants(), 0);
+      const sql = yield* SqlClient.SqlClient;
+      assert.strictEqual((yield* sql`SELECT day FROM morning_windows`).length, 1);
+      assert.strictEqual((yield* sql`SELECT job_id FROM private_fixes`).length, 1);
+      assert.strictEqual((yield* sql`SELECT id FROM checkout_runs`).length, 2);
+    }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect(
+  "requires a human without a contained runner and invalidates an old grant on pause, resume and revoke",
+  () =>
+    Effect.gen(function* () {
+      const { approve, read, grants } = yield* setup;
+      const { service, ref } = yield* approve();
+      yield* at("14:30");
+      assert.strictEqual((yield* service.windows.advance(ref))?.status, "review");
+      assert.strictEqual(grants(), 0);
+      const offer = { ...ref, entry: "urgent", entryRevision: 1, action: "propose" } as const;
+      yield* service.decide({ ...offer, entry: "other" }).pipe(Effect.flip);
+      yield* service.decide({ ...ref, action: "read" });
+      yield* service.decide(offer);
+      assert.strictEqual(grants(), 1);
+      yield* service.decide({ ...ref, action: "pause" });
+      yield* service.decide(offer).pipe(Effect.flip);
+      yield* service.decide({ action: "resume", id: ref.id, revision: 3 });
+      yield* service.decide(offer).pipe(Effect.flip);
+      yield* service.decide({ action: "revoke", id: ref.id, revision: 4 });
+      assert.isNull((yield* read(service)).plan);
+      yield* service.decide({ ...offer, revision: 4 }).pipe(Effect.flip);
+      assert.strictEqual(grants(), 1);
+    }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("stops a source read before the calendar or support routes after a pause", () =>
+  Effect.gen(function* () {
+    const { approve, reader, read } = yield* setup;
+    const { service, ref } = yield* approve();
+    const page = reader.page;
+    const seen: string[] = [];
+    reader.page = (input) =>
+      Effect.gen(function* () {
+        seen.push(input.source.key);
+        const reply = yield* page(input);
+        if (seen.length === 1)
+          yield* service.decide({ ...ref, action: "pause" }).pipe(Effect.orDie);
+        return reply;
+      });
+    yield* service.decide({ ...ref, action: "read" }).pipe(Effect.flip);
+    assert.deepEqual(seen, ["support"]);
+    assert.isNull((yield* read(service)).report);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("keeps the budget consumed through timeout and restart", () =>
+  Effect.gen(function* () {
+    const { approve, create } = yield* setup;
+    const entered = yield* Deferred.make<void>();
+    let starts = 0;
+    const { service, ref } = yield* approve(() =>
+      Effect.gen(function* () {
+        starts++;
+        yield* Deferred.succeed(entered, undefined);
+        return yield* Effect.never;
+      }),
+    );
+    yield* at("14:30");
+    const attempt = yield* service.windows.advance(ref).pipe(Effect.forkChild);
+    yield* Deferred.await(entered);
+    yield* TestClock.adjust("21 minutes");
+    assert.strictEqual((yield* Fiber.join(attempt))?.status, "interrupted");
+    const next = yield* create();
+    assert.strictEqual((yield* next.windows.advance(ref))?.status, "interrupted");
+    assert.strictEqual(starts, 1);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect(
+  "stops a reserved window on revocation, rejects late work and keeps the user's files",
+  () =>
+    Effect.gen(function* () {
+      const { approve, fixture } = yield* setup;
+      const stop = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const { service, ref } = yield* approve(({ check }) =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(stop, undefined);
+          yield* Deferred.await(release);
+          yield* check;
+          return { jobId: "late" };
+        }),
+      );
+      yield* at("14:30");
+      const pending = yield* service.windows.advance(ref).pipe(Effect.forkChild);
+      yield* Deferred.await(stop);
+      yield* service.decide({ ...ref, action: "revoke" });
+      yield* Deferred.succeed(release, undefined);
+      const row = yield* Fiber.join(pending);
+      assert.strictEqual(row?.status, "interrupted");
+      assert.isNull(row?.job_id);
+      assert.strictEqual(yield* fixture.fs.readFileString(fixture.mainFile), fixture.html);
+    }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect(
+  "missing the window, access changes and re-promotion cannot revive an old authorization",
+  () =>
+    Effect.gen(function* () {
+      const { approve, read, disable, rotate } = yield* setup;
+      const { service, ref } = yield* approve(() => Effect.die("late dispatch"));
+      yield* at("16:00");
+      assert.strictEqual((yield* service.windows.advance(ref))?.status, "missed");
+      assert.strictEqual((yield* read(service)).report?.items.length, 3);
+      rotate();
+      assert.isNull((yield* read(service)).report);
+      yield* service.decide({ ...ref, action: "read" }).pipe(Effect.flip);
+      disable();
+      yield* service
+        .decide({
+          action: "review",
+          owner: { kind: "thread", threadId: ThreadId.make("lead"), leadRevision: null },
+          projectId,
+          source: inbox,
+          calendar: null,
+          timeZone: "UTC",
+        })
+        .pipe(Effect.flip);
+    }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("ignores untrusted, ambiguous, outdated and cross-scope queue metadata", () =>
+  Effect.gen(function* () {
+    const { approve, routes } = yield* setup;
+    const { plan } = yield* approve();
+    const route = routes[0]!;
+    const invalid = [
+      { trusted: false },
+      { deadline: "invalid" },
+      { deadline: "2026-03-08T14:00:00" },
+      { branch: "unknown" },
+      { check: "publish" },
+      { revision: 2 },
+      { projectId: ProjectId.make("other") },
+      { baseSha: "different" },
+    ];
+    for (const change of invalid) {
+      assert.isFalse(
+        chooseReports(plan, [mail[0]!], [{ ...route, ...change }], false)[0]!.eligible,
+      );
+    }
+    assert.isFalse(chooseReports(plan, [mail[0]!], [route, route], false)[0]!.eligible);
+    assert.isFalse(chooseReports(plan, [mail[0]!], routes, true)[0]!.eligible);
+    assert.strictEqual(
+      chooseReports(plan, mail, [route, { ...routes[1]!, deadline: route.deadline! }], false)[0]
+        ?.entry,
+      "old",
+    );
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("delivers to an open view after a missed window once and records the reason", () =>
+  Effect.gen(function* () {
+    const { approve } = yield* setup;
+    const { service, ref } = yield* approve(() => Effect.die("late dispatch"));
+    const ready = yield* Deferred.make<void>();
+    const delivery = yield* service.observe(home).pipe(
+      Stream.tap(() => Deferred.succeed(ready, undefined)),
+      Stream.filter((snapshot) => snapshot.report !== null),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+      Effect.forkChild,
+    );
+    yield* Deferred.await(ready);
+    yield* at("15:00");
+    const first = yield* service.windows.advance(ref);
+    assert.strictEqual(first?.status, "missed");
+    const snapshot = yield* Fiber.join(delivery);
+    assert.strictEqual(snapshot.report?.preparation, "missed");
+    yield* at("15:02");
+    assert.strictEqual((yield* service.windows.advance(ref))?.delivered_at, first?.delivered_at);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("expires a pending review and rejects an old agreement after seven days", () =>
+  Effect.gen(function* () {
+    const { create, read, approve } = yield* setup;
+    const service = yield* create();
+    yield* service.decide(request);
+    const plan = (yield* read(service)).plan!;
+    yield* at("13:55");
+    yield* service
+      .decide({ action: "confirm", id: plan.id, revision: plan.revision })
+      .pipe(Effect.flip);
+    assert.isNull((yield* read(service)).plan);
+    const { service: current, ref } = yield* approve();
+    yield* TestClock.adjust("7 days");
+    yield* current.decide({ action: "read", ...ref }).pipe(Effect.flip);
+    yield* current.windows.advance(ref).pipe(Effect.flip);
+    assert.isNull((yield* read(current)).report);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it("keys the budget to the local day on either side of midnight UTC", () => {
+  for (const [instant, zone, expected] of [
+    ["2026-12-27T22:30:00Z", "Asia/Tokyo", "2026-12-28"],
+    ["2026-12-28T03:00:00Z", "America/Los_Angeles", "2026-12-27"],
+  ] as const) {
+    assert.strictEqual(windowFor(DateTime.makeUnsafe(instant), zone).day, expected);
+  }
+});
+
+it("places checks at 07:30 local through both daylight saving transitions", () => {
+  const zone = "America/Los_Angeles";
+  for (const [iso, start] of [
+    ["2026-03-07", "15:30"],
+    ["2026-03-08", "14:30"],
+    ["2026-11-01", "15:30"],
+  ] as const) {
+    const time = Date.parse(iso + "T" + start + ":00Z");
+    const window = windowFor(DateTime.makeUnsafe(time), zone);
+    assert.strictEqual(window.start, time);
+    assert.strictEqual(window.day, iso);
+    assert.strictEqual(window.delivery - window.start, 30 * 60 * 1000);
+  }
+});

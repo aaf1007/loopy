@@ -18,9 +18,15 @@ export function CollapsibleSectionHeader({
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded: boolean;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  variant?: "default" | "panel" | "compact";
   accessory?: ReactNode;
 }) {
+  const chevron = (
+    <ChevronDownIcon
+      aria-hidden
+      className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
+    />
+  );
   return (
     <button
       {...buttonProps}
@@ -29,20 +35,23 @@ export function CollapsibleSectionHeader({
       className={cn(
         "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
         variant === "panel" ? "ps-2 pe-2.5" : "px-2",
+        variant === "compact" && "gap-1.5 text-caption",
         tones[tone].label,
       )}
     >
       <span className="min-w-0 truncate">{children}</span>
+      {variant === "compact" && chevron}
       <span
         aria-hidden
         // A header with a trailing count drops its rule so it doesn't read as a leader.
-        className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
+        className={cn(
+          "h-px min-w-0 flex-1",
+          tones[tone].line,
+          (accessory || variant === "compact") && "invisible",
+        )}
       />
       {accessory}
-      <ChevronDownIcon
-        aria-hidden
-        className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
-      />
+      {variant !== "compact" && chevron}
     </button>
   );
 }

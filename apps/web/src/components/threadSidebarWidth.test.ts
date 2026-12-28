@@ -28,7 +28,7 @@ describe("thread sidebar width", () => {
 
   it("restores the default width when the viewport widens after a narrow startup", () => {
     expect(renderedWidth(null, 840)).toBe(200);
-    expect(renderedWidth(null, 1638)).toBe(256);
+    expect(renderedWidth(null, 1638)).toBe(278);
   });
 
   it("keeps a narrow choice, however wide the header, down to the window controls", () => {

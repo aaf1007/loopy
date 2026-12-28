@@ -4198,6 +4198,76 @@ describe("linked timeline resources", () => {
   });
   const common = { isWorking: false, turnDiffSummaries: [], supportsConversationRollback: false };
 
+  it("shows a Home completion once and keeps reports for other runs or cards outside loaded history", () => {
+    const target = { threadId: ThreadId.make("worker"), runId: RunId.make("worker-run") };
+    const created = event("created", "thread_created");
+    const createdAt = "2026-09-08T10:00:04Z";
+    const history: TimelineEntry[] = [
+      {
+        ...created,
+        projectedItem: {
+          item: {
+            ...created.projectedItem.item,
+            targetThreadId: target.threadId,
+            targetRunId: target.runId,
+          },
+        } as OrchestrationV2ProjectedTurnItem,
+      },
+      {
+        kind: "message",
+        id: "final",
+        createdAt,
+        message: {
+          id: MessageId.make("final"),
+          role: "assistant",
+          text: "Ready",
+          runId,
+          streaming: false,
+          createdAt,
+          updatedAt: createdAt,
+        },
+      },
+    ];
+    const report = (id: string, homeReport?: typeof target): TimelineEntry => ({
+      kind: "work",
+      id,
+      createdAt,
+      entry: {
+        id,
+        label: "Project thread finished",
+        tone: "info",
+        createdAt,
+        itemType: "notification",
+        projectedItem: {
+          item: {
+            type: "notification",
+            source: { kind: "system" },
+            homeReport,
+            outcome: "completed",
+          },
+        } as OrchestrationV2ProjectedTurnItem,
+      },
+    });
+    const reports = [
+      report("matching", target),
+      report("differentRun", { ...target, runId: RunId.make("other") }),
+      report("differentThread", { ...target, threadId: ThreadId.make("other") }),
+      report("unrelated"),
+    ];
+    const ids = (timelineEntries: TimelineEntry[]) =>
+      deriveMessagesTimelineRows({ ...common, timelineEntries }).map((row) => row.id);
+    expect(ids(reports)).toEqual(reports.map((report) => report.id));
+    const visible = ids([...history, ...reports]);
+    expect(visible).toContain("summary:created");
+    expect(visible).not.toContain("matching");
+    expect(
+      deriveMessagesTimelineRows({ ...common, timelineEntries: [...history, ...reports] }).find(
+        (row) => row.id === "summary:created",
+      ),
+    ).toMatchObject({ homeOutcome: "completed" });
+    expect(visible.slice(-3)).toEqual(["differentRun", "differentThread", "unrelated"]);
+  });
+
   it("groups adjacent subagents without merging across a resource or run boundary", () => {
     const rows = deriveMessagesTimelineRows({
       ...common,

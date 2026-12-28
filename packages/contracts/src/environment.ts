@@ -103,6 +103,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),
   bots: Schema.optionalKey(Schema.Boolean),
+  privateFixes: Schema.optionalKey(Schema.Boolean),
+  briefApps: Schema.optionalKey(Schema.Boolean),
+  botBrief: Schema.optionalKey(Schema.Boolean),
   worktreeInventory: Schema.optionalKey(Schema.Boolean),
   /** Every protocol-2 server sends this; older mobile builds still read it. */
   inlineMessageContext: Schema.optionalKey(Schema.Boolean),
@@ -244,6 +247,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   issueLinkedThreads: Schema.optionalKey(Schema.Boolean),
   /** Keeps more than one account per standalone issue tracker; older servers keep one. */
   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
+  threadLeads: Schema.optionalKey(Schema.Boolean),
   /** Lists settings agents changed, for the user to undo or keep. */
   agentSettingsChanges: Schema.optionalKey(Schema.Boolean),
 });

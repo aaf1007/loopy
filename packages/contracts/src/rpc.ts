@@ -1,4 +1,24 @@
 import {
+  BriefAccess,
+  BriefAppsInput,
+  BriefAppsResult,
+  BriefDraftInput,
+  BriefDraft,
+} from "./briefApps.ts";
+import { MorningDecision, MorningSnapshot } from "./morningReviews.ts";
+import {
+  FixLocation,
+  FixAction,
+  FixPreview,
+  FixTry,
+  FixReceipt,
+  FixFeed,
+  FixWorkItem,
+  FixWorkRequest,
+} from "./privateFixes.ts";
+import { BotBriefInput, BotBriefResult } from "./botBrief.ts";
+import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLeads.ts";
+import {
   BotConnector,
   BotConnectorTest,
   BotDirectory,
@@ -721,6 +741,16 @@ export const WS_METHODS = {
   studioExport: "studio.export",
   studioImport: "studio.import",
   botsSubscribe: "bots.subscribe",
+  morningReview: "bots.morningReview",
+  morningDecision: "bots.morningDecision",
+  privateFixFeed: "bots.privateFixFeed",
+  privateFixWork: "bots.privateFixWork",
+  privateFixAction: "bots.privateFixAction",
+  privateFixTry: "bots.privateFixTry",
+  botsBriefAccess: "bots.briefAccess",
+  botsBriefApps: "bots.briefApps",
+  botsBriefDraft: "bots.briefDraft",
+  botsBrief: "bots.brief",
   botsGet: "bots.get",
   botsGetConnector: "bots.getConnector",
   botsTestConnector: "bots.testConnector",
@@ -829,6 +859,8 @@ export const WS_METHODS = {
   projectCloneRetry: "projectClone.retry",
   subscribeProjectClones: "subscribeProjectClones",
 
+  threadLeadsSubscribe: "threadLeads.subscribe",
+  threadLeadsWrite: "threadLeads.write",
   agentSettingsChangesSubscribe: "agentSettingsChanges.subscribe",
   agentSettingsChangesUndo: "agentSettingsChanges.undo",
   agentSettingsChangesKeep: "agentSettingsChanges.keep",
@@ -1753,6 +1785,17 @@ const WsSubscribeProjectClonesRpc = Rpc.make(WS_METHODS.subscribeProjectClones, 
   stream: true,
 });
 
+const WsThreadLeadsSubscribeRpc = Rpc.make(WS_METHODS.threadLeadsSubscribe, {
+  payload: Schema.Struct({}),
+  success: ThreadLeadSnapshot,
+  error: Schema.Union([ThreadLeadError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+const WsThreadLeadsWriteRpc = Rpc.make(WS_METHODS.threadLeadsWrite, {
+  payload: ThreadLeadWrite,
+  error: Schema.Union([ThreadLeadError, EnvironmentAuthorizationError]),
+});
+
 const WsAgentSettingsChangesSubscribeRpc = Rpc.make(WS_METHODS.agentSettingsChangesSubscribe, {
   payload: Schema.Struct({}),
   success: AgentSettingsChangeList,
@@ -2563,6 +2606,60 @@ const WsBotsSubscribeRpc = Rpc.make(WS_METHODS.botsSubscribe, {
   stream: true,
   error: BotRpcError,
 });
+const WsMorningReviewRpc = Rpc.make(WS_METHODS.morningReview, {
+  payload: FixLocation,
+  success: MorningSnapshot,
+  stream: true,
+  error: BotRpcError,
+});
+const WsMorningDecisionRpc = Rpc.make(WS_METHODS.morningDecision, {
+  payload: MorningDecision,
+  success: Schema.Void,
+  error: BotRpcError,
+});
+const WsPrivateFixWorkRpc = Rpc.make(WS_METHODS.privateFixWork, {
+  payload: FixWorkRequest,
+  success: Schema.Array(FixWorkItem),
+  stream: true,
+  error: BotRpcError,
+});
+const WsPrivateFixFeedRpc = Rpc.make(WS_METHODS.privateFixFeed, {
+  payload: FixLocation,
+  success: FixFeed,
+  stream: true,
+  error: BotRpcError,
+});
+const WsPrivateFixActionRpc = Rpc.make(WS_METHODS.privateFixAction, {
+  payload: FixAction,
+  success: FixReceipt,
+  error: BotRpcError,
+});
+const WsPrivateFixTryRpc = Rpc.make(WS_METHODS.privateFixTry, {
+  payload: FixTry,
+  success: FixPreview,
+  error: BotRpcError,
+});
+const WsBotsBriefAccessRpc = Rpc.make(WS_METHODS.botsBriefAccess, {
+  payload: Schema.Struct({}),
+  success: BriefAccess,
+  stream: true,
+  error: BotRpcError,
+});
+const WsBotsBriefAppsRpc = Rpc.make(WS_METHODS.botsBriefApps, {
+  payload: BriefAppsInput,
+  success: BriefAppsResult,
+  error: BotRpcError,
+});
+const WsBotsBriefDraftRpc = Rpc.make(WS_METHODS.botsBriefDraft, {
+  payload: BriefDraftInput,
+  success: Schema.NullOr(BriefDraft),
+  error: BotRpcError,
+});
+const WsBotsBriefRpc = Rpc.make(WS_METHODS.botsBrief, {
+  payload: BotBriefInput,
+  success: BotBriefResult,
+  error: BotRpcError,
+});
 const WsBotsGetRpc = Rpc.make(WS_METHODS.botsGet, {
   payload: BotGet,
   success: BotDocument,
@@ -2873,6 +2970,16 @@ export const WsRpcGroup = RpcGroup.make(
   WsStudioExportRpc,
   WsStudioImportRpc,
   WsBotsSubscribeRpc,
+  WsMorningReviewRpc,
+  WsMorningDecisionRpc,
+  WsPrivateFixFeedRpc,
+  WsPrivateFixWorkRpc,
+  WsPrivateFixActionRpc,
+  WsPrivateFixTryRpc,
+  WsBotsBriefAccessRpc,
+  WsBotsBriefAppsRpc,
+  WsBotsBriefDraftRpc,
+  WsBotsBriefRpc,
   WsBotsGetRpc,
   WsBotsGetConnectorRpc,
   WsBotsTestConnectorRpc,
@@ -2956,6 +3063,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,
   WsSubscribeProjectClonesRpc,
+  WsThreadLeadsSubscribeRpc,
+  WsThreadLeadsWriteRpc,
   WsAgentSettingsChangesSubscribeRpc,
   WsAgentSettingsChangesUndoRpc,
   WsAgentSettingsChangesKeepRpc,

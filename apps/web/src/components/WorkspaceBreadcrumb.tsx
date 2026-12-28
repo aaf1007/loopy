@@ -4,14 +4,27 @@ import { cn } from "../lib/utils";
 
 interface WorkspaceBreadcrumbProps {
   readonly ariaLabel: string;
+  readonly stacked?: boolean;
   readonly children: ReactNode;
   readonly className?: string;
 }
 
-export function WorkspaceBreadcrumb({ ariaLabel, children, className }: WorkspaceBreadcrumbProps) {
+export function WorkspaceBreadcrumb({
+  ariaLabel,
+  children,
+  className,
+  stacked,
+}: WorkspaceBreadcrumbProps) {
   return (
     <nav aria-label={ariaLabel} className={cn("min-w-0", className)}>
-      <ol className="m-0 flex min-w-0 list-none items-center gap-2 p-0 text-sm sm:gap-3">
+      <ol
+        className={cn(
+          "m-0 flex min-w-0 list-none items-center p-0",
+          stacked
+            ? "flex-wrap gap-x-2 text-xs [&_li:not([aria-current])]:font-normal"
+            : "gap-2 text-sm sm:gap-3",
+        )}
+      >
         {children}
       </ol>
     </nav>

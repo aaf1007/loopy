@@ -33,6 +33,7 @@ import {
 } from "~/sidebarProjectGrouping";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { useBots } from "../bots/useBots";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
@@ -61,13 +62,27 @@ interface PickerItem {
   readonly label: string;
 }
 
+function BotDraftHint({ environmentId }: Pick<ScopedProjectRef, "environmentId">) {
+  const { data } = useBots(environmentId);
+  if (!data?.bots.some((bot) => bot.enabled)) return null;
+  return (
+    <p className="mt-1 max-w-72 text-caption leading-relaxed text-muted-foreground">
+      <T>Use your provider directly, or choose a bot before sending.</T>
+    </p>
+  );
+}
+
 interface DraftHeroHeadlineProps {
+  readonly showBotHint?: boolean;
+  readonly compact?: boolean;
   readonly draftId: DraftId | null;
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
 }
 
 export function DraftHeroHeadline({
+  compact = false,
+  showBotHint = false,
   draftId,
   activeProjectRef,
   activeProjectTitle,
@@ -362,6 +377,30 @@ export function DraftHeroHeadline({
         machineLabel={environment?.label ?? null}
         serverVersion={environment?.serverConfig?.environment.serverVersion ?? null}
       />
+    );
+  }
+
+  if (compact && activeProject && !isScratchDraft) {
+    return (
+      <div className="mx-auto flex max-w-sm flex-col items-center gap-2 px-3 text-center">
+        <ProjectFavicon project={activeProject} className="mb-2 size-6" />
+        <h1 className="text-lg font-semibold tracking-tight">
+          <T>New thread</T>
+        </h1>
+        <div className="flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="min-w-0">{projectSelector}</span>
+          {environmentLabelById.has(activeProject.environmentId) && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="truncate">
+                {environmentLabelById.get(activeProject.environmentId)}
+              </span>
+            </>
+          )}
+        </div>
+        {showBotHint && <BotDraftHint environmentId={activeProject.environmentId} />}
+        {orStartWithoutProject && <div className="text-xs">{orStartWithoutProject}</div>}
+      </div>
     );
   }
 

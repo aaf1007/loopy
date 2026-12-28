@@ -3,6 +3,7 @@ import {
   BotError,
   BotNoteMetadata,
   BotSettings,
+  BotStarter,
   BotTurnInfo,
   ThreadId,
   type BotConnectorSummary,
@@ -20,6 +21,7 @@ import { ServerConfig } from "../config.ts";
 const Id = Schema.String.check(Schema.isUUID());
 const StoredProfile = Schema.Struct({
   ...BotSettings.fields,
+  starter: Schema.optionalKey(BotStarter),
   id: Id,
   revision: Schema.Int,
   soulVersion: Id,
@@ -123,7 +125,11 @@ export const makeBotStore = Effect.gen(function* () {
     const value = yield* encodeProfile(next);
     const rows =
       next.revision === 1
-        ? yield* sql`INSERT INTO bot_profiles (id, revision, profile_json) VALUES (${next.id}, 1, ${value}) RETURNING id`
+        ? yield* sql`INSERT INTO bot_profiles (id, revision, profile_json)
+          SELECT ${next.id}, 1, ${value}
+          WHERE NOT EXISTS (
+            SELECT 1 FROM bot_profiles WHERE json_extract(profile_json, '$.starter') = ${next.starter ?? null}
+          ) RETURNING id`
         : yield* sql`UPDATE bot_profiles SET revision=${next.revision}, profile_json=${value}
           WHERE id=${next.id} AND revision=${next.revision - 1} RETURNING id`;
     if (rows.length === 0) return yield* conflict();

@@ -1159,6 +1159,7 @@ export interface DesktopBridge {
   onTrackpadScrollEnd: (listener: () => void) => () => void;
   /** Chromium can hold a `localStorage` write in memory for up to a minute; this commits it to disk. */
   flushLocalStorage?: () => Promise<void>;
+  onFlushPendingState?: (listener: () => void) => () => void;
   /**
    * Renderer `window.focus()` cannot raise an Electron window, and on Wayland
    * only the main process can spend a notification click's activation token.

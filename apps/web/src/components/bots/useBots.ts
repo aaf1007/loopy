@@ -36,7 +36,7 @@ export function useBots(environmentId: EnvironmentId, enabled = true) {
   );
   return {
     ...query,
-    data: query.isSuccess ? query.data : null,
+    data: enabled && !issue && query.isSuccess && !query.error ? query.data : null,
     host: host?.label ?? environmentId,
     issue: issue ?? (query.error ? msg("Bot unavailable") : null),
     available: !issue,
@@ -101,18 +101,25 @@ export function useOpenBotHome(environmentId: EnvironmentId) {
       });
       return;
     }
-    const existing = Object.entries(useComposerDraftStore.getState().draftThreadsByThreadKey).find(
-      ([, draft]) =>
-        !draft.promotedTo &&
-        draft.environmentId === environmentId &&
-        draft.bot?.home &&
-        draft.bot.id === bot.id,
-    );
+    const findDraft = () =>
+      Object.entries(useComposerDraftStore.getState().draftThreadsByThreadKey).find(
+        ([, draft]) =>
+          !draft.promotedTo &&
+          draft.environmentId === environmentId &&
+          draft.bot?.home &&
+          draft.bot.id === bot.id,
+      );
+    const openDraft = (id: string) =>
+      navigate({ to: "/draft/$draftId", params: { draftId: DraftId.make(id) } });
+    const existing = findDraft();
     if (existing) {
-      await navigate({ to: "/draft/$draftId", params: { draftId: DraftId.make(existing[0]) } });
+      await openDraft(existing[0]);
       return;
     }
     const project = await openScratchProject(environmentId);
+    // A second entry point may have opened this Home while we resolved the scratch project.
+    const opened = findDraft();
+    if (opened) return openDraft(opened[0]);
     if (project) {
       await handleNewThread(scopeProjectRef(environmentId, project.id), {
         bot: { id: bot.id, home: true },

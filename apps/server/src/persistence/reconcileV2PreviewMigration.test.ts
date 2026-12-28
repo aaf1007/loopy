@@ -99,6 +99,12 @@ describe("V2 preview upgrade", () => {
         [117, "GitHubStartFailures"],
         [118, "BotHomeIndexJsonValid"],
         [119, "AgentSettingsChanges"],
+        [120, "ThreadLeads"],
+        [121, "BriefSources"],
+        [122, "CheckoutEvidence"],
+        [123, "PrivateFixes"],
+        [124, "MorningReviews"],
+        [125, "DraftCheckoutContext"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -241,7 +247,28 @@ describe("V2 preview upgrade", () => {
         [117, "GitHubStartFailures"],
         [118, "BotHomeIndexJsonValid"],
         [119, "AgentSettingsChanges"],
+        [120, "ThreadLeads"],
+        [121, "BriefSources"],
+        [122, "CheckoutEvidence"],
+        [123, "PrivateFixes"],
+        [124, "MorningReviews"],
+        [125, "DraftCheckoutContext"],
       ]);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("preserves a kept reply and calendar context when adding checkout review", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 124 });
+      yield* sql`INSERT INTO bot_private_drafts
+        (bot_id,source,source_revision,entry,entry_revision,title,body,calendar_context,updated_at)
+        VALUES ('local','mail',1,'message',1,'Meeting','Thursday?','plan','2026-12-27T12:00:00.000Z')`;
+      yield* runMigrations();
+      assert.deepEqual(
+        yield* sql`SELECT version, body, calendar_context, checkout_checked FROM bot_private_drafts`,
+        [{ version: 1, body: "Thursday?", calendar_context: "plan", checkout_checked: 0 }],
+      );
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

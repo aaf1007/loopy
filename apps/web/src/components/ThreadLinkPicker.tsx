@@ -11,16 +11,18 @@ import { Command, CommandInput, CommandItem, CommandList } from "./ui/command";
 
 type ThreadShell = ReturnType<typeof useVisibleThreadShells>[number];
 
-/** Search over an environment's unarchived threads, to link one to a pull request or an issue. */
+/** Search the visible threads of one environment, including older settled matches. */
 export function ThreadLinkPicker({
   environmentId,
   pending,
   isLinked,
+  include,
   onSelect,
 }: {
   environmentId: EnvironmentId;
   pending: boolean;
-  isLinked: (thread: ThreadShell) => boolean;
+  isLinked?: (thread: ThreadShell) => boolean;
+  include?: (thread: ThreadShell) => boolean;
   onSelect: (threadId: ThreadId) => void;
 }) {
   const gt = useGT();
@@ -40,6 +42,7 @@ export function ThreadLinkPicker({
       (thread) =>
         thread.environmentId === environmentId &&
         thread.archivedAt === null &&
+        (!include || include(thread)) &&
         matches(`${thread.title} ${projectNames.get(thread.projectId) ?? ""}`),
     )
     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -53,7 +56,7 @@ export function ThreadLinkPicker({
           </div>
         ) : (
           candidates.map((thread) => {
-            const linked = isLinked(thread);
+            const linked = isLinked?.(thread) ?? false;
             return (
               <CommandItem
                 key={thread.id}

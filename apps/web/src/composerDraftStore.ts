@@ -308,9 +308,11 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
 };
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  window.addEventListener("beforeunload", () => {
+  const flush = () => {
     composerDebouncedStorage.flush();
-  });
+  };
+  window.addEventListener("beforeunload", flush);
+  window.desktopBridge?.onFlushPendingState?.(flush);
 }
 
 export const PersistedComposerImageAttachment = Schema.Struct({
@@ -2518,6 +2520,7 @@ export function partializeComposerDraftStoreState(
       .filter(
         ([threadKey, draftThread]) =>
           mappedDraftKeys.has(threadKey) ||
+          draftThread.bot?.home ||
           isDraftThreadPromoting(draftThread) ||
           composerDraftHasUserContent(state.draftsByThreadKey[threadKey]) ||
           state.sendingDraftsByThreadKey[threadKey] !== undefined ||
@@ -3178,6 +3181,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 nextLogicalProjectDraftThreadKeyByLogicalProjectKey,
                 previousThreadKeyForLogicalProject,
               ) &&
+              // Unsent Homes share a scratch project but each has its own sidebar destination.
+              !previousDraftThread?.bot?.home &&
               !isDraftThreadPromoting(previousDraftThread) &&
               countPreparingComposerImages(previousThreadKeyForLogicalProject) === 0 &&
               !composerDraftHasUserContent(

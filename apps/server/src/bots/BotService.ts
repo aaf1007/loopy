@@ -7,6 +7,7 @@ import {
   type BotDocument,
   type BotGrant,
   type BotProfile,
+  type BotStarter,
   type BotSelection,
   type BotWrite,
   type BotWriteResult,
@@ -67,7 +68,8 @@ const make = Effect.gen(function* () {
     return {
       connectors,
       bots: profiles.map(
-        ({ id, name, avatar, revision, enabled, modelSelection, notes, grants }) => ({
+        ({ id, name, avatar, revision, enabled, modelSelection, notes, grants, starter }) => ({
+          ...(starter ? { starter } : {}),
           id,
           name,
           avatar,
@@ -86,6 +88,14 @@ const make = Effect.gen(function* () {
         }),
       ),
     };
+  });
+  const requireRevision = Effect.fn("BotService.requireRevision")(function* (input: {
+    id: string;
+    revision: number;
+  }) {
+    const profile = yield* store.profile(input.id);
+    yield* requireEnabled(profile);
+    if (profile.revision !== input.revision) return yield* conflict();
   });
   const get = Effect.fn("BotService.get")(function* (
     id: string,
@@ -142,6 +152,7 @@ const make = Effect.gen(function* () {
   const saveProfile = Effect.fn("BotService.saveProfile")(function* (
     profile: BotProfile,
     previous?: StoredProfile,
+    starter: BotStarter | undefined = previous?.starter,
   ) {
     yield* checkGrants(profile.grants);
     const { soul, ...settings } = profile;
@@ -156,6 +167,7 @@ const make = Effect.gen(function* () {
       id,
       revision: (previous?.revision ?? 0) + 1,
       ...settings,
+      ...(starter ? { starter } : {}),
       soulVersion,
       notes: previous?.notes ?? [],
     });
@@ -163,7 +175,7 @@ const make = Effect.gen(function* () {
   const write = Effect.fn("BotService.write")(function* (
     input: BotWrite,
   ): Effect.fn.Return<BotWriteResult, BotError> {
-    if (input.type === "create") return yield* saveProfile(input.profile);
+    if (input.type === "create") return yield* saveProfile(input.profile, undefined, input.starter);
     if (input.type === "connect") {
       const { previous, name, connection } = input;
       const connectors = yield* store.connectors();
@@ -335,6 +347,7 @@ const make = Effect.gen(function* () {
     subscribe: store.changes.pipe(Stream.mapEffect(snapshot)),
     notify: store.notify,
     get,
+    requireRevision,
     getConnector: store.connector,
     lastTurn: store.lastTurn,
     testConnector,

@@ -57,6 +57,8 @@ import {
   isCompactionCommandMessage,
   isOrchestrationV2WorkActive,
   type MessageId,
+  type FixResult,
+  type ScopedThreadRef,
   type OrchestrationV2IdleCompaction,
   type WorktreeSetupSnapshot,
   type OrchestrationV2ProjectedTurnItem,
@@ -527,11 +529,22 @@ export type TimelineLatestRun = Pick<
 
 const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 
+export type HomeReportOutcome = "completed" | "failed";
+
 export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;
 };
 
 type MessagesTimelineRowContent =
+  | {
+      kind: "checkout";
+      id: string;
+      createdAt: string;
+      thread: ScopedThreadRef;
+      value: FixResult;
+      compact: boolean;
+      workerNamedAbove: boolean;
+    }
   | {
       kind: "worktree-setup";
       id: string;
@@ -634,6 +647,7 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       message: ChatMessage;
+      checkoutWorker?: { id: string; name: string };
       projectedItem?: OrchestrationV2ProjectedTurnItem;
       showAssistantMeta: boolean;
       suppressEmptyResponse?: boolean;
@@ -663,6 +677,7 @@ type MessagesTimelineRowContent =
       projectedItem: OrchestrationV2ProjectedTurnItem;
       subagents?: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
       resourceSummary?: boolean;
+      homeOutcome?: HomeReportOutcome;
     }
   | {
       kind: "proposed-plan";
@@ -1345,9 +1360,10 @@ function attachTrailingToolGroupsToAssistant(
         continue;
       }
       if (
-        candidate.kind === "event" &&
-        candidate.resourceSummary &&
-        candidate.projectedItem.item.runId === runId
+        candidate.kind === "checkout" ||
+        (candidate.kind === "event" &&
+          candidate.resourceSummary &&
+          candidate.projectedItem.item.runId === runId)
       ) {
         hasTrailingToolGroup = true;
         lastTrailingWorkIndex = index;
@@ -1610,6 +1626,7 @@ function deriveTimelineTurnFolds(
 export function deriveMessagesTimelineRows(
   input: {
     timelineEntries: ReadonlyArray<TimelineEntry>;
+    checkouts?: TimelineCheckouts | null;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
     latestRun?: TimelineLatestRun | null;
     /** The usage-limited run whose failure row the recovery notice replaces. */
@@ -2420,9 +2437,8 @@ export function deriveMessagesTimelineRows(
     }
   }
 
-  const result = attachTrailingToolGroupsToAssistant(
-    attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
-  );
+  const summaries = attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds);
+  const result = attachTrailingToolGroupsToAssistant(withCheckoutRows(summaries, input.checkouts));
   return result.map((row, index) => {
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
@@ -2468,7 +2484,9 @@ function attachCreatedThreadSummaries(
   collapsedFoldMemberIds: ReadonlySet<string>,
 ): MessagesTimelineRow[] {
   const terminalIndexes = new Map<RunId, number>();
-  const createdByRun = new Map<RunId, Array<Extract<MessagesTimelineRow, { kind: "event" }>>>();
+  type Summary = Extract<MessagesTimelineRow, { kind: "event" }>;
+  const createdByRun = new Map<RunId, Summary[]>();
+  const visibleReports = new Map<RunId, { threadId: ThreadId; summary: Summary }>();
   for (const [index, row] of rows.entries()) {
     if (row.kind === "message" && row.showAssistantMeta && row.message.runId) {
       terminalIndexes.set(row.message.runId, index);
@@ -2483,12 +2501,40 @@ function attachCreatedThreadSummaries(
           : undefined;
     if (projectedItem?.item.type === "thread_created" && projectedItem.item.runId) {
       const runId = projectedItem.item.runId;
+      const { targetRunId, targetThreadId } = projectedItem.item;
+      const summary: Summary = {
+        kind: "event",
+        id: entry.id,
+        createdAt: entry.createdAt,
+        projectedItem,
+      };
+      if (targetRunId && terminalIndexes.has(runId))
+        visibleReports.set(targetRunId, { threadId: targetThreadId, summary });
       const entries = createdByRun.get(runId) ?? [];
-      entries.push({ kind: "event", id: entry.id, createdAt: entry.createdAt, projectedItem });
+      entries.push(summary);
       createdByRun.set(runId, entries);
     }
   }
+  const mergedReports = new Set<string>();
+  if (visibleReports.size) {
+    for (const row of rows) {
+      if (row.kind !== "work" || row.groupedEntries.length !== 1) continue;
+      const item = row.groupedEntries[0]?.projectedItem?.item;
+      if (
+        item?.type !== "notification" ||
+        item.source.kind !== "system" ||
+        !item.homeReport ||
+        (item.outcome !== "completed" && item.outcome !== "failed")
+      )
+        continue;
+      const card = visibleReports.get(item.homeReport.runId);
+      if (card?.threadId !== item.homeReport.threadId) continue;
+      card.summary.homeOutcome = item.outcome;
+      mergedReports.add(row.id);
+    }
+  }
   return rows.flatMap((row, index): MessagesTimelineRow[] => {
+    if (mergedReports.has(row.id)) return [];
     if (row.kind === "event" && row.projectedItem.item.type === "thread_created") {
       const runId = row.projectedItem.item.runId;
       const terminalIndex = runId === null ? undefined : terminalIndexes.get(runId);
@@ -2510,6 +2556,63 @@ function attachCreatedThreadSummaries(
     }
     return [row];
   });
+}
+
+export type TimelineCheckouts = {
+  thread: ScopedThreadRef;
+  results: readonly FixResult[];
+};
+
+// A proposal stays in the turn where it was made, even if a recheck finishes much later.
+// The worker starts after approval, so its own card follows the launched run instead.
+function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheckouts | null) {
+  if (!checkouts?.results.length) return rows;
+  const { thread, results } = checkouts;
+  const ordered = results
+    .toReversed()
+    .map((value) => ({
+      value,
+      createdAt: value.job.createdAt ?? value.job.updatedAt,
+    }))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const combined = rows.slice();
+  for (const [index, { value, createdAt }] of ordered.entries()) {
+    const { job } = value;
+    const runId = job.threadId === thread.threadId ? job.runId : null;
+    const requested = Date.parse(createdAt);
+    const reply = runId
+      ? combined.findIndex(
+          (row) =>
+            row.kind === "message" &&
+            row.message.role === "assistant" &&
+            row.message.runId === runId,
+        )
+      : -1;
+    const message = combined[reply];
+    const workerNamedAbove = message?.kind === "message" && !!job.worker && !!job.workerName;
+    if (workerNamedAbove) {
+      combined[reply] = { ...message, checkoutWorker: { id: job.worker.id, name: job.workerName } };
+    }
+    const lastInRun = runId
+      ? combined.findLastIndex((row) => row.kind === "message" && row.message.runId === runId)
+      : -1;
+    const next = combined.findIndex(
+      (row, index) =>
+        row.kind === "message" &&
+        row.message.role === "user" &&
+        (lastInRun >= 0 ? index > lastInRun : Date.parse(row.createdAt) > requested),
+    );
+    combined.splice(next < 0 ? combined.length : next, 0, {
+      kind: "checkout",
+      id: `checkout:${job.jobId}`,
+      createdAt,
+      thread,
+      value,
+      compact: index !== ordered.length - 1,
+      workerNamedAbove,
+    });
+  }
+  return combined;
 }
 
 const WORKTREE_SETUP_ROW_ID = "worktree-setup-row";
@@ -2783,6 +2886,16 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.label === bt.label
       );
     }
+    case "checkout": {
+      const other = b as typeof a;
+      return (
+        a.value === other.value &&
+        a.compact === other.compact &&
+        a.workerNamedAbove === other.workerNamedAbove &&
+        a.thread.environmentId === other.thread.environmentId &&
+        a.thread.threadId === other.thread.threadId
+      );
+    }
     case "worktree-setup":
       return a.snapshot === (b as typeof a).snapshot;
 
@@ -2859,6 +2972,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.projectedItem === (b as typeof a).projectedItem &&
         a.resourceSummary === (b as typeof a).resourceSummary &&
+        a.homeOutcome === (b as typeof a).homeOutcome &&
         Equal.equals(a.subagents, (b as typeof a).subagents)
       );
 
@@ -2904,6 +3018,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.message === bm.message &&
         a.projectedItem === bm.projectedItem &&
+        a.checkoutWorker?.id === bm.checkoutWorker?.id &&
+        a.checkoutWorker?.name === bm.checkoutWorker?.name &&
         a.showAssistantMeta === bm.showAssistantMeta &&
         a.suppressEmptyResponse === bm.suppressEmptyResponse &&
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&

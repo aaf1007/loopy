@@ -1,0 +1,421 @@
+import { useAtomValue } from "@effect/atom-react";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import {
+  type BriefAccess,
+  type BriefAppsResult,
+  type BriefSource,
+  type BotBriefResult,
+  type BotSummary,
+  type EnvironmentId,
+  type FixResult,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { RefreshCwIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import { useProjects } from "~/state/entities";
+import { useEnvironment } from "~/state/environments";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { useEnvironmentQuery } from "~/state/query";
+import { useReplyEdits } from "./BriefReply";
+import { BriefResults } from "./BriefResults";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
+import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
+import { BotAvatar } from "./BotAvatar";
+import { requestMorning, useCanFix } from "./usePrivateFix";
+import { openBrief } from "./botPanel";
+
+type Props = {
+  environmentId: EnvironmentId;
+  bot: BotSummary;
+  results: readonly FixResult[];
+  threadId: ThreadId;
+  onOpenThread: (id: ThreadId) => void;
+};
+
+export function BotBriefPanel(props: Props) {
+  const gt = useGT();
+  const { environmentId } = props;
+  const host = useEnvironment(environmentId);
+  const canRead = useAtomValue(serverEnvironment.botsBrief.permissionAtom(environmentId));
+  const connected = host?.connection.phase === "connected" && host.entry.enabled;
+  const supported = host?.serverConfig?.environment.capabilities.botBrief;
+  const canReadApps = useAtomValue(serverEnvironment.botsBriefApps.permissionAtom(environmentId));
+  const canUseApps = !!(
+    connected &&
+    supported &&
+    canRead &&
+    canReadApps &&
+    host?.serverConfig?.environment.capabilities.briefApps
+  );
+  const sourceState = useEnvironmentQuery(
+    canUseApps ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
+  );
+  const access =
+    canUseApps && sourceState.isSuccess && !sourceState.error ? sourceState.data : null;
+  if (!connected || !supported || !canRead)
+    return (
+      <div
+        role="status"
+        className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
+      >
+        {!connected
+          ? gt("Reconnect to see your brief.")
+          : !supported
+            ? gt("Update this host to use briefs.")
+            : gt("You don’t have access to this brief.")}
+        <Button variant="ghost-muted" size="xs" onClick={() => openBrief(null)}>
+          {gt("Close")}
+        </Button>
+      </div>
+    );
+  return (
+    <Brief
+      {...props}
+      key={JSON.stringify([access?.sources, canUseApps])}
+      access={access}
+      sourceError={canUseApps && !!sourceState.error}
+      host={host.label}
+      scratchRoot={host.serverConfig?.scratchWorkspaceRoot}
+    />
+  );
+}
+
+function Brief({
+  threadId,
+  environmentId,
+  bot,
+  results,
+  onOpenThread,
+  host,
+  scratchRoot,
+  access,
+  sourceError,
+}: Props & {
+  access: BriefAccess | null;
+  sourceError: boolean;
+  host: string;
+  scratchRoot: string | null | undefined;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const canPlan = useCanFix(environmentId);
+  const projects = useProjects().filter(
+    (p) => p.environmentId === environmentId && !p.archivedAt && !isScratchProject(p, scratchRoot),
+  );
+  const [ids, setIds] = useState<readonly ProjectId[]>([]);
+  const [result, setResult] = useState<BotBriefResult | null>(null);
+  const [apps, setApps] = useState<BriefAppsResult | null>(null);
+  const [sources, setSources] = useState<BriefSource[]>([]);
+  const edits = useReplyEdits();
+  const [manual, setManual] = useState(false);
+  const [text, setText] = useState("");
+  const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const readApps = useAtomCommand(serverEnvironment.botsBriefApps, { reportFailure: false });
+  const requestApps = manual || sources.length > 0;
+  const hasSelection = !!ids.length || requestApps;
+  const [reading, setReading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [sample, setSample] = useState(false);
+  const read = useAtomCommand(serverEnvironment.botsBrief, { reportFailure: false });
+  const missing = ids.some((id) => !projects.some((p) => p.id === id));
+  const select = (next: readonly ProjectId[]) => {
+    edits.clear();
+    setIds(next);
+    setResult(null);
+    setApps(null);
+    setFailed(false);
+    setSample(false);
+  };
+  function clear() {
+    select([]);
+    setSources([]);
+    setManual(false);
+    setText("");
+  }
+  async function run() {
+    if (reading || !hasSelection || missing) return;
+    setReading(true);
+    setFailed(false);
+    const mail = sources.find((item) => item.kind === "mail");
+    const selectedTextId = apps?.entries.find((item) => item.source === "manual")?.id;
+    const botRef = { id: bot.id, revision: bot.revision };
+    const [projectResult, appResult] = await Promise.all([
+      ids.length ? read({ environmentId, input: { ...botRef, projectIds: ids } }) : null,
+      requestApps
+        ? readApps({
+            environmentId,
+            input: {
+              ...botRef,
+              timeZone,
+              sources: sources.map(({ key, revision }) => ({ key, revision })),
+              ...(manual && text.trim()
+                ? { selectedText: text.trim(), ...(selectedTextId ? { selectedTextId } : {}) }
+                : {}),
+              ...(mail ? { editing: edits.entries(mail.key) } : {}),
+            },
+          })
+        : null,
+    ]);
+    setResult(projectResult?._tag === "Success" ? projectResult.value : null);
+    setApps(appResult?._tag === "Success" ? appResult.value : null);
+    setFailed(projectResult?._tag === "Failure" || appResult?._tag === "Failure");
+    setReading(false);
+  }
+  return (
+    <section
+      aria-label={gt("Morning brief")}
+      className="my-2 min-w-0"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          openBrief(null);
+        }
+      }}
+    >
+      <div className="rounded-2xl border border-border/60 bg-muted/60 px-4 py-3 text-sm">
+        <div className="flex items-center gap-2">
+          <BotAvatar avatar={bot.avatar} size={26} />
+          <h2 className="font-medium">{gt("Morning brief")}</h2>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{host}</span>
+          {canPlan &&
+            projects.length > 0 &&
+            access?.sources.some((s) => s.kind === "mail" && s.sample) && (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => requestMorning({ environmentId, threadId })}
+              >
+                {gt("Morning plan")}
+              </Button>
+            )}
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt("Close brief")}
+            onClick={() => openBrief(null)}
+          >
+            <XIcon />
+          </Button>
+        </div>
+        {missing && (
+          <p role="alert" className="my-2 text-warning-foreground">
+            {gt("A selected project is no longer available. Clear the selection to continue.")}
+          </p>
+        )}
+        {failed && (
+          <p role="alert" className="my-2 text-destructive-foreground">
+            {gt("Could not read a selected source. Check access and try again.")}
+          </p>
+        )}
+        {(apps || result) && !missing ? (
+          <>
+            <BriefResults
+              editProps={edits.forEntry}
+              results={results}
+              failed={failed}
+              environmentId={environmentId}
+              bot={bot}
+              result={result}
+              apps={apps}
+              access={access}
+              projects={projects}
+              zone={timeZone}
+              onOpenThread={onOpenThread}
+              onDraft={(entry, draft) =>
+                setApps((current) => {
+                  if (!current) return null;
+                  const drafts = current.drafts.filter(
+                    (item) => item.entry !== entry.id || item.source.key !== entry.source,
+                  );
+                  return { ...current, drafts: draft ? [draft, ...drafts] : drafts };
+                })
+              }
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              <Button size="sm" variant="outline" disabled={reading} onClick={() => void run()}>
+                <RefreshCwIcon />
+                {gt("Refresh")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost-muted"
+                disabled={reading}
+                onClick={() => select(ids)}
+              >
+                {gt("Change sources")}
+              </Button>
+              {!!ids.length && (
+                <Button
+                  size="sm"
+                  variant="ghost-muted"
+                  onClick={() =>
+                    void navigate({
+                      to: "/work",
+                      search: {
+                        env: environmentId,
+                        ...(ids.length === 1 ? { project: ids[0] } : {}),
+                      },
+                    })
+                  }
+                >
+                  {gt("Open Work")}
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-muted-foreground">
+              {gt(
+                "Choose what to check once. Only this host reads the selected sources. Nothing goes to a model.",
+              )}
+            </p>
+            {projects.length === 0 && (
+              <p className="my-2">{gt("Add a project or try the example below.")}</p>
+            )}
+            <div className="my-2 grid max-h-32 gap-1 overflow-y-auto">
+              {projects.map((p) => (
+                <label
+                  key={p.id}
+                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-1 hover:bg-background"
+                >
+                  <Checkbox
+                    checked={ids.includes(p.id)}
+                    disabled={reading || (!ids.includes(p.id) && ids.length >= 12)}
+                    onCheckedChange={(checked) =>
+                      select(checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))
+                    }
+                  />
+                  <span className="truncate">{p.title}</span>
+                  <small className="truncate text-muted-foreground">{p.workspaceRoot}</small>
+                </label>
+              ))}
+            </div>
+            {(access?.unavailable || sourceError) && (
+              <p role="alert">
+                {gt("App sources unavailable. Check the connection on this host.")}
+              </p>
+            )}
+            {access && (
+              <>
+                {access.sources.length > 0 && (
+                  <div className="my-2 space-y-1 border-t pt-2">
+                    <p className="text-xs text-muted-foreground">
+                      {gt(
+                        "Read only · Mail from the last 24 hours on first use, then new messages. Today’s events in {zone}. Up to 50 per source.",
+                        { zone: timeZone },
+                      )}
+                    </p>
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {gt("Time zone")}
+                      <Input
+                        size="sm"
+                        aria-label={gt("Time zone")}
+                        value={timeZone}
+                        disabled={reading}
+                        onChange={(event) => setTimeZone(event.target.value)}
+                        maxLength={100}
+                      />
+                    </label>
+                    {access.sources.map((source) => (
+                      <label
+                        key={source.key}
+                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-1 hover:bg-background"
+                      >
+                        <Checkbox
+                          checked={sources.some((item) => item.key === source.key)}
+                          disabled={manual || reading}
+                          onCheckedChange={(checked) => {
+                            setSources((previous) =>
+                              checked
+                                ? [...previous.filter((item) => item.kind !== source.kind), source]
+                                : previous.filter((item) => item.key !== source.key),
+                            );
+                            setSample(false);
+                          }}
+                        />
+                        <span className="truncate">{source.label}</span>
+                        <small className="truncate text-muted-foreground">
+                          {source.kind === "mail" ? gt("Mail") : gt("Calendar")} · {source.account}
+                        </small>
+                        {source.sample && <small>{gt("Test data")}</small>}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {sources.length === 0 && (
+                  <div className="mb-2">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={reading}
+                      aria-pressed={manual}
+                      onClick={() => {
+                        setManual(!manual);
+                        setSample(false);
+                        setText("");
+                      }}
+                    >
+                      {manual ? gt("Remove selected text") : gt("Use selected text or drafts")}
+                    </Button>
+                    {manual && (
+                      <div className="mt-2 space-y-1">
+                        <Textarea
+                          aria-label={gt("Selected text")}
+                          size="sm"
+                          rows={3}
+                          maxLength={4000}
+                          value={text}
+                          disabled={reading}
+                          onChange={(event) => setText(event.target.value)}
+                          placeholder={gt("Paste a message, or leave blank to open kept drafts.")}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          {gt(
+                            "Only the first 450 characters appear in the brief. No mailbox access.",
+                          )}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+            {sample && (
+              <div className="mb-2 rounded-lg bg-background p-3">
+                <strong>{gt("Example only")}</strong>
+                <p>
+                  {gt("Storefront needs approval for a checkout test. Docs has a failed build.")}
+                </p>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                disabled={reading || !hasSelection || missing || (requestApps && !timeZone.trim())}
+                onClick={() => void run()}
+              >
+                {reading ? gt("Checking…") : gt("Run once")}
+              </Button>
+              {hasSelection ? (
+                <Button size="sm" variant="ghost-muted" disabled={reading} onClick={clear}>
+                  {gt("Clear selection")}
+                </Button>
+              ) : (
+                <Button size="sm" variant="ghost-muted" onClick={() => setSample(!sample)}>
+                  {sample ? gt("Hide example") : gt("Show example")}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

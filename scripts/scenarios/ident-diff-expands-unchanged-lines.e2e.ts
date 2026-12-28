@@ -17,18 +17,19 @@ test(
       ".gitattributes": "notes.txt ident\n",
       "notes.txt": `$Id$\n${LINES.join("\n")}\n`,
     });
-    const notes = `${project}/notes.txt`;
+    const thread = await t3.thread({ project, title: "Ident", messages: ["first"] });
+    const checkout = await t3.checkoutPath(thread, project);
+    const notes = `${checkout}/notes.txt`;
     // Checkout smudges `$Id$` to `$Id: <blob> $`; then edit a line inside its hunk.
     await runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         yield* fs.remove(notes);
-        yield* run("git", ["checkout-index", "--force", "notes.txt"], { cwd: project });
+        yield* run("git", ["checkout-index", "--force", "notes.txt"], { cwd: checkout });
         const smudged = yield* fs.readFileString(notes);
         yield* fs.writeFileString(notes, smudged.replace("line 2\n", "edited 2\n"));
       }),
     );
-    const thread = await t3.thread({ project, title: "Ident", messages: ["first"] });
 
     // The diff renders in shadow roots that locators do not reach.
     const diffLines = () =>

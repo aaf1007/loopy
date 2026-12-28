@@ -195,6 +195,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
+import { readLeadAction, runLeadAction } from "../state/threadLeads";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import {
   buildThreadRouteParams,
@@ -1040,7 +1041,13 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
-export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+export default function Sidebar({
+  routeReveal,
+  windowBar = false,
+}: {
+  routeReveal: SidebarRouteReveal;
+  windowBar?: boolean;
+}) {
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -1209,6 +1216,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeDraftRedirect,
   );
   const routeThreadKey = routeThreadRef ? scopedThreadKey(routeThreadRef) : null;
+  const sidebarHostId = routeThreadRef?.environmentId ?? routeDraftThread?.environmentId;
 
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
@@ -3288,6 +3296,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 canShareWithGuestAtom(threadRef.environmentId),
               ),
               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+              leadAction: readLeadAction(threadRef)?.id,
               canRename: !fromSearch,
               supports: {
                 settlement: configLoaded,
@@ -3368,6 +3377,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "unpin":
             attemptUnpin(threadRef);
+            return;
+          case "promote-to-lead":
+          case "edit-lead":
+          case "open-lead":
+            runLeadAction(threadRef, clicked.value, navigateToThread);
             return;
           case "turn-into-project": {
             const result = await turnThreadIntoProject(threadRef);
@@ -3731,7 +3745,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <ProjectFavicon project={scopedProjectGroups[0]} className="size-4" />
           </span>
         ) : (
-          <FolderIcon className="size-4" />
+          <ListFilterIcon aria-hidden />
         )}
       </ComboboxTrigger>
       {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}
@@ -3866,7 +3880,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      {(!windowBar || isMobile) && (
+        <SidebarChromeHeader isElectron={isElectron} windowBar={windowBar} />
+      )}
       <SidebarContent
         ref={sidebarContentRef}
         data-tour="projects"
@@ -3961,7 +3977,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               `${thread.environmentId}:${thread.projectId}`,
                             ) ?? null
                           }
-                          environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
+                          environmentLabel={
+                            environmentLabelById.size > 1
+                              ? (environmentLabelById.get(thread.environmentId) ?? null)
+                              : null
+                          }
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
@@ -4200,7 +4220,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null
                             }
                             environmentLabel={
-                              environmentLabelById.get(thread.environmentId) ?? null
+                              environmentLabelById.size > 1
+                                ? (environmentLabelById.get(thread.environmentId) ?? null)
+                                : null
                             }
                             environmentMachine={
                               environmentMachineById.get(thread.environmentId) ?? "server"
@@ -4496,6 +4518,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     splitWorkingCount +
                                     snoozedThreads.length ===
                                     0 && "mt-auto",
+                                  !boringSidebarEnabled && "h-10 pt-2",
                                 )}
                                 label={gt("Settled", { $context: "sidebar section" })}
                                 count={settledCount}
@@ -4566,7 +4589,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter />
+      <SidebarChromeFooter
+        host={
+          windowBar && sidebarHostId
+            ? {
+                name: environmentLabelById.get(sidebarHostId) ?? sidebarHostId,
+                machine: environmentMachineById.get(sidebarHostId) ?? "server",
+              }
+            : null
+        }
+      />
     </SidebarFolderDrop>
   );
 }

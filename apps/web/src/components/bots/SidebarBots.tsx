@@ -1,18 +1,29 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { BotSummary, EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type {
+  BotCheckoutStatus,
+  BotDirectory,
+  BotSummary,
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+import * as Schema from "effect/Schema";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { useClientSettings } from "~/hooks/useSettings";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { DraftSessionState } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
+import { environmentThreadShells } from "~/state/threads";
 import { useUiStateStore } from "~/uiStateStore";
-import {
-  hasUnseenCompletion,
-  resolveSidebarRowStatus,
-  resolveThreadLastVisitedAt,
-} from "../Sidebar.logic";
+import type { SidebarThreadSummary } from "~/types";
+import { resolveSidebarRowActivity } from "../Sidebar.logic";
 import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
 import { ProjectsLayoutStatusDot } from "../sidebar/ProjectsLayoutStatusDot";
 import { ProjectsHeadingIconButton } from "../sidebar/SidebarProjectsLayout";
@@ -20,6 +31,7 @@ import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { useCanFix } from "./usePrivateFix";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
@@ -40,6 +52,7 @@ export function SidebarBots({ active, draft }: SidebarBotProps) {
       active={active}
       draft={draft}
       homeAvailable={!!serverConfig?.scratchWorkspaceRoot}
+      hasBrief={!!serverConfig?.environment.capabilities.botBrief}
     />
   ));
 }
@@ -50,7 +63,9 @@ function HostBots({
   active,
   draft,
   homeAvailable,
+  hasBrief,
 }: {
+  hasBrief: boolean;
   draft: DraftSessionState | null;
   homeAvailable: boolean;
   environmentId: EnvironmentId;
@@ -59,7 +74,18 @@ function HostBots({
 }) {
   const gt = useGT();
   const { data, manage, available, error: queryError, refresh } = useBots(environmentId);
-  const [expanded, setExpanded] = useState(true);
+  const showCheckouts = useCanFix(environmentId);
+  const attentionId = useId();
+  const [expanded, setExpanded] = useLocalStorage(
+    `t3code:sidebar:bots-expanded:${environmentId}`,
+    true,
+    Schema.Boolean,
+  );
+  const attentionAvatar = useCollapsedAttention({
+    environmentId,
+    bots: available && !expanded ? data?.bots : undefined,
+    showCheckouts,
+  });
   if (!available || (!manage && !data?.bots.length)) return null;
   const heading = label ? gt("Bots · {host}", { host: label }) : gt("Bots");
   const newBot = gt("New bot");
@@ -69,32 +95,66 @@ function HostBots({
     openBotPanel({ environmentId });
   };
   return (
-    <section className="mx-0.5 mb-1" aria-label={heading} data-testid="sidebar-bots">
-      <div className="flex items-center gap-1">
-        {bots.length ? (
-          <CollapsibleSectionHeader expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {heading}
-          </CollapsibleSectionHeader>
-        ) : (
-          <button
-            className="h-8 min-w-0 flex-1 cursor-pointer truncate rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            type="button"
-            onClick={create}
+    <section
+      className="mx-0.5 mb-1.5 border-b border-sidebar-border/80 pb-1.5"
+      aria-label={heading}
+      data-testid="sidebar-bots"
+    >
+      <div className="mb-1 flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <CollapsibleSectionHeader
+            variant="compact"
+            aria-label={heading}
+            title={attentionAvatar ? [heading, gt("Needs your attention")].join(" · ") : heading}
+            aria-describedby={attentionAvatar ? attentionId : undefined}
+            expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+            accessory={
+              attentionAvatar ? (
+                <span
+                  id={attentionId}
+                  role="img"
+                  aria-label={gt("Needs you")}
+                  className="flex shrink-0 items-center gap-1"
+                >
+                  <BotAvatar avatar={attentionAvatar} size={17} />
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+                </span>
+              ) : undefined
+            }
           >
             {heading}
-          </button>
-        )}
+          </CollapsibleSectionHeader>
+        </div>
         {manage && (
           <ProjectsHeadingIconButton label={newBot} onClick={create}>
             <PlusIcon />
           </ProjectsHeadingIconButton>
         )}
       </div>
+      {expanded && hasBrief && homeAvailable && manage && data && !bots.length && (
+        <button
+          type="button"
+          onClick={() => openBotPanel({ environmentId, starter: "loopy" })}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-2.5 py-1.5 text-left hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <BotAvatar avatar="Sunny" size={24} />
+          <span className="min-w-0">
+            <span className="block truncate text-sm text-sidebar-foreground">
+              {gt("Set up Loopy")}
+            </span>
+            <span className="block truncate text-xs text-sidebar-muted-foreground">
+              {gt("Try a morning brief")}
+            </span>
+          </span>
+        </button>
+      )}
       {expanded &&
         bots.map((bot) => (
           <SidebarBot
             key={bot.id}
             bot={bot}
+            checkout={showCheckouts && bot.enabled ? bot.checkout : undefined}
             environmentId={environmentId}
             active={active}
             draft={draft}
@@ -116,6 +176,7 @@ function HostBots({
 
 function SidebarBot({
   bot,
+  checkout,
   environmentId,
   active,
   draft,
@@ -123,6 +184,7 @@ function SidebarBot({
   homeAvailable,
 }: SidebarBotProps & {
   bot: BotSummary;
+  checkout: BotSummary["checkout"];
   environmentId: EnvironmentId;
   manage: boolean;
   homeAvailable: boolean;
@@ -134,6 +196,7 @@ function SidebarBot({
   const selected =
     (draft?.environmentId === environmentId && draft.bot?.home && draft.bot.id === bot.id) ||
     (active?.environmentId === environmentId && active.threadId === bot.homeThreadId);
+  const hintId = useId();
   const canOpen = !!bot.homeThreadId || (bot.enabled && homeAvailable);
   const target = { environmentId, botId: bot.id };
   const launch = async () => {
@@ -150,7 +213,7 @@ function SidebarBot({
     <>
       <div
         className={cn(
-          "group/bot flex h-8 min-w-0 items-center rounded-(--control-radius) pe-1",
+          "group/bot relative my-0.5 flex min-h-[3.375rem] min-w-0 items-center rounded-xl pe-1",
           selected ? "bg-sidebar-row-active" : "hover:bg-sidebar-row-hover",
         )}
       >
@@ -158,16 +221,40 @@ function SidebarBot({
           type="button"
           disabled={opening || (!canOpen && !manage)}
           aria-current={selected ? "page" : undefined}
+          aria-describedby={canOpen ? hintId : undefined}
           aria-label={
             canOpen
               ? gt("Open {name} Home", { name: bot.name })
               : gt("Edit {name}", { name: bot.name })
           }
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-(--control-radius) ps-2.5 pe-1 text-left text-sm text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
+          className="flex min-h-[3.375rem] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl ps-2.5 pe-1 text-left text-sm text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
           onClick={() => (canOpen ? void launch() : openBotPanel(target))}
         >
-          <BotAvatar avatar={bot.avatar} size={21} />
-          <span className="min-w-0 truncate">{bot.name}</span>
+          <BotAvatar avatar={bot.avatar} size={32} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
+            <span className="truncate font-medium">{bot.name}</span>
+            {canOpen && (
+              <span id={hintId} className="flex min-w-0 flex-col">
+                {bot.homeThreadId ? (
+                  <HomeStatus
+                    environmentId={environmentId}
+                    threadId={bot.homeThreadId}
+                    checkout={checkout}
+                  />
+                ) : checkout ? (
+                  <CheckoutStatus value={checkout.status} />
+                ) : (
+                  <span className="truncate text-xs text-sidebar-muted-foreground">
+                    {bot.starter === "loopy"
+                      ? gt("Brief me")
+                      : bot.starter === "bolt"
+                        ? gt("Coding agent")
+                        : gt("Ask {name}…", { name: bot.name })}
+                  </span>
+                )}
+              </span>
+            )}
+          </span>
           <span className="ms-auto flex shrink-0 items-center gap-1.5">
             {!bot.enabled ? (
               <span className="text-xs text-sidebar-muted-foreground">{gt("Disabled")}</span>
@@ -181,9 +268,6 @@ function SidebarBot({
                 {bot.pending}
               </span>
             ) : null}
-            {bot.homeThreadId && (
-              <HomeStatus environmentId={environmentId} threadId={bot.homeThreadId} />
-            )}
           </span>
         </button>
         {(manage || !homeAvailable) && (
@@ -244,35 +328,159 @@ function SidebarBot({
   );
 }
 
+function attentionFor(status: BotCheckoutStatus | undefined) {
+  return (
+    status === "approval" || status === "failed" || status === "stale" || status === "unavailable"
+  );
+}
+
+function homeActivity(
+  thread: SidebarThreadSummary,
+  checkout: BotSummary["checkout"],
+  localLastVisitedAt: string | undefined,
+) {
+  const activity = resolveSidebarRowActivity(thread, { localLastVisitedAt, wokeAt: null });
+  const dot = projectsLayoutDot(activity);
+  const limited = activity.status === "limited";
+  const home = { dot, limited, checkout: undefined };
+  if (!checkout || (dot === "attention" && !limited)) return home;
+  const { status } = checkout;
+  const current = { dot: null, limited: false, checkout: status };
+  if (status === "approval") return current;
+  // A visit settles a Home failure. Expiry or interruption of a different job cannot settle it.
+  if (
+    (dot === "failed" || limited) &&
+    (status === "expired" || status === "stopped" || status === "interrupted")
+  )
+    return home;
+  const run = thread.latestRun;
+  const updated = run?.completedAt ?? run?.startedAt ?? run?.requestedAt;
+  const newerHome = updated && Date.parse(updated) > Date.parse(checkout.updatedAt);
+  if (dot === "working" || (newerHome && (dot !== null || !attentionFor(status)))) return home;
+  return current;
+}
+
+// Read the same cached shells as the expanded rows, without opening any conversations.
+function useCollapsedAttention({
+  environmentId,
+  bots,
+  showCheckouts,
+}: {
+  environmentId: EnvironmentId;
+  bots: BotDirectory["bots"] | undefined;
+  showCheckouts: boolean;
+}) {
+  const homes = useAtomValue(
+    Atom.make((get) =>
+      bots
+        ?.filter((bot) => bot.enabled)
+        .map((bot) => {
+          const ref = bot.homeThreadId && scopeThreadRef(environmentId, bot.homeThreadId);
+          return {
+            avatar: bot.avatar,
+            checkout: showCheckouts ? bot.checkout : undefined,
+            thread: ref && get(environmentThreadShells.quietThreadShellAtom(ref)),
+          };
+        }),
+    ),
+  );
+  return useUiStateStore(
+    (state) =>
+      homes?.find(({ thread, checkout }) => {
+        if (!thread) return attentionFor(checkout?.status);
+        if (thread.archivedAt != null || thread.deletedAt != null) return false;
+        const key = scopedThreadKey(scopeThreadRef(environmentId, thread.id));
+        const activity = homeActivity(thread, checkout, state.threadLastVisitedAtById[key]);
+        return (
+          activity.dot === "attention" ||
+          activity.dot === "failed" ||
+          attentionFor(checkout?.status)
+        );
+      })?.avatar,
+  );
+}
+
+function CheckoutStatus({ value }: { value: BotCheckoutStatus }) {
+  const gt = useGT();
+  const label =
+    typeof value === "object"
+      ? gt("{count} checks passed", { count: value.passed })
+      : {
+          approval: gt("Waiting for approval"),
+          working: gt("Working", { $context: "thread status" }),
+          failed: gt("Checkout failed"),
+          stale: gt("Recheck needed"),
+          unavailable: gt("Evidence unavailable"),
+          stopped: gt("Stopped"),
+          interrupted: gt("Interrupted"),
+          expired: gt("Approval expired"),
+          reproduced: gt("Reproduced · no edits"),
+        }[value];
+  const needs = attentionFor(value);
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-1 text-xs",
+        needs ? "text-warning-foreground" : "text-sidebar-muted-foreground",
+      )}
+    >
+      {needs && (
+        <span
+          aria-hidden
+          className="absolute end-3 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-warning group-focus-within/bot:hidden group-hover/bot:hidden pointer-coarse:hidden"
+        />
+      )}
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
 /** What the bot's Home needs, marked as a Projects layout thread row would mark it. */
 function HomeStatus({
   environmentId,
   threadId,
+  checkout,
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
+  checkout: BotSummary["checkout"];
 }) {
   const gt = useGT();
   const ref = scopeThreadRef(environmentId, threadId);
   const thread = useQuietThreadShell(ref);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(ref)],
   );
-  if (thread === null) return null;
-  const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
-  const dot = projectsLayoutDot({
-    status: resolveSidebarRowStatus({ ...thread, lastVisitedAt }),
-    isUnread: hasUnseenCompletion({ ...thread, lastVisitedAt }),
-    isWoke: false,
-  });
-  if (dot === null) return null;
+  if (thread === null) return checkout ? <CheckoutStatus value={checkout.status} /> : null;
+  const { dot, limited, checkout: status } = homeActivity(thread, checkout, localLastVisitedAt);
+  if (status) return <CheckoutStatus value={status} />;
+  if (dot === null) {
+    const last = thread.latestRun?.status === "completed" && thread.latestRun.completedAt;
+    const preview = last
+      ? gt("Chat · {time}", { time: formatDayAwareTimestamp(last, timestampFormat) })
+      : gt("Continue chatting");
+    return <span className="truncate text-xs text-sidebar-muted-foreground">{preview}</span>;
+  }
   const label =
     dot === "working"
       ? gt("Working", { $context: "thread status" })
       : dot === "failed"
-        ? gt("Failed", { $context: "thread status" })
-        : dot === "attention"
-          ? gt("Needs your attention")
-          : gt("Done", { $context: "thread status" });
-  return <ProjectsLayoutStatusDot dot={dot} label={label} />;
+        ? gt("Chat failed")
+        : limited
+          ? gt("Usage limit reached")
+          : dot === "attention"
+            ? gt("Needs your attention")
+            : gt("Done", { $context: "thread status" });
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-1 text-xs",
+        dot === "attention" ? "text-warning-foreground" : "text-sidebar-muted-foreground",
+      )}
+    >
+      <ProjectsLayoutStatusDot dot={dot} label={label} />
+      <span className="truncate">{label}</span>
+    </span>
+  );
 }

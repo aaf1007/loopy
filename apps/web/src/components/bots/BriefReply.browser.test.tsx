@@ -1,0 +1,117 @@
+import { EnvironmentId, type BriefSource, type BriefDraft, type FixJob } from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+import { render } from "../../../test/render";
+import { BriefReply, useReplyEdits } from "./BriefReply";
+
+const source: BriefSource = {
+  key: "support",
+  revision: 1,
+  kind: "mail",
+  sample: true,
+  label: "Support",
+  account: "qa@example.invalid",
+};
+const entry = {
+  id: "shipping",
+  source: source.key,
+  revision: 1,
+  at: "2026-12-20T10:00:00.000Z",
+  title: "Unexpected shipping",
+  excerpt: "Why did my order cost $55?",
+};
+const text = "The private checkout passed the $50 check.";
+const saved = {
+  entry: entry.id,
+  source,
+  entryRevision: 1,
+  version: 3,
+  text,
+  title: entry.title,
+  review: false,
+  checkoutChecked: true as const,
+};
+const checked = {
+  jobId: "first",
+  phase: "verified" as const,
+  revision: 4,
+  baselineId: "before",
+  afterId: "after",
+};
+
+function Reply({
+  job,
+  draft,
+}: {
+  job?: Pick<FixJob, "jobId" | "phase" | "revision" | "baselineId" | "afterId">;
+  draft?: BriefDraft;
+}) {
+  const edits = useReplyEdits();
+  return (
+    <BriefReply
+      environmentId={EnvironmentId.make("test")}
+      bot={{
+        id: "6f9f3b8e-2d4c-4b7a-9e1f-0c5d2a7b8e41",
+        revision: 1,
+        name: "Loopy",
+        avatar: "Loopy",
+        enabled: true,
+        modelSelection: null,
+        pending: 0,
+        toolCount: 0,
+        needsReview: false,
+        homeThreadId: null,
+      }}
+      entry={entry}
+      access={{ sources: [source], version: "one", unavailable: false }}
+      decision={{ entry: entry.id, source: entry.source, related: [], kind: "reply" }}
+      result={{
+        entries: [entry],
+        decisions: [],
+        drafts: draft ? [draft] : [],
+        version: "one",
+        observedAt: entry.at,
+        coverage: [],
+      }}
+      {...edits.forEntry(entry)}
+      saved={draft}
+      job={job}
+      zone="UTC"
+      onChange={() => {}}
+    />
+  );
+}
+
+it.each(["kept", "editing"])(
+  "requires review when the checkout result disappears (%s)",
+  async (mode) => {
+    const props = mode === "kept" ? { draft: saved } : {};
+    await using screen = await render(<Reply {...props} job={checked} />);
+    await screen.getByText(entry.title).first().click();
+    const reply = screen.getByRole("textbox", { name: "Private reply" });
+    if (mode === "editing") await reply.fill(text);
+    const copy = screen.getByRole("button", { name: "Copy" });
+    const keep = screen.getByRole("button", { name: "Keep" });
+    await expect.element(copy).toBeEnabled();
+    await screen.rerender(<Reply {...props} />);
+    await expect.element(copy).toBeDisabled();
+    await expect.element(keep).toBeDisabled();
+    await expect.element(reply).toHaveValue(text);
+    await screen.getByRole("button", { name: "I reviewed it" }).click();
+    await expect.element(copy).toBeEnabled();
+    await screen.rerender(
+      <Reply {...props} job={{ ...checked, phase: "rechecking", afterId: null }} />,
+    );
+    await expect.element(copy).toBeDisabled();
+    await screen.rerender(<Reply {...props} job={checked} />);
+    await expect.element(copy).toBeEnabled();
+    await reply.fill("We reran the local checkout and it passed.");
+    await screen.rerender(<Reply {...props} />);
+    await expect.element(copy).toBeDisabled();
+  },
+);
+
+it("keeps ordinary replies usable without a checkout", async () => {
+  await using screen = await render(<Reply />);
+  await screen.getByText(entry.title).first().click();
+  await expect.element(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
+});

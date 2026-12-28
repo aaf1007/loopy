@@ -4,14 +4,19 @@ import { cn } from "~/lib/utils";
 
 function Shell({
   contextRow = false,
+  project = false,
   className,
   ...props
-}: ComponentProps<"div"> & { contextRow?: boolean }) {
+}: ComponentProps<"div"> & { contextRow?: boolean; project?: boolean }) {
   return (
     <div
       data-slot="composer-shell"
-      data-context-row={contextRow || undefined}
+      data-context-row={(!project && contextRow) || undefined}
+      data-project-composer={project || undefined}
       className={cn(
+        "has-data-home-composer:before:rounded-4xl",
+        project &&
+          "rounded-2xl shadow-chat after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-(--chat-composer-outline) has-data-[composer-banner-surface=attached]:after:hidden",
         "@container/composer-surface group/composer-surface relative isolate mx-auto w-full max-w-(--chat-content-max-width)",
         "[--chat-composer-drawer-inset:1.375rem] [--chat-composer-glass-surface:var(--card)] [--chat-composer-outline:rgb(0_0_0/8%)]",
         "dark:[--chat-composer-glass-surface:var(--surface-raised)] dark:[--chat-composer-highlight:rgb(255_255_255/3%)] dark:[--chat-composer-outline:color-mix(in_srgb,var(--color-white)_5%,transparent)]",
@@ -38,6 +43,8 @@ function Host({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="composer-host"
       className={cn(
+        "has-data-home-composer:rounded-4xl has-data-home-composer:shadow-chat",
+        "group-data-project-composer/composer-surface:shadow-none group-data-project-composer/composer-surface:after:hidden",
         "relative z-10 w-full rounded-2xl shadow-composer after:z-1 dark:shadow-none",
         "group-data-context-row/composer-surface:before:pointer-events-none group-data-context-row/composer-surface:before:absolute group-data-context-row/composer-surface:before:inset-0 group-data-context-row/composer-surface:before:-z-1 group-data-context-row/composer-surface:before:rounded-2xl group-data-context-row/composer-surface:before:bg-(--chat-composer-glass-surface)/(--glass-opacity) group-data-context-row/composer-surface:before:backdrop-blur-(--glass-blur) group-data-context-row/composer-surface:before:backdrop-saturate-(--glass-saturation)",
         outlineClasses,
@@ -75,6 +82,8 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
       data-slot="composer-context-strip"
       className={cn(
         "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground",
+        "group-data-project-composer/composer-surface:rounded-b-2xl group-data-project-composer/composer-surface:pt-0",
+        "in-data-project-footer:px-0",
         className,
       )}
       {...props}

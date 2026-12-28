@@ -156,7 +156,7 @@ function BotHomeChip({
   const open = gt("Open {name} at Home", { name: bot.name });
   return (
     <Pressable
-      className="min-h-11 max-w-48 flex-row items-center gap-2 rounded-xl px-1.5 active:bg-foreground/5"
+      className="min-h-[44px] max-w-48 flex-row items-center gap-2 rounded-xl px-1.5 active:bg-foreground/5 android:min-h-[48px]"
       accessibilityRole="button"
       accessibilityLabel={mark ? `${open}, ${mark.label}` : open}
       onPress={onPress}

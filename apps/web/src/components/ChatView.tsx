@@ -2,6 +2,10 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
+import { briefTargetAtom } from "./bots/botPanel";
+import { PrivateFixPanel } from "./bots/PrivateFixPanel";
+import { usePrivateFix } from "./bots/usePrivateFix";
+import { BotBriefPanel } from "./bots/BotBriefPanel";
 import { useHomeBot } from "./bots/useBots";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
 import { SharedCheckoutNotice } from "./chat/SharedCheckoutNotice";
@@ -63,7 +67,7 @@ import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import { isListedThreadLineage, type UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
@@ -222,7 +226,7 @@ import { isEditableFocused } from "../lib/editableFocus";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
-import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
+import { leadDirectoryAtom } from "~/state/threadLeads";
 import { toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
@@ -657,10 +661,12 @@ export default function ChatView(props: ChatViewProps) {
       ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
       : null;
   });
-  const composerHasAttachments = useComposerDraftStore((store) => {
+  const composerAttachmentKind = useComposerDraftStore((store) => {
     const draft = store.getComposerDraft(composerDraftTarget);
-    return (draft?.images.length ?? 0) > 0 || (draft?.files.length ?? 0) > 0;
+    if (draft?.images.length) return "image";
+    return draft?.files.length ? "file" : null;
   });
+  const composerHasAttachments = composerAttachmentKind !== null;
   const referencedThreadContexts = useComposerDraftStore(
     useShallow((store) => {
       const draft = store.getComposerDraft(composerDraftTarget);
@@ -1106,6 +1112,11 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadShell = serverThread;
   const botSelection = activeThreadShell?.bot ?? draftThread?.bot;
   const homeBot = useHomeBot(environmentId, botSelection);
+  const briefTarget = useAtomValue(briefTargetAtom);
+  const briefOpen =
+    homeBot?.enabled &&
+    briefTarget?.environmentId === environmentId &&
+    briefTarget.botId === homeBot.id;
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -1737,14 +1748,44 @@ export default function ChatView(props: ChatViewProps) {
   const [dockedDraftHeroThreadKey, setDockedDraftHeroThreadKey] = useState<string | null>(null);
   const draftHeroDockRequested =
     activeThreadKey !== null && dockedDraftHeroThreadKey === activeThreadKey;
-  const isDraftHeroState = resolveDraftHeroState({
-    isLocalDraftThread,
-    hasTimelineEntries: !timelineEmpty,
-    isWorking,
-    draftHeroDockRequested,
-    backgroundSubmissionPending,
-    hasWorktreeSetupCard: worktreeSetup !== null,
+  const fixProjectId =
+    activeProjectIsScratch ||
+    activeProject?.archivedAt != null ||
+    (activeThreadShell && !isListedThreadLineage(activeThreadShell.lineage))
+      ? null
+      : (activeProject?.id ?? null);
+  const privateFix = usePrivateFix({
+    environmentId,
+    threadId: activeThreadId,
+    projectId: fixProjectId,
+    draftId: isLocalDraftThread ? draftId : null,
+    home: homeBot,
+    enabled: !embedded && !hiddenThread,
+    offline: activeEnvironmentUnavailable,
   });
+  const fixOrigin = privateFix.results.find(({ job }) => job.threadId === activeThreadId)?.job
+    .origin;
+  const inbox = useClientSettings((state) => !state.boringSidebarEnabled);
+  const isLead = useAtomValue(
+    leadDirectoryAtom(environmentId),
+    (directory) => directory?.leads.some((lead) => lead.threadId === activeThreadId) ?? false,
+  );
+  const detailsInPopover = !embedded && (inbox || !!botSelection || !!fixOrigin || isLead);
+  const conversationLayout =
+    detailsInPopover ||
+    (!embedded && !activeProjectIsScratch && !!serverConfig?.environment.capabilities.bots);
+  const isDraftHeroState =
+    !privateFix.visible &&
+    !briefOpen &&
+    resolveDraftHeroState({
+      isLocalDraftThread,
+      hasTimelineEntries: !timelineEmpty,
+      isWorking,
+      draftHeroDockRequested,
+      backgroundSubmissionPending,
+      hasWorktreeSetupCard: worktreeSetup !== null,
+    });
+  const dockedDraft = conversationLayout && isDraftHeroState;
   const {
     transitionGroupRef: draftHeroTransitionGroupRef,
     composerAnchorRef: draftHeroComposerAnchorRef,
@@ -2121,6 +2162,7 @@ export default function ChatView(props: ChatViewProps) {
         threadRef: activeThreadRef,
         preview: canvasPreview,
         detailsCardInlineOpen: threadPanelInlineOpen,
+        detailsInPopover,
       }).detailsCardMode,
   );
   const threadPanelOpen = useRightPanelStore((state) =>
@@ -2274,10 +2316,12 @@ export default function ChatView(props: ChatViewProps) {
   const {
     showScrollToBottom,
     timelineLiveFollowEnabled,
+    timelineAtEnd,
     onComposerPageScrollKeyDownStable,
     onComposerPageScrollKeyUpStable,
     onComposerPageScrollReleaseStable,
     scrollToEnd,
+    showCheckout,
     onTimelineAnchorReadyStable,
     onTimelineAnchorSizeChangedStable,
     onTimelineFooterGrowStable,
@@ -3257,29 +3301,57 @@ export default function ChatView(props: ChatViewProps) {
       message.status === "pending" ? [message.id] : [],
     ) ?? [];
   const pendingGuestMessageCount = pendingGuestMessageIds.length;
-  const pendingGuestMessageKey = pendingGuestMessageIds.join(",");
-  const previousPendingGuestMessagesRef = useRef({
-    threadKey: routeThreadKey,
-    key: pendingGuestMessageKey,
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the timeline list to the end when a new pending guest message joins its footer
+  const pendingDecisionKey = [
+    ...pendingGuestMessageIds,
+    ...privateFix.results.flatMap(({ job }) =>
+      job.phase === "proposed" ? [`checkout:${job.jobId}`] : [],
+    ),
+  ].join(",");
+  const requestedPanel = briefOpen
+    ? "brief"
+    : privateFix.requested
+      ? privateFix.morning
+        ? "morning"
+        : "fix"
+      : null;
+  const previousPanel = useRef({ routeThreadKey, requestedPanel });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveal the footer on an explicit open, preserving the reading position on return or background updates
   useEffect(() => {
-    const previous = previousPendingGuestMessagesRef.current;
-    previousPendingGuestMessagesRef.current = {
+    const previous = previousPanel.current;
+    previousPanel.current = { routeThreadKey, requestedPanel };
+    if (
+      requestedPanel &&
+      routeThreadKey === previous.routeThreadKey &&
+      requestedPanel !== previous.requestedPanel
+    )
+      scrollToEnd(true);
+  }, [requestedPanel, routeThreadKey, scrollToEnd]);
+  const previousDecisionsRef = useRef({
+    threadKey: routeThreadKey,
+    key: pendingDecisionKey,
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveal an incoming decision above the composer only while following this conversation
+  useEffect(() => {
+    const previous = previousDecisionsRef.current;
+    previousDecisionsRef.current = {
       threadKey: routeThreadKey,
-      key: pendingGuestMessageKey,
+      key: pendingDecisionKey,
     };
     // Opening another thread is not a new message; its own scroll position wins.
     if (previous.threadKey !== routeThreadKey) return;
-    // Pending guest messages sit in the list footer, which the list does not follow on its own.
-    // The follow flag reflects the owner's position before the footer grew; a live measure may not.
-    // Any new id counts, even when another one was resolved in the same update.
+    // Closing a tall preview can leave follow released even when the entire thread fits.
+    // Reveal a new approval at that end, but never move someone reading older turns.
     const previousIds = new Set(previous.key.split(","));
-    const hasNewMessage = pendingGuestMessageKey
+    const reveal = pendingDecisionKey
       .split(",")
-      .some((id) => id !== "" && !previousIds.has(id));
-    if (hasNewMessage && timelineLiveFollowEnabled) scrollToEnd(true);
-  }, [routeThreadKey, pendingGuestMessageKey, timelineLiveFollowEnabled, scrollToEnd]);
+      .some(
+        (id) =>
+          id !== "" &&
+          !previousIds.has(id) &&
+          (timelineLiveFollowEnabled || (timelineAtEnd && id.startsWith("checkout:"))),
+      );
+    if (reveal) scrollToEnd(true);
+  }, [routeThreadKey, pendingDecisionKey, timelineLiveFollowEnabled, timelineAtEnd, scrollToEnd]);
   const onExpandTimelineImage = (preview: ExpandedImagePreview) => {
     openExpandedImagePreview(routeThreadKey, preview);
   };
@@ -3381,13 +3453,42 @@ export default function ChatView(props: ChatViewProps) {
       .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
+  const showCheckoutPanel = privateFix.requested || privateFix.unavailable;
+  const hasBotPanel = !!activeThread && (showCheckoutPanel || !!briefOpen);
   const timelineFooter =
+    !hasBotPanel &&
     pendingHandoff === null &&
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns ? null : (
       <>
+        {hasBotPanel && activeThread && (
+          <div className="chat-content-lane">
+            {showCheckoutPanel && (!briefOpen || privateFix.unavailable) && (
+              <PrivateFixPanel
+                key={scopedThreadKey(scopeThreadRef(environmentId, activeThread.id))}
+                state={privateFix}
+                onShowCheckout={showCheckout}
+                thread={scopeThreadRef(environmentId, activeThread.id)}
+                draftId={isLocalDraftThread ? draftId : null}
+                projectId={fixProjectId}
+                home={homeBot}
+                selection={botSelection?.id}
+              />
+            )}
+            {briefOpen && homeBot && (
+              <BotBriefPanel
+                key={JSON.stringify([environmentId, homeBot.id, homeBot.revision])}
+                environmentId={environmentId}
+                bot={homeBot}
+                results={privateFix.results}
+                threadId={activeThread.id}
+                onOpenThread={onOpenRelatedThreadStable}
+              />
+            )}
+          </div>
+        )}
         {pendingHandoff === null ? null : (
           <div className="chat-content-lane">
             <HandoffRow
@@ -3470,6 +3571,98 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
+  const offerFix = privateFix.available && !privateFix.requested && !briefOpen;
+  const botDraft = isLocalDraftThread && serverConfig?.environment.capabilities.bots;
+  const projectComposer =
+    conversationLayout &&
+    !botSelection?.home &&
+    !activeProjectIsScratch &&
+    !showProviderSubagentBar;
+  const projectTools = projectComposer && (!!botSelection || botDraft);
+  const composerContextStrip = showComposerContextStrip ? (
+    <div className="min-h-0">
+      <div
+        data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
+        className="relative z-0"
+      >
+        <div className="pointer-events-auto">
+          <BranchToolbar
+            forceNewWorktree={multipleModelSelections !== null}
+            ref={branchToolbarRef}
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            projectId={activeThread.projectId}
+            worktreePath={activeThread.worktreePath}
+            isServerThread={isServerThread}
+            showGitControls={workspaceModesOffered}
+            showBranchControls={isGitRepo}
+            {...(routeKind === "draft" && draftId ? { draftId } : {})}
+            onEnvModeChange={onEnvModeChangeStable}
+            startFromOrigin={startFromOrigin}
+            onStartFromOriginChange={onStartFromOriginChange}
+            envMode={envMode}
+            {...(canOverrideServerThreadEnvMode
+              ? {
+                  activeThreadBranchOverride: activeThreadBranch,
+                  onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
+                }
+              : {})}
+            envLocked={envLocked}
+            onComposerFocusRequest={scheduleComposerFocusStable}
+            {...(canCheckoutPullRequestIntoThread
+              ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
+              : {})}
+            {...(canChangeEnvironment ? { onEnvironmentChange: onEnvironmentChangeStable } : {})}
+            autoEnvironmentLabel={autoEnvironmentLabel}
+            onAutoEnvironment={
+              draftId &&
+              !envLocked &&
+              canAutoBalanceEnvironments &&
+              loadBalancingSettings.loadBalancingEnabled
+                ? onAutoEnvironmentStable
+                : undefined
+            }
+            availableEnvironments={logicalProjectEnvironments}
+            {...(isServerThread
+              ? {}
+              : {
+                  trailing: (
+                    <ComposerContextPermissions
+                      environmentId={environmentId}
+                      runtimeMode={runtimeMode}
+                      supportedRuntimeModes={activeProviderStatus?.supportedRuntimeModes}
+                      onRuntimeModeChange={handleRuntimeModeChangeStable}
+                    />
+                  ),
+                })}
+          />
+        </div>
+      </div>
+    </div>
+  ) : null;
+  const botControls =
+    composerMounted &&
+    !showProviderSubagentBar &&
+    (botSelection || (privateFix.available && composerAttachmentKind === "image") || botDraft) ? (
+      <BotChoice
+        target={{
+          environmentId,
+          projectId: activeProjectIsScratch ? null : (activeProject?.id ?? null),
+          projectAvailable: activeProject !== null && activeProject.archivedAt == null,
+          providers: providerInstanceEntries,
+          provider: selectedProviderEntry,
+        }}
+        threadId={activeThread.id}
+        draftId={isLocalDraftThread ? draftId : null}
+        selection={botSelection}
+        offerFix={offerFix && (!projectTools || composerAttachmentKind === "image")}
+        initialRevision={activeThreadShell?.bot?.revision}
+        busy={activeRunningTurnId !== null}
+        inComposer={projectComposer}
+        privateWorktree={!!fixOrigin}
+      />
+    ) : null;
+
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
@@ -3542,6 +3735,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
+      compact={tiled}
       showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
     />
   );
@@ -3583,6 +3777,8 @@ export default function ChatView(props: ChatViewProps) {
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
+        data-conversation-layout={conversationLayout ? "" : undefined}
+        data-bot-home={botSelection?.home ? "" : undefined}
         inert={rightPanelMaximized}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
@@ -3600,8 +3796,12 @@ export default function ChatView(props: ChatViewProps) {
                       "wco:pr-(--workspace-native-controls-inset)",
                   )
                 : "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
-              COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+              !tiled &&
+                (botSelection?.home
+                  ? "h-[3.375rem] min-h-[3.375rem] md:h-[4.1875rem] md:min-h-[4.1875rem]"
+                  : "h-14 min-h-14 border-b border-border/70"),
               tiled && "@container/chat-header h-auto",
+              tiled && !botSelection?.home && "border-b border-border/70",
             )}
           >
             {isElectron && rightPanelControlsAtRoot ? (
@@ -3617,6 +3817,8 @@ export default function ChatView(props: ChatViewProps) {
                 activeThreadEnvironmentId={activeThread.environmentId}
                 activeThreadId={activeThread.id}
                 isServerThread={isServerThread}
+                showThreadTools={!tiled && !embedded && !backgroundThread}
+                fixOrigin={fixOrigin}
                 activeThreadTitle={activeThread.title}
                 checkout={
                   activeProject &&
@@ -3660,6 +3862,7 @@ export default function ChatView(props: ChatViewProps) {
             store={chatCanvasStore}
             threadRef={activeThreadRef}
             preview={canvasPreview}
+            detailsInPopover={detailsInPopover}
             detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
             composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
             data-chat-workspace-drop-target="true"
@@ -3746,6 +3949,14 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
+                  checkouts={
+                    privateFix.results.length > 0
+                      ? {
+                          thread: scopeThreadRef(environmentId, activeThread.id),
+                          results: privateFix.results,
+                        }
+                      : null
+                  }
                   footer={timelineFooter}
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
@@ -3782,6 +3993,8 @@ export default function ChatView(props: ChatViewProps) {
                   onFileDownload={downloadFileAttachmentStable}
                   markdownCwd={gitCwd ?? undefined}
                   resolvedTheme={resolvedTheme}
+                  botHome={!!botSelection?.home}
+                  conversationLayout={conversationLayout}
                   timestampFormat={timestampFormat}
                   workspaceRoot={activeWorkspaceRoot}
                   skills={timelineSkills}
@@ -3793,7 +4006,9 @@ export default function ChatView(props: ChatViewProps) {
                   onIsAtEndChange={onIsAtEndChangeStable}
                   onViewportAttach={attachTimelineViewport}
                   onFooterGrow={onTimelineFooterGrowStable}
-                  hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
+                  hideEmptyPlaceholder={
+                    isDraftHeroState || !!briefOpen || privateFix.visible || threadDetailLoading
+                  }
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}
                   {...(threadHistoryControls === undefined
@@ -3829,13 +4044,25 @@ export default function ChatView(props: ChatViewProps) {
                   : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
               }
             >
-              <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
+              <div
+                ref={draftHeroTransitionGroupRef}
+                className={cn("chat-composer-lane w-full", dockedDraft && "h-full")}
+              >
                 <div
                   data-chat-composer-stack="true"
-                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+                  className={cn(
+                    "group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)",
+                    dockedDraft && "flex h-full flex-col justify-end [&>*]:shrink-0",
+                  )}
                 >
                   {isDraftHeroState ? (
-                    <div className="absolute inset-x-0 bottom-full">
+                    <div
+                      className={
+                        dockedDraft
+                          ? "min-h-0 flex-1 overflow-y-auto pt-10 [@media(max-height:34rem)]:pt-2"
+                          : "absolute inset-x-0 bottom-full"
+                      }
+                    >
                       <div
                         className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
                         style={
@@ -3848,6 +4075,8 @@ export default function ChatView(props: ChatViewProps) {
                           <BotHomeHeading environmentId={environmentId} id={draftThread.bot.id} />
                         ) : (
                           <DraftHeroHeadline
+                            compact={dockedDraft}
+                            showBotHint={!!botDraft && !botSelection}
                             draftId={draftId}
                             activeProjectRef={activeProjectRef}
                             activeProjectTitle={activeProject?.title ?? null}
@@ -3858,7 +4087,7 @@ export default function ChatView(props: ChatViewProps) {
                   ) : null}
                   <div
                     ref={draftHeroComposerAnchorRef}
-                    className="relative z-10"
+                    className="relative z-10 has-data-[bot-controls]:bg-background"
                     style={
                       forceExpandedMobileComposer
                         ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
@@ -3879,27 +4108,7 @@ export default function ChatView(props: ChatViewProps) {
                           worktreePath={activeWorktreePath}
                         />
                       )}
-                    {composerMounted &&
-                      !showProviderSubagentBar &&
-                      (activeThreadShell?.bot ||
-                        draftThread?.bot ||
-                        (isLocalDraftThread && serverConfig?.environment.capabilities.bots)) && (
-                        <BotChoice
-                          target={{
-                            environmentId,
-                            projectId: activeProjectIsScratch ? null : (activeProject?.id ?? null),
-                            projectAvailable:
-                              activeProject !== null && activeProject.archivedAt == null,
-                            providers: providerInstanceEntries,
-                            provider: selectedProviderEntry,
-                          }}
-                          threadId={activeThread.id}
-                          draftId={isLocalDraftThread ? draftId : null}
-                          selection={activeThreadShell?.bot ?? draftThread?.bot}
-                          initialRevision={activeThreadShell?.bot?.revision}
-                          busy={activeRunningTurnId !== null}
-                        />
-                      )}
+                    {!projectComposer && botControls}
                     {serverConfig?.environment.capabilities.studioChoices &&
                       activeProjectRef &&
                       composerMounted &&
@@ -3912,12 +4121,16 @@ export default function ChatView(props: ChatViewProps) {
                         />
                       )}
                     <div className="relative">
-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
+                      <ComposerSurface.Shell
+                        contextRow={showComposerContextStrip}
+                        project={projectComposer}
+                      >
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
                           aria-busy={queuedRunEdit.isSaving}
                         >
                           <div className="relative z-10">
+                            {projectComposer && botControls}
                             {showProviderSubagentBar ? (
                               <ProviderSubagentBar
                                 provider={selectedProviderEntry ?? null}
@@ -3944,6 +4157,20 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                homeBotName={homeBot?.name}
+                                projectComposer={
+                                  projectComposer
+                                    ? {
+                                        contextStrip: composerContextStrip,
+                                        branch: showComposerContextStrip ? null : checkoutBranch,
+                                        botId: botSelection?.id,
+                                        offerFix:
+                                          !!projectTools &&
+                                          offerFix &&
+                                          composerAttachmentKind !== "image",
+                                      }
+                                    : null
+                                }
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
@@ -4107,72 +4334,7 @@ export default function ChatView(props: ChatViewProps) {
                             )}
                           </div>
                         </ComposerSurface.Host>
-                        <div className="min-h-0">
-                          <div
-                            data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
-                            className="relative z-0"
-                          >
-                            {showComposerContextStrip && (
-                              <div className="pointer-events-auto">
-                                <BranchToolbar
-                                  forceNewWorktree={multipleModelSelections !== null}
-                                  ref={branchToolbarRef}
-                                  environmentId={activeThread.environmentId}
-                                  threadId={activeThread.id}
-                                  projectId={activeThread.projectId}
-                                  worktreePath={activeThread.worktreePath}
-                                  isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered}
-                                  showBranchControls={isGitRepo}
-                                  {...(routeKind === "draft" && draftId ? { draftId } : {})}
-                                  onEnvModeChange={onEnvModeChangeStable}
-                                  startFromOrigin={startFromOrigin}
-                                  onStartFromOriginChange={onStartFromOriginChange}
-                                  envMode={envMode}
-                                  {...(canOverrideServerThreadEnvMode
-                                    ? {
-                                        activeThreadBranchOverride: activeThreadBranch,
-                                        onActiveThreadBranchOverrideChange:
-                                          setPendingServerThreadBranch,
-                                      }
-                                    : {})}
-                                  envLocked={envLocked}
-                                  onComposerFocusRequest={scheduleComposerFocusStable}
-                                  {...(canCheckoutPullRequestIntoThread
-                                    ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
-                                    : {})}
-                                  {...(canChangeEnvironment
-                                    ? { onEnvironmentChange: onEnvironmentChangeStable }
-                                    : {})}
-                                  autoEnvironmentLabel={autoEnvironmentLabel}
-                                  onAutoEnvironment={
-                                    draftId &&
-                                    !envLocked &&
-                                    canAutoBalanceEnvironments &&
-                                    loadBalancingSettings.loadBalancingEnabled
-                                      ? onAutoEnvironmentStable
-                                      : undefined
-                                  }
-                                  availableEnvironments={logicalProjectEnvironments}
-                                  {...(isServerThread
-                                    ? {}
-                                    : {
-                                        trailing: (
-                                          <ComposerContextPermissions
-                                            environmentId={environmentId}
-                                            runtimeMode={runtimeMode}
-                                            supportedRuntimeModes={
-                                              activeProviderStatus?.supportedRuntimeModes
-                                            }
-                                            onRuntimeModeChange={handleRuntimeModeChangeStable}
-                                          />
-                                        ),
-                                      })}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                        {!projectComposer && composerContextStrip}
                       </ComposerSurface.Shell>
                       {isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.

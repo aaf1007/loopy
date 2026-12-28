@@ -5,6 +5,9 @@ import { msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
+  | "promote-to-lead"
+  | "edit-lead"
+  | "open-lead"
   | "find"
   | "split-right"
   | "split-below"
@@ -97,6 +100,7 @@ export function buildDraftActionMenuItems(
 
 export interface ThreadActionMenuState {
   readonly canOperate: boolean;
+  readonly leadAction?: "promote-to-lead" | "edit-lead" | "open-lead" | null | undefined;
   readonly split?: { right: boolean; bottom: boolean } | null;
   readonly canFind?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
@@ -135,6 +139,7 @@ export interface ThreadActionMenuState {
 /** Local navigation, read markers, and copying remain available to read-only clients. */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
+    "open-lead",
     "find",
     "split-right",
     "split-below",
@@ -171,6 +176,20 @@ export function buildThreadActionMenuItems(
             id: "new-thread-on-branch" as const,
             label: resolve(msg("New thread on {branch}", { branch: state.branch })),
             icon: "message-square-plus",
+          },
+        ]
+      : []),
+    ...(listed && state.leadAction
+      ? [
+          {
+            id: state.leadAction,
+            label:
+              state.leadAction === "open-lead"
+                ? resolve(msg("Open Lead"))
+                : state.leadAction === "edit-lead"
+                  ? resolve(msg("Edit Lead"))
+                  : resolve(msg("Promote to Lead")),
+            icon: "git-branch",
           },
         ]
       : []),

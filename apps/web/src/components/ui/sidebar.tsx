@@ -189,6 +189,7 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
 }
 
 function SidebarProvider({
+  hasWindowBar = false,
   defaultOpen = true,
   storageKey,
   className,
@@ -196,6 +197,7 @@ function SidebarProvider({
   children,
   ...props
 }: React.ComponentProps<"div"> & {
+  hasWindowBar?: boolean;
   defaultOpen?: boolean;
   storageKey?: string;
 }) {
@@ -235,6 +237,7 @@ function SidebarProvider({
       <div
         className={cn(
           "group/sidebar-wrapper flex min-h-svh w-full",
+          hasWindowBar && "pt-(--workspace-topbar-height)",
           SIDEBAR_TITLEBAR_CONTROL_SIZE,
           className,
         )}
@@ -636,11 +639,17 @@ function SidebarRail({
   );
 }
 
-function SidebarInput({ className, ...props }: Omit<InputProps, "unstyled" | "variant">) {
+function SidebarInput({
+  className,
+  collapsed = false,
+  ...props
+}: Omit<InputProps, "unstyled" | "variant"> & { collapsed?: boolean }) {
   return (
     <Input
       className={cn(
         "[&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:font-medium [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:placeholder:text-sidebar-muted-foreground",
+        collapsed &&
+          "[&_input:not(:focus)]:cursor-pointer [&_input:not(:focus)]:placeholder:opacity-0",
         className,
       )}
       unstyled
@@ -783,6 +792,8 @@ const sidebarMenuButtonVariants = cva(
       },
       variant: {
         default: "font-medium text-sidebar-muted-foreground/80",
+        heading:
+          "w-fit max-w-full gap-1 pe-1.5 text-chat font-semibold tracking-tight text-sidebar-foreground",
         outline: "bg-sidebar-control-surface ring-1 ring-sidebar-border",
       },
     },

@@ -21,6 +21,7 @@ import {
   type ServerProviderSkill,
   type RunId,
   ThreadId,
+  fixRunning,
 } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
@@ -91,16 +92,20 @@ import {
   TIMELINE_MINIMAP_TARGET_OFFSET,
   timelineTurnFoldRunIdsByEntryId,
   liveAnswerPreview,
+  type TimelineCheckouts,
   type MessagesTimelineRow,
   type TimelineLatestRun,
 } from "./MessagesTimeline.logic";
 import { type ThreadFindMatch } from "@t3tools/client-runtime/state/thread-find";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { FixCard } from "../bots/FixCard";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+import { useNowMinute } from "~/hooks/useNowMinute";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -160,6 +165,24 @@ function timelineListStateFor(identity: string): {
       expandedEntries: new Set(),
     },
   };
+}
+
+function HomeTimestamp({ createdAt, format }: { createdAt: string; format: TimestampFormat }) {
+  const gt = useGT();
+  const m = useMessages();
+  const now = new Date(`${useNowMinute()}:00Z`);
+  const time = formatDayAwareTimestamp(createdAt, format, now.getTime(), undefined, m);
+  return (
+    <div className="messages-timeline-row-frame">
+      <div className="chat-content-lane pt-1.5 pb-3 text-center text-xs text-muted-foreground sm:pt-2.5 sm:pb-3.5">
+        <time dateTime={createdAt}>
+          {new Date(createdAt).toDateString() === now.toDateString()
+            ? gt("Today {time}", { time })
+            : time}
+        </time>
+      </div>
+    </div>
+  );
 }
 
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
@@ -255,6 +278,7 @@ interface MessagesTimelineProps {
   /** Which request is waiting, so a second one of the same kind is announced too. */
   awaitingRequestId?: string | null;
   footer?: ReactNode;
+  checkouts?: TimelineCheckouts | null;
 
   listRef: React.RefObject<LegendListRef | null>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
@@ -310,6 +334,8 @@ interface MessagesTimelineProps {
   activeThreadEnvironmentId: EnvironmentId;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
+  botHome?: boolean;
+  conversationLayout?: boolean;
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<ServerProviderSkill>;
@@ -367,6 +393,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   providerStarting = null,
   worktreeSetup = null,
   footer = null,
+  checkouts = null,
   onCancelWorktreeSetup,
   retryableWorkspacePreparationRunIds = EMPTY_RUN_IDS,
   onRetryWorkspacePreparation,
@@ -413,6 +440,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   activeThreadEnvironmentId,
   markdownCwd,
   resolvedTheme,
+  botHome = false,
+  conversationLayout = false,
   timestampFormat,
   workspaceRoot,
   skills = EMPTY_TIMELINE_SKILLS,
@@ -749,6 +778,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
     timelineEntries,
+    checkouts,
     pendingApprovalRequestIds,
     latestRun,
     usageLimitRunId,
@@ -883,6 +913,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
+    // Measure the decision before a jump to the end. A short estimate can hide its controls under the composer.
+    ...(checkouts?.results.flatMap(({ job }) =>
+      job.phase === "proposed" || fixRunning(job.phase) ? [`checkout:${job.jobId}`] : [],
+    ) ?? []),
     ...(fullscreenAppRowId === null ? [] : [fullscreenAppRowId]),
     ...new Set(
       [...playingAudioRows].filter(([audio]) => audio.isConnected).map(([, rowId]) => rowId),
@@ -1118,6 +1152,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     citationRequest: readyCitationRequest,
     onReplyToResponse,
     listRef,
+    conversationLayout,
     timestampFormat,
     routeThreadKey,
     threadRef: citationThreadRef,
@@ -1250,11 +1285,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
         </div>
       </div>
     );
+  const firstHomeMessage =
+    botHome && firstMessageRow?.kind === "message" ? firstMessageRow : undefined;
   const listHeader = (
     <>
-      {parentThreadLink === null ? listHeaderLeadingContent : null}
+      {parentThreadLink === null && !firstHomeMessage ? listHeaderLeadingContent : null}
       {historyControls ? <TimelineHistoryControl {...historyControls} /> : null}
       {parentThreadLink !== null ? listHeaderLeadingContent : null}
+      {firstHomeMessage && (
+        <HomeTimestamp createdAt={firstHomeMessage.message.createdAt} format={timestampFormat} />
+      )}
     </>
   );
 
@@ -1645,6 +1685,22 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
+function CheckoutRow({ row }: { row: Extract<TimelineRow, { kind: "checkout" }> }) {
+  const { onOpenThread } = use(TimelineRowCtx);
+  return (
+    <div className="@container min-w-0 text-sm">
+      <FixCard
+        key={row.value.job.jobId}
+        thread={row.thread}
+        value={row.value}
+        compact={row.compact}
+        workerNamedAbove={row.workerNamedAbove}
+        onOpenThread={onOpenThread}
+      />
+    </div>
+  );
+}
+
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isSubagentGroup = row.kind === "event" && row.projectedItem.item.type === "subagent";
@@ -1678,6 +1734,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                   row.kind === "viewed-images"
                 ? "pb-2"
                 : "pb-4",
+        (row.kind === "message" || row.kind === "assistant-meta") && "in-data-bot-home:pb-0",
+        (row.kind === "checkout" || (row.kind === "event" && row.resourceSummary)) &&
+          "in-data-bot-home:pt-1.25 in-data-bot-home:pb-1",
         (row.kind === "message" && row.message.role === "assistant") ||
           row.kind === "assistant-meta"
           ? "group/assistant"
@@ -1714,6 +1773,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
         </WorkLogBlock>
       ) : null}
+      {row.kind === "checkout" ? <CheckoutRow row={row} /> : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}

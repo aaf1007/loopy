@@ -8,6 +8,8 @@ import {
   CommandId,
   EnvironmentHttpApi,
   ORCHESTRATION_PROTOCOL_VERSION,
+  ORCHESTRATION_V2_WS_METHODS,
+  ThreadId,
   type ProjectMutation,
   ProjectId,
   WsRpcGroup,
@@ -41,6 +43,7 @@ export interface T3State {
   readonly project: (
     title: string,
     files?: Readonly<Record<string, string | Uint8Array>>,
+    options?: { readonly omitReadme?: boolean },
   ) => Promise<string>;
   /**
    * Starts a thread in a project and plays one replayed turn per message before returning.
@@ -60,6 +63,8 @@ export interface T3Thread {
 }
 
 export interface T3 extends T3State {
+  /** File fixtures must write where the thread runs, which can be a separate worktree. */
+  readonly checkoutPath: (thread: T3Thread, project: string) => Promise<string>;
   /**
    * Opens the app, signed in, at a path or on a thread `t3.thread` returned. Opening the thread
    * by its link is the reliable way to reach it: a sidebar row covers its own title text.
@@ -163,6 +168,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
   const project = Effect.fn("scenario.project")(function* (
     title: string,
     files: Readonly<Record<string, string | Uint8Array>>,
+    options?: { readonly omitReadme?: boolean },
   ) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -173,7 +179,9 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
       prefix: "w-",
     });
     const workspace = path.join(parent, title);
-    for (const [file, content] of Object.entries({ "README.md": "", ...files })) {
+    for (const [file, content] of Object.entries(
+      options?.omitReadme ? files : { "README.md": "", ...files },
+    )) {
       yield* fs.makeDirectory(path.dirname(path.join(workspace, file)), { recursive: true });
       yield* typeof content === "string"
         ? fs.writeFileString(path.join(workspace, file), content)
@@ -215,7 +223,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
   return {
     cli,
     state: {
-      project: (title, files = {}) => runPromise(project(title, files)),
+      project: (title, files = {}, options = {}) => runPromise(project(title, files, options)),
       thread: (input) => runPromise(thread(input)),
     } satisfies T3State,
     // The server outlives the test, so the next one must not see this one's projects.
@@ -328,6 +336,16 @@ export const test = base.extend<{ t3: T3 }>({
     const { state, cleanup } = makeState(T3_HOME);
     await use({
       ...state,
+      checkoutPath: ({ threadId }, project) =>
+        runPromise(
+          Effect.gen(function* () {
+            const rpc = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+            const { thread } = yield* rpc[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({
+              threadId: ThreadId.make(threadId),
+            });
+            return thread.worktreePath ?? project;
+          }).pipe(Effect.scoped),
+        ),
       open: async (target = "/") => {
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));

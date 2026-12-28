@@ -178,6 +178,35 @@ async function save(label: string) {
     .modelSelection;
 }
 
+it("keeps an uploaded picture and only replaces it when a pixel mascot is selected", async () => {
+  const picture =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  await setup({ ...bot, avatar: picture });
+  await using _screen = await renderDialog({ environmentId, botId: bot.id });
+  const form = dialog();
+  await expect.element(form.getByLabelText("Name")).toHaveValue(bot.name);
+  expect(form.element().querySelector("img")?.getAttribute("src")).toBe(picture);
+  const newName = "Project Scout";
+  await userEvent.fill(form.getByLabelText("Name"), newName);
+  await save("Save changes");
+  expect(state.save.mock.lastCall![0]).toMatchObject({
+    profile: { avatar: picture, name: newName },
+  });
+  const shapes = new Set<string>();
+  for (const name of ["Sunny", "Bolt", "Scout", "Pip", "Clover", "Echo"]) {
+    const option = form.getByRole("button", { name, exact: true });
+    const face = option.element().querySelector('svg[viewBox="0 0 16 16"] path');
+    expect(face).not.toBeNull();
+    shapes.add(face!.getAttribute("d")!);
+  }
+  expect(shapes.size).toBe(6);
+  await form.getByRole("button", { name: "Bolt", exact: true }).click();
+  await save("Save changes");
+  expect(state.save.mock.lastCall![0]).toMatchObject({
+    profile: { avatar: "Bolt", name: newName },
+  });
+});
+
 it("offers each model's effort levels and saves the pick with the bot", async () => {
   await setup(bot);
   await using _screen = await renderDialog({ environmentId, botId: bot.id });

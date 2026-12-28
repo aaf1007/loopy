@@ -108,6 +108,18 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
   return result as Awaited<ReturnType<DesktopBridge["ensureSshEnvironment"]>>;
 }
 
+const pendingStateWriters = new Set<() => void>();
+ipcRenderer.on(IpcChannels.FLUSH_PENDING_STATE_CHANNEL, () => {
+  for (const flush of pendingStateWriters) {
+    try {
+      flush();
+    } catch {
+      // An unavailable store should not prevent the other stores from saving.
+    }
+  }
+  ipcRenderer.send(IpcChannels.PENDING_STATE_FLUSHED_CHANNEL);
+});
+
 contextBridge.exposeInMainWorld("desktopBridge", {
   getAppBranding: () => {
     const result = ipcRenderer.sendSync(IpcChannels.GET_APP_BRANDING_CHANNEL);
@@ -139,6 +151,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     const handler = () => listener();
     ipcRenderer.on(IpcChannels.TRACKPAD_SCROLL_END_CHANNEL, handler);
     return () => ipcRenderer.removeListener(IpcChannels.TRACKPAD_SCROLL_END_CHANNEL, handler);
+  },
+  onFlushPendingState: (listener) => {
+    pendingStateWriters.add(listener);
+    return () => pendingStateWriters.delete(listener);
   },
   flushLocalStorage: () => ipcRenderer.invoke(IpcChannels.FLUSH_LOCAL_STORAGE_CHANNEL),
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
