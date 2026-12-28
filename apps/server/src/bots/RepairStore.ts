@@ -24,9 +24,24 @@ export const make = Effect.gen(function* () {
     return yield* decode(row.payload);
   }, Effect.mapError(storage));
   const at = Effect.fn("RepairStore.at")(function* (location: FixLocation) {
-    const rows = yield* sql<{ payload: string }>`SELECT payload FROM project_repairs
-      WHERE phase <> 'dismissed' AND (origin=${fixLocationKey(location)} OR worker_id=${location.kind === "thread" ? location.threadId : null})
-      ORDER BY created_at DESC,rowid DESC LIMIT 8`;
+    const origin = fixLocationKey(location);
+    const thread = location.kind === "thread" ? location.threadId : null;
+    // Limit history, never live Stop controls. Match the exact run so a follow-up can't revive a card.
+    const rows = yield* sql<{ payload: string }>`
+      WITH recent AS (
+        SELECT rowid AS position FROM project_repairs
+        WHERE phase <> 'dismissed' AND (origin=${origin} OR worker_id=${thread})
+        ORDER BY created_at DESC,rowid DESC LIMIT 8
+      ), visible AS (
+        SELECT position FROM recent
+        UNION
+        SELECT job.rowid FROM orchestration_v2_projection_runs run
+          CROSS JOIN project_repairs job ON job.worker_id=run.thread_id
+        WHERE run.status IN ('queued','preparing','starting','running','waiting')
+          AND job.origin=${origin} AND job.phase='launched' AND run.run_id=json_extract(job.payload,'$.runId')
+      )
+      SELECT payload FROM project_repairs WHERE rowid IN visible ORDER BY created_at DESC,rowid DESC
+    `;
     return yield* Effect.forEach(rows, (row) => decode(row.payload));
   }, Effect.mapError(storage));
   const save = Effect.fn("RepairStore.save")(function* (
