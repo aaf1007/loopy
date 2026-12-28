@@ -127,7 +127,7 @@ function DialogPopup({
   children,
   showCloseButton = true,
   variant = "default",
-  bottomStickOnMobile = variant !== "conversation",
+  bottomStickOnMobile: stickOnMobile,
   mediaControlsPlacement = "outside",
   ...props
 }: DialogPrimitive.Popup.Props & {
@@ -137,6 +137,7 @@ function DialogPopup({
   mediaControlsPlacement?: "inside" | "outside";
 }) {
   const gt = useGT();
+  const bottomStickOnMobile = stickOnMobile ?? variant !== "conversation";
   const { popupRef, initialFocus } = useDialogActionInitialFocus();
   const popup = useRender({
     ref: popupRef,
