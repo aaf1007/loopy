@@ -54,6 +54,7 @@ const incomplete = Effect.fail("incomplete" as const);
 const orIncomplete = <A>(value: Option.Option<A>) =>
   Option.match(value, { onNone: () => incomplete, onSome: Effect.succeed });
 
+export const profilePrefix = (kind: BriefSource["kind"]) => `${kind}-`;
 const pageSize = 50;
 const lookupPages = 4;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -135,7 +136,7 @@ export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
     if (Option.isNone(profile)) return yield* Effect.fail("denied" as const);
     const { id, email } = profile.value;
     // The key carries the account, so replies and checkpoints can never pass to another one.
-    const key = `${kind}-${yield* hash([kind, id, email.toLowerCase()].join("\n"))}`;
+    const key = profilePrefix(kind) + (yield* hash([kind, id, email.toLowerCase()].join("\n")));
     return { kind, key, account: email };
   });
   const verified = Effect.fn("GoogleReader.verified")(function* <A>(

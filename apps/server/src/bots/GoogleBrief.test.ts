@@ -268,3 +268,40 @@ it.effect("does not call a reply missing when the Inbox lookup runs out of pages
     assert.isUndefined(restored.drafts[0]?.missing);
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect.each([
+  { kind: "mail", tool: "gmail.get_profile" },
+  { kind: "calendar", tool: "google_calendar.get_profile" },
+])("connect rechecks only the selected $kind profile", ({ kind, tool }) =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { service } = yield* setup(host);
+    const result = yield* service.manage({ action: "check" });
+    const key = result.find((account) => account.kind === kind)!.found!.key;
+    host.calls.length = 0;
+    yield* service.manage({ action: "connect", keys: [key] });
+    assert.deepEqual(
+      host.calls.map(([name]) => name),
+      [tool],
+    );
+    assert.deepEqual(
+      (yield* service.access).sources.map((source) => source.key),
+      [key],
+    );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a pending connect cannot undo a disconnect from a second client", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { service, connect } = yield* setup(host);
+    const [mail, calendar] = (yield* connect).sources;
+    const key = mail!.key;
+    host.onProfile = service
+      .manage({ action: "disconnect", key })
+      .pipe(Effect.asVoid, Effect.orDie);
+    const error = yield* service.manage({ action: "connect", keys: [key] }).pipe(Effect.flip);
+    assert.strictEqual(error.code, "conflict");
+    assert.deepEqual((yield* service.access).sources, [calendar!]);
+  }).pipe(Effect.provide(layer)),
+);

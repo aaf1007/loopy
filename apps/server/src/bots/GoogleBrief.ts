@@ -82,9 +82,11 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
         }),
       ),
     ).pipe(Effect.provideService(Digest.Digest, digest));
-  const check = Effect.gen(function* () {
+  const check = Effect.fn("GoogleBrief.check")(function* (
+    selected: readonly BriefSource["kind"][],
+  ) {
     const { identify } = yield* session(Effect.void);
-    return yield* Effect.forEach(kinds, (kind) =>
+    return yield* Effect.forEach(selected, (kind) =>
       identify(kind).pipe(
         Effect.match({
           onSuccess: ({ key, account }): BriefGoogleAccount => ({
@@ -100,17 +102,24 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
         }),
       ),
     );
-  }).pipe(Effect.scoped);
+  }, Effect.scoped);
   const save = Effect.fn("GoogleBrief.save")(
-    function* (update: (sources: readonly BriefSource[]) => readonly BriefSource[]) {
-      const version = yield* random.uuidV4();
-      const next = { version, sources: update((yield* access).sources) };
-      yield* store.set(STORE, new TextEncoder().encode(yield* encode(next)));
+    function* (
+      update: (sources: readonly BriefSource[]) => readonly BriefSource[],
+      expectedVersion?: string,
+    ) {
+      const current = yield* access;
+      if (expectedVersion !== undefined && current.version !== expectedVersion)
+        return yield* changed();
+      const next = { version: yield* random.uuidV4(), sources: update(current.sources) };
+      yield* encode(next).pipe(
+        Effect.flatMap((value) => store.set(STORE, new TextEncoder().encode(value))),
+        Effect.mapError(unsaved),
+      );
       yield* SubscriptionRef.set(state, { ...next, unavailable: false });
     },
     Effect.uninterruptible,
     writes.withPermits(1),
-    Effect.mapError(unsaved),
   );
   const manage = Effect.fn("GoogleBrief.manage")(function* (
     input: BriefGoogleInput,
@@ -119,18 +128,25 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
       yield* save((sources) => sources.filter((source) => source.key !== input.key));
       return [];
     }
-    const accounts = yield* check;
-    if (input.action === "check") return accounts;
+    if (input.action === "check") return yield* check(kinds);
+    const { version } = yield* access;
+    const selected = kinds.filter((kind) =>
+      input.keys.some((key) => key.startsWith(GoogleReader.profilePrefix(kind))),
+    );
+    const accounts = yield* check(selected);
     const chosen = accounts.flatMap(({ kind, found }): BriefSource[] =>
       found && input.keys.includes(found.key)
         ? [{ ...found, kind, revision: 1, label: labels[kind], sample: false }]
         : [],
     );
     if (chosen.length !== new Set(input.keys).size) return yield* changed();
-    yield* save((sources) => [
-      ...sources.filter((source) => !chosen.some((item) => item.kind === source.kind)),
-      ...chosen,
-    ]);
+    yield* save(
+      (sources) => [
+        ...sources.filter((source) => !chosen.some((item) => item.kind === source.kind)),
+        ...chosen,
+      ],
+      version,
+    );
     return accounts;
   });
   return { access, changes: SubscriptionRef.changes(state), session, manage };

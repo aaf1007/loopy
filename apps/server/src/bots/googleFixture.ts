@@ -37,6 +37,7 @@ export function googleHost() {
     calendarIssue: null as GoogleAppIssue | null,
     mail: [{ emails: [mail("m1", "t1", now)] }] as unknown[],
     events: [{ events: [] }] as unknown[],
+    onProfile: Effect.void as Effect.Effect<void>,
     onSearch: Effect.void as Effect.Effect<void>,
     open: Effect.sync((): GoogleAppReader => {
       host.opened++;
@@ -45,7 +46,10 @@ export function googleHost() {
           calls.push([tool, input]);
           if (tool.startsWith("google_calendar") && host.calendarIssue)
             return yield* Effect.fail(host.calendarIssue);
-          if (tool.endsWith("get_profile")) return host.profile;
+          if (tool.endsWith("get_profile")) {
+            yield* host.onProfile;
+            return host.profile;
+          }
           yield* host.onSearch;
           const pages = tool === "gmail.search_emails" ? host.mail : host.events;
           return pages[Number(input.next_page_token ?? 0)];
