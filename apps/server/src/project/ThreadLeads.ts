@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerEnvironmentIdentity } from "../environment/ServerEnvironment.ts";
+import * as LeadWorkers from "./LeadWorkers.ts";
 import * as LeadMembership from "./LeadMembership.ts";
 import { ManagedProjectFolders } from "./ManagedProjectFolders.ts";
 
@@ -33,6 +34,7 @@ const decodeAssignment = Schema.decodeUnknownEffect(Schema.fromJsonString(LeadAs
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const approveWorkers = yield* LeadWorkers.make;
   const membership = yield* LeadMembership.LeadMembership;
   const environmentId = yield* (yield* ServerEnvironmentIdentity).getEnvironmentId;
   const folders = yield* ManagedProjectFolders;
@@ -148,13 +150,16 @@ const make = Effect.gen(function* () {
         return yield* new ThreadLeadError({ reason: "unavailable" });
       }
       const scratch = Option.getOrNull(yield* folders.scratchRoot);
+      const accessible = sql`
+        SELECT thread_id FROM (${eligible(scratch)})
+        WHERE project_id = ${projectId} AND ${sql.in("thread_id", ids)}
+      `;
+      if (change.type === "approveWorkers") {
+        return yield* approveWorkers({ ...input, change }, accessible);
+      }
       yield* sql.withTransaction(
         Effect.gen(function* () {
-          const accessible = yield* sql`
-            SELECT thread_id FROM (${eligible(scratch)})
-            WHERE project_id = ${projectId} AND ${sql.in("thread_id", ids)}
-          `;
-          if (accessible.length !== ids.length)
+          if ((yield* accessible).length !== ids.length)
             return yield* new ThreadLeadError({ reason: "unavailable" });
           const [current] = yield* sql<{ revision: number; completed: number }>`
             SELECT revision, completed FROM thread_leads

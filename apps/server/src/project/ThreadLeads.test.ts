@@ -1,3 +1,8 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as Bots from "../bots/BotService.ts";
+import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
+import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import * as Providers from "../provider/testUtils/providerRegistryMock.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -34,7 +39,12 @@ const services = Layer.merge(
   EventSink.layer.pipe(Layer.provideMerge(Layer.merge(EventStore.layer, ProjectionStore.layer))),
   ThreadLeads.layer.pipe(
     Layer.provide(
-      Layer.merge(
+      Layer.mergeAll(
+        NodeCrypto.layer,
+        Layer.mock(Bots.BotService)({}),
+        Layer.mock(Launch.ThreadLaunchService)({}),
+        Layer.mock(Threads.ThreadManagementService)({}),
+        Providers.layer(),
         Layer.succeed(ServerEnvironmentIdentity, {
           getEnvironmentId: Effect.succeed(environmentId),
         }),

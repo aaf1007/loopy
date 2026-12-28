@@ -294,6 +294,7 @@ export const make = Effect.gen(function* () {
       ignoredFileSearch: true,
       triage: true,
       threadLeads: true,
+      leadWorkers: true,
       agentSettingsChanges: true,
       oneTimeSchedules: true,
       freshContext: true,

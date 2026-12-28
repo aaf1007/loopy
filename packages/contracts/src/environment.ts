@@ -249,6 +249,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Keeps more than one account per standalone issue tracker; older servers keep one. */
   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
   threadLeads: Schema.optionalKey(Schema.Boolean),
+  leadWorkers: Schema.optionalKey(Schema.Boolean),
   /** Lists settings agents changed, for the user to undo or keep. */
   agentSettingsChanges: Schema.optionalKey(Schema.Boolean),
 });

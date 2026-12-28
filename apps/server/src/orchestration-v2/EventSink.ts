@@ -459,6 +459,14 @@ const layerBase: Layer.Layer<
         for (const { event } of storedEvents) {
           if (event.type === "thread.archived" || event.type === "thread.deleted") {
             yield* leadMembership.removeThread(event.threadId);
+          } else if (
+            event.type === "run.updated" &&
+            event.payload.ordinal === 1 &&
+            ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(
+              event.payload.status,
+            )
+          ) {
+            yield* leadMembership.refreshWorker(event.threadId, event.payload.id);
           }
         }
         const sequence = storedEvents.at(-1)?.sequence;
@@ -829,11 +837,24 @@ const layerBase: Layer.Layer<
 
           // Bot settings can change after binding, while the workspace is being prepared.
           if (input.commandType === "thread.create") {
-            const bot = input.events.find((event) => event.type === "thread.created")?.payload.bot;
+            const created = input.events.find((event) => event.type === "thread.created")?.payload;
+            const bot = created?.bot;
             if (bot) {
               const matches =
                 yield* sql`SELECT 1 FROM bot_profiles WHERE id=${bot.id} AND revision=${bot.revision}`;
               if (!matches.length) return yield* reject("The selected bot has changed.");
+            }
+            // Bind the first run in the same commit as creation. A concurrent edit or stop wins
+            // even when it arrives after launch preflight, before this worker owns a conversation.
+            const revision = yield* LeadMembership.ApprovedLeadRevision;
+            if (revision !== undefined) {
+              const run = input.events.find((event) => event.type === "run.created")?.payload;
+              if (
+                !created ||
+                run?.workspacePreparation?.type !== "worktree" ||
+                !(yield* leadMembership.attach(input.threadId, run.id, revision, created.projectId))
+              )
+                return yield* reject("The Lead approval is no longer current.");
             }
           }
 

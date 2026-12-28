@@ -24,12 +24,17 @@ const WorkerBot = Schema.Struct({
   revision: PositiveInt,
 });
 
-export const LeadAssignment = Schema.Struct({
-  requestId: RequestId,
+const Assignment = Schema.Struct({
   task: Task,
-  bot: Schema.NullOr(Schema.Struct({ ...WorkerBot.fields, name: BotSummary.fields.name })),
+  bot: Schema.NullOr(WorkerBot),
   instanceId: ProviderInstanceId,
   model: TrimmedNonEmptyString,
+});
+
+export const LeadAssignment = Schema.Struct({
+  ...Assignment.fields,
+  requestId: RequestId,
+  bot: Schema.NullOr(Schema.Struct({ ...WorkerBot.fields, name: BotSummary.fields.name })),
 });
 
 const LeadWorker = Schema.Struct({
@@ -66,6 +71,11 @@ export const ThreadLeadWrite = Schema.Struct({
       type: Schema.Literals(["promote", "edit"]),
       goal: Goal,
       links: Schema.Array(ScopedThreadRef).check(Schema.isMaxLength(LEAD_LINK_LIMIT)),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("approveWorkers"),
+      requestId: RequestId,
+      tasks: Schema.Array(Assignment).check(Schema.isMinLength(2), Schema.isMaxLength(3)),
     }),
     Schema.Struct({ type: Schema.Literals(["complete", "reopen", "stop"]) }),
   ]),
