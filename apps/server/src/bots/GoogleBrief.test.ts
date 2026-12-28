@@ -114,6 +114,14 @@ it.effect("asks to review a kept reply when its thread gets a newer Inbox messag
       first.entries.map((item) => item.id),
       ["t2", "t1"],
     );
+    // The panel only lists messages that have a decision.
+    assert.deepEqual(
+      first.decisions.map((item) => [item.entry, item.kind]),
+      [
+        ["t2", "reply"],
+        ["t1", "reply"],
+      ],
+    );
     assert.strictEqual(first.entries[0]?.excerpt, "sam@example.invalid\nCan't open it");
     assert.deepInclude(host.calls.find(([tool]) => tool === "gmail.search_emails")![1], {
       label_ids: ["INBOX"],
