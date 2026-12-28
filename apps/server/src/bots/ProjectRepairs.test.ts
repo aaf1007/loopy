@@ -1,0 +1,188 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { assert, it } from "@effect/vitest";
+import {
+  RunId,
+  ThreadId,
+  type ProjectRepair,
+  type OrchestrationV2RunStatus,
+} from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import { denied } from "./checkout/FixAuthority.ts";
+import { proposal } from "./repair.testkit.ts";
+import * as Store from "./RepairStore.ts";
+import * as Repairs from "./ProjectRepairs.ts";
+const layer = Layer.mergeAll(Sqlite.layerMemory, NodeCrypto.layer);
+const request = {
+  ...proposal,
+  check: { path: "cart.ts", text: "due", expectation: "contains" as const },
+};
+const before = { passed: false, checkedAt: proposal.createdAt, revision: "e".repeat(64) };
+const after = { ...before, passed: true, revision: "f".repeat(64) };
+const runId = RunId.make("first");
+
+const setup = Effect.gen(function* () {
+  const state = {
+    status: "running" as OrchestrationV2RunStatus,
+    permission: true,
+    attempts: 0,
+    stops: 0,
+    providerRevision: proposal.providerRevision,
+    baseSha: proposal.baseSha,
+    reproduces: true,
+  };
+  const prepared = yield* Deferred.make<void>();
+  const proceed = yield* Deferred.make<void>();
+  const access = () =>
+    state.permission
+      ? Effect.succeed({
+          workerName: null,
+          workspaceRoot: proposal.workspaceRoot,
+          projectTitle: proposal.projectTitle,
+          providerRevision: state.providerRevision,
+        })
+      : Effect.fail(denied());
+  const inputs = {
+    authority: { access, visible: () => Effect.as(access(), undefined), changes: Stream.empty },
+    checks: {
+      baseline: () =>
+        Effect.succeed({
+          identity: proposal.identity,
+          baseSha: state.baseSha,
+          before: state.reproduces ? before : after,
+        }),
+      verify: () => Effect.succeed(state.attempts ? after : before),
+    },
+    worker: {
+      prepare: () =>
+        Deferred.succeed(prepared, undefined).pipe(
+          Effect.andThen(Deferred.await(proceed)),
+          Effect.as("/private"),
+        ),
+      start: (_job: ProjectRepair, validate: Effect.Effect<void, ReturnType<typeof denied>>) =>
+        validate.pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              state.attempts++;
+              return runId;
+            }),
+          ),
+        ),
+      stop: (job: ProjectRepair) =>
+        Effect.sync(() => {
+          assert.strictEqual(job.runId, runId);
+          state.stops++;
+          return undefined;
+        }),
+      current: () =>
+        state.attempts
+          ? Effect.succeed({ id: runId, status: state.status })
+          : Effect.fail(denied()),
+      changes: () => Stream.empty,
+    },
+  };
+  const api = yield* Repairs.make(inputs);
+  const create = api.action({ action: "propose", request });
+  const { id } = yield* create;
+  const approve = api.action({ action: "approve", id });
+  const resume = Deferred.succeed(proceed, undefined);
+  const observe = (phase: ProjectRepair["phase"]) =>
+    api.feed(request.origin).pipe(
+      Stream.filter((rows) => rows[0]?.job.phase === phase),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    );
+  return {
+    state,
+    api,
+    approve,
+    create,
+    id,
+    resume,
+    prepared: Deferred.await(prepared),
+    observe,
+    inputs,
+  };
+});
+
+it.effect("claims once, shows the original run, and checks only a completed worker", () =>
+  Effect.gen(function* () {
+    const { state, api, approve, id, resume, observe } = yield* setup;
+    const claims = yield* Effect.all([Effect.result(approve), Effect.result(approve)], {
+      concurrency: 2,
+    });
+    assert.lengthOf(
+      claims.filter((r) => r._tag === "Success"),
+      1,
+    );
+    yield* resume;
+    const [item] = yield* observe("launched");
+    assert.strictEqual(item?.status, "running");
+    assert.notProperty(item?.job, "providerRevision");
+    assert.strictEqual(state.attempts, 1);
+    const check = api.action({ action: "check", id });
+    assert.isTrue(yield* Effect.isFailure(check));
+    yield* api.action({ action: "stop", id });
+    assert.strictEqual(state.stops, 1);
+    state.status = "completed";
+    assert.deepEqual((yield* check).observation, after);
+    state.permission = false;
+    assert.isTrue(yield* Effect.isFailure(check));
+    assert.deepEqual(
+      yield* api.feed(request.origin).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+      [],
+    );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a changed source, provider, or expired approval cannot start work", () =>
+  Effect.gen(function* () {
+    const { state, create, approve } = yield* setup;
+    state.baseSha = "c".repeat(40);
+    assert.isTrue(yield* Effect.isFailure(approve));
+    state.baseSha = proposal.baseSha;
+    state.providerRevision = "d".repeat(64);
+    assert.isTrue(yield* Effect.isFailure(approve));
+    state.providerRevision = proposal.providerRevision;
+    yield* TestClock.adjust("10 minutes");
+    assert.isTrue(yield* Effect.isFailure(approve));
+    state.reproduces = false;
+    assert.strictEqual((yield* create.pipe(Effect.flip)).code, "invalid");
+    assert.strictEqual(state.attempts, 0);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["stop", "switch"])("refuses dispatch after %s during checkout", (action) =>
+  Effect.gen(function* () {
+    const { id, state, api, approve, resume, prepared, observe } = yield* setup;
+    yield* approve;
+    yield* prepared;
+    if (action === "stop") yield* api.action({ action: "stop", id });
+    else state.providerRevision = "f".repeat(64);
+    yield* resume;
+    yield* observe("interrupted");
+    assert.strictEqual(state.attempts, 0);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("recovers a launch already accepted before restart without dispatching twice", () =>
+  Effect.gen(function* () {
+    const { state, inputs, id } = yield* setup;
+    const store = yield* Store.make;
+    const starting = {
+      ...(yield* store.get(id)),
+      threadId: ThreadId.make("worker"),
+      phase: "starting" as const,
+    };
+    yield* store.save(starting, "pending");
+    state.attempts = 1;
+    yield* Repairs.make(inputs);
+    assert.strictEqual((yield* store.get(id)).runId, runId);
+    assert.strictEqual(state.attempts, 1);
+  }).pipe(Effect.provide(layer)),
+);

@@ -1,0 +1,217 @@
+import {
+  BotError,
+  ThreadId,
+  type FixLocation,
+  type ProjectRepair,
+  type RepairAction,
+  type RepairItem,
+  type RepairReceipt,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { denied } from "./checkout/FixAuthority.ts";
+import { conflict } from "./checkout/FixStore.ts";
+import type * as Authority from "./RepairAuthority.ts";
+import type * as Checks from "./ProjectChecks.ts";
+import * as Store from "./RepairStore.ts";
+import * as Worker from "./RepairWorker.ts";
+
+const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+
+export const make = Effect.fn("ProjectRepairs.make")(function* ({
+  authority,
+  checks,
+  worker,
+}: {
+  authority: Pick<Effect.Success<typeof Authority.make>, "access" | "visible" | "changes">;
+  checks: Effect.Success<typeof Checks.make>;
+  worker: Effect.Success<typeof Worker.make>;
+}) {
+  const jobs = yield* Store.make;
+  const scope = yield* Effect.scope;
+  const random = yield* SecureRandom.SecureRandom;
+  const lock = yield* Semaphore.make(1);
+
+  const valid = Effect.fn("ProjectRepairs.valid")(function* (job: ProjectRepair) {
+    const permission = yield* authority.access(job);
+    if (
+      permission.workspaceRoot !== job.workspaceRoot ||
+      permission.providerRevision !== job.providerRevision ||
+      permission.workerName !== job.workerName ||
+      permission.projectTitle !== job.projectTitle ||
+      job.expiresAt <= (yield* now)
+    )
+      return yield* denied();
+  });
+
+  const confirm = Effect.fn("ProjectRepairs.confirm")(function* (job: ProjectRepair) {
+    yield* valid(job);
+    const base = yield* checks.baseline(job.workspaceRoot, job.check);
+    if (
+      base.baseSha !== job.baseSha ||
+      base.identity !== job.identity ||
+      base.before?.revision !== job.before?.revision
+    )
+      return yield* conflict();
+  });
+
+  // A provider may have accepted the message just before the connection dropped. Never send it a second time.
+  const reconcile = Effect.fn("ProjectRepairs.reconcile")(function* (job: ProjectRepair) {
+    const run = yield* worker.current(job).pipe(Effect.option);
+    const next: ProjectRepair =
+      run._tag === "Some"
+        ? { ...job, phase: "launched", runId: run.value.id }
+        : { ...job, phase: "interrupted", threadId: null };
+    yield* jobs.save(next, "starting");
+  });
+  for (const job of yield* jobs.starting) yield* reconcile(job);
+
+  const dispatch = Effect.fn("ProjectRepairs.dispatch")(function* (start: ProjectRepair) {
+    const worktreePath = yield* worker.prepare(start);
+    yield* lock.withPermits(1)(
+      Effect.gen(function* () {
+        const job = yield* jobs.save({ ...start, worktreePath }, "starting");
+        if (job.check) {
+          const snapshot = yield* checks.verify({
+            ...job,
+            worktreePath,
+            jobId: job.id,
+            check: job.check,
+          });
+          if (snapshot.revision !== job.before?.revision) return yield* conflict();
+        }
+        const runId = yield* worker.start(job, valid(job));
+        yield* jobs.save({ ...job, runId, phase: "launched" }, "starting");
+      }),
+    );
+  });
+
+  const approve = Effect.fn("ProjectRepairs.approve")(function* (job: ProjectRepair) {
+    if (job.phase !== "pending") return yield* conflict();
+    yield* confirm(job);
+    const start = yield* jobs.save(
+      { ...job, phase: "starting", threadId: ThreadId.make("repair-" + job.id) },
+      "pending",
+    );
+    yield* dispatch(start).pipe(
+      Effect.catchCause(() =>
+        Effect.gen(function* () {
+          const current = yield* jobs.get(job.id);
+          if (current.phase === "starting") yield* reconcile(current);
+        }),
+      ),
+      Effect.forkIn(scope),
+    );
+  }, Effect.uninterruptible);
+
+  const action = Effect.fn("ProjectRepairs.action")(function* (
+    input: RepairAction,
+  ): Effect.fn.Return<RepairReceipt, BotError> {
+    if (input.action === "propose") {
+      const request = input.request;
+      const access = yield* authority.access(request);
+      const base = yield* checks.baseline(access.workspaceRoot, request.check);
+      if (base.before?.passed)
+        return yield* new BotError({
+          code: "invalid",
+          message: "The selected file already passes. Check the expected text.",
+        });
+      const at = yield* DateTime.now;
+      const createdAt = DateTime.formatIso(at);
+      const pending = (yield* jobs.at(request.origin)).find((j) => j.phase === "pending");
+      if (
+        pending &&
+        (pending.expiresAt <= createdAt || (yield* Effect.isFailure(authority.visible(pending))))
+      )
+        yield* jobs.save({ ...pending, phase: "dismissed" }, "pending");
+      const id = yield* random.uuidV4();
+      yield* jobs.save(
+        {
+          ...request,
+          ...access,
+          ...base,
+          id,
+          phase: "pending",
+          createdAt,
+          expiresAt: DateTime.formatIso(DateTime.add(at, { minutes: 10 })),
+          worktreePath: null,
+          threadId: null,
+          runId: null,
+        },
+        null,
+      );
+      return { id };
+    }
+    const { id } = input;
+    const job = yield* jobs.get(id);
+    if (job.phase === "dismissed") return yield* conflict();
+    yield* authority.visible(job);
+    if (input.action === "approve") {
+      yield* approve(job);
+    } else if (input.action === "stop") {
+      yield* lock.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* jobs.get(id);
+          if (current.phase === "starting")
+            yield* jobs.save({ ...current, phase: "interrupted", threadId: null }, "starting");
+          else if (current.phase === "launched") yield* worker.stop(current);
+          else return yield* conflict();
+        }),
+      );
+    } else if (input.action === "dismiss") {
+      if (
+        job.phase === "starting" ||
+        (job.phase === "launched" && Worker.active((yield* worker.current(job)).status))
+      )
+        return yield* conflict();
+      yield* jobs.save({ ...job, phase: "dismissed" }, job.phase);
+    } else {
+      if (
+        !job.check ||
+        !job.worktreePath ||
+        job.phase !== "launched" ||
+        (yield* worker.current(job)).status !== "completed"
+      )
+        return yield* conflict();
+      const observation = yield* checks.verify({
+        ...job,
+        jobId: id,
+        worktreePath: job.worktreePath,
+        check: job.check,
+      });
+      yield* authority.visible(job);
+      return { id, observation };
+    }
+    return { id };
+  });
+
+  const view = Effect.fn("ProjectRepairs.view")(function* (
+    job: ProjectRepair,
+  ): Effect.fn.Return<RepairItem, BotError> {
+    yield* authority.visible(job);
+    const status = job.phase === "launched" ? (yield* worker.current(job)).status : null;
+    const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;
+    return { job: visible, status };
+  });
+  const feed = (location: FixLocation) =>
+    jobs.observe(location).pipe(
+      Stream.switchMap((records) => {
+        if (!records.length) return Stream.make([] as RepairItem[]);
+        return Stream.merge(
+          Stream.make(undefined),
+          Stream.merge(authority.changes, worker.changes(records)),
+        ).pipe(
+          Stream.mapEffect(() =>
+            Effect.forEach(records, (job) => view(job).pipe(Effect.orElseSucceed(() => null)), {
+              concurrency: 2,
+            }),
+          ),
+          Stream.map((rows) => rows.filter((item) => item !== null)),
+        );
+      }),
+    );
+  return { action, feed };
+});

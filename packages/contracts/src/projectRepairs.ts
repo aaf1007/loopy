@@ -4,6 +4,7 @@ import { BotWriteResult } from "./bots.ts";
 import { ChatImageAttachment } from "./chatAttachment.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2RunStatus } from "./orchestrationV2.ts";
 import { FixOrigin } from "./privateFixes.ts";
 import { ProjectCheck, ProjectObservation } from "./projectChecks.ts";
 
@@ -36,3 +37,28 @@ export const ProjectRepair = Schema.Struct({
   runId: Schema.NullOr(RunId),
 });
 export type ProjectRepair = typeof ProjectRepair.Type;
+
+const {
+  providerRevision: _providerRevision,
+  identity: _identity,
+  ...publicFields
+} = ProjectRepair.fields;
+export const RepairItem = Schema.Struct({
+  job: Schema.Struct(publicFields),
+  status: Schema.NullOr(OrchestrationV2RunStatus),
+});
+export type RepairItem = typeof RepairItem.Type;
+
+export const RepairAction = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("propose"), request: RepairProposal }),
+  Schema.Struct({
+    action: Schema.Literals(["approve", "dismiss", "stop", "check"]),
+    id: ProjectRepair.fields.id,
+  }),
+]);
+export type RepairAction = typeof RepairAction.Type;
+export const RepairReceipt = Schema.Struct({
+  id: ProjectRepair.fields.id,
+  observation: Schema.optionalKey(ProjectObservation),
+});
+export type RepairReceipt = typeof RepairReceipt.Type;

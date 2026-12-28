@@ -1,5 +1,6 @@
 import {
   BotError,
+  isProviderAvailable,
   resolveProjectProviderInstanceEnabled,
   type RepairProposal,
   type ServerProvider,
@@ -12,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Config from "../config.ts";
+import { isNativeMaintenanceCommand } from "../orchestration-v2/CommandPolicy.ts";
 import * as Claims from "../orchestration-v2/AttachmentClaims.ts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
@@ -22,16 +24,12 @@ import { BotService } from "./BotService.ts";
 import { hash } from "./checkout/Checkout.ts";
 import { denied, projectChanges, replay } from "./checkout/FixAuthority.ts";
 
-export function supportsRepair(
-  provider: Pick<
-    ServerProvider,
-    "enabled" | "driver" | "instanceId" | "status" | "auth" | "models"
-  >,
-  model: string,
-  dev: boolean,
-) {
+export function supportsRepair(provider: ServerProvider, model: string, dev: boolean) {
   if (
     !provider.enabled ||
+    !provider.installed ||
+    !isProviderAvailable(provider) ||
+    provider.supportedRuntimeModes?.includes("approval-required") === false ||
     provider.status !== "ready" ||
     !provider.models.some((m) => m.slug === model)
   )
@@ -80,6 +78,7 @@ export const make = Effect.gen(function* () {
 
   const access = Effect.fn("RepairAuthority.access")(function* (input: RepairProposal) {
     const { worker, projectId, modelSelection, origin, screenshot } = input;
+    if (isNativeMaintenanceCommand({ text: input.task, attachments: [] })) return yield* denied();
     const project = yield* scope(origin, projectId);
     const host = yield* settings.getSettings;
     const { instanceId, model } = modelSelection;

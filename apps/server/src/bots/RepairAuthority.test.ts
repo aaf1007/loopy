@@ -83,6 +83,8 @@ it("requires an enabled signed-in model, with Replay confined to development", (
   assert.isTrue(supports({}));
   assert.isTrue(supports({ driver: ProviderDriverKind.make("claudeAgent") }));
   assert.isFalse(supports({ enabled: false }));
+  assert.isFalse(supports({ installed: false }));
+  assert.isFalse(supports({ supportedRuntimeModes: ["full-access"] }));
   assert.isFalse(supports({ models: [] }));
   assert.isFalse(supports({ auth: { status: "unknown" } }));
   const replay = {
@@ -144,6 +146,7 @@ it.effect("pins provider and bot identity, rejecting changed scopes and complete
     assert.notEqual((yield* authority.access(request)).providerRevision, first.providerRevision);
     for (const input of [
       { worker: { ...worker, revision: 2 } },
+      { task: "/logout" },
       { origin: { ...origin, leadRevision: 2 } },
       { projectId: ProjectId.make("other") },
       { modelSelection: { instanceId, model: "unknown" } },

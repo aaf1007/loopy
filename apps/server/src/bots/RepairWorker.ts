@@ -113,6 +113,6 @@ export const make = Effect.gen(function* () {
   return { prepare, start, current, stop, changes };
 });
 
-function active(status: OrchestrationV2RunStatus) {
+export function active(status: OrchestrationV2RunStatus) {
   return ["preparing", "queued", "starting", "running", "waiting"].includes(status);
 }
