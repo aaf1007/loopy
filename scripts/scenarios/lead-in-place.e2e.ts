@@ -86,7 +86,7 @@ test(
       await editor.fill("Friday notes in progress");
       const warning = screen.getByText(/Checkout in use by Peer review/);
       await warning.waitFor();
-      await browser.locator(row).waitFor();
+      await browser.locator(row).scrollIntoView();
       const box = (selector: string) =>
         browser.evaluate((selector) => {
           const { left, top, width, height } = document
