@@ -23,6 +23,7 @@ import { useReplyEdits } from "./BriefReply";
 import { BriefResults } from "./BriefResults";
 import { GoogleSources } from "./GoogleSources";
 import { Input } from "../ui/input";
+import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -117,6 +118,9 @@ function Brief({
   const [result, setResult] = useState<BotBriefResult | null>(null);
   const [apps, setApps] = useState<BriefAppsResult | null>(null);
   const [sourceKeys, setSourceKeys] = useState<readonly string[]>([]);
+  const [googleKeys, setGoogleKeys] = useState<readonly string[]>([]);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const pendingGoogle = googleKeys.length > 0;
   const sources = access?.sources.filter((source) => sourceKeys.includes(source.key)) ?? [];
   const edits = useReplyEdits();
   const [manual, setManual] = useState(false);
@@ -130,6 +134,15 @@ function Brief({
   const [sample, setSample] = useState(false);
   const read = useAtomCommand(serverEnvironment.botsBrief, { reportFailure: false });
   const missing = ids.some((id) => !projects.some((p) => p.id === id));
+  const missingSource = sources.length !== sourceKeys.length;
+  const canRun =
+    hasSelection &&
+    !missing &&
+    !missingSource &&
+    !reading &&
+    !googleBusy &&
+    !pendingGoogle &&
+    (!requestApps || !!timeZone.trim());
   const select = (next: readonly ProjectId[]) => {
     edits.clear();
     setIds(next);
@@ -141,11 +154,12 @@ function Brief({
   function clear() {
     select([]);
     setSourceKeys([]);
+    setGoogleKeys([]);
     setManual(false);
     setText("");
   }
   async function run() {
-    if (reading || !hasSelection || missing) return;
+    if (!canRun) return;
     setReading(true);
     setFailed(false);
     const mail = sources.find((item) => item.kind === "mail");
@@ -193,7 +207,7 @@ function Brief({
             projects.length > 0 &&
             access?.sources.some((s) => s.kind === "mail" && s.sample) && (
               <Button
-                size="xs"
+                size="pill"
                 variant="outline"
                 onClick={() => requestMorning({ environmentId, threadId })}
               >
@@ -212,6 +226,11 @@ function Brief({
         {missing && (
           <p role="alert" className="my-2 text-warning-foreground">
             {gt("A selected project is no longer available. Clear the selection to continue.")}
+          </p>
+        )}
+        {missingSource && (
+          <p role="alert" className="my-2 text-warning-foreground">
+            {gt("A selected source is unavailable. Check access or clear the selection.")}
           </p>
         )}
         {failed && (
@@ -244,17 +263,12 @@ function Brief({
               }
             />
             <div className="mt-2 flex flex-wrap items-center gap-1">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={reading || !hasSelection}
-                onClick={() => void run()}
-              >
+              <Button size="pill" variant="outline" disabled={!canRun} onClick={() => void run()}>
                 <RefreshCwIcon />
                 {gt("Refresh")}
               </Button>
               <Button
-                size="sm"
+                size="pill"
                 variant="ghost-muted"
                 disabled={reading}
                 onClick={() => select(ids)}
@@ -263,7 +277,7 @@ function Brief({
               </Button>
               {!!ids.length && (
                 <Button
-                  size="sm"
+                  size="pill"
                   variant="ghost-muted"
                   onClick={() =>
                     void navigate({
@@ -290,11 +304,11 @@ function Brief({
             {projects.length === 0 && (
               <p className="my-2">{gt("Add a project or try the example below.")}</p>
             )}
-            <div className="my-2 grid max-h-32 gap-1 overflow-y-auto">
+            <div className="my-2 grid max-h-32 grid-cols-1 gap-1 overflow-y-auto">
               {projects.map((p) => (
                 <label
                   key={p.id}
-                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-1 hover:bg-background"
+                  className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 hover:bg-background"
                 >
                   <Checkbox
                     checked={ids.includes(p.id)}
@@ -303,8 +317,17 @@ function Brief({
                       select(checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))
                     }
                   />
-                  <span className="truncate">{p.title}</span>
-                  <small className="truncate text-muted-foreground">{p.workspaceRoot}</small>
+                  <span className="max-w-1/2 shrink-0 truncate">{p.title}</span>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <small dir="rtl" className="min-w-0 truncate text-muted-foreground" />
+                      }
+                    >
+                      <bdi dir="ltr">{p.workspaceRoot}</bdi>
+                    </TooltipTrigger>
+                    <TooltipPopup>{p.workspaceRoot}</TooltipPopup>
+                  </Tooltip>
                 </label>
               ))}
             </div>
@@ -341,7 +364,7 @@ function Brief({
                       >
                         <Checkbox
                           checked={sources.some((item) => item.key === source.key)}
-                          disabled={manual || reading}
+                          disabled={manual || reading || googleBusy}
                           onCheckedChange={(checked) => {
                             const kept = sources.filter((item) =>
                               checked
@@ -369,8 +392,17 @@ function Brief({
                     host={host}
                     access={access}
                     disabled={manual || reading}
-                    onConnected={(keys) => {
-                      const live = sources.filter((item) => !item.sample);
+                    keys={googleKeys}
+                    setKeys={setGoogleKeys}
+                    busy={googleBusy}
+                    setBusy={setGoogleBusy}
+                    onDisconnected={(key) =>
+                      setSourceKeys((current) => current.filter((id) => id !== key))
+                    }
+                    onConnected={(keys, kinds) => {
+                      const live = sources.filter(
+                        (item) => !item.sample && !kinds.includes(item.kind),
+                      );
                       setSourceKeys([...live.map((item) => item.key), ...keys]);
                       setSample(false);
                     }}
@@ -379,9 +411,9 @@ function Brief({
                 {sources.length === 0 && (
                   <div className="mb-2">
                     <Button
-                      size="xs"
+                      size="pill"
                       variant="outline"
-                      disabled={reading}
+                      disabled={reading || googleBusy || pendingGoogle}
                       aria-pressed={manual}
                       onClick={() => {
                         setManual(!manual);
@@ -422,20 +454,31 @@ function Brief({
                 </p>
               </div>
             )}
+            {pendingGoogle && (
+              <p role="status" className="mb-2 text-xs text-muted-foreground">
+                {gt("Connect or deselect the Google sources first.")}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                size="sm"
-                disabled={reading || !hasSelection || missing || (requestApps && !timeZone.trim())}
+                size="pill"
+                variant={pendingGoogle ? "outline" : "inverse"}
+                disabled={!canRun}
                 onClick={() => void run()}
               >
                 {reading ? gt("Checking…") : gt("Run once")}
               </Button>
-              {hasSelection ? (
-                <Button size="sm" variant="ghost-muted" disabled={reading} onClick={clear}>
+              {hasSelection || pendingGoogle || missingSource ? (
+                <Button
+                  size="pill"
+                  variant="ghost-muted"
+                  disabled={reading || googleBusy}
+                  onClick={clear}
+                >
                   {gt("Clear selection")}
                 </Button>
               ) : (
-                <Button size="sm" variant="ghost-muted" onClick={() => setSample(!sample)}>
+                <Button size="pill" variant="ghost-muted" onClick={() => setSample(!sample)}>
                   {sample ? gt("Hide example") : gt("Show example")}
                 </Button>
               )}

@@ -855,7 +855,7 @@ it("connects Google only when asked and keeps the chosen project", async () => {
   using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
     google.push(input);
     if (input.action === "check") return Effect.succeed(found);
-    set(input.action === "connect" ? state("two", gmail, calendar) : state("four"));
+    if (input.action === "disconnect") set(state("four"));
     return Effect.succeed([]);
   });
   const reads: BriefAppsInput[] = [];
@@ -914,8 +914,24 @@ it("connects Google only when asked and keeps the chosen project", async () => {
   expect(google).toEqual([]);
   await check.click();
   await box(/Gmail Inbox/).click();
-  await box(/Primary Google Calendar/).click();
+  const calendarBox = box(/Primary Google Calendar/);
+  await calendarBox.click();
+  const runOnce = page.getByRole("button", { name: "Run once" });
+  await expect.element(runOnce).toBeDisabled();
+  await expect.element(page.getByText(/Connect or deselect/)).toBeVisible();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  for (const source of [calendarBox, box(/Gmail Inbox/), box(/render/), box(/Support/)]) {
+    await expect.element(source).not.toBeChecked();
+  }
+  await expect.element(runOnce).toBeDisabled();
+  await box(/render/).click();
+  await box(/Support/).click();
+  await box(/Gmail Inbox/).click();
+  await calendarBox.click();
   await page.getByRole("button", { name: "Connect selected" }).click();
+  await expect.element(page.getByText(/A selected source is unavailable/)).toBeVisible();
+  await expect.element(runOnce).toBeDisabled();
+  await act(async () => set(state("two", gmail, calendar)));
   await expect.element(box(/^Gmail Mail/)).toBeChecked();
   await expect.element(box(/^Google Calendar Calendar/)).toBeChecked();
   await expect.element(box(/render/)).toBeChecked();

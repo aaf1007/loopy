@@ -59,10 +59,13 @@ test(
       await button("Check Google access").click();
       await box(/Gmail Inbox.*alex@example.invalid/).click();
       await box(/Primary Google Calendar.*alex@example.invalid/).click();
+      await expect(button("Run once")).toBeDisabled();
       await app.screenshot("select");
       await button("Connect selected").click();
       await button("Disconnect Gmail").waitFor();
       await expect(box(/Delivery/)).toBeChecked();
+      await expect(button("Run once")).toBeEnabled();
+      await app.screenshot("connected");
       const profiles = ["gmail.get_profile", "google_calendar.get_profile"];
       expect(new Set(await runPromise(data.reads))).toEqual(new Set(profiles));
       await button("Run once").click();

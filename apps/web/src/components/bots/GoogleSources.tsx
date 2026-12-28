@@ -16,19 +16,27 @@ export function GoogleSources({
   host,
   access,
   disabled,
+  keys,
+  setKeys,
+  busy,
+  setBusy,
   onConnected,
+  onDisconnected,
 }: {
   environmentId: EnvironmentId;
   host: string;
   access: BriefAccess;
   disabled: boolean;
-  onConnected: (keys: readonly string[]) => void;
+  keys: readonly string[];
+  setKeys: (keys: readonly string[]) => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  onConnected: (keys: readonly string[], kinds: readonly BriefGoogleAccount["kind"][]) => void;
+  onDisconnected: (key: string) => void;
 }) {
   const gt = useGT();
   const manage = useAtomCommand(serverEnvironment.botsBriefGoogle, { reportFailure: false });
   const [accounts, setAccounts] = useState<readonly BriefGoogleAccount[]>([]);
-  const [keys, setKeys] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const connected = access.sources.filter((source) => !source.sample);
   const issues = {
@@ -42,9 +50,16 @@ export function GoogleSources({
     const ok = reply._tag === "Success";
     setBusy(false);
     setFailed(!ok);
-    setKeys([]);
-    setAccounts(ok && input.action === "check" ? reply.value : []);
-    if (ok && input.action === "connect") onConnected(input.keys);
+    if (!ok) return;
+    setAccounts(input.action === "check" ? reply.value : []);
+    if (input.action === "disconnect") onDisconnected(input.key);
+    if (input.action === "connect") {
+      const kinds = accounts.flatMap(({ kind, found }) =>
+        found && input.keys.includes(found.key) ? [kind] : [],
+      );
+      onConnected(input.keys, kinds);
+      setKeys([]);
+    }
   }
   return (
     <div role="group" aria-label={gt("Google access")} className="my-2 space-y-1 border-t pt-2">
@@ -104,7 +119,8 @@ export function GoogleSources({
       <div className="flex flex-wrap items-center gap-1">
         {keys.length > 0 && (
           <Button
-            size="xs"
+            size="pill"
+            variant="inverse"
             disabled={disabled || busy}
             onClick={() => void send({ action: "connect", keys })}
           >
@@ -112,9 +128,9 @@ export function GoogleSources({
           </Button>
         )}
         <Button
-          size="xs"
+          size="pill"
           variant="outline"
-          disabled={disabled || busy}
+          disabled={disabled || busy || keys.length > 0}
           onClick={() => void send({ action: "check" })}
         >
           {busy ? gt("Checking…") : gt("Check Google access")}
@@ -122,9 +138,9 @@ export function GoogleSources({
         {connected.map(({ key, label }) => (
           <Button
             key={key}
-            size="xs"
+            size="pill"
             variant="ghost-muted"
-            disabled={disabled || busy}
+            disabled={disabled || busy || keys.length > 0}
             onClick={() => void send({ action: "disconnect", key })}
           >
             {gt("Disconnect {source}", { source: label })}
