@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  supportsRepair,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -20,7 +21,7 @@ import { ThreadLeads } from "../project/ThreadLeads.ts";
 import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { BotService } from "./BotService.ts";
-import { make, supportsRepair } from "./RepairAuthority.ts";
+import { make } from "./RepairAuthority.ts";
 
 const now = "2026-12-28T08:00:00.000Z";
 const instanceId = ProviderInstanceId.make("codex");

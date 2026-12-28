@@ -5,6 +5,7 @@ import { ChatImageAttachment } from "./chatAttachment.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2RunStatus } from "./orchestrationV2.ts";
+import { isProviderAvailable, type ServerProvider } from "./server.ts";
 import { FixOrigin } from "./privateFixes.ts";
 import { ProjectCheck, ProjectObservation } from "./projectChecks.ts";
 
@@ -69,3 +70,27 @@ export const RepairReceipt = Schema.Struct({
   observation: Schema.optionalKey(ProjectObservation),
 });
 export type RepairReceipt = typeof RepairReceipt.Type;
+
+export function supportsRepair(provider: ServerProvider, model: string | undefined, dev: boolean) {
+  if (
+    !provider.enabled ||
+    !provider.installed ||
+    !isProviderAvailable(provider) ||
+    provider.supportedRuntimeModes?.includes("approval-required") === false ||
+    provider.status !== "ready" ||
+    !provider.models.length ||
+    (model !== undefined && !provider.models.some((m) => m.slug === model))
+  )
+    return false;
+  if (provider.instanceId === "devReplay" && provider.driver === "acpRegistry") return dev;
+  return (
+    (provider.driver === "codex" || provider.driver === "claudeAgent") &&
+    provider.auth.status === "authenticated"
+  );
+}
+
+export function repairRunActive(status: typeof OrchestrationV2RunStatus.Type | null) {
+  return (
+    status !== null && ["preparing", "queued", "starting", "running", "waiting"].includes(status)
+  );
+}

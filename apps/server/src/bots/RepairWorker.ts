@@ -3,7 +3,7 @@ import {
   CommandId,
   MessageId,
   type ProjectRepair,
-  type OrchestrationV2RunStatus,
+  repairRunActive,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -92,7 +92,7 @@ export const make = Effect.gen(function* () {
       (thread.bot?.id ?? null) !== (job.worker?.id ?? null),
     );
     const waiting =
-      active(run.status) &&
+      repairRunActive(run.status) &&
       turnItems.some(
         (item) =>
           item.runId === run.id &&
@@ -103,7 +103,7 @@ export const make = Effect.gen(function* () {
   const stop = Effect.fn("RepairWorker.stop")(function* (job: ProjectRepair) {
     if (!job.threadId || !job.runId) return yield* denied();
     const run = yield* current(job);
-    if (!active(run.status)) return;
+    if (!repairRunActive(run.status)) return;
     yield* engine.dispatch({
       type: "run.interrupt",
       commandId: CommandId.make("repair-stop-" + run.id),
@@ -127,7 +127,3 @@ export const make = Effect.gen(function* () {
     );
   return { prepare, start, current, stop, changes };
 });
-
-export function active(status: OrchestrationV2RunStatus) {
-  return ["preparing", "queued", "starting", "running", "waiting"].includes(status);
-}

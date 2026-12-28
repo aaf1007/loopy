@@ -1,5 +1,6 @@
 import {
   BotError,
+  repairRunActive,
   ThreadId,
   type FixLocation,
   type ProjectRepair,
@@ -17,7 +18,7 @@ import { conflict } from "./checkout/FixStore.ts";
 import type * as Authority from "./RepairAuthority.ts";
 import type * as Checks from "./ProjectChecks.ts";
 import * as Store from "./RepairStore.ts";
-import * as Worker from "./RepairWorker.ts";
+import type * as Worker from "./RepairWorker.ts";
 
 const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
@@ -165,7 +166,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     } else if (input.action === "dismiss") {
       if (
         job.phase === "starting" ||
-        (job.phase === "launched" && Worker.active((yield* worker.current(job)).status))
+        (job.phase === "launched" && repairRunActive((yield* worker.current(job)).status))
       )
         return yield* conflict();
       yield* jobs.save({ ...job, phase: "dismissed" }, job.phase);
@@ -192,7 +193,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     const run = job.phase === "launched" ? yield* worker.current(job) : null;
     const status = run?.status ?? null;
     if (run?.restricted || (yield* Effect.isFailure(authority.visible(job)))) {
-      if (job.phase !== "starting" && (!status || !Worker.active(status))) return yield* denied();
+      if (job.phase !== "starting" && (!status || !repairRunActive(status))) return yield* denied();
       return { job: { phase: "restricted", id: job.id, createdAt: job.createdAt }, status };
     }
     const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;

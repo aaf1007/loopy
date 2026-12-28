@@ -1,9 +1,8 @@
 import {
   BotError,
-  isProviderAvailable,
+  supportsRepair,
   resolveProjectProviderInstanceEnabled,
   type RepairProposal,
-  type ServerProvider,
   type ProjectRepair,
   type FixOrigin,
   type ProjectId,
@@ -22,24 +21,7 @@ import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { BotService } from "./BotService.ts";
 import { hash } from "./checkout/Checkout.ts";
-import { denied, projectChanges, replay } from "./checkout/FixAuthority.ts";
-
-export function supportsRepair(provider: ServerProvider, model: string, dev: boolean) {
-  if (
-    !provider.enabled ||
-    !provider.installed ||
-    !isProviderAvailable(provider) ||
-    provider.supportedRuntimeModes?.includes("approval-required") === false ||
-    provider.status !== "ready" ||
-    !provider.models.some((m) => m.slug === model)
-  )
-    return false;
-  if (provider.instanceId === replay && provider.driver === "acpRegistry") return dev;
-  return (
-    (provider.driver === "codex" || provider.driver === "claudeAgent") &&
-    provider.auth.status === "authenticated"
-  );
-}
+import { denied, projectChanges } from "./checkout/FixAuthority.ts";
 
 const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const isBotError = Schema.is(BotError);
