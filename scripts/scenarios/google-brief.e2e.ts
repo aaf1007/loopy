@@ -1,10 +1,11 @@
+import { WS_METHODS } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { T3_HOME } from "../e2e.config.ts";
-import { test, WEB, runPromise } from "./t3.ts";
+import { test, WEB, runPromise, rpcClient } from "./t3.ts";
 
 const fixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -48,12 +49,32 @@ test(
       title: "Check receipts",
       messages: ["Prepare for review"],
     });
+    const use = <A, E>(
+      call: (rpc: Effect.Success<ReturnType<typeof rpcClient>>) => Effect.Effect<A, E>,
+    ) =>
+      runPromise(Effect.flatMap(rpcClient(T3_HOME, app.baseUrl ?? ""), call).pipe(Effect.scoped));
+    const bot = await use((rpc) =>
+      rpc[WS_METHODS.botsWrite]({
+        type: "create",
+        profile: {
+          name: "Loopy Mail",
+          avatar: "Sunny",
+          modelSelection: null,
+          soul: "Prepare a brief.",
+          memoryMode: "manual",
+          grants: [],
+          enabled: true,
+        },
+      }),
+    );
     const data = await runPromise(fixture);
     try {
       await browser.setViewport({ width: 1280, height: 900 });
       await t3.open(notes);
-      await screen.getByRole("button", /Set up Loopy/).click();
-      await button("Create bot").click();
+      await button("Open Loopy Mail Home").click();
+      await button("Chat tools").click();
+      await button("Brief me").click();
+      await button("Chat tools").click();
       await box(/Delivery/).click();
       expect(await runPromise(data.reads)).toEqual([]);
       await button("Check Google access").click();
@@ -79,7 +100,9 @@ test(
       await screen.getByText("Kept on this host").waitFor();
       await browser.setViewport({ width: 390, height: 844 });
       await button("Refresh").click();
+      await expect(button("Refresh")).toBeEnabled();
       await expect(reply).toHaveValue(text);
+      await expect(button("Chat tools")).toHaveAttribute("aria-expanded", "false");
       await app.screenshot("kept-narrow");
       const before = (await runPromise(data.reads)).length;
       await runPromise(data.switchAccount);
@@ -106,6 +129,7 @@ test(
       await app.screenshot("disconnected");
     } finally {
       await runPromise(data.restore);
+      await use((rpc) => rpc[WS_METHODS.botsWrite]({ type: "enable", ...bot, enabled: false }));
     }
   },
 );

@@ -144,8 +144,7 @@ const revealHomeTools = async () => {
 async function revealNarrowTools() {
   await expect.element(page.getByRole("button", { name: "Jira Scout details" })).toBeVisible();
   await page.viewport(390, 844);
-  const expand = page.getByRole("button", { name: "Expand composer" });
-  if (expand.query()) await expand.click();
+  await expect.element(chatTools()).toBeVisible();
   await revealHomeTools();
 }
 
