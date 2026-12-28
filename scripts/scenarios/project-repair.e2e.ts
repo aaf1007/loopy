@@ -202,6 +202,7 @@ test(
       await screen.getByRole("textbox", "Exact text").fill("total = 50");
       await button("Review daily check").click();
       await button("Start daily check").waitFor();
+      await button("Lead needs attention").waitFor();
       const approval = await watch();
       if (approval.kind !== "watch") throw new Error("Expected an inactive review");
       expect(approval.plan.state).toBe("review");

@@ -39,6 +39,21 @@ review or reopen the goal. **Stop leading** removes the goal and links. Your
 conversations, drafts and independently started work remain available. A new
 promotion starts with no links or prior approvals.
 
+To divide a job, choose **Lead** → **Assign workers**. Give two or three workers
+different tasks. For example, one can fix a receipt calculation while another writes
+a regression test. Pick a bot for each task or choose **No bot** to use the Lead’s
+model. **Review tasks** shows what each worker will receive.
+
+**Approve once and start** opens a supervised thread per task in its own worktree
+from the project’s latest local commit. Project setup scripts may run. Workers receive
+their assigned task without the rest of your conversation. Follow their progress
+in **Lead**, open a worker to review its changes, then choose **Back to Lead**.
+If only some workers start, check the individual threads before submitting more work.
+Changes stay separate until you bring them together.
+
+For one bug report or a daily update, open **More Lead actions** and choose
+[**Fix a project** or **Daily check**](./bots.md#fix-a-project).
+
 ### Start without a project
 
 A thread does not need a project. To start one without a project, click **or

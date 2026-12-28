@@ -111,6 +111,47 @@ Scout uses another turn to send a short result with links to the thread and any 
 If you don’t name a project, or the request could fit more than one, Scout asks which
 project to use. To work with Scout inside a project instead, start it there as above.
 
+### Fix a project
+
+On desktop or web, open **Chat tools** with **+** in Home and choose **Fix a project**.
+In a [Lead](./thread-sidebar.md#coordinate-related-threads), use **More Lead actions**.
+Choose a Git project, describe the problem and optionally attach a screenshot. Choose a
+coding bot or use **No bot** to pick a signed-in Codex or Claude model.
+
+For a result you can check independently, select **Check a file**. For example, if the
+receipt shows the wrong heading, ask that `src/receipt.ts` contain `Order total`.
+Pick a tracked text file with no local edits. The condition must fail on the starting
+commit. Loopy matches the exact characters anywhere in the file, including in comments.
+
+**Review request** saves the report and screenshot on the host. Check the project, model,
+starting commit and expiry. **Decline** cancels the request. Only **Approve once** sends
+the report and screenshot to the worker. It starts one supervised run in a new worktree,
+leaving uncommitted edits out. Your provider may charge for that work.
+
+Follow the result here, use **Open in Code** to answer a question or choose **Stop** to
+interrupt the run. When it finishes, choose **Check file** to test the condition in the
+worker’s worktree. **Recheck** updates the timestamp and result. A pass only confirms
+that text condition at that time. Review the changes and test the behavior before using
+the fix. Stopping or dismissing the card leaves the worktree on disk.
+
+### Get a daily project update
+
+Choose **Daily check** in the same menu. Select one project and optionally add a file
+condition. Choose **Review daily check** to see the host, time zone and end time.
+Choose **Start daily check** within ten minutes or **Decline**. Each Home or Lead can
+have one check at a time.
+
+For one week Loopy reports project thread activity here at 8 AM, including weekends.
+Leave the host running. If it wakes late, it can still deliver that day’s report. The
+optional file check runs between 7:30 and 7:50 AM on the project’s current branch.
+Loopy skips a locally changed file or a missed window. Each read gets one attempt
+of up to 20 seconds per day. No model runs, code edits or Google reads are included.
+
+Open a thread from the report to follow up. A failed file check can start a repair
+request for you to review. **Dismiss** on the report clears just that update. Reopen
+**Daily check** to pause, resume or revoke the assignment. Pausing clears the current
+report. If the project or your access changes, check the status before setting up a new one.
+
 ### Try a private checkout fix
 
 On a test host with the guest checkout sample, choose **Checkout demo** in a new Home.

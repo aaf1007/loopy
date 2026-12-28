@@ -158,7 +158,7 @@ export function WatchPanel({
               {plan.check && (
                 <div>
                   {gt(
-                    "Check one tracked file from 7:30 to 7:50 AM. Skip it if the host is asleep or the file has uncommitted changes.",
+                    "Check one tracked file on the project’s current branch between 7:30 and 7:50 AM. Skip it if the file has local changes or the host misses that window.",
                   )}{" "}
                   <code>{plan.check.path}</code> ·{" "}
                   {plan.check.expectation === "contains"
