@@ -2620,3 +2620,45 @@ it("hands a failed daily check to review without copying a private Home draft or
     .toHaveTextContent("Private meeting notes");
   expect(calls).toEqual([]);
 });
+
+it("shows a daily cue on collapsed Bots without opening a feed or hiding worker approvals", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    projectWatches: true,
+    projectRepairs: true,
+  });
+  const dailyCheck = { status: "dailyAttention", updatedAt: "2026-12-29T08:00:00.000Z" } as const;
+  const bot = { ...scout(home.id), dailyCheck };
+  let show = (_: BotSummary) => {};
+  using _bots = answerRpc(WS_METHODS.botsSubscribe, () =>
+    Stream.callback<BotDirectory>((queue) =>
+      Effect.sync(() => {
+        show = (next) => void Queue.offerUnsafe(queue, { bots: [next], connectors: [] });
+        show(bot);
+      }),
+    ),
+  );
+  let opened = 0;
+  using _feed = answerRpc(WS_METHODS.watchProject, () => {
+    opened++;
+    return Stream.never;
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: false,
+  });
+  const bots = page.getByTestId("sidebar-bots");
+  const toggle = bots.getByRole("button", { name: "Bots", exact: true });
+  await expect.element(bots.getByText("Check daily report")).toBeVisible();
+  await toggle.click();
+  await expect.element(toggle).toHaveAccessibleDescription("Needs you");
+  await toggle.click();
+  await act(async () =>
+    show({ ...bot, repair: { status: "approval", updatedAt: "2026-12-28T07:58:00.000Z" } }),
+  );
+  await expect.element(bots.getByText("Waiting for approval")).toBeVisible();
+  await act(async () => show({ ...bot, dailyCheck: { ...dailyCheck, status: "dailyPaused" } }));
+  await expect.element(bots.getByText("Daily check paused")).toBeVisible();
+  await toggle.click();
+  await expect.element(bots.getByRole("img", { name: "Needs you" })).not.toBeInTheDocument();
+  expect(opened).toBe(0);
+});

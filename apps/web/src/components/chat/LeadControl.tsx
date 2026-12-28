@@ -1,5 +1,5 @@
 import { useCanRepair } from "../bots/useProjectRepairs";
-import { useCanWatch } from "../bots/useProjectWatch";
+import { useDailyCheckLabels, useCanWatch } from "../bots/useProjectWatch";
 import {
   requestFix,
   requestRepair,
@@ -130,7 +130,13 @@ function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: Thre
     followingLink.current = true;
     setOpen(false);
   };
-  const attention = useAtomValue(attentionAtom(threadKey(threadRef)));
+  const canWatch = useCanWatch(threadRef.environmentId);
+  const daily = canWatch && lead.dailyCheck?.status;
+  const dailyLabels = useDailyCheckLabels();
+  const attention =
+    useAtomValue(attentionAtom(threadKey(threadRef))) ||
+    daily === "dailyReview" ||
+    daily === "dailyAttention";
   const title = useAtomValue(
     environmentThreadShells.quietThreadShellAtom(threadRef),
     (thread) => thread?.title,
@@ -202,6 +208,21 @@ function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: Thre
             <p className="mt-3 text-caption leading-snug text-muted-foreground">
               {gt("Each thread keeps its own history and access.")}
             </p>
+            {daily && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    setOpen(false);
+                    requestWatch(threadRef);
+                  }}
+                >
+                  {dailyLabels[daily]}
+                </Button>
+                <span className="text-xs">{gt("Changing this Lead ends its daily check.")}</span>
+              </div>
+            )}
             <LeadActions
               assign={() => setAssigning(true)}
               lead={lead}
@@ -270,9 +291,6 @@ function LeadActions({
               "Remove this goal and all links? Conversations, files and independent runs will stay in place.",
             )}
           </p>
-          {offerWatch && (
-            <p className="mb-2 text-xs">{gt("Changing this Lead ends its daily check.")}</p>
-          )}
           {offerFix && (
             <p className="mb-2 text-xs text-muted-foreground">
               {gt("Pending requests and the morning plan will need new approval.")}

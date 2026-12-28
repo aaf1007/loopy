@@ -30,24 +30,33 @@ import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { useDailyCheckLabels, useCanWatch } from "./useProjectWatch";
 import { useCanRepair } from "./useProjectRepairs";
 import { useCanFix } from "./usePrivateFix";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
-type HomeJob = BotSummary["checkout"] | BotSummary["repair"];
+type HomeJob = BotSummary["checkout"] | BotSummary["repair"] | BotSummary["dailyCheck"];
 type HomeJobStatus = NonNullable<HomeJob>["status"];
-type Visibility = { demo: boolean; repairs: boolean };
+type Visibility = { demo: boolean; repairs: boolean; daily: boolean };
 
 function homeJob(bot: BotSummary, show: Visibility): HomeJob {
   if (!bot.enabled) return;
   const checkout = show.demo ? bot.checkout : undefined;
   const repair = show.repairs ? bot.repair : undefined;
-  if (!repair || !checkout) return repair ?? checkout;
-  if (attentionFor(checkout.status) !== attentionFor(repair.status))
-    return attentionFor(repair.status) ? repair : checkout;
-  return repair.updatedAt >= checkout.updatedAt ? repair : checkout;
+  let job = repair ?? checkout;
+  if (repair && checkout) {
+    const priority =
+      attentionFor(checkout.status) !== attentionFor(repair.status)
+        ? attentionFor(repair.status)
+        : repair.updatedAt >= checkout.updatedAt;
+    job = priority ? repair : checkout;
+  }
+  const daily = show.daily ? bot.dailyCheck : undefined;
+  if (!daily || !job) return job ?? daily;
+  if (attentionFor(job.status) || job.status === "working") return job;
+  return attentionFor(daily.status) || daily.updatedAt > job.updatedAt ? daily : job;
 }
 
 type SidebarBotProps = {
@@ -88,7 +97,11 @@ function HostBots({
 }) {
   const gt = useGT();
   const { data, manage, available, error: queryError, refresh } = useBots(environmentId);
-  const showCheckouts = { demo: useCanFix(environmentId), repairs: useCanRepair(environmentId) };
+  const showCheckouts = {
+    daily: useCanWatch(environmentId),
+    demo: useCanFix(environmentId),
+    repairs: useCanRepair(environmentId),
+  };
   const attentionId = useId();
   const [expanded, setExpanded] = useLocalStorage(
     `t3code:sidebar:bots-expanded:${environmentId}`,
@@ -346,6 +359,8 @@ function attentionFor(status: HomeJobStatus | undefined) {
   return (
     status === "approval" ||
     status === "waiting" ||
+    status === "dailyReview" ||
+    status === "dailyAttention" ||
     status === "repairFailed" ||
     status === "fileFailed" ||
     status === "failed" ||
@@ -370,7 +385,12 @@ function homeActivity(
   // A visit settles a Home failure. Expiry or interruption of a different job cannot settle it.
   if (
     (dot === "failed" || limited) &&
-    (status === "expired" || status === "stopped" || status === "interrupted")
+    (status === "expired" ||
+      status === "stopped" ||
+      status === "interrupted" ||
+      status === "dailyActive" ||
+      status === "dailyPaused" ||
+      status === "dailyReady")
   )
     return home;
   const run = thread.latestRun;
@@ -422,10 +442,12 @@ function useCollapsedAttention({
 
 function CheckoutStatus({ value }: { value: HomeJobStatus }) {
   const gt = useGT();
+  const daily = useDailyCheckLabels();
   const label =
     typeof value === "object"
       ? gt("{count} checks passed", { count: value.passed })
       : {
+          ...daily,
           approval: gt("Waiting for approval"),
           working: gt("Working", { $context: "thread status" }),
           failed: gt("Checkout failed"),

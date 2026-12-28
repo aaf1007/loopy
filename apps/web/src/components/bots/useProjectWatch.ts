@@ -1,8 +1,20 @@
+import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, FixLocation, FixOrigin } from "@t3tools/contracts";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+
+export function useDailyCheckLabels() {
+  const gt = useGT();
+  return {
+    dailyActive: gt("Daily check active"),
+    dailyReview: gt("Review daily check"),
+    dailyPaused: gt("Daily check paused"),
+    dailyReady: gt("Daily report ready"),
+    dailyAttention: gt("Check daily report"),
+  };
+}
 
 export function useCanWatch(environmentId: EnvironmentId) {
   const host = useEnvironment(environmentId);
