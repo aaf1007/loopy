@@ -30,11 +30,19 @@ Gmail or Google Calendar in the Codex app and sign in to Codex on the host. In *
 
 1. Choose **Check Google access** to see which accounts Codex can reach.
 2. Select Gmail, Google Calendar or both and choose **Connect selected**.
-3. Select any projects to include and choose **Run once**.
+3. Select any projects to include and choose **Run once**. If a checked account isn't
+   connected yet, connect it or uncheck it first. **Clear selection** unchecks all
+   sources without disconnecting the accounts.
 
 Loopy reads Google only when you check, connect, run a brief or keep a reply. It never sends
 mail or changes your calendar, and no model sees the results. If Codex signs in to a
-different Google account, the brief shows **Access denied** until you connect that account.
+different Google account, the brief shows **Access denied** and hides replies from
+the original mailbox. To recover them, restore access to that mailbox and refresh.
+
+Use **Change sources** to adjust the brief while keeping unsaved edits in the open
+panel. Select the original mailbox and run the brief again to continue editing.
+Choose **Keep** before leaving if you want a reply to survive closing the brief.
+If the message has left your Inbox, review the text and copy it before closing.
 
 **Disconnect** stops Loopy from reading that source. It leaves the connection in Codex alone.
 Replies you kept stay on this host and come back if you reconnect the same account, so
@@ -130,9 +138,13 @@ leaving uncommitted edits out. Your provider may charge for that work.
 
 Follow the result here, use **Open in Code** to answer a question or choose **Stop** to
 interrupt the run. When it finishes, choose **Check file** to test the condition in the
-worker’s worktree. **Recheck** updates the timestamp and result. A pass only confirms
-that text condition at that time. Review the changes and test the behavior before using
-the fix. Stopping or dismissing the card leaves the worktree on disk.
+worker’s worktree. **Run complete** means the worker finished. **File check passed**
+means Loopy found the expected text condition at the time shown. Use **Recheck**
+after the file changes. Review the diff and test the behavior before using the fix.
+
+Completing a Lead goal can hide a private worker's details while the worker is still
+running. Use **Stop** to interrupt it. Stopping or dismissing the card leaves the
+worktree on disk.
 
 ### Get a daily project update
 

@@ -33,9 +33,10 @@ in that project. You can also use the command palette. Promotion keeps the same
 conversation, files, model and permissions. It starts no work.
 
 Choose **Lead** in the thread header to see linked conversations and delegated
-agents. Open a pending decision to handle it in its original thread. Use **Edit
-Lead** to change the goal or links. **Mark complete** keeps the links so you can
-review or reopen the goal. **Stop leading** removes the goal and links. Your
+agents. Open a pending decision to handle it in its original thread. Under **More
+Lead actions**, choose **Edit Lead** to change the goal or links, or **Mark complete**
+to keep the links and reopen the goal later. On older hosts these actions may
+appear directly in the dialog. **Stop leading** removes the goal and links. Your
 conversations, drafts and independently started work remain available. A new
 promotion starts with no links or prior approvals.
 
@@ -49,7 +50,9 @@ from the project’s latest local commit. Project setup scripts may run. Workers
 their assigned task without the rest of your conversation. Follow their progress
 in **Lead**, open a worker to review its changes, then choose **Back to Lead**.
 If only some workers start, check the individual threads before submitting more work.
-Changes stay separate until you bring them together.
+Changes stay separate until you bring them together. Changing the Lead, including
+assigning workers, ends its current daily check. Open **Daily check** and dismiss the
+ended check before reviewing a new one.
 
 For one bug report or a daily update, open **More Lead actions** and choose
 [**Fix a project** or **Daily check**](./bots.md#fix-a-project).
