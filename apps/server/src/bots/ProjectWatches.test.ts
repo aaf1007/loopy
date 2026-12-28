@@ -1,0 +1,240 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { assert, it } from "@effect/vitest";
+import {
+  type ProjectWatchAction,
+  type ProjectWatchSnapshot,
+  type ProjectWatch,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import { denied } from "./checkout/FixAuthority.ts";
+import { record } from "./watch.testkit.ts";
+import * as Watches from "./ProjectWatches.ts";
+
+const layer = Layer.mergeAll(Sqlite.layerMemory, NodeCrypto.layer);
+const { projectId, workspaceRoot, projectTitle, owner, check } = record.plan;
+const review = { action: "review", owner, projectId, check, timeZone: "UTC" } as const;
+const ref = ({ id, revision }: ProjectWatch) => ({ id, revision });
+const hour = (time: string) => TestClock.setTime(Date.parse("2026-12-28T" + time + ":00.000Z"));
+
+const setup = Effect.gen(function* () {
+  yield* hour("07:28");
+  const changed = yield* Queue.unbounded<undefined>();
+  const entered = yield* Deferred.make<void>();
+  const stopped = yield* Deferred.make<void>();
+  const calls: string[] = [];
+  const state = { allowed: true, hold: false };
+  const start = Watches.make({
+    authority: {
+      changes: Stream.fromQueue(changed),
+      scope: (who, id) =>
+        Effect.suspend(() => {
+          assert.deepEqual(who, owner);
+          assert.strictEqual(id, projectId);
+          return state.allowed
+            ? Effect.succeed({ workspaceRoot, projectTitle })
+            : Effect.fail(denied());
+        }),
+    },
+    checks: {
+      baseline: (path, file) =>
+        Effect.gen(function* () {
+          assert.deepEqual(file, check);
+          calls.push(path);
+          yield* Deferred.succeed(entered, undefined);
+          if (state.hold)
+            return yield* Effect.never.pipe(
+              Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+            );
+          return {
+            identity: "a".repeat(64),
+            baseSha: "a".repeat(40),
+            before: {
+              checkedAt: "2026-12-28T07:30:00.000Z",
+              passed: false,
+              revision: "a".repeat(64),
+            },
+          };
+        }),
+    },
+    brief: {
+      scoped: (ids, allow) =>
+        Effect.gen(function* () {
+          yield* allow;
+          calls.push(...ids);
+          return {
+            working: 2,
+            total: 1,
+            unavailable: [],
+            observedAt: "2026-12-28T08:00:00.000Z",
+            items: [
+              {
+                projectId,
+                threadId: ThreadId.make("work"),
+                reason: "approval" as const,
+                title: "Private",
+                updatedAt: "2026-12-28T07:42:00.000Z",
+              },
+            ],
+          };
+        }),
+    },
+  });
+  const { action, feed } = yield* start;
+  const snapshot = (test: (s: ProjectWatchSnapshot) => boolean = () => true) =>
+    feed(owner).pipe(Stream.filter(test), Stream.runHead, Effect.map(Option.getOrThrow));
+  const plan = snapshot().pipe(
+    Effect.map((s) => {
+      assert.ok(s.kind === "watch");
+      return s.plan;
+    }),
+  );
+  const run = (actionName: Exclude<ProjectWatchAction["action"], "review">) =>
+    plan.pipe(Effect.flatMap((p) => action({ ...ref(p), action: actionName })));
+  const activate = Effect.gen(function* () {
+    yield* action(review);
+    yield* run("confirm");
+  });
+  const delivered = snapshot((s) => s.kind === "watch" && !!s.report);
+  return {
+    start,
+    snapshot,
+    action,
+    activate,
+    calls,
+    plan,
+    state,
+    changed,
+    run,
+    delivered,
+    entered,
+    stopped,
+  };
+});
+
+it.effect("does no work on review, confirms once and delivers without a connected client", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    yield* s.action(review);
+    const created = yield* s.plan;
+    assert.strictEqual(created.state, "review");
+    assert.isEmpty(s.calls);
+    assert.isTrue(yield* Effect.isFailure(s.action(review)));
+    yield* s.run("confirm");
+    assert.isTrue(yield* Effect.isFailure(s.action({ ...ref(created), action: "confirm" })));
+    yield* hour("07:30");
+    yield* Deferred.await(s.entered);
+    yield* hour("08:00");
+    const result = yield* s.delivered;
+    assert.ok(result.kind === "watch");
+    assert.deepEqual(s.calls, [workspaceRoot, projectId]);
+    assert.strictEqual(result.report?.activity?.working, 2);
+    assert.notInclude(JSON.stringify(result), "Private");
+    yield* s.run("revoke");
+    assert.deepEqual(yield* s.snapshot(), { kind: "empty" });
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["pause", "revoke", "lose access"] as const)(
+  "%s cancels an in-flight file check and suppresses late results",
+  (decision) =>
+    Effect.gen(function* () {
+      const s = yield* setup;
+      s.state.hold = true;
+      yield* s.activate;
+      yield* hour("07:30");
+      yield* Deferred.await(s.entered);
+      if (decision === "lose access") {
+        s.state.allowed = false;
+        yield* Queue.offer(s.changed, undefined);
+      } else yield* s.run(decision);
+      yield* Deferred.await(s.stopped);
+      yield* hour("08:00");
+      if (decision === "pause") {
+        assert.strictEqual((yield* s.plan).state, "paused");
+        yield* s.run("resume");
+        assert.strictEqual((yield* s.plan).state, "active");
+        yield* hour("08:01");
+        const current = yield* s.snapshot();
+        assert.ok(current.kind === "watch" && current.report === null);
+      } else {
+        const result = yield* s.snapshot();
+        assert.strictEqual(result.kind, decision === "revoke" ? "empty" : "ended");
+        assert.notInclude(JSON.stringify(result), workspaceRoot);
+      }
+      assert.deepEqual(s.calls, [workspaceRoot]);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("bounds a stalled read, releases the brief and does not retry", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    s.state.hold = true;
+    yield* s.activate;
+    yield* hour("07:30");
+    yield* Deferred.await(s.entered);
+    yield* TestClock.adjust("20 seconds");
+    yield* Deferred.await(s.stopped);
+    yield* hour("08:00");
+    const current = yield* s.delivered;
+    assert.ok(current.kind === "watch");
+    assert.strictEqual(current.report?.file, "unavailable");
+    assert.deepEqual(s.calls, [workspaceRoot, projectId]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("rejects invalid zones and draft owners and expires an unconfirmed agreement", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    assert.isTrue(yield* Effect.isFailure(s.action({ ...review, timeZone: "Unknown/City" })));
+    assert.isTrue(
+      yield* Effect.isFailure(s.action({ ...review, owner: { kind: "draft", draftId: "test" } })),
+    );
+    yield* s.action(review);
+    const pending = yield* s.plan;
+    yield* hour("07:39");
+    const result = yield* s.snapshot();
+    assert.ok(result.kind === "ended" && result.reason === "expired");
+    assert.isTrue(yield* Effect.isFailure(s.action({ ...ref(pending), action: "confirm" })));
+    assert.isEmpty(s.calls);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("recovers a stopped host, delivers once, and expires while the host is asleep", () =>
+  Effect.gen(function* () {
+    const { start, calls } = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const s = yield* setup;
+        s.state.hold = true;
+        yield* s.activate;
+        yield* hour("07:30");
+        yield* Deferred.await(s.entered);
+        return s;
+      }),
+    );
+    yield* hour("08:10");
+    const restart = Effect.gen(function* () {
+      const host = yield* start;
+      return yield* host.feed(owner).pipe(
+        Stream.filter((s) => s.kind === "ended" || (s.kind === "watch" && !!s.report)),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      );
+    }).pipe(Effect.scoped);
+    const report = yield* restart;
+    assert.ok(report.kind === "watch");
+    assert.strictEqual(report.report?.file, "interrupted");
+    assert.deepEqual(yield* restart, report);
+    yield* TestClock.adjust("7 days");
+    const ended = yield* restart;
+    assert.ok(ended.kind === "ended" && ended.reason === "expired");
+    assert.deepEqual(calls, [workspaceRoot, projectId]);
+  }).pipe(Effect.provide(layer)),
+);

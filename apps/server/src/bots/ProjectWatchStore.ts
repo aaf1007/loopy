@@ -65,7 +65,7 @@ export const make = Effect.gen(function* () {
         : yield* sql`UPDATE project_watches SET version=version+1,payload=${payload}
         WHERE owner=${owner} AND id=${plan.id} AND version=${version} RETURNING id`;
     if (!rows.length) return yield* conflict();
-    yield* sql.afterCommit(updates.invalidate([owner]));
+    yield* sql.afterCommit(updates.invalidate([owner, "assigned"]));
     return next;
   }, Effect.mapError(failure));
 
@@ -73,7 +73,7 @@ export const make = Effect.gen(function* () {
     const rows =
       yield* sql`DELETE FROM project_watches WHERE id=${plan.id} AND version=${version} RETURNING owner`;
     if (!rows.length) return yield* conflict();
-    yield* sql.afterCommit(updates.invalidate([fixLocationKey(plan.owner)]));
+    yield* sql.afterCommit(updates.invalidate([fixLocationKey(plan.owner), "assigned"]));
   }, Effect.mapError(failure));
 
   const pending = Effect.gen(function* () {
@@ -87,6 +87,7 @@ export const make = Effect.gen(function* () {
     save,
     remove,
     pending,
+    assigned: updates.stream(["assigned"], pending.pipe(Effect.map((rows) => rows.length > 0))),
     observe: (owner: FixLocation) => updates.stream([fixLocationKey(owner)], get(owner)),
     transaction: <A>(task: Effect.Effect<A, BotError>) =>
       sql.withTransaction(task).pipe(Effect.mapError(failure)),
