@@ -2459,7 +2459,10 @@ export const layerWsRpc = (
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
           providerSessionManager.subscribePromptSuggestion(input.threadId),
         [WS_METHODS.botsSubscribe]: () =>
-          privateFixes.directory(bots.subscribe, currentSession.scopes),
+          privateFixes.directory(
+            repairs?.directory(bots.subscribe, currentSession.scopes) ?? bots.subscribe,
+            currentSession.scopes,
+          ),
         [WS_METHODS.morningDecision]: privateFixes.morningDecision,
         [WS_METHODS.morningReview]: privateFixes.morningReview,
         [WS_METHODS.repairAction]: repairs?.action ?? (() => Effect.fail(repairUnavailable())),

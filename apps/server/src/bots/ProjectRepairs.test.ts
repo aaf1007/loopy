@@ -2,6 +2,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   RunId,
+  WS_METHODS,
+  type BotDirectory,
+  clientRpcRequiredScopes,
   ThreadId,
   type ProjectRepair,
   type OrchestrationV2RunStatus,
@@ -212,5 +215,65 @@ it.effect.each(["permission", "archive"])(
       state.status = "completed";
       assert.deepEqual(yield* rows, []);
       assert.isTrue(yield* Effect.isFailure(api.action({ action: "check", id })));
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "shows a scoped Home cue without sending the task or a review to a new bot revision",
+  () =>
+    Effect.gen(function* () {
+      const { state, api, approve, resume, observe, id } = yield* setup;
+      const owner = proposal.origin;
+      assert.ok(owner.kind === "home");
+      const directory: BotDirectory = {
+        bots: [
+          {
+            id: owner.id,
+            revision: owner.revision,
+            enabled: true,
+            name: "Loopy",
+            avatar: "Sunny",
+            needsReview: false,
+            toolCount: 0,
+            homeThreadId: null,
+            modelSelection: null,
+            pending: 0,
+          },
+        ],
+        connectors: [],
+      };
+      const scopes = clientRpcRequiredScopes(WS_METHODS.repairFeed, {});
+      const row = (rights = scopes, revision = 1) =>
+        api
+          .directory(
+            Stream.succeed({
+              ...directory,
+              bots: directory.bots.map((b) => ({ ...b, revision })),
+            }).pipe(Stream.concat(Stream.never)),
+            rights,
+          )
+          .pipe(
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+            Effect.map((data) => data.bots[0]?.repair),
+          );
+      assert.isUndefined(yield* row([]));
+      assert.isUndefined(yield* row(scopes, 2));
+      assert.deepEqual(yield* row(), { status: "approval", updatedAt: "1970-01-01T00:00:00.000Z" });
+      yield* approve;
+      yield* resume;
+      yield* observe("launched");
+      assert.strictEqual((yield* row())?.status, "working");
+      state.status = "waiting";
+      assert.strictEqual((yield* row())?.status, "waiting");
+      state.restricted = true;
+      assert.isUndefined(yield* row());
+      state.restricted = false;
+      state.status = "completed";
+      assert.strictEqual((yield* row())?.status, "repairDone");
+      yield* api.action({ action: "check", id });
+      assert.deepEqual(yield* row(), { status: "filePassed", updatedAt: after.checkedAt });
+      yield* api.action({ action: "dismiss", id });
+      assert.isUndefined(yield* row());
     }).pipe(Effect.provide(layer)),
 );

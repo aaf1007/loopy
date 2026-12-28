@@ -1,5 +1,10 @@
 import {
   BotError,
+  type AuthEnvironmentScope,
+  type BotDirectory,
+  type BotSummary,
+  clientRpcRequiredScopes,
+  WS_METHODS,
   repairRunActive,
   ThreadId,
   type FixLocation,
@@ -21,6 +26,45 @@ import * as Store from "./RepairStore.ts";
 import type * as Worker from "./RepairWorker.ts";
 
 const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+
+type Summary = NonNullable<BotSummary["repair"]>;
+
+function summary({ job, status }: RepairItem, at: string): Summary["status"] | null {
+  if (job.phase === "restricted" || job.phase === "dismissed") return null;
+  if (job.phase === "pending") return job.expiresAt > at ? "approval" : "expired";
+  if (job.phase === "starting") return "working";
+  if (job.phase === "interrupted") return "interrupted";
+  if (status === "waiting") return "waiting";
+  if (repairRunActive(status)) return "working";
+  if (status === "completed") {
+    if (!job.lastCheck) return "repairDone";
+    return job.lastCheck.passed ? "filePassed" : "fileFailed";
+  }
+  return status === "failed" ? "repairFailed" : "stopped";
+}
+
+function rank(status: Summary["status"]) {
+  if (status === "approval" || status === "waiting") return 0;
+  return status === "working" ? 1 : 2;
+}
+
+function byHome(rows: readonly RepairItem[], at: string) {
+  const result = new Map<string, { revision: number; repair: Summary }>();
+  for (const item of rows) {
+    const { job } = item;
+    if (job.phase === "restricted" || job.origin.kind !== "home") continue;
+    const status = summary(item, at);
+    if (!status) continue;
+    const { id, revision } = job.origin;
+    const prior = result.get(id);
+    if (prior && rank(prior.repair.status) <= rank(status)) continue;
+    result.set(id, {
+      revision,
+      repair: { status, updatedAt: job.lastCheck?.checkedAt ?? job.createdAt },
+    });
+  }
+  return result;
+}
 
 export const make = Effect.fn("ProjectRepairs.make")(function* ({
   authority,
@@ -207,22 +251,59 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;
     return { job: visible, status };
   });
-  const feed = (location: FixLocation) =>
-    jobs.observe(location).pipe(
-      Stream.switchMap((records) => {
-        if (!records.length) return Stream.make([] as RepairItem[]);
-        return Stream.merge(
-          Stream.make(undefined),
-          Stream.merge(authority.changes, worker.changes(records)),
-        ).pipe(
-          Stream.mapEffect(() =>
-            Effect.forEach(records, (job) => view(job).pipe(Effect.orElseSucceed(() => null)), {
-              concurrency: 2,
+  const observe = (records: readonly ProjectRepair[]) => {
+    if (!records.length) return Stream.make([] as RepairItem[]);
+    return Stream.merge(
+      Stream.make(undefined),
+      Stream.merge(authority.changes, worker.changes(records)),
+    ).pipe(
+      Stream.mapEffect(() =>
+        Effect.forEach(records, (job) => view(job).pipe(Effect.orElseSucceed(() => null)), {
+          concurrency: 2,
+        }),
+      ),
+      Stream.map((rows) => rows.filter((item) => item !== null)),
+    );
+  };
+  const feed = (location: FixLocation) => jobs.observe(location).pipe(Stream.switchMap(observe));
+
+  const directory = (
+    source: Stream.Stream<BotDirectory, BotError>,
+    scopes: readonly AuthEnvironmentScope[],
+  ) => {
+    const required = clientRpcRequiredScopes(WS_METHODS.repairFeed, {});
+    if (!required.every((scope) => scopes.includes(scope))) return source;
+    const statuses = jobs.homes.pipe(
+      Stream.switchMap(observe),
+      Stream.switchMap((rows) => {
+        const times = rows
+          .flatMap(({ job }) => (job.phase === "pending" ? [Date.parse(job.expiresAt)] : []))
+          .sort((a, b) => a - b);
+        return Stream.fromIterable([0, ...new Set(times)]).pipe(
+          Stream.mapEffect((deadline) =>
+            Effect.gen(function* () {
+              const remaining = deadline - DateTime.toEpochMillis(yield* DateTime.now);
+              if (remaining > 0) yield* Effect.sleep(remaining);
+              return byHome(rows, yield* now);
             }),
           ),
-          Stream.map((rows) => rows.filter((item) => item !== null)),
         );
       }),
+      Stream.changesWith((a, b) => JSON.stringify([...a]) === JSON.stringify([...b])),
+      Stream.catch(() => Stream.make(new Map<string, { revision: number; repair: Summary }>())),
     );
-  return { action, feed };
+    return Stream.zipLatestWith(source, statuses, (data, byId) => {
+      if (!byId.size) return data;
+      return {
+        ...data,
+        bots: data.bots.map((bot) => {
+          const next = byId.get(bot.id);
+          return bot.enabled && next?.revision === bot.revision
+            ? { ...bot, repair: next.repair }
+            : bot;
+        }),
+      };
+    });
+  };
+  return { action, feed, directory };
 });

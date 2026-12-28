@@ -152,6 +152,23 @@ const BotCheckoutStatus = Schema.Union([
 export type BotCheckoutStatus = typeof BotCheckoutStatus.Type;
 
 export const BotSummary = Schema.Struct({
+  repair: Schema.optionalKey(
+    Schema.Struct({
+      status: Schema.Literals([
+        "approval",
+        "working",
+        "waiting",
+        "expired",
+        "interrupted",
+        "stopped",
+        "repairFailed",
+        "repairDone",
+        "filePassed",
+        "fileFailed",
+      ]),
+      updatedAt: IsoDateTime,
+    }),
+  ),
   checkout: Schema.optionalKey(
     Schema.Struct({ status: BotCheckoutStatus, updatedAt: IsoDateTime }),
   ),

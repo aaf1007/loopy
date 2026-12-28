@@ -58,9 +58,30 @@ export const make = Effect.gen(function* () {
           WHERE id=${job.id} AND phase=${expected} RETURNING id`;
     if (!rows.length) return yield* conflict();
     const keys = job.threadId ? [origin, "thread:" + job.threadId] : [origin];
+    if (job.origin.kind === "home") keys.push("homes");
     yield* sql.afterCommit(updates.invalidate(keys));
     return job;
   }, Effect.mapError(storage));
+
+  // Most recent result per Home plus older live workers. Pending reviews outrank completed runs.
+  const homes = Effect.gen(function* () {
+    const rows = yield* sql<{ payload: string }>`
+      WITH latest AS (
+        SELECT rowid AS position, ROW_NUMBER() OVER (
+          PARTITION BY origin ORDER BY created_at DESC,rowid DESC
+        ) AS rank FROM project_repairs WHERE origin GLOB 'home:*' AND phase <> 'dismissed'
+      ), visible AS (
+        SELECT position FROM latest WHERE rank=1
+        UNION
+        SELECT job.rowid FROM orchestration_v2_projection_runs run
+          CROSS JOIN project_repairs job ON job.worker_id=run.thread_id
+        WHERE run.status IN ('queued','preparing','starting','running','waiting')
+          AND job.origin GLOB 'home:*' AND job.phase='launched' AND run.run_id=json_extract(job.payload,'$.runId')
+      )
+      SELECT payload FROM project_repairs WHERE rowid IN visible ORDER BY created_at DESC,rowid DESC
+    `;
+    return yield* Effect.forEach(rows, (row) => decode(row.payload));
+  }).pipe(Effect.mapError(storage));
 
   const starting = Effect.gen(function* () {
     const rows = yield* sql<{
@@ -73,6 +94,7 @@ export const make = Effect.gen(function* () {
     save,
     at,
     starting,
+    homes: updates.stream(["homes"], homes),
     observe: (location: FixLocation) => updates.stream([fixLocationKey(location)], at(location)),
   };
 });
