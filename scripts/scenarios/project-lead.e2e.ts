@@ -85,6 +85,11 @@ test(
       await button("Assign workers").waitFor();
       await button("Stop leading").click();
       await button("Stop leading").click();
+      await expect(button("Stop leading")).toHaveCount(0);
+      await button("Thread actions for Friday release").click();
+      await expect(menu("Promote to Lead")).toBeVisible();
+      await menu("Promote to Lead").press("Escape");
+      await expect(menu("Promote to Lead")).toHaveCount(0);
       await expect(button("Lead")).toHaveCount(0);
       await expect(composer).toContainText("Unsent release notes");
       await app.screenshot("ordinary-thread");

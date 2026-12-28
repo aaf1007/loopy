@@ -63,7 +63,8 @@ test(
       await button("Approve").click();
       await expect(button("Stop generation")).not.toBeVisible({ timeout: 60000 });
       await button("Open Loopy Home").click();
-      await button("Brief me").click();
+      await expect(brief).toBeVisible();
+      await expect(button("Chat tools")).toHaveAttribute("aria-expanded", "false");
       await screen.getByRole("checkbox", /Storefront/).click();
       await button("Run once").click();
       await brief.getByText("Nothing needs your attention in the selected projects.").waitFor();

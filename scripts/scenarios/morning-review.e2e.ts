@@ -99,6 +99,12 @@ test(
     const task = await t3.thread({ project: shop, title: "Release", messages: ["First"] });
     const info = await runPromise(sources(shop, task.threadId, app.baseUrl ?? ""));
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
+    const reopenPlan = async () => {
+      await button("Chat tools").click();
+      await button("Brief me").click();
+      await button("Chat tools").click();
+      await button("Morning plan").click();
+    };
     const select = async (name: string, option: RegExp) => {
       await screen.getByRole("combobox", name, { exact: true }).click();
       await screen.getByRole("option", option).click();
@@ -139,8 +145,7 @@ test(
         .getByRole("article", "Guest checkout result")
         .getByText("3 checks passed")
         .waitFor({ timeout: 40000 });
-      await button("Brief me").click();
-      await button("Morning plan").click();
+      await reopenPlan();
       await button("Show checkout result").click();
       await expect(screen.getByRole("article", "Guest checkout result")).toHaveCount(1);
       await screen.getByText("Guest order charged shipping", { exact: true }).first().click();
@@ -209,8 +214,7 @@ test(
         .waitFor();
       await expect(screen.getByText(followup)).toHaveCount(0);
       await app.screenshot("original-run");
-      await button("Brief me").click();
-      await button("Morning plan").click();
+      await reopenPlan();
       await button("Review plan").waitFor();
       await expect(screen.getByText("Guest order charged shipping")).toHaveCount(0);
     } finally {
