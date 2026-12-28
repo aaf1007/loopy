@@ -73,6 +73,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.scheduledTasksSubscribe
   | typeof WS_METHODS.reviewCommentsSubscribe
   | typeof WS_METHODS.morningReview
+  | typeof WS_METHODS.repairFeed
   | typeof WS_METHODS.privateFixFeed
   | typeof WS_METHODS.privateFixWork
   | typeof WS_METHODS.botsBriefAccess

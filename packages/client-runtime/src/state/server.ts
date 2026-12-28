@@ -2017,6 +2017,15 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:morningDecision",
       tag: WS_METHODS.morningDecision,
     }),
+    repairFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:repairFeed",
+      tag: WS_METHODS.repairFeed,
+      idleTtlMs: 0,
+    }),
+    repairAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:repairAction",
+      tag: WS_METHODS.repairAction,
+    }),
     privateFixFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:bots:privateFixFeed",
       tag: WS_METHODS.privateFixFeed,

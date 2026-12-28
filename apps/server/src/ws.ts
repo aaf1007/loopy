@@ -108,6 +108,7 @@ import {
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
+  BotError,
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
@@ -141,6 +142,10 @@ import * as Workflows from "./workflows/Workflows.ts";
 import * as StudioAgent from "./project/StudioAgent.ts";
 import * as BriefApps from "./bots/BriefApps.ts";
 import * as BriefReader from "./bots/BriefReader.ts";
+import * as ProjectRepairs from "./bots/ProjectRepairs.ts";
+import * as ProjectChecks from "./bots/ProjectChecks.ts";
+import * as RepairAuthority from "./bots/RepairAuthority.ts";
+import * as RepairWorker from "./bots/RepairWorker.ts";
 import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
 import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
@@ -1467,6 +1472,9 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
   },
 );
 
+const repairUnavailable = () =>
+  new BotError({ code: "unsupported", message: "This host cannot start project repairs." });
+
 export const layerWsRpc = (
   currentSession: EnvironmentAuth.AuthenticatedSession,
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
@@ -1475,6 +1483,7 @@ export const layerWsRpc = (
   settingsClient: { readonly secretReferences: boolean },
   studioUpdates?: Reactivity.Reactivity,
   fixes?: PrivateFixes.Service,
+  repairs?: Effect.Success<ReturnType<typeof ProjectRepairs.make>>,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2448,6 +2457,8 @@ export const layerWsRpc = (
           privateFixes.directory(bots.subscribe, currentSession.scopes),
         [WS_METHODS.morningDecision]: privateFixes.morningDecision,
         [WS_METHODS.morningReview]: privateFixes.morningReview,
+        [WS_METHODS.repairAction]: repairs?.action ?? (() => Effect.fail(repairUnavailable())),
+        [WS_METHODS.repairFeed]: repairs?.feed ?? (() => Stream.fail(repairUnavailable())),
         [WS_METHODS.privateFixAction]: privateFixes.action,
         [WS_METHODS.privateFixFeed]: privateFixes.feed,
         [WS_METHODS.privateFixWork]: privateFixes.work,
@@ -3884,6 +3895,11 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const sql = yield* SqlClient.SqlClient;
     const studioUpdates = yield* Reactivity.make;
+    const repairs = yield* ProjectRepairs.make({
+      checks: yield* ProjectChecks.make,
+      authority: yield* RepairAuthority.make,
+      worker: yield* RepairWorker.make,
+    });
     const privateFixes =
       (yield* ServerConfig.ServerConfig).devUrl === undefined
         ? PrivateFixes.unavailableService
@@ -3964,6 +3980,7 @@ export const layer = Layer.unwrap(
               readSettingsClient(url.value),
               studioUpdates,
               privateFixes,
+              repairs,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

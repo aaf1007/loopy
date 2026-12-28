@@ -103,6 +103,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   sideChats: Schema.optionalKey(Schema.Boolean),
   vcsBranchStatus: Schema.optionalKey(Schema.Boolean),
   bots: Schema.optionalKey(Schema.Boolean),
+  projectRepairs: Schema.optionalKey(Schema.Boolean),
   privateFixes: Schema.optionalKey(Schema.Boolean),
   briefApps: Schema.optionalKey(Schema.Boolean),
   botBrief: Schema.optionalKey(Schema.Boolean),

@@ -109,6 +109,7 @@ export const make = Effect.gen(function* () {
         (e) => e.type === "run.updated" && jobs.some((job) => job.runId === e.payload.id),
       ),
       Stream.map(() => undefined),
+      Stream.mapError(unavailable),
     );
   return { prepare, start, current, stop, changes };
 });

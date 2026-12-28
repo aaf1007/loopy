@@ -1105,6 +1105,8 @@ it.effect("keeps Lead records private and requires both thread grants for change
 it.effect("rejects any missing host scope before opening a private worker, plan or preview", () =>
   Effect.gen(function* () {
     const tested = [
+      WS_METHODS.repairFeed,
+      WS_METHODS.repairAction,
       WS_METHODS.privateFixAction,
       WS_METHODS.privateFixFeed,
       WS_METHODS.privateFixWork,
@@ -1130,6 +1132,8 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
     const ref = { jobId: "0957ac5c-1661-4d49-88b9-3c82976ef1fc", revision: 1 };
     const owner = { kind: "home" as const, id: ref.jobId };
     const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.repairFeed, () => Stream.succeed([])),
+      group.toLayerHandler(WS_METHODS.repairAction, () => Effect.succeed({ id: ref.jobId })),
       group.toLayerHandler(WS_METHODS.privateFixAction, () => Effect.succeed(ref)),
       group.toLayerHandler(WS_METHODS.privateFixWork, () => Stream.succeed([])),
       group.toLayerHandler(WS_METHODS.privateFixFeed, () => Stream.succeed({ results: [] })),
@@ -1151,6 +1155,8 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
         ),
       );
       const calls = [
+        client[WS_METHODS.repairFeed](owner).pipe(Stream.runDrain),
+        client[WS_METHODS.repairAction]({ id: ref.jobId, action: "approve" }).pipe(Effect.asVoid),
         client[WS_METHODS.privateFixAction]({ ...ref, action: "approve" }).pipe(Effect.asVoid),
         client[WS_METHODS.privateFixTry]({ ...ref, afterId: ref.jobId, subtotalCents: 5000 }).pipe(
           Effect.asVoid,

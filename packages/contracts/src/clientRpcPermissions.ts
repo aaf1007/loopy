@@ -95,6 +95,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsTestConnector]: AuthProvidersManageScope,
   [WS_METHODS.morningReview]: AuthProvidersManageScope,
   [WS_METHODS.morningDecision]: AuthProvidersManageScope,
+  [WS_METHODS.repairFeed]: AuthProvidersManageScope,
+  [WS_METHODS.repairAction]: AuthProvidersManageScope,
   [WS_METHODS.privateFixAction]: AuthProvidersManageScope,
   [WS_METHODS.privateFixFeed]: AuthProvidersManageScope,
   [WS_METHODS.privateFixWork]: AuthProvidersManageScope,
@@ -149,6 +151,8 @@ export function clientRpcRequiredScopes(
   if (
     method === WS_METHODS.morningDecision ||
     method === WS_METHODS.morningReview ||
+    method === WS_METHODS.repairFeed ||
+    method === WS_METHODS.repairAction ||
     method === WS_METHODS.privateFixAction ||
     method === WS_METHODS.privateFixFeed ||
     method === WS_METHODS.privateFixWork ||

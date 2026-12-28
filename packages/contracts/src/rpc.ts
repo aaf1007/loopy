@@ -16,6 +16,7 @@ import {
   FixWorkItem,
   FixWorkRequest,
 } from "./privateFixes.ts";
+import { RepairAction, RepairItem, RepairReceipt } from "./projectRepairs.ts";
 import { BotBriefInput, BotBriefResult } from "./botBrief.ts";
 import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLeads.ts";
 import {
@@ -743,6 +744,8 @@ export const WS_METHODS = {
   botsSubscribe: "bots.subscribe",
   morningReview: "bots.morningReview",
   morningDecision: "bots.morningDecision",
+  repairFeed: "bots.repairFeed",
+  repairAction: "bots.repairAction",
   privateFixFeed: "bots.privateFixFeed",
   privateFixWork: "bots.privateFixWork",
   privateFixAction: "bots.privateFixAction",
@@ -2617,6 +2620,17 @@ const WsMorningDecisionRpc = Rpc.make(WS_METHODS.morningDecision, {
   success: Schema.Void,
   error: BotRpcError,
 });
+const WsRepairFeedRpc = Rpc.make(WS_METHODS.repairFeed, {
+  payload: FixLocation,
+  success: Schema.Array(RepairItem),
+  stream: true,
+  error: BotRpcError,
+});
+const WsRepairActionRpc = Rpc.make(WS_METHODS.repairAction, {
+  payload: RepairAction,
+  success: RepairReceipt,
+  error: BotRpcError,
+});
 const WsPrivateFixWorkRpc = Rpc.make(WS_METHODS.privateFixWork, {
   payload: FixWorkRequest,
   success: Schema.Array(FixWorkItem),
@@ -2972,6 +2986,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSubscribeRpc,
   WsMorningReviewRpc,
   WsMorningDecisionRpc,
+  WsRepairFeedRpc,
+  WsRepairActionRpc,
   WsPrivateFixFeedRpc,
   WsPrivateFixWorkRpc,
   WsPrivateFixActionRpc,
