@@ -38,6 +38,17 @@ export type ProviderWorkspaceSnapshot = ServerProvider &
     readonly workspaceModelsPending?: boolean;
   };
 
+export type GoogleAppIssue = "offline" | "limited" | "denied";
+/** Returns a tool's structured result. A failure carries a category and never the reply's text. */
+export type GoogleAppReader = (
+  tool:
+    | "gmail.get_profile"
+    | "gmail.search_emails"
+    | "google_calendar.get_profile"
+    | "google_calendar.search_events",
+  input: { readonly [key: string]: Schema.Json },
+) => Effect.Effect<unknown, GoogleAppIssue>;
+
 export interface ProviderInstance {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
@@ -61,6 +72,10 @@ export interface ProviderInstance {
   readonly consumeResetCredit?: (
     creditId: string | undefined,
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
+  /** Reads Google apps this account already connected, outside any conversation or turn. */
+  readonly openGoogleApps?: (
+    cwd: string,
+  ) => Effect.Effect<GoogleAppReader, GoogleAppIssue, Scope.Scope>;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   readonly auth?: ProviderAuthController;

@@ -32,6 +32,7 @@ import {
   makeCodexSkillsProbe,
   withCodexAppServerClient,
 } from "../CodexProvider.ts";
+import { openCodexGoogleApps } from "../codexGoogleApps.ts";
 import { resolveCodexLaunchArgs } from "../codexLaunchArgs.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
@@ -403,6 +404,20 @@ export const CodexDriver: ProviderDriver<
           ),
         );
 
+    const openGoogleApps: NonNullable<ProviderInstance["openGoogleApps"]> = (cwd) =>
+      withCodexAppServerClient({
+        binaryPath: effectiveConfig.binaryPath,
+        homePath: effectiveConfig.homePath,
+        launchArgs: resolveCodexLaunchArgs(effectiveConfig.launchArgs, processEnv),
+        cwd,
+        environment: processEnv,
+      }).pipe(
+        Effect.timeout("30 seconds"),
+        Effect.mapError(() => "offline" as const),
+        Effect.flatMap(({ client }) => openCodexGoogleApps(client, cwd)),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      );
+
     // `codex login` and `codex logout` rewrite auth.json outside T3.
     if (effectiveConfig.enabled) {
       yield* fileSystem.watch(accountKey).pipe(
@@ -424,6 +439,7 @@ export const CodexDriver: ProviderDriver<
       snapshot,
       snapshotForCwd,
       consumeResetCredit,
+      openGoogleApps,
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;
