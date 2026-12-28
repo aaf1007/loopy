@@ -8,6 +8,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as Leads from "../project/ThreadLeads.ts";
+import { ServerEnvironmentIdentity } from "../environment/ServerEnvironment.ts";
 import * as Bots from "../bots/BotService.ts";
 import { testResolver } from "../bots/fixture.ts";
 import * as ServerConfig from "../config.ts";
@@ -271,6 +273,7 @@ function makeHarness(options: HarnessOptions = {}) {
     options.managedFolders ??
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
         namedProjectsRoot: "/projects",
+        scratchRoot: Effect.succeedNone,
         isScratchProject: () => Effect.succeed(false),
         folderForThread: () => Effect.succeedNone,
       }),
@@ -3960,3 +3963,196 @@ it.effect("replays an accepted send after the project disables the instance", ()
     }
   }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
 });
+
+it.effect.each(["approve", "disable", "edit", "stop"] as const)(
+  "commits independent Lead workers only under the reviewed role and bot revision (%s)",
+  (action) =>
+    Effect.gen(function* () {
+      const paused = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
+      const ready = yield* Deferred.make<void>();
+      const prepared = yield* Ref.make(0);
+      const harness = makeHarness({
+        adapters: [adapter, claudeAdapter],
+        providers: [adapter, claudeAdapter].map(({ instanceId, driver }) => ({
+          instanceId,
+          driver,
+          enabled: true,
+          installed: true,
+          version: null,
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt: project.createdAt,
+          models: [],
+          skills: [],
+          slashCommands: [],
+        })),
+        hasCommit: () => Effect.succeed(true),
+        createWorktree: ({ newRefName }) =>
+          Effect.succeed({
+            worktree: { path: "/workers/" + newRefName, refName: newRefName! },
+          }),
+        dispatch: (command, dispatch) =>
+          command.type === "thread.create" && command.bot
+            ? Deferred.succeed(paused, undefined).pipe(
+                Effect.andThen(Deferred.await(resume)),
+                Effect.andThen(dispatch(command)),
+              )
+            : dispatch(command),
+        runSetup: () =>
+          Ref.updateAndGet(prepared, (value) => value + 1).pipe(
+            Effect.tap((count) =>
+              count === (action === "approve" ? 3 : 2)
+                ? Deferred.succeed(ready, undefined)
+                : Effect.void,
+            ),
+            Effect.as({ status: "no-script" as const }),
+          ),
+      });
+      const environmentId = EnvironmentId.make("lead-host");
+      const bots = Bots.layer.pipe(
+        Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "lead-workers-" })),
+        Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+        Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+      );
+      const host = Layer.mergeAll(
+        harness.layer.pipe(Layer.provideMerge(bots)),
+        NodeCrypto.layer,
+        Layer.succeed(ServerEnvironmentIdentity, {
+          getEnvironmentId: Effect.succeed(environmentId),
+        }),
+      );
+      yield* Effect.gen(function* () {
+        const leads = yield* Leads.ThreadLeads;
+        const launch = yield* ThreadLaunch.ThreadLaunchService;
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const service = yield* Bots.BotService;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`INSERT INTO projection_projects(project_id,title,workspace_root,scripts_json,created_at,updated_at)
+        VALUES (${projectId},'Project','/repo','[]','2026-01-01','2026-01-01')`;
+        const owner = yield* launch.launch(
+          launchInput({ command: "create-owner", thread: "owner" }),
+        );
+        const thread = { environmentId, threadId: owner.threadId };
+        const bot = yield* service.write({
+          type: "create",
+          profile: {
+            name: "Scout",
+            avatar: "Scout",
+            soul: "Review",
+            enabled: true,
+            modelSelection: claudeModelSelection,
+            memoryMode: "manual",
+            grants: [],
+          },
+        });
+        const tasks = [
+          { task: "Review keyboard", bot, ...claudeModelSelection },
+          { task: "Test navigation", bot: null, ...modelSelection },
+          { task: "Review layout", bot: null, ...modelSelection },
+        ];
+        const change = {
+          type: "approveWorkers" as const,
+          requestId: "9bd4ab53-1f17-4cf9-af8f-60e1b8a84302",
+          tasks,
+        };
+        const request = { thread, projectId, expectedRevision: 1, change };
+        const approve = leads.write(request);
+        assert.equal((yield* approve.pipe(Effect.flip)).reason, "conflict");
+        yield* leads.write({
+          thread,
+          projectId,
+          expectedRevision: 0,
+          change: { type: "promote", goal: "Ship", links: [] },
+        });
+        for (const invalid of [
+          { ...request, thread: { ...thread, environmentId: EnvironmentId.make("other") } },
+          { ...request, projectId: otherProjectId },
+          { ...request, change: { ...change, tasks: tasks.slice(0, 1) } },
+          { ...request, change: { ...change, tasks: [tasks[0]!, tasks[0]!] } },
+          {
+            ...request,
+            change: {
+              ...change,
+              tasks: [{ ...tasks[0]!, bot: { ...bot, revision: 10 } }, tasks[1]!],
+            },
+          },
+          {
+            ...request,
+            change: { ...change, tasks: [{ ...tasks[0]!, task: "/logout" }, tasks[1]!] },
+          },
+          {
+            ...request,
+            change: { ...change, tasks: [{ ...tasks[0]!, model: "other" }, tasks[1]!] },
+          },
+        ])
+          yield* leads.write(invalid).pipe(Effect.flip);
+        assert.equal((yield* leads.read).revision, 1);
+        assert.lengthOf(harness.createWorktree.mock.calls, 0);
+        const start = Effect.all([approve, approve], { concurrency: "unbounded" });
+        const fiber = yield* start.pipe(Effect.forkChild);
+        yield* Effect.gen(function* () {
+          yield* Deferred.await(paused);
+          if (action !== "approve") yield* Deferred.await(ready);
+          if (action === "disable")
+            yield* service.write({ type: "enable", ...bot, enabled: false });
+          if (action === "edit" || action === "stop") {
+            const current = (yield* leads.read).leads[0]!;
+            yield* leads.write({
+              thread,
+              projectId,
+              expectedRevision: current.revision,
+              change:
+                action === "edit"
+                  ? {
+                      type: "edit",
+                      goal: "Changed",
+                      links: current.linkedThreadIds.map((threadId) => ({
+                        environmentId,
+                        threadId,
+                      })),
+                    }
+                  : { type: "stop" },
+            });
+          }
+        }).pipe(Effect.ensuring(Deferred.succeed(resume, undefined)));
+        yield* Fiber.join(fiber);
+        yield* Deferred.await(ready);
+        if (action !== "stop") yield* approve;
+        else yield* approve.pipe(Effect.flip);
+        yield* leads
+          .write({ ...request, change: { ...change, tasks: [...tasks].reverse() } })
+          .pipe(Effect.flip);
+        const count = action === "approve" ? 3 : 2;
+        const all = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
+        assert.lengthOf(all, count + 1);
+        assert.lengthOf(harness.createWorktree.mock.calls, count);
+        const current = (yield* leads.read).leads[0];
+        if (action === "stop") assert.isUndefined(current);
+        else {
+          assert.lengthOf(current!.linkedThreadIds, count);
+          assert.lengthOf(current!.workers!, action === "edit" ? 2 : 3);
+          for (const worker of current!.workers!) {
+            if (!worker.threadId) {
+              assert.equal(action, "disable");
+              assert.equal(worker.task, tasks[0]!.task);
+              assert.isNull(worker.runId);
+              continue;
+            }
+            const projection = yield* threads.getThreadProjection(worker.threadId);
+            assert.equal(projection.runs[0]?.id, worker.runId);
+            assert.equal(projection.messages[0]?.text, worker.task);
+            assert.equal(projection.thread.runtimeMode, "approval-required");
+            assert.equal(projection.thread.modelSelection.instanceId, worker.instanceId);
+            assert.equal(projection.thread.bot?.id, worker.bot?.id);
+            assert.equal(projection.thread.worktreePath, "/workers/lead/" + worker.threadId);
+          }
+        }
+        assert.deepEqual(
+          (yield* threads.getThreadProjection(owner.threadId)).thread,
+          owner.projection.thread,
+        );
+      }).pipe(Effect.provide(Leads.layer.pipe(Layer.provideMerge(host))));
+    }),
+);

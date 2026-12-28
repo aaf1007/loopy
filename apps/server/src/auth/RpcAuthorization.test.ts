@@ -1090,14 +1090,27 @@ it.effect("keeps Lead records private and requires both thread grants for change
         expect(yield* read.pipe(Effect.flip)).toMatchObject({
           requiredPermission: AuthOrchestrationReadScope,
         });
-      const write = client[WS_METHODS.threadLeadsWrite](input);
-      if (scopes.length === 2) yield* write;
-      else
-        expect(yield* write.pipe(Effect.flip)).toMatchObject({
-          requiredPermission: scopes.includes(AuthOrchestrationReadScope)
-            ? AuthOrchestrationOperateScope
-            : AuthOrchestrationReadScope,
-        });
+      const worker = { instanceId: ProviderInstanceId.make("codex"), model: "test", bot: null };
+      for (const change of [
+        input.change,
+        {
+          type: "approveWorkers" as const,
+          requestId: "c22991ab-26b3-4b65-815e-0cc6ba56fd90",
+          tasks: [
+            { ...worker, task: "Inspect" },
+            { ...worker, task: "Test" },
+          ],
+        },
+      ]) {
+        const write = client[WS_METHODS.threadLeadsWrite]({ ...input, change });
+        if (scopes.length === 2) yield* write;
+        else
+          expect(yield* write.pipe(Effect.flip)).toMatchObject({
+            requiredPermission: scopes.includes(AuthOrchestrationReadScope)
+              ? AuthOrchestrationOperateScope
+              : AuthOrchestrationReadScope,
+          });
+      }
     }
   }),
 );

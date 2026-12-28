@@ -1,4 +1,4 @@
-import type { ProjectId, ThreadId } from "@t3tools/contracts";
+import type { ProjectId, ThreadId, RunId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,11 +7,23 @@ import type * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
+export const ApprovedLeadRevision = Context.Reference<number | undefined>(
+  "t3/project/ApprovedLeadRevision",
+  { defaultValue: () => undefined },
+);
+
 type Change<A> = Effect.Effect<A, SqlError.SqlError>;
 
 export class LeadMembership extends Context.Service<
   LeadMembership,
   {
+    readonly attach: (
+      worker: ThreadId,
+      run: RunId,
+      revision: number,
+      project: ProjectId,
+    ) => Change<boolean>;
+    readonly refreshWorker: (threadId: ThreadId, runId: RunId) => Change<void>;
     readonly advance: Change<number>;
     readonly removeThread: (threadId: ThreadId) => Change<void>;
     readonly removeProject: (projectId: ProjectId) => Change<void>;
@@ -29,6 +41,32 @@ const make = Effect.gen(function* () {
     `;
     yield* sql.afterCommit(updates.invalidate(key));
     return row!.revision;
+  });
+
+  const attach = Effect.fn("LeadMembership.attach")(function* (
+    worker: ThreadId,
+    run: RunId,
+    revision: number,
+    project: ProjectId,
+  ) {
+    const attached = yield* sql`
+      UPDATE thread_lead_links SET run_id = ${run}
+      WHERE thread_id = ${worker} AND worker_json IS NOT NULL AND run_id IS NULL
+        AND EXISTS (SELECT 1 FROM thread_leads WHERE thread_id = thread_lead_links.lead_id
+          AND revision = ${revision} AND project_id = ${project} AND completed = 0)
+      RETURNING thread_id`;
+    if (!attached.length) return false;
+    yield* sql.afterCommit(updates.invalidate(key));
+    return true;
+  });
+
+  const refreshWorker = Effect.fn("LeadMembership.refreshWorker")(function* (
+    threadId: ThreadId,
+    runId: RunId,
+  ) {
+    const linked =
+      yield* sql`SELECT 1 FROM thread_lead_links WHERE thread_id = ${threadId} AND run_id = ${runId}`;
+    if (linked.length) yield* sql.afterCommit(updates.invalidate(key));
   });
 
   const removeThread = Effect.fn("LeadMembership.removeThread")(function* (threadId: ThreadId) {
@@ -54,6 +92,8 @@ const make = Effect.gen(function* () {
   });
 
   return LeadMembership.of({
+    attach,
+    refreshWorker,
     advance,
     removeThread,
     removeProject,
