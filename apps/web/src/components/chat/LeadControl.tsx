@@ -49,7 +49,8 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { LeadStatus, LeadThreadIcon } from "./LeadStatus";
+import { needsWorkerAttention, workerStatus } from "./LeadWorkerStatus.logic";
+import { LeadStatus, LeadThreadIcon, LeadWorkerStatus } from "./LeadStatus";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 
@@ -60,11 +61,15 @@ const attentionAtom = Atom.family((key: string) =>
       (item) => item.threadId === threadId,
     );
     if (!lead) return false;
+    if (lead.workers?.some((worker) => !worker.threadId)) return true;
+    const workers = new Map(lead.workers?.map((worker) => [worker.threadId, worker]));
     const hidden = get(environmentThreadShells.hiddenThreadKeysAtom);
     return [lead.threadId, ...lead.linkedThreadIds].some((id) => {
       const ref = scopeThreadRef(environmentId, id);
       if (hidden.has(threadKey(ref))) return false;
       const thread = get(environmentThreadShells.quietThreadShellAtom(ref));
+      const worker = workers.get(id);
+      if (worker) return needsWorkerAttention(workerStatus(worker, thread));
       return (
         thread !== null &&
         thread.projectId === lead.projectId &&
@@ -348,6 +353,7 @@ function LeadSources({
   const rows = visible.filter(
     (thread) => thread.id === threadId || delegated.has(thread.id) || linked.has(thread.id),
   );
+  const workers = new Map(lead.workers?.map((worker) => [worker.threadId, worker]));
   const statusRows = rows
     .map((thread) => {
       if (thread.id !== threadId || !thread.pendingSubagentRequest) return thread;
@@ -361,9 +367,12 @@ function LeadSources({
     .filter(
       (thread) => thread.id !== threadId || !["done", "unknown"].includes(leadWorkStatus(thread)),
     );
-  statusRows.sort(
-    (a, b) => leadWorkPriority(leadWorkStatus(a)) - leadWorkPriority(leadWorkStatus(b)),
-  );
+  const priority = (thread: (typeof rows)[number]) => {
+    const worker = workers.get(thread.id);
+    if (!worker) return leadWorkPriority(leadWorkStatus(thread));
+    return needsWorkerAttention(workerStatus(worker, thread)) ? 0 : 2;
+  };
+  statusRows.sort((a, b) => priority(a) - priority(b));
   const agents = projection?.subagents.filter((agent) => agent.childThreadId === null) ?? [];
   const shown = new Set(rows.map((thread) => thread.id));
   const missing = lead.linkedThreadIds.filter(
@@ -378,27 +387,57 @@ function LeadSources({
   return (
     <>
       <ul className="max-h-[45dvh] space-y-1 overflow-y-auto">
-        {statusRows.map((thread) => (
-          <li key={thread.id}>
-            <ThreadDetailsControl variant="ghost" multiline onClick={() => onOpenThread(thread.id)}>
-              <LeadThreadIcon thread={thread} />
-              <span className="min-w-0 flex-1 text-start">
-                <span className="block truncate text-sm">{thread.title}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {thread.id === threadId
-                    ? gt("This thread")
-                    : delegated.has(thread.id)
-                      ? gt("Delegated agent")
-                      : gt("Linked thread")}
+        {lead.workers
+          ?.filter((worker) => !worker.threadId)
+          .map((worker) => (
+            <li key={worker.requestId + worker.task} className="px-2 py-1.5 text-sm">
+              <p className="wrap-anywhere">{worker.task}</p>
+              <p className="wrap-anywhere text-xs text-destructive">
+                {worker.bot?.name ?? gt("No bot")} · {worker.model} ·{" "}
+                <LeadWorkerStatus status="unconfirmed" />
+              </p>
+            </li>
+          ))}
+        {statusRows.map((thread) => {
+          const worker = workers.get(thread.id);
+          return (
+            <li key={thread.id}>
+              <ThreadDetailsControl
+                variant="ghost"
+                multiline
+                onClick={() => onOpenThread(thread.id)}
+              >
+                <LeadThreadIcon thread={thread} />
+                <span className="min-w-0 flex-1 text-start">
+                  <span className="line-clamp-2 wrap-anywhere text-sm whitespace-normal">
+                    {worker?.task ?? thread.title}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {worker ? (
+                      <>
+                        {worker.bot?.name ?? gt("No bot")} · {worker.instanceId} · {worker.model}
+                      </>
+                    ) : thread.id === threadId ? (
+                      gt("This thread")
+                    ) : delegated.has(thread.id) ? (
+                      gt("Delegated agent")
+                    ) : (
+                      gt("Linked thread")
+                    )}
+                  </span>
                 </span>
-              </span>
-              <span className="text-xs">
-                <LeadStatus thread={thread} />
-              </span>
-              {thread.id !== threadId ? <ArrowUpRightIcon aria-hidden /> : null}
-            </ThreadDetailsControl>
-          </li>
-        ))}
+                <span className="max-w-[40%] text-end text-xs whitespace-normal">
+                  {worker ? (
+                    <LeadWorkerStatus status={workerStatus(worker, thread)} />
+                  ) : (
+                    <LeadStatus thread={thread} />
+                  )}
+                </span>
+                {thread.id !== threadId ? <ArrowUpRightIcon aria-hidden /> : null}
+              </ThreadDetailsControl>
+            </li>
+          );
+        })}
         {agents.map((agent) => (
           <AgentSource key={agent.id} agent={agent} threadRef={threadRef} close={close} />
         ))}
@@ -410,7 +449,10 @@ function LeadSources({
           </li>
         ))}
       </ul>
-      {!lead.linkedThreadIds.length && !children.length && !agents.length ? (
+      {!lead.workers?.length &&
+      !lead.linkedThreadIds.length &&
+      !children.length &&
+      !agents.length ? (
         <p className="p-2 text-xs text-muted-foreground">
           {gt("No delegated agents or linked threads yet.")}
         </p>
