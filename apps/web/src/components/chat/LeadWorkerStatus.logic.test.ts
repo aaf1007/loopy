@@ -32,5 +32,7 @@ it("follows blockers only for the assigned worker and run", () => {
   expect(workerStatus(worker, later)).toBe("failed");
   expect(needsWorkerAttention(workerStatus({ ...worker, status: "completed" }, later))).toBe(false);
   expect(workerStatus(worker, { ...thread, id: ThreadId.make("another") })).toBe("unknown");
-  expect(workerStatus({ ...worker, threadId: null, runId: null }, thread)).toBe("unconfirmed");
+  const missing = { ...worker, threadId: null, runId: null };
+  expect(workerStatus(missing, thread)).toBe("unconfirmed");
+  expect(workerStatus({ ...missing, launchFailed: true })).toBe("not-started");
 });

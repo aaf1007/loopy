@@ -53,6 +53,8 @@ export function LeadWorkerStatus({ status }: { status: ReturnType<typeof workerS
       return gt("Answer question");
     case "plan":
       return gt("Review plan");
+    case "not-started":
+      return gt("Didn’t start. Check bot and project access before assigning again.");
     case "unconfirmed":
       return gt("Launch unconfirmed");
     case "failed":

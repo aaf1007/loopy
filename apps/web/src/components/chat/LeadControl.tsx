@@ -425,7 +425,7 @@ function LeadSources({
               <p className="wrap-anywhere">{worker.task}</p>
               <p className="wrap-anywhere text-xs text-destructive">
                 {worker.bot?.name ?? gt("No bot")} · {worker.model} ·{" "}
-                <LeadWorkerStatus status="unconfirmed" />
+                <LeadWorkerStatus status={workerStatus(worker)} />
               </p>
             </li>
           ))}

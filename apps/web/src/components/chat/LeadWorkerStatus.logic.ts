@@ -14,7 +14,7 @@ type WorkerShell = Pick<
 };
 
 export function workerStatus(worker: LeadWorker, thread?: WorkerShell | null) {
-  if (!worker.threadId || !worker.runId) return "unconfirmed";
+  if (!worker.threadId || !worker.runId) return worker.launchFailed ? "not-started" : "unconfirmed";
   if (thread && (thread.id !== worker.threadId || thread.bot?.id !== worker.bot?.id))
     return "unknown";
   // A follow-up can need a different decision or finish differently than this assignment.
@@ -27,5 +27,13 @@ export function workerStatus(worker: LeadWorker, thread?: WorkerShell | null) {
 }
 
 export function needsWorkerAttention(status: ReturnType<typeof workerStatus>) {
-  return ["unconfirmed", "approval", "question", "plan", "failed", "interrupted"].includes(status);
+  return [
+    "not-started",
+    "unconfirmed",
+    "approval",
+    "question",
+    "plan",
+    "failed",
+    "interrupted",
+  ].includes(status);
 }
