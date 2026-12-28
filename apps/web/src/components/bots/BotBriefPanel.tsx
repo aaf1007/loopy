@@ -151,6 +151,7 @@ function Brief({
   const read = useAtomCommand(serverEnvironment.botsBrief, { reportFailure: false });
   const missing = ids.some((id) => !projects.some((p) => p.id === id));
   const missingSource = sources.length !== sourceKeys.length;
+  const showClearSelection = hasSelection || pendingGoogle || missingSource;
   const canRun =
     hasSelection &&
     !missing &&
@@ -321,7 +322,7 @@ function Brief({
               )}
             </p>
             {edits.dirty && <HiddenReplyNotice />}
-            {projects.length === 0 && (
+            {projects.length === 0 && !access && !showClearSelection && (
               <p className="my-2">{gt("Add a project or try the example below.")}</p>
             )}
             <div className="my-2 grid max-h-32 grid-cols-1 gap-1 overflow-y-auto">
@@ -493,7 +494,7 @@ function Brief({
               >
                 {reading ? gt("Checking…") : gt("Run once")}
               </Button>
-              {hasSelection || pendingGoogle || missingSource ? (
+              {showClearSelection ? (
                 <Button
                   size="pill"
                   variant="ghost"

@@ -26,9 +26,11 @@ test(
       }
       await t3.createBotHome("Moss");
       await button("Brief me").click();
+      await expect(button("Show example")).toBeVisible();
       await screen.getByRole("checkbox", /Customer support/).click();
       await screen.getByRole("checkbox", /Team calendar/).click();
       await screen.getByRole("textbox", "Time zone").fill(data.timeZone);
+      await expect(screen.getByText("Add a project or try the example below.")).toHaveCount(0);
       await app.screenshot("scope");
       await button("Run once").click();
       const proposal = screen.getByText("Proposal from Maya", { exact: true });
