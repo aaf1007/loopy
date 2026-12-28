@@ -123,6 +123,7 @@ const makeServerConfig = (
     threadLeads?: boolean;
     botBrief?: boolean;
     briefApps?: boolean;
+    briefGoogle?: boolean;
     privateFixes?: boolean;
   } = {},
 ): ServerConfig => ({
@@ -136,6 +137,7 @@ const makeServerConfig = (
         threadLeads: capabilities.threadLeads ?? false,
         botBrief: capabilities.botBrief ?? false,
         briefApps: capabilities.briefApps ?? false,
+        briefGoogle: capabilities.briefGoogle ?? false,
         privateFixes: capabilities.privateFixes ?? false,
       },
     },
@@ -665,6 +667,7 @@ export function installFakeEnvironment(
     readonly bots?: BotDirectory;
     readonly botBrief?: boolean;
     readonly briefApps?: boolean;
+    readonly briefGoogle?: boolean;
     readonly privateFixes?: boolean;
     readonly leads?: {
       readonly subscribe: () => Stream.Stream<ThreadLeadSnapshot>;
@@ -692,6 +695,7 @@ export function installFakeEnvironment(
       threadLeads: options?.leads !== undefined,
       botBrief: options?.botBrief === true,
       briefApps: options?.briefApps === true,
+      briefGoogle: options?.briefGoogle === true,
       privateFixes: options?.privateFixes === true,
     }),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,

@@ -23,6 +23,24 @@ message to edit a reply. **Keep** saves it privately on this host. Leave the tex
 empty on your next visit to find saved replies. **Copy** puts a reply on your clipboard.
 **Discard** removes your saved copy. Loopy never sends the reply.
 
+### Add Gmail and Google Calendar
+
+A brief can include your Inbox and today’s events from your primary calendar. First connect
+Gmail or Google Calendar in the Codex app and sign in to Codex on the host. In **Brief me**:
+
+1. Choose **Check Google access** to see which accounts Codex can reach.
+2. Select Gmail, Google Calendar or both and choose **Connect selected**.
+3. Select any projects to include and choose **Run once**.
+
+Loopy reads Google only when you check, connect, run a brief or keep a reply. It never sends
+mail or changes your calendar, and no model sees the results. If Codex signs in to a
+different Google account, the brief shows **Access denied** until you connect that account.
+
+**Disconnect** stops Loopy from reading that source. It leaves the connection in Codex alone.
+Replies you kept stay on this host and come back if you reconnect the same account, so
+discard them first if you want them gone. This works with your default Codex setup on
+desktop and web.
+
 Some test hosts also offer sample mail and calendar sources. Check the account, time
 zone and coverage before using a suggested time. A **Morning plan** on these hosts
 records what you want to review on demand. It never schedules work. You can pause,

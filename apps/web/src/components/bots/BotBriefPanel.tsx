@@ -3,7 +3,6 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   type BriefAccess,
   type BriefAppsResult,
-  type BriefSource,
   type BotBriefResult,
   type BotSummary,
   type EnvironmentId,
@@ -22,6 +21,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { useEnvironmentQuery } from "~/state/query";
 import { useReplyEdits } from "./BriefReply";
 import { BriefResults } from "./BriefResults";
+import { GoogleSources } from "./GoogleSources";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
@@ -53,6 +53,7 @@ export function BotBriefPanel(props: Props) {
     canReadApps &&
     host?.serverConfig?.environment.capabilities.briefApps
   );
+  const canConnect = useAtomValue(serverEnvironment.botsBriefGoogle.permissionAtom(environmentId));
   const sourceState = useEnvironmentQuery(
     canUseApps ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
   );
@@ -77,8 +78,10 @@ export function BotBriefPanel(props: Props) {
   return (
     <Brief
       {...props}
-      key={JSON.stringify([access?.sources, canUseApps])}
+      // Connecting Google must not clear the projects already chosen.
+      key={JSON.stringify([access?.sources.filter((source) => source.sample), canUseApps])}
       access={access}
+      google={canConnect && !!host.serverConfig?.environment.capabilities.briefGoogle}
       sourceError={canUseApps && !!sourceState.error}
       host={host.label}
       scratchRoot={host.serverConfig?.scratchWorkspaceRoot}
@@ -95,9 +98,11 @@ function Brief({
   host,
   scratchRoot,
   access,
+  google,
   sourceError,
 }: Props & {
   access: BriefAccess | null;
+  google: boolean;
   sourceError: boolean;
   host: string;
   scratchRoot: string | null | undefined;
@@ -111,7 +116,8 @@ function Brief({
   const [ids, setIds] = useState<readonly ProjectId[]>([]);
   const [result, setResult] = useState<BotBriefResult | null>(null);
   const [apps, setApps] = useState<BriefAppsResult | null>(null);
-  const [sources, setSources] = useState<BriefSource[]>([]);
+  const [sourceKeys, setSourceKeys] = useState<readonly string[]>([]);
+  const sources = access?.sources.filter((source) => sourceKeys.includes(source.key)) ?? [];
   const edits = useReplyEdits();
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
@@ -134,7 +140,7 @@ function Brief({
   };
   function clear() {
     select([]);
-    setSources([]);
+    setSourceKeys([]);
     setManual(false);
     setText("");
   }
@@ -238,7 +244,12 @@ function Brief({
               }
             />
             <div className="mt-2 flex flex-wrap items-center gap-1">
-              <Button size="sm" variant="outline" disabled={reading} onClick={() => void run()}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={reading || !hasSelection}
+                onClick={() => void run()}
+              >
                 <RefreshCwIcon />
                 {gt("Refresh")}
               </Button>
@@ -332,10 +343,13 @@ function Brief({
                           checked={sources.some((item) => item.key === source.key)}
                           disabled={manual || reading}
                           onCheckedChange={(checked) => {
-                            setSources((previous) =>
+                            const kept = sources.filter((item) =>
                               checked
-                                ? [...previous.filter((item) => item.kind !== source.kind), source]
-                                : previous.filter((item) => item.key !== source.key),
+                                ? item.kind !== source.kind && item.sample === source.sample
+                                : item.key !== source.key,
+                            );
+                            setSourceKeys(
+                              [...kept, ...(checked ? [source] : [])].map((item) => item.key),
                             );
                             setSample(false);
                           }}
@@ -348,6 +362,19 @@ function Brief({
                       </label>
                     ))}
                   </div>
+                )}
+                {google && (
+                  <GoogleSources
+                    environmentId={environmentId}
+                    host={host}
+                    access={access}
+                    disabled={manual || reading}
+                    onConnected={(keys) => {
+                      const live = sources.filter((item) => !item.sample);
+                      setSourceKeys([...live.map((item) => item.key), ...keys]);
+                      setSample(false);
+                    }}
+                  />
                 )}
                 {sources.length === 0 && (
                   <div className="mb-2">

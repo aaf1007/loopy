@@ -131,6 +131,15 @@ on the owning host. Only a fixed reproducer reaches the project. The result foll
 original run and the host’s evidence for a specific revision, even when someone sends
 another message to that worker. This path must never trigger a second Home turn.
 
+Google brief sources borrow the apps the user already connected to Codex, so this host never
+holds a Google token. Those apps can also send mail and edit events. The
+[reader](../../apps/server/src/provider/codexGoogleApps.ts) therefore calls a fixed list of
+read tools on a throwaway thread and starts no turn. Codex can change accounts at any time,
+and nothing announces it. A source key is derived from the Google account, and the account is
+checked before and after each read, so replies and checkpoints cannot cross accounts.
+Mail is untrusted. It must never choose a project, plan or checkout. Morning reviews use the
+plain sample reader and their own access version for that reason.
+
 A worktree protects an existing checkout but cannot confine commands or credentials.
 A saved morning review authorizes reads only. Running code unattended requires a separate
 execution boundary that can enforce the approved files, network, tools, budget and time

@@ -17,6 +17,7 @@ import {
   codexRoutesSpendNativeQuota,
   makeCodexSkillsProbe,
   mapCodexModelCapabilities,
+  withShortCodexClient,
 } from "./CodexProvider.ts";
 
 function makeFakeCodexAppServers() {
@@ -340,3 +341,41 @@ it("reports native quota only for an OpenAI login on a native route", () => {
   assert.strictEqual(codexCustomEndpoint({ openai_base_url: "https://chatgpt.com/x" }), undefined);
   assert.strictEqual(codexCustomEndpoint({}), undefined);
 });
+
+it.effect("lets Codex finish its startup work before stopping a short client", () =>
+  Effect.gen(function* () {
+    const { helpers, spawner } = makeFakeCodexAppServers();
+    const groups = yield* Queue.unbounded<string>();
+    const stopped = yield* Deferred.make<void>();
+    const withGroups = ChildProcessSpawner.make((command) =>
+      command._tag === "StandardCommand" && command.command === "pgrep"
+        ? Effect.map(Queue.take(groups), (pids) =>
+            ChildProcessSpawner.makeHandle({
+              pid: ChildProcessSpawner.ProcessId(1),
+              exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+              isRunning: Effect.succeed(false),
+              kill: () => Effect.void,
+              unref: Effect.succeed(Effect.void),
+              stdin: Sink.drain,
+              stdout: Stream.make(new TextEncoder().encode(pids)),
+              stderr: Stream.empty,
+              all: Stream.empty,
+              getInputFd: () => Sink.drain,
+              getOutputFd: () => Stream.empty,
+            }),
+          )
+        : Effect.tap(spawner.spawn(command), () =>
+            Effect.addFinalizer(() => Deferred.succeed(stopped, undefined)),
+          ),
+    );
+    const { pid } = yield* withShortCodexClient({ binaryPath: "codex", cwd: "/" }).pipe(
+      Effect.scoped,
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, withGroups),
+    );
+    yield* Queue.offer(groups, `${pid}\n1\n`);
+    yield* TestClock.adjust("500 millis");
+    assert.strictEqual(helpers[0]?.closed, false);
+    yield* Queue.offer(groups, `${pid}\n`);
+    yield* Deferred.await(stopped);
+  }),
+);

@@ -103,7 +103,11 @@ export function BriefResults({
   const gt = useGT();
   const timeZone = apps ? zone : undefined;
   const [all, setAll] = useState(false);
-  if (apps && apps.version !== access?.version) {
+  if (
+    apps &&
+    (apps.version !== access?.version ||
+      (apps.googleVersion && apps.googleVersion !== access.google?.version))
+  ) {
     return (
       <p role="alert" className="my-2">
         {gt("Sources changed. Refresh before using this brief.")}
@@ -124,7 +128,7 @@ export function BriefResults({
     checked: gt("Checked"),
     offline: gt("Offline"),
     limited: gt("Rate limited"),
-    incomplete: gt("Missing or invalid times"),
+    incomplete: gt("Some records could not be read"),
     denied: gt("Access denied"),
     truncated: gt("Partial · 50 record limit"),
   };

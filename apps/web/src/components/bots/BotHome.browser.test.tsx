@@ -15,6 +15,11 @@ import {
   type FixAction,
   type BotBriefInput,
   type BotBriefResult,
+  type BriefAccess,
+  type BriefAppsInput,
+  type BriefAppsResult,
+  type BriefGoogleAccount,
+  type BriefGoogleInput,
   type BotDirectory,
   type BotSummary,
   type BotCheckoutStatus,
@@ -23,6 +28,7 @@ import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -788,6 +794,116 @@ it("reads a project brief once from Home without subscribing to the project tran
       (item) => item.type === "thread.create" || item.type === "message.dispatch",
     ),
   ).toEqual([]);
+});
+
+it("connects Google only when asked and keeps the chosen project", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+  });
+  const account = "maya@example.invalid";
+  const sample = {
+    key: "support",
+    revision: 1,
+    kind: "mail",
+    account: "qa@example.invalid",
+    label: "Support",
+    sample: true,
+  } as const;
+  const gmail = { ...sample, key: "mail-1", account, label: "Gmail", sample: false };
+  const calendar = {
+    ...gmail,
+    key: "calendar-1",
+    kind: "calendar" as const,
+    label: "Google Calendar",
+  };
+  const state = (version: string, ...live: BriefAccess["sources"][number][]): BriefAccess => ({
+    sources: [sample, ...live],
+    version: "one",
+    unavailable: false,
+    google: { version, unavailable: false },
+  });
+  let set = (_: BriefAccess) => {};
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.callback<BriefAccess>((queue) =>
+      Effect.sync(() => {
+        set = (next) => void Queue.offerUnsafe(queue, next);
+        set(state("none"));
+      }),
+    ),
+  );
+  let found: BriefGoogleAccount[] = [
+    { kind: "mail", found: { key: gmail.key, account }, issue: null },
+    { kind: "calendar", found: { key: calendar.key, account }, issue: null },
+  ];
+  const google: BriefGoogleInput[] = [];
+  using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
+    google.push(input);
+    if (input.action === "check") return Effect.succeed(found);
+    set(input.action === "connect" ? state("two", gmail, calendar) : state("four"));
+    return Effect.succeed([]);
+  });
+  const reads: BriefAppsInput[] = [];
+  using _apps = answerRpc(WS_METHODS.botsBriefApps, (input: BriefAppsInput) => {
+    reads.push(input);
+    const at = "2026-12-20T00:00:00.000Z";
+    const holiday = { id: "holiday", source: calendar.key, revision: 1, title: "Office closed" };
+    return Effect.succeed({
+      observedAt: at,
+      version: "one",
+      googleVersion: "two",
+      coverage: [],
+      entries: [{ ...holiday, excerpt: "", at, end: "2026-12-21T00:00:00.000Z", allDay: true }],
+      decisions: [{ source: calendar.key, entry: holiday.id, kind: "meeting", related: [] }],
+      drafts: [],
+    } satisfies BriefAppsResult);
+  });
+  using _brief = answerRpc(WS_METHODS.botsBrief, () => Effect.succeed(briefResult));
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`);
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  const box = (name: RegExp) => page.getByRole("checkbox", { name });
+  await box(/render/).click();
+  await box(/Support/).click();
+  const check = page.getByRole("button", { name: "Check Google access" });
+  await expect.element(check).toBeEnabled();
+  expect(google).toEqual([]);
+  await check.click();
+  await box(/Gmail Inbox/).click();
+  await box(/Primary Google Calendar/).click();
+  await page.getByRole("button", { name: "Connect selected" }).click();
+  await expect.element(box(/^Gmail Mail/)).toBeChecked();
+  await expect.element(box(/^Google Calendar Calendar/)).toBeChecked();
+  await expect.element(box(/render/)).toBeChecked();
+  await expect.element(box(/Support/)).not.toBeChecked();
+  expect(reads).toEqual([]);
+
+  await page.getByRole("button", { name: "Run once" }).click();
+  const event = page.getByText("Office closed").first();
+  await expect.element(event).toBeVisible();
+  await expect.element(page.getByText(/· All day/).first()).toBeVisible();
+  expect(reads.map((input) => input.sources.map(({ key }) => key))).toEqual([
+    [gmail.key, calendar.key],
+  ]);
+
+  await act(async () => set(state("three", gmail)));
+  await expect.element(page.getByText(/Sources changed/)).toBeVisible();
+  await expect.element(event).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Change sources" }).click();
+  found = [found[0]!, { kind: "calendar", found: null, issue: "denied" }];
+  await check.click();
+  await expect.element(page.getByText(/Connect it in Codex’s app settings/)).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect Gmail" }).click();
+  await expect.element(box(/^Gmail Mail/)).not.toBeInTheDocument();
+  await expect.element(box(/render/)).toBeChecked();
+  expect(google).toEqual([
+    { action: "check" },
+    { action: "connect", keys: [gmail.key, calendar.key] },
+    { action: "check" },
+    { action: "disconnect", key: gmail.key },
+  ]);
 });
 
 it("drops a late brief after the profile is disabled and restored", async () => {

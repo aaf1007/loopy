@@ -110,6 +110,20 @@ it.each(["kept", "editing"])(
   },
 );
 
+it("lets a draft be copied but not kept once its message leaves the Inbox", async () => {
+  const { checkoutChecked: _, ...draft } = saved;
+  await using screen = await render(<Reply draft={{ ...draft, review: true, missing: true }} />);
+  await screen.getByText(entry.title).first().click();
+  await expect.element(screen.getByText("No longer in your Inbox").first()).toBeVisible();
+  await expect.element(screen.getByText(/This message left your Inbox/)).toBeVisible();
+  const copy = screen.getByRole("button", { name: "Copy" });
+  await expect.element(copy).toBeDisabled();
+  await screen.getByRole("button", { name: "I reviewed it" }).click();
+  await expect.element(copy).toBeEnabled();
+  await expect.element(screen.getByRole("button", { name: "Keep" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
+});
+
 it("keeps ordinary replies usable without a checkout", async () => {
   await using screen = await render(<Reply />);
   await screen.getByText(entry.title).first().click();

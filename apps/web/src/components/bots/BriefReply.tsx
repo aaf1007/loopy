@@ -93,6 +93,18 @@ export function BriefReply({
       dateStyle: "medium",
       timeStyle: "short",
     });
+  const when = (item: BriefEntry) => {
+    // A missing message has no known date. Its entry only carries the time of this brief.
+    if (item === entry && saved?.missing) return gt("No longer in your Inbox");
+    if (item.allDay)
+      return gt("{date} · All day", {
+        date: new Date(item.at).toLocaleDateString(undefined, {
+          timeZone: zone,
+          dateStyle: "medium",
+        }),
+      });
+    return date(item.at) + (item.end ? " – " + time(item.end) : "");
+  };
   const suggested = decision.suggested;
   const latestEnd = others
     .flatMap((item) => (item.end ? [item.end] : []))
@@ -202,7 +214,9 @@ export function BriefReply({
       : gt("Requested for {time}", { time: time(entry.meeting.start) })
     : decision.kind === "overlap"
       ? gt("Overlaps with {event}", { event: others.map((item) => item.title).join(", ") })
-      : date(entry.at);
+      : saved?.missing || entry.allDay
+        ? when(entry)
+        : date(entry.at);
   return (
     <details className="rounded-xl bg-background px-3 py-2">
       <summary className="cursor-pointer text-sm">
@@ -220,8 +234,7 @@ export function BriefReply({
           <div key={item.source + ":" + item.id} className="border-l-2 border-border pl-2 text-xs">
             <span className="font-medium">{item.title}</span>
             <span className="ms-1 text-muted-foreground">
-              {access.sources.find((s) => s.key === item.source)?.account} · {date(item.at)}
-              {item.end ? " – " + time(item.end) : ""}
+              {access.sources.find((s) => s.key === item.source)?.account} · {when(item)}
             </span>
             {item.excerpt && (
               <p className="mt-0.5 whitespace-pre-line wrap-anywhere">{item.excerpt}</p>
@@ -286,7 +299,11 @@ export function BriefReply({
             ) : needsReview ? (
               <div role="alert" className="text-xs text-warning-foreground">
                 {incoming && (
-                  <p>{gt("A newer reply arrived. Review your draft before using it.")}</p>
+                  <p>
+                    {saved?.missing
+                      ? gt("This message left your Inbox. Copy your draft or discard it.")
+                      : gt("A newer reply arrived. Review your draft before using it.")}
+                  </p>
                 )}
                 {calendarChanged && (
                   <p>{gt("Calendar availability changed. Check the time in your reply.")}</p>
@@ -300,7 +317,11 @@ export function BriefReply({
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-1">
-              <Button size="xs" disabled={disabled} onClick={() => void change("keep")}>
+              <Button
+                size="xs"
+                disabled={disabled || !!saved?.missing}
+                onClick={() => void change("keep")}
+              >
                 {gt("Keep")}
               </Button>
               <Button size="xs" variant="outline" disabled={disabled} onClick={() => void copy()}>

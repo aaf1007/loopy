@@ -31,6 +31,7 @@ import {
   makePendingCodexProvider,
   makeCodexSkillsProbe,
   withCodexAppServerClient,
+  withShortCodexClient,
 } from "../CodexProvider.ts";
 import { openCodexGoogleApps } from "../codexGoogleApps.ts";
 import { resolveCodexLaunchArgs } from "../codexLaunchArgs.ts";
@@ -405,7 +406,7 @@ export const CodexDriver: ProviderDriver<
         );
 
     const openGoogleApps: NonNullable<ProviderInstance["openGoogleApps"]> = (cwd) =>
-      withCodexAppServerClient({
+      withShortCodexClient({
         binaryPath: effectiveConfig.binaryPath,
         homePath: effectiveConfig.homePath,
         launchArgs: resolveCodexLaunchArgs(effectiveConfig.launchArgs, processEnv),
