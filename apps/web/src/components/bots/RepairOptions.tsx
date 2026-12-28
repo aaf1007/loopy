@@ -24,6 +24,7 @@ import { requestFix } from "./usePrivateFix";
 import { useRepairAction } from "./useProjectRepairs";
 
 export type RepairDefaults = {
+  check: ProjectCheck | null;
   model: ModelSelection;
   pending: RepairItem["job"] | undefined;
 };
@@ -63,7 +64,7 @@ export function RepairOptions({
       entry.instanceId === selected?.instanceId &&
       supportsRepair(entry.snapshot, selected.model, dev),
   );
-  const [check, setCheck] = useState<ProjectCheck | null>(null);
+  const [check, setCheck] = useState<ProjectCheck | null>(defaults.check);
   const { submit, pending, error } = useRepairAction(environmentId);
   const [uploading, setUploading] = useState(false);
   const [failed, setFailed] = useState(false);

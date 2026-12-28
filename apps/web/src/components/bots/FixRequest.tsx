@@ -20,8 +20,10 @@ import { type RepairDefaults, RepairOptions } from "./RepairOptions";
 import { TargetProject, useTargetProject } from "./ProjectFields";
 import { useBots } from "./useBots";
 
-function useReport(target: DraftId | ScopedThreadRef) {
-  const [draft] = useState(() => useComposerDraftStore.getState().getComposerDraft(target));
+function useReport(target: DraftId | ScopedThreadRef | null) {
+  const [draft] = useState(
+    () => target && useComposerDraftStore.getState().getComposerDraft(target),
+  );
   const [text, setText] = useState(draft?.prompt ?? "");
   const [image, setImage] = useState<string | null>(draft?.images[0]?.previewUrl ?? null);
   const [file, setFile] = useState<File | null>(draft?.images[0]?.file ?? null);
@@ -103,7 +105,8 @@ export function FixRequest({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = useFixAction(environmentId);
-  const report = useReport(draftId ?? thread);
+  // A handoff from a daily report must never copy an unrelated chat draft or screenshot.
+  const report = useReport(repair?.check ? null : (draftId ?? thread));
   const ready = !!(
     canPropose &&
     (repair

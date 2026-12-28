@@ -9,7 +9,8 @@ import { useGT } from "gt-react";
 import { useQuietThreadShell } from "~/state/entities";
 import { Button } from "../ui/button";
 import { useBriefReasonLabels } from "./BriefResults";
-import { requestWatch } from "./usePrivateFix";
+import { useCanRepair } from "./useProjectRepairs";
+import { requestWatch, requestRepair } from "./usePrivateFix";
 
 function Source({
   source,
@@ -56,6 +57,7 @@ export function WatchReport({
   onOpenThread: (id: ThreadId) => void;
 }) {
   const gt = useGT();
+  const canRepair = useCanRepair(thread.environmentId);
   const labels = useBriefReasonLabels();
   const { activity, file } = report;
   const format = (iso: string) =>
@@ -116,6 +118,15 @@ export function WatchReport({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
+        {plan.check && typeof file === "object" && !file.passed && canRepair && (
+          <Button
+            size="pill"
+            variant="inverse"
+            onClick={() => requestRepair(thread, { id: plan.id, deliveredAt: report.deliveredAt })}
+          >
+            {gt("Prepare repair request")}
+          </Button>
+        )}
         <Button size="pill" variant="outline" onClick={() => requestWatch(thread)}>
           {gt("Manage daily check")}
         </Button>

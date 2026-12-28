@@ -2558,3 +2558,51 @@ it("anchors the daily report before a later Home exchange and follows the right 
   );
   await expect.element(report).not.toBeInTheDocument();
 });
+
+it("hands a failed daily check to review without copying a private Home draft or starting a worker", async () => {
+  const drafts = useComposerDraftStore.getState();
+  using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  const ref = scopeThreadRef(ENVIRONMENT_ID, home.id);
+  drafts.setPrompt(ref, "Private meeting notes");
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    projectWatches: true,
+    projectRepairs: true,
+  });
+  let show = (_: ProjectWatchSnapshot) => {};
+  using _feed = answerRpc(WS_METHODS.watchProject, () =>
+    Stream.callback<ProjectWatchSnapshot>((queue) =>
+      Effect.sync(() => {
+        show = (next) => void Queue.offerUnsafe(queue, next);
+        show(dailyReport);
+      }),
+    ),
+  );
+  using _jobs = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+  const calls: RepairAction[] = [];
+  using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+    calls.push(input);
+    return Effect.succeed({ id: "0b2a4104-14e9-481a-8fb3-18b7de070a01" });
+  });
+  await using _app = await renderApp(homePath);
+  await page.getByRole("button", { name: "Prepare repair request" }).click();
+  const task = page.getByRole("textbox", { name: "Bug report" });
+  const review = page.getByRole("button", { name: "Review request" });
+  await expect.element(task).toHaveValue("");
+  await expect.element(review).toBeDisabled();
+  await expect.element(page.getByRole("combobox", { name: "Target project" })).toBeDisabled();
+  const file = page.getByRole("textbox", { name: "File path" });
+  await expect.element(file).toHaveValue("src/cart.ts");
+  await expect.element(page.getByRole("textbox", { name: "Exact text" })).toHaveValue("total = 50");
+  await task.fill("Fix the total");
+  await expect.element(review).toBeEnabled();
+  expect(calls).toEqual([]);
+  await act(async () => show({ kind: "empty" }));
+  await expect.element(file).not.toBeInTheDocument();
+  await expect.element(review).not.toBeInTheDocument();
+  await expect.element(page.getByRole("region", { name: "Daily report" })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByTestId("composer-editor"))
+    .toHaveTextContent("Private meeting notes");
+  expect(calls).toEqual([]);
+});

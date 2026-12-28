@@ -19,8 +19,9 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { openBrief } from "./botPanel";
 import type { DraftId } from "~/composerDraftStore";
 
+type ReportRef = { id: string; deliveredAt: string };
 const targetAtom = Atom.make<
-  (ScopedThreadRef & { morning?: true; repair?: true; watch?: true }) | null
+  (ScopedThreadRef & { morning?: true; repair?: true | ReportRef; watch?: true }) | null
 >(null).pipe(Atom.withLabel("private-fix:request"));
 export function requestFix(target: ScopedThreadRef | null) {
   if (target) openBrief(null);
@@ -32,9 +33,9 @@ export function requestWatch(target: ScopedThreadRef) {
   appAtomRegistry.set(targetAtom, { ...target, watch: true });
 }
 
-export function requestRepair(target: ScopedThreadRef) {
+export function requestRepair(target: ScopedThreadRef, report?: ReportRef) {
   openBrief(null);
-  appAtomRegistry.set(targetAtom, { ...target, repair: true });
+  appAtomRegistry.set(targetAtom, { ...target, repair: report ?? true });
 }
 
 export function requestMorning(target: ScopedThreadRef) {
@@ -97,7 +98,8 @@ export function usePrivateFix({
     ready,
     requested,
     watchRequested: active && target.watch === true,
-    repairRequested: active && target.repair === true,
+    repairRequested: active && !!target.repair,
+    repairReport: active && typeof target.repair === "object" ? target.repair : null,
     morning: requested && target?.morning === true,
     results,
     visible: requested || results.length > 0 || unavailable,

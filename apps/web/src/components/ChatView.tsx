@@ -1795,8 +1795,18 @@ export default function ChatView(props: ChatViewProps) {
     isLead,
     home: homeBot,
   });
+  const reportRef = privateFix.repairReport;
+  const handoffPlan =
+    reportRef &&
+    bulletin?.plan.id === reportRef.id &&
+    bulletin.report?.deliveredAt === reportRef.deliveredAt
+      ? bulletin.plan
+      : null;
   const repairOpen =
-    privateFix.repairRequested && !briefOpen && (!!homeBot || (isLead && !!fixProjectId));
+    (!reportRef || !!handoffPlan?.check) &&
+    privateFix.repairRequested &&
+    !briefOpen &&
+    (!!homeBot || (isLead && !!fixProjectId));
   const hasRepairs = repairOpen || repairs.items.length > 0 || repairs.unavailable;
   const fixOrigin =
     repairs.origin ??
@@ -3536,14 +3546,15 @@ export default function ChatView(props: ChatViewProps) {
                 }}
               >
                 <FixRequest
-                  key={scopedThreadKey(scopeThreadRef(environmentId, activeThread.id))}
+                  key={JSON.stringify([environmentId, activeThread.id, reportRef])}
                   canPropose={repairs.ready}
                   thread={scopeThreadRef(environmentId, activeThread.id)}
                   draftId={isLocalDraftThread ? draftId : null}
-                  projectId={homeBot ? null : fixProjectId}
+                  projectId={handoffPlan?.projectId ?? (homeBot ? null : fixProjectId)}
                   home={homeBot}
                   selection={botSelection?.id}
                   repair={{
+                    check: handoffPlan?.check ?? null,
                     model: activeThread.modelSelection,
                     pending: repairs.items.find(({ job }) => job.phase === "pending")?.job,
                   }}
