@@ -241,6 +241,7 @@ export const make = Effect.gen(function* () {
       sideChats: true,
       vcsBranchStatus: true,
       bots: true,
+      projectWatches: true,
       projectRepairs: true,
       privateFixes: serverConfig.devUrl !== undefined,
       briefApps: true,

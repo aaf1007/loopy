@@ -95,6 +95,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsTestConnector]: AuthProvidersManageScope,
   [WS_METHODS.morningReview]: AuthProvidersManageScope,
   [WS_METHODS.morningDecision]: AuthProvidersManageScope,
+  [WS_METHODS.watchProject]: AuthProvidersManageScope,
+  [WS_METHODS.watchProjectAction]: AuthProvidersManageScope,
   [WS_METHODS.repairFeed]: AuthProvidersManageScope,
   [WS_METHODS.repairAction]: AuthProvidersManageScope,
   [WS_METHODS.privateFixAction]: AuthProvidersManageScope,
@@ -149,6 +151,14 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.watchProject || method === WS_METHODS.watchProjectAction) {
+    return [
+      AuthProvidersManageScope,
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthFilesystemReadScope,
+    ];
+  }
   if (
     method === WS_METHODS.morningDecision ||
     method === WS_METHODS.morningReview ||

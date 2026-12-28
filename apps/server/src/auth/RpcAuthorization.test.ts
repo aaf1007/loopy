@@ -1149,6 +1149,8 @@ it.effect("keeps Lead records private and requires both thread grants for change
 it.effect("rejects any missing host scope before opening a private worker, plan or preview", () =>
   Effect.gen(function* () {
     const tested = [
+      WS_METHODS.watchProject,
+      WS_METHODS.watchProjectAction,
       WS_METHODS.repairFeed,
       WS_METHODS.repairAction,
       WS_METHODS.privateFixAction,
@@ -1176,6 +1178,10 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
     const ref = { jobId: "0957ac5c-1661-4d49-88b9-3c82976ef1fc", revision: 1 };
     const owner = { kind: "home" as const, id: ref.jobId };
     const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.watchProject, () =>
+        Stream.succeed({ kind: "empty" as const }),
+      ),
+      group.toLayerHandler(WS_METHODS.watchProjectAction, () => Effect.void),
       group.toLayerHandler(WS_METHODS.repairFeed, () => Stream.succeed([])),
       group.toLayerHandler(WS_METHODS.repairAction, () => Effect.succeed({ id: ref.jobId })),
       group.toLayerHandler(WS_METHODS.privateFixAction, () => Effect.succeed(ref)),
@@ -1198,6 +1204,19 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
           ),
         ),
       );
+      for (const call of [
+        client[WS_METHODS.watchProject](owner).pipe(Stream.runDrain),
+        client[WS_METHODS.watchProjectAction]({ id: ref.jobId, revision: 1, action: "confirm" }),
+      ]) {
+        if (
+          !omit ||
+          omit === AuthFilesystemWriteScope ||
+          omit === AuthSourceControlWriteScope ||
+          omit === AuthPreviewOperateScope
+        )
+          yield* call;
+        else expect(yield* call.pipe(Effect.flip)).toMatchObject({ requiredPermission: omit });
+      }
       const calls = [
         client[WS_METHODS.repairFeed](owner).pipe(Stream.runDrain),
         client[WS_METHODS.repairAction]({ id: ref.jobId, action: "approve" }).pipe(Effect.asVoid),

@@ -90,7 +90,7 @@ export function supportsRepair(provider: ServerProvider, model: string | undefin
   );
 }
 
-export function repairRunActive(status: typeof OrchestrationV2RunStatus.Type | null) {
+export function repairRunActive(status: OrchestrationV2RunStatus | null) {
   return (
     status !== null && ["preparing", "queued", "starting", "running", "waiting"].includes(status)
   );

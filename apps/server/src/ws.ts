@@ -142,6 +142,7 @@ import * as Workflows from "./workflows/Workflows.ts";
 import * as StudioAgent from "./project/StudioAgent.ts";
 import * as BriefApps from "./bots/BriefApps.ts";
 import * as BriefReader from "./bots/BriefReader.ts";
+import * as ProjectWatches from "./bots/ProjectWatches.ts";
 import * as ProjectRepairs from "./bots/ProjectRepairs.ts";
 import * as ProjectChecks from "./bots/ProjectChecks.ts";
 import * as RepairAuthority from "./bots/RepairAuthority.ts";
@@ -1473,6 +1474,8 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
   },
 );
 
+const watchUnavailable = () =>
+  new BotError({ code: "unsupported", message: "Assignments are unavailable." });
 const repairUnavailable = () =>
   new BotError({ code: "unsupported", message: "This host cannot start project repairs." });
 
@@ -1486,6 +1489,7 @@ export const layerWsRpc = (
   fixes?: PrivateFixes.Service,
   repairs?: Effect.Success<ReturnType<typeof ProjectRepairs.make>>,
   google?: GoogleBrief.Service,
+  watches?: Effect.Success<ReturnType<typeof ProjectWatches.make>>,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2465,6 +2469,8 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.morningDecision]: privateFixes.morningDecision,
         [WS_METHODS.morningReview]: privateFixes.morningReview,
+        [WS_METHODS.watchProject]: watches?.feed ?? (() => Stream.fail(watchUnavailable())),
+        [WS_METHODS.watchProjectAction]: watches?.action ?? (() => Effect.fail(watchUnavailable())),
         [WS_METHODS.repairAction]: repairs?.action ?? (() => Effect.fail(repairUnavailable())),
         [WS_METHODS.repairFeed]: repairs?.feed ?? (() => Stream.fail(repairUnavailable())),
         [WS_METHODS.privateFixAction]: privateFixes.action,
@@ -3904,9 +3910,12 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const sql = yield* SqlClient.SqlClient;
     const studioUpdates = yield* Reactivity.make;
+    const checks = yield* ProjectChecks.make;
+    const authority = yield* RepairAuthority.make;
+    const watches = yield* ProjectWatches.make({ checks, authority, brief: yield* BotBrief.make });
     const repairs = yield* ProjectRepairs.make({
-      checks: yield* ProjectChecks.make,
-      authority: yield* RepairAuthority.make,
+      checks,
+      authority,
       worker: yield* RepairWorker.make,
     });
     const privateFixes =
@@ -3992,6 +4001,7 @@ export const layer = Layer.unwrap(
               privateFixes,
               repairs,
               googleBrief,
+              watches,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

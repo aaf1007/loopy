@@ -118,6 +118,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsSubscribe]: "bots",
   [WS_METHODS.morningReview]: "bots",
   [WS_METHODS.morningDecision]: "bots",
+  [WS_METHODS.watchProject]: "bots",
+  [WS_METHODS.watchProjectAction]: "bots",
   [WS_METHODS.repairFeed]: "bots",
   [WS_METHODS.repairAction]: "bots",
   [WS_METHODS.privateFixFeed]: "bots",
