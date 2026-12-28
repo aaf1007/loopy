@@ -24,7 +24,10 @@ const validJob = Schema.is(CheckoutRun.fields.jobId);
 const validSha = Schema.is(CheckoutRun.fields.baseSha);
 const fileName = "checkout.html";
 
-const readRegular = Effect.fn("Checkout.readRegular")(function* (filePath: string, limit: number) {
+export const readRegular = Effect.fn("Checkout.readRegular")(function* (
+  filePath: string,
+  limit: number,
+) {
   const file = yield* openMediaFile(filePath);
   if (
     !file ||
@@ -40,7 +43,7 @@ const readRegular = Effect.fn("Checkout.readRegular")(function* (filePath: strin
   return bytes;
 }, Effect.scoped);
 
-export const makeWorkspace = Effect.gen(function* () {
+export const makeRepository = Effect.fn("Repository.make")(function* (maxOutputBytes = 16_384) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const vcs = yield* VcsProcess.VcsProcess;
@@ -68,7 +71,7 @@ export const makeWorkspace = Effect.gen(function* () {
         GIT_ALLOW_PROTOCOL: "",
         GIT_TERMINAL_PROMPT: "0",
       },
-      maxOutputBytes: 16_384,
+      maxOutputBytes,
       timeoutMs: 5_000,
     });
     if (result.stdoutTruncated || result.stdoutInvalidUtf8)
@@ -91,44 +94,58 @@ export const makeWorkspace = Effect.gen(function* () {
     return `${location}\0${info.dev}\0${info.ino.value}`;
   });
 
+  const locate = Effect.fn("Repository.locate")(function* (
+    workspaceRoot: string,
+    target?: CheckoutTarget,
+  ) {
+    const root = yield* directory(workspaceRoot);
+    const common = path.join(workspaceRoot, ".git");
+    yield* directory(common);
+    const cwd = target ? target.worktreePath : workspaceRoot;
+    const worktree = yield* directory(cwd);
+    let gitDir = common;
+    if (target) {
+      if (cwd === workspaceRoot || !validJob(target.jobId) || !validSha(target.baseSha))
+        return yield* new CheckoutError({ code: "unsafe_workspace" });
+      const marker = path.join(cwd, ".git");
+      const link = Buffer.from(yield* readRegular(marker, 4096)).toString();
+      gitDir = link.slice("gitdir: ".length).trimEnd();
+      if (!link.startsWith("gitdir: ") || path.dirname(gitDir) !== path.join(common, "worktrees"))
+        return yield* new CheckoutError({ code: "unsafe_workspace" });
+      yield* directory(gitDir);
+      const backlink = Buffer.from(yield* readRegular(path.join(gitDir, "gitdir"), 4096))
+        .toString()
+        .trimEnd();
+      if (backlink !== marker) return yield* new CheckoutError({ code: "unsafe_workspace" });
+    }
+
+    const [top, admin, shared, baseSha] = (yield* git(
+      cwd,
+      "rev-parse",
+      "--path-format=absolute",
+      "--show-toplevel",
+      "--git-dir",
+      "--git-common-dir",
+      "HEAD",
+    )).split("\n");
+    if (top !== cwd || admin !== gitDir || shared !== common || !baseSha || !validSha(baseSha))
+      return yield* new CheckoutError({ code: "unsafe_workspace" });
+    return { root, cwd, worktree, gitDir, baseSha };
+  });
+  return { git, directory, locate };
+});
+
+export const makeWorkspace = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { git, directory, locate } = yield* makeRepository();
   const inspect = Effect.fn("Checkout.inspect")(
     function* (workspaceRoot: string, target?: CheckoutTarget) {
-      const root = yield* directory(workspaceRoot);
-      const common = path.join(workspaceRoot, ".git");
-      yield* directory(common);
-      const cwd = target ? target.worktreePath : workspaceRoot;
-      const worktree = yield* directory(cwd);
-      let gitDir = common;
-      if (target) {
-        if (cwd === workspaceRoot || !validJob(target.jobId) || !validSha(target.baseSha))
-          return yield* new CheckoutError({ code: "unsafe_workspace" });
-        const marker = path.join(cwd, ".git");
-        const link = Buffer.from(yield* readRegular(marker, 4096)).toString();
-        gitDir = link.slice("gitdir: ".length).trimEnd();
-        if (!link.startsWith("gitdir: ") || path.dirname(gitDir) !== path.join(common, "worktrees"))
-          return yield* new CheckoutError({ code: "unsafe_workspace" });
-        yield* directory(gitDir);
-        const backlink = Buffer.from(yield* readRegular(path.join(gitDir, "gitdir"), 4096))
-          .toString()
-          .trimEnd();
-        if (backlink !== marker) return yield* new CheckoutError({ code: "unsafe_workspace" });
-      }
-
+      const { root, cwd, worktree, gitDir, baseSha } = yield* locate(workspaceRoot, target);
       // The entire reviewed project is one regular file. Include ignored and untracked entries without invoking Git clean filters.
       const names = yield* fs.readDirectory(cwd);
       if (names.length !== 2 || !names.includes(fileName) || !names.includes(".git"))
         return yield* new CheckoutError({ code: "fixture_changed" });
-      const [top, admin, shared, baseSha] = (yield* git(
-        cwd,
-        "rev-parse",
-        "--path-format=absolute",
-        "--show-toplevel",
-        "--git-dir",
-        "--git-common-dir",
-        "HEAD",
-      )).split("\n");
-      if (top !== cwd || admin !== gitDir || shared !== common || !baseSha || !validSha(baseSha))
-        return yield* new CheckoutError({ code: "unsafe_workspace" });
       if (
         target &&
         (baseSha !== target.baseSha ||
