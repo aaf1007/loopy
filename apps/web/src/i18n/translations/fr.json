@@ -3552,6 +3552,7 @@
   "9a9a3a31b6edb3f6": "Suggérer des notes",
   "25bca789daddb571": "Vous vérifiez chaque suggestion avant son enregistrement. Désactivez cette option pour ajouter les notes uniquement à la main.",
   "ab82f71e7f399549": "Gérez l’âme, les notes et les outils MCP de chaque bot sur son hôte.",
+  "cd2d544628e02175": "Certaines réponses non enregistrées sont masquées. Pour les revoir, générez le résumé avec les sources d’origine.",
   "61db6efc42d5cfa3": "Message indisponible",
   "21f8fe2e22396119": "{date} · Toute la journée",
   "e4ca94636347a1a0": "Pourrions-nous plutôt nous voir à {time} ? Je suis pris jusqu’à {end}.",
