@@ -6,6 +6,7 @@ import {
   type BotBriefItem,
   type BotBriefResult,
   type OrchestrationV2ThreadShell,
+  type ProjectId,
 } from "@t3tools/contracts";
 import { classifyWork } from "@t3tools/shared/threadWork";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -71,11 +72,12 @@ export const make = Effect.gen(function* () {
   const projects = yield* ProjectStore.ProjectStoreV2;
   const threads = yield* Orchestrator.OrchestratorV2;
   const bots = yield* Bots.BotService;
-  const read = Effect.fn("BotBrief.read")(function* (
-    input: BotBriefInput,
+  const scoped = Effect.fn("BotBrief.scoped")(function* (
+    requested: readonly ProjectId[],
+    authorize: Effect.Effect<void, BotError>,
   ): Effect.fn.Return<BotBriefResult, BotError> {
-    yield* bots.requireRevision(input);
-    const projectIds = [...new Set(input.projectIds)];
+    yield* authorize;
+    const projectIds = [...new Set(requested)];
     const allowed = Effect.fn("BotBrief.allowed")(
       function* () {
         const rows = yield* projects.listShells({ projectIds });
@@ -89,14 +91,18 @@ export const make = Effect.gen(function* () {
     const sources = yield* Effect.forEach(
       projectIds.filter((id) => initial.has(id)),
       (projectId) =>
-        threads.getShellSnapshot({ projectId, location: "active" }).pipe(
-          Effect.map((snapshot) => ({ projectId, threads: snapshot.threads })),
-          Effect.orElseSucceed(() => null),
+        authorize.pipe(
+          Effect.andThen(
+            threads.getShellSnapshot({ projectId, location: "active" }).pipe(
+              Effect.map((snapshot) => ({ projectId, threads: snapshot.threads })),
+              Effect.orElseSucceed(() => null),
+            ),
+          ),
         ),
       { concurrency: 2 },
     );
     const current = yield* allowed();
-    yield* bots.requireRevision(input);
+    yield* authorize;
     const at = yield* DateTime.now;
     const now = DateTime.toEpochMillis(at);
     const unavailable = new Set(projectIds);
@@ -154,5 +160,8 @@ export const make = Effect.gen(function* () {
       items: items.slice(0, 3),
     };
   });
-  return { read };
+  const read = Effect.fn("BotBrief.read")((input: BotBriefInput) =>
+    scoped(input.projectIds, bots.requireRevision(input)),
+  );
+  return { read, scoped };
 });

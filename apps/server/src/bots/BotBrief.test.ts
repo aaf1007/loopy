@@ -136,6 +136,7 @@ function fixture(options: { revoke?: boolean; remove?: boolean; askUser?: boolea
     }),
   );
   return {
+    layer,
     read: Brief.make.pipe(
       Effect.flatMap((service) => service.read(request)),
       Effect.provide(layer),
@@ -189,5 +190,27 @@ it.effect("discards project data on removal and marks the source unavailable", (
 it.effect("checks the bot again before releasing any result", () =>
   Effect.gen(function* () {
     assert.strictEqual((yield* fixture({ revoke: true }).read.pipe(Effect.flip)).code, "denied");
+  }),
+);
+
+it.effect("rechecks a standing grant before each project read and again before delivery", () =>
+  Effect.gen(function* () {
+    const { layer, reads } = fixture();
+    const { scoped } = yield* Brief.make.pipe(Effect.provide(layer));
+    let valid = true;
+    const guard = Effect.suspend(() =>
+      valid ? Effect.void : Effect.fail(new BotError({ code: "denied", message: "Revoked." })),
+    );
+    const read = scoped([store, docs], guard);
+    valid = false;
+    assert.strictEqual((yield* read.pipe(Effect.flip)).code, "denied");
+    assert.isEmpty(reads);
+    const revoking = Effect.suspend(() =>
+      reads.length
+        ? Effect.fail(new BotError({ code: "denied", message: "Revoked." }))
+        : Effect.void,
+    );
+    assert.strictEqual((yield* scoped([store, docs], revoking).pipe(Effect.flip)).code, "denied");
+    assert.isAtLeast(reads.length, 1);
   }),
 );
