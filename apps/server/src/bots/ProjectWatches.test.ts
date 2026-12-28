@@ -298,3 +298,51 @@ it.effect("sends a scoped status without revealing the check, and drops it after
     assert.isUndefined(yield* current());
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect("accepts one review and one approval across clients with the same starting state", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    const race = (input: ProjectWatchAction) =>
+      Effect.forEach([0, 1], () => Effect.isSuccess(s.action(input)), { concurrency: 2 });
+    yield* hour("07:55");
+    assert.sameMembers(yield* race(review), [true, false]);
+    const approved = { action: "confirm", ...ref(yield* s.plan) } as const;
+    assert.sameMembers(yield* race(approved), [true, false]);
+    assert.strictEqual((yield* s.plan).revision, 2);
+    assert.isEmpty(s.calls);
+    yield* hour("08:00");
+    const morning = yield* s.delivered;
+    assert.ok(morning.kind === "watch");
+    assert.strictEqual(morning.report?.file, "missed");
+    yield* hour("07:30");
+    yield* hour("08:30");
+    assert.deepEqual(yield* s.snapshot(), morning);
+    assert.deepEqual(s.calls, [projectId]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "never lets an expired or stale approval resume a paused assignment or its replacement",
+  () =>
+    Effect.gen(function* () {
+      const s = yield* setup;
+      yield* s.activate;
+      const active = ref(yield* s.plan);
+      yield* s.run("pause");
+      yield* s.run("resume");
+      assert.isTrue(yield* Effect.isFailure(s.action({ ...active, action: "pause" })));
+      yield* s.run("pause");
+      const paused = ref(yield* s.plan);
+      yield* TestClock.adjust("7 days");
+      assert.isTrue(yield* Effect.isFailure(s.action({ ...paused, action: "resume" })));
+      const ended = yield* s.snapshot();
+      assert.ok(ended.kind === "ended" && ended.reason === "expired");
+      yield* s.action({ action: "revoke", id: ended.id, revision: ended.revision });
+      yield* s.action(review);
+      const replacement = yield* s.plan;
+      assert.notEqual(replacement.id, active.id);
+      assert.isTrue(yield* Effect.isFailure(s.action({ ...paused, action: "resume" })));
+      assert.strictEqual((yield* s.plan).state, "review");
+      assert.isEmpty(s.calls);
+    }).pipe(Effect.provide(layer)),
+);
