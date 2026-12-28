@@ -28,6 +28,7 @@ export * from "./checkout.ts";
 export * from "./privateFixes.ts";
 export * from "./projectChecks.ts";
 export * from "./projectRepairs.ts";
+export * from "./projectWatch.ts";
 export * from "./morningReviews.ts";
 export * from "./model.ts";
 export * from "./keybindings.ts";

@@ -120,6 +120,7 @@ import Migration0109 from "./Migrations/109_IssueTrackerAccounts.ts";
 import Migration0110 from "./Migrations/110_Workflows.ts";
 import Migration0111 from "./Migrations/111_SupersededRunAttemptIndex.ts";
 import Migration0127 from "./Migrations/127_ProjectRepairs.ts";
+import Migration0128 from "./Migrations/128_ProjectWatches.ts";
 import Migration0126 from "./Migrations/126_LeadWorkers.ts";
 import Migration0125 from "./Migrations/125_DraftCheckoutContext.ts";
 import Migration0124 from "./Migrations/124_MorningReviews.ts";
@@ -265,6 +266,7 @@ const migrationEntries = [
   [125, "DraftCheckoutContext", Migration0125],
   [126, "LeadWorkers", Migration0126],
   [127, "ProjectRepairs", Migration0127],
+  [128, "ProjectWatches", Migration0128],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
