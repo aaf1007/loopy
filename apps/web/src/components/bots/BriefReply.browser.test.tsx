@@ -114,8 +114,10 @@ it("lets a draft be copied but not kept once its message leaves the Inbox", asyn
   const { checkoutChecked: _, ...draft } = saved;
   await using screen = await render(<Reply draft={{ ...draft, review: true, missing: true }} />);
   await screen.getByText(entry.title).first().click();
-  await expect.element(screen.getByText("No longer in your Inbox").first()).toBeVisible();
-  await expect.element(screen.getByText(/This message left your Inbox/)).toBeVisible();
+  await expect.element(screen.getByText("Message unavailable").first()).toBeVisible();
+  await expect
+    .element(screen.getByText(/Loopy couldn’t find this message in your Inbox/))
+    .toBeVisible();
   const copy = screen.getByRole("button", { name: "Copy" });
   await expect.element(copy).toBeDisabled();
   await screen.getByRole("button", { name: "I reviewed it" }).click();

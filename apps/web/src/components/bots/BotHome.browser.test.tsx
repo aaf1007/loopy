@@ -850,6 +850,35 @@ it("connects Google only when asked and keeps the chosen project", async () => {
     reads.push(input);
     const at = "2026-12-20T00:00:00.000Z";
     const holiday = { id: "holiday", source: calendar.key, revision: 1, title: "Office closed" };
+    if (reads.length > 1) {
+      const entry = {
+        id: "hello",
+        title: "Question about shipping",
+        source: gmail.key,
+        at,
+        excerpt: "Hello",
+        revision: 1,
+      };
+      return Effect.succeed({
+        observedAt: at,
+        version: "one",
+        googleVersion: "two",
+        coverage: [
+          {
+            key: gmail.key,
+            state: reads.length === 4 ? "denied" : "checked",
+            since: at,
+            lastSuccess: null,
+          },
+        ],
+        entries: reads.length === 2 ? [entry] : [],
+        decisions:
+          reads.length === 2
+            ? [{ entry: entry.id, source: gmail.key, kind: "reply", related: [] }]
+            : [],
+        drafts: [],
+      } satisfies BriefAppsResult);
+    }
     return Effect.succeed({
       observedAt: at,
       version: "one",
@@ -888,6 +917,31 @@ it("connects Google only when asked and keeps the chosen project", async () => {
     [gmail.key, calendar.key],
   ]);
 
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await refresh.click();
+  await page.getByText("Question about shipping").first().click();
+  const reply = page.getByRole("textbox", { name: "Private reply" });
+  await reply.fill("I can check this today.");
+  await refresh.click();
+  await expect.element(page.getByText("Message unavailable").first()).toBeVisible();
+  expect(reads.at(-1)?.editing).toEqual(["hello"]);
+  await expect.element(reply).toHaveValue("I can check this today.");
+  await expect.element(page.getByRole("button", { name: "Keep", exact: true })).toBeDisabled();
+  await expect
+    .element(page.getByRole("button", { name: "Copy", exact: true }).last())
+    .toBeDisabled();
+  await page.getByRole("button", { name: "I reviewed it" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Copy", exact: true }).last())
+    .toBeEnabled();
+  await refresh.click();
+  await expect.element(page.getByText(/Access denied/).first()).toBeVisible();
+  await expect.element(reply).not.toBeInTheDocument();
+  await refresh.click();
+  await page.getByText("Message unavailable").first().click();
+  await expect.element(reply).toHaveValue("I can check this today.");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect.element(reply).not.toBeInTheDocument();
   await act(async () => set(state("three", gmail)));
   await expect.element(page.getByText(/Sources changed/)).toBeVisible();
   await expect.element(event).not.toBeInTheDocument();

@@ -58,6 +58,7 @@ export function BriefReply({
   result,
   access,
   saved,
+  missingEdit,
   edit,
   onEdit,
   job,
@@ -72,10 +73,12 @@ export function BriefReply({
   result: BriefAppsResult;
   access: BriefAccess;
   saved?: BriefDraft | undefined;
+  missingEdit?: boolean;
   zone: string;
   onChange: (draft: BriefDraft | null) => void;
 }) {
   const gt = useGT();
+  const missing = missingEdit || saved?.missing;
   const source = access.sources.find((s) => s.key === entry.source);
   const others = decision.related.flatMap((ref) =>
     result.entries.filter((item) => item.id === ref.entry && item.source === ref.source),
@@ -95,7 +98,7 @@ export function BriefReply({
     });
   const when = (item: BriefEntry) => {
     // A missing message has no known date. Its entry only carries the time of this brief.
-    if (item === entry && saved?.missing) return gt("No longer in your Inbox");
+    if (item === entry && missing) return gt("Message unavailable");
     if (item.allDay)
       return gt("{date} · All day", {
         date: new Date(item.at).toLocaleDateString(undefined, {
@@ -121,8 +124,8 @@ export function BriefReply({
         : gt("Thanks for reaching out. I’ll take a look and follow up.");
   const version = saved?.version ?? 0;
   const text = edit?.text ?? saved?.text ?? prompt;
-  const conflict = !!edit && edit.version !== version;
-  const incoming = saved?.review || (!!edit && edit.entryRevision !== entry.revision);
+  const conflict = !missingEdit && !!edit && edit.version !== version;
+  const incoming = missing || saved?.review || (!!edit && edit.entryRevision !== entry.revision);
   const calendar = access.sources.find(
     (source) =>
       source.kind === "calendar" &&
@@ -140,6 +143,7 @@ export function BriefReply({
   const invalidated =
     !checkoutChecked && !!(job?.baselineId || edit?.checkoutChecked || saved?.checkoutChecked);
   const reviewKey = JSON.stringify([
+    !!missing,
     version,
     entry.revision,
     calendarContext,
@@ -154,7 +158,7 @@ export function BriefReply({
   const disabled = conflict || needsReview || saving || !text.trim();
   const save = useAtomCommand(serverEnvironment.botsBriefDraft, { reportFailure: false });
   async function change(type: "keep" | "discard") {
-    if (saving || conflict || (type === "keep" && disabled)) return;
+    if (saving || conflict || (type === "keep" && (disabled || missing))) return;
     setSaving(true);
     setStatus("");
     if (type === "discard" && !saved) {
@@ -214,7 +218,7 @@ export function BriefReply({
       : gt("Requested for {time}", { time: time(entry.meeting.start) })
     : decision.kind === "overlap"
       ? gt("Overlaps with {event}", { event: others.map((item) => item.title).join(", ") })
-      : saved?.missing || entry.allDay
+      : missing || entry.allDay
         ? when(entry)
         : date(entry.at);
   return (
@@ -300,8 +304,10 @@ export function BriefReply({
               <div role="alert" className="text-xs text-warning-foreground">
                 {incoming && (
                   <p>
-                    {saved?.missing
-                      ? gt("This message left your Inbox. Copy your draft or discard it.")
+                    {missing
+                      ? gt(
+                          "Loopy couldn’t find this message in your Inbox. Copy your draft or discard it.",
+                        )
                       : gt("A newer reply arrived. Review your draft before using it.")}
                   </p>
                 )}
@@ -319,7 +325,7 @@ export function BriefReply({
             <div className="flex flex-wrap items-center gap-1">
               <Button
                 size="xs"
-                disabled={disabled || !!saved?.missing}
+                disabled={disabled || !!missing}
                 onClick={() => void change("keep")}
               >
                 {gt("Keep")}

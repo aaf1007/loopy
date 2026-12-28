@@ -20,7 +20,7 @@ import { BriefReply, type useReplyEdits } from "./BriefReply";
 
 type Row = { rank: number; time: number } & (
   | { project: BotBriefItem }
-  | { entry: BriefEntry; decision: BriefDecision }
+  | { entry: BriefEntry; decision: BriefDecision; missing?: boolean }
 );
 function combine(projects: BotBriefResult | null, apps: BriefAppsResult | null) {
   const rows: Row[] = (projects?.items ?? []).map((project) => ({
@@ -85,9 +85,9 @@ export function BriefResults({
   zone,
   onOpenThread,
   onDraft,
-  editProps,
+  edits,
 }: {
-  editProps: ReturnType<typeof useReplyEdits>["forEntry"];
+  edits: ReturnType<typeof useReplyEdits>;
   environmentId: EnvironmentId;
   bot: BotSummary;
   projects: readonly { id: ProjectId; title: string }[];
@@ -115,6 +115,38 @@ export function BriefResults({
     );
   }
   const rows = combine(result, apps);
+  // A checked account can lose a message between refreshes. Recover only the user's edit.
+  const mail = access?.sources.find(
+    (source) =>
+      source.kind === "mail" &&
+      !source.sample &&
+      apps?.coverage.some(
+        (record) =>
+          record.key === source.key && (record.state === "checked" || record.state === "truncated"),
+      ),
+  );
+  if (mail && apps?.googleVersion) {
+    const source = mail.key;
+    for (const id of edits.entries(source)) {
+      if (rows.some((row) => "entry" in row && row.entry.id === id && row.entry.source === source))
+        continue;
+      const current = apps.entries.find((item) => item.source === source && item.id === id);
+      rows.unshift({
+        rank: 0,
+        time: Date.parse(apps.observedAt),
+        entry: current ?? {
+          source,
+          id,
+          revision: 1,
+          title: gt("Private reply"),
+          at: apps.observedAt,
+          excerpt: "",
+        },
+        decision: { kind: "reply", entry: id, source, related: [] },
+        missing: !current,
+      });
+    }
+  }
   const labels: Record<BotBriefItem["reason"], string> = {
     approval: gt("Approval needed"),
     question: gt("Question"),
@@ -225,7 +257,8 @@ export function BriefResults({
               decision={decision}
               result={apps}
               access={access}
-              {...editProps(entry)}
+              missingEdit={!!row.missing}
+              {...edits.forEntry(entry)}
               job={
                 results.find(
                   ({ job }) =>

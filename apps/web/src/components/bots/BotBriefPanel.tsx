@@ -222,7 +222,7 @@ function Brief({
         {(apps || result) && !missing ? (
           <>
             <BriefResults
-              editProps={edits.forEntry}
+              edits={edits}
               results={results}
               failed={failed}
               environmentId={environmentId}
