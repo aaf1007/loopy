@@ -47,6 +47,7 @@ const LeadWorker = Schema.Struct({
 export type LeadWorker = typeof LeadWorker.Type;
 
 export const ThreadLead = Schema.Struct({
+  dailyCheck: BotSummary.fields.dailyCheck,
   threadId: ThreadId,
   projectId: ProjectId,
   revision: PositiveInt,

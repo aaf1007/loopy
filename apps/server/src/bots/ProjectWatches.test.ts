@@ -1,6 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  type BotDirectory,
+  clientRpcRequiredScopes,
+  WS_METHODS,
   type ProjectWatchAction,
   type ProjectWatchSnapshot,
   type ProjectWatch,
@@ -87,7 +90,7 @@ const setup = Effect.gen(function* () {
         }),
     },
   });
-  const { action, feed } = yield* start;
+  const { action, feed, bots } = yield* start;
   const snapshot = (test: (s: ProjectWatchSnapshot) => boolean = () => true) =>
     feed(owner).pipe(Stream.filter(test), Stream.runHead, Effect.map(Option.getOrThrow));
   const plan = snapshot().pipe(
@@ -105,6 +108,7 @@ const setup = Effect.gen(function* () {
   const delivered = snapshot((s) => s.kind === "watch" && !!s.report);
   return {
     start,
+    bots,
     snapshot,
     action,
     activate,
@@ -236,5 +240,61 @@ it.effect("recovers a stopped host, delivers once, and expires while the host is
     const ended = yield* restart;
     assert.ok(ended.kind === "ended" && ended.reason === "expired");
     assert.deepEqual(calls, [workspaceRoot, projectId]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("sends a scoped status without revealing the check, and drops it after revocation", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    assert.ok(owner.kind === "home");
+    const directory: BotDirectory = {
+      bots: [
+        {
+          id: owner.id,
+          revision: owner.revision,
+          enabled: true,
+          name: "Loopy",
+          avatar: "Sunny",
+          needsReview: false,
+          toolCount: 0,
+          homeThreadId: null,
+          modelSelection: null,
+          pending: 0,
+        },
+      ],
+      connectors: [],
+    };
+    const scopes = clientRpcRequiredScopes(WS_METHODS.watchProject, {});
+    const current = (rights = scopes, revision = 1) =>
+      s
+        .bots(
+          Stream.succeed({
+            ...directory,
+            bots: directory.bots.map((bot) => ({ ...bot, revision })),
+          }).pipe(Stream.concat(Stream.never)),
+          rights,
+        )
+        .pipe(
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+          Effect.map((data) => data.bots[0]?.dailyCheck),
+        );
+    yield* s.action(review);
+    assert.strictEqual((yield* current())?.status, "dailyReview");
+    assert.isUndefined(yield* current([]));
+    assert.isUndefined(yield* current(scopes, 2));
+    yield* s.run("confirm");
+    assert.strictEqual((yield* current())?.status, "dailyActive");
+    yield* hour("08:00");
+    const result = yield* s.delivered;
+    assert.ok(result.kind === "watch");
+    assert.deepEqual(yield* current(), {
+      status: "dailyAttention",
+      updatedAt: result.report?.deliveredAt,
+    });
+    yield* s.run("pause");
+    assert.strictEqual((yield* current())?.status, "dailyPaused");
+    yield* s.run("revoke");
+    assert.isUndefined(yield* current());
   }).pipe(Effect.provide(layer)),
 );

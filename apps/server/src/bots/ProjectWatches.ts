@@ -1,5 +1,13 @@
 import {
   type BotError,
+  type BotDirectory,
+  type DailyCheckStatus,
+  type ThreadLeadSnapshot,
+  type ThreadLeadError,
+  type AuthEnvironmentScope,
+  clientRpcRequiredScopes,
+  WS_METHODS,
+  fixLocationKey,
   type FixLocation,
   type ProjectWatch,
   type ProjectWatchAction,
@@ -21,6 +29,22 @@ import * as Store from "./ProjectWatchStore.ts";
 import { endsAt, makeWindow, nextStep } from "./WatchWindow.ts";
 
 const now = DateTime.now.pipe(Effect.map(DateTime.toEpochMillis));
+
+function notice(plan: ProjectWatch, report: Store.WatchRecord["report"]): DailyCheckStatus {
+  if (!report) {
+    const status =
+      plan.state === "review"
+        ? "dailyReview"
+        : plan.state === "paused"
+          ? "dailyPaused"
+          : "dailyActive";
+    return { status, updatedAt: plan.activeSince };
+  }
+  const { file, activity } = report;
+  const attention =
+    !activity || activity.total > 0 || (typeof file === "object" ? !file.passed : file !== "none");
+  return { status: attention ? "dailyAttention" : "dailyReady", updatedAt: report.deliveredAt };
+}
 
 export const make = Effect.fn("ProjectWatches.make")(function* ({
   authority,
@@ -184,7 +208,8 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
   const check = Effect.gen(function* () {
     for (const record of yield* store.pending) yield* reconcile(record).pipe(Effect.ignore);
   });
-  yield* store.assigned.pipe(
+  yield* store.assignments.pipe(
+    Stream.map((rows) => rows.length > 0),
     Stream.changes,
     Stream.switchMap((assigned) =>
       assigned ? Stream.merge(Stream.make(undefined), authority.changes) : Stream.empty,
@@ -198,5 +223,66 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
     Effect.forever,
     Effect.forkScoped,
   );
-  return { action, feed };
+  // Share one directory per surface. Neither directory needs a project path, file rule or report.
+  const notices = yield* store.assignments.pipe(
+    Stream.mapEffect((records) =>
+      Effect.gen(function* () {
+        const current = new Map<string, { revision: number; dailyCheck: DailyCheckStatus }>();
+        for (const { plan, report } of records) {
+          const { owner } = plan;
+          if (owner.kind === "draft" || (yield* ended(plan))) continue;
+          const revision = owner.kind === "home" ? owner.revision : owner.leadRevision;
+          if (revision !== null)
+            current.set(fixLocationKey(owner), { revision, dailyCheck: notice(plan, report) });
+        }
+        return current;
+      }),
+    ),
+    Stream.changesWith((a, b) => JSON.stringify([...a]) === JSON.stringify([...b])),
+    Stream.catch(() =>
+      Stream.make(new Map<string, { revision: number; dailyCheck: DailyCheckStatus }>()),
+    ),
+    Stream.share({ capacity: 1, replay: 1, strategy: "sliding" }),
+  );
+  const canRead = (scopes: readonly AuthEnvironmentScope[]) =>
+    clientRpcRequiredScopes(WS_METHODS.watchProject, {}).every((scope) => scopes.includes(scope));
+  const bots = (
+    source: Stream.Stream<BotDirectory, BotError>,
+    scopes: readonly AuthEnvironmentScope[],
+  ) =>
+    !canRead(scopes)
+      ? source
+      : Stream.zipLatestWith(source, notices, (data, current) => {
+          if (!current.size) return data;
+          return {
+            ...data,
+            bots: data.bots.map((bot) => {
+              const value = current.get(fixLocationKey({ kind: "home", id: bot.id }));
+              return bot.enabled && value?.revision === bot.revision
+                ? { ...bot, dailyCheck: value.dailyCheck }
+                : bot;
+            }),
+          };
+        });
+  const leads = (
+    source: Stream.Stream<ThreadLeadSnapshot, ThreadLeadError>,
+    scopes: readonly AuthEnvironmentScope[],
+  ) =>
+    !canRead(scopes)
+      ? source
+      : Stream.zipLatestWith(source, notices, (data, current) => {
+          if (!current.size) return data;
+          return {
+            ...data,
+            leads: data.leads.map((lead) => {
+              const value = current.get(
+                fixLocationKey({ kind: "thread", threadId: lead.threadId }),
+              );
+              return !lead.completed && value?.revision === lead.revision
+                ? { ...lead, dailyCheck: value.dailyCheck }
+                : lead;
+            }),
+          };
+        });
+  return { action, feed, bots, leads };
 });

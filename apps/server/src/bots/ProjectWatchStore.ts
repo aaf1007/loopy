@@ -87,7 +87,7 @@ export const make = Effect.gen(function* () {
     save,
     remove,
     pending,
-    assigned: updates.stream(["assigned"], pending.pipe(Effect.map((rows) => rows.length > 0))),
+    assignments: updates.stream(["assigned"], pending),
     observe: (owner: FixLocation) => updates.stream([fixLocationKey(owner)], get(owner)),
     transaction: <A>(task: Effect.Effect<A, BotError>) =>
       sql.withTransaction(task).pipe(Effect.mapError(failure)),

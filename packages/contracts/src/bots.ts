@@ -151,7 +151,20 @@ const BotCheckoutStatus = Schema.Union([
 ]);
 export type BotCheckoutStatus = typeof BotCheckoutStatus.Type;
 
+export const DailyCheckStatus = Schema.Struct({
+  status: Schema.Literals([
+    "dailyReview",
+    "dailyActive",
+    "dailyPaused",
+    "dailyReady",
+    "dailyAttention",
+  ]),
+  updatedAt: IsoDateTime,
+});
+export type DailyCheckStatus = typeof DailyCheckStatus.Type;
+
 export const BotSummary = Schema.Struct({
+  dailyCheck: Schema.optionalKey(DailyCheckStatus),
   repair: Schema.optionalKey(
     Schema.Struct({
       status: Schema.Literals([

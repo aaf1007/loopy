@@ -2462,11 +2462,14 @@ export const layerWsRpc = (
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
           providerSessionManager.subscribePromptSuggestion(input.threadId),
-        [WS_METHODS.botsSubscribe]: () =>
-          privateFixes.directory(
-            repairs?.directory(bots.subscribe, currentSession.scopes) ?? bots.subscribe,
+        [WS_METHODS.botsSubscribe]: () => {
+          const scoped =
+            repairs?.directory(bots.subscribe, currentSession.scopes) ?? bots.subscribe;
+          return privateFixes.directory(
+            watches?.bots(scoped, currentSession.scopes) ?? scoped,
             currentSession.scopes,
-          ),
+          );
+        },
         [WS_METHODS.morningDecision]: privateFixes.morningDecision,
         [WS_METHODS.morningReview]: privateFixes.morningReview,
         [WS_METHODS.watchProject]: watches?.feed ?? (() => Stream.fail(watchUnavailable())),
@@ -3179,7 +3182,8 @@ export const layerWsRpc = (
         [WS_METHODS.projectCloneRetry]: (input) =>
           projectCloneTracker.retry(input.projectId).pipe(Effect.map((applied) => ({ applied }))),
         [WS_METHODS.subscribeProjectClones]: () => projectCloneTracker.stream,
-        [WS_METHODS.threadLeadsSubscribe]: () => threadLeads.subscribe,
+        [WS_METHODS.threadLeadsSubscribe]: () =>
+          watches?.leads(threadLeads.subscribe, currentSession.scopes) ?? threadLeads.subscribe,
         [WS_METHODS.threadLeadsWrite]: threadLeads.write,
         [WS_METHODS.agentSettingsChangesSubscribe]: () =>
           agentSettingsChanges.pending(currentSession.scopes),
