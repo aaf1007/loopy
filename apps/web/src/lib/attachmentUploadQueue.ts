@@ -1,9 +1,11 @@
 import { msg } from "gt-react";
+import { randomUUID } from "./utils";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
   type ChatAttachment,
+  type ChatImageAttachment,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -613,6 +615,39 @@ export async function refreshExpiredAttachmentUploads(input: {
     }),
   );
   await awaitAttachmentUploads(input.images.map((image) => image.id));
+}
+
+// A review can outlive its originating draft. Give it a separate pending upload without
+// screenshot metadata and let the host claim it at launch or expire it after cancellation.
+export async function uploadReviewImage(
+  environmentId: EnvironmentId,
+  file: File,
+): Promise<ChatImageAttachment | null> {
+  if (
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+    !file.size ||
+    file.size > 5_000_000
+  )
+    return null;
+  const id = randomUUID();
+  const image: ComposerImageAttachment = {
+    id,
+    type: "image",
+    name: "screenshot." + file.type.slice(6),
+    mimeType: file.type,
+    sizeBytes: file.size,
+    previewUrl: "",
+    file,
+  };
+  startAttachmentUpload({ environmentId, image });
+  await awaitAttachmentUploads([id]);
+  const [attachment] = getUploadedAttachments({ environmentId, images: [image] }) ?? [];
+  if (attachment?.type !== "image") {
+    releaseAttachmentUpload(id);
+    return null;
+  }
+  clearUploadState(id);
+  return { ...attachment, type: "image" };
 }
 
 export function getUploadedAttachments(input: {

@@ -90,6 +90,7 @@ import {
   releasePersistedAttachmentUpload,
   retryAttachmentUpload,
   startAttachmentUpload,
+  uploadReviewImage,
   useAttachmentUploadStore,
 } from "./attachmentUploadQueue";
 
@@ -235,6 +236,32 @@ describe("attachmentUploadQueue", () => {
       releaseAttachmentUpload(imageId);
     }
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a review upload separate from the composer and strips private capture details", async () => {
+    const draft = makeImage("draft");
+    startAttachmentUpload({ environmentId: firstEnvironment, image: draft });
+    const pending = uploadReviewImage(firstEnvironment, draft.file!);
+    await vi.waitFor(() => expect(TestXmlHttpRequest.requests).toHaveLength(2));
+    const uploading = awaitAttachmentUploads([draft.id]);
+    TestXmlHttpRequest.requests.forEach((request) => request.complete());
+    await uploading;
+    expect(await pending).toEqual({
+      id: `pending-${firstEnvironment}-screenshot.png`,
+      type: "image",
+      name: "screenshot.png",
+      mimeType: "image/png",
+      sizeBytes: 3,
+    });
+    expect(Object.keys(useAttachmentUploadStore.getState().uploadsByImageId)).toEqual([draft.id]);
+    expect(readAttachmentUpload(draft.id)).toMatchObject({ status: "ready" });
+    expect(
+      await uploadReviewImage(
+        firstEnvironment,
+        new File(["bad"], "bad.svg", { type: "image/svg+xml" }),
+      ),
+    ).toBeNull();
+    expect(TestXmlHttpRequest.requests).toHaveLength(2);
   });
 
   it("reuploads an expired image while retaining other ready images", async () => {
