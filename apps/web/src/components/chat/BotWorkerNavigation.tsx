@@ -236,7 +236,7 @@ function HomeLink({ home }: { home: ScopedThreadRef }) {
   );
 }
 
-function ReturnLink({ label, onClick }: { label: string; onClick: () => void }) {
+export function ReturnLink({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Tooltip>
       <TooltipTrigger

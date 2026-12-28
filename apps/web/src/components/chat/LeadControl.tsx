@@ -49,7 +49,10 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { ReturnLink } from "./BotWorkerNavigation";
 import { needsWorkerAttention, workerStatus } from "./LeadWorkerStatus.logic";
+import { LeadWorkers } from "./LeadWorkers";
+import { useEnvironment } from "../../state/environments";
 import { LeadStatus, LeadThreadIcon, LeadWorkerStatus } from "./LeadStatus";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -86,10 +89,17 @@ interface LeadProps {
 }
 
 export function LeadControl({ threadRef, onOpenThread }: LeadProps) {
+  const gt = useGT();
   const lead = useAtomValue(leadDirectoryAtom(threadRef.environmentId), (state) =>
-    state?.leads.find((item) => item.threadId === threadRef.threadId),
+    state?.leads.find(
+      (item) =>
+        item.threadId === threadRef.threadId ||
+        item.workers?.some((worker) => worker.threadId === threadRef.threadId),
+    ),
   );
   if (!lead) return null;
+  if (lead.threadId !== threadRef.threadId)
+    return <ReturnLink label={gt("Back to Lead")} onClick={() => onOpenThread(lead.threadId)} />;
   return (
     <div className="flex shrink-0 max-[32rem]:me-2 @max-[32rem]/chat-header:me-2">
       <LeadDetails
@@ -105,6 +115,7 @@ export function LeadControl({ threadRef, onOpenThread }: LeadProps) {
 function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: ThreadLead }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   // Restoring the trigger after navigation would reactivate the original split pane.
   const followingLink = useRef(false);
   const closeForNavigation = () => {
@@ -122,6 +133,7 @@ function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: Thre
       open={open}
       onOpenChange={(next) => {
         if (next) followingLink.current = false;
+        else setAssigning(false);
         setOpen(next);
       }}
     >
@@ -160,7 +172,12 @@ function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: Thre
             {label} · <span>{lead.goal}</span>
           </DialogDescription>
         </DialogHeader>
-        {open && (
+        {open && assigning && (
+          <DialogPanel>
+            <LeadWorkers lead={lead} threadRef={threadRef} back={() => setAssigning(false)} />
+          </DialogPanel>
+        )}
+        {open && !assigning && (
           <DialogPanel>
             <LeadSources
               lead={lead}
@@ -177,7 +194,12 @@ function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: Thre
             <p className="mt-3 text-caption leading-snug text-muted-foreground">
               {gt("Each thread keeps its own history and access.")}
             </p>
-            <LeadActions lead={lead} threadRef={threadRef} close={() => setOpen(false)} />
+            <LeadActions
+              assign={() => setAssigning(true)}
+              lead={lead}
+              threadRef={threadRef}
+              close={() => setOpen(false)}
+            />
           </DialogPanel>
         )}
       </DialogPopup>
@@ -186,10 +208,12 @@ function LeadDetails({ threadRef, lead, onOpenThread }: LeadProps & { lead: Thre
 }
 
 function LeadActions({
+  assign,
   lead,
   threadRef,
   close,
 }: {
+  assign: () => void;
   lead: ThreadLead;
   threadRef: ScopedThreadRef;
   close: () => void;
@@ -199,6 +223,8 @@ function LeadActions({
   const writable = useAtomValue(threadLeads.write.permissionAtom(environmentId));
   const write = useAtomCommand(threadLeads.write, { reportFailure: false });
   const offerFix = useCanFix(environmentId);
+  const offerWorkers =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.leadWorkers;
   const [stopRevision, setStopRevision] = useState<number | null>(null);
   const stopping = stopRevision === lead.revision;
   const [pending, setPending] = useState(false);
@@ -260,6 +286,11 @@ function LeadActions({
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-1">
+          {offerWorkers && !lead.completed && (
+            <Button size="pill" variant="inverse" disabled={pending} onClick={assign}>
+              {gt("Assign workers")}
+            </Button>
+          )}
           <Button
             size="pill"
             variant="outline"
