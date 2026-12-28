@@ -1,3 +1,4 @@
+import type { workerStatus } from "./LeadWorkerStatus.logic";
 import { leadWorkStatus } from "@t3tools/client-runtime/state/threadLeads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useGT } from "gt-react";
@@ -40,5 +41,37 @@ export function LeadStatus({ thread }: { thread: EnvironmentThreadShell }) {
       return gt("Ready for review");
     case "unknown":
       return gt("No result yet");
+  }
+}
+
+export function LeadWorkerStatus({ status }: { status: ReturnType<typeof workerStatus> }) {
+  const gt = useGT();
+  switch (status) {
+    case "approval":
+      return gt("Review approval");
+    case "question":
+      return gt("Answer question");
+    case "plan":
+      return gt("Review plan");
+    case "unconfirmed":
+      return gt("Launch unconfirmed");
+    case "failed":
+      return gt("Review failure");
+    case "interrupted":
+      return gt("Interrupted");
+    case "cancelled":
+      return gt("Cancelled");
+    case "rolled_back":
+      return gt("Rolled back");
+    case "completed":
+      return gt("Run complete");
+    case "preparing":
+      return gt("Preparing worktree");
+    case "queued":
+      return gt("Queued");
+    case "unknown":
+      return gt("Status unavailable");
+    default:
+      return gt("Working");
   }
 }
