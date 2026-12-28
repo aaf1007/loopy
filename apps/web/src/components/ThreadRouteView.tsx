@@ -215,7 +215,8 @@ export const ThreadRouteView = memo(function ThreadRouteView({
           replace
         />
       );
-    } else {
+    } else if (!navigating) {
+      // Opening Home can retire an empty scratch draft before its route unmounts.
       redirect = <Navigate to="/" replace />;
     }
   } else if (hiddenByTagFilter) {

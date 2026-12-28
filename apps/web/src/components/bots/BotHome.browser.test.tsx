@@ -380,6 +380,33 @@ it("keeps checkout, access and provider controls together in a wide coding draft
   await expect.element(editor).toHaveTextContent("Review guest shipping");
 });
 
+it("opens Home from an empty scratch draft and still recovers a missing draft link", async () => {
+  using _environment = installFakeEnvironment([projectWork], { bots: directory(null) });
+  const previous = useComposerDraftStore.getState();
+  using _store = { [Symbol.dispose]: () => useComposerDraftStore.setState(previous, true) };
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
+    boringSidebarEnabled: true,
+  });
+  const openHome = page.getByRole("button", { name: "Open Jira Scout Home" });
+  const chooseBot = page.getByRole("button", { name: "Choose bot" });
+  await expect.element(openHome).toBeVisible();
+  const add = page.getByRole("button", { name: "New thread without a project" });
+  await act(() => (add.element() as HTMLButtonElement).click());
+  await expect.element(chooseBot).toBeVisible();
+  const blank = app.router.state.location.pathname;
+  expect(blank).toMatch(/^\/draft\//);
+
+  await userEvent.click(openHome);
+  await expect.element(page.getByRole("button", { name: "Jira Scout details" })).toBeVisible();
+  await expect.element(openHome).toHaveAttribute("aria-current", "page");
+
+  await app.router.navigate({ href: blank });
+  await expect.element(chooseBot).toBeVisible();
+  expect(app.router.state.location.pathname).not.toBe(blank);
+});
+
 it("keeps an unsent Home draft behind its bot across a reload", async () => {
   using _environment = installFakeEnvironment([], {
     bots: directory(null),
