@@ -16,7 +16,7 @@ import { serverEnvironment } from "~/state/server";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { openBrief } from "./botPanel";
+import { closeBrief } from "./botPanel";
 import type { DraftId } from "~/composerDraftStore";
 
 type ReportRef = { id: string; deliveredAt: string };
@@ -24,23 +24,20 @@ const targetAtom = Atom.make<
   (ScopedThreadRef & { morning?: true; repair?: true | ReportRef; watch?: true }) | null
 >(null).pipe(Atom.withLabel("private-fix:request"));
 export function requestFix(target: ScopedThreadRef | null) {
-  if (target) openBrief(null);
-  appAtomRegistry.set(targetAtom, target);
+  if (!target) appAtomRegistry.set(targetAtom, null);
+  else void closeBrief(() => appAtomRegistry.set(targetAtom, target));
 }
 
 export function requestWatch(target: ScopedThreadRef) {
-  openBrief(null);
-  appAtomRegistry.set(targetAtom, { ...target, watch: true });
+  void closeBrief(() => appAtomRegistry.set(targetAtom, { ...target, watch: true }));
 }
 
 export function requestRepair(target: ScopedThreadRef, report?: ReportRef) {
-  openBrief(null);
-  appAtomRegistry.set(targetAtom, { ...target, repair: report ?? true });
+  void closeBrief(() => appAtomRegistry.set(targetAtom, { ...target, repair: report ?? true }));
 }
 
 export function requestMorning(target: ScopedThreadRef) {
-  openBrief(null);
-  appAtomRegistry.set(targetAtom, { ...target, morning: true });
+  void closeBrief(() => appAtomRegistry.set(targetAtom, { ...target, morning: true }));
 }
 export function useCanFix(environmentId: EnvironmentId) {
   const host = useEnvironment(environmentId);

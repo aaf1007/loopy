@@ -966,8 +966,16 @@ it("connects Google only when asked and keeps the chosen project", async () => {
   await refresh.click();
   await expect.element(page.getByText(/Access denied/).first()).toBeVisible();
   await expect.element(reply).not.toBeInTheDocument();
-  await refresh.click();
+  await expect.element(page.getByText(/Replies for this mailbox are hidden/)).toBeVisible();
+  await page.getByRole("button", { name: "Change sources" }).click();
+  await box(/render/).click();
+  await runOnce.click();
   await page.getByText("Message unavailable").first().click();
+  expect(reads.at(-1)?.editing).toEqual(["hello"]);
+  await expect.element(reply).toHaveValue("I can check this today.");
+  await page.getByRole("button", { name: "Close brief" }).click();
+  await expect.element(page.getByText(/Discard unsaved replies/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect.element(reply).toHaveValue("I can check this today.");
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await expect.element(reply).not.toBeInTheDocument();
@@ -980,7 +988,7 @@ it("connects Google only when asked and keeps the chosen project", async () => {
   await expect.element(page.getByText(/Connect it in Codex’s app settings/)).toBeVisible();
   await page.getByRole("button", { name: "Disconnect Gmail" }).click();
   await expect.element(box(/^Gmail Mail/)).not.toBeInTheDocument();
-  await expect.element(box(/render/)).toBeChecked();
+  await expect.element(box(/render/)).not.toBeChecked();
   expect(google).toEqual([
     { action: "check" },
     { action: "connect", keys: [gmail.key, calendar.key] },

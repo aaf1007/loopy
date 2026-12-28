@@ -99,8 +99,10 @@ export function BriefResults({
   onOpenThread,
   onDraft,
   edits,
+  manual,
 }: {
   edits: ReturnType<typeof useReplyEdits>;
+  manual: boolean;
   environmentId: EnvironmentId;
   bot: BotSummary;
   projects: readonly { id: ProjectId; title: string }[];
@@ -139,8 +141,15 @@ export function BriefResults({
           record.key === source.key && (record.state === "checked" || record.state === "truncated"),
       ),
   );
-  if (mail && apps?.googleVersion) {
-    const source = mail.key;
+  const hiddenMail =
+    !mail &&
+    apps?.coverage.some((record) =>
+      access?.sources.some(
+        (item) => item.key === record.key && item.kind === "mail" && !item.sample,
+      ),
+    );
+  const source = manual ? "manual" : apps?.googleVersion ? mail?.key : undefined;
+  if (source && apps) {
     for (const id of edits.entries(source)) {
       if (rows.some((row) => "entry" in row && row.entry.id === id && row.entry.source === source))
         continue;
@@ -157,7 +166,7 @@ export function BriefResults({
           excerpt: "",
         },
         decision: { kind: "reply", entry: id, source, related: [] },
-        missing: !current,
+        missing: !current && !manual,
       });
     }
   }
@@ -204,6 +213,13 @@ export function BriefResults({
           );
         })}
       </div>
+      {hiddenMail && (
+        <p role="status" className="mb-2 text-xs text-warning-foreground">
+          {gt(
+            "Replies for this mailbox are hidden until access returns. Kept replies stay on this host.",
+          )}
+        </p>
+      )}
       {!!result?.unavailable.length && (
         <p role="alert" className="text-warning-foreground">
           {gt("Could not check {projects}. Refresh or change sources.", {

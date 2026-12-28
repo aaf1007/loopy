@@ -1,6 +1,7 @@
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import type { DraftId } from "~/composerDraftStore";
+import { requestConfirmDialog } from "~/confirmDialog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 export type BotTab = "profile" | "memory" | "connectors";
@@ -22,10 +23,45 @@ export function openBotPanel(target: BotPanel | null): void {
   appAtomRegistry.set(botPanelAtom, target);
 }
 
-export const briefTargetAtom = Atom.make<{ environmentId: EnvironmentId; botId: string } | null>(
-  null,
-).pipe(Atom.withLabel("bot-brief-target"));
+type BriefTarget = { environmentId: EnvironmentId; botId: string } | null;
 
-export function openBrief(target: { environmentId: EnvironmentId; botId: string } | null) {
+export const briefTargetAtom = Atom.make<BriefTarget>(null).pipe(
+  Atom.withLabel("bot-brief-target"),
+);
+
+let discardPrompt: { message: string } | null = null;
+
+export function guardBrief(message: string) {
+  const prompt = { message };
+  discardPrompt = prompt;
+  return () => {
+    if (discardPrompt === prompt) discardPrompt = null;
+  };
+}
+
+async function changeBrief(target: BriefTarget, afterClose?: () => void) {
+  const current = appAtomRegistry.get(briefTargetAtom);
+  const prompt = discardPrompt;
+  if (current && current.environmentId === target?.environmentId && current.botId === target.botId)
+    return true;
+  if (prompt && current) {
+    const confirmed = await requestConfirmDialog(prompt.message, {
+      variant: "destructive",
+      initialFocus: "cancel",
+    });
+    if (!confirmed || prompt !== discardPrompt || appAtomRegistry.get(briefTargetAtom) !== current)
+      return false;
+    discardPrompt = null;
+  }
   appAtomRegistry.set(briefTargetAtom, target);
+  afterClose?.();
+  return true;
+}
+
+export function openBrief(target: BriefTarget) {
+  void changeBrief(target);
+}
+
+export function closeBrief(afterClose?: () => void) {
+  return changeBrief(null, afterClose);
 }

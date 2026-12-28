@@ -10,10 +10,10 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { RefreshCwIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useProjects } from "~/state/entities";
 import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
@@ -29,7 +29,7 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { BotAvatar } from "./BotAvatar";
 import { requestMorning, useCanFix } from "./usePrivateFix";
-import { openBrief } from "./botPanel";
+import { closeBrief, guardBrief, openBrief } from "./botPanel";
 
 type Props = {
   environmentId: EnvironmentId;
@@ -60,6 +60,18 @@ export function BotBriefPanel(props: Props) {
   );
   const access =
     canUseApps && sourceState.isSuccess && !sourceState.error ? sourceState.data : null;
+  const edits = useReplyEdits();
+  const discard = gt("Discard unsaved replies? Kept replies stay on this host.");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register a discard prompt for panel changes triggered outside the mounted brief
+  useEffect(() => {
+    if (edits.dirty) return guardBrief(discard);
+  }, [edits.dirty, discard]);
+  useBlocker({
+    disabled: !edits.dirty,
+    enableBeforeUnload: edits.dirty,
+    shouldBlockFn: async ({ current, next }) =>
+      current.pathname !== next.pathname && !(await closeBrief()),
+  });
   if (!connected || !supported || !canRead)
     return (
       <div
@@ -79,6 +91,7 @@ export function BotBriefPanel(props: Props) {
   return (
     <Brief
       {...props}
+      edits={edits}
       // Connecting Google must not clear the projects already chosen.
       key={JSON.stringify([access?.sources.filter((source) => source.sample), canUseApps])}
       access={access}
@@ -98,10 +111,12 @@ function Brief({
   onOpenThread,
   host,
   scratchRoot,
+  edits,
   access,
   google,
   sourceError,
 }: Props & {
+  edits: ReturnType<typeof useReplyEdits>;
   access: BriefAccess | null;
   google: boolean;
   sourceError: boolean;
@@ -122,7 +137,7 @@ function Brief({
   const [googleBusy, setGoogleBusy] = useState(false);
   const pendingGoogle = googleKeys.length > 0;
   const sources = access?.sources.filter((source) => sourceKeys.includes(source.key)) ?? [];
-  const edits = useReplyEdits();
+  const [selectedTextId, setSelectedTextId] = useState<string>();
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
   const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -144,7 +159,6 @@ function Brief({
     !pendingGoogle &&
     (!requestApps || !!timeZone.trim());
   const select = (next: readonly ProjectId[]) => {
-    edits.clear();
     setIds(next);
     setResult(null);
     setApps(null);
@@ -157,13 +171,13 @@ function Brief({
     setGoogleKeys([]);
     setManual(false);
     setText("");
+    setSelectedTextId(undefined);
   }
   async function run() {
     if (!canRun) return;
     setReading(true);
     setFailed(false);
     const mail = sources.find((item) => item.kind === "mail");
-    const selectedTextId = apps?.entries.find((item) => item.source === "manual")?.id;
     const botRef = { id: bot.id, revision: bot.revision };
     const [projectResult, appResult] = await Promise.all([
       ids.length ? read({ environmentId, input: { ...botRef, projectIds: ids } }) : null,
@@ -183,6 +197,9 @@ function Brief({
         : null,
     ]);
     setResult(projectResult?._tag === "Success" ? projectResult.value : null);
+    if (manual && appResult?._tag === "Success" && text.trim()) {
+      setSelectedTextId(appResult.value.entries.find((item) => item.source === "manual")?.id);
+    }
     setApps(appResult?._tag === "Success" ? appResult.value : null);
     setFailed(projectResult?._tag === "Failure" || appResult?._tag === "Failure");
     setReading(false);
@@ -242,6 +259,7 @@ function Brief({
           <>
             <BriefResults
               edits={edits}
+              manual={manual}
               results={results}
               failed={failed}
               environmentId={environmentId}
@@ -419,6 +437,7 @@ function Brief({
                         setManual(!manual);
                         setSample(false);
                         setText("");
+                        setSelectedTextId(undefined);
                       }}
                     >
                       {manual ? gt("Remove selected text") : gt("Use selected text or drafts")}
@@ -432,7 +451,10 @@ function Brief({
                           maxLength={4000}
                           value={text}
                           disabled={reading}
-                          onChange={(event) => setText(event.target.value)}
+                          onChange={(event) => {
+                            setText(event.target.value);
+                            setSelectedTextId(undefined);
+                          }}
                           placeholder={gt("Paste a message, or leave blank to open kept drafts.")}
                         />
                         <p className="text-xs text-muted-foreground">

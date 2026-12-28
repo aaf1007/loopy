@@ -113,7 +113,17 @@ test(
       await editor.fill("Keep this private edit through a refresh.");
       await button("Refresh").click();
       await expect(editor).toHaveValue("Keep this private edit through a refresh.");
+      await button("Change sources").click();
+      await button("Run once").click();
+      await browser.locator("summary").first().click();
+      await expect(editor).toHaveValue("Keep this private edit through a refresh.");
       await app.screenshot("selected-text");
+      await button("Close brief").click();
+      await button("Cancel").click();
+      await expect(editor).toHaveValue("Keep this private edit through a refresh.");
+      await button("Close brief").click();
+      await button("Confirm").click();
+      await expect(editor).toHaveCount(0);
     } finally {
       await runPromise(data.cleanup);
     }

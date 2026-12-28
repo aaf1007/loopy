@@ -46,7 +46,7 @@ export function useReplyEdits() {
       [...edits.keys()].flatMap((key) =>
         key.startsWith(source + ":") ? [key.slice(source.length + 1)] : [],
       ),
-    clear: () => setEdits(new Map()),
+    dirty: edits.size > 0,
   };
 }
 
@@ -279,7 +279,7 @@ export function BriefReply({
                 {saved && <p className="whitespace-pre-wrap wrap-anywhere">{saved.text}</p>}
                 <div className="flex flex-wrap gap-1">
                   <Button
-                    size="xs"
+                    size="pill"
                     variant="outline"
                     onClick={() => {
                       onEdit(null);
@@ -289,7 +289,7 @@ export function BriefReply({
                     {gt("Use latest")}
                   </Button>
                   <Button
-                    size="xs"
+                    size="pill"
                     variant="outline"
                     onClick={() => {
                       onEdit({ ...edit, version });
@@ -317,24 +317,25 @@ export function BriefReply({
                 {invalidated && (
                   <p>{gt("The checkout changed. Review this reply before copying it.")}</p>
                 )}
-                <Button size="xs" variant="outline" onClick={() => setReviewed(reviewKey)}>
+                <Button size="pill" variant="outline" onClick={() => setReviewed(reviewKey)}>
                   {gt("I reviewed it")}
                 </Button>
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-1">
               <Button
-                size="xs"
+                size="pill"
+                variant="inverse"
                 disabled={disabled || !!missing}
                 onClick={() => void change("keep")}
               >
                 {gt("Keep")}
               </Button>
-              <Button size="xs" variant="outline" disabled={disabled} onClick={() => void copy()}>
+              <Button size="pill" variant="outline" disabled={disabled} onClick={() => void copy()}>
                 {gt("Copy")}
               </Button>
               <Button
-                size="xs"
+                size="pill"
                 variant="ghost-muted"
                 disabled={saving || conflict}
                 onClick={() => void change("discard")}
@@ -349,7 +350,7 @@ export function BriefReply({
         )}
         {discarded && (
           <Button
-            size="xs"
+            size="pill"
             variant="outline"
             onClick={() => {
               setDismissed(false);
