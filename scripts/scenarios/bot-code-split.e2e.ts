@@ -44,9 +44,7 @@ test(
     await browser.mouse.up();
     await editor(second.threadId).fill("Focused pane notes");
     await active(second.threadId).waitFor();
-    await screen.getByRole("button", /Set up Loopy/).click();
-    await button("Create bot").click();
-    await button("Close brief").click();
+    await t3.createBotHome("Maple");
     await composer.fill("Can we plan the release?");
     await composer.press("Enter");
     await button("Stop generation").waitFor({ timeout: 60000 });
@@ -55,12 +53,9 @@ test(
     const home = homeUrl.split("/").at(-1)!;
     await app.screenshot("home-chat");
     await editor(home).fill("Private Home notes");
-    await button("New bot").click();
-    await screen.getByRole("group", "Starter bots").getByRole("button", "Bolt").click();
-    await button("Create bot").click();
-    await button("Open Bolt Home").waitFor();
-    await composer.fill("Bolt notes");
-    await button("Open Loopy Home").click();
+    await t3.createBotHome("Finch");
+    await composer.fill("Finch notes");
+    await button("Open Maple Home").click();
     await expect(editor(home)).toContainText("Private Home notes");
     await button("Chat tools").click();
     await button("Checkout demo").click();
@@ -73,18 +68,18 @@ test(
     await editor(home).fill("Keep typing while it runs");
     await expect(splits).toHaveCount(1);
     await expect(panes).toHaveCount(1);
-    await button("Open Bolt Home").click();
-    await expect(composer).toContainText("Bolt notes");
-    await button("Open Loopy Home").click();
+    await button("Open Finch Home").click();
+    await expect(composer).toContainText("Finch notes");
+    await button("Open Maple Home").click();
     await button("Open in Code").waitFor({ timeout: 30000 });
     await expect(editor(home)).toContainText("Keep typing while it runs");
     await button("Open in Code").click();
-    await button("Back to Loopy").waitFor();
+    await button("Back to Maple").waitFor();
     const [worker] = await runPromise(data.current);
     await active(worker!).waitFor();
     await expect(panes).toHaveCount(1);
     await editor(worker!).fill("Private worker notes");
-    await button("Back to Loopy").click();
+    await button("Back to Maple").click();
     await screen
       .getByRole("article", "Guest checkout result")
       .getByText("3 checks passed")
@@ -95,7 +90,7 @@ test(
     await expect(button("Open beside")).toHaveCount(0);
     await button("Open in Code").click();
     await expect(editor(worker!)).toContainText("Private worker notes");
-    await button("Back to Loopy").click();
+    await button("Back to Maple").click();
     await expect(editor(home)).toContainText("Keep typing while it runs");
     await browser.setViewport({ width: 1500, height: 896 });
     await button("Open beside").click();
@@ -139,7 +134,7 @@ test(
     await app.screenshot("narrow-dark");
     await button("Open in Code").click();
     await expect(editor(worker!)).toContainText("Private worker notes");
-    await button("Back to Loopy").click();
+    await button("Back to Maple").click();
     await expect(editor(home)).toContainText("Keep typing while it runs");
     expect(await runPromise(data.current)).toEqual([worker]);
   },

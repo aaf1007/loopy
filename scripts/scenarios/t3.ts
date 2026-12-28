@@ -70,6 +70,8 @@ export interface T3 extends T3State {
    * by its link is the reliable way to reach it: a sidebar row covers its own title text.
    */
   readonly open: (target?: string | T3Thread) => Promise<void>;
+  /** The directory outlives a scenario. Give each Home a distinct name and its own history. */
+  readonly createBotHome: (name: string) => Promise<void>;
 }
 
 /** e2e's fixtures are promise functions; this is the one place an Effect becomes a promise. */
@@ -332,7 +334,7 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
 });
 
 export const test = base.extend<{ t3: T3 }>({
-  t3: async ({ app, browser }, use) => {
+  t3: async ({ app, browser, screen }, use) => {
     const { state, cleanup } = makeState(T3_HOME);
     await use({
       ...state,
@@ -346,6 +348,14 @@ export const test = base.extend<{ t3: T3 }>({
             return thread.worktreePath ?? project;
           }).pipe(Effect.scoped),
         ),
+      createBotHome: async (name) => {
+        const button = (label: string) => screen.getByRole("button", label, { exact: true });
+        await button("New bot").click();
+        await browser.locator("#bot-name").fill(name);
+        await browser.locator("#bot-soul").fill("Help review my projects. Keep replies private.");
+        await button("Create bot").click();
+        await button(`${name} details`).waitFor();
+      },
       open: async (target = "/") => {
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));

@@ -13,9 +13,7 @@ test(
     await t3.open("/");
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
     const composer = browser.locator('[data-testid="composer-editor"]');
-    await screen.getByRole("button", /Set up Loopy/).click();
-    await button("Create bot").click();
-    await button("Close brief").click();
+    await t3.createBotHome("Beacon");
     await composer.fill("Return to this Home draft");
     await button("Checkout demo").click();
     await screen.getByRole("textbox", "Bug report").fill("Guests pay $55 for a $50 order");
@@ -25,7 +23,7 @@ test(
     await button("Review request").click();
     await button("Approve once").click();
     await button("Open in Code").click({ timeout: 30000 });
-    await button("Back to Loopy").waitFor();
+    await button("Back to Beacon").waitFor();
     const [id] = await runPromise(data.current);
     const active = browser.locator(`[data-thread-pane$=":${id}"][data-thread-pane-active=true]`);
     const row = browser.locator(`[data-sidebar-row$=":${id}"]`);
@@ -51,7 +49,7 @@ test(
       await actions.waitFor();
     };
     const back = async () => {
-      await button("Back to Loopy").click();
+      await button("Back to Beacon").click();
       await expect(composer).toContainText("Return to this Home draft");
       await expect(card).toHaveCount(1);
     };
@@ -84,7 +82,7 @@ test(
     await working.click();
     await expect(working).toHaveAttribute("aria-checked", "false");
     await t3.open("/");
-    await button("Open Loopy Home").click();
+    await button("Open Beacon Home").click();
     await row.press("Enter");
     await verify();
     await actions.click();
@@ -114,7 +112,7 @@ test(
     await working.click();
     await expect(working).toHaveAttribute("aria-checked", "true");
     await t3.open("/");
-    await button("Open Loopy Home").click();
+    await button("Open Beacon Home").click();
     await button("Open in Code").click();
     await verify();
     await app.screenshot("after-reload");

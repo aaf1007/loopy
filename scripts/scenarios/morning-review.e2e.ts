@@ -112,8 +112,8 @@ test(
     try {
       await browser.setViewport({ width: 1380, height: 946 });
       await t3.open(task);
-      await screen.getByRole("button", /Set up Loopy/).click();
-      await button("Create bot").click();
+      await t3.createBotHome("Dawn");
+      await button("Brief me").click();
       await button("Morning plan").click();
       await select("Review project", /Shop/);
       await select("Support queue", /Customer care/);
@@ -177,7 +177,7 @@ test(
       expect(await runPromise(data.current)).toHaveLength(1);
       await button("Close plan").click();
       await button("Open in Code").click();
-      await button("Back to Loopy").waitFor();
+      await button("Back to Dawn").waitFor();
       await expect(screen.getByText(/different account/)).toHaveCount(0);
       await expect(screen.getByText(/extra \$5/)).toHaveCount(0);
       const [id] = await runPromise(data.current);
@@ -207,7 +207,7 @@ test(
       const next = await observed();
       expect(next.runs).toHaveLength(2);
       expect(next.results).toEqual(first.results);
-      await button("Back to Loopy").click();
+      await button("Back to Dawn").click();
       await screen
         .getByRole("article", "Guest checkout result")
         .getByText("3 checks passed")

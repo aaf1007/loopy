@@ -16,10 +16,16 @@ test(
       await browser.setViewport({ width: 1200, height: 865 });
       await t3.open("/");
       const button = (name: string) => screen.getByRole("button", name, { exact: true });
-      await button("Start").click();
-      await button("Skip tour").click();
-      await screen.getByRole("button", /Set up Loopy/).click();
-      await button("Create bot").click();
+      await screen
+        .getByRole("button", /^(Start|New bot)$/)
+        .first()
+        .waitFor();
+      if (await button("Start").isVisible()) {
+        await button("Start").click();
+        await button("Skip tour").click();
+      }
+      await t3.createBotHome("Moss");
+      await button("Brief me").click();
       await screen.getByRole("checkbox", /Customer support/).click();
       await screen.getByRole("checkbox", /Team calendar/).click();
       await screen.getByRole("textbox", "Time zone").fill(data.timeZone);
@@ -61,7 +67,7 @@ test(
             Stream.runHead,
             Effect.map(Option.getOrThrow),
           );
-          const { id, revision } = directory.bots.find((bot) => bot.name === "Loopy")!;
+          const { id, revision } = directory.bots.find((bot) => bot.name === "Moss")!;
           const source = { key: "support", revision: 1 };
           const original = yield* client[WS_METHODS.botsBriefApps]({
             id,

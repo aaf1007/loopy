@@ -71,7 +71,7 @@ test(
   async ({ t3, app, screen, browser }) => {
     const project = await t3.project("Shop", { "cart.ts": initial });
     const { use, create, feed } = session(app.baseUrl ?? "");
-    const owner = await create("Loopy", "home");
+    const owner = await create("Atlas", "home");
     const worker = await create("Cart QA", "approval");
     const location = { kind: "home", id: owner.id } as const;
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
@@ -80,8 +80,8 @@ test(
     try {
       await browser.setViewport({ width: 1330, height: 915 });
       await t3.open("/");
-      await button("Open Loopy Home").click();
-      await button("Loopy details").waitFor();
+      await button("Open Atlas Home").click();
+      await button("Atlas details").waitFor();
       await editor.fill("Keep this private draft");
       await expect(editor).toContainText("Keep this private draft");
       await button("Fix a project").click();
@@ -110,7 +110,7 @@ test(
       expect(pending.worker?.id).toBe(worker.id);
       expect(pending.before?.passed).toBe(false);
       expect(pending.screenshot?.name).toBe("screenshot.png");
-      const row = button("Open Loopy Home");
+      const row = button("Open Atlas Home");
       await expect(row).toContainText("Waiting for approval");
       expect(pending.modelSelection.model).toBe("approval");
       await expect(card).toContainText("Replay (dev) · Write approval");
@@ -133,7 +133,7 @@ test(
       await expect(row).toContainText("Waiting for you");
       await app.screenshot("waiting");
       await button("Open in Code").click();
-      await button("Back to Loopy").waitFor();
+      await button("Back to Atlas").waitFor();
       await button("Approve").click();
       await button("Check file").waitFor({ timeout: 45000 });
       await button("Check file").click();
@@ -145,7 +145,7 @@ test(
       );
       await button("Recheck").click();
       await expect(card.getByRole("status")).toContainText("File check passed");
-      await button("Back to Loopy").click();
+      await button("Back to Atlas").click();
       await expect(editor).toContainText("Keep this private draft");
       await expect(card.getByRole("status")).toContainText("File check passed");
       expect(

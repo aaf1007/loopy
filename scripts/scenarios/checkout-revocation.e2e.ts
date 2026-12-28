@@ -25,22 +25,18 @@ test(
       use((client) =>
         client[WS_METHODS.botsSubscribe]({}).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       );
-    const setBolt = async (enabled: boolean) => {
-      const { id, revision } = (await directory()).bots.find((bot) => bot.name === "Bolt")!;
+    const setWorkerEnabled = async (enabled: boolean) => {
+      const { id, revision } = (await directory()).bots.find((bot) => bot.name === "Trace")!;
       await use((client) =>
         client[WS_METHODS.botsWrite]({ type: "enable", id, revision, enabled }),
       );
     };
-    await screen.getByRole("button", /Set up Loopy/).click();
-    await button("Create bot").click();
-    await button("Close brief").click();
-    await button("New bot").click();
-    await screen.getByRole("group", "Starter bots").getByRole("button", "Bolt").click();
-    await button("Create bot").click();
-    await expect(button("Open Bolt Home")).toHaveAttribute("aria-current", "page");
-    await button("Open Loopy Home").click();
-    await expect(button("Open Loopy Home")).toHaveAttribute("aria-current", "page");
-    const home = (await directory()).bots.find((bot) => bot.name === "Loopy")!;
+    await t3.createBotHome("Guard");
+    await t3.createBotHome("Trace");
+    await expect(button("Open Trace Home")).toHaveAttribute("aria-current", "page");
+    await button("Open Guard Home").click();
+    await expect(button("Open Guard Home")).toHaveAttribute("aria-current", "page");
+    const home = (await directory()).bots.find((bot) => bot.name === "Guard")!;
     const results = () =>
       use((client) =>
         client[WS_METHODS.privateFixFeed]({ kind: "home", id: home.id }).pipe(
@@ -55,7 +51,7 @@ test(
       await screen.getByRole("combobox", "Target project").click();
       await screen.getByRole("option", "Shop").click();
       await screen.getByRole("combobox", "Coding bot").click();
-      await screen.getByRole("option", "Bolt").click();
+      await screen.getByRole("option", "Trace").click();
       await screen.getByRole("checkbox", /Did a guest/).click();
       await button("Review request").click();
       await button("Approve once").waitFor();
@@ -70,11 +66,11 @@ test(
           revision: old!.job.revision,
         }).pipe(Effect.flip),
       );
-    await setBolt(false);
+    await setWorkerEnabled(false);
     await expect(card).toHaveCount(0);
     await retry();
-    await setBolt(true);
-    await button("Open Bolt Home").waitFor();
+    await setWorkerEnabled(true);
+    await button("Open Trace Home").waitFor();
     await retry();
     expect(await runPromise(data.current)).toHaveLength(0);
     await propose();
@@ -109,7 +105,7 @@ test(
     await card.getByText("3 checks passed").waitFor();
     await button("Try checkout").click();
     await screen.getByRole("img", "Now · this worktree").waitFor({ timeout: 20000 });
-    await setBolt(false);
+    await setWorkerEnabled(false);
     await expect(card).toHaveCount(0);
     await expect(screen.getByRole("img", "Now · this worktree")).toHaveCount(0);
     expect(await results()).toHaveLength(0);

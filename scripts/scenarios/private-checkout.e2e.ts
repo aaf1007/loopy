@@ -16,9 +16,7 @@ test(
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
     const composer = browser.locator('[data-testid="composer-editor"]');
     const card = screen.getByRole("article", "Guest checkout result");
-    await screen.getByRole("button", /Set up Loopy/).click();
-    await button("Create bot").click();
-    await button("Close brief").click();
+    await t3.createBotHome("Nova");
     await composer.fill("Private context stays here");
     const propose = async () => {
       await button("Checkout demo").click();
@@ -49,17 +47,17 @@ test(
     await screen.getByRole("img", "Now · this worktree").waitFor({ timeout: 20000 });
     await button("Close preview").click();
     await button("Open in Code").click();
-    await button("Back to Loopy").waitFor();
+    await button("Back to Nova").waitFor();
     await composer.fill("Private worker draft");
     await app.screenshot("worker");
-    await button("Back to Loopy").click();
+    await button("Back to Nova").click();
     await expect(composer).toContainText("Private context stays here");
     await button("Open in Code").click();
     await expect(composer).toContainText("Private worker draft");
     await runPromise(data.regress);
     await card.getByText(/Checkout changed/).waitFor();
     await expect(card.getByText("3 checks passed")).toHaveCount(0);
-    await button("Back to Loopy").click();
+    await button("Back to Nova").click();
     await card.getByText(/Checkout changed/).waitFor();
     await button("Recheck").click();
     await card.getByText("2 checks failed").waitFor({ timeout: 30000 });
@@ -70,7 +68,7 @@ test(
     await app.screenshot("work-failure");
     await failed.getByRole("button", "Fix guest checkout").click();
     await expect(composer).toContainText("Private worker draft");
-    await button("Back to Loopy").click();
+    await button("Back to Nova").click();
     await button("Request changes").click();
     await button("Repair and recheck").click();
     await card.getByText("3 checks passed").waitFor({ timeout: 30000 });
