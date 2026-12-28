@@ -54,10 +54,13 @@ export type BriefReader = {
     entries: readonly BriefRef[],
   ) => Effect.Effect<readonly BriefEntry[], BriefReadIssue>;
   /** Reads in one scope share a connection. It opens on the first read that needs it. */
-  session?: Effect.Effect<BriefSession, never, Scope.Scope>;
+  session?: (
+    authorize: Effect.Effect<void, BotError>,
+  ) => Effect.Effect<BriefSession, never, Scope.Scope>;
 };
 export type BriefSession = Pick<BriefReader, "page" | "current">;
-export const openSession = (reader: BriefReader) => reader.session ?? Effect.succeed(reader);
+export const openSession = (reader: BriefReader, authorize: Effect.Effect<void, BotError>) =>
+  reader.session?.(authorize) ?? Effect.succeed(reader);
 
 const emptyAccess: BriefAccess = { version: "none", sources: [], unavailable: false };
 const feed = Schema.Struct({

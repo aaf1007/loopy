@@ -27,9 +27,10 @@ const read = Effect.fn("test.read")(function* (
   const apps = yield* BriefApps.make({
     ...makeReader(Effect.succeed(null)),
     access: Effect.succeed({ sources: [source], version: "one", unavailable: false }),
-    session: makeSession(host.open, () => Effect.succeed(source)).pipe(
-      Effect.provideService(Digest.Digest, digest),
-    ),
+    session: () =>
+      makeSession(host.open, () => Effect.succeed(source)).pipe(
+        Effect.provideService(Digest.Digest, digest),
+      ),
   });
   return yield* apps.read({
     id: "0b9e22a7-47f1-4351-b4e2-674b527ea0ca",

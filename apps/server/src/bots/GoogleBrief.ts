@@ -69,18 +69,21 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
   );
   const state = yield* SubscriptionRef.make(saved);
   const access = SubscriptionRef.get(state);
-  const session = GoogleReader.makeSession(open, (ref) =>
-    access.pipe(
-      Effect.flatMap(({ sources }) => {
-        const source = sources.find(
-          (item) => item.key === ref.key && item.revision === ref.revision,
-        );
-        return source ? Effect.succeed(source) : Effect.fail("denied" as const);
-      }),
-    ),
-  ).pipe(Effect.provideService(Digest.Digest, digest));
+  const session = (authorize: Effect.Effect<void, BotError>) =>
+    GoogleReader.makeSession(open, (ref) =>
+      authorize.pipe(
+        Effect.mapError(() => "denied" as const),
+        Effect.andThen(access),
+        Effect.flatMap(({ sources }) => {
+          const source = sources.find(
+            (item) => item.key === ref.key && item.revision === ref.revision,
+          );
+          return source ? Effect.succeed(source) : Effect.fail("denied" as const);
+        }),
+      ),
+    ).pipe(Effect.provideService(Digest.Digest, digest));
   const check = Effect.gen(function* () {
-    const { identify } = yield* session;
+    const { identify } = yield* session(Effect.void);
     return yield* Effect.forEach(kinds, (kind) =>
       identify(kind).pipe(
         Effect.match({
@@ -174,9 +177,9 @@ export const withGoogle = (base: BriefReader, google: Service): BriefReader => {
           a.google.version === b.google.version,
       ),
     ),
-    session: Effect.gen(function* () {
-      const sample = yield* openSession(base);
-      const live = yield* google.session;
+    session: Effect.fn("GoogleBrief.session")(function* (authorize: Effect.Effect<void, BotError>) {
+      const sample = yield* openSession(base, authorize);
+      const live = yield* google.session(authorize);
       const of = (key: string) =>
         google.access.pipe(
           Effect.map(({ sources }) =>

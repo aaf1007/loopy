@@ -185,7 +185,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const start = DateTime.formatIso(day);
     const end = DateTime.formatIso(DateTime.add(day, { days: 1 }));
     const authorize = recheck(input, access);
-    const session = yield* openSession(reader);
+    const session = yield* openSession(reader, authorize);
     const readings = yield* Effect.forEach(selected, (source) =>
       readSource(session, input.id, source, observedAt, start, end, authorize, input.timeZone),
     );
@@ -267,7 +267,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
       const source = sourceFor(access, ref);
       if (!source || source.kind !== "mail") return yield* denied();
       if (input.change.type === "keep") {
-        const session = yield* openSession(reader);
+        const session = yield* openSession(reader, recheck(input, access));
         const [current] = yield* session
           .current(source, [{ entry: input.entry, revision: input.entryRevision }])
           .pipe(Effect.mapError(uncheckable));

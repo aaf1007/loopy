@@ -149,11 +149,16 @@ export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
         () => "denied" as const,
       ),
     );
-    yield* check;
-    const result = yield* work(yield* connect, source);
-    // The user can switch accounts or disconnect while a page loads.
-    yield* check;
-    yield* find(ref);
+    const read = yield* connect;
+    // Empty pages and reply lookups can issue multiple searches inside one logical read.
+    const authorize = find(ref).pipe(Effect.andThen(check), Effect.andThen(find(ref)));
+    const guarded: GoogleAppReader = (tool, input) =>
+      authorize.pipe(
+        Effect.mapError((issue) => (issue === "incomplete" ? ("denied" as const) : issue)),
+        Effect.andThen(() => read(tool, input)),
+      );
+    const result = yield* work(guarded, source);
+    yield* authorize;
     return result;
   });
 
@@ -262,6 +267,7 @@ export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
             token = (yield* mailPage(read, source, range, token)).next;
             if (!token) break;
           }
+          if (token && left().length) return yield* incomplete;
           return wanted.flatMap((item) => seen.get(item.entry) ?? []);
         }),
       ),

@@ -188,3 +188,83 @@ it.effect("discards a read when the account changes under it and never shares re
     assert.strictEqual((yield* apps.read(again).pipe(Effect.flip)).code, "denied");
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect.each(["mail", "calendar", "reply"] as const)(
+  "stops before the next %s page if access is removed while a search is pending",
+  (kind) =>
+    Effect.gen(function* () {
+      const host = googleHost();
+      const { apps, input, connect, service } = yield* setup(host);
+      const scope = input(yield* connect);
+      const source = scope.sources[kind === "calendar" ? 1 : 0]!;
+      const pages = kind === "calendar" ? host.events : host.mail;
+      const empty = kind === "calendar" ? { events: [] } : { emails: [] };
+      pages.unshift({ ...empty, next_page_token: "1" });
+      host.calls.length = 0;
+      host.onSearch = service.manage({ action: "disconnect", key: source.key }).pipe(Effect.ignore);
+      const failed =
+        kind === "reply"
+          ? apps
+              .writeDraft({
+                ...bot,
+                source,
+                entry: "t1",
+                entryRevision: Date.parse("2026-03-08T15:00:00Z"),
+                version: 0,
+                change: { type: "keep", text: "Never share" },
+              })
+              .pipe(Effect.isFailure)
+          : apps.read({ ...scope, sources: [source] }).pipe(Effect.isFailure);
+      assert.isTrue(yield* failed);
+      const tool = kind === "calendar" ? "google_calendar.search_events" : "gmail.search_emails";
+      assert.deepEqual(
+        host.calls.map(([name]) => name),
+        [kind === "calendar" ? "google_calendar.get_profile" : "gmail.get_profile", tool],
+      );
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("does not follow a page token with a different signed-in account", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { apps, input, connect } = yield* setup(host);
+    const scope = input(yield* connect);
+    host.mail.unshift({ emails: [], next_page_token: "1" });
+    host.onSearch = Effect.sync(() => void (host.profile = omar));
+    const result = yield* apps.read({ ...scope, sources: [scope.sources[0]!] });
+    assert.strictEqual(result.coverage[0]?.state, "denied");
+    assert.deepEqual(result.entries, []);
+    assert.strictEqual(host.calls.filter(([name]) => name === "gmail.search_emails").length, 1);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("does not call a reply missing when the Inbox lookup runs out of pages", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { apps, connect, input } = yield* setup(host);
+    const scope = input(yield* connect);
+    const source = scope.sources[0]!;
+    const inbox = { ...scope, sources: [source] };
+    const entry = (yield* apps.read(inbox)).entries[0]!;
+    yield* apps.writeDraft({
+      ...bot,
+      source,
+      entry: entry.id,
+      entryRevision: entry.revision,
+      version: 0,
+      change: { type: "keep", text: "Private reply" },
+    });
+    const original = host.mail;
+    host.mail = Array.from({ length: 6 }, (_, n) => ({
+      emails: [mail("new-" + n, "thread-" + n, "2026-03-08T15:00:00Z")],
+      next_page_token: String(n + 1),
+    }));
+    const exhausted = yield* apps.read(inbox);
+    assert.strictEqual(exhausted.coverage[0]?.state, "incomplete");
+    assert.deepEqual(exhausted.drafts, []);
+    host.mail = original;
+    const restored = yield* apps.read(inbox);
+    assert.strictEqual(restored.drafts[0]?.text, "Private reply");
+    assert.isUndefined(restored.drafts[0]?.missing);
+  }).pipe(Effect.provide(layer)),
+);
