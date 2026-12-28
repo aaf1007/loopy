@@ -285,7 +285,8 @@ function runAgent(): void {
           protocolVersion: 1,
           agentCapabilities: {
             loadSession: true,
-            promptCapabilities: { image: false, audio: false, embeddedContext: true },
+            // Like text, images are accepted without logging their contents. The selected recording determines the reply.
+            promptCapabilities: { image: true, audio: false, embeddedContext: true },
           },
           authMethods: [],
           agentInfo: { name: "t3-dev-replay", version: "1" },

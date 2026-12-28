@@ -112,6 +112,32 @@ describe("dev replay agent", () => {
     expect(turns[0]!.stopReason).toBe("end_turn");
   });
 
+  it("accepts screenshot prompts without echoing the image", async () => {
+    const data =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const { received } = await talkToAgent([
+      () => ({ method: "initialize" }),
+      () => ({ method: "session/new", params: { cwd: "/tmp" } }),
+      (sessionId) => ({ method: "session/set_model", params: { sessionId, modelId: "approval" } }),
+      (sessionId) => ({
+        method: "session/prompt",
+        params: {
+          sessionId,
+          prompt: [
+            { type: "text", text: "Check the total" },
+            { type: "image", mimeType: "image/png", data },
+          ],
+        },
+      }),
+    ]);
+    expect(received[0]?.result).toMatchObject({
+      agentCapabilities: { promptCapabilities: { image: true } },
+    });
+    expect(received.some((frame) => frame.method === "session/request_permission")).toBe(true);
+    expect(received.at(-1)?.result?.stopReason).toBe("end_turn");
+    expect(JSON.stringify(received)).not.toContain(data);
+  });
+
   it("rejects an unknown scenario instead of playing another one", async () => {
     const { received } = await talkToAgent([
       () => ({ method: "session/new", params: { cwd: "/tmp" } }),
