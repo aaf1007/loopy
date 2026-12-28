@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  ProjectCheck,
+  type ProjectCheck,
   supportsRepair,
   type BotSummary,
   type EnvironmentId,
@@ -9,7 +9,6 @@ import {
   type ProjectId,
   type RepairItem,
 } from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
@@ -19,78 +18,10 @@ import { providerInstanceEntriesFor } from "~/providerInstances";
 import { useEnvironment } from "~/state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
-import { Input } from "../ui/input";
-import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "../ui/select";
+import { CheckFields, validCheck } from "./ProjectFields";
 import { BotModelPicker } from "./BotProfileFields";
 import { requestFix } from "./usePrivateFix";
 import { useRepairAction } from "./useProjectRepairs";
-
-const validCheck = Schema.is(ProjectCheck);
-function CheckFields({
-  check,
-  onChange,
-}: {
-  check: ProjectCheck | null;
-  onChange: (next: ProjectCheck | null) => void;
-}) {
-  const gt = useGT();
-  const includes = gt("Must contain");
-  const excludes = gt("Must not contain");
-  return (
-    <>
-      <label className="flex items-center gap-2">
-        <Checkbox
-          checked={!!check}
-          onCheckedChange={(value) =>
-            onChange(value ? { path: "", expectation: "contains", text: "" } : null)
-          }
-        />
-        {gt("Check a file")}
-      </label>
-      {check && (
-        <div className="grid min-w-0 gap-2">
-          <Input
-            aria-label={gt("File path")}
-            placeholder="src/cart.ts"
-            value={check.path}
-            maxLength={384}
-            onChange={(event) => onChange({ ...check, path: event.target.value })}
-          />
-          <div className="flex min-w-0 flex-wrap gap-2">
-            <Select
-              value={check.expectation}
-              onValueChange={(value) => {
-                if (value) onChange({ ...check, expectation: value });
-              }}
-            >
-              <SelectTrigger size="sm" aria-label={gt("File condition")}>
-                <SelectValue>{check.expectation === "contains" ? includes : excludes}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup alignItemWithTrigger={false}>
-                <SelectItem value="contains">{includes}</SelectItem>
-                <SelectItem value="excludes">{excludes}</SelectItem>
-              </SelectPopup>
-            </Select>
-            <Input
-              className="min-w-32 flex-1"
-              aria-label={gt("Exact text")}
-              placeholder={gt("Exact text")}
-              value={check.text}
-              maxLength={240}
-              onChange={(event) => onChange({ ...check, text: event.target.value })}
-            />
-          </div>
-          <p className="text-xs">
-            {gt(
-              "Match a literal substring in a tracked text file. Use a path relative to the project root.",
-            )}
-          </p>
-        </div>
-      )}
-    </>
-  );
-}
 
 export type RepairDefaults = {
   model: ModelSelection;

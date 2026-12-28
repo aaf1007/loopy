@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   type BotSummary,
   type FixOrigin,
@@ -10,8 +9,6 @@ import { useGT } from "gt-react";
 import { useState } from "react";
 import { ImageIcon, XIcon } from "lucide-react";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { useEnvironment } from "~/state/environments";
-import { useProjects } from "~/state/entities";
 import { leadDirectoryAtom } from "~/state/threadLeads";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -20,6 +17,7 @@ import { Checkbox } from "../ui/checkbox";
 import { Select, SelectTrigger, SelectPopup, SelectItem, SelectValue } from "../ui/select";
 import { requestFix, useFixAction } from "./usePrivateFix";
 import { type RepairDefaults, RepairOptions } from "./RepairOptions";
+import { TargetProject, useTargetProject } from "./ProjectFields";
 import { useBots } from "./useBots";
 
 function useReport(target: DraftId | ScopedThreadRef) {
@@ -73,14 +71,9 @@ export function FixRequest({
 }) {
   const gt = useGT();
   const { environmentId } = thread;
-  const host = useEnvironment(environmentId);
   const { data } = useBots(environmentId);
-  const projects = useProjects().filter(
-    (p) =>
-      p.environmentId === environmentId &&
-      !p.archivedAt &&
-      !isScratchProject(p, host?.serverConfig?.scratchWorkspaceRoot),
-  );
+  const target = useTargetProject(environmentId, projectId);
+  const { selected, projects } = target;
   const eligible =
     data?.bots.filter(
       (bot) =>
@@ -93,8 +86,6 @@ export function FixRequest({
           (bot.modelSelection.instanceId === "devReplay" &&
             bot.modelSelection.model === "checkout")),
     ) ?? [];
-  const [project, setProject] = useState(projectId);
-  const selected = projects.find((p) => p.id === project);
   const [workerId, setWorkerId] = useState(
     () => eligible.find((item) => item.id === selection)?.id ?? "",
   );
@@ -205,22 +196,7 @@ export function FixRequest({
       )}
       {report.issue && <p role="alert">{gt("Choose a PNG, JPEG or WebP smaller than 5 MB.")}</p>}
       <div className="grid min-w-0 gap-2 @sm:grid-cols-2">
-        <Select
-          value={selected?.id ?? ""}
-          disabled={!!projectId}
-          onValueChange={(id) => setProject(projects.find((p) => p.id === id)?.id ?? null)}
-        >
-          <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={gt("Target project")}>
-            <SelectValue>{selected?.title ?? gt("Choose a project")}</SelectValue>
-          </SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>
-            {projects.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.title}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
+        <TargetProject {...target} />
         <Select value={workerId} onValueChange={(id) => setWorkerId(id ?? "")}>
           <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={gt("Coding bot")}>
             <SelectValue>
