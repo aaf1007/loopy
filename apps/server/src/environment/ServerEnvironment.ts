@@ -243,6 +243,7 @@ export const make = Effect.gen(function* () {
       bots: true,
       privateFixes: serverConfig.devUrl !== undefined,
       briefApps: true,
+      briefGoogle: true,
       botBrief: true,
       worktreeInventory: true,
       inlineMessageContext: true,

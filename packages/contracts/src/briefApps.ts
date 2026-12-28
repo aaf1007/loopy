@@ -21,8 +21,26 @@ export const BriefAccess = Schema.Struct({
   sources: Schema.Array(BriefSource),
   version: label,
   unavailable: Schema.Boolean,
+  /** Separate from `version`, which a morning review compares with its own sources. */
+  google: Schema.optionalKey(Schema.Struct({ version: label, unavailable: Schema.Boolean })),
 });
 export type BriefAccess = typeof BriefAccess.Type;
+export const BriefGoogleInput = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("check") }),
+  /** Keys come from a check, so a different account cannot be connected by mistake. */
+  Schema.Struct({
+    action: Schema.Literal("connect"),
+    keys: Schema.Array(key).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
+  }),
+  Schema.Struct({ action: Schema.Literal("disconnect"), key }),
+]);
+export type BriefGoogleInput = typeof BriefGoogleInput.Type;
+export const BriefGoogleAccount = Schema.Struct({
+  kind: BriefSource.fields.kind,
+  found: Schema.NullOr(Schema.Struct({ key, account: label })),
+  issue: Schema.NullOr(Schema.Literals(["offline", "limited", "denied"])),
+});
+export type BriefGoogleAccount = typeof BriefGoogleAccount.Type;
 export const BriefAppsInput = Schema.Struct({
   ...scope,
   timeZone: label,
@@ -101,6 +119,8 @@ export type BriefDecision = typeof BriefDecision.Type;
 export const BriefAppsResult = Schema.Struct({
   observedAt: IsoDateTime,
   version: label,
+  /** Set when the brief read a Google source. */
+  googleVersion: Schema.optionalKey(label),
   coverage: Schema.Array(BriefCoverage),
   entries: Schema.Array(BriefEntry),
   decisions: Schema.Array(BriefDecision),

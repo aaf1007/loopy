@@ -125,6 +125,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsBriefAccess]: "bots",
   [WS_METHODS.botsBriefApps]: "bots",
   [WS_METHODS.botsBriefDraft]: "bots",
+  [WS_METHODS.botsBriefGoogle]: "bots",
   [WS_METHODS.botsBrief]: "bots",
   [WS_METHODS.botsGet]: "bots",
   [WS_METHODS.botsGetConnector]: "bots",
