@@ -6,7 +6,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { useCanRepair } from "./useProjectRepairs";
-import { requestFix, requestRepair } from "./usePrivateFix";
+import { useCanWatch } from "./useProjectWatch";
+import { requestFix, requestRepair, requestWatch } from "./usePrivateFix";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon, CodeXmlIcon, PlusIcon } from "lucide-react";
 import type { DraftId } from "~/composerDraftStore";
@@ -80,6 +81,7 @@ export function BotChoice({
   const resolve = useMessages();
   const { environmentId, projectId } = target;
   const { data, host, manage, issue } = useBots(environmentId);
+  const canWatch = useCanWatch(environmentId);
   const canRepair = useCanRepair(environmentId);
   const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
@@ -217,6 +219,15 @@ export function BotChoice({
           onClick={() => requestRepair({ environmentId, threadId })}
         >
           {gt("Fix a project")}
+        </Button>
+      )}
+      {selection?.home && bot?.enabled && canRead && canWatch && (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => requestWatch({ environmentId, threadId })}
+        >
+          {gt("Daily check")}
         </Button>
       )}
       {fix}

@@ -11,6 +11,9 @@ import {
   type CheckoutRun,
   type FixResult,
   type RepairAction,
+  type ProjectWatch,
+  type ProjectWatchAction,
+  type ProjectWatchSnapshot,
   type RepairItem,
   type FixTry,
   type MorningSnapshot,
@@ -137,6 +140,14 @@ const revealHomeTools = async () => {
   await trigger.click();
   await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
 };
+
+async function revealNarrowTools() {
+  await expect.element(page.getByRole("button", { name: "Jira Scout details" })).toBeVisible();
+  await page.viewport(390, 844);
+  const expand = page.getByRole("button", { name: "Expand composer" });
+  if (expand.query()) await expand.click();
+  await revealHomeTools();
+}
 
 const sidebarRow = (threadId: ThreadId) =>
   document.querySelector(`[data-thread-item="${ENVIRONMENT_ID}:${threadId}"]`);
@@ -2358,9 +2369,7 @@ it("reviews a project repair from Home without sending the original draft or sta
   });
   drafts.setPrompt(scopeThreadRef(ENVIRONMENT_ID, home.id), "My private notes");
   await using _app = await renderApp(homePath);
-  await page.viewport(390, 844);
-  await page.getByRole("button", { name: "Expand composer" }).click();
-  await revealHomeTools();
+  await revealNarrowTools();
   await page.getByRole("button", { name: "Fix a project" }).click();
   const report = page.getByRole("textbox", { name: "Bug report" });
   const review = page.getByRole("button", { name: "Review request" });
@@ -2421,4 +2430,95 @@ it("shows a worker question even before the first Home message without subscribi
   await expect.element(toggle).toHaveAccessibleDescription("Needs you");
   await toggle.click();
   expect(opened).toBe(0);
+});
+
+const dailyCheck: ProjectWatch = {
+  id: "7692e046-fe38-479c-8ab7-5f76440bbf08",
+  revision: 1,
+  owner: { kind: "home", id: BOT_ID, revision: 1 },
+  state: "review",
+  activeSince: "2026-12-28T10:00:00.000Z",
+  reviewUntil: "2099-01-01T00:00:00.000Z",
+  expiresAt: "2099-01-08T00:00:00.000Z",
+  timeZone: "America/Vancouver",
+  projectId: PROJECT_ID,
+  projectTitle: "Storefront",
+  workspaceRoot: "/projects/storefront",
+  check: { path: "src/cart.ts", expectation: "contains", text: "total = 50" },
+};
+
+it("reviews one project in Home and acts only on the displayed daily check revision", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    projectWatches: true,
+  });
+  let show = (_: ProjectWatchSnapshot) => {};
+  using _feed = answerRpc(WS_METHODS.watchProject, () =>
+    Stream.callback<ProjectWatchSnapshot>((queue) =>
+      Effect.sync(() => {
+        show = (next) => void Queue.offerUnsafe(queue, next);
+        show({ kind: "empty" });
+      }),
+    ),
+  );
+  const calls: ProjectWatchAction[] = [];
+  using _command = answerRpc(WS_METHODS.watchProjectAction, (input: ProjectWatchAction) => {
+    calls.push(input);
+    return Effect.void;
+  });
+  await using _app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await revealNarrowTools();
+  await button("Daily check").click();
+  const panel = page.getByRole("region", { name: "Daily check" });
+  await expect.element(button("Review daily check")).toBeDisabled();
+  await page.getByRole("combobox", { name: "Target project" }).click();
+  await page.getByRole("option", { name: "render", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Check a file" }).click();
+  await expect.element(button("Review daily check")).toBeDisabled();
+  await page.getByRole("textbox", { name: "File path" }).fill("src/cart.ts");
+  await page.getByRole("textbox", { name: "Exact text" }).fill("total = 50");
+  expect(calls).toEqual([]);
+  await button("Review daily check").click();
+  expect(calls).toEqual([
+    {
+      action: "review",
+      owner: dailyCheck.owner,
+      projectId: PROJECT_ID,
+      timeZone: expect.any(String),
+      check: dailyCheck.check,
+    },
+  ]);
+  const state = (revision: number, state: ProjectWatch["state"]) =>
+    act(async () =>
+      show({ kind: "watch", plan: { ...dailyCheck, state, revision }, report: null }),
+    );
+  await state(1, "review");
+  await expect.element(button("Start daily check")).toBeEnabled();
+  const el = panel.element();
+  expect(el.textContent).toContain(dailyCheck.workspaceRoot);
+  expect(el.textContent).toContain(dailyCheck.timeZone);
+  expect(el.textContent).toContain("20 seconds");
+  expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth + 1);
+  await button("Start daily check").click();
+  await state(2, "active");
+  await button("Pause").click();
+  await state(3, "paused");
+  await button("Resume").click();
+  await state(4, "active");
+  await act(async () =>
+    show({ kind: "ended", id: dailyCheck.id, revision: 5, reason: "unavailable" }),
+  );
+  await expect.element(button("Dismiss")).toBeVisible();
+  expect(panel.element().textContent).not.toContain(dailyCheck.workspaceRoot);
+  await expect.element(button("Pause")).not.toBeInTheDocument();
+  await button("Dismiss").click();
+  expect(calls.slice(1)).toEqual(
+    ["confirm", "pause", "resume", "revoke"].map((action, i) => ({
+      action,
+      id: dailyCheck.id,
+      revision: i === 3 ? 5 : i + 1,
+    })),
+  );
+  expect(dispatchedCommands().some((command) => command.type === "message.dispatch")).toBe(false);
 });

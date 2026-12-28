@@ -125,6 +125,7 @@ const makeServerConfig = (
     briefApps?: boolean;
     briefGoogle?: boolean;
     projectRepairs?: boolean;
+    projectWatches?: boolean;
     privateFixes?: boolean;
   } = {},
 ): ServerConfig => ({
@@ -140,6 +141,7 @@ const makeServerConfig = (
         briefApps: capabilities.briefApps ?? false,
         briefGoogle: capabilities.briefGoogle ?? false,
         projectRepairs: capabilities.projectRepairs ?? false,
+        projectWatches: capabilities.projectWatches ?? false,
         privateFixes: capabilities.privateFixes ?? false,
       },
     },
@@ -671,6 +673,7 @@ export function installFakeEnvironment(
     readonly briefApps?: boolean;
     readonly briefGoogle?: boolean;
     readonly projectRepairs?: boolean;
+    readonly projectWatches?: boolean;
     readonly privateFixes?: boolean;
     readonly leads?: {
       readonly subscribe: () => Stream.Stream<ThreadLeadSnapshot>;
@@ -700,6 +703,7 @@ export function installFakeEnvironment(
       briefApps: options?.briefApps === true,
       briefGoogle: options?.briefGoogle === true,
       projectRepairs: options?.projectRepairs === true,
+      projectWatches: options?.projectWatches === true,
       privateFixes: options?.privateFixes === true,
     }),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,

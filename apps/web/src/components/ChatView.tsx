@@ -5,6 +5,8 @@ import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
+import { WatchPanel } from "./bots/WatchPanel";
+import { useProjectWatch } from "./bots/useProjectWatch";
 import { useProjectRepairs } from "./bots/useProjectRepairs";
 import { Button } from "./ui/button";
 import { requestFix, usePrivateFix } from "./bots/usePrivateFix";
@@ -1767,10 +1769,24 @@ export default function ChatView(props: ChatViewProps) {
     offline: activeEnvironmentUnavailable,
   });
   const inbox = useClientSettings((state) => !state.boringSidebarEnabled);
-  const isLead = useAtomValue(
-    leadDirectoryAtom(environmentId),
-    (directory) => directory?.leads.some((lead) => lead.threadId === activeThreadId) ?? false,
+  const currentLead = useAtomValue(leadDirectoryAtom(environmentId), (directory) =>
+    directory?.leads.find((lead) => lead.threadId === activeThreadId),
   );
+  const isLead = !!currentLead;
+  const watchOwner =
+    embedded || hiddenThread
+      ? null
+      : homeBot?.enabled
+        ? { kind: "home" as const, id: homeBot.id, revision: homeBot.revision }
+        : currentLead && !currentLead.completed && fixProjectId
+          ? {
+              kind: "thread" as const,
+              threadId: currentLead.threadId,
+              leadRevision: currentLead.revision,
+            }
+          : null;
+  const watch = useProjectWatch(environmentId, watchOwner);
+  const watchOpen = privateFix.watchRequested && !briefOpen && !!watchOwner;
   const repairs = useProjectRepairs({
     environmentId,
     threadId: activeThreadId,
@@ -1791,6 +1807,7 @@ export default function ChatView(props: ChatViewProps) {
   const isDraftHeroState =
     !privateFix.visible &&
     !hasRepairs &&
+    !watchOpen &&
     !briefOpen &&
     resolveDraftHeroState({
       isLocalDraftThread,
@@ -3325,13 +3342,15 @@ export default function ChatView(props: ChatViewProps) {
   ].join(",");
   const requestedPanel = briefOpen
     ? "brief"
-    : repairOpen
-      ? "repair"
-      : privateFix.requested
-        ? privateFix.morning
-          ? "morning"
-          : "fix"
-        : null;
+    : watchOpen
+      ? "watch"
+      : repairOpen
+        ? "repair"
+        : privateFix.requested
+          ? privateFix.morning
+            ? "morning"
+            : "fix"
+          : null;
   const previousPanel = useRef({ routeThreadKey, requestedPanel });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveal the footer on an explicit open, preserving the reading position on return or background updates
   useEffect(() => {
@@ -3473,7 +3492,8 @@ export default function ChatView(props: ChatViewProps) {
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const showCheckoutPanel = privateFix.requested || privateFix.unavailable;
   const hasBotPanel =
-    !!activeThread && (showCheckoutPanel || repairOpen || repairs.unavailable || !!briefOpen);
+    !!activeThread &&
+    (showCheckoutPanel || watchOpen || repairOpen || repairs.unavailable || !!briefOpen);
   const timelineFooter =
     !hasBotPanel &&
     pendingHandoff === null &&
@@ -3491,6 +3511,16 @@ export default function ChatView(props: ChatViewProps) {
                   {gt("Retry")}
                 </Button>
               </div>
+            )}
+            {watchOpen && watchOwner && (
+              <WatchPanel
+                key={scopedThreadKey(scopeThreadRef(environmentId, activeThread.id))}
+                environmentId={environmentId}
+                name={homeBot?.name ?? currentLead?.goal ?? ""}
+                owner={watchOwner}
+                projectId={homeBot ? null : fixProjectId}
+                watch={watch}
+              />
             )}
             {repairOpen && (
               <section
@@ -4065,6 +4095,7 @@ export default function ChatView(props: ChatViewProps) {
                     !!briefOpen ||
                     privateFix.visible ||
                     hasRepairs ||
+                    watchOpen ||
                     threadDetailLoading
                   }
                   emptyPlaceholderInset={composerReservedHeight}

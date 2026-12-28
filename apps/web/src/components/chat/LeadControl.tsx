@@ -1,5 +1,12 @@
 import { useCanRepair } from "../bots/useProjectRepairs";
-import { requestFix, requestRepair, requestMorning, useCanFix } from "../bots/usePrivateFix";
+import { useCanWatch } from "../bots/useProjectWatch";
+import {
+  requestFix,
+  requestRepair,
+  requestWatch,
+  requestMorning,
+  useCanFix,
+} from "../bots/usePrivateFix";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -223,6 +230,7 @@ function LeadActions({
   const { environmentId } = threadRef;
   const writable = useAtomValue(threadLeads.write.permissionAtom(environmentId));
   const write = useAtomCommand(threadLeads.write, { reportFailure: false });
+  const offerWatch = useCanWatch(environmentId);
   const offerRepair = useCanRepair(environmentId);
   const offerFix = useCanFix(environmentId);
   const offerWorkers =
@@ -262,6 +270,9 @@ function LeadActions({
               "Remove this goal and all links? Conversations, files and independent runs will stay in place.",
             )}
           </p>
+          {offerWatch && (
+            <p className="mb-2 text-xs">{gt("Changing this Lead ends its daily check.")}</p>
+          )}
           {offerFix && (
             <p className="mb-2 text-xs text-muted-foreground">
               {gt("Pending requests and the morning plan will need new approval.")}
@@ -321,7 +332,7 @@ function LeadActions({
           >
             {lead.completed ? gt("Reopen goal") : gt("Mark complete")}
           </Button>
-          {(offerFix || offerRepair) && !lead.completed && (
+          {(offerFix || offerRepair || offerWatch) && !lead.completed && (
             <Menu>
               <MenuTrigger
                 render={
@@ -335,6 +346,16 @@ function LeadActions({
                 <EllipsisIcon />
               </MenuTrigger>
               <MenuPopup align="end">
+                {offerWatch && (
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      requestWatch(threadRef);
+                    }}
+                  >
+                    {gt("Daily check")}
+                  </MenuItem>
+                )}
                 {offerRepair && (
                   <MenuItem
                     onClick={() => {
