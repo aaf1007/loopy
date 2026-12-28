@@ -41,6 +41,7 @@
         "prove-scenario.ts",
         "scenarios/*.ts",
         // These scenarios launch the provider and MCP server by path.
+        "scenarios/fixtures/google-brief.mjs",
         "scenarios/fixtures/home-handoff.mjs",
         "scenarios/fixtures/loopy-ticket-demo.mjs",
         "setup-worktree.ts",
