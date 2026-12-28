@@ -109,6 +109,8 @@ test(
       expect(pending.worker?.id).toBe(worker.id);
       expect(pending.before?.passed).toBe(false);
       expect(pending.screenshot?.name).toBe("screenshot.png");
+      const row = button("Open Loopy Home");
+      await expect(row).toContainText("Waiting for approval");
       await app.screenshot("consent");
       await button("Approve once").click();
       await card.getByText("Waiting for you").waitFor({ timeout: 45000 });
@@ -125,6 +127,7 @@ test(
       expect(projection.messages[0]?.attachments).toHaveLength(1);
       const path = started.worktreePath + "/cart.ts";
       expect(path).not.toBe(project + "/cart.ts");
+      await expect(row).toContainText("Waiting for you");
       await app.screenshot("waiting");
       await button("Open in Code").click();
       await button("Back to Loopy").waitFor();
@@ -147,6 +150,7 @@ test(
           Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(project + "/cart.ts")),
         ),
       ).toBe(initial);
+      await expect(row).toContainText("File check passed");
       await app.screenshot("result");
       await browser.setViewport({ width: 390, height: 844 });
       await app.screenshot("result-narrow");

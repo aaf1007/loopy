@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
-  BotCheckoutStatus,
   BotDirectory,
   BotSummary,
   EnvironmentId,
@@ -31,10 +30,25 @@ import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { useCanRepair } from "./useProjectRepairs";
 import { useCanFix } from "./usePrivateFix";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
+
+type HomeJob = BotSummary["checkout"] | BotSummary["repair"];
+type HomeJobStatus = NonNullable<HomeJob>["status"];
+type Visibility = { demo: boolean; repairs: boolean };
+
+function homeJob(bot: BotSummary, show: Visibility): HomeJob {
+  if (!bot.enabled) return;
+  const checkout = show.demo ? bot.checkout : undefined;
+  const repair = show.repairs ? bot.repair : undefined;
+  if (!repair || !checkout) return repair ?? checkout;
+  if (attentionFor(checkout.status) !== attentionFor(repair.status))
+    return attentionFor(repair.status) ? repair : checkout;
+  return repair.updatedAt >= checkout.updatedAt ? repair : checkout;
+}
 
 type SidebarBotProps = {
   active: ScopedThreadRef | null;
@@ -74,7 +88,7 @@ function HostBots({
 }) {
   const gt = useGT();
   const { data, manage, available, error: queryError, refresh } = useBots(environmentId);
-  const showCheckouts = useCanFix(environmentId);
+  const showCheckouts = { demo: useCanFix(environmentId), repairs: useCanRepair(environmentId) };
   const attentionId = useId();
   const [expanded, setExpanded] = useLocalStorage(
     `t3code:sidebar:bots-expanded:${environmentId}`,
@@ -154,7 +168,7 @@ function HostBots({
           <SidebarBot
             key={bot.id}
             bot={bot}
-            checkout={showCheckouts && bot.enabled ? bot.checkout : undefined}
+            checkout={homeJob(bot, showCheckouts)}
             environmentId={environmentId}
             active={active}
             draft={draft}
@@ -184,7 +198,7 @@ function SidebarBot({
   homeAvailable,
 }: SidebarBotProps & {
   bot: BotSummary;
-  checkout: BotSummary["checkout"];
+  checkout: HomeJob;
   environmentId: EnvironmentId;
   manage: boolean;
   homeAvailable: boolean;
@@ -328,15 +342,21 @@ function SidebarBot({
   );
 }
 
-function attentionFor(status: BotCheckoutStatus | undefined) {
+function attentionFor(status: HomeJobStatus | undefined) {
   return (
-    status === "approval" || status === "failed" || status === "stale" || status === "unavailable"
+    status === "approval" ||
+    status === "waiting" ||
+    status === "repairFailed" ||
+    status === "fileFailed" ||
+    status === "failed" ||
+    status === "stale" ||
+    status === "unavailable"
   );
 }
 
 function homeActivity(
   thread: SidebarThreadSummary,
-  checkout: BotSummary["checkout"],
+  checkout: HomeJob,
   localLastVisitedAt: string | undefined,
 ) {
   const activity = resolveSidebarRowActivity(thread, { localLastVisitedAt, wokeAt: null });
@@ -346,7 +366,7 @@ function homeActivity(
   if (!checkout || (dot === "attention" && !limited)) return home;
   const { status } = checkout;
   const current = { dot: null, limited: false, checkout: status };
-  if (status === "approval") return current;
+  if (status === "approval" || status === "waiting") return current;
   // A visit settles a Home failure. Expiry or interruption of a different job cannot settle it.
   if (
     (dot === "failed" || limited) &&
@@ -368,7 +388,7 @@ function useCollapsedAttention({
 }: {
   environmentId: EnvironmentId;
   bots: BotDirectory["bots"] | undefined;
-  showCheckouts: boolean;
+  showCheckouts: Visibility;
 }) {
   const homes = useAtomValue(
     Atom.make((get) =>
@@ -378,7 +398,7 @@ function useCollapsedAttention({
           const ref = bot.homeThreadId && scopeThreadRef(environmentId, bot.homeThreadId);
           return {
             avatar: bot.avatar,
-            checkout: showCheckouts ? bot.checkout : undefined,
+            checkout: homeJob(bot, showCheckouts),
             thread: ref && get(environmentThreadShells.quietThreadShellAtom(ref)),
           };
         }),
@@ -400,7 +420,7 @@ function useCollapsedAttention({
   );
 }
 
-function CheckoutStatus({ value }: { value: BotCheckoutStatus }) {
+function CheckoutStatus({ value }: { value: HomeJobStatus }) {
   const gt = useGT();
   const label =
     typeof value === "object"
@@ -409,6 +429,11 @@ function CheckoutStatus({ value }: { value: BotCheckoutStatus }) {
           approval: gt("Waiting for approval"),
           working: gt("Working", { $context: "thread status" }),
           failed: gt("Checkout failed"),
+          waiting: gt("Waiting for you"),
+          repairFailed: gt("Run failed"),
+          repairDone: gt("Run complete"),
+          fileFailed: gt("File check failed"),
+          filePassed: gt("File check passed"),
           stale: gt("Recheck needed"),
           unavailable: gt("Evidence unavailable"),
           stopped: gt("Stopped"),
@@ -443,7 +468,7 @@ function HomeStatus({
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
-  checkout: BotSummary["checkout"];
+  checkout: HomeJob;
 }) {
   const gt = useGT();
   const ref = scopeThreadRef(environmentId, threadId);

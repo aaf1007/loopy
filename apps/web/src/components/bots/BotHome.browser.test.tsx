@@ -2396,3 +2396,29 @@ it("reviews a project repair from Home without sending the original draft or sta
   ]);
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("My private notes");
 });
+
+it("shows a worker question even before the first Home message without subscribing to each bot", async () => {
+  using _environment = installFakeEnvironment([projectWork], {
+    bots: {
+      bots: [
+        { ...scout(null), repair: { status: "waiting", updatedAt: "2026-12-27T00:00:00.000Z" } },
+      ],
+      connectors: [],
+    },
+    projectRepairs: true,
+    privateFixes: false,
+  });
+  let opened = 0;
+  using _feed = answerRpc(WS_METHODS.repairFeed, () => {
+    opened++;
+    return Stream.never;
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const bots = page.getByTestId("sidebar-bots");
+  const toggle = bots.getByRole("button", { name: "Bots", exact: true });
+  await expect.element(bots.getByText("Waiting for you")).toBeVisible();
+  await toggle.click();
+  await expect.element(toggle).toHaveAccessibleDescription("Needs you");
+  await toggle.click();
+  expect(opened).toBe(0);
+});
