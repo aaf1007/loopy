@@ -165,6 +165,11 @@ export function LeadWorkers({
               "Each task starts a supervised chat in a fresh worktree from the project’s local HEAD. Project setup scripts may run. Only the assigned task is sent from this chat.",
             )}
           </p>
+          {lead.dailyCheck && (
+            <p className="text-xs text-warning-foreground">
+              {gt("Changing this Lead ends its daily check.")}
+            </p>
+          )}
           {!pending && (stale || failed) && (
             <p role="alert" className="text-sm text-destructive">
               {stale

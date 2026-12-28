@@ -50,7 +50,8 @@ test(
       await browser.locator(`[data-thread-pane$=":${main.threadId}"]`).waitFor();
       await button("Lead").click();
       await expect(composer).toContainText("Unsent release notes");
-      await button("Edit Lead").click();
+      await button("More Lead actions").click();
+      await menu("Edit Lead").click();
       await screen.getByRole("textbox", "Goal").fill("Finish shipping today");
       await screen.getByRole("checkbox", /Other review/).click();
       await runPromise(
@@ -69,9 +70,10 @@ test(
       await button("Save changes").click();
       await button("Lead").click();
       await screen.getByText("Finish shipping today").waitFor();
-      await button("Mark complete").click();
+      await button("More Lead actions").click();
+      await menu("Mark complete").click();
       await button("Reopen goal").click();
-      await button("Mark complete").waitFor();
+      await button("Assign workers").waitFor();
       await button("Stop leading").click();
       await button("Stop leading").click();
       await expect(button("Lead")).toHaveCount(0);

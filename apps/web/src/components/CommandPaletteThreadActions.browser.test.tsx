@@ -419,7 +419,11 @@ it("edits, completes, reopens and stops a Lead at narrow width, then starts with
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const lead = button("Lead");
   await lead.click();
-  await button("Edit Lead").click();
+  const more = button("More Lead actions");
+  const command = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await expect.element(button("Edit Lead")).not.toBeInTheDocument();
+  await more.click();
+  await command("Edit Lead").click();
   const goal = page.getByRole("textbox", { name: "Goal" });
   await expect.element(goal).toHaveValue("Ship it");
   await goal.fill("Review it");
@@ -430,9 +434,13 @@ it("edits, completes, reopens and stops a Lead at narrow width, then starts with
   await lead.click();
   await expect.element(page.getByText("Review it", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Linked thread", { exact: true })).not.toBeInTheDocument();
-  await button("Mark complete").click();
+  await more.click();
+  await command("Mark complete").click();
   await button("Reopen goal").click();
-  await expect.element(button("Mark complete")).toBeVisible();
+  await more.click();
+  await expect.element(command("Mark complete")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(more).toHaveFocus();
   await button("Stop leading").click();
   await expect.element(page.getByText(/Remove this goal and all links/)).toBeVisible();
   expect(leads.writes).toHaveLength(3);

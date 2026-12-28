@@ -233,8 +233,7 @@ test(
       if (started.phase !== "launched" || !started.threadId)
         throw new Error("Expected an approved repair");
       const threadId = started.threadId;
-      await button("Lead").click();
-      await button("Mark complete").click();
+      await tools("Mark complete");
       await button("Reopen goal").waitFor();
       await button("Close Lead details").click();
       const restricted = screen.getByText(/This goal is complete.*You can still stop this worker/);

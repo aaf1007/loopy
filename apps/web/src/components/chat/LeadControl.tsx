@@ -20,16 +20,12 @@ import type {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
-import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  EllipsisIcon,
-  NetworkIcon,
-  PencilIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, EllipsisIcon, NetworkIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { cn } from "~/lib/utils";
+import { WorkerProvider } from "../bots/WorkerProvider";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   useHiddenThreadKeys,
@@ -256,6 +252,12 @@ function LeadActions({
   const offerFix = useCanFix(environmentId);
   const offerWorkers =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.leadWorkers;
+  const compactActions = useMediaQuery("max-sm") || (!!offerWorkers && !lead.completed);
+  const attention = useAtomValue(attentionAtom(threadKey(threadRef)));
+  const edit = () => {
+    close();
+    appAtomRegistry.set(leadEditorAtom, threadRef);
+  };
   const [stopRevision, setStopRevision] = useState<number | null>(null);
   const stopping = stopRevision === lead.revision;
   const [pending, setPending] = useState(false);
@@ -318,7 +320,12 @@ function LeadActions({
       ) : (
         <div className="flex flex-wrap items-center gap-1">
           {offerWorkers && !lead.completed && (
-            <Button size="pill" variant="inverse" disabled={pending} onClick={assign}>
+            <Button
+              size="pill"
+              variant={attention ? "outline" : "inverse"}
+              disabled={pending}
+              onClick={assign}
+            >
               {gt("Assign workers")}
             </Button>
           )}
@@ -330,32 +337,28 @@ function LeadActions({
           >
             {gt("Stop leading")}
           </Button>
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={pending}
-            onClick={() => {
-              close();
-              appAtomRegistry.set(leadEditorAtom, threadRef);
-            }}
-          >
-            <PencilIcon aria-hidden className="sm:hidden" />
-            <span className="max-sm:sr-only">{gt("Edit Lead")}</span>
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={pending}
-            onClick={() => void change(lead.completed ? "reopen" : "complete")}
-          >
-            {lead.completed ? gt("Reopen goal") : gt("Mark complete")}
-          </Button>
-          {(offerFix || offerRepair || offerWatch) && !lead.completed && (
+          {!compactActions && (
+            <Button size="xs" variant="ghost-muted" disabled={pending} onClick={edit}>
+              {gt("Edit Lead")}
+            </Button>
+          )}
+          {(!compactActions || lead.completed) && (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={pending}
+              onClick={() => void change(lead.completed ? "reopen" : "complete")}
+            >
+              {lead.completed ? gt("Reopen goal") : gt("Mark complete")}
+            </Button>
+          )}
+          {(compactActions || ((offerFix || offerRepair || offerWatch) && !lead.completed)) && (
             <Menu>
               <MenuTrigger
                 render={
                   <Button
                     aria-label={gt("More Lead actions")}
+                    disabled={pending}
                     variant="ghost-muted"
                     size="icon-sm"
                   />
@@ -364,7 +367,11 @@ function LeadActions({
                 <EllipsisIcon />
               </MenuTrigger>
               <MenuPopup align="end">
-                {offerWatch && (
+                {compactActions && <MenuItem onClick={edit}>{gt("Edit Lead")}</MenuItem>}
+                {compactActions && !lead.completed && (
+                  <MenuItem onClick={() => void change("complete")}>{gt("Mark complete")}</MenuItem>
+                )}
+                {!lead.completed && offerWatch && (
                   <MenuItem
                     onClick={() => {
                       close();
@@ -374,7 +381,7 @@ function LeadActions({
                     {gt("Daily check")}
                   </MenuItem>
                 )}
-                {offerRepair && (
+                {!lead.completed && offerRepair && (
                   <MenuItem
                     onClick={() => {
                       close();
@@ -384,7 +391,7 @@ function LeadActions({
                     {gt("Fix a project")}
                   </MenuItem>
                 )}
-                {offerFix && (
+                {!lead.completed && offerFix && (
                   <>
                     <MenuItem
                       onClick={() => {
@@ -478,14 +485,22 @@ function LeadSources({
           .map((worker) => (
             <li key={worker.requestId + worker.task} className="px-2 py-1.5 text-sm">
               <p className="wrap-anywhere">{worker.task}</p>
-              <p className="wrap-anywhere text-xs text-destructive">
-                {worker.bot?.name ?? gt("No bot")} · {worker.model} ·{" "}
+              <p className="wrap-anywhere text-xs text-muted-foreground">
+                {worker.bot?.name ?? gt("No bot")} ·{" "}
+                <WorkerProvider environmentId={environmentId} instanceId={worker.instanceId} /> ·{" "}
+                {worker.model}
+              </p>
+              <p className="wrap-anywhere text-xs font-medium text-warning-foreground">
                 <LeadWorkerStatus status={workerStatus(worker)} />
               </p>
             </li>
           ))}
         {statusRows.map((thread) => {
           const worker = workers.get(thread.id);
+          const status = worker && workerStatus(worker, thread);
+          const needsReview = status
+            ? needsWorkerAttention(status)
+            : leadWorkPriority(leadWorkStatus(thread)) < 2;
           return (
             <li key={thread.id}>
               <ThreadDetailsControl
@@ -494,30 +509,44 @@ function LeadSources({
                 onClick={() => onOpenThread(thread.id)}
               >
                 <LeadThreadIcon thread={thread} />
-                <span className="min-w-0 flex-1 text-start">
-                  <span className="line-clamp-2 wrap-anywhere text-sm whitespace-normal">
-                    {worker?.task ?? thread.title}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {worker ? (
-                      <>
-                        {worker.bot?.name ?? gt("No bot")} · {worker.instanceId} · {worker.model}
-                      </>
-                    ) : thread.id === threadId ? (
-                      gt("This thread")
-                    ) : delegated.has(thread.id) ? (
-                      gt("Delegated agent")
-                    ) : (
-                      gt("Linked thread")
-                    )}
-                  </span>
-                </span>
-                <span className="max-w-[40%] text-end text-xs whitespace-normal">
-                  {worker ? (
-                    <LeadWorkerStatus status={workerStatus(worker, thread)} />
-                  ) : (
-                    <LeadStatus thread={thread} />
+                <span
+                  className={cn(
+                    "flex min-w-0 flex-1 flex-col gap-0.5 text-start",
+                    !worker && "sm:flex-row sm:items-center sm:gap-2",
                   )}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 wrap-anywhere text-sm whitespace-normal">
+                      {worker?.task ?? thread.title}
+                    </span>
+                    <span className="block text-xs wrap-anywhere whitespace-normal text-muted-foreground">
+                      {worker ? (
+                        <>
+                          {worker.bot?.name ?? gt("No bot")} ·{" "}
+                          <WorkerProvider
+                            environmentId={environmentId}
+                            instanceId={worker.instanceId}
+                          />{" "}
+                          · {worker.model}
+                        </>
+                      ) : thread.id === threadId ? (
+                        gt("This thread")
+                      ) : delegated.has(thread.id) ? (
+                        gt("Delegated agent")
+                      ) : (
+                        gt("Linked thread")
+                      )}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-xs wrap-anywhere whitespace-normal",
+                      !worker && "sm:max-w-[40%] sm:text-end",
+                      needsReview && "font-medium text-warning-foreground",
+                    )}
+                  >
+                    {status ? <LeadWorkerStatus status={status} /> : <LeadStatus thread={thread} />}
+                  </span>
                 </span>
                 {thread.id !== threadId ? <ArrowUpRightIcon aria-hidden /> : null}
               </ThreadDetailsControl>

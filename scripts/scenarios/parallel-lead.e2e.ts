@@ -56,6 +56,11 @@ test(
       const task = (n: number) => screen.getByRole("textbox", "Task " + n);
       const blocked = screen.getByRole("button", /Check keyboard.*Navigation QA.*Review approval/);
       await browser.setViewport({ width: 1280, height: 820 });
+      await t3.open("/settings/general");
+      const layout = screen.getByRole("combobox", "Sidebar layout");
+      await layout.click();
+      await screen.getByRole("option", "Inbox", { exact: true }).click();
+      await expect(layout).toContainText("Inbox");
       await t3.open(main);
       const before = await projection(threadId);
       await editor.fill("Unsent release notes");
@@ -104,8 +109,15 @@ test(
       }
       expect(paths.size).toBe(2);
       expect((await projection(threadId)).messages).toEqual(before.messages);
-      await browser.setViewport({ width: 420, height: 780 });
+      await expect(blocked).toContainText("Replay (dev)");
+      await app.screenshot("parallel-workers");
+      await browser.setViewport({ width: 390, height: 844 });
+      await expect(button("Edit Lead")).toHaveCount(0);
+      await expect(button("More Lead actions")).toBeVisible();
       await app.screenshot("parallel-workers-narrow");
+      await browser.emulateMedia({ colorScheme: "dark" });
+      await browser.locator("html.dark").waitFor();
+      await app.screenshot("parallel-workers-dark");
       await blocked.click();
       await button("Approve").waitFor();
       await button("Approve").click();
