@@ -244,6 +244,7 @@ export const make = Effect.gen(function* () {
       projectRepairs: true,
       privateFixes: serverConfig.devUrl !== undefined,
       briefApps: true,
+      briefGoogle: true,
       botBrief: true,
       worktreeInventory: true,
       inlineMessageContext: true,

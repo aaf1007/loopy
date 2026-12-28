@@ -1054,6 +1054,37 @@ it.effect.each([
   }),
 );
 
+it.effect.each([
+  AuthProvidersManageScope,
+  AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
+])("denies Google brief access without %s", (missing) =>
+  Effect.gen(function* () {
+    const method = WS_METHODS.botsBriefGoogle;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+      ),
+    );
+    const scopes = [
+      AuthProvidersManageScope,
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+    ].filter((scope) => scope !== missing);
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          group.toLayerHandler(method, () => Effect.die("unauthorized account check")),
+          RpcAuthorization.layer(scopes),
+        ),
+      ),
+    );
+    expect(yield* client[method]({ action: "check" }).pipe(Effect.flip)).toMatchObject({
+      requiredPermission: missing,
+    });
+  }),
+);
+
 it.effect("keeps Lead records private and requires both thread grants for changes", () =>
   Effect.gen(function* () {
     const tested = [WS_METHODS.threadLeadsSubscribe, WS_METHODS.threadLeadsWrite] as const;

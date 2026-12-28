@@ -1,0 +1,182 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { assert, it } from "@effect/vitest";
+import type { BriefAccess, BriefAppsInput } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as Bots from "./BotService.ts";
+import * as BriefApps from "./BriefApps.ts";
+import { makeReader } from "./BriefReader.ts";
+import * as GoogleBrief from "./GoogleBrief.ts";
+import { clock, event, googleHost, mail, maya, omar } from "./googleFixture.ts";
+
+const layer = Layer.mergeAll(
+  Sqlite.layerMemory,
+  NodeCrypto.layer,
+  Layer.mock(Bots.BotService)({ requireRevision: () => Effect.undefined }),
+  Layer.effect(
+    ServerSecretStore.ServerSecretStore,
+    Effect.sync(() => {
+      const files = new Map<string, Uint8Array>();
+      return Layer.mock(ServerSecretStore.ServerSecretStore)({
+        get: (name) => Effect.sync(() => Option.fromNullishOr(files.get(name))),
+        set: (name, value) => Effect.sync(() => void files.set(name, value)),
+      });
+    }).pipe(
+      Effect.flatMap((mock) =>
+        Effect.service(ServerSecretStore.ServerSecretStore).pipe(Effect.provide(mock)),
+      ),
+    ),
+  ),
+);
+const bot = { id: "0b9e22a7-47f1-4351-b4e2-674b527ea0ca", revision: 1 };
+const setup = Effect.fn("test.setup")(function* (host: ReturnType<typeof googleHost>) {
+  yield* clock;
+  const service = yield* GoogleBrief.makeWith(host.open);
+  const reader = GoogleBrief.withGoogle(makeReader(Effect.succeed(null)), service);
+  const connect = Effect.gen(function* () {
+    const found = yield* service.manage({ action: "check" });
+    const keys = found.flatMap((item) => (item.found ? [item.found.key] : []));
+    yield* service.manage({ action: "connect", keys });
+    return yield* reader.access;
+  });
+  const input = ({ sources }: BriefAccess): BriefAppsInput => ({
+    ...bot,
+    sources: sources.map(({ key, revision }) => ({ key, revision })),
+    timeZone: "America/Los_Angeles",
+  });
+  return { service, reader, connect, input, apps: yield* BriefApps.make(reader) };
+});
+
+it.effect("connects only the accounts a check found and remembers them without asking again", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    host.calendarIssue = "denied";
+    const { service, reader, connect } = yield* setup(host);
+    assert.deepEqual((yield* reader.access).sources, []);
+    assert.strictEqual(host.opened, 0);
+    const found = yield* service.manage({ action: "check" });
+    assert.deepEqual(
+      found.map((item) => [item.kind, item.found?.account, item.issue]),
+      [
+        ["mail", maya.email, null],
+        ["calendar", undefined, "denied"],
+      ],
+    );
+    assert.deepEqual((yield* reader.access).sources, []);
+    host.profile = omar;
+    const keys = [found[0]!.found!.key];
+    const switched = yield* service.manage({ action: "connect", keys }).pipe(Effect.flip);
+    assert.strictEqual(switched.code, "conflict");
+    host.profile = { id: null, email: maya.email };
+    assert.isNull((yield* service.manage({ action: "check" }))[0]?.found);
+    host.profile = maya;
+    const before = yield* reader.access;
+    const access = yield* connect;
+    // A morning review compares this version with its own report.
+    assert.strictEqual(access.version, before.version);
+    assert.notStrictEqual(access.google?.version, before.google?.version);
+    assert.deepEqual(
+      access.sources.map((item) => [item.kind, item.account, item.sample]),
+      [["mail", maya.email, false]],
+    );
+    const opened = host.opened;
+    const restarted = yield* GoogleBrief.makeWith(host.open);
+    assert.deepEqual((yield* restarted.access).sources, access.sources);
+    yield* restarted.manage({ action: "disconnect", key: access.sources[0]!.key });
+    assert.deepEqual((yield* restarted.access).sources, []);
+    assert.strictEqual(host.opened, opened);
+    assert.deepEqual(
+      new Set(host.calls.map(([tool]) => tool)),
+      new Set(["gmail.get_profile", "google_calendar.get_profile"]),
+    );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("asks to review a kept reply when its thread gets a newer Inbox message", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    host.calendarIssue = "denied";
+    const { apps, connect, input } = yield* setup(host);
+    const scope = input(yield* connect);
+    host.mail = [
+      { emails: [mail("m3", "t2", "2026-03-08T14:59:00Z")], next_page_token: "1" },
+      { emails: [], next_page_token: "2" },
+      {
+        emails: [mail("m2", "t1", "1773064740000"), mail("m1", "t1", "2026-03-08 09:00:00+00:00")],
+      },
+    ];
+    const first = yield* apps.read(scope);
+    assert.strictEqual(first.coverage[0]?.state, "checked");
+    assert.deepEqual(
+      first.entries.map((item) => item.id),
+      ["t2", "t1"],
+    );
+    assert.strictEqual(first.entries[0]?.excerpt, "sam@example.invalid\nCan't open it");
+    assert.deepInclude(host.calls.find(([tool]) => tool === "gmail.search_emails")![1], {
+      label_ids: ["INBOX"],
+      query: "-in:drafts after:1772895600 before:1772982001",
+    });
+    const entry = first.entries[1]!;
+    const reply = {
+      ...bot,
+      source: scope.sources[0]!,
+      entry: entry.id,
+      entryRevision: entry.revision,
+      version: 0,
+      change: { type: "keep" as const, text: "On it" },
+    };
+    yield* apps.writeDraft(reply);
+    assert.isFalse((yield* apps.read(scope)).drafts[0]?.review);
+    host.mail = [{ emails: [mail("m4", "t1", "Mon, 09 Mar 2026 14:59:30 +0000")] }];
+    const later = yield* apps.read(scope);
+    assert.isTrue(later.drafts[0]?.review);
+    assert.isUndefined(later.drafts[0]?.missing);
+    const stale = yield* apps.writeDraft({ ...reply, version: 1 }).pipe(Effect.flip);
+    assert.strictEqual(stale.code, "conflict");
+    host.mail = [{ emails: [] }];
+    assert.isTrue((yield* apps.read(scope)).drafts[0]?.missing);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("discards a read when the account changes under it and never shares replies", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { apps, connect, input, service } = yield* setup(host);
+    const scope = input(yield* connect);
+    const [entry] = (yield* apps.read(scope)).entries;
+    yield* apps.writeDraft({
+      ...bot,
+      source: scope.sources[0]!,
+      entry: entry!.id,
+      entryRevision: entry!.revision,
+      version: 0,
+      change: { type: "keep", text: "Private to Maya" },
+    });
+    host.onSearch = Effect.sync(() => void (host.profile = omar));
+    host.events = [{ events: [event("Planning", "2026-03-08T21:00:00Z", "2026-03-08T22:00:00Z")] }];
+    const agenda = yield* apps.read({ ...scope, sources: [scope.sources[1]!] });
+    assert.deepEqual([agenda.entries, agenda.coverage[0]?.state], [[], "denied"]);
+    host.profile = maya;
+    const switched = yield* apps.read(scope);
+    assert.deepEqual([switched.entries, switched.drafts], [[], []]);
+    assert.deepEqual(
+      switched.coverage.map((item) => item.state),
+      ["denied", "denied"],
+    );
+    host.onSearch = Effect.void;
+    const other = yield* apps.read(input(yield* connect));
+    assert.strictEqual(other.entries.length, 2);
+    assert.deepEqual(other.drafts, []);
+    assert.strictEqual((yield* apps.read(scope).pipe(Effect.flip)).code, "denied");
+    host.profile = maya;
+    const again = input(yield* connect);
+    assert.strictEqual((yield* apps.read(again)).drafts[0]?.text, "Private to Maya");
+    host.onSearch = service
+      .manage({ action: "disconnect", key: again.sources[0]!.key })
+      .pipe(Effect.ignore);
+    assert.strictEqual((yield* apps.read(again).pipe(Effect.flip)).code, "denied");
+  }).pipe(Effect.provide(layer)),
+);

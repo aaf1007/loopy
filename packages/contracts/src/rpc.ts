@@ -1,6 +1,8 @@
 import {
   BriefAccess,
   BriefAppsInput,
+  BriefGoogleAccount,
+  BriefGoogleInput,
   BriefAppsResult,
   BriefDraftInput,
   BriefDraft,
@@ -753,6 +755,7 @@ export const WS_METHODS = {
   botsBriefAccess: "bots.briefAccess",
   botsBriefApps: "bots.briefApps",
   botsBriefDraft: "bots.briefDraft",
+  botsBriefGoogle: "bots.briefGoogle",
   botsBrief: "bots.brief",
   botsGet: "bots.get",
   botsGetConnector: "bots.getConnector",
@@ -2669,6 +2672,11 @@ const WsBotsBriefDraftRpc = Rpc.make(WS_METHODS.botsBriefDraft, {
   success: Schema.NullOr(BriefDraft),
   error: BotRpcError,
 });
+const WsBotsBriefGoogleRpc = Rpc.make(WS_METHODS.botsBriefGoogle, {
+  payload: BriefGoogleInput,
+  success: Schema.Array(BriefGoogleAccount),
+  error: BotRpcError,
+});
 const WsBotsBriefRpc = Rpc.make(WS_METHODS.botsBrief, {
   payload: BotBriefInput,
   success: BotBriefResult,
@@ -2995,6 +3003,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsBriefAccessRpc,
   WsBotsBriefAppsRpc,
   WsBotsBriefDraftRpc,
+  WsBotsBriefGoogleRpc,
   WsBotsBriefRpc,
   WsBotsGetRpc,
   WsBotsGetConnectorRpc,

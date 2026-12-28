@@ -1,0 +1,193 @@
+import {
+  BotError,
+  BriefSource,
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  type BriefGoogleAccount,
+  type BriefGoogleInput,
+} from "@t3tools/contracts";
+import type { GoogleAppReader } from "@t3tools/provider-core/server/driver";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { ServerConfig } from "../config.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { openSession, type BriefReadIssue, type BriefReader } from "./BriefReader.ts";
+import * as GoogleReader from "./GoogleReader.ts";
+
+const STORE = "brief-google-sources";
+const labels = { mail: "Gmail", calendar: "Google Calendar" } as const;
+const kinds = ["mail", "calendar"] as const;
+// Identity and email only. Codex keeps the sign-in.
+const Saved = Schema.fromJsonString(
+  Schema.Struct({
+    version: Schema.String.check(Schema.isMaxLength(64)),
+    sources: Schema.Array(BriefSource).check(Schema.isMaxLength(kinds.length)),
+  }),
+);
+const encode = Schema.encodeEffect(Saved);
+const decode = Schema.decodeEffect(Saved);
+const changed = () =>
+  new BotError({ code: "conflict", message: "The Google account changed. Check access again." });
+const unsaved = () =>
+  new BotError({ code: "storage", message: "Could not save Google access on this host." });
+
+export type Service = Effect.Success<ReturnType<typeof makeWith>>;
+export const unsupported: Service["manage"] = () =>
+  Effect.fail(
+    new BotError({ code: "unsupported", message: "Google is unavailable on this host." }),
+  );
+
+export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
+  open: Effect.Effect<GoogleAppReader, BriefReadIssue, Scope.Scope>,
+) {
+  const store = yield* ServerSecretStore.ServerSecretStore;
+  const random = yield* SecureRandom.SecureRandom;
+  const digest = yield* Digest.Digest;
+  const writes = yield* Semaphore.make(1);
+  const none = { version: "none", sources: [] as readonly BriefSource[], unavailable: false };
+  const saved = yield* store.get(STORE).pipe(
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.succeed(none),
+        onSome: (bytes) =>
+          decode(new TextDecoder().decode(bytes)).pipe(
+            Effect.map((value) => ({ ...value, unavailable: false })),
+          ),
+      }),
+    ),
+    Effect.orElseSucceed(() => ({ ...none, unavailable: true })),
+  );
+  const state = yield* SubscriptionRef.make(saved);
+  const access = SubscriptionRef.get(state);
+  const session = GoogleReader.makeSession(open, (ref) =>
+    access.pipe(
+      Effect.flatMap(({ sources }) => {
+        const source = sources.find(
+          (item) => item.key === ref.key && item.revision === ref.revision,
+        );
+        return source ? Effect.succeed(source) : Effect.fail("denied" as const);
+      }),
+    ),
+  ).pipe(Effect.provideService(Digest.Digest, digest));
+  const check = Effect.gen(function* () {
+    const { identify } = yield* session;
+    return yield* Effect.forEach(kinds, (kind) =>
+      identify(kind).pipe(
+        Effect.match({
+          onSuccess: ({ key, account }): BriefGoogleAccount => ({
+            kind,
+            found: { key, account },
+            issue: null,
+          }),
+          onFailure: (issue): BriefGoogleAccount => ({
+            kind,
+            found: null,
+            issue: issue === "incomplete" ? "denied" : issue,
+          }),
+        }),
+      ),
+    );
+  }).pipe(Effect.scoped);
+  const save = Effect.fn("GoogleBrief.save")(
+    function* (update: (sources: readonly BriefSource[]) => readonly BriefSource[]) {
+      const version = yield* random.uuidV4();
+      const next = { version, sources: update((yield* access).sources) };
+      yield* store.set(STORE, new TextEncoder().encode(yield* encode(next)));
+      yield* SubscriptionRef.set(state, { ...next, unavailable: false });
+    },
+    Effect.uninterruptible,
+    writes.withPermits(1),
+    Effect.mapError(unsaved),
+  );
+  const manage = Effect.fn("GoogleBrief.manage")(function* (
+    input: BriefGoogleInput,
+  ): Effect.fn.Return<readonly BriefGoogleAccount[], BotError> {
+    if (input.action === "disconnect") {
+      yield* save((sources) => sources.filter((source) => source.key !== input.key));
+      return [];
+    }
+    const accounts = yield* check;
+    if (input.action === "check") return accounts;
+    const chosen = accounts.flatMap(({ kind, found }): BriefSource[] =>
+      found && input.keys.includes(found.key)
+        ? [{ ...found, kind, revision: 1, label: labels[kind], sample: false }]
+        : [],
+    );
+    if (chosen.length !== new Set(input.keys).size) return yield* changed();
+    yield* save((sources) => [
+      ...sources.filter((source) => !chosen.some((item) => item.kind === source.kind)),
+      ...chosen,
+    ]);
+    return accounts;
+  });
+  return { access, changes: SubscriptionRef.changes(state), session, manage };
+});
+
+export const make = Effect.gen(function* () {
+  const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  const { stateDir } = yield* ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = (yield* Path.Path).join(stateDir, "connected-apps");
+  // Each session is a Codex process.
+  const slots = yield* Semaphore.make(2);
+  return yield* makeWith(
+    Effect.gen(function* () {
+      // Only the host's default Codex. Another profile can belong to a different account.
+      const id = defaultInstanceIdForDriver(ProviderDriverKind.make("codex"));
+      const codex = yield* instances.getInstance(id);
+      if (!codex?.enabled || !codex.openGoogleApps) return yield* Effect.fail("offline" as const);
+      yield* Effect.acquireRelease(slots.take(1), () => slots.release(1));
+      yield* fs
+        .makeDirectory(cwd, { recursive: true, mode: 0o700 })
+        .pipe(Effect.mapError(() => "offline" as const));
+      return yield* codex.openGoogleApps(cwd);
+    }),
+  );
+});
+
+/** Adds the connected Google sources. Morning reviews keep the plain reader, so mail never routes work. */
+export const withGoogle = (base: BriefReader, google: Service): BriefReader => {
+  const access = Effect.zipWith(base.access, google.access, (sample, live) => ({
+    ...sample,
+    sources: [...sample.sources, ...live.sources],
+    google: { version: live.version, unavailable: live.unavailable },
+  }));
+  return {
+    ...base,
+    access,
+    changes: Stream.merge(base.changes, google.changes).pipe(
+      Stream.mapEffect(() => access),
+      Stream.changesWith(
+        (a, b) =>
+          a.version === b.version &&
+          a.unavailable === b.unavailable &&
+          a.google.version === b.google.version,
+      ),
+    ),
+    session: Effect.gen(function* () {
+      const sample = yield* openSession(base);
+      const live = yield* google.session;
+      const of = (key: string) =>
+        google.access.pipe(
+          Effect.map(({ sources }) =>
+            sources.some((source) => source.key === key) ? live : sample,
+          ),
+        );
+      return {
+        page: (input) => Effect.flatMap(of(input.source.key), (reader) => reader.page(input)),
+        current: (ref, entries) =>
+          Effect.flatMap(of(ref.key), (reader) => reader.current(ref, entries)),
+      };
+    }),
+  };
+};

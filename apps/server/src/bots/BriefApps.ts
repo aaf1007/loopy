@@ -125,7 +125,9 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     access: BriefAccess,
   ) {
     yield* bots.requireRevision(input);
-    if ((yield* reader.access).version !== access.version) return yield* denied();
+    const latest = yield* reader.access;
+    if (latest.version !== access.version || latest.google?.version !== access.google?.version)
+      return yield* denied();
   });
   const checkpoint = Effect.fn("BriefApps.checkpoint")(function* (
     bot: string,
@@ -234,6 +236,9 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const result: BriefAppsResult = {
       observedAt,
       version: access.version,
+      ...(access.google && selected.some((source) => !source.sample)
+        ? { googleVersion: access.google.version }
+        : {}),
       coverage: readings.map((item) => item.coverage),
       decisions,
       drafts: saved.drafts,

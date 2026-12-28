@@ -146,6 +146,7 @@ import * as ProjectRepairs from "./bots/ProjectRepairs.ts";
 import * as ProjectChecks from "./bots/ProjectChecks.ts";
 import * as RepairAuthority from "./bots/RepairAuthority.ts";
 import * as RepairWorker from "./bots/RepairWorker.ts";
+import * as GoogleBrief from "./bots/GoogleBrief.ts";
 import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
 import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
@@ -1484,6 +1485,7 @@ export const layerWsRpc = (
   studioUpdates?: Reactivity.Reactivity,
   fixes?: PrivateFixes.Service,
   repairs?: Effect.Success<ReturnType<typeof ProjectRepairs.make>>,
+  google?: GoogleBrief.Service,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -1539,7 +1541,10 @@ export const layerWsRpc = (
       const bots = yield* BotService;
       const botBrief = yield* BotBrief.make;
       const privateFixes = fixes ?? PrivateFixes.unavailableService;
-      const briefApps = yield* BriefApps.make(yield* BriefReader.reader);
+      const briefReader = yield* BriefReader.reader;
+      const briefApps = yield* BriefApps.make(
+        google ? GoogleBrief.withGoogle(briefReader, google) : briefReader,
+      );
       const studioLibrary = yield* StudioLibrary.StudioLibrary;
       const updates = studioUpdates ?? (yield* Reactivity.make);
       const studioRuns = yield* StudioRuns.StudioRuns;
@@ -2466,6 +2471,7 @@ export const layerWsRpc = (
         [WS_METHODS.botsBriefAccess]: () => briefApps.changes,
         [WS_METHODS.botsBriefApps]: (input) => briefApps.read(input),
         [WS_METHODS.botsBriefDraft]: (input) => briefApps.writeDraft(input),
+        [WS_METHODS.botsBriefGoogle]: google?.manage ?? GoogleBrief.unsupported,
         [WS_METHODS.botsBrief]: (input) => botBrief.read(input),
         [WS_METHODS.botsGet]: ({ id }) => bots.get(id),
         [WS_METHODS.botsGetConnector]: ({ id }) => bots.getConnector(id),
@@ -3904,6 +3910,7 @@ export const layer = Layer.unwrap(
       (yield* ServerConfig.ServerConfig).devUrl === undefined
         ? PrivateFixes.unavailableService
         : yield* PrivateFixes.make;
+    const googleBrief = yield* GoogleBrief.make;
     return HttpRouter.add(
       "GET",
       "/ws",
@@ -3981,6 +3988,7 @@ export const layer = Layer.unwrap(
               studioUpdates,
               privateFixes,
               repairs,
+              googleBrief,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

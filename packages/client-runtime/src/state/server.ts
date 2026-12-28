@@ -2057,6 +2057,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:briefDraft",
       tag: WS_METHODS.botsBriefDraft,
     }),
+    botsBriefGoogle: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:briefGoogle",
+      tag: WS_METHODS.botsBriefGoogle,
+    }),
     botsBrief: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:bots:brief",
       tag: WS_METHODS.botsBrief,
