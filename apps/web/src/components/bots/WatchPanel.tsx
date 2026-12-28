@@ -144,9 +144,10 @@ export function WatchPanel({
                 {plan.projectTitle} ·{" "}
                 {review ? gt("Needs approval") : paused ? gt("Paused") : gt("Active")}
               </strong>
-              <span className="text-xs">
-                {host?.label ?? environmentId} · <code>{plan.workspaceRoot}</code>
-              </span>
+              <span className="text-xs">{host?.label ?? environmentId}</span>
+              <code className="wrap-anywhere text-xs text-muted-foreground">
+                {plan.workspaceRoot}
+              </code>
             </div>
             <div className="grid gap-1.5 text-xs leading-5">
               <span>

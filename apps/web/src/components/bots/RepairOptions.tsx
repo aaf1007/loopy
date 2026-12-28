@@ -108,11 +108,7 @@ export function RepairOptions({
       {worker?.modelSelection ? (
         <span className="text-xs">
           {gt("Worker model")} ·{" "}
-          <WorkerProvider
-            environmentId={environmentId}
-            instanceId={worker.modelSelection.instanceId}
-          />{" "}
-          · {worker.modelSelection.model}
+          <WorkerProvider environmentId={environmentId} selection={worker.modelSelection} />
         </span>
       ) : (
         <BotModelPicker

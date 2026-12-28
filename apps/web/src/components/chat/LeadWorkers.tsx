@@ -108,7 +108,7 @@ export function LeadWorkers({
     if (!tasks || tasks.length > slots) return;
     const labels = drafts.map((draft) => {
       const choice = choices.find((item) => item.id === draft.botId)!;
-      const label = [choice.name ?? gt("No bot"), choice.provider, choice.assignment.model];
+      const label = [choice.name ?? gt("No bot"), choice.provider, choice.modelName];
       if (choice.tools)
         label.push(
           gt("{count, plural, one {{count} bot tool} other {{count} bot tools}}", {
@@ -226,7 +226,7 @@ export function LeadWorkers({
                       <SelectPopup alignItemWithTrigger={false}>
                         {choices.map((option) => (
                           <SelectItem key={option.id} value={option.id}>
-                            {option.name ?? gt("No bot")} · {option.provider}
+                            {option.name ?? gt("No bot")} · {option.provider} · {option.modelName}
                           </SelectItem>
                         ))}
                       </SelectPopup>

@@ -19,7 +19,7 @@ const providers = deriveProviderInstanceEntries(
     version: null,
     auth: { status: "authenticated" },
     checkedAt: "2026-01-01T00:00:00.000Z",
-    models: [],
+    models: [{ slug: "profile-model", name: "Coding model", isCustom: false, capabilities: null }],
     slashCommands: [],
     skills: [],
   })),
@@ -51,6 +51,7 @@ const drafts = [
 
 it("reviews the exact project bot and unbound model without granting access to stale choices", () => {
   const choices = workerChoices(target, owner, [bot]);
+  expect(choices.map((choice) => choice.modelName)).toEqual(["owner-model", "Coding model"]);
   const tasks = workerTasks(drafts, choices)!;
   expect(tasks).toEqual([
     { task: "Inspect", bot: { id: bot.id, revision: 1 }, ...bot.modelSelection },

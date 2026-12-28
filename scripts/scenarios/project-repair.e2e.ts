@@ -112,7 +112,8 @@ test(
       expect(pending.screenshot?.name).toBe("screenshot.png");
       const row = button("Open Loopy Home");
       await expect(row).toContainText("Waiting for approval");
-      await expect(card).toContainText("Replay (dev)");
+      expect(pending.modelSelection.model).toBe("approval");
+      await expect(card).toContainText("Replay (dev) · Write approval");
       await app.screenshot("consent");
       await button("Approve once").click();
       await card.getByText("Waiting for you").waitFor({ timeout: 45000 });

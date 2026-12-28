@@ -487,8 +487,7 @@ function LeadSources({
               <p className="wrap-anywhere">{worker.task}</p>
               <p className="wrap-anywhere text-xs text-muted-foreground">
                 {worker.bot?.name ?? gt("No bot")} ·{" "}
-                <WorkerProvider environmentId={environmentId} instanceId={worker.instanceId} /> ·{" "}
-                {worker.model}
+                <WorkerProvider environmentId={environmentId} selection={worker} />
               </p>
               <p className="wrap-anywhere text-xs font-medium text-warning-foreground">
                 <LeadWorkerStatus status={workerStatus(worker)} />
@@ -523,11 +522,7 @@ function LeadSources({
                       {worker ? (
                         <>
                           {worker.bot?.name ?? gt("No bot")} ·{" "}
-                          <WorkerProvider
-                            environmentId={environmentId}
-                            instanceId={worker.instanceId}
-                          />{" "}
-                          · {worker.model}
+                          <WorkerProvider environmentId={environmentId} selection={worker} />
                         </>
                       ) : thread.id === threadId ? (
                         gt("This thread")

@@ -175,11 +175,7 @@ export function RepairCard({
         <div className="grid gap-1 text-xs leading-5">
           <p>
             {host?.label ?? environmentId} ·{" "}
-            <WorkerProvider
-              environmentId={environmentId}
-              instanceId={job.modelSelection.instanceId}
-            />{" "}
-            · {job.modelSelection.model}
+            <WorkerProvider environmentId={environmentId} selection={job.modelSelection} />
           </p>
           <p>
             {gt(
@@ -229,12 +225,11 @@ export function RepairCard({
         <div className="grid gap-1 py-1">
           <span>
             {host?.label ?? environmentId} ·{" "}
-            <WorkerProvider
-              environmentId={environmentId}
-              instanceId={job.modelSelection.instanceId}
-            />{" "}
-            · {job.modelSelection.model}
+            <WorkerProvider environmentId={environmentId} selection={job.modelSelection} />
           </span>
+          <code>
+            {job.modelSelection.instanceId} / {job.modelSelection.model}
+          </code>
           <code>{job.workspaceRoot}</code>
           <code>{job.baseSha}</code>
           {job.worktreePath && <code>{job.worktreePath}</code>}

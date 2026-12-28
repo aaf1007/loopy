@@ -83,6 +83,7 @@ test(
       await button("Review tasks").click();
       await button("Approve once and start").waitFor();
       expect((await lead())?.linkedThreadIds).toHaveLength(0);
+      await screen.getByText(/Navigation QA · Replay \(dev\) · Write approval/).waitFor();
       await app.screenshot("parallel-review");
       await button("Approve once and start").click();
       await blocked.waitFor({ timeout: 60000 });
@@ -109,7 +110,7 @@ test(
       }
       expect(paths.size).toBe(2);
       expect((await projection(threadId)).messages).toEqual(before.messages);
-      await expect(blocked).toContainText("Replay (dev)");
+      await expect(blocked).toContainText("Replay (dev) · Write approval");
       await app.screenshot("parallel-workers");
       await browser.setViewport({ width: 390, height: 844 });
       await expect(button("Edit Lead")).toHaveCount(0);

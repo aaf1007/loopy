@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect } from "e2e";
 import { CommandId, ORCHESTRATION_V2_WS_METHODS as actions, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -41,6 +42,14 @@ test(
       await expect(screen.getByText("Ship the checkout change")).toHaveCount(0);
       await button("Lead needs attention").click();
       await screen.getByText("Ship the checkout change").waitFor();
+      await expect
+        .poll(() =>
+          browser.evaluate(() => {
+            const lead = document.querySelector('[role="dialog"][data-open]');
+            return lead !== null && getComputedStyle(lead).opacity === "1";
+          }),
+        )
+        .toBe(true);
       await app.screenshot("lead");
       await screen.getByRole("button", /Checkout test.*Linked thread/).click();
       await browser.locator(`[data-thread-pane$=":${check.threadId}"]`).waitFor();

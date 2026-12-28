@@ -3,9 +3,14 @@ import {
   supportsBotConnectors,
   type BotSummary,
   type ProjectId,
+  type ServerProviderModel,
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import type { ProviderInstanceEntry } from "~/providerInstances";
+
+export function workerModelName(models: readonly ServerProviderModel[] | undefined, model: string) {
+  return models?.find(({ slug }) => slug === model)?.name ?? model;
+}
 
 export function botHostIssue(input: { connected: boolean; capable: boolean; operate: boolean }) {
   if (!input.connected) return msg("Offline");

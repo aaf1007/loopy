@@ -1,5 +1,5 @@
 import type { BotSummary, ModelSelection, ThreadLeadWrite } from "@t3tools/contracts";
-import { botChoiceIssue, type BotTarget } from "../bots/botAvailability";
+import { botChoiceIssue, type BotTarget, workerModelName } from "../bots/botAvailability";
 
 type Approval = Extract<ThreadLeadWrite["change"], { type: "approveWorkers" }>;
 export type WorkerDraft = { task: string; botId: string };
@@ -30,6 +30,7 @@ export function workerChoices(
         name: bot?.name,
         tools: bot?.toolCount ?? 0,
         provider: provider.displayName,
+        modelName: workerModelName(provider.models, model),
         assignment: { instanceId, model, bot: bot ? { id: bot.id, revision: bot.revision } : null },
       },
     ];
