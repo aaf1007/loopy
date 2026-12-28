@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   repairRunActive,
@@ -6,6 +7,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import { CheckCircle2Icon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { useAssetUrlState } from "~/assets/assetUrls";
 import { useDiffPanelStore } from "~/diffPanelStore";
@@ -13,16 +15,26 @@ import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useEnvironment } from "~/state/environments";
+import { leadDirectoryAtom } from "~/state/threadLeads";
 import { BotWorkerActions } from "../chat/BotWorkerNavigation";
 import { Button } from "../ui/button";
 import { BotBadge } from "./BotAvatar";
+import { WorkerProvider } from "./WorkerProvider";
 import { useRepairAction } from "./useProjectRepairs";
+
+function RestrictedStatus({ thread }: { thread: ScopedThreadRef }) {
+  const gt = useGT();
+  const completed = useAtomValue(leadDirectoryAtom(thread.environmentId), (directory) =>
+    directory?.leads.some((lead) => lead.threadId === thread.threadId && lead.completed),
+  );
+  return completed
+    ? gt("This goal is complete. You can still stop this worker.")
+    : gt("Worker details are hidden. You can still stop this worker.");
+}
 
 function Status({ item, expired }: { item: RepairItem; expired: boolean }) {
   const gt = useGT();
   switch (item.job.phase) {
-    case "restricted":
-      return gt("Access changed. You can still stop this run.");
     case "interrupted":
       return gt("No launch confirmed");
     case "starting":
@@ -93,7 +105,7 @@ export function RepairCard({
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span role="status">
-          <Status item={item} expired={false} />
+          <RestrictedStatus thread={thread} />
         </span>
         {stop}
         {issue}
@@ -104,6 +116,7 @@ export function RepairCard({
   const check = job.check;
   const observation = job.lastCheck;
   const canCheck = check && status === "completed";
+  const outcome = canCheck ? observation : undefined;
   return (
     <section
       aria-label={gt("Project repair")}
@@ -118,8 +131,28 @@ export function RepairCard({
         <span className="font-medium">{job.workerName ?? gt("No bot")}</span>
         <span>· {job.projectTitle}</span>
       </div>
-      <div className="font-medium" role="status">
-        <Status item={item} expired={expired} />
+      <div
+        role="status"
+        className={cn(
+          "flex items-center gap-1.5 font-medium",
+          outcome && (outcome.passed ? "text-success-foreground" : "text-warning-foreground"),
+        )}
+      >
+        {outcome ? (
+          outcome.passed ? (
+            <>
+              <CheckCircle2Icon aria-hidden className="size-4 shrink-0" />
+              {gt("File check passed")}
+            </>
+          ) : (
+            <>
+              <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
+              {gt("File check failed")}
+            </>
+          )
+        ) : (
+          <Status item={item} expired={expired} />
+        )}
       </div>
       {!here && <p className="whitespace-pre-wrap">{job.task}</p>}
       {image &&
@@ -141,8 +174,12 @@ export function RepairCard({
       {proposed && (
         <div className="grid gap-1 text-xs leading-5">
           <p>
-            {host?.label ?? environmentId} · {job.modelSelection.instanceId} ·{" "}
-            {job.modelSelection.model}
+            {host?.label ?? environmentId} ·{" "}
+            <WorkerProvider
+              environmentId={environmentId}
+              instanceId={job.modelSelection.instanceId}
+            />{" "}
+            · {job.modelSelection.model}
           </p>
           <p>
             {gt(
@@ -165,7 +202,12 @@ export function RepairCard({
             {check.expectation === "contains" ? gt("Must contain") : gt("Must not contain")}{" "}
             <code className="whitespace-pre-wrap">{check.text}</code>
           </span>
-          {observation ? (
+          {outcome ? (
+            <span className="text-muted-foreground">
+              <Status item={item} expired={expired} /> ·{" "}
+              {gt("Checked at {time}", { time: new Date(outcome.checkedAt).toLocaleString() })}
+            </span>
+          ) : observation ? (
             <span>
               {observation.passed
                 ? gt("File check passed at {time}", {
@@ -186,8 +228,12 @@ export function RepairCard({
         </summary>
         <div className="grid gap-1 py-1">
           <span>
-            {host?.label ?? environmentId} · {job.modelSelection.instanceId} ·{" "}
-            {job.modelSelection.model}
+            {host?.label ?? environmentId} ·{" "}
+            <WorkerProvider
+              environmentId={environmentId}
+              instanceId={job.modelSelection.instanceId}
+            />{" "}
+            · {job.modelSelection.model}
           </span>
           <code>{job.workspaceRoot}</code>
           <code>{job.baseSha}</code>

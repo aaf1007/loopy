@@ -21,6 +21,7 @@ import { Button } from "../ui/button";
 import { CheckFields, validCheck } from "./ProjectFields";
 import { BotModelPicker } from "./BotProfileFields";
 import { requestFix } from "./usePrivateFix";
+import { WorkerProvider } from "./WorkerProvider";
 import { useRepairAction } from "./useProjectRepairs";
 
 export type RepairDefaults = {
@@ -106,7 +107,12 @@ export function RepairOptions({
     <>
       {worker?.modelSelection ? (
         <span className="text-xs">
-          {gt("Worker model")} · {worker.modelSelection.instanceId} · {worker.modelSelection.model}
+          {gt("Worker model")} ·{" "}
+          <WorkerProvider
+            environmentId={environmentId}
+            instanceId={worker.modelSelection.instanceId}
+          />{" "}
+          · {worker.modelSelection.model}
         </span>
       ) : (
         <BotModelPicker

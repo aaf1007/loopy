@@ -112,6 +112,7 @@ test(
       expect(pending.screenshot?.name).toBe("screenshot.png");
       const row = button("Open Loopy Home");
       await expect(row).toContainText("Waiting for approval");
+      await expect(card).toContainText("Replay (dev)");
       await app.screenshot("consent");
       await button("Approve once").click();
       await card.getByText("Waiting for you").waitFor({ timeout: 45000 });
@@ -135,17 +136,17 @@ test(
       await button("Approve").click();
       await button("Check file").waitFor({ timeout: 45000 });
       await button("Check file").click();
-      await card.getByText(/File check failed at/).waitFor();
+      await expect(card.getByRole("status")).toContainText("File check failed");
       await app.screenshot("worker");
       // Replay never edits the fixture. Mutate only this worker to prove the check is independent.
       await runPromise(
         Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, fixed)),
       );
       await button("Recheck").click();
-      await card.getByText(/File check passed at/).waitFor();
+      await expect(card.getByRole("status")).toContainText("File check passed");
       await button("Back to Loopy").click();
       await expect(editor).toContainText("Keep this private draft");
-      await card.getByText(/File check passed at/).waitFor();
+      await expect(card.getByRole("status")).toContainText("File check passed");
       expect(
         await runPromise(
           Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(project + "/cart.ts")),
@@ -236,7 +237,7 @@ test(
       await button("Mark complete").click();
       await button("Reopen goal").waitFor();
       await button("Close Lead details").click();
-      const restricted = screen.getByText("Access changed. You can still stop this run.");
+      const restricted = screen.getByText(/This goal is complete.*You can still stop this worker/);
       await restricted.waitFor();
       await expect(screen.getByRole("region", "Project repair")).toHaveCount(0);
       expect(await feed(location)).toEqual({

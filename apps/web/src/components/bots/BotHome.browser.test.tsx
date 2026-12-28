@@ -1166,7 +1166,28 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   );
   await expect.element(button("Open in Code")).toBeVisible();
   await expect.element(page.getByText("Waiting for you", { exact: true }).first()).toBeVisible();
+  const headline = page.getByRole("region", { name: "Project repair" }).getByRole("status");
+  for (const passed of [false, true]) {
+    await act(async () =>
+      show({
+        job: {
+          ...job,
+          phase: "launched",
+          threadId: worker.id,
+          runId: worker.runs[0]!.id,
+          check: { expectation: "contains", path: "cart.ts", text: "total = 50" },
+          lastCheck: { passed, checkedAt: createdAt, revision: "a".repeat(64) },
+        },
+        status: "completed",
+      }),
+    );
+    await expect
+      .element(headline)
+      .toHaveTextContent(passed ? "File check passed" : "File check failed");
+    await expect.element(headline).not.toHaveTextContent("Run complete");
+  }
   await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "running" }));
+  await expect.element(page.getByText(/You can still stop this worker/)).toBeVisible();
   await expect.element(page.getByText(job.task)).not.toBeInTheDocument();
   await expect.element(button("Open in Code")).not.toBeInTheDocument();
   await button("Stop").click();
