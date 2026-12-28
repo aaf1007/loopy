@@ -44,7 +44,14 @@ const {
   ...publicFields
 } = ProjectRepair.fields;
 export const RepairItem = Schema.Struct({
-  job: Schema.Struct(publicFields),
+  job: Schema.Union([
+    Schema.Struct(publicFields),
+    Schema.Struct({
+      phase: Schema.Literal("restricted"),
+      id: ProjectRepair.fields.id,
+      createdAt: IsoDateTime,
+    }),
+  ]),
   status: Schema.NullOr(OrchestrationV2RunStatus),
 });
 export type RepairItem = typeof RepairItem.Type;

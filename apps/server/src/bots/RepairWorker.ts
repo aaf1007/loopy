@@ -74,23 +74,31 @@ export const make = Effect.gen(function* () {
   });
   const current = Effect.fn("RepairWorker.current")(function* (job: ProjectRepair) {
     if (!job.threadId) return yield* denied();
-    const { runs, thread } = yield* engine.getThreadRecords(
+    const { runs, thread, turnItems } = yield* engine.getThreadRecords(
       job.threadId,
-      ["runs"],
-      job.runId ? { runIds: [job.runId] } : {},
+      ["runs", "turnItems"],
+      {
+        ...(job.runId ? { runIds: [job.runId], turnItemRunId: job.runId } : {}),
+        turnItemStatuses: ["waiting"],
+      },
     );
     const run = runs.find((r) => r.userMessageId === messageId(job));
-    if (
-      !run ||
+    if (!run || thread.projectId !== job.projectId || (job.runId && run.id !== job.runId))
+      return yield* denied();
+    const restricted = Boolean(
       thread.archivedAt ||
       thread.deletedAt ||
-      thread.projectId !== job.projectId ||
       thread.worktreePath !== job.worktreePath ||
-      (thread.bot?.id ?? null) !== (job.worker?.id ?? null) ||
-      (job.runId && run.id !== job.runId)
-    )
-      return yield* denied();
-    return { id: run.id, status: run.status };
+      (thread.bot?.id ?? null) !== (job.worker?.id ?? null),
+    );
+    const waiting =
+      active(run.status) &&
+      turnItems.some(
+        (item) =>
+          item.runId === run.id &&
+          (item.type === "approval_request" || item.type === "user_input_request"),
+      );
+    return { id: run.id, status: waiting ? ("waiting" as const) : run.status, restricted };
   }, Effect.mapError(unavailable));
   const stop = Effect.fn("RepairWorker.stop")(function* (job: ProjectRepair) {
     if (!job.threadId || !job.runId) return yield* denied();
@@ -105,9 +113,15 @@ export const make = Effect.gen(function* () {
   }, Effect.mapError(unavailable));
   const changes = (jobs: readonly ProjectRepair[]) =>
     engine.streamDomainEvents.pipe(
-      Stream.filter(
-        (e) => e.type === "run.updated" && jobs.some((job) => job.runId === e.payload.id),
-      ),
+      Stream.filter((e) => {
+        if (e.type === "run.updated") return jobs.some((job) => job.runId === e.payload.id);
+        if (e.type !== "turn-item.updated") return false;
+        const item = e.payload;
+        return (
+          (item.type === "approval_request" || item.type === "user_input_request") &&
+          jobs.some((job) => job.runId && job.runId === item.runId)
+        );
+      }),
       Stream.map(() => undefined),
       Stream.mapError(unavailable),
     );

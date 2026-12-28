@@ -30,6 +30,7 @@ const setup = Effect.gen(function* () {
   const state = {
     status: "running" as OrchestrationV2RunStatus,
     permission: true,
+    restricted: false,
     attempts: 0,
     stops: 0,
     providerRevision: proposal.providerRevision,
@@ -81,7 +82,7 @@ const setup = Effect.gen(function* () {
         }),
       current: () =>
         state.attempts
-          ? Effect.succeed({ id: runId, status: state.status })
+          ? Effect.succeed({ id: runId, status: state.status, restricted: state.restricted })
           : Effect.fail(denied()),
       changes: () => Stream.empty,
     },
@@ -185,4 +186,27 @@ it.effect("recovers a launch already accepted before restart without dispatching
     assert.strictEqual((yield* store.get(id)).runId, runId);
     assert.strictEqual(state.attempts, 1);
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["permission", "archive"])(
+  "a %s change hides details but leaves the original run stoppable",
+  (reason) =>
+    Effect.gen(function* () {
+      const { state, api, approve, id, resume, observe } = yield* setup;
+      yield* approve;
+      yield* resume;
+      const [before] = yield* observe("launched");
+      if (reason === "archive") state.restricted = true;
+      else state.permission = false;
+      const rows = api.feed(request.origin).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      assert.deepEqual(yield* rows, [
+        { job: { phase: "restricted", id, createdAt: before!.job.createdAt }, status: "running" },
+      ]);
+      assert.isTrue(yield* Effect.isFailure(api.action({ action: "dismiss", id })));
+      yield* api.action({ action: "stop", id });
+      assert.strictEqual(state.stops, 1);
+      state.status = "completed";
+      assert.deepEqual(yield* rows, []);
+      assert.isTrue(yield* Effect.isFailure(api.action({ action: "check", id })));
+    }).pipe(Effect.provide(layer)),
 );

@@ -148,7 +148,8 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     const { id } = input;
     const job = yield* jobs.get(id);
     if (job.phase === "dismissed") return yield* conflict();
-    yield* authority.visible(job);
+    // A supervisor still needs to interrupt the exact original run after access to its contents changes.
+    if (input.action !== "stop") yield* authority.visible(job);
     if (input.action === "approve") {
       yield* approve(job);
     } else if (input.action === "stop") {
@@ -169,13 +170,9 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
         return yield* conflict();
       yield* jobs.save({ ...job, phase: "dismissed" }, job.phase);
     } else {
-      if (
-        !job.check ||
-        !job.worktreePath ||
-        job.phase !== "launched" ||
-        (yield* worker.current(job)).status !== "completed"
-      )
-        return yield* conflict();
+      if (!job.check || !job.worktreePath || job.phase !== "launched") return yield* conflict();
+      const run = yield* worker.current(job);
+      if (run.restricted || run.status !== "completed") return yield* conflict();
       const observation = yield* checks.verify({
         ...job,
         jobId: id,
@@ -183,6 +180,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
         check: job.check,
       });
       yield* authority.visible(job);
+      if ((yield* worker.current(job)).restricted) return yield* denied();
       return { id, observation };
     }
     return { id };
@@ -191,8 +189,12 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
   const view = Effect.fn("ProjectRepairs.view")(function* (
     job: ProjectRepair,
   ): Effect.fn.Return<RepairItem, BotError> {
-    yield* authority.visible(job);
-    const status = job.phase === "launched" ? (yield* worker.current(job)).status : null;
+    const run = job.phase === "launched" ? yield* worker.current(job) : null;
+    const status = run?.status ?? null;
+    if (run?.restricted || (yield* Effect.isFailure(authority.visible(job)))) {
+      if (job.phase !== "starting" && (!status || !Worker.active(status))) return yield* denied();
+      return { job: { phase: "restricted", id: job.id, createdAt: job.createdAt }, status };
+    }
     const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;
     return { job: visible, status };
   });
