@@ -182,6 +182,14 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       });
       yield* authority.visible(job);
       if ((yield* worker.current(job)).restricted) return yield* denied();
+      yield* lock.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* jobs.get(id);
+          if (current.lastCheck && current.lastCheck.checkedAt > observation.checkedAt)
+            return yield* conflict();
+          yield* jobs.save({ ...current, lastCheck: observation }, "launched");
+        }),
+      );
       return { id, observation };
     }
     return { id };

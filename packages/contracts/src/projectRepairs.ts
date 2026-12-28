@@ -33,6 +33,7 @@ export const ProjectRepair = Schema.Struct({
   providerRevision: CheckoutRun.fields.revision,
   worktreePath: Schema.NullOr(Schema.String),
   before: Schema.NullOr(ProjectObservation),
+  lastCheck: Schema.optionalKey(ProjectObservation),
   phase: Schema.Literals(["pending", "starting", "launched", "interrupted", "dismissed"]),
   threadId: Schema.NullOr(ThreadId),
   runId: Schema.NullOr(RunId),

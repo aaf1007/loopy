@@ -132,6 +132,10 @@ it.effect("claims once, shows the original run, and checks only a completed work
     assert.strictEqual(state.stops, 1);
     state.status = "completed";
     assert.deepEqual((yield* check).observation, after);
+    const [review] = yield* observe("launched");
+    assert.ok(review && review.job.phase === "launched");
+    assert.deepEqual(review.job.lastCheck, after);
+    assert.deepEqual((yield* (yield* Store.make).get(id)).lastCheck, after);
     state.permission = false;
     assert.isTrue(yield* Effect.isFailure(check));
     assert.deepEqual(
