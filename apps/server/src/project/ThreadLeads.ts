@@ -1,5 +1,7 @@
 import * as Arr from "effect/Array";
 import {
+  LeadAssignment,
+  type LeadWorker,
   ThreadLeadError,
   type ThreadLead,
   type ThreadLeadSnapshot,
@@ -11,6 +13,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerEnvironmentIdentity } from "../environment/ServerEnvironment.ts";
@@ -25,6 +28,8 @@ export class ThreadLeads extends Context.Service<
     readonly write: (input: ThreadLeadWrite) => Effect.Effect<void, ThreadLeadError>;
   }
 >()("t3/project/ThreadLeads") {}
+
+const decodeAssignment = Schema.decodeUnknownEffect(Schema.fromJsonString(LeadAssignment));
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -61,21 +66,44 @@ const make = Effect.gen(function* () {
         completed: number;
         revision: number;
         member: ThreadId | null;
+        worker: string | null;
+        runId: LeadWorker["runId"];
+        status: LeadWorker["status"];
       }>`
         WITH eligible AS NOT MATERIALIZED (${eligible(scratch)})
         SELECT clock.revision AS directoryRevision, l.thread_id AS threadId, l.project_id AS projectId,
-          l.goal, l.completed, l.revision, link.thread_id AS member
+          l.goal, l.completed, l.revision, link.thread_id AS member,
+          link.worker_json AS worker, link.run_id AS runId, r.status
         FROM thread_lead_revision clock
         LEFT JOIN thread_leads l ON EXISTS (
           SELECT 1 FROM eligible WHERE thread_id = l.thread_id AND project_id = l.project_id
         )
-        LEFT JOIN thread_lead_links link ON link.lead_id = l.thread_id AND EXISTS (
-          SELECT 1 FROM eligible WHERE thread_id = link.thread_id AND project_id = l.project_id
+        LEFT JOIN thread_lead_links link ON link.lead_id = l.thread_id AND (
+          (link.worker_json IS NOT NULL AND link.run_id IS NULL) OR EXISTS (
+            SELECT 1 FROM eligible WHERE thread_id = link.thread_id AND project_id = l.project_id
+          )
         )
+        LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = link.run_id AND r.thread_id = link.thread_id
         ORDER BY l.thread_id, link.rowid
       `;
-      const leads = new Map<ThreadId, ThreadLead & { linkedThreadIds: ThreadId[] }>();
-      for (const { threadId, projectId, revision, goal, member, completed } of rows) {
+      const leads = new Map<
+        ThreadId,
+        Omit<ThreadLead, "workers" | "linkedThreadIds"> & {
+          linkedThreadIds: ThreadId[];
+          workers?: LeadWorker[];
+        }
+      >();
+      for (const {
+        threadId,
+        projectId,
+        revision,
+        goal,
+        member,
+        completed,
+        worker,
+        runId,
+        status,
+      } of rows) {
         if (threadId === null) continue;
         let lead = leads.get(threadId);
         if (!lead) {
@@ -88,6 +116,16 @@ const make = Effect.gen(function* () {
             linkedThreadIds: [],
           };
           leads.set(threadId, lead);
+        }
+        if (worker !== null) {
+          const assignment = yield* decodeAssignment(worker);
+          (lead.workers ??= []).push({
+            ...assignment,
+            threadId: runId === null ? null : member,
+            runId,
+            status,
+          });
+          if (runId === null) continue;
         }
         if (member !== null) lead.linkedThreadIds.push(member);
       }
@@ -154,10 +192,11 @@ const make = Effect.gen(function* () {
             VALUES (${threadId}, ${projectId}, ${next}, ${change.goal}, 0)
             ON CONFLICT(thread_id) DO UPDATE SET revision = excluded.revision, goal = excluded.goal
           `;
-          yield* sql`DELETE FROM thread_lead_links WHERE lead_id = ${threadId}`;
+          yield* sql`DELETE FROM thread_lead_links WHERE lead_id = ${threadId}
+            AND NOT ${sql.in("thread_id", ids)}`;
           const rows = links.map((link) => ({ thread_id: link.threadId, lead_id: threadId }));
           if (Arr.isArrayNonEmpty(rows)) {
-            yield* sql`INSERT INTO thread_lead_links ${sql.insert(rows)}`;
+            yield* sql`INSERT INTO thread_lead_links ${sql.insert(rows)} ON CONFLICT(thread_id) DO NOTHING`;
           }
         }),
       );
