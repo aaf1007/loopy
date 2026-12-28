@@ -2522,3 +2522,39 @@ it("reviews one project in Home and acts only on the displayed daily check revis
   );
   expect(dispatchedCommands().some((command) => command.type === "message.dispatch")).toBe(false);
 });
+
+const dailyReport = {
+  kind: "watch",
+  plan: { ...dailyCheck, state: "active", revision: 2 },
+  report: {
+    deliveredAt: "2026-03-17T15:00:00.000Z",
+    day: "2026-03-17",
+    activity: { working: 0, total: 1, items: [{ threadId: projectWork.id, reason: "question" }] },
+    file: { passed: false, revision: "a".repeat(40), checkedAt: "2026-03-17T14:30:00.000Z" },
+  },
+} as const satisfies ProjectWatchSnapshot;
+
+it("anchors the daily report before a later Home exchange and follows the right project thread", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    projectWatches: true,
+  });
+  using _feed = answerRpc(WS_METHODS.watchProject, () => Stream.make(dailyReport));
+  await using app = await renderApp(homePath);
+  const report = page.getByRole("region", { name: "Daily report" });
+  await expect.element(report).toBeVisible();
+  const source = report.getByRole("button", { name: /Review the sidebar changes.*Question/ });
+  await expect.element(source).toBeEnabled();
+  expect(report.element().textContent).toContain("File check failed");
+  const follow = page.getByText("Answer 0 for bot-home.");
+  await expect.element(follow).toBeVisible();
+  expect(
+    report.element().compareDocumentPosition(follow.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(isThreadSubscribed(projectWork.id)).toBe(false);
+  await source.click();
+  await vi.waitFor(() =>
+    expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`),
+  );
+  await expect.element(report).not.toBeInTheDocument();
+});

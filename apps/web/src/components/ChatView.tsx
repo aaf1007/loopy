@@ -1786,6 +1786,7 @@ export default function ChatView(props: ChatViewProps) {
             }
           : null;
   const watch = useProjectWatch(environmentId, watchOwner);
+  const bulletin = watch.data?.kind === "watch" && watch.data.report ? watch.data : null;
   const watchOpen = privateFix.watchRequested && !briefOpen && !!watchOwner;
   const repairs = useProjectRepairs({
     environmentId,
@@ -1808,6 +1809,7 @@ export default function ChatView(props: ChatViewProps) {
     !privateFix.visible &&
     !hasRepairs &&
     !watchOpen &&
+    !bulletin &&
     !briefOpen &&
     resolveDraftHeroState({
       isLocalDraftThread,
@@ -4033,11 +4035,12 @@ export default function ChatView(props: ChatViewProps) {
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
                   checkouts={
-                    privateFix.results.length > 0 || repairs.items.length > 0
+                    privateFix.results.length > 0 || repairs.items.length > 0 || bulletin
                       ? {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
                           repairs: repairs.items,
+                          bulletin,
                         }
                       : null
                   }
@@ -4096,6 +4099,7 @@ export default function ChatView(props: ChatViewProps) {
                     privateFix.visible ||
                     hasRepairs ||
                     watchOpen ||
+                    !!bulletin ||
                     threadDetailLoading
                   }
                   emptyPlaceholderInset={composerReservedHeight}

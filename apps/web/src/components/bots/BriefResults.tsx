@@ -73,6 +73,19 @@ function combine(projects: BotBriefResult | null, apps: BriefAppsResult | null) 
   return rows.sort((a, b) => a.rank - b.rank || a.time - b.time);
 }
 
+export function useBriefReasonLabels(): Record<BotBriefItem["reason"], string> {
+  const gt = useGT();
+  return {
+    approval: gt("Approval needed"),
+    question: gt("Question"),
+    attention: gt("Needs your attention"),
+    failed: gt("Run failed"),
+    checks: gt("Checks failed"),
+    review: gt("Review"),
+    stale: gt("Refresh PR status"),
+  };
+}
+
 export function BriefResults({
   environmentId,
   bot,
@@ -101,6 +114,7 @@ export function BriefResults({
   onDraft: (entry: BriefEntry, draft: BriefDraft | null) => void;
 }) {
   const gt = useGT();
+  const labels = useBriefReasonLabels();
   const timeZone = apps ? zone : undefined;
   const [all, setAll] = useState(false);
   if (
@@ -147,15 +161,6 @@ export function BriefResults({
       });
     }
   }
-  const labels: Record<BotBriefItem["reason"], string> = {
-    approval: gt("Approval needed"),
-    question: gt("Question"),
-    attention: gt("Needs your attention"),
-    failed: gt("Run failed"),
-    checks: gt("Checks failed"),
-    review: gt("Review"),
-    stale: gt("Refresh PR status"),
-  };
   const coverageLabels = {
     checked: gt("Checked"),
     offline: gt("Offline"),

@@ -1,0 +1,125 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type {
+  ProjectWatch,
+  ProjectWatchReport,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import { useQuietThreadShell } from "~/state/entities";
+import { Button } from "../ui/button";
+import { useBriefReasonLabels } from "./BriefResults";
+import { requestWatch } from "./usePrivateFix";
+
+function Source({
+  source,
+  plan,
+  reason,
+  open,
+}: {
+  source: ScopedThreadRef;
+  plan: ProjectWatch;
+  reason: string;
+  open: (id: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const row = useQuietThreadShell(source);
+  if (
+    !row ||
+    row.deletedAt ||
+    row.archivedAt ||
+    row.bot?.home ||
+    row.lineage?.sideChat ||
+    row.projectId !== plan.projectId
+  )
+    return <span className="text-xs">{gt("Project thread unavailable")}</span>;
+  return (
+    <button
+      type="button"
+      className="cursor-pointer rounded-md py-1 text-start text-sm hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:py-3"
+      onClick={() => open(source.threadId)}
+    >
+      {row.title} · {reason}
+    </button>
+  );
+}
+
+export function WatchReport({
+  thread,
+  plan,
+  report,
+  onOpenThread,
+}: {
+  thread: ScopedThreadRef;
+  plan: ProjectWatch;
+  report: ProjectWatchReport;
+  onOpenThread: (id: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const labels = useBriefReasonLabels();
+  const { activity, file } = report;
+  const format = (iso: string) =>
+    new Date(iso).toLocaleString(undefined, { timeZone: plan.timeZone });
+  return (
+    <section
+      aria-label={gt("Daily report")}
+      className="grid w-full max-w-[24.375rem] min-w-0 gap-2 rounded-bubble bg-(--conversation-bubble) p-3 text-sm wrap-anywhere sm:px-4.25 sm:py-4"
+    >
+      <div>
+        <h3 className="font-medium">
+          {plan.projectTitle} · {gt("Daily report")}
+        </h3>
+        <time className="text-xs" dateTime={report.deliveredAt}>
+          {format(report.deliveredAt)} · {plan.timeZone}
+        </time>
+      </div>
+      {activity ? (
+        <>
+          <p>
+            {gt("{total} need attention · {working} working", {
+              total: activity.total,
+              working: activity.working,
+            })}
+          </p>
+          {activity.items.map(({ threadId, reason }) => (
+            <Source
+              key={threadId}
+              source={scopeThreadRef(thread.environmentId, threadId)}
+              plan={plan}
+              reason={labels[reason]}
+              open={onOpenThread}
+            />
+          ))}
+        </>
+      ) : (
+        <p>{gt("Project activity unavailable.")}</p>
+      )}
+      {file !== "none" && plan.check && (
+        <div className="grid gap-1">
+          <code className="text-xs">{plan.check.path}</code>
+          {typeof file === "string" ? (
+            file === "missed" ? (
+              gt("File check missed its time window.")
+            ) : file === "interrupted" ? (
+              gt("File check interrupted.")
+            ) : (
+              gt("File check unavailable.")
+            )
+          ) : (
+            <span>
+              {file.passed
+                ? gt("File check passed at {time}", { time: format(file.checkedAt) })
+                : gt("File check failed at {time}", { time: format(file.checkedAt) })}{" "}
+              · {file.revision.slice(0, 8)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="pill" variant="outline" onClick={() => requestWatch(thread)}>
+          {gt("Manage daily check")}
+        </Button>
+      </div>
+    </section>
+  );
+}

@@ -100,6 +100,7 @@ import {
 import { type ThreadFindMatch } from "@t3tools/client-runtime/state/thread-find";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { WatchReport } from "../bots/WatchReport";
 import { RepairCard } from "../bots/RepairCard";
 import { FixCard } from "../bots/FixCard";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
@@ -1692,8 +1693,23 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-function CheckoutRow({ row }: { row: Extract<TimelineRow, { kind: "checkout" | "repair" }> }) {
+function CheckoutRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "checkout" | "repair" | "daily" }>;
+}) {
   const { onOpenThread } = use(TimelineRowCtx);
+  if (row.kind === "daily")
+    return (
+      row.value.report && (
+        <WatchReport
+          plan={row.value.plan}
+          report={row.value.report}
+          thread={row.thread}
+          onOpenThread={onOpenThread}
+        />
+      )
+    );
   if (row.kind === "repair")
     return (
       <RepairCard
@@ -1753,6 +1769,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         (row.kind === "message" || row.kind === "assistant-meta") && "in-data-bot-home:pb-0",
         (row.kind === "checkout" ||
           row.kind === "repair" ||
+          row.kind === "daily" ||
           (row.kind === "event" && row.resourceSummary)) &&
           "in-data-bot-home:pt-1.25 in-data-bot-home:pb-1",
         (row.kind === "message" && row.message.role === "assistant") ||
@@ -1791,7 +1808,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
         </WorkLogBlock>
       ) : null}
-      {row.kind === "checkout" || row.kind === "repair" ? <CheckoutRow row={row} /> : null}
+      {row.kind === "checkout" || row.kind === "repair" || row.kind === "daily" ? (
+        <CheckoutRow row={row} />
+      ) : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}

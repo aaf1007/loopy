@@ -59,6 +59,7 @@ import {
   type MessageId,
   type FixResult,
   type RepairItem,
+  type ProjectWatchSnapshot,
   type ScopedThreadRef,
   type OrchestrationV2IdleCompaction,
   type WorktreeSetupSnapshot,
@@ -536,7 +537,10 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;
 };
 
+type Bulletin = Extract<ProjectWatchSnapshot, { kind: "watch" }>;
+
 type MessagesTimelineRowContent =
+  | { kind: "daily"; id: string; createdAt: string; thread: ScopedThreadRef; value: Bulletin }
   | { kind: "repair"; id: string; createdAt: string; thread: ScopedThreadRef; value: RepairItem }
   | {
       kind: "checkout";
@@ -1364,6 +1368,7 @@ function attachTrailingToolGroupsToAssistant(
       if (
         candidate.kind === "checkout" ||
         candidate.kind === "repair" ||
+        candidate.kind === "daily" ||
         (candidate.kind === "event" &&
           candidate.resourceSummary &&
           candidate.projectedItem.item.runId === runId)
@@ -2565,15 +2570,21 @@ export type TimelineCheckouts = {
   thread: ScopedThreadRef;
   results: readonly FixResult[];
   repairs?: readonly RepairItem[];
+  bulletin?: Bulletin | null;
 };
 
 // A proposal stays in the turn where it was made, even if a recheck finishes much later.
 // The worker starts after approval, so its own card follows the launched run instead.
 function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheckouts | null) {
-  if (!checkouts || (!checkouts.results.length && !checkouts.repairs?.length)) return rows;
-  const { thread, results, repairs = [] } = checkouts;
+  if (
+    !checkouts ||
+    (!checkouts.results.length && !checkouts.repairs?.length && !checkouts.bulletin?.report)
+  )
+    return rows;
+  const { thread, results, repairs = [], bulletin } = checkouts;
   const ordered = [
     ...results.map((value) => ({ value, createdAt: value.job.createdAt ?? value.job.updatedAt })),
+    ...(bulletin?.report ? [{ bulletin, createdAt: bulletin.report.deliveredAt }] : []),
     ...repairs.map((repair) => ({ repair, createdAt: repair.job.createdAt })),
   ]
     .reverse()
@@ -2581,8 +2592,9 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
   const combined = rows.slice();
   for (const row of ordered) {
     const { createdAt } = row;
-    const job = "repair" in row ? row.repair.job : row.value.job;
-    const runId = job.phase !== "restricted" && job.threadId === thread.threadId ? job.runId : null;
+    const job = "bulletin" in row ? null : "repair" in row ? row.repair.job : row.value.job;
+    const runId =
+      job && job.phase !== "restricted" && job.threadId === thread.threadId ? job.runId : null;
     const requested = Date.parse(createdAt);
     const lastInRun = runId
       ? combined.findLastIndex((item) => item.kind === "message" && item.message.runId === runId)
@@ -2594,6 +2606,16 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
         (lastInRun >= 0 ? index > lastInRun : Date.parse(item.createdAt) > requested),
     );
     const position = next < 0 ? combined.length : next;
+    if ("bulletin" in row) {
+      combined.splice(position, 0, {
+        kind: "daily",
+        id: `daily:${row.bulletin.plan.id}:${createdAt}`,
+        thread,
+        createdAt,
+        value: row.bulletin,
+      });
+      continue;
+    }
     if ("repair" in row) {
       combined.splice(position, 0, {
         kind: "repair",
@@ -2907,6 +2929,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.label === bt.label
       );
     }
+    case "daily":
     case "repair": {
       const other = b as typeof a;
       return (
