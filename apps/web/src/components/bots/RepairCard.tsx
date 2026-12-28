@@ -1,0 +1,252 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  repairRunActive,
+  type RepairItem,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import { useState } from "react";
+import { useAssetUrlState } from "~/assets/assetUrls";
+import { useDiffPanelStore } from "~/diffPanelStore";
+import { useDeadlinePassed } from "~/hooks/useDeadline";
+import { cn } from "~/lib/utils";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useEnvironment } from "~/state/environments";
+import { BotWorkerActions } from "../chat/BotWorkerNavigation";
+import { Button } from "../ui/button";
+import { BotBadge } from "./BotAvatar";
+import { useRepairAction } from "./useProjectRepairs";
+
+function Status({ item, expired }: { item: RepairItem; expired: boolean }) {
+  const gt = useGT();
+  switch (item.job.phase) {
+    case "restricted":
+      return gt("Access changed. You can still stop this run.");
+    case "interrupted":
+      return gt("No launch confirmed");
+    case "starting":
+      return gt("Preparing a private worktree");
+    case "pending":
+      return expired ? gt("Approval expired") : gt("Needs approval");
+    case "dismissed":
+      return null;
+  }
+  switch (item.status) {
+    case "completed":
+      return gt("Run complete");
+    case "failed":
+      return gt("Run failed");
+    case "interrupted":
+    case "cancelled":
+      return gt("Stopped");
+    case "rolled_back":
+      return gt("Rolled back");
+    case "waiting":
+      return gt("Waiting for you");
+    case null:
+      return gt("Status unavailable");
+    default:
+      return gt("Working");
+  }
+}
+
+export function RepairCard({
+  thread,
+  item,
+  onOpenThread,
+}: {
+  thread: ScopedThreadRef;
+  item: RepairItem;
+  onOpenThread: (id: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const { job, status } = item;
+  const { environmentId, threadId } = thread;
+  const host = useEnvironment(environmentId);
+  const { submit, pending, error } = useRepairAction(environmentId);
+  const proposed = job.phase === "pending";
+  const expired = useDeadlinePassed(proposed ? Date.parse(job.expiresAt) : null);
+  const image = proposed && job.screenshot;
+  const preview = useAssetUrlState(
+    environmentId,
+    image ? { _tag: "attachment", attachmentId: image.id } : null,
+  );
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const src = preview._tag === "Success" ? preview.url : null;
+  const running = job.phase === "starting" || repairRunActive(status);
+  const busy = pending || !host || host.connection.phase !== "connected";
+  const action = (name: "stop" | "check" | "approve" | "dismiss") =>
+    void submit({ action: name, id: job.id });
+  const stop = (
+    <Button size="pill" variant="outline" disabled={busy} onClick={() => action("stop")}>
+      {gt("Stop")}
+    </Button>
+  );
+  const issue = error && (
+    <p role="alert" className="text-xs text-destructive-foreground">
+      {error}
+    </p>
+  );
+  if (job.phase === "restricted")
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Status item={item} expired={false} />
+        {stop}
+        {issue}
+      </div>
+    );
+  const worker = job.threadId;
+  const here = worker === threadId;
+  const check = job.check;
+  const observation = job.lastCheck;
+  const canCheck = check && status === "completed";
+  return (
+    <section
+      aria-label={gt("Project repair")}
+      className={cn(
+        "grid min-w-0 gap-2 text-sm wrap-anywhere",
+        !here &&
+          "w-full max-w-[24.375rem] rounded-bubble bg-(--conversation-bubble) p-3 sm:px-4.25 sm:py-4",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        {job.worker && <BotBadge environmentId={environmentId} id={job.worker.id} size={22} />}
+        <span className="font-medium">{job.workerName ?? gt("No bot")}</span>
+        <span>· {job.projectTitle}</span>
+      </div>
+      <div className="font-medium" role="status">
+        <Status item={item} expired={expired} />
+      </div>
+      {!here && <p className="whitespace-pre-wrap">{job.task}</p>}
+      {image &&
+        (src && broken !== src ? (
+          <img
+            src={src}
+            alt={gt("Screenshot")}
+            className="max-h-44 max-w-full rounded-lg object-contain"
+            onLoad={() => setLoaded(src)}
+            onError={() => setBroken(src)}
+          />
+        ) : (
+          <span role="status">
+            {preview._tag === "Failure" || broken
+              ? gt("Screenshot unavailable")
+              : gt("Loading screenshot…")}
+          </span>
+        ))}
+      {proposed && (
+        <div className="grid gap-1 text-xs leading-5">
+          <p>
+            {host?.label ?? environmentId} · {job.modelSelection.instanceId} ·{" "}
+            {job.modelSelection.model}
+          </p>
+          <p>
+            {gt(
+              "One supervised run in a private worktree from {commit}. Uncommitted changes stay here.",
+              { commit: job.baseSha.slice(0, 8) },
+            )}
+          </p>
+          <p>
+            {gt(
+              "Your provider may charge for usage and ask for approval. Review the diff before using it.",
+            )}
+          </p>
+          <p>{gt("Approve by {time}", { time: new Date(job.expiresAt).toLocaleString() })}</p>
+        </div>
+      )}
+      {check && (
+        <div className="grid gap-1 text-xs leading-5">
+          <code>{check.path}</code>
+          <span>
+            {check.expectation === "contains" ? gt("Must contain") : gt("Must not contain")}{" "}
+            <code className="whitespace-pre-wrap">{check.text}</code>
+          </span>
+          {observation ? (
+            <span>
+              {observation.passed
+                ? gt("File check passed at {time}", {
+                    time: new Date(observation.checkedAt).toLocaleString(),
+                  })
+                : gt("File check failed at {time}", {
+                    time: new Date(observation.checkedAt).toLocaleString(),
+                  })}
+            </span>
+          ) : (
+            <span>{gt("File check failed on the starting commit.")}</span>
+          )}
+        </div>
+      )}
+      <details className="text-xs">
+        <summary className="cursor-pointer py-1.5 pointer-coarse:py-3">
+          {gt("Scope and worktree")}
+        </summary>
+        <div className="grid gap-1 py-1">
+          <span>
+            {host?.label ?? environmentId} · {job.modelSelection.instanceId} ·{" "}
+            {job.modelSelection.model}
+          </span>
+          <code>{job.workspaceRoot}</code>
+          <code>{job.baseSha}</code>
+          {job.worktreePath && <code>{job.worktreePath}</code>}
+          {job.screenshot && (
+            <span>
+              {job.screenshot.name} · {job.screenshot.sizeBytes} B
+            </span>
+          )}
+          {observation && (
+            <code>
+              {gt("Checked file")} · {observation.revision}
+            </code>
+          )}
+        </div>
+      </details>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {proposed && !expired && (
+          <Button
+            size="pill"
+            variant="inverse"
+            disabled={busy || !!(image && (!src || src !== loaded || broken === src))}
+            onClick={() => action("approve")}
+          >
+            {gt("Approve once")}
+          </Button>
+        )}
+        {job.phase === "launched" && worker && !here && (
+          <BotWorkerActions
+            home={thread}
+            worker={scopeThreadRef(environmentId, worker)}
+            rememberOrigin={false}
+            onOpen={() => onOpenThread(worker)}
+          />
+        )}
+        {here && (
+          <Button
+            size="pill"
+            variant="outline"
+            onClick={() => {
+              useDiffPanelStore.getState().selectGitScope(thread, "unstaged");
+              useRightPanelStore.getState().open(thread, "diff");
+            }}
+          >
+            {gt("Review changes")}
+          </Button>
+        )}
+        {canCheck && (
+          <Button size="pill" variant="outline" disabled={busy} onClick={() => action("check")}>
+            {observation ? gt("Recheck") : gt("Check file")}
+          </Button>
+        )}
+        {running
+          ? stop
+          : !here && (
+              <Button size="pill" variant="ghost" disabled={busy} onClick={() => action("dismiss")}>
+                {proposed && !expired ? gt("Decline") : gt("Dismiss")}
+              </Button>
+            )}
+      </div>
+      {issue}
+    </section>
+  );
+}

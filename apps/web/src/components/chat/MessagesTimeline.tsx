@@ -22,6 +22,7 @@ import {
   type RunId,
   ThreadId,
   fixRunning,
+  repairRunActive,
 } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
@@ -99,6 +100,7 @@ import {
 import { type ThreadFindMatch } from "@t3tools/client-runtime/state/thread-find";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { RepairCard } from "../bots/RepairCard";
 import { FixCard } from "../bots/FixCard";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
@@ -914,6 +916,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
     // Measure the decision before a jump to the end. A short estimate can hide its controls under the composer.
+    ...(checkouts?.repairs?.flatMap(({ job, status }) =>
+      job.phase === "pending" || job.phase === "starting" || repairRunActive(status)
+        ? ["repair:" + job.id]
+        : [],
+    ) ?? []),
     ...(checkouts?.results.flatMap(({ job }) =>
       job.phase === "proposed" || fixRunning(job.phase) ? [`checkout:${job.jobId}`] : [],
     ) ?? []),
@@ -1685,8 +1692,17 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-function CheckoutRow({ row }: { row: Extract<TimelineRow, { kind: "checkout" }> }) {
+function CheckoutRow({ row }: { row: Extract<TimelineRow, { kind: "checkout" | "repair" }> }) {
   const { onOpenThread } = use(TimelineRowCtx);
+  if (row.kind === "repair")
+    return (
+      <RepairCard
+        key={row.value.job.id}
+        thread={row.thread}
+        item={row.value}
+        onOpenThread={onOpenThread}
+      />
+    );
   return (
     <div className="@container min-w-0 text-sm">
       <FixCard
@@ -1735,7 +1751,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                 ? "pb-2"
                 : "pb-4",
         (row.kind === "message" || row.kind === "assistant-meta") && "in-data-bot-home:pb-0",
-        (row.kind === "checkout" || (row.kind === "event" && row.resourceSummary)) &&
+        (row.kind === "checkout" ||
+          row.kind === "repair" ||
+          (row.kind === "event" && row.resourceSummary)) &&
           "in-data-bot-home:pt-1.25 in-data-bot-home:pb-1",
         (row.kind === "message" && row.message.role === "assistant") ||
           row.kind === "assistant-meta"
@@ -1773,7 +1791,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
         </WorkLogBlock>
       ) : null}
-      {row.kind === "checkout" ? <CheckoutRow row={row} /> : null}
+      {row.kind === "checkout" || row.kind === "repair" ? <CheckoutRow row={row} /> : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}

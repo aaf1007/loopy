@@ -4,6 +4,8 @@ import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
+import { useProjectRepairs } from "./bots/useProjectRepairs";
+import { Button } from "./ui/button";
 import { usePrivateFix } from "./bots/usePrivateFix";
 import { BotBriefPanel } from "./bots/BotBriefPanel";
 import { useHomeBot } from "./bots/useBots";
@@ -1763,19 +1765,29 @@ export default function ChatView(props: ChatViewProps) {
     enabled: !embedded && !hiddenThread,
     offline: activeEnvironmentUnavailable,
   });
-  const fixOrigin = privateFix.results.find(({ job }) => job.threadId === activeThreadId)?.job
-    .origin;
   const inbox = useClientSettings((state) => !state.boringSidebarEnabled);
   const isLead = useAtomValue(
     leadDirectoryAtom(environmentId),
     (directory) => directory?.leads.some((lead) => lead.threadId === activeThreadId) ?? false,
   );
+  const repairs = useProjectRepairs({
+    environmentId,
+    threadId: activeThreadId,
+    enabled: !embedded && !hiddenThread,
+    isLead,
+    home: homeBot,
+  });
+  const hasRepairs = repairs.items.length > 0 || repairs.unavailable;
+  const fixOrigin =
+    repairs.origin ??
+    privateFix.results.find(({ job }) => job.threadId === activeThreadId)?.job.origin;
   const detailsInPopover = !embedded && (inbox || !!botSelection || !!fixOrigin || isLead);
   const conversationLayout =
     detailsInPopover ||
     (!embedded && !activeProjectIsScratch && !!serverConfig?.environment.capabilities.bots);
   const isDraftHeroState =
     !privateFix.visible &&
+    !hasRepairs &&
     !briefOpen &&
     resolveDraftHeroState({
       isLocalDraftThread,
@@ -3303,6 +3315,7 @@ export default function ChatView(props: ChatViewProps) {
   const pendingGuestMessageCount = pendingGuestMessageIds.length;
   const pendingDecisionKey = [
     ...pendingGuestMessageIds,
+    ...repairs.items.flatMap(({ job }) => (job.phase === "pending" ? ["repair:" + job.id] : [])),
     ...privateFix.results.flatMap(({ job }) =>
       job.phase === "proposed" ? [`checkout:${job.jobId}`] : [],
     ),
@@ -3454,7 +3467,7 @@ export default function ChatView(props: ChatViewProps) {
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const showCheckoutPanel = privateFix.requested || privateFix.unavailable;
-  const hasBotPanel = !!activeThread && (showCheckoutPanel || !!briefOpen);
+  const hasBotPanel = !!activeThread && (showCheckoutPanel || repairs.unavailable || !!briefOpen);
   const timelineFooter =
     !hasBotPanel &&
     pendingHandoff === null &&
@@ -3465,6 +3478,14 @@ export default function ChatView(props: ChatViewProps) {
       <>
         {hasBotPanel && activeThread && (
           <div className="chat-content-lane">
+            {repairs.unavailable && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+                {gt("Reconnect to this host to check the request.")}
+                <Button variant="ghost" size="xs" onClick={repairs.retry}>
+                  {gt("Retry")}
+                </Button>
+              </div>
+            )}
             {showCheckoutPanel && (!briefOpen || privateFix.unavailable) && (
               <PrivateFixPanel
                 key={scopedThreadKey(scopeThreadRef(environmentId, activeThread.id))}
@@ -3950,10 +3971,11 @@ export default function ChatView(props: ChatViewProps) {
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
                   checkouts={
-                    privateFix.results.length > 0
+                    privateFix.results.length > 0 || repairs.items.length > 0
                       ? {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
+                          repairs: repairs.items,
                         }
                       : null
                   }
@@ -4007,7 +4029,11 @@ export default function ChatView(props: ChatViewProps) {
                   onViewportAttach={attachTimelineViewport}
                   onFooterGrow={onTimelineFooterGrowStable}
                   hideEmptyPlaceholder={
-                    isDraftHeroState || !!briefOpen || privateFix.visible || threadDetailLoading
+                    isDraftHeroState ||
+                    !!briefOpen ||
+                    privateFix.visible ||
+                    hasRepairs ||
+                    threadDetailLoading
                   }
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}

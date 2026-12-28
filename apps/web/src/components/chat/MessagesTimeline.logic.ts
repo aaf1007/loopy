@@ -58,6 +58,7 @@ import {
   isOrchestrationV2WorkActive,
   type MessageId,
   type FixResult,
+  type RepairItem,
   type ScopedThreadRef,
   type OrchestrationV2IdleCompaction,
   type WorktreeSetupSnapshot,
@@ -536,6 +537,7 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
 };
 
 type MessagesTimelineRowContent =
+  | { kind: "repair"; id: string; createdAt: string; thread: ScopedThreadRef; value: RepairItem }
   | {
       kind: "checkout";
       id: string;
@@ -1361,6 +1363,7 @@ function attachTrailingToolGroupsToAssistant(
       }
       if (
         candidate.kind === "checkout" ||
+        candidate.kind === "repair" ||
         (candidate.kind === "event" &&
           candidate.resourceSummary &&
           candidate.projectedItem.item.runId === runId)
@@ -2561,25 +2564,48 @@ function attachCreatedThreadSummaries(
 export type TimelineCheckouts = {
   thread: ScopedThreadRef;
   results: readonly FixResult[];
+  repairs?: readonly RepairItem[];
 };
 
 // A proposal stays in the turn where it was made, even if a recheck finishes much later.
 // The worker starts after approval, so its own card follows the launched run instead.
 function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheckouts | null) {
-  if (!checkouts?.results.length) return rows;
-  const { thread, results } = checkouts;
-  const ordered = results
-    .toReversed()
-    .map((value) => ({
-      value,
-      createdAt: value.job.createdAt ?? value.job.updatedAt,
-    }))
+  if (!checkouts || (!checkouts.results.length && !checkouts.repairs?.length)) return rows;
+  const { thread, results, repairs = [] } = checkouts;
+  const ordered = [
+    ...results.map((value) => ({ value, createdAt: value.job.createdAt ?? value.job.updatedAt })),
+    ...repairs.map((repair) => ({ repair, createdAt: repair.job.createdAt })),
+  ]
+    .reverse()
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const combined = rows.slice();
-  for (const [index, { value, createdAt }] of ordered.entries()) {
-    const { job } = value;
-    const runId = job.threadId === thread.threadId ? job.runId : null;
+  for (const row of ordered) {
+    const { createdAt } = row;
+    const job = "repair" in row ? row.repair.job : row.value.job;
+    const runId = job.phase !== "restricted" && job.threadId === thread.threadId ? job.runId : null;
     const requested = Date.parse(createdAt);
+    const lastInRun = runId
+      ? combined.findLastIndex((item) => item.kind === "message" && item.message.runId === runId)
+      : -1;
+    const next = combined.findIndex(
+      (item, index) =>
+        item.kind === "message" &&
+        item.message.role === "user" &&
+        (lastInRun >= 0 ? index > lastInRun : Date.parse(item.createdAt) > requested),
+    );
+    const position = next < 0 ? combined.length : next;
+    if ("repair" in row) {
+      combined.splice(position, 0, {
+        kind: "repair",
+        id: "repair:" + row.repair.job.id,
+        createdAt,
+        thread,
+        value: row.repair,
+      });
+      continue;
+    }
+    const { value } = row;
+    const checkout = value.job;
     const reply = runId
       ? combined.findIndex(
           (row) =>
@@ -2589,26 +2615,21 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
         )
       : -1;
     const message = combined[reply];
-    const workerNamedAbove = message?.kind === "message" && !!job.worker && !!job.workerName;
+    const workerNamedAbove =
+      message?.kind === "message" && !!checkout.worker && !!checkout.workerName;
     if (workerNamedAbove) {
-      combined[reply] = { ...message, checkoutWorker: { id: job.worker.id, name: job.workerName } };
+      combined[reply] = {
+        ...message,
+        checkoutWorker: { id: checkout.worker.id, name: checkout.workerName },
+      };
     }
-    const lastInRun = runId
-      ? combined.findLastIndex((row) => row.kind === "message" && row.message.runId === runId)
-      : -1;
-    const next = combined.findIndex(
-      (row, index) =>
-        row.kind === "message" &&
-        row.message.role === "user" &&
-        (lastInRun >= 0 ? index > lastInRun : Date.parse(row.createdAt) > requested),
-    );
-    combined.splice(next < 0 ? combined.length : next, 0, {
+    combined.splice(position, 0, {
       kind: "checkout",
-      id: `checkout:${job.jobId}`,
+      id: `checkout:${checkout.jobId}`,
       createdAt,
       thread,
       value,
-      compact: index !== ordered.length - 1,
+      compact: value !== results[0],
       workerNamedAbove,
     });
   }
@@ -2884,6 +2905,14 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bt.groupId &&
         a.expanded === bt.expanded &&
         a.label === bt.label
+      );
+    }
+    case "repair": {
+      const other = b as typeof a;
+      return (
+        a.value === other.value &&
+        a.thread.environmentId === other.thread.environmentId &&
+        a.thread.threadId === other.thread.threadId
       );
     }
     case "checkout": {

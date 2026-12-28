@@ -10,6 +10,8 @@ import {
   WS_METHODS,
   type CheckoutRun,
   type FixResult,
+  type RepairAction,
+  type RepairItem,
   type FixTry,
   type MorningSnapshot,
   type FixAction,
@@ -1072,6 +1074,70 @@ function checkoutResult(worker: FakeThread): FixResult {
     proof: { baseline: run(false), after: run(true) },
   };
 }
+
+it("keeps approvals, worker blockers and a redacted Stop on the same project repair", async () => {
+  const { origin, worker, bots, fix } = checkoutConversation();
+  using _environment = installFakeEnvironment([origin, worker, projectWork], {
+    bots: bots("approval"),
+    projectRepairs: true,
+  });
+  const id = fix.job.jobId;
+  const createdAt = fix.job.updatedAt;
+  const job = {
+    id,
+    createdAt,
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    origin: fix.job.origin,
+    worker: fix.job.worker,
+    workerName: fix.job.workerName,
+    modelSelection: worker.runs[0]!.modelSelection,
+    task: "Make checkout work on tablets",
+    projectTitle: "Storefront",
+    projectId: PROJECT_ID,
+    baseSha: fix.job.baseSha,
+    workspaceRoot: fix.job.workspaceRoot,
+    worktreePath: null,
+    threadId: null,
+    runId: null,
+    phase: "pending" as const,
+    screenshot: null,
+    check: null,
+    before: null,
+  };
+  let show = (_: RepairItem) => {};
+  using _feed = answerRpc(WS_METHODS.repairFeed, () =>
+    Stream.callback<readonly RepairItem[]>((queue) =>
+      Effect.sync(() => {
+        show = (next) => void Queue.offerUnsafe(queue, [next]);
+        show({ job, status: null });
+      }),
+    ),
+  );
+  const actions: RepairAction[] = [];
+  using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+    actions.push(input);
+    return Effect.succeed({ id });
+  });
+  await using _app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect.element(page.getByText(job.task)).toBeVisible();
+  expect(actions).toEqual([]);
+  await button("Approve once").click();
+  expect(actions).toEqual([{ action: "approve", id }]);
+  await act(async () =>
+    show({
+      job: { ...job, phase: "launched", threadId: worker.id, runId: worker.runs[0]!.id },
+      status: "waiting",
+    }),
+  );
+  await expect.element(button("Open in Code")).toBeVisible();
+  await expect.element(page.getByText("Waiting for you", { exact: true }).first()).toBeVisible();
+  await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "running" }));
+  await expect.element(page.getByText(job.task)).not.toBeInTheDocument();
+  await expect.element(button("Open in Code")).not.toBeInTheDocument();
+  await button("Stop").click();
+  expect(actions.at(-1)).toEqual({ action: "stop", id });
+});
 
 function checkoutConversation() {
   const job = threadWithHistory("shipping", 1);
