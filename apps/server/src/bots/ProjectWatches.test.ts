@@ -99,7 +99,7 @@ const setup = Effect.gen(function* () {
       return s.plan;
     }),
   );
-  const run = (actionName: Exclude<ProjectWatchAction["action"], "review">) =>
+  const run = (actionName: Exclude<ProjectWatchAction["action"], "review" | "dismiss">) =>
     plan.pipe(Effect.flatMap((p) => action({ ...ref(p), action: actionName })));
   const activate = Effect.gen(function* () {
     yield* action(review);
@@ -345,4 +345,29 @@ it.effect(
       assert.strictEqual((yield* s.plan).state, "review");
       assert.isEmpty(s.calls);
     }).pipe(Effect.provide(layer)),
+);
+
+it.effect("dismiss removes only the displayed report and keeps tomorrow's check", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    yield* s.activate;
+    yield* hour("08:00");
+    const first = yield* s.delivered;
+    assert.ok(first.kind === "watch" && first.report);
+    const dismiss = {
+      action: "dismiss",
+      ...ref(first.plan),
+      deliveredAt: first.report.deliveredAt,
+    } as const;
+    yield* s.action(dismiss);
+    const cleared = yield* s.snapshot();
+    assert.ok(cleared.kind === "watch" && !cleared.report && cleared.plan.state === "active");
+    yield* TestClock.adjust("1 day");
+    const next = yield* s.delivered;
+    assert.ok(next.kind === "watch" && next.report);
+    assert.notEqual(next.report.day, first.report.day);
+    assert.isTrue(yield* Effect.isFailure(s.action(dismiss)));
+    assert.deepEqual(yield* s.snapshot(), next);
+    assert.deepEqual(s.calls, [workspaceRoot, projectId, workspaceRoot, projectId]);
+  }).pipe(Effect.provide(layer)),
 );

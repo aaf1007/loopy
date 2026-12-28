@@ -27,6 +27,7 @@ export type ProjectWatch = typeof ProjectWatch.Type;
 export const ProjectWatchAction = Schema.Union([
   Schema.Struct({ action: Schema.Literal("review"), ...selection }),
   Schema.Struct({ ...ref, action: Schema.Literals(["confirm", "revoke", "pause", "resume"]) }),
+  Schema.Struct({ ...ref, action: Schema.Literal("dismiss"), deliveredAt: IsoDateTime }),
 ]);
 export type ProjectWatchAction = typeof ProjectWatchAction.Type;
 

@@ -5,6 +5,9 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
+import { useState } from "react";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { useGT } from "gt-react";
 import { useQuietThreadShell } from "~/state/entities";
 import { Button } from "../ui/button";
@@ -60,6 +63,24 @@ export function WatchReport({
   const canRepair = useCanRepair(thread.environmentId);
   const labels = useBriefReasonLabels();
   const { activity, file } = report;
+  const submit = useAtomCommand(serverEnvironment.watchProjectAction, { reportFailure: false });
+  const [dismissing, setDismissing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const dismiss = async () => {
+    if (dismissing) return;
+    setDismissing(true);
+    const result = await submit({
+      environmentId: thread.environmentId,
+      input: {
+        action: "dismiss",
+        id: plan.id,
+        revision: plan.revision,
+        deliveredAt: report.deliveredAt,
+      },
+    });
+    setDismissing(false);
+    setFailed(result._tag === "Failure");
+  };
   const format = (iso: string) =>
     new Date(iso).toLocaleString(undefined, { timeZone: plan.timeZone });
   return (
@@ -130,7 +151,15 @@ export function WatchReport({
         <Button size="pill" variant="outline" onClick={() => requestWatch(thread)}>
           {gt("Manage daily check")}
         </Button>
+        <Button size="pill" variant="ghost" disabled={dismissing} onClick={() => void dismiss()}>
+          {gt("Dismiss report")}
+        </Button>
       </div>
+      {failed && (
+        <p role="alert">
+          {gt("This request changed or is no longer available. Review the current result.")}
+        </p>
+      )}
     </section>
   );
 }

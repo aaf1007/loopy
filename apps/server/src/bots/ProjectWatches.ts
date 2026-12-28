@@ -110,6 +110,10 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
         const { plan } = current;
         if (plan.revision !== revision) return yield* conflict();
         if (action === "revoke") return yield* store.remove(current);
+        if (action === "dismiss") {
+          if (current.report?.deliveredAt !== input.deliveredAt) return yield* conflict();
+          return yield* store.save({ ...current, report: null }).pipe(Effect.asVoid);
+        }
         const at = yield* DateTime.now;
         const required = { pause: "active", confirm: "review", resume: "paused" }[action];
         if (plan.state !== required || endsAt(plan) <= DateTime.toEpochMillis(at))

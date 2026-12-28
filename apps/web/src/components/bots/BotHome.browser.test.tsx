@@ -2579,6 +2579,12 @@ it("hands a failed daily check to review without copying a private Home draft or
     ),
   );
   using _jobs = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+  const cleared: ProjectWatchAction[] = [];
+  using _clear = answerRpc(WS_METHODS.watchProjectAction, (input: ProjectWatchAction) => {
+    cleared.push(input);
+    show({ kind: "watch", plan: dailyReport.plan, report: null });
+    return Effect.void;
+  });
   const calls: RepairAction[] = [];
   using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
     calls.push(input);
@@ -2597,7 +2603,15 @@ it("hands a failed daily check to review without copying a private Home draft or
   await task.fill("Fix the total");
   await expect.element(review).toBeEnabled();
   expect(calls).toEqual([]);
-  await act(async () => show({ kind: "empty" }));
+  await page.getByRole("button", { name: "Dismiss report" }).click();
+  expect(cleared).toEqual([
+    {
+      action: "dismiss",
+      id: dailyReport.plan.id,
+      revision: dailyReport.plan.revision,
+      deliveredAt: dailyReport.report.deliveredAt,
+    },
+  ]);
   await expect.element(file).not.toBeInTheDocument();
   await expect.element(review).not.toBeInTheDocument();
   await expect.element(page.getByRole("region", { name: "Daily report" })).not.toBeInTheDocument();
