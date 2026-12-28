@@ -34,6 +34,7 @@ const Assignment = Schema.Struct({
 export const LeadAssignment = Schema.Struct({
   ...Assignment.fields,
   requestId: RequestId,
+  launchFailed: Schema.optionalKey(Schema.Boolean),
   bot: Schema.NullOr(Schema.Struct({ ...WorkerBot.fields, name: BotSummary.fields.name })),
 });
 

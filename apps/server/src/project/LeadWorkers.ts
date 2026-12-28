@@ -172,10 +172,10 @@ export const make = Effect.gen(function* () {
     if (revision === null) return;
     yield* Effect.forEach(
       workers,
-      ({ launch }) =>
+      ({ launch, threadId }) =>
         launch.pipe(
           Effect.provideService(Membership.ApprovedLeadRevision, revision),
-          Effect.result,
+          Effect.catch(() => membership.failLaunch(threadId)),
         ),
       { concurrency: "unbounded", discard: true },
     );

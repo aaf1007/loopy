@@ -23,6 +23,7 @@ export class LeadMembership extends Context.Service<
       revision: number,
       project: ProjectId,
     ) => Change<boolean>;
+    readonly failLaunch: (threadId: ThreadId) => Change<void>;
     readonly refreshWorker: (threadId: ThreadId, runId: RunId) => Change<void>;
     readonly advance: Change<number>;
     readonly removeThread: (threadId: ThreadId) => Change<void>;
@@ -60,6 +61,15 @@ const make = Effect.gen(function* () {
     return true;
   });
 
+  const failLaunch = Effect.fn("LeadMembership.failLaunch")(function* (threadId: ThreadId) {
+    // A launch may return an error after committing a conversation. Its recorded run wins.
+    const failed = yield* sql`
+      UPDATE thread_lead_links SET worker_json = json_set(worker_json, '$.launchFailed', json('true'))
+      WHERE thread_id = ${threadId} AND worker_json IS NOT NULL AND run_id IS NULL
+      RETURNING thread_id`;
+    if (failed.length) yield* updates.invalidate(key);
+  });
+
   const refreshWorker = Effect.fn("LeadMembership.refreshWorker")(function* (
     threadId: ThreadId,
     runId: RunId,
@@ -93,6 +103,7 @@ const make = Effect.gen(function* () {
 
   return LeadMembership.of({
     attach,
+    failLaunch,
     refreshWorker,
     advance,
     removeThread,

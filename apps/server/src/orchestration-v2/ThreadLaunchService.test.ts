@@ -3964,7 +3964,7 @@ it.effect("replays an accepted send after the project disables the instance", ()
   }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
 });
 
-it.effect.each(["approve", "disable", "edit", "stop"] as const)(
+it.effect.each(["approve", "pair", "disable", "edit", "stop"] as const)(
   "commits independent Lead workers only under the reviewed role and bot revision (%s)",
   (action) =>
     Effect.gen(function* () {
@@ -4051,7 +4051,7 @@ it.effect.each(["approve", "disable", "edit", "stop"] as const)(
           { task: "Review keyboard", bot, ...claudeModelSelection },
           { task: "Test navigation", bot: null, ...modelSelection },
           { task: "Review layout", bot: null, ...modelSelection },
-        ];
+        ].slice(0, action === "pair" ? 2 : 3);
         const change = {
           type: "approveWorkers" as const,
           requestId: "9bd4ab53-1f17-4cf9-af8f-60e1b8a84302",
@@ -4094,7 +4094,12 @@ it.effect.each(["approve", "disable", "edit", "stop"] as const)(
         const fiber = yield* start.pipe(Effect.forkChild);
         yield* Effect.gen(function* () {
           yield* Deferred.await(paused);
-          if (action !== "approve") yield* Deferred.await(ready);
+          if (action !== "approve" && action !== "pair") yield* Deferred.await(ready);
+          const other = { ...change, requestId: "e0796641-86da-452c-85bb-82d8c7f3b407" };
+          assert.equal(
+            (yield* leads.write({ ...request, change: other }).pipe(Effect.flip)).reason,
+            "conflict",
+          );
           if (action === "disable")
             yield* service.write({ type: "enable", ...bot, enabled: false });
           if (action === "edit" || action === "stop") {
@@ -4132,12 +4137,13 @@ it.effect.each(["approve", "disable", "edit", "stop"] as const)(
         if (action === "stop") assert.isUndefined(current);
         else {
           assert.lengthOf(current!.linkedThreadIds, count);
-          assert.lengthOf(current!.workers!, action === "edit" ? 2 : 3);
+          assert.lengthOf(current!.workers!, action === "disable" ? 3 : count);
           for (const worker of current!.workers!) {
             if (!worker.threadId) {
               assert.equal(action, "disable");
               assert.equal(worker.task, tasks[0]!.task);
               assert.isNull(worker.runId);
+              assert.isTrue(worker.launchFailed);
               continue;
             }
             const projection = yield* threads.getThreadProjection(worker.threadId);
