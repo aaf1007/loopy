@@ -23,6 +23,8 @@ const proposal: ProjectRepair = {
   projectTitle: "Shop",
   check: null,
   before: null,
+  providerRevision: "b".repeat(64),
+  worktreePath: null,
   identity: "a".repeat(64),
   baseSha: "a".repeat(40),
   createdAt: "2026-12-28T07:00:00.000Z",

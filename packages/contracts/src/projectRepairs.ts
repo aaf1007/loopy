@@ -28,6 +28,8 @@ export const ProjectRepair = Schema.Struct({
   workerName: Schema.NullOr(Schema.String),
   baseSha: CheckoutRun.fields.baseSha,
   identity: CheckoutRun.fields.revision,
+  providerRevision: CheckoutRun.fields.revision,
+  worktreePath: Schema.NullOr(Schema.String),
   before: Schema.NullOr(ProjectObservation),
   phase: Schema.Literals(["pending", "starting", "launched", "interrupted", "dismissed"]),
   threadId: Schema.NullOr(ThreadId),

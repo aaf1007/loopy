@@ -37,6 +37,38 @@ export const unsafe = () =>
     message: "Choose a clean copy of the reviewed checkout fixture on main.",
   });
 
+export const projectChanges = Effect.gen(function* () {
+  const events = yield* OrchestrationEventStore;
+  const bots = yield* Bots.BotService;
+  const leads = yield* Leads.ThreadLeads;
+  const settings = yield* Settings.ServerSettingsService;
+  return Stream.merge(
+    Stream.merge(bots.subscribe.pipe(Stream.drop(1)), leads.subscribe.pipe(Stream.drop(1))),
+    Stream.merge(
+      settings.streamChanges,
+      Stream.unwrap(
+        events.latestApplicationSequence.pipe(
+          Effect.map((afterSequence) =>
+            events.streamProjectedApplicationEvents({
+              afterSequence,
+              project: ({ sequence }) => ({ sequence }),
+              filter: (event) =>
+                "aggregateKind" in event
+                  ? event.type === "project.deleted" || event.type === "project.meta-updated"
+                  : event.event.type === "thread.archived" ||
+                    event.event.type === "thread.deleted" ||
+                    event.event.type === "thread.metadata-updated",
+            }),
+          ),
+        ),
+      ),
+    ),
+  ).pipe(
+    Stream.map(() => undefined),
+    Stream.mapError(denied),
+  );
+});
+
 type Use = "view" | "launch" | "continue";
 
 export const make = Effect.gen(function* () {
@@ -45,7 +77,6 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const executable = yield* HostProcess.ExecutablePath;
-  const events = yield* OrchestrationEventStore;
   const projects = yield* ProjectStore.ProjectStoreV2;
   const threads = yield* Orchestrator.OrchestratorV2;
   const leads = yield* Leads.ThreadLeads;
@@ -151,30 +182,6 @@ export const make = Effect.gen(function* () {
     ensureParent: fs
       .makeDirectory(parent, { recursive: true, mode: 0o700 })
       .pipe(Effect.mapError(unsafe)),
-    changes: Stream.merge(
-      Stream.merge(bots.subscribe.pipe(Stream.drop(1)), leads.subscribe.pipe(Stream.drop(1))),
-      Stream.merge(
-        settings.streamChanges,
-        Stream.unwrap(
-          events.latestApplicationSequence.pipe(
-            Effect.map((afterSequence) =>
-              events.streamProjectedApplicationEvents({
-                afterSequence,
-                project: ({ sequence }) => ({ sequence }),
-                filter: (event) =>
-                  "aggregateKind" in event
-                    ? event.type === "project.deleted" || event.type === "project.meta-updated"
-                    : event.event.type === "thread.archived" ||
-                      event.event.type === "thread.deleted" ||
-                      event.event.type === "thread.metadata-updated",
-              }),
-            ),
-          ),
-        ),
-      ),
-    ).pipe(
-      Stream.map(() => undefined),
-      Stream.mapError(denied),
-    ),
+    changes: yield* projectChanges,
   };
 });
