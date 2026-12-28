@@ -24,11 +24,13 @@ type LocalEdit = {
 };
 type EditProps = { edit: LocalEdit | undefined; onEdit: (value: LocalEdit | null) => void };
 
+const editKey = (entry: BriefEntry) => entry.source + ":" + entry.id;
+
 // Refresh can briefly hide the entire result while the host rechecks access.
 export function useReplyEdits() {
   const [edits, setEdits] = useState<ReadonlyMap<string, LocalEdit>>(() => new Map());
   const forEntry = (entry: BriefEntry): EditProps => {
-    const key = entry.source + ":" + entry.id;
+    const key = editKey(entry);
     return {
       edit: edits.get(key),
       onEdit: (value) =>
@@ -46,8 +48,21 @@ export function useReplyEdits() {
       [...edits.keys()].flatMap((key) =>
         key.startsWith(source + ":") ? [key.slice(source.length + 1)] : [],
       ),
+    has: (entry: BriefEntry) => edits.has(editKey(entry)),
+    count: edits.size,
     dirty: edits.size > 0,
   };
+}
+
+export function HiddenReplyNotice() {
+  const gt = useGT();
+  return (
+    <p role="status" className="my-2 text-xs text-warning-foreground">
+      {gt(
+        "Some unsaved replies are hidden. Run the brief with their original sources to see them again.",
+      )}
+    </p>
+  );
 }
 
 export function BriefReply({
@@ -276,7 +291,11 @@ export function BriefReply({
             {conflict ? (
               <div role="alert" className="space-y-1 text-xs text-warning-foreground">
                 <p>{gt("This draft changed on another device. Choose which version to edit.")}</p>
-                {saved && <p className="whitespace-pre-wrap wrap-anywhere">{saved.text}</p>}
+                {saved && (
+                  <blockquote className="border-s-2 border-border ps-2 whitespace-pre-wrap wrap-anywhere text-foreground">
+                    {saved.text}
+                  </blockquote>
+                )}
                 <div className="flex flex-wrap gap-1">
                   <Button
                     size="pill"

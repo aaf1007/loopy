@@ -19,7 +19,7 @@ import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useEnvironmentQuery } from "~/state/query";
-import { useReplyEdits } from "./BriefReply";
+import { HiddenReplyNotice, useReplyEdits } from "./BriefReply";
 import { BriefResults } from "./BriefResults";
 import { GoogleSources } from "./GoogleSources";
 import { Input } from "../ui/input";
@@ -83,6 +83,7 @@ export function BotBriefPanel(props: Props) {
           : !supported
             ? gt("Update this host to use briefs.")
             : gt("You don’t have access to this brief.")}
+        {edits.dirty && <HiddenReplyNotice />}
         <Button variant="ghost-muted" size="xs" onClick={() => openBrief(null)}>
           {gt("Close")}
         </Button>
@@ -319,6 +320,7 @@ function Brief({
                 "Choose what to check once. Only this host reads the selected sources. Nothing goes to a model.",
               )}
             </p>
+            {edits.dirty && <HiddenReplyNotice />}
             {projects.length === 0 && (
               <p className="my-2">{gt("Add a project or try the example below.")}</p>
             )}
@@ -365,8 +367,9 @@ function Brief({
                       )}
                     </p>
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {gt("Time zone")}
+                      <span className="shrink-0">{gt("Time zone")}</span>
                       <Input
+                        className="min-w-0 flex-1"
                         size="sm"
                         aria-label={gt("Time zone")}
                         value={timeZone}
@@ -493,7 +496,7 @@ function Brief({
               {hasSelection || pendingGoogle || missingSource ? (
                 <Button
                   size="pill"
-                  variant="ghost-muted"
+                  variant="ghost"
                   disabled={reading || googleBusy}
                   onClick={clear}
                 >

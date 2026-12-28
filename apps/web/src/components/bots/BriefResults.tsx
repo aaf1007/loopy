@@ -16,7 +16,7 @@ import type {
 } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { Button } from "../ui/button";
-import { BriefReply, type useReplyEdits } from "./BriefReply";
+import { BriefReply, HiddenReplyNotice, type useReplyEdits } from "./BriefReply";
 
 type Row = { rank: number; time: number } & (
   | { project: BotBriefItem }
@@ -125,9 +125,12 @@ export function BriefResults({
       (apps.googleVersion && apps.googleVersion !== access.google?.version))
   ) {
     return (
-      <p role="alert" className="my-2">
-        {gt("Sources changed. Refresh before using this brief.")}
-      </p>
+      <>
+        <p role="alert" className="my-2">
+          {gt("Sources changed. Refresh before using this brief.")}
+        </p>
+        {edits.dirty && <HiddenReplyNotice />}
+      </>
     );
   }
   const rows = combine(result, apps);
@@ -170,6 +173,8 @@ export function BriefResults({
       });
     }
   }
+  const edited = new Set(rows.filter((row) => "entry" in row && edits.has(row.entry)));
+  const compact = rows.filter((row, index) => index < 3 || edited.has(row));
   const coverageLabels = {
     checked: gt("Checked"),
     offline: gt("Offline"),
@@ -213,12 +218,14 @@ export function BriefResults({
           );
         })}
       </div>
-      {hiddenMail && (
+      {hiddenMail ? (
         <p role="status" className="mb-2 text-xs text-warning-foreground">
           {gt(
             "Replies for this mailbox are hidden until access returns. Kept replies stay on this host.",
           )}
         </p>
+      ) : (
+        edited.size < edits.count && <HiddenReplyNotice />
       )}
       {!!result?.unavailable.length && (
         <p role="alert" className="text-warning-foreground">
@@ -243,7 +250,7 @@ export function BriefResults({
         </p>
       )}
       <div className="space-y-1.5">
-        {rows.slice(0, all ? undefined : 3).map((row) => {
+        {(all ? rows : compact).map((row) => {
           if ("project" in row) {
             const item = row.project;
             return (
@@ -296,9 +303,9 @@ export function BriefResults({
           );
         })}
       </div>
-      {rows.length > 3 && (
+      {rows.length > compact.length && (
         <Button size="xs" variant="ghost-muted" onClick={() => setAll(!all)}>
-          {all ? gt("Show less") : gt("Show {count} more", { count: rows.length - 3 })}
+          {all ? gt("Show less") : gt("Show {count} more", { count: rows.length - compact.length })}
         </Button>
       )}
     </>

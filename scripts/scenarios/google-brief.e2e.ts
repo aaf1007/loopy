@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { WS_METHODS } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
@@ -32,6 +33,7 @@ const fixture = Effect.gen(function* () {
   );
   return {
     switchAccount: fs.writeFileString(switched, ""),
+    restoreAccount: fs.remove(switched, { force: true }),
     reads: fs.readFileString(log).pipe(Effect.map((value) => value.split("\n").filter(Boolean))),
     restore: fs.writeFileString(file, original),
   };
@@ -104,6 +106,40 @@ test(
       await expect(reply).toHaveValue(text);
       await expect(button("Chat tools")).toHaveAttribute("aria-expanded", "false");
       await app.screenshot("kept-narrow");
+      const unsaved = "I’m still checking the receipt.";
+      const hidden = screen.getByText(/unsaved replies are hidden/i);
+      const mailbox = box(/^Gmail Mail/);
+      const calendar = box(/^Google Calendar Calendar/);
+      await reply.fill(unsaved);
+      const prior = await runPromise(data.reads);
+      await button("Change sources").click();
+      await mailbox.click();
+      await calendar.click();
+      await button("Run once").click();
+      await button("Change sources").waitFor();
+      await hidden.waitFor();
+      await expect(reply).toHaveCount(0);
+      expect(await runPromise(data.reads)).toEqual(prior);
+      await app.screenshot("hidden-reply");
+      await button("Close brief").click();
+      await screen.getByText(/Discard unsaved replies/).waitFor();
+      await expect
+        .poll(() =>
+          browser.evaluate(() => {
+            const prompt = document.querySelector('[role="alertdialog"][data-open]');
+            return prompt !== null && getComputedStyle(prompt).opacity === "1";
+          }),
+        )
+        .toBe(true);
+      await app.screenshot("discard-unsaved");
+      await button("Cancel").click();
+      await button("Change sources").click();
+      await mailbox.click();
+      await calendar.click();
+      await button("Run once").click();
+      await screen.getByText("Receipt question", { exact: true }).first().click();
+      await expect(reply).toHaveValue(unsaved);
+      await expect(hidden).toHaveCount(0);
       const before = (await runPromise(data.reads)).length;
       await runPromise(data.switchAccount);
       await button("Refresh").click();
@@ -116,6 +152,29 @@ test(
       expect(requested.length).toBeGreaterThan(0);
       expect(requested.every((tool) => profiles.includes(tool))).toBe(true);
       await app.screenshot("account-changed");
+
+      const reconnect = async (gmail: RegExp, events: RegExp) => {
+        await button("Change sources").click();
+        await button("Check Google access").click();
+        await box(gmail).click();
+        await box(events).click();
+        await button("Connect selected").click();
+        await expect(button("Run once")).toBeEnabled();
+        await button("Run once").click();
+        await screen.getByText("Receipt question", { exact: true }).first().click();
+      };
+      // Both fixture accounts have the same message and thread IDs.
+      await reconnect(/Gmail Inbox.*someone.else@/, /Primary Google Calendar.*someone.else@/);
+      await expect(reply).toHaveValue("Thanks for reaching out. I’ll take a look and follow up.");
+      await hidden.waitFor();
+      await app.screenshot("other-mailbox");
+      await runPromise(data.restoreAccount);
+      await reconnect(/Gmail Inbox.*alex@/, /Primary Google Calendar.*alex@/);
+      await expect(reply).toHaveValue(unsaved);
+      await expect(hidden).toHaveCount(0);
+      await app.screenshot("reply-restored");
+      await button("Keep").click();
+      await screen.getByText("Kept on this host").waitFor();
       await button("Change sources").click();
       await button("Disconnect Gmail").click();
       await expect(button("Disconnect Gmail")).toHaveCount(0);
