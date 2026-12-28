@@ -92,7 +92,9 @@ export function RepairCard({
   if (job.phase === "restricted")
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Status item={item} expired={false} />
+        <span role="status">
+          <Status item={item} expired={false} />
+        </span>
         {stop}
         {issue}
       </div>

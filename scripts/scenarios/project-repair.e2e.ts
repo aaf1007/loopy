@@ -2,6 +2,7 @@ import { expect } from "e2e";
 import {
   ORCHESTRATION_V2_WS_METHODS as actions,
   ProviderInstanceId,
+  ThreadId,
   type FixLocation,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -160,6 +161,96 @@ test(
       for (const entry of [worker, owner]) {
         await use((rpc) => rpc[WS_METHODS.botsWrite]({ type: "enable", ...entry, enabled: false }));
       }
+    }
+  },
+);
+
+test(
+  "A Lead can review a daily check and still stop its private worker after completing the goal",
+  WEB,
+  async ({ t3, app, screen, browser }) => {
+    const project = await t3.project("Receipts", { "cart.ts": initial });
+    const main = await t3.thread({
+      project,
+      title: "Ship receipts",
+      messages: ["Prepare a release"],
+    });
+    const location = { kind: "thread", threadId: ThreadId.make(main.threadId) } as const;
+    const { use, create, feed } = session(app.baseUrl ?? "");
+    const worker = await create("Receipt QA", "approval");
+    const watch = () =>
+      use((rpc) =>
+        rpc[WS_METHODS.watchProject](location).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+      );
+    const button = (name: string) => screen.getByRole("button", name, { exact: true });
+    const tools = async (name: string) => {
+      await button("Lead").click();
+      await button("More Lead actions").click();
+      await screen.getByRole("menuitem", name, { exact: true }).click();
+    };
+    try {
+      await browser.setViewport({ width: 1360, height: 900 });
+      await t3.open(main);
+      await button("Thread actions for Ship receipts").click();
+      await screen.getByRole("menuitem", "Promote to Lead", { exact: true }).click();
+      await screen.getByRole("textbox", "Goal").fill("Review receipts");
+      await button("Promote to Lead").click();
+      await tools("Daily check");
+      await expect(screen.getByRole("combobox", "Target project")).toBeDisabled();
+      await screen.getByRole("checkbox", "Check a file").click();
+      await screen.getByRole("textbox", "File path").fill("cart.ts");
+      await screen.getByRole("textbox", "Exact text").fill("total = 50");
+      await button("Review daily check").click();
+      await button("Start daily check").waitFor();
+      const approval = await watch();
+      if (approval.kind !== "watch") throw new Error("Expected an inactive review");
+      expect(approval.plan.state).toBe("review");
+      expect(approval.plan.owner.kind).toBe("thread");
+      expect(approval.plan.workspaceRoot).toBe(project);
+      expect(approval.report).toBeNull();
+      await app.screenshot("lead-review");
+      await browser.setViewport({ width: 390, height: 844 });
+      await expect(button("Decline")).toBeEnabled();
+      await app.screenshot("lead-review-narrow");
+      await button("Decline").click();
+      await button("Review daily check").waitFor();
+      expect((await watch()).kind).toBe("empty");
+      await screen.getByRole("region", "Daily check").getByRole("button", "Close").click();
+      await browser.setViewport({ width: 1360, height: 900 });
+      await tools("Fix a project");
+      await screen.getByRole("textbox", "Bug report").fill(task);
+      await screen.getByRole("combobox", "Coding bot").click();
+      await screen.getByRole("option", "Receipt QA").click();
+      await button("Review request").click();
+      await button("Approve once").click();
+      await screen
+        .getByRole("region", "Project repair")
+        .getByText("Waiting for you")
+        .waitFor({ timeout: 45000 });
+      const started = await feed(location);
+      if (started.phase !== "launched" || !started.threadId)
+        throw new Error("Expected an approved repair");
+      const threadId = started.threadId;
+      await button("Lead").click();
+      await button("Mark complete").click();
+      await button("Reopen goal").waitFor();
+      await button("Close Lead details").click();
+      const restricted = screen.getByText("Access changed. You can still stop this run.");
+      await restricted.waitFor();
+      await expect(screen.getByRole("region", "Project repair")).toHaveCount(0);
+      expect(await feed(location)).toEqual({
+        phase: "restricted",
+        id: started.id,
+        createdAt: started.createdAt,
+      });
+      await app.screenshot("lead-restricted");
+      await button("Stop").click();
+      await expect(restricted).toHaveCount(0);
+      const result = await use((rpc) => rpc[actions.getThreadProjection]({ threadId }));
+      expect(result.runs.map((run) => run.id)).toEqual([started.runId]);
+      expect(["interrupted", "cancelled"]).toContain(result.runs[0]!.status);
+    } finally {
+      await use((rpc) => rpc[WS_METHODS.botsWrite]({ type: "enable", ...worker, enabled: false }));
     }
   },
 );
