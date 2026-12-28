@@ -8,6 +8,7 @@ import {
   EventId,
   ProjectId,
   ProviderInstanceId,
+  RunId,
   ThreadId,
   type OrchestrationV2AppThread,
   type ThreadLeadWrite,
@@ -321,4 +322,46 @@ it.effect("retiring a project removes its roles and links even if it is later re
     yield* write(promote("b", ["a", "c", "d"], 3));
     assert.equal((yield* snapshot).leads.length, 1);
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "keeps the assigned run across edits and excludes unconfirmed launches from navigation",
+  () =>
+    Effect.gen(function* () {
+      const { sql, write, read } = yield* setup;
+      yield* write(promote("a", ["b", "c"]));
+      const assignment = {
+        requestId: "4fd566b0-facc-4512-bbed-3ac7f4bf90d8",
+        task: "Inspect navigation",
+        bot: null,
+        instanceId: ProviderInstanceId.make("codex"),
+        model: "gpt-5",
+      };
+      yield* sql`INSERT INTO thread_lead_launches VALUES (${assignment.requestId}, 'a', 'approved')`;
+      yield* sql`UPDATE thread_lead_links SET worker_json = ${JSON.stringify(assignment)}`;
+      yield* sql`UPDATE thread_lead_links SET run_id = 'original' WHERE thread_id = 'b'`;
+      yield* sql`INSERT INTO orchestration_v2_projection_runs
+      (run_id,thread_id,ordinal,provider,status,requested_at,payload_json) VALUES
+      ('original','b',1,'codex','failed','2026-01-01','{}'),
+      ('later','b',2,'codex','completed','2026-01-02','{}')`;
+      const lead = (yield* read).leads[0]!;
+      assert.deepEqual(lead.linkedThreadIds, [thread("b").threadId]);
+      assert.deepEqual(lead.workers, [
+        {
+          ...assignment,
+          threadId: thread("b").threadId,
+          runId: RunId.make("original"),
+          status: "failed",
+        },
+        { ...assignment, threadId: null, runId: null, status: null },
+      ]);
+      yield* write({
+        ...promote("a", [], 1),
+        change: { type: "edit", goal: "Check again", links: [thread("b"), thread("d")] },
+      });
+      assert.deepEqual((yield* read).leads[0]?.workers, lead.workers?.slice(0, 1));
+      yield* write({ ...promote("a", [], 2), change: { type: "stop" } });
+      assert.deepEqual(yield* sql`SELECT * FROM thread_lead_launches`, []);
+      assert.lengthOf(yield* sql`SELECT * FROM orchestration_v2_projection_runs`, 2);
+    }).pipe(Effect.provide(layer)),
 );

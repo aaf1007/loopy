@@ -3,14 +3,42 @@ import {
   NonNegativeInt,
   PositiveInt,
   ProjectId,
+  RunId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { BotSummary } from "./bots.ts";
+import { OrchestrationV2RunStatus } from "./orchestrationV2.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 import { ScopedThreadRef } from "./environment.ts";
 
 export const LEAD_GOAL_LIMIT = 500;
 export const LEAD_LINK_LIMIT = 100;
 const Goal = TrimmedNonEmptyString.check(Schema.isMaxLength(LEAD_GOAL_LIMIT));
+
+const LEAD_TASK_LIMIT = 500;
+const Task = TrimmedNonEmptyString.check(Schema.isMaxLength(LEAD_TASK_LIMIT));
+const RequestId = Schema.String.check(Schema.isUUID());
+const WorkerBot = Schema.Struct({
+  id: BotSummary.fields.id,
+  revision: PositiveInt,
+});
+
+export const LeadAssignment = Schema.Struct({
+  requestId: RequestId,
+  task: Task,
+  bot: Schema.NullOr(Schema.Struct({ ...WorkerBot.fields, name: BotSummary.fields.name })),
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString,
+});
+
+const LeadWorker = Schema.Struct({
+  ...LeadAssignment.fields,
+  threadId: Schema.NullOr(ThreadId),
+  runId: Schema.NullOr(RunId),
+  status: Schema.NullOr(OrchestrationV2RunStatus),
+});
+export type LeadWorker = typeof LeadWorker.Type;
 
 export const ThreadLead = Schema.Struct({
   threadId: ThreadId,
@@ -19,6 +47,7 @@ export const ThreadLead = Schema.Struct({
   goal: Goal,
   completed: Schema.Boolean,
   linkedThreadIds: Schema.Array(ThreadId),
+  workers: Schema.optionalKey(Schema.Array(LeadWorker)),
 });
 export type ThreadLead = typeof ThreadLead.Type;
 
