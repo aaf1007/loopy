@@ -6,6 +6,7 @@ import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
+import { MobileHomeTools } from "../MobileHomeTools";
 import { MobileBriefSheet } from "./MobileBriefSheet";
 import { replyState } from "./replyState";
 import { type BriefRequest, useBrief } from "./useBrief";
@@ -35,6 +36,7 @@ function Slot({ children }: { children: ReactNode }) {
 }
 vi.mock("react-native", () => ({
   Modal: Slot,
+  Keyboard: { dismiss: vi.fn() },
   ScrollView: Slot,
   View: Slot,
   Pressable: ({ onPress, children }: { onPress: () => void; children: ReactNode }) => (
@@ -76,7 +78,15 @@ vi.mock("../../../components/ui/SelectionRow", () => ({
     </button>
   ),
 }));
-vi.mock("../../../state/entities", () => ({ useProjects: () => [] }));
+vi.mock("../../../state/entities", () => ({
+  useProjects: () => [],
+  useEnvironmentServerConfig: () => ({ environment: { capabilities: { botBrief: true } } }),
+}));
+vi.mock("../../threads/useOpenLinkedThread", () => ({ useOpenLinkedThread: () => vi.fn() }));
+vi.mock("../useMobileBotAccess", () => ({
+  useMobileBotAccess: () => ({ bot: useAtomValue(allowed) ? bot : null }),
+}));
+
 vi.mock("../../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({
     presentation: {
@@ -369,3 +379,55 @@ it("gates the mounted editor across backgrounding and revocation until a fresh s
   await click("Close");
   expect(close).toHaveBeenCalledOnce();
 });
+
+it.each([null, ThreadId.make("saved")])(
+  "keeps the brief open across revoked access until confirmed local discard in Home %s",
+  async (threadId) => {
+    setupHost();
+    const registry = AtomRegistry.make();
+    const node = document.createElement("div");
+    const root = createRoot(node);
+    const press = (label: string) =>
+      act(async () => {
+        const button = Array.from(node.querySelectorAll("button")).find((item) =>
+          item.textContent?.startsWith(label),
+        );
+        expect(button, label).toBeDefined();
+        button!.click();
+      });
+    try {
+      await act(async () =>
+        root.render(
+          <RegistryContext value={registry}>
+            <MobileHomeTools
+              selection={{ id: bot.id, home: true }}
+              threadId={threadId}
+              environmentId={EnvironmentId.make("home")}
+            />
+          </RegistryContext>,
+        ),
+      );
+      await press("Brief me");
+      await press("Test");
+      await press("Run once");
+      await press("Message");
+      const editor = node.querySelector("textarea")!;
+      act(() => {
+        editor.value = "private";
+        editor.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => registry.set(allowed, false));
+      expect(node.querySelector("textarea")).toBeNull();
+      expect(node.textContent).not.toContain("Original");
+      await press("Close");
+      expect(node.textContent).toContain("Discard unsaved replies?");
+      await press("Discard");
+      expect(node.textContent).not.toContain("Morning brief");
+      expect(host.botsBriefDraft).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      registry.dispose();
+      vi.unstubAllGlobals();
+    }
+  },
+);

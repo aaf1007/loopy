@@ -54,6 +54,7 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
     allowed &&
     capabilities?.botBrief &&
     current?.enabled &&
+    current.homeThreadId === bot.homeThreadId &&
     current.revision === bot.revision;
   const canUseApps = ready && canRead && canEdit && capabilities.briefApps;
   const accounts = useEnvironmentQuery(

@@ -1,3 +1,4 @@
+import { MobileHomeTools } from "../bots/MobileHomeTools";
 import { MobileLeadControl } from "../bots/MobileLead";
 import { StudioThreadControl } from "./StudioThreadControl";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
@@ -219,12 +220,13 @@ import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useThreadRewind } from "./useThreadRewind";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
-import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
+import type { BotSelection, OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 
 export interface ThreadDetailScreenProps {
   readonly header?: React.ReactNode;
   readonly draftMode?: {
+    readonly home?: BotSelection | undefined;
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
     readonly content: (
       headerInset: number,
@@ -948,6 +950,7 @@ function ThreadDetailBody(
     devicePreviews.length > 0 ||
     browserTabs.tabs.length > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
+  const homeSelection = props.draftMode ? props.draftMode.home : props.selectedThread.bot;
   const jumpEntryId = useThreadMessageJump({
     threadKey: selectedThreadKey,
     feed: selectedThreadFeed,
@@ -1757,6 +1760,14 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
                     />
+                    {homeSelection?.home ? (
+                      <MobileHomeTools
+                        key={JSON.stringify([props.environmentId, homeSelection.id])}
+                        selection={homeSelection}
+                        environmentId={props.environmentId}
+                        threadId={props.draftMode ? null : props.selectedThread.id}
+                      />
+                    ) : null}
                     {!props.draftMode &&
                     !props.selectedThread.bot?.home &&
                     props.serverConfig?.environment.capabilities.threadLeads ? (

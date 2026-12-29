@@ -1137,6 +1137,7 @@ export function NewTaskDraftScreen(props: {
           />
         }
         draftMode={{
+          home: draftBot?.home ? draftBot : undefined,
           content: heroViewport,
           controls: draftControls,
           editorRef: promptInputRef,
