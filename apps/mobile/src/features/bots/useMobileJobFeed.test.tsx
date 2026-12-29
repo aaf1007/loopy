@@ -1,0 +1,137 @@
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { EnvironmentId, ThreadId, type BotSelection } from "@t3tools/contracts";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vite-plus/test";
+import { useMobileJobFeed } from "./useMobileJobFeed";
+
+const home = { id: "home", home: true };
+const saved = ThreadId.make("saved");
+const origin = { ...home, kind: "home", revision: 2 };
+const job = { id: "project", jobId: "proof", origin, phase: "pending", threadId: null };
+const live = Atom.make("live");
+const active = Atom.make(true);
+const allowed = Atom.make(true);
+const bot = Atom.make({
+  id: "home",
+  revision: 2,
+  enabled: true,
+  homeThreadId: null as ThreadId | null,
+});
+const repairs = Atom.make(AsyncResult.success([{ job }], { waiting: true }));
+const checkouts = Atom.make(
+  AsyncResult.success({ results: [{ job: { ...job, phase: "proposed" } }] }, { waiting: true }),
+);
+const subscribe = vi.fn((_params: unknown) => repairs);
+const preview = vi.fn((_params: unknown) => checkouts);
+vi.mock("../../lib/appState", () => ({ useAppActive: () => useAtomValue(active) }));
+vi.mock("../../state/shell", () => ({ environmentShell: { statusAtom: () => live } }));
+vi.mock("../../state/presentation", () => ({
+  useEnvironmentPresentation: () => ({
+    presentation: {
+      connection: { phase: "connected" },
+      entry: { enabled: true, target: { label: "Host" } },
+      serverConfig: { environment: { capabilities: { projectRepairs: true, privateFixes: true } } },
+    },
+  }),
+}));
+vi.mock("../threads/MobileBots", () => ({
+  useMobileBots: () => ({ isSuccess: true, data: { bots: [useAtomValue(bot)] } }),
+}));
+vi.mock("../../state/server", () => ({
+  serverEnvironment: {
+    repairFeed: (params: unknown) => subscribe(params),
+    privateFixFeed: (params: unknown) => preview(params),
+    privateFixAction: { permissionAtom: () => allowed },
+    repairAction: { permissionAtom: () => allowed },
+  },
+}));
+
+function mount() {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  subscribe.mockClear();
+  preview.mockClear();
+  const registry = AtomRegistry.make();
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  function Feed(props: {
+    threadId: ThreadId | null;
+    home?: BotSelection | undefined;
+    lead?: boolean | undefined;
+  }) {
+    const feed = useMobileJobFeed({
+      environmentId: EnvironmentId.make("mac"),
+      threadId: props.threadId,
+      home: props.home,
+      isLead: !!props.lead,
+      enabled: true,
+    });
+    return [feed.items[0]?.job.phase, feed.results[0]?.job.phase, feed.unavailable && "hidden"]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return {
+    registry,
+    render: (threadId: ThreadId | null, selection?: BotSelection, isLead = false) =>
+      act(() =>
+        root.render(
+          <RegistryContext value={registry}>
+            <Feed threadId={threadId} home={selection} lead={isLead} />
+          </RegistryContext>,
+        ),
+      ),
+    text: () => node.textContent,
+    [Symbol.dispose]() {
+      act(() => root.unmount());
+      registry.dispose();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+it.each([null, saved])(
+  "uses the exact Home feed even before its first turn, then hides evidence when disconnected (%s)",
+  (threadId) => {
+    using view = mount();
+    const { registry } = view;
+    const owner = { ...registry.get(bot), homeThreadId: threadId };
+    registry.set(bot, owner);
+    view.render(threadId, home);
+    expect(view.text()).toBe("pending proposed");
+    for (const hook of [subscribe, preview])
+      expect(hook).toHaveBeenCalledWith({
+        environmentId: "mac",
+        input: { kind: "home", id: home.id },
+      });
+    act(() => registry.set(live, "connecting"));
+    expect(view.text()).toBe("hidden");
+    act(() => registry.set(live, "live"));
+    expect(view.text()).toBe("pending proposed");
+    for (const gate of [allowed, active]) {
+      act(() => registry.set(gate, false));
+      expect(view.text()).not.toContain("pending");
+      act(() => registry.set(gate, true));
+      expect(view.text()).toBe("pending proposed");
+    }
+    act(() => registry.set(bot, { ...owner, homeThreadId: ThreadId.make("other") }));
+    expect(view.text()).toBe("hidden");
+    act(() => registry.set(bot, { ...owner, revision: 3 }));
+    expect(view.text()).toBe("");
+  },
+);
+
+it("does not start a project repair feed in an ordinary chat, but keeps redacted Stop after the Lead ends", () => {
+  using view = mount();
+  view.render(saved);
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(view.text()).toBe("");
+  const restricted = { ...job, phase: "restricted" };
+  act(() => view.registry.set(repairs, AsyncResult.success([{ job: restricted }])));
+  view.render(saved, undefined, true);
+  expect(view.text()).toBe("restricted");
+  view.render(saved);
+  expect(view.text()).toBe("restricted");
+  view.render(ThreadId.make("other"));
+  expect(view.text()).toBe("");
+});
