@@ -36,6 +36,29 @@ export function whenRootNavigationReady(navigate: () => void): void {
   pendingUntilReady.push(navigate);
 }
 
+// Android can deliver a URL while the navigator is still mounting. Ignore an older
+// destination if another tap or an activity replacement superseded it.
+export function readyLinks(listen: (open: (url: string) => void) => () => void) {
+  let latest = 0;
+  return {
+    received: () => latest > 0,
+    subscribe(listener: (url: string) => void) {
+      let active = true;
+      const remove = listen((url) => {
+        if (!active) return;
+        const request = ++latest;
+        whenRootNavigationReady(() => {
+          if (active && request === latest) listener(url);
+        });
+      });
+      return () => {
+        active = false;
+        remove();
+      };
+    },
+  };
+}
+
 /** Wired to the container's `onReady`. */
 export function flushRootNavigationQueue(): void {
   for (const navigate of pendingUntilReady.splice(0)) {

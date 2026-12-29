@@ -273,7 +273,7 @@ export function ThreadLinkScreen({
     <ThreadScreenHost>
       {unavailable ? (
         <ThreadUnavailableScreen
-          detail={gt("Reconnect to the environment and try again.")}
+          detail={gt("Check your connection and whether you still have access to this thread.")}
           actionLabel={gt("Try again")}
           onAction={() => navigation.dispatch(StackActions.replace("ThreadLink", { destination }))}
         />

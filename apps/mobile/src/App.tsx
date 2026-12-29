@@ -104,6 +104,7 @@ import {
   attachRootNavigation,
   flushRootNavigationQueue,
   linkToRootPath,
+  readyLinks,
   whenRootNavigationReady,
   rootNavigationRef,
 } from "./lib/rootNavigation";
@@ -137,6 +138,15 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
   );
 }
 
+const acceptsLink = (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig());
+const links = readyLinks((open) => {
+  const subscription = Linking.addEventListener("url", ({ url }) => {
+    if (acceptsLink(url)) open(url);
+  });
+  return () => subscription.remove();
+});
+const hasLaunchTarget = () => links.received() || notifications.receivedNotification();
+
 const appLinking = {
   prefixes: [
     Linking.createURL("/"),
@@ -146,19 +156,21 @@ const appLinking = {
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },
-  filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
+  filter: acceptsLink,
+  subscribe: links.subscribe,
   getInitialURL: async () => {
-    const url = await Linking.getInitialURL();
+    const launch = await Linking.getInitialURL();
+    // On Android a second intent can arrive before JS subscribes. Expo retains
+    // that URL while React Native still reports the activity's original intent.
+    const url = Platform.OS === "android" ? (Linking.getLinkingURL() ?? launch) : launch;
+    if (links.received()) return null;
     if (url) return url;
     // A remembered selection is local navigation. A notification can arrive without a URL.
     if ((await notifications.initialResponse) !== "empty") return null;
-    const thread = await launchWorkspaceThread(notifications.receivedNotification);
+    const thread = await launchWorkspaceThread(hasLaunchTarget);
     if (thread) {
       whenRootNavigationReady(() => {
-        if (
-          !notifications.receivedNotification() &&
-          rootNavigationRef.getCurrentRoute()?.name === "Home"
-        ) {
+        if (!hasLaunchTarget() && rootNavigationRef.getCurrentRoute()?.name === "Home") {
           rootNavigationRef.dispatch(selectWorkspaceDetail({ name: "Thread", params: thread }));
         }
       });
