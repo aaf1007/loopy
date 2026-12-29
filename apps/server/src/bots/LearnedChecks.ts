@@ -61,7 +61,7 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
         if (project?.access !== conditions || offered.has(ref.key)) continue;
         if (!suggests(saved.notes, ref.key, project.access)) continue;
         offered.add(ref.key);
-        found.push({ ref, access: project.access, title: project.title });
+        found.push({ ref, access: project.access, title: project.title, setup: project.setup });
       }
       return found;
     });
@@ -79,8 +79,14 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       )).map((note) => [note.version, note.text]),
     );
     const rows: LearnedCheck[] = [];
-    for (const { ref, title } of yield* offers)
-      rows.push({ ...ref, projectTitle: title, check: yield* source(ref), status: "suggested" });
+    for (const { ref, title, setup } of yield* offers)
+      rows.push({
+        ...ref,
+        setup,
+        projectTitle: title,
+        check: yield* source(ref),
+        status: "suggested",
+      });
     for (const note of saved.notes) {
       const { access: _access, updatedAt: _updatedAt, status, version, ...ref } = note;
       const project = yield* access(note.projectId);
@@ -88,6 +94,7 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
         ...ref,
         version,
         projectTitle: project?.title ?? null,
+        ...(project ? { setup: project.setup, approvedSetupId: note.access } : {}),
         check: project ? yield* source(ref) : null,
       };
       if (status === "declined") rows.push({ ...shared, status });
@@ -106,6 +113,7 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
   const observe = Effect.fn("LearnedChecks.observe")(function* (
     id: string,
     note: LearnedNote | undefined,
+    reviewedSetup: string | undefined,
   ) {
     if (note?.status !== "active") return yield* conflict();
     if (note.kind !== "file")
@@ -118,8 +126,10 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
     const owner = { kind: "home" as const, id, revision: profile.revision };
     const { workspaceRoot } = yield* authority.scope(owner, note.projectId);
     const project = yield* access(note.projectId);
+    if (!project || (reviewedSetup !== undefined && reviewedSetup !== project.access))
+      return yield* conflict();
     const check = yield* source(note);
-    if (!project || !check) return yield* conflict();
+    if (!check) return yield* conflict();
     const { before, baseSha } = yield* checks.baseline(workspaceRoot, check);
     yield* authority.scope(owner, note.projectId);
     if (!before) return yield* conflict();
@@ -161,6 +171,7 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
         if (input.action === "decline") {
           return { revision: yield* bots.changeLearned(input, { action: "decline", ref, access }) };
         }
+        if (input.setupId !== access) return yield* conflict();
         const verify = verifyOffer(input.id, ref, access);
         return {
           revision: yield* bots.changeLearned(
@@ -174,7 +185,11 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       case "renew": {
         const { version } = input;
         const note = saved.notes.find((entry) => entry.version === version);
-        const { observation, access, baseSha } = yield* observe(input.id, note);
+        const { observation, access, baseSha } = yield* observe(
+          input.id,
+          note,
+          input.action === "renew" ? input.setupId : undefined,
+        );
         if (input.action === "check" || !observation.passed)
           return { revision: saved.revision, observation };
         const { revision, checkedAt: passedAt } = observation;

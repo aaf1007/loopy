@@ -116,7 +116,9 @@ const setup = Effect.gen(function* () {
     );
   const decide = (item: LearnedCheck, action: "accept" | "decline") => {
     const ref = { key: item.key, jobId: item.jobId, tested: item.revision };
-    return act(action === "accept" ? { action, ...ref, text } : { action, ...ref });
+    return act(
+      action === "accept" ? { action, ...ref, text, setupId: item.setup!.id } : { action, ...ref },
+    );
   };
   return {
     ...host,
@@ -283,6 +285,11 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     assert.deepEqual(yield* rows(), [], "A check cannot renew Keep under changed commands");
     yield* repairs.action({ action: "keep", id });
     assert.deepEqual(yield* rows(), ["suggested"]);
+    assert.strictEqual(
+      (yield* decide(early, "accept").pipe(Effect.flip)).code,
+      "conflict",
+      "An old review cannot approve the new setup on the same kept file",
+    );
     yield* decide((yield* read()).checks[0]!, "accept");
     const saved = (yield* read()).checks[0]!;
     assert.ok(saved.status === "active" && saved.current);
@@ -290,7 +297,13 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     yield* setCommand("make all");
     assert.deepEqual(yield* rows(), ["active"], "A pass from before the change is not offered");
     assert.deepInclude((yield* read()).checks[0], { current: false });
-    assert.isFalse((yield* act({ action: "renew", version })).observation?.passed);
+    const setupId = (yield* read()).checks[0]!.setup!.id;
+    assert.notStrictEqual(setupId, saved.setup!.id);
+    assert.strictEqual(
+      (yield* act({ action: "renew", version, setupId: saved.setup!.id }).pipe(Effect.flip)).code,
+      "conflict",
+    );
+    assert.isFalse((yield* act({ action: "renew", version, setupId })).observation?.passed);
     assert.deepInclude((yield* read()).checks[0], { current: false });
     state.project = true;
     assert.isTrue((yield* act({ action: "check", version })).observation?.passed);
@@ -304,7 +317,7 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
       ["suggested", "active"],
       "Only an explicit Keep can replace it",
     );
-    yield* act({ action: "renew", version });
+    yield* act({ action: "renew", version, setupId });
     assert.deepInclude((yield* read()).checks[0], {
       status: "active",
       current: true,

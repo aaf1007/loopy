@@ -50,12 +50,28 @@ function Conditions({ check, bot }: { check: LearnedCheck; bot: string }) {
           <span>{gt("Text match only. It does not test how the project behaves.")}</span>
         </>
       )}
+      {check.viewport && (
+        <span>
+          {check.viewport.width} × {check.viewport.height} px
+        </span>
+      )}
       <span>
         {gt("Last passed {time} · started from {commit}", {
           time: time(check.passedAt),
           commit: check.baseSha.slice(0, 8),
         })}
       </span>
+      {check.setup && (
+        <span>
+          {gt("Test {test} · Setup {setup}", {
+            test: check.test.slice(0, 8),
+            setup: check.setup.id.slice(0, 8),
+          })}
+          {check.approvedSetupId && check.approvedSetupId !== check.setup.id && (
+            <> · {gt("Previously {setup}", { setup: check.approvedSetupId.slice(0, 8) })}</>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -97,10 +113,15 @@ function CheckEditor({
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" disabled={pending || !text || invalid} onClick={() => onSave(text)}>
+        <Button
+          size="pill"
+          variant="inverse"
+          disabled={pending || !text || invalid}
+          onClick={() => onSave(text)}
+        >
           {save}
         </Button>
-        <Button size="sm" variant="ghost-muted" disabled={pending} onClick={onCancel}>
+        <Button size="pill" variant="ghost-muted" disabled={pending} onClick={onCancel}>
           {cancel}
         </Button>
       </div>
@@ -111,6 +132,8 @@ function CheckEditor({
 function Suggestion({ check, bot, learned }: { check: Suggested; bot: string; learned: Learned }) {
   const gt = useGT();
   const { key, jobId, revision: tested } = check;
+  if (!check.setup) return null;
+  const { id: setupId } = check.setup;
   const path = check.check?.path;
   const generic = gt(
     "After changing this file, ask for the saved file check and run the project’s own tests.",
@@ -135,19 +158,20 @@ function Suggestion({ check, bot, learned }: { check: Suggested; bot: string; le
         <p className="font-medium">{gt("Save this check for {bot}?", { bot })}</p>
         <p className="text-xs leading-5">
           {gt(
-            "You kept a result that passed. Only {bot} will remember this, only in this project, and only until the project folder, its scripts or {bot}’s apps change. It won’t start work or grant access.",
+            "You kept a passing result. Save the note for {bot} in this project only. It won’t start work or grant access.",
             { bot },
           )}
         </p>
       </div>
       <Conditions check={check} bot={bot} />
       <CheckEditor
+        key={JSON.stringify([jobId, tested, setupId])}
         initial={text}
         pending={learned.pending}
         save={gt("Save check")}
         cancel={gt("Don’t save")}
         onSave={(value) =>
-          void learned.submit({ action: "accept", key, jobId, tested, text: value })
+          void learned.submit({ action: "accept", key, jobId, tested, setupId, text: value })
         }
         onCancel={() => void learned.submit({ action: "decline", key, jobId, tested })}
       />
@@ -217,6 +241,60 @@ export function CheckSuggestion({
   );
 }
 
+function SetupReview({
+  setup,
+  bot,
+  pending,
+  onConfirm,
+}: {
+  setup: NonNullable<LearnedCheck["setup"]>;
+  bot: string;
+  pending: boolean;
+  onConfirm: (id: string) => void;
+}) {
+  const gt = useGT();
+  const [reviewing, setReviewing] = useState(false);
+  return reviewing ? (
+    <div className="grid w-full gap-2 rounded-xl bg-muted p-3 text-xs leading-5">
+      <p>
+        {gt("Current setup {setup} · Project scripts {scripts} · Tools {tools}", {
+          setup: setup.id.slice(0, 8),
+          scripts: setup.scripts,
+          tools: setup.tools,
+        })}
+      </p>
+      <p>
+        {gt(
+          "If the file passes, {bot} will use the note above with this setup. This reads one file and grants no access.",
+          { bot },
+        )}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        <Button
+          size="pill"
+          variant="inverse"
+          disabled={pending}
+          onClick={() => onConfirm(setup.id)}
+        >
+          {gt("Check and use again")}
+        </Button>
+        <Button
+          size="pill"
+          variant="ghost-muted"
+          disabled={pending}
+          onClick={() => setReviewing(false)}
+        >
+          {gt("Cancel")}
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <Button size="xs" variant="outline" disabled={pending} onClick={() => setReviewing(true)}>
+      {gt("Review setup")}
+    </Button>
+  );
+}
+
 function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learned: Learned }) {
   const gt = useGT();
   const [draft, setDraft] = useState<string | null>(null);
@@ -225,9 +303,11 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
   const { pending, submit } = learned;
   const seen = last?.version === version ? last : null;
   const readable = check.kind === "file" && check.check !== null;
-  const run = async (action: "check" | "renew") => {
+  const run = async (setupId?: string) => {
     setLast(null);
-    const observation = (await submit({ action, version }))?.observation;
+    const observation = (
+      await submit(setupId ? { action: "renew", version, setupId } : { action: "check", version })
+    )?.observation;
     if (observation) setLast({ ...observation, version });
   };
   return (
@@ -281,14 +361,18 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
         <div className="flex flex-wrap gap-1">
           {status === "active" && (
             <>
-              {readable && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => void run(check.current ? "check" : "renew")}
-                >
-                  {check.current ? gt("Check file") : gt("Check and use again")}
+              {readable && !check.current && check.setup && (
+                <SetupReview
+                  key={version + check.setup.id}
+                  setup={check.setup}
+                  bot={bot}
+                  pending={pending}
+                  onConfirm={(setupId) => void run(setupId)}
+                />
+              )}
+              {readable && check.current && (
+                <Button size="xs" variant="outline" disabled={pending} onClick={() => void run()}>
+                  {gt("Check file")}
                 </Button>
               )}
               <Button

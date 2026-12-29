@@ -18,6 +18,7 @@ export const LearnedCheckRef = Schema.Struct({
   baseSha,
   revision: Digest,
   passedAt: IsoDateTime,
+  viewport: Schema.optionalKey(CheckoutRun.fields.viewport),
 });
 export type LearnedCheckRef = typeof LearnedCheckRef.Type;
 
@@ -36,6 +37,10 @@ const View = {
   ...LearnedCheckRef.fields,
   /** Null once this host no longer offers the project. */
   projectTitle: Schema.NullOr(Schema.String),
+  setup: Schema.optionalKey(
+    Schema.Struct({ id: Digest, scripts: NonNegativeInt, tools: NonNegativeInt }),
+  ),
+  approvedSetupId: Schema.optionalKey(Digest),
   /** Read from the original request while the project is available. */
   check: Schema.NullOr(ProjectCheck),
 };
@@ -68,6 +73,7 @@ export const LearnedCheckAction = Schema.Union([
     ...Target,
     action: Schema.Literal("accept"),
     ...Suggestion,
+    setupId: Digest,
     text: LearnedCheckText,
   }),
   Schema.Struct({ ...Target, action: Schema.Literal("decline"), ...Suggestion }),
@@ -83,7 +89,8 @@ export const LearnedCheckAction = Schema.Union([
     version: Id,
   }),
   // "check" reads the project once. "renew" also approves the check under the current conditions.
-  Schema.Struct({ ...Target, action: Schema.Literals(["check", "renew"]), version: Id }),
+  Schema.Struct({ ...Target, action: Schema.Literal("check"), version: Id }),
+  Schema.Struct({ ...Target, action: Schema.Literal("renew"), version: Id, setupId: Digest }),
   Schema.Struct({ ...Target, action: Schema.Literals(["pause", "resume"]) }),
 ]);
 export type LearnedCheckAction = typeof LearnedCheckAction.Type;

@@ -372,6 +372,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
           kind: "checkout",
           conditions,
           test: checkId,
+          viewport: current.proof.after.viewport,
           passedAt: finishedAt,
           projectId,
           jobId,

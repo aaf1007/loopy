@@ -1309,6 +1309,7 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
     key: "b".repeat(64),
     kind: "file" as const,
     test: "c".repeat(64),
+    setup: { id: "a".repeat(64), scripts: 1, tools: 0 },
     projectId: PROJECT_ID,
     projectTitle: "Storefront",
     jobId: id,
@@ -1399,6 +1400,7 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
       key: ref.key,
       jobId: id,
       tested: passed.revision,
+      setupId: ref.setup.id,
       text: "After a cart change, ask for this check.",
     },
   ]);
@@ -1439,7 +1441,28 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
 
   await act(async () => publish([{ ...saved, text: "Old conditions", current: false }]));
   await expect.element(memory.getByText("Not in use · needs a new pass")).toBeVisible();
+  const beforeReview = changes.length;
+  await button("Review setup").click();
   await expect.element(button("Check and use again")).toBeVisible();
+  const changedSetup = { id: "f".repeat(64), scripts: 2, tools: 5 };
+  await act(async () =>
+    publish(
+      [{ ...saved, text: "Old conditions", current: false, setup: changedSetup }],
+      state.revision,
+    ),
+  );
+  await expect.element(button("Check and use again")).not.toBeInTheDocument();
+  await button("Review setup").click();
+  await expect.element(memory.getByText(/Current setup ffffffff/)).toBeVisible();
+  expect(changes).toHaveLength(beforeReview);
+  await button("Check and use again").click();
+  expect(changes.at(-1)).toEqual({
+    ...target,
+    action: "renew",
+    revision: state.revision,
+    version,
+    setupId: changedSetup.id,
+  });
   await act(async () => publish([{ ...ref, status: "declined", version }]));
   await expect.element(memory.getByText("No saved checks.", { exact: false })).toBeVisible();
   await memory.getByText("Forgotten and unsaved checks (1)").click();
@@ -1533,6 +1556,8 @@ it("calls only the kept checkout check a regression test and can decline it", as
     projectTitle: job.projectTitle,
     baseSha: job.baseSha,
     test: proof!.after.checkId,
+    setup: { id: "e".repeat(64), scripts: 0, tools: 0 },
+    viewport: proof!.after.viewport,
     revision: proof!.after.revision,
     passedAt: proof!.after.finishedAt,
     check: null,
@@ -1553,6 +1578,7 @@ it("calls only the kept checkout check a regression test and can decline it", as
   await expect.element(status).toBeVisible();
   if (status.element().getAttribute("aria-expanded") === "false") await status.click();
   await expect.element(offer.getByText(/^Browser regression test/)).toBeVisible();
+  await expect.element(offer.getByText(/× \d+ px/)).toBeVisible();
   await expect.element(offer.getByText(/^Text match only/)).not.toBeInTheDocument();
   await offer.getByRole("button", { name: "Don’t save" }).click();
   expect(changes).toEqual([

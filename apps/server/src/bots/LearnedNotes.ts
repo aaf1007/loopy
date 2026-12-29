@@ -163,10 +163,16 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
     const project = Option.getOrNull(yield* projects.get(projectId));
     if (!project || project.archivedAt !== null) return null;
     const { grants } = yield* store.profile(botId);
+    const access = accessOf(project, grants, yield* store.connectors());
     return {
       title: project.title,
       workspaceRoot: project.workspaceRoot,
-      access: accessOf(project, grants, yield* store.connectors()),
+      access,
+      setup: {
+        id: access,
+        scripts: project.scripts.length,
+        tools: grants.reduce((count, grant) => count + grant.tools.length, 0),
+      },
     };
   }, Effect.mapError(failure));
 
