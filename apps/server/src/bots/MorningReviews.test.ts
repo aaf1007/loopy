@@ -93,6 +93,7 @@ const setup = Effect.gen(function* () {
   });
   const routes = [route("old", "18:00"), route("urgent", "16:00")];
   let enabled = true;
+  let ownerValid = true;
   let grants = 0;
   let source = inbox;
   const reader = makeReader(
@@ -114,6 +115,7 @@ const setup = Effect.gen(function* () {
       reader,
       checks: { ...check, browserReady },
       authority: {
+        verifyOwner: () => (ownerValid ? Effect.undefined : Effect.fail(denied())),
         access: () =>
           enabled
             ? Effect.succeed({
@@ -157,6 +159,9 @@ const setup = Effect.gen(function* () {
     disable: () => {
       enabled = false;
     },
+    removeOwner: () => {
+      ownerValid = false;
+    },
     rotate: () => {
       source = { ...source, revision: 2 };
     },
@@ -178,6 +183,7 @@ it.effect(
           reader,
           checks: check,
           authority: {
+            verifyOwner: () => Effect.undefined,
             access: () =>
               Effect.succeed({
                 workspaceRoot: target.workspaceRoot,
@@ -397,6 +403,7 @@ it.effect.each(["pending", "verified"] as const)(
         reader,
         checks: check,
         authority: {
+          verifyOwner: () => Effect.undefined,
           access: () =>
             Effect.succeed({
               workspaceRoot: target.workspaceRoot,
@@ -762,6 +769,45 @@ it.effect(
     }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect("keeps only Pause and Revoke for the same owner after the source changes", () =>
+  Effect.gen(function* () {
+    const { approve, read, rotate } = yield* setup;
+    const { service, ref } = yield* approve(() => Effect.die("no preparation"));
+    rotate();
+    assert.deepEqual(yield* read(service), {
+      plan: null,
+      report: null,
+      restricted: { ...ref, owner: home, state: "active" },
+    });
+    yield* service.decide({ ...request, source: { ...inbox, revision: 2 } }).pipe(Effect.flip);
+    yield* service.decide({ ...ref, action: "pause" });
+    assert.deepEqual(yield* read(service), {
+      plan: null,
+      report: null,
+      restricted: { id: ref.id, revision: 3, owner: home, state: "paused" },
+    });
+    yield* service.decide({ ...ref, action: "revoke" }).pipe(Effect.flip);
+    yield* service.decide({ id: ref.id, revision: 3, action: "resume" }).pipe(Effect.flip);
+    yield* service.decide({ id: ref.id, revision: 3, action: "revoke" });
+    assert.deepEqual(yield* read(service), { plan: null, report: null });
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("withholds plan controls from a replacement owner", () =>
+  Effect.gen(function* () {
+    const { approve, read, disable, removeOwner } = yield* setup;
+    const { service, ref } = yield* approve();
+    disable();
+    assert.deepEqual(yield* read(service), {
+      plan: null,
+      report: null,
+      restricted: { ...ref, owner: home, state: "active" },
+    });
+    removeOwner();
+    assert.deepEqual(yield* read(service), { plan: null, report: null });
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.effect("ignores untrusted, ambiguous, outdated and cross-scope queue metadata", () =>
   Effect.gen(function* () {
     const { approve, routes } = yield* setup;
@@ -821,6 +867,8 @@ it.effect("expires a pending review and rejects an old agreement after seven day
     const service = yield* create();
     yield* service.decide(request);
     const plan = (yield* read(service)).plan!;
+    yield* service.decide(request).pipe(Effect.flip);
+    assert.deepEqual((yield* read(service)).plan, plan);
     yield* at("13:55");
     yield* service
       .decide({ action: "confirm", id: plan.id, revision: plan.revision })
@@ -830,7 +878,7 @@ it.effect("expires a pending review and rejects an old agreement after seven day
     yield* TestClock.adjust("7 days");
     yield* current.decide({ action: "read", ...ref }).pipe(Effect.flip);
     yield* current.windows.advance(ref).pipe(Effect.flip);
-    assert.isNull((yield* read(current)).report);
+    assert.deepEqual(yield* read(current), { plan: null, report: null });
   }).pipe(Effect.provide(checkoutLayer)),
 );
 

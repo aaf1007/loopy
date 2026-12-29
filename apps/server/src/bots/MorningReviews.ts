@@ -69,7 +69,7 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
 }: {
   reader: BriefReader;
   runner?: MorningWindows.ContainedPreparation;
-  authority: Pick<Effect.Success<typeof makeAuthority>, "access" | "changes">;
+  authority: Pick<Effect.Success<typeof makeAuthority>, "access" | "changes" | "verifyOwner">;
   checks: Pick<
     Effect.Success<typeof makeChecks>,
     "preflight" | "preparationSetup" | "browserReady"
@@ -154,6 +154,19 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     const calendar = input.calendar ? find(input.calendar) : null;
     if (!source || source.kind !== "mail" || (input.calendar && calendar?.kind !== "calendar"))
       return yield* denied();
+    const previous = (yield* get(owner))?.plan;
+    if (previous && previous.expiresAt > (yield* nowIso)) {
+      const old = previous.owner;
+      const sameOwner =
+        old.kind === "home" && owner.kind === "home"
+          ? old.revision === owner.revision
+          : old.kind === "thread" &&
+            owner.kind === "thread" &&
+            old.leadRevision === owner.leadRevision;
+      // Losing a source never consents to replacing an active or paused plan.
+      if (sameOwner && (previous.state !== "review" || (yield* Effect.isSuccess(check(previous)))))
+        return yield* conflict();
+    }
     const { projectTitle, workspaceRoot } = yield* authority.access(
       { origin: owner, projectId, worker: null, source: "support", guest: true, access: "repair" },
       "launch",
@@ -165,12 +178,6 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
           Effect.orElseSucceed(() => undefined),
         )
       : undefined;
-    const previous = yield* get(owner);
-    if (previous && !(yield* Effect.isSuccess(check(previous.plan))))
-      yield* write(
-        { ...previous.plan, state: "revoked", revision: previous.plan.revision + 1 },
-        null,
-      );
     const id = yield* random.uuidV4();
     const expiresAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes: 10 }));
     const plan: MorningReview = {
@@ -189,7 +196,15 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
       baseSha,
     };
     yield* check(plan);
-    yield* write(plan, null);
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        if (previous) {
+          yield* write({ ...previous, state: "revoked", revision: previous.revision + 1 }, null);
+          yield* windows.interrupt(previous.id);
+        }
+        yield* write(plan, null);
+      }),
+    );
   });
   const reportFor = (plan: MorningReview, at: DateTime.Utc) =>
     readMorning(
@@ -318,6 +333,17 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
         ),
       ),
     );
+  const controlsOnly = Effect.fn("MorningReviews.controlsOnly")(
+    function* (plan: MorningReview) {
+      const { id, revision, state, owner } = plan;
+      if (state !== "active" && state !== "paused") return empty;
+      yield* authority.verifyOwner(scopeOf(plan), "launch");
+      yield* current(plan);
+      if (plan.expiresAt <= (yield* nowIso)) return empty;
+      return { ...empty, restricted: { id, revision, state, owner } } satisfies MorningSnapshot;
+    },
+    Effect.orElseSucceed(() => empty),
+  );
   const observe = (owner: FixLocation) =>
     updates.stream(key(owner), get(owner)).pipe(
       Stream.switchMap((row) => {
@@ -352,13 +378,14 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
           }
           yield* current(plan);
           return { plan, report };
-        }).pipe(Effect.orElseSucceed(() => empty));
+        }).pipe(Effect.catch(() => controlsOnly(plan)));
         return Stream.merge(Stream.merge(authority.changes, reader.changes), expire(plan)).pipe(
           Stream.mapEffect(() => refresh),
         );
       }),
-      Stream.map(({ plan, report }): MorningSnapshot => {
-        if (!plan) return empty;
+      Stream.map((snapshot): MorningSnapshot => {
+        const { plan, report } = snapshot;
+        if (!plan) return snapshot;
         const times = report
           ? [
               report.observedAt,

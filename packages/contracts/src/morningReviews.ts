@@ -74,6 +74,13 @@ export const MorningReport = Schema.Struct({
 export type MorningReport = typeof MorningReport.Type;
 export const MorningSnapshot = Schema.Struct({
   plan: Schema.NullOr(MorningReview),
+  restricted: Schema.optionalKey(
+    Schema.Struct({
+      ...Ref,
+      owner: FixOrigin,
+      state: Schema.Literals(["active", "paused"]),
+    }),
+  ),
   report: Schema.NullOr(MorningReport),
 });
 export type MorningSnapshot = typeof MorningSnapshot.Type;

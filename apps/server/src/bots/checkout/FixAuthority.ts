@@ -84,13 +84,9 @@ export const make = Effect.gen(function* () {
   const script = new URL("../../../scripts/dev-replay-agent.ts", import.meta.url);
   const parent = path.join(config.stateDir, "checkout-workers");
   const worktree = (jobId: string) => path.join(parent, jobId);
-  const access = Effect.fn("FixAuthority.access")(
-    function* (input: FixProposal, use: Use) {
+  const verifyOwner = Effect.fn("FixAuthority.verifyOwner")(
+    function* ({ origin, projectId }: FixProposal, use: Use) {
       if (config.devUrl === undefined) return yield* unsupported();
-      const { projectId, worker, origin } = input;
-      const project = Option.getOrNull(yield* projects.get(projectId));
-      if (!project || project.archivedAt !== null || project.deletedAt !== null)
-        return yield* denied();
       if (origin.kind === "home") yield* bots.requireRevision(origin);
       if (origin.kind === "thread") {
         const thread = yield* threads.getThreadShell(origin.threadId);
@@ -110,6 +106,17 @@ export const make = Effect.gen(function* () {
             return yield* denied();
         }
       }
+    },
+    Effect.mapError((cause) => (isBotError(cause) ? cause : denied())),
+  );
+  const access = Effect.fn("FixAuthority.access")(
+    function* (input: FixProposal, use: Use) {
+      if (config.devUrl === undefined) return yield* unsupported();
+      const { projectId, worker, origin } = input;
+      const project = Option.getOrNull(yield* projects.get(projectId));
+      if (!project || project.archivedAt !== null || project.deletedAt !== null)
+        return yield* denied();
+      yield* verifyOwner(input, use);
       let workerName: string | null = null;
       if (worker) {
         if (origin.kind === "home" && worker.id === origin.id) return yield* denied();
@@ -177,6 +184,7 @@ export const make = Effect.gen(function* () {
   );
   return {
     access,
+    verifyOwner,
     check,
     conditions: bots.learnedConditions,
     worktree,
