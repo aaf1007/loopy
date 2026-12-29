@@ -33,7 +33,7 @@ export function MorningControl(props: Props) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const title = gt("Morning plan");
+  const title = props.plan.state === "paused" ? gt("Morning plan paused") : gt("Morning plan");
   return (
     <>
       <Pressable
@@ -44,9 +44,7 @@ export function MorningControl(props: Props) {
           setOpen(true);
         }}
       >
-        <Text className="font-t3-medium text-sm text-foreground">
-          {props.plan.state === "paused" ? gt("Morning plan paused") : title}
-        </Text>
+        <Text className="font-t3-medium text-sm text-foreground">{title}</Text>
       </Pressable>
       {open && (
         <Modal visible presentationStyle="pageSheet" animationType="slide" onRequestClose={close}>

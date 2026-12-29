@@ -112,6 +112,8 @@ it("keeps only controls after the source changes with the sheet open", async () 
   await calls[0]!.succeed({});
   card.rerender(restricted("paused", 4));
   expect(card.buttons()).toEqual(["Morning plan paused", "Revoke"]);
+  // Both the opener and the sheet identify the state after a pause on another device.
+  expect(card.text().match(/Morning plan paused/g)).toHaveLength(2);
   await card.tap("Revoke");
   await card.tap("Revoke plan");
   expect(calls[1]!.input).toEqual({ id, revision: 4, action: "revoke" });
