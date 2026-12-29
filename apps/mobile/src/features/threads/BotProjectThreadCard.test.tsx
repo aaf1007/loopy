@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  ActivityIndicator: () => null,
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Pressable: ({ children, onPress }: { children: ReactNode; onPress: () => void }) => (
     <button type="button" onClick={onPress}>
@@ -20,6 +21,7 @@ vi.mock("react-native", () => ({
     </button>
   ),
 }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
@@ -110,7 +112,10 @@ it("links to the project thread and the PR on the target project, and reflects c
   expect(card.container.textContent).toContain("Fix the sidebar");
   expect(card.container.textContent).toContain("Working");
   expect(card.container.textContent).toContain("Loopy");
-  const [thread, pr] = card.container.querySelectorAll("button");
+  const [thread, openCode, pr] = card.container.querySelectorAll("button");
+  expect(openCode?.textContent).toBe("Open in Code");
+  act(() => openCode!.click());
+  expect(fixture.openThread).toHaveBeenCalledExactlyOnceWith(target);
   act(() => thread!.click());
   act(() => pr!.click());
   expect(fixture.openThread).toHaveBeenCalledWith(target);
@@ -171,6 +176,7 @@ it.each([
       },
     });
     expect(card.container.textContent).toContain(label);
+    expect(card.container.textContent).toContain("Open in Code");
     expect(card.container.textContent).not.toMatch(/New error|#19|Needs your answer/);
     expect(fixture.requests).not.toHaveBeenCalled();
   },

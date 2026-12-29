@@ -22,6 +22,8 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { cn } from "../../lib/cn";
 import { useNavigateToPullRequest } from "../../native/useOpenPullRequest";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { environmentThreadDetails } from "../../state/threads";
@@ -100,25 +102,34 @@ function BotProjectThreadCard(props: {
   }
   const { status, anotherRun, requestId, error } = botProjectThreadDetails(shell, props);
   const title = shell.title;
+  const open = () => openLinkedThread(props.target);
+  const waiting = status === "needs_answer" || status === "needs_approval";
   return (
-    <View className="my-1 flex-row items-center rounded-[20px] border border-border bg-card-alt">
+    <View className="my-1 w-full max-w-[390px] gap-2 self-start rounded-[20px] bg-grouped-card p-3.5">
       <Pressable
         accessibilityRole="link"
         accessibilityHint={gt("Open {title}", { title })}
-        className="min-w-0 flex-1 gap-1 p-3 active:opacity-70"
-        onPress={() => openLinkedThread(props.target)}
+        className="min-w-0 gap-1 active:opacity-70"
+        onPress={open}
       >
         <Text numberOfLines={2} className="font-t3-medium text-base text-foreground">
           {title}
         </Text>
         {status === "unavailable" ? null : (
           <View className="flex-row items-center gap-2">
-            <Text className="shrink text-sm text-foreground-muted">{m(STATUS[status])}</Text>
-            {project ? (
-              <Text numberOfLines={1} className="min-w-0 flex-1 text-sm text-foreground-muted">
-                {project.title}
-              </Text>
-            ) : null}
+            <Text
+              accessibilityLiveRegion="polite"
+              className={cn(
+                "shrink text-sm font-t3-medium text-foreground-muted",
+                status === "done" && "text-adaptive-emerald-600-400",
+                (waiting || status === "failed") && "text-warning-foreground",
+              )}
+            >
+              {m(STATUS[status])}
+            </Text>
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-sm text-foreground-muted">
+              {project.title}
+            </Text>
           </View>
         )}
         {requestId !== null ? <ProjectRequest target={props.target} requestId={requestId} /> : null}
@@ -128,7 +139,16 @@ function BotProjectThreadCard(props: {
           </Text>
         ) : null}
       </Pressable>
-      {!anotherRun ? <ProjectPullRequest shell={shell} /> : null}
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Button
+          label={gt("Open in Code")}
+          accessibilityHint={gt("Open {title}", { title })}
+          tone="contrast"
+          size="inline"
+          onPress={open}
+        />
+        {!anotherRun ? <ProjectPullRequest shell={shell} /> : null}
+      </View>
     </View>
   );
 }
