@@ -28,6 +28,8 @@ import {
   WorkerHeading,
   WorkerLink,
 } from "./CardParts";
+import { CheckoutChecks, CheckoutSummary } from "./CheckoutEvidence";
+import { TryCheckout } from "./TryCheckout";
 import { useHostAction, useHostReady } from "./useHostAction";
 
 type ActionName = Exclude<FixAction["action"], "propose">;
@@ -139,6 +141,17 @@ function Card(props: MobileProofCardProps) {
         </Text>
       </View>
       <Reason job={job} />
+      {proof ? (
+        <>
+          <CheckoutSummary proof={proof} access={job.access} />
+          <TryCheckout
+            environmentId={environmentId}
+            job={job}
+            after={proof.after}
+            onRefresh={onRefresh}
+          />
+        </>
+      ) : null}
       {!proof && job.lastCheck ? (
         <Text textRole="caption" className="text-foreground-muted">
           {gt("Last recorded check · {time} · {revision}", {
@@ -208,6 +221,11 @@ function Card(props: MobileProofCardProps) {
       ) : null}
       {failure && (failure.action !== "stop" || active) ? (
         <Notice tone="danger" message={failure.message} />
+      ) : null}
+      {proof ? (
+        <Disclosure label={gt("Checks and changes")}>
+          <CheckoutChecks proof={proof} />
+        </Disclosure>
       ) : null}
       <Disclosure label={gt("Scope and worktree")}>
         {proposed ? null : <Limits job={job} label={label} />}

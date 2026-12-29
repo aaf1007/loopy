@@ -20,7 +20,7 @@ import { Notice } from "../../../components/ui/Notice";
 import { assetImageSource } from "../../../lib/assetImageSource";
 import { useDeadlinePassed } from "../../../lib/clock";
 import { cn } from "../../../lib/cn";
-import { useAssetUrlState } from "../../../state/assets";
+import { useAssetUrlState, type AssetUrlState } from "../../../state/assets";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../../state/server";
 import {
   Actions,
@@ -156,7 +156,12 @@ function Details(
   const canCheck = check !== null && job.phase === "launched" && item.status === "completed";
   const outcome = canCheck ? observation : undefined;
   const screenshot = proposed ? job.screenshot : null;
+  const asset = useAssetUrlState(
+    environmentId,
+    screenshot ? { _tag: "attachment", attachmentId: screenshot.id } : null,
+  );
   const [seen, setSeen] = useState<string | null>(null);
+  const unseen = screenshot !== null && (asset._tag !== "Success" || seen !== screenshot.id);
   const provider = <Provider environmentId={environmentId} selection={job.modelSelection} />;
   return (
     <CardFrame here={here}>
@@ -204,6 +209,7 @@ function Details(
         <ProposalScreenshot
           environmentId={environmentId}
           screenshot={screenshot}
+          asset={asset}
           onSeen={setSeen}
         />
       ) : null}
@@ -283,7 +289,7 @@ function Details(
           <Button
             label={gt("Approve once")}
             tone="contrast"
-            disabled={pending || (screenshot !== null && seen !== screenshot.id)}
+            disabled={pending || unseen}
             onPress={() => act("approve")}
           />
         ) : null}
@@ -322,12 +328,12 @@ function Details(
 function ProposalScreenshot(props: {
   readonly environmentId: EnvironmentId;
   readonly screenshot: Screenshot;
+  readonly asset: AssetUrlState;
   readonly onSeen: (id: string | null) => void;
 }) {
   const gt = useGT();
-  const { environmentId, screenshot, onSeen } = props;
+  const { environmentId, screenshot, asset, onSeen } = props;
   const resource = { _tag: "attachment" as const, attachmentId: screenshot.id };
-  const asset = useAssetUrlState(environmentId, resource);
   const [broken, setBroken] = useState<string | null>(null);
   const url = asset._tag === "Success" ? asset.url : null;
   if (url === null || url === broken)

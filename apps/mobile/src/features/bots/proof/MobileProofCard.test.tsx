@@ -27,6 +27,8 @@ vi.mock("../../../components/ui/Menu", () => ({
     </div>
   ),
 }));
+vi.mock("../../../components/ui/SegmentedControl", () => ({ SegmentedControl: () => null }));
+vi.mock("expo-image", async () => (await import("./cards.test-support")).expoImageMock);
 vi.mock("../../threads/MobileBots", () => ({ MobileBotBadge: () => null }));
 vi.mock("../../../state/presentation", async () => ({
   ...(await import("./cards.test-support")).presentationMock,
@@ -36,6 +38,7 @@ vi.mock("../../../state/server", async () => {
   return {
     serverEnvironment: {
       privateFixAction: hostCommand("action"),
+      privateFixTry: hostCommand("try"),
     },
   };
 });
@@ -109,7 +112,7 @@ const view = (
     {...handlers}
   />
 );
-const fixed = ["Open in Code", "Scope and worktree"];
+const fixed = ["Open in Code", "Try checkout", "Checks and changes", "Scope and worktree"];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -168,7 +171,23 @@ it.each<[Partial<FixJob>, FixResult["proof"], string, string[]]>([
   using card = mount(view(change, evidence));
   expect(card.status()).toBe(status);
   const shown = card.buttons().filter((name) => !fixed.includes(name!));
+  expect(card.button("Try checkout") !== undefined).toBe(evidence !== null);
   expect(shown).toEqual(actions);
+});
+
+it("reports failed checks from the evidence, not from the run", () => {
+  const failed = { ...proof, after: run("after", [5499, 5500, 5001]) } as unknown as typeof proof;
+  using card = mount(view({ phase: "failed" }, failed));
+  expect(card.status()).toBe("1 checks failed");
+  expect(card.text()).toContain("The $50 order still totals $55.00.");
+});
+
+it("shows the recorded totals and the change on request", async () => {
+  using card = mount(view({}, proof));
+  expect(card.text()).not.toContain("+total >= 5000");
+  await card.tap("Checks and changes");
+  expect(card.labels()).toContain("Subtotal $50.00, Before $55.00, After $50.00, Expected $50.00");
+  expect(card.text()).toContain("+total >= 5000");
 });
 
 it("closes a change request when another device replaces the result", async () => {
