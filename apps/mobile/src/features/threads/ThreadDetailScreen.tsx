@@ -226,6 +226,7 @@ import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input"
 
 export interface ThreadDetailScreenProps {
   readonly header?: React.ReactNode;
+  readonly homeBotName?: string | undefined;
   readonly draftMode?: {
     readonly home?: BotSelection | undefined;
     /** viewportHeight excludes the composer so draft chrome can resize it without feedback. */
@@ -1996,7 +1997,9 @@ function ThreadDetailBody(
                             ? props.activePendingApproval.supportsFeedback
                               ? gt("Send feedback to decline this request")
                               : gt("Send a message to decline and redirect the agent")
-                            : gt("Ask anything")
+                            : props.homeBotName
+                              ? gt("Message {name}…", { name: props.homeBotName })
+                              : gt("Ask anything")
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}

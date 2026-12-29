@@ -5,7 +5,11 @@ import { vcsActionLabelText } from "@t3tools/client-runtime/state/vcs";
 import { useGT, useMessages } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
-import { AuthFilesystemReadScope, AuthSourceControlWriteScope } from "@t3tools/contracts";
+import {
+  AuthFilesystemReadScope,
+  AuthSourceControlWriteScope,
+  type BotSummary,
+} from "@t3tools/contracts";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -21,7 +25,7 @@ export function DraftThreadHeader(props: {
   readonly thread: EnvironmentThreadShell;
   readonly project: EnvironmentProject;
   readonly cwd: string | null;
-  readonly title?: string | undefined;
+  readonly homeBot: BotSummary | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -54,7 +58,8 @@ export function DraftThreadHeader(props: {
       thread={props.thread}
       threadExists={false}
       threadCwd={props.cwd}
-      title={props.title ?? gt("New thread")}
+      title={props.homeBot ? gt("{name} · Home", { name: props.homeBot.name }) : gt("New thread")}
+      homeBot={props.homeBot}
       subtitle=""
       inspectorMode={null}
       onOpenFilesInspector={openFiles}

@@ -1098,6 +1098,7 @@ function ThreadRouteContent(
                 threadExists={selectedThreadCreation === null}
                 threadCwd={selectedThreadCwd}
                 title={homeBot ? gt("{name} · Home", { name: homeBot.name }) : selectedThread.title}
+                homeBot={homeBot}
                 subtitle={headerSubtitle}
                 status={threadStatusLabel}
                 gitControls={threadGitControlProps}
@@ -1115,6 +1116,7 @@ function ThreadRouteContent(
               />
             )
           }
+          homeBotName={homeBot?.name}
           canOperateThread={canOperateThread}
           selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
           selectedThreadDetailRef={selectedThreadDetailRef}

@@ -1,4 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { BotSummary } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -24,6 +25,7 @@ export function ThreadHeader(props: {
   readonly threadExists: boolean;
   readonly threadCwd: string | null;
   readonly title: string;
+  readonly homeBot: BotSummary | null;
   readonly subtitle: string;
   /** What the thread is waiting on, such as a reconnect. */
   readonly status?: string | null;
@@ -90,6 +92,7 @@ export function ThreadHeader(props: {
       {nameUnderBar ? (
         <ConversationName
           provider={provider}
+          homeBot={props.homeBot}
           title={props.title}
           status={props.status ?? null}
           detail={props.subtitle}
