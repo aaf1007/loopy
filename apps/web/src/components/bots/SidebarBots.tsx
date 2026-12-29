@@ -1,3 +1,10 @@
+import {
+  homeJob,
+  attentionFor,
+  type HomeJob,
+  type HomeJobStatus,
+  type Visibility,
+} from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
@@ -36,28 +43,6 @@ import { useCanFix } from "./usePrivateFix";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
-
-type HomeJob = BotSummary["checkout"] | BotSummary["repair"] | BotSummary["dailyCheck"];
-type HomeJobStatus = NonNullable<HomeJob>["status"];
-type Visibility = { demo: boolean; repairs: boolean; daily: boolean };
-
-function homeJob(bot: BotSummary, show: Visibility): HomeJob {
-  if (!bot.enabled) return;
-  const checkout = show.demo ? bot.checkout : undefined;
-  const repair = show.repairs ? bot.repair : undefined;
-  let job = repair ?? checkout;
-  if (repair && checkout) {
-    const priority =
-      attentionFor(checkout.status) !== attentionFor(repair.status)
-        ? attentionFor(repair.status)
-        : repair.updatedAt >= checkout.updatedAt;
-    job = priority ? repair : checkout;
-  }
-  const daily = show.daily ? bot.dailyCheck : undefined;
-  if (!daily || !job) return job ?? daily;
-  if (attentionFor(job.status) || job.status === "working") return job;
-  return attentionFor(daily.status) || daily.updatedAt > job.updatedAt ? daily : job;
-}
 
 type SidebarBotProps = {
   active: ScopedThreadRef | null;
@@ -352,20 +337,6 @@ function SidebarBot({
         </div>
       )}
     </>
-  );
-}
-
-function attentionFor(status: HomeJobStatus | undefined) {
-  return (
-    status === "approval" ||
-    status === "waiting" ||
-    status === "dailyReview" ||
-    status === "dailyAttention" ||
-    status === "repairFailed" ||
-    status === "fileFailed" ||
-    status === "failed" ||
-    status === "stale" ||
-    status === "unavailable"
   );
 }
 

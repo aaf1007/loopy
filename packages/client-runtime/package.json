@@ -275,6 +275,10 @@
       "types": "./src/queuedRunEdit.ts",
       "default": "./src/queuedRunEdit.ts"
     },
+    "./bot-jobs": {
+      "types": "./src/botJobs.ts",
+      "default": "./src/botJobs.ts"
+    },
     "./bot-mascots": {
       "types": "./src/botMascots.ts",
       "default": "./src/botMascots.ts"

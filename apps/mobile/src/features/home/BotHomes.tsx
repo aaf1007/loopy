@@ -1,3 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
+import { homeJob, attentionFor, type HomeJobStatus } from "@t3tools/client-runtime/bot-jobs";
+import { useEnvironmentPresentation } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
 import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
@@ -35,6 +39,22 @@ export function BotHomes({
   // A disabled bot keeps its Home here: lists leave Homes out, so this is the way back to it.
   const bots = data?.bots.filter((bot) => bot.homeThreadId || (bot.enabled && supportsHome));
   const launch = useOpenMobileHome(environmentId);
+  const { presentation: host } = useEnvironmentPresentation(environmentId);
+  const capabilities =
+    host?.connection.phase === "connected" && host.entry.enabled
+      ? host.serverConfig?.environment.capabilities
+      : null;
+  const visibility = {
+    repairs:
+      useAtomValue(serverEnvironment.repairAction.permissionAtom(environmentId)) &&
+      !!capabilities?.projectRepairs,
+    demo:
+      useAtomValue(serverEnvironment.privateFixAction.permissionAtom(environmentId)) &&
+      !!capabilities?.privateFixes,
+    daily:
+      useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId)) &&
+      !!capabilities?.projectWatches,
+  };
   if (!bots?.length) return null;
   return (
     <View className="w-full">
@@ -56,6 +76,7 @@ export function BotHomes({
             key={bot.id}
             environmentId={environmentId}
             bot={bot}
+            job={homeJob(bot, visibility)?.status}
             onPress={() => void launch(bot)}
           />
         ))}
@@ -135,10 +156,12 @@ export function useOpenMobileHome(environmentId: EnvironmentId) {
 function BotHomeChip({
   environmentId,
   bot,
+  job,
   onPress,
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: BotSummary;
+  readonly job: HomeJobStatus | undefined;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -147,6 +170,7 @@ function BotHomeChip({
   );
   const status = home ? resolveThreadListV2Status(home) : "ready";
   const mark =
+    attentionFor(job) ||
     status === "approval" ||
     status === "input" ||
     status === "request" ||
@@ -156,7 +180,7 @@ function BotHomeChip({
           label: gt("Needs you", { $context: "bot Home status: it waits on the user" }),
           className: "bg-warning-foreground",
         }
-      : status === "working"
+      : job === "working" || status === "working"
         ? { label: gt("Working"), className: "bg-adaptive-sky-600-400" }
         : null;
   const open = gt("Open {name} at Home", { name: bot.name });
