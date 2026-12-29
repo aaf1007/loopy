@@ -577,6 +577,57 @@ it.effect("refuses an approved setup after local project configuration changes",
   }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect("leaves overdue reports in the brief and prepares only the nearest open deadline", () =>
+  Effect.gen(function* () {
+    const { approve, routes, read } = yield* setup;
+    routes[0] = { ...routes[0]!, deadline: day("14:20") };
+    const started: string[] = [];
+    const { service, ref } = yield* approve(({ item }) =>
+      Effect.sync(() => {
+        started.push(item.entry);
+        return { jobId: "sample" };
+      }),
+    );
+    yield* at("14:30");
+    yield* service.windows.advance(ref);
+    assert.deepEqual(started, ["urgent"]);
+    yield* at("15:00");
+    yield* service.windows.advance(ref);
+    const { report } = yield* read(service);
+    assert.isTrue(report?.items.some((item) => item.entry === "old" && item.eligible));
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("stops before a later step if the selected deadline has elapsed", () =>
+  Effect.gen(function* () {
+    const { approve, routes } = yield* setup;
+    routes[1] = { ...routes[1]!, deadline: day("14:31") };
+    let changed = false;
+    const { service, ref } = yield* approve(({ check }) =>
+      Effect.gen(function* () {
+        yield* at("14:31");
+        yield* check;
+        changed = true;
+        return { jobId: "late" };
+      }),
+    );
+    yield* at("14:30");
+    assert.strictEqual((yield* service.windows.advance(ref))?.status, "interrupted");
+    assert.isFalse(changed);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("never reopens an older day after a later morning was recorded", () =>
+  Effect.gen(function* () {
+    const { approve } = yield* setup;
+    const { service, ref } = yield* approve(() => Effect.succeed({ jobId: "yesterday" }));
+    yield* TestClock.setTime(Date.parse("2026-03-09T15:00:00Z"));
+    assert.strictEqual((yield* service.windows.advance(ref))?.status, "missed");
+    yield* at("14:30");
+    assert.isNull(yield* service.windows.advance(ref));
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.effect("the host wakes with no client, then delivers once after a restart", () =>
   Effect.gen(function* () {
     const { approve, create, read } = yield* setup;

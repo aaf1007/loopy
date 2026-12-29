@@ -36,6 +36,13 @@ export function windowFor(instant: DateTime.Utc, timeZone: string) {
     now: DateTime.toEpochMillis(instant),
   };
 }
+// Overdue requests stay in the brief for a person to review.
+function nextIncident(report: MorningReport, now: number) {
+  return report.items.find(
+    (item) => item.eligible && (item.due === null || Date.parse(item.due) > now),
+  );
+}
+
 const encodeClaim = Schema.encodeEffect(
   Schema.fromJsonString(Schema.Array(Schema.Union([Schema.String, Schema.Number]))),
 );
@@ -71,6 +78,12 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
       yield* sql<Slot>`SELECT status,job_id,delivered_at FROM morning_windows WHERE agreement_id=${id} AND day=${day}`;
     return row;
   }, Effect.mapError(failure));
+  const latestWindow = Effect.fn("MorningWindows.latestWindow")(function* (id: string) {
+    const [row] = yield* sql<
+      Slot & { day: string }
+    >`SELECT day,status,job_id,delivered_at FROM morning_windows WHERE agreement_id=${id} ORDER BY day DESC LIMIT 1`;
+    return row;
+  }, Effect.mapError(failure));
   const interrupt = Effect.fn("MorningWindows.interrupt")(function* (id: string) {
     yield* sql`UPDATE morning_windows SET status='interrupted' WHERE agreement_id=${id} AND status='reserved'`;
   }, Effect.mapError(failure));
@@ -98,6 +111,7 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
       yield* sql`INSERT INTO morning_windows(agreement_id,day,revision,claim,started_at,cutoff,status)
     SELECT ${plan.id},${window.day},${plan.revision},${claim},${entry ? window.now : null},${window.cutoff},${status}
       FROM morning_reviews WHERE id=${plan.id} AND revision=${plan.revision} AND state='active'
+        AND NOT EXISTS (SELECT 1 FROM morning_windows WHERE agreement_id=${plan.id} AND day>${window.day})
     ON CONFLICT DO NOTHING RETURNING agreement_id`;
     return rows.length === 1;
   }, Effect.mapError(failure));
@@ -107,10 +121,12 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
     const window = windowFor(yield* DateTime.now, plan.timeZone);
     const { day, now, start, cutoff, delivery } = window;
     if (now < start) return null;
-    const previous = yield* read(plan.id, day);
+    const last = yield* latestWindow(plan.id);
+    if (last && last.day > day) return null;
+    const previous = last?.day === day ? last : undefined;
     if (!previous && now < cutoff) {
       const latest = yield* report(plan);
-      const first = latest.items.find((item) => item.eligible);
+      const first = nextIncident(latest, now);
       if (
         !runner ||
         !plan.checkoutSetup ||
@@ -119,22 +135,32 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
         !first ||
         latest.limited
       ) {
-        yield* reserve(plan, window, first ? "review" : "empty");
+        yield* reserve(
+          plan,
+          window,
+          latest.items.some((item) => item.eligible) ? "review" : "empty",
+        );
       } else {
         if (yield* reserve(plan, window, "reserved", first)) {
-          const deadline = Math.min(cutoff, now + 120_000);
+          const deadline = Math.min(
+            cutoff,
+            now + 120_000,
+            first.due ? Date.parse(first.due) : Infinity,
+          );
           const check = Effect.gen(function* () {
             const valid = yield* active(ref);
             yield* eligible(valid);
             const live = yield* report(valid);
-            const row = yield* read(plan.id, day);
-            const candidate = live.items.find((item) => item.eligible);
+            const row = yield* latestWindow(plan.id);
             yield* active(ref);
             const at = DateTime.toEpochMillis(yield* DateTime.now);
+            const candidate = nextIncident(live, at);
             if (
-              row?.status !== "reserved" ||
+              row?.day !== day ||
+              row.status !== "reserved" ||
               candidate?.entry !== first.entry ||
               candidate.entryRevision !== first.entryRevision ||
+              candidate.due !== first.due ||
               live.limited ||
               at < now ||
               at >= deadline
