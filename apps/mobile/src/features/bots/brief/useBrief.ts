@@ -110,6 +110,22 @@ export function useBrief(request: BriefRequest) {
       setZone(nextZone);
       setProjects(work);
       setApps(records);
+      // The sheet can unmount mid-write when the phone sleeps. Trust a fresh, scoped read before clearing an edit.
+      if (records && edits.length) {
+        for (const item of appItems(records, access, sources, edits) ?? []) {
+          const { saved, edit } = item;
+          if (
+            saved &&
+            edit &&
+            saved.version > edit.version &&
+            saved.text === edit.text &&
+            saved.entryRevision === edit.entryRevision &&
+            saved.calendarContext === edit.calendarContext &&
+            !!saved.checkoutChecked === (edit.evidence !== null)
+          )
+            onEdit(item, null);
+        }
+      }
       if ((!work && projectIds.length) || (!records && sources.length)) setNotice(failed);
       return true;
     });

@@ -289,7 +289,7 @@ it("serializes saves and keeps unconfirmed edits after losing access mid-write",
   expect(view.model.items[0]?.edit?.text).toBe("unsaved");
 });
 
-it("gates the mounted editor across backgrounding and revocation until a fresh source check", async () => {
+it.each([false, true])("recovers a saved reply after sleep (%s)", async (suspended) => {
   setupHost();
   const registry = AtomRegistry.make();
   const container = document.createElement("div");
@@ -361,8 +361,25 @@ it("gates the mounted editor across backgrounding and revocation until a fresh s
     version: 1,
     text: "edited privately",
   };
-  host.botsBriefDraft.mockResolvedValueOnce(success(saved));
+  const saving = Promise.withResolvers<unknown>();
+  host.botsBriefDraft.mockReturnValueOnce(saving.promise);
   await click("Keep");
+  if (suspended) act(() => registry.set(active, false));
+  await act(async () => {
+    saving.resolve(success(saved));
+    await saving.promise;
+  });
+  if (suspended) {
+    expect(editor()).toBeNull();
+    act(() => registry.set(active, true));
+    expect(editor()).toBeNull();
+    host.botsBriefApps.mockResolvedValueOnce(success({ ...brief, drafts: [saved] }));
+    await click("Run once");
+    expect(container.textContent).not.toContain("changed on another device");
+    if (!editor()) await click("Message");
+  }
+  expect(container.textContent).toContain("Kept reply");
+  expect(editor()?.value).toBe(saved.text);
   expect(host.botsBriefDraft.mock.lastCall?.[0].input.change).toEqual({
     type: "keep",
     text: "edited privately",
