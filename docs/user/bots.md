@@ -141,6 +141,7 @@ interrupt the run. When it finishes, choose **Check file** to test the condition
 worker’s worktree. **Run complete** means the worker finished. **File check passed**
 means Loopy found the expected text condition at the time shown. Use **Recheck**
 after the file changes. Review the diff and test the behavior before using the fix.
+To remember the check for next time, see [Save a check from a repair](#save-a-check-from-a-repair).
 
 Completing a Lead goal can hide a private worker's details while the worker is still
 running. Use **Stop** to interrupt it. Stopping or dismissing the card leaves the
@@ -208,6 +209,26 @@ find when the question includes a term from the note. **Forget** removes a note 
 recall. You can restore it or an earlier version from **Forgotten notes and earlier versions**.
 Previous messages and information already sent to a provider remain in those conversations.
 Start a new chat if you need a clean history.
+
+### Save a check from a repair
+
+After **File check passed**, choose **Keep locally** to mark that version as the one you
+want. The patch stays in its worktree. If a bot did the work, Loopy can then suggest a
+reusable check. In a Lead repair without a bot, there is no bot to remember it.
+
+Check the bot, project and last pass, edit the wording, then choose **Save check** or
+**Don’t save**. Keep customer details out of the wording. Loopy rejects commands, links and
+email addresses. Your bug report and screenshot are never copied into the check.
+
+Open the bot’s **Memory** to edit, forget or restore a check, or to turn off these suggestions.
+**Check file** tests the project’s current folder without starting a worker. In **Fix a project**,
+**Use a saved check** fills in the file condition. You still review and approve each request.
+
+A saved check applies to one bot in one project. If the project folder, its scripts or the
+bot’s apps change, Scout stops using it. Choose **Check and use again** to run it once more.
+It returns only if the file passes. For a checkout demo, keep a new passing result instead.
+
+A file check finds text in a file. It can’t tell you whether the project works.
 
 ## Connect a custom Jira MCP server
 
