@@ -13,6 +13,7 @@ import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
+import { RevokePlan } from "./RevokePlan";
 import { CheckFields, TargetProject, useTargetProject, validCheck } from "./ProjectFields";
 import { requestFix } from "./usePrivateFix";
 import type { useProjectWatch } from "./useProjectWatch";
@@ -186,14 +187,22 @@ export function WatchPanel({
               )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
-                size="pill"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => decision("revoke")}
-              >
-                {review ? gt("Decline") : gt("Revoke")}
-              </Button>
+              {review ? (
+                <Button
+                  size="pill"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => decision("revoke")}
+                >
+                  {gt("Decline")}
+                </Button>
+              ) : (
+                <RevokePlan
+                  key={plan.id + ":" + plan.revision}
+                  pending={pending}
+                  onConfirm={() => decision("revoke")}
+                />
+              )}
               <Button
                 size="pill"
                 variant="inverse"

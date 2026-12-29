@@ -104,7 +104,13 @@ it("opens the full agreement and acts only on the displayed revision", async () 
   await calls[2]!.succeed({});
   card.rerender(display("active", 6));
   await card.tap("Revoke");
-  expect(calls[3]!.input).toEqual({ id, revision: 6, action: "revoke" });
+  expect(calls).toHaveLength(3);
+  expect(card.button("Revoke plan")).toBeDefined();
+  card.rerender(display("paused", 7));
+  expect(card.button("Revoke plan")).toBeUndefined();
+  await card.tap("Revoke");
+  await card.tap("Revoke plan");
+  expect(calls[3]!.input).toEqual({ id, revision: 7, action: "revoke" });
 });
 it.each([{ allowed: false }, { connected: false }])(
   "hides terms and private reports when a paired session changes: %o",

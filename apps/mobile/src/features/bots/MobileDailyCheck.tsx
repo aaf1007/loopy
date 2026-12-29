@@ -9,6 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
+import { PlanControls } from "./PlanControls";
 import { Keyboard, Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -168,21 +169,37 @@ function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
             : gt("This daily check expired.")}
         </Text>
       )}
-      <Actions>
-        {plan && !expired && (
+      {plan && !expired && !review ? (
+        <PlanControls
+          key={plan.id + ":" + plan.revision}
+          disabled={pending}
+          onRevoke={() => void decide("revoke")}
+        >
           <Button
             disabled={pending}
             tone="contrast"
-            label={review ? gt("Start daily check") : paused ? gt("Resume") : gt("Pause")}
-            onPress={() => void decide(review ? "confirm" : paused ? "resume" : "pause")}
+            label={paused ? gt("Resume") : gt("Pause")}
+            onPress={() => void decide(paused ? "resume" : "pause")}
           />
-        )}
-        <Button
-          disabled={pending}
-          label={!plan || expired ? gt("Dismiss") : review ? gt("Decline") : gt("Revoke")}
-          onPress={() => void decide("revoke")}
-        />
-      </Actions>
+        </PlanControls>
+      ) : (
+        <Actions>
+          {review && !expired && (
+            <Button
+              disabled={pending}
+              tone="contrast"
+              label={gt("Start daily check")}
+              onPress={() => void decide("confirm")}
+            />
+          )}
+          <Button
+            disabled={pending}
+            tone="outline"
+            label={review && !expired ? gt("Decline") : gt("Dismiss")}
+            onPress={() => void decide("revoke")}
+          />
+        </Actions>
+      )}
       {failed && (
         <Text accessibilityRole="alert">
           {gt("This request changed or is no longer available. Review the current result.")}

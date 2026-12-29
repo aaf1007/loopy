@@ -184,6 +184,9 @@ test(
       await card.getByText("3 checks passed").waitFor({ timeout: 30000 });
       await expect(button("Copy")).toBeEnabled();
       await button("Revoke").click();
+      await button("Revoke plan").waitFor();
+      await app.screenshot("confirm-revoke");
+      await button("Revoke plan").click();
       await button("Review plan").waitFor();
       await expect(reply).toHaveCount(0);
       expect(await runPromise(data.current)).toHaveLength(1);

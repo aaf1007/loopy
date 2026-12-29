@@ -1767,6 +1767,11 @@ it("sends only the selected morning setup and blocks activation without a live f
   const pause = page.getByRole("button", { name: "Pause plan" });
   await expect.element(pause).toBeEnabled();
   expect(sent).toEqual([{ id, revision: 1, action: "confirm", checkoutSetup }]);
+  await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  const revoke = page.getByRole("alertdialog");
+  await expect.element(revoke.getByRole("button", { name: "Revoke plan" })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await revoke.getByRole("button", { name: "Cancel" }).click();
   await pause.click();
   expect(sent.at(-1)).toEqual({ id, revision: 2, action: "pause" });
   expect(app.router.state.location.pathname).toBe(homePath);

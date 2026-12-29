@@ -112,6 +112,12 @@ it("pauses and revokes only the displayed revision and leaves resuming to the co
   expect(card.button("Pause")).toBeUndefined();
   expect(card.button("Resume")).toBeUndefined();
   await card.tap("Revoke");
+  expect(calls).toHaveLength(2);
+  await card.tap("Cancel");
+  expect(card.button("Revoke plan")).toBeUndefined();
+  await card.tap("Revoke");
+  await card.tap("Revoke plan", 2);
+  expect(calls).toHaveLength(3);
   expect(calls[2]!.input).toEqual({ id, revision: 4, action: "revoke" });
 });
 
@@ -150,6 +156,8 @@ it("lets a phone pause a read-only plan without suggesting it missed a check", a
   card.rerender(display({ state: "paused", revision: 4 }, null, [], manual));
   expect(card.button("Pause")).toBeUndefined();
   await card.tap("Revoke");
+  expect(calls).toHaveLength(1);
+  await card.tap("Revoke plan");
   expect(calls[1]?.input).toEqual({ id, revision: 4, action: "revoke" });
   await calls[1]!.succeed({});
 });
@@ -159,7 +167,8 @@ it.each([{ allowed: false }, { connected: false }])(
   async (access) => {
     using card = mount(display({}, report));
     await card.tap("Morning plan");
-    expect(card.button("Revoke")).toBeDefined();
+    await card.tap("Revoke");
+    expect(card.button("Revoke plan")).toBeDefined();
     card.setAccess(access);
     expect(card.buttons()).toEqual(["Morning plan"]);
     expect(card.text()).not.toContain("Store");

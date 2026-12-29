@@ -8,6 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
+import { PlanControls } from "./PlanControls";
 import { Keyboard, Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -156,7 +157,11 @@ function MorningTerms(props: Props) {
                 "Pausing clears the latest brief and stops new reads. Resume on your computer. Revoking ends the plan for good.",
               )}
       </Text>
-      <Actions>
+      <PlanControls
+        key={plan.id + ":" + plan.revision}
+        disabled={disabled}
+        onRevoke={() => void decide("revoke")}
+      >
         {!paused && (
           <Button
             disabled={disabled}
@@ -165,8 +170,7 @@ function MorningTerms(props: Props) {
             onPress={() => void decide("pause")}
           />
         )}
-        <Button disabled={disabled} label={gt("Revoke")} onPress={() => void decide("revoke")} />
-      </Actions>
+      </PlanControls>
       {failed && (
         <Text accessibilityRole="alert">
           {gt("Couldn’t update this plan. Check its current state before trying again.")}

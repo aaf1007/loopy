@@ -24,6 +24,7 @@ import { serverEnvironment } from "~/state/server";
 import { leadDirectoryAtom } from "~/state/threadLeads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
+import { RevokePlan } from "./RevokePlan";
 import { Input } from "../ui/input";
 import { Checkbox } from "../ui/checkbox";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -228,18 +229,17 @@ function PlanActions({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-1">
-        <Button size="pill" variant="ghost-muted" disabled={pending} onClick={() => request("end")}>
-          {reviewing ? gt("Cancel") : gt("End plan")}
-        </Button>
-        {!reviewing && (
+        {reviewing ? (
           <Button
             size="pill"
-            variant="ghost-destructive"
+            variant="ghost-muted"
             disabled={pending}
-            onClick={() => request("revoke")}
+            onClick={() => request("end")}
           >
-            {gt("Revoke")}
+            {gt("Cancel")}
           </Button>
+        ) : (
+          <RevokePlan pending={pending} onConfirm={() => request("revoke")} />
         )}
         {reviewing && (
           <Button size="pill" variant="inverse" disabled={lock} onClick={() => request("confirm")}>
