@@ -201,6 +201,65 @@ describe("incoming share imports", () => {
     expect(deps.leave).toHaveBeenCalledWith(target);
   });
 
+  it.each(["same", "different"])(
+    "finishes undoing an image before another draft in the %s project reserves it",
+    async (project) => {
+      const { calls, deps, drafts, imports, watch } = setup();
+      const undo = Promise.withResolvers<void>();
+      vi.mocked(deps.consume).mockRejectedValueOnce(new Error("disk full"));
+      vi.mocked(deps.undoMerge).mockImplementationOnce(async (...args) => {
+        await undo.promise;
+        undoInto(drafts, ...args);
+      });
+      const first = importTarget();
+      const second = importTarget({
+        flowKey: "flow-b",
+        routeKey: "route-b",
+        draftKey: "draft-b",
+        destination: project === "same" ? destination : { ...destination, projectId: "project-2" },
+      });
+      const original = watch(first);
+      await imports.settled(first);
+      expect(original.phase()).toBe("failed");
+      const cancelling = imports.cancel(first);
+      original.unmount();
+      await imports.prune(new Set(["flow-b"]));
+      const next = watch(second);
+      undo.resolve();
+      await Promise.all([cancelling, imports.settled(second)]);
+      expect(calls).toEqual(["reserve", "merge", "release", "reserve", "merge", "consume"]);
+      expect(next.phase()).toBe("done");
+      expect(deps.onImportFailure).toHaveBeenCalledOnce();
+      expect(drafts.get("draft-a")?.text).toBe("mine");
+      expect(drafts.get("draft-b")?.text).toContain("shared text");
+    },
+  );
+
+  it("keeps the first draft reserved if the undo fails while a second draft is opening", async () => {
+    const { deps, drafts, imports, watch } = setup();
+    const undo = Promise.withResolvers<void>();
+    vi.mocked(deps.consume).mockRejectedValueOnce(new Error("disk full"));
+    vi.mocked(deps.undoMerge).mockImplementationOnce(() => undo.promise);
+    const first = importTarget();
+    const second = importTarget({ flowKey: "flow-b", routeKey: "route-b", draftKey: "draft-b" });
+    watch(first);
+    await imports.settled(first);
+    const cancelling = imports.cancel(first);
+    const next = watch(second);
+    undo.reject(new Error("undo failed"));
+    await Promise.all([cancelling, imports.settled(second)]);
+    expect(next.phase()).toBe("failed");
+    expect(deps.reserve).toHaveBeenCalledOnce();
+    expect(deps.release).not.toHaveBeenCalled();
+    expect(drafts.has("draft-b")).toBe(false);
+    await imports.cancel(first);
+    imports.retry(second);
+    await imports.settled(second);
+    expect(next.phase()).toBe("done");
+    expect(drafts.get("draft-a")?.text).toBe("mine");
+    expect(drafts.get("draft-b")?.text).toContain("shared text");
+  });
+
   it("a failed cancel can be retried and keeps the original backup", async () => {
     let releaseAttempts = 0;
     const { deps, drafts, watch, imports } = setup({

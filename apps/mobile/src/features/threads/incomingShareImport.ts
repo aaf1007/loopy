@@ -219,9 +219,21 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
           ({ target }) =>
             target.shareId === shareId && !sameDestination(target.destination, destination),
         );
+      // Cancellation releases its reservation after undoing the draft. Even another
+      // draft in the same project must wait or it can attach the image twice.
+      for (const other of entries.values()) {
+        if (other.target.shareId === shareId && other.phase === "cancelling") previous.push(other);
+      }
       if (previous.length) {
         await Promise.all(previous.map((other) => other.run));
         if (stopped()) return;
+      }
+      for (const other of entries.values()) {
+        if (other.target.shareId === shareId && other.phase === "failed" && other.reservedFor) {
+          throw new Error(
+            m(msg("The shared content is already reserved for another project draft.")),
+          );
+        }
       }
       const reservation = await deps.reserve(shareId, destination);
       entry.reservedFor = destination;
@@ -349,12 +361,17 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
     return entry;
   }
 
-  async function cancel(target: ShareImportTarget): Promise<void> {
+  function cancel(target: ShareImportTarget): Promise<void> {
     const key = keyOf(target);
     const entry = entries.get(key);
-    if (!entry || entry.phase !== "failed") return;
-    const { draftKey, shareId } = entry.target;
+    if (!entry || entry.phase !== "failed") return Promise.resolve();
+    entry.run = Promise.resolve().then(() => undoImport(key, entry));
     advance(entry, "cancel");
+    return entry.run;
+  }
+
+  async function undoImport(key: string, entry: Entry): Promise<void> {
+    const { draftKey, shareId } = entry.target;
     // Cancelling finishes even if the route leaves meanwhile: it only undoes
     // durable writes this import made.
     try {
