@@ -2,7 +2,6 @@ import {
   BotError,
   MorningReview,
   fixLocationKey,
-  sameMorningOwner,
   type FixLocation,
   type FixJob,
   type FixProposal,
@@ -146,6 +145,15 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     if (owner.kind === "draft" || (owner.kind === "thread" && owner.leadRevision === null))
       return yield* denied();
     yield* DateTime.zoneMakeNamedEffect(timeZone).pipe(Effect.mapError(denied));
+    const previous = (yield* get(owner))?.plan;
+    // The same Home or Lead must end its old agreement even after an edit.
+    if (
+      previous &&
+      previous.expiresAt > (yield* nowIso) &&
+      (previous.state !== "review" || (yield* Effect.isSuccess(check(previous))))
+    ) {
+      return yield* conflict();
+    }
     const access = yield* reader.access;
     const find = (ref: BriefSourceRef) =>
       access.sources.find(
@@ -155,15 +163,6 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     const calendar = input.calendar ? find(input.calendar) : null;
     if (!source || source.kind !== "mail" || (input.calendar && calendar?.kind !== "calendar"))
       return yield* denied();
-    const previous = (yield* get(owner))?.plan;
-    if (previous && previous.expiresAt > (yield* nowIso)) {
-      // Losing a source never consents to replacing an active or paused plan.
-      if (
-        sameMorningOwner(previous.owner, owner) &&
-        (previous.state !== "review" || (yield* Effect.isSuccess(check(previous))))
-      )
-        return yield* conflict();
-    }
     const { projectTitle, workspaceRoot } = yield* authority.access(
       { origin: owner, projectId, worker: null, source: "support", guest: true, access: "repair" },
       "launch",
@@ -332,9 +331,10 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     );
   const controlsOnly = Effect.fn("MorningReviews.controlsOnly")(
     function* (plan: MorningReview) {
-      const { id, revision, state, owner } = plan;
+      const { id, revision, state } = plan;
       if (state !== "active" && state !== "paused") return empty;
-      yield* authority.verifyOwner(scopeOf(plan), "launch");
+      // Only the redacted control goes to the current owner. The grant stays at its original revision.
+      const owner = yield* authority.verifyOwner(scopeOf(plan), "controls");
       yield* current(plan);
       if (plan.expiresAt <= (yield* nowIso)) return empty;
       return { ...empty, restricted: { id, revision, state, owner } } satisfies MorningSnapshot;

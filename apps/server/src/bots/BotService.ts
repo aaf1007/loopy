@@ -92,13 +92,16 @@ const make = Effect.gen(function* () {
       ),
     };
   });
+  const enabledRevision = Effect.fn("BotService.enabledRevision")(function* (id: string) {
+    const profile = yield* store.profile(id);
+    yield* requireEnabled(profile);
+    return profile.revision;
+  });
   const requireRevision = Effect.fn("BotService.requireRevision")(function* (input: {
     id: string;
     revision: number;
   }) {
-    const profile = yield* store.profile(input.id);
-    yield* requireEnabled(profile);
-    if (profile.revision !== input.revision) return yield* conflict();
+    if ((yield* enabledRevision(input.id)) !== input.revision) return yield* conflict();
   });
   const get = Effect.fn("BotService.get")(function* (
     id: string,
@@ -359,6 +362,7 @@ const make = Effect.gen(function* () {
     subscribe: store.changes.pipe(Stream.mapEffect(snapshot)),
     notify: store.notify,
     get,
+    enabledRevision,
     requireRevision,
     getConnector: store.connector,
     lastTurn: store.lastTurn,

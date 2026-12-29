@@ -110,18 +110,21 @@ test(
       await screen.getByRole("combobox", name, { exact: true }).click();
       await screen.getByRole("option", option).click();
     };
-    try {
-      await browser.setViewport({ width: 1380, height: 946 });
-      await t3.open(task);
-      await t3.createBotHome("Dawn");
-      await button("Brief me").click();
-      await button("Morning plan").click();
+    const reviewPlan = async () => {
       await select("Review project", /Shop/);
       await select("Support queue", /Customer care/);
       await select("Calendar", /Planning calendar/);
       await screen.getByRole("textbox", "Time zone").fill(info.zone);
       await button("Review plan").click();
       await button("Save read-only plan").waitFor();
+    };
+    try {
+      await browser.setViewport({ width: 1380, height: 946 });
+      await t3.open(task);
+      await t3.createBotHome("Dawn");
+      await button("Brief me").click();
+      await button("Morning plan").click();
+      await reviewPlan();
       await app.screenshot("plan");
       const preparation = screen.getByRole("checkbox", "Prepare one private fix each morning");
       if (await preparation.count()) {
@@ -189,7 +192,9 @@ test(
       await confirmation.getByRole("button", "Cancel").click();
       await expect(button("Read morning brief")).toBeEnabled();
       await runPromise(info.cleanup);
-      await screen.getByText("Plan details are hidden until access returns.").waitFor();
+      await screen
+        .getByText("Plan details are hidden. Check access or revoke the plan to start over.")
+        .waitFor();
       await expect(reply).toHaveCount(0);
       await expect(button("Read morning brief")).toHaveCount(0);
       await expect(button("Review plan")).toHaveCount(0);
@@ -252,6 +257,41 @@ test(
       await reopenPlan();
       await button("Review plan").waitFor();
       await expect(screen.getByText("Guest order charged shipping")).toHaveCount(0);
+      await reviewPlan();
+      await button("Save read-only plan").click();
+      await button("Read morning brief").waitFor();
+      await runPromise(
+        Effect.gen(function* () {
+          const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+          const directory = yield* client[WS_METHODS.botsSubscribe]({}).pipe(
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+          );
+          const { id, revision } = directory.bots.find((bot) => bot.name === "Dawn")!;
+          yield* client[WS_METHODS.botsWrite]({
+            type: "memory",
+            id,
+            revision,
+            change: {
+              action: "remember",
+              text: "Use a short checklist for releases.",
+              sourceThreadId: null,
+              projectId: null,
+            },
+          });
+        }).pipe(Effect.scoped),
+      );
+      await screen.getByText(/Plan details are hidden/).waitFor();
+      await expect(button("Read morning brief")).toHaveCount(0);
+      await expect(button("Review plan")).toHaveCount(0);
+      await button("Pause plan").click();
+      await screen.getByText("Plan paused").waitFor();
+      await expect(button("Resume plan")).toHaveCount(0);
+      await app.screenshot("edited-home");
+      await button("Revoke").click();
+      await button("Revoke plan").click();
+      await button("Review plan").waitFor();
+      expect(await runPromise(data.current)).toHaveLength(1);
     } finally {
       await runPromise(info.cleanup);
     }

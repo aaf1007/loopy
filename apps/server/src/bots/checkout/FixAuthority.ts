@@ -85,9 +85,13 @@ export const make = Effect.gen(function* () {
   const parent = path.join(config.stateDir, "checkout-workers");
   const worktree = (jobId: string) => path.join(parent, jobId);
   const verifyOwner = Effect.fn("FixAuthority.verifyOwner")(
-    function* ({ origin, projectId }: FixProposal, use: Use) {
+    function* ({ origin, projectId }: FixProposal, use: Use | "controls") {
       if (config.devUrl === undefined) return yield* unsupported();
-      if (origin.kind === "home") yield* bots.requireRevision(origin);
+      if (origin.kind === "home") {
+        if (use === "controls")
+          return { ...origin, revision: yield* bots.enabledRevision(origin.id) };
+        yield* bots.requireRevision(origin);
+      }
       if (origin.kind === "thread") {
         const thread = yield* threads.getThreadShell(origin.threadId);
         if (
@@ -98,14 +102,19 @@ export const make = Effect.gen(function* () {
           !isListedThreadLineage(thread.lineage)
         )
           return yield* denied();
-        if (use === "launch") {
+        if (use === "launch" || use === "controls") {
           const current = (yield* leads.read).leads.find(
             (value) => value.threadId === origin.threadId,
           );
-          if ((current?.revision ?? null) !== origin.leadRevision || current?.completed)
-            return yield* denied();
+          if (current?.completed) return yield* denied();
+          if (use === "controls") {
+            if (!current || origin.leadRevision === null) return yield* denied();
+            return { ...origin, leadRevision: current.revision };
+          }
+          if ((current?.revision ?? null) !== origin.leadRevision) return yield* denied();
         }
       }
+      return origin;
     },
     Effect.mapError((cause) => (isBotError(cause) ? cause : denied())),
   );

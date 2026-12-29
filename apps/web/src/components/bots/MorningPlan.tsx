@@ -459,7 +459,7 @@ export function MorningPlan({
     if (!matches || data.error) return gt("Check the owner and source permissions.");
     if (!data.isSuccess) return gt("Checking…");
     if (current?.state === "paused") return gt("Plan paused");
-    if (restricted) return gt("Active");
+    if (restricted) return gt("Check access");
     if (plan?.state !== "active") return gt("Test data · Nothing scheduled");
     return plan.checkoutSetup
       ? gt("Test data · Prepare at 7:30 AM · Brief at 8 AM")
@@ -484,7 +484,9 @@ export function MorningPlan({
       <p className="text-xs text-muted-foreground">{status()}</p>
       {!owner || !matches || !data.isSuccess || data.error ? null : restricted ? (
         <>
-          <p role="alert">{gt("Plan details are hidden until access returns.")}</p>
+          <p role="alert">
+            {gt("Plan details are hidden. Check access or revoke the plan to start over.")}
+          </p>
           <div className="flex flex-wrap justify-end gap-2">
             <RevokePlan
               key={restricted.id + ":" + restricted.revision}

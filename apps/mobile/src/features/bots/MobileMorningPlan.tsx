@@ -111,7 +111,9 @@ function MorningTerms(props: Props) {
       {"projectId" in plan ? (
         <Scope {...props} plan={plan} />
       ) : (
-        <Text accessibilityRole="alert">{gt("Plan details are hidden until access returns.")}</Text>
+        <Text accessibilityRole="alert">
+          {gt("Plan details are hidden. Check access or revoke the plan to start over.")}
+        </Text>
       )}
       <PlanControls
         key={plan.id + ":" + plan.revision}

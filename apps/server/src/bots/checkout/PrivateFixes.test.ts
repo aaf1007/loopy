@@ -70,7 +70,7 @@ const setup = Effect.gen(function* () {
     },
     reader: makeReader(Effect.succeed(null)),
     authority: {
-      verifyOwner: () => Effect.undefined,
+      verifyOwner: ({ origin }) => Effect.succeed(origin),
       worktree,
       changes: Stream.empty,
       conditions: () => Effect.succeed({ conditions: "c".repeat(64) }),

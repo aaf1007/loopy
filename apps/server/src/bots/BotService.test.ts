@@ -397,6 +397,7 @@ it.live("creates each starter once per host while leaving custom profiles indepe
         Option.getOrThrow(yield* Stream.runHead(bots.subscribe)).bots[0]?.starter,
         "loopy",
       );
+      assert.strictEqual(yield* bots.enabledRevision(saved.id), edited.revision);
       assert.strictEqual((yield* bots.requireRevision(saved).pipe(Effect.flip)).code, "conflict");
       yield* bots.write({ type: "create", profile: base });
       yield* bots.write({ type: "create", starter: "bolt", profile: base });
@@ -405,6 +406,10 @@ it.live("creates each starter once per host while leaving custom profiles indepe
         type: "update",
         profile: { ...base, enabled: false },
       });
+      assert.strictEqual(
+        (yield* bots.enabledRevision(disabled.id).pipe(Effect.flip)).code,
+        "disabled",
+      );
       assert.strictEqual(
         (yield* bots.requireRevision(disabled).pipe(Effect.flip)).code,
         "disabled",

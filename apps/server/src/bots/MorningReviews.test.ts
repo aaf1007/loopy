@@ -94,6 +94,7 @@ const setup = Effect.gen(function* () {
   const routes = [route("old", "18:00"), route("urgent", "16:00")];
   let enabled = true;
   let ownerValid = true;
+  let homeRevision: number = home.revision;
   let grants = 0;
   let source = inbox;
   const reader = makeReader(
@@ -115,9 +116,15 @@ const setup = Effect.gen(function* () {
       reader,
       checks: { ...check, browserReady },
       authority: {
-        verifyOwner: () => (ownerValid ? Effect.undefined : Effect.fail(denied())),
-        access: () =>
-          enabled
+        verifyOwner: ({ origin }, use) =>
+          ownerValid &&
+          (use === "controls" || origin.kind !== "home" || origin.revision === homeRevision)
+            ? Effect.succeed(
+                origin.kind === "home" ? { ...origin, revision: homeRevision } : origin,
+              )
+            : Effect.fail(denied()),
+        access: ({ origin }) =>
+          enabled && (origin.kind !== "home" || origin.revision === homeRevision)
             ? Effect.succeed({
                 workspaceRoot: target.workspaceRoot,
                 workerName: null,
@@ -159,6 +166,7 @@ const setup = Effect.gen(function* () {
     disable: () => {
       enabled = false;
     },
+    editHome: () => ({ ...home, revision: ++homeRevision }),
     removeOwner: () => {
       ownerValid = false;
     },
@@ -183,7 +191,7 @@ it.effect(
           reader,
           checks: check,
           authority: {
-            verifyOwner: () => Effect.undefined,
+            verifyOwner: ({ origin }) => Effect.succeed(origin),
             access: () =>
               Effect.succeed({
                 workspaceRoot: target.workspaceRoot,
@@ -403,7 +411,7 @@ it.effect.each(["pending", "verified"] as const)(
         reader,
         checks: check,
         authority: {
-          verifyOwner: () => Effect.undefined,
+          verifyOwner: ({ origin }) => Effect.succeed(origin),
           access: () =>
             Effect.succeed({
               workspaceRoot: target.workspaceRoot,
@@ -790,6 +798,35 @@ it.effect("keeps only Pause and Revoke for the same owner after the source chang
     yield* service.decide({ id: ref.id, revision: 3, action: "resume" }).pipe(Effect.flip);
     yield* service.decide({ id: ref.id, revision: 3, action: "revoke" });
     assert.deepEqual(yield* read(service), { plan: null, report: null });
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("lets the same Home revoke after an edit without transferring its permission", () =>
+  Effect.gen(function* () {
+    const { approve, read, editHome } = yield* setup;
+    const { service, ref } = yield* approve();
+    const owner = editHome();
+    assert.deepEqual(yield* read(service), {
+      plan: null,
+      report: null,
+      restricted: { ...ref, owner, state: "active" },
+    });
+    yield* service.decide({ ...ref, action: "read" }).pipe(Effect.flip);
+    yield* service.decide({ ...request, owner }).pipe(Effect.flip);
+    yield* service.decide({ ...ref, action: "pause" });
+    const paused = { id: ref.id, revision: 3 };
+    assert.deepEqual(yield* read(service), {
+      plan: null,
+      report: null,
+      restricted: { ...paused, owner, state: "paused" },
+    });
+    yield* service.decide({ ...request, owner }).pipe(Effect.flip);
+    yield* service.decide({ ...paused, action: "resume" }).pipe(Effect.flip);
+    yield* service.decide({ ...paused, action: "revoke" });
+    yield* service.decide({ ...request, owner });
+    const next = (yield* read(service)).plan!;
+    assert.notStrictEqual(next.id, ref.id);
+    assert.strictEqual(next.state, "review");
   }).pipe(Effect.provide(checkoutLayer)),
 );
 
