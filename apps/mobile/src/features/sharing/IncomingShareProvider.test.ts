@@ -2,6 +2,7 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
+import * as Dialog from "../../components/ui/Dialog";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
   composerDraftsAtom,
@@ -189,6 +190,78 @@ it("resumes a dismissed screenshot once, only on request and never into the open
   presentPendingIncomingShare();
   expect(appAtomRegistry.get(handedShareIdAtom(flow))).toBeNull();
   expect(fixture.dispatch).toHaveBeenCalledTimes(1);
+  refresh();
+  stop();
+});
+
+it("keeps every dismissed image closed when discarding a newer share", async () => {
+  const first = { ...screenshot, id: "earlier" };
+  const second = { ...screenshot, id: "later", createdAt: "2026-11-01T08:00:00Z" };
+  setup({}, first);
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  fixture.shares = [second, first];
+  const refresh = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  expect(fixture.dispatch).toHaveBeenCalledTimes(2);
+  vi.mocked(removeIncomingShareDraft).mockImplementationOnce(async () => {
+    fixture.shares = [first];
+  });
+  await discardSharedImage(second);
+  presentPendingIncomingShare();
+  expect(fixture.dispatch).toHaveBeenCalledTimes(2);
+  resumeSharedImage(first.id);
+  expect(fixture.dispatch).toHaveBeenCalledTimes(3);
+  expect(fixture.dispatch).toHaveBeenLastCalledWith({
+    type: "PUSH",
+    payload: { name: "NewTaskProject", params: { incomingShareId: first.id } },
+  });
+  refresh();
+  stop();
+});
+
+it("lets an explicit resume open the picker beside a verified link without attaching to it", async () => {
+  const id = "link-held";
+  setup({}, { ...screenshot, id });
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  fixture.dispatch.mockClear();
+  fixture.route = { name: "ThreadLink", key: "verify", params: {} };
+  presentPendingIncomingShare();
+  resumeSharedImage(id);
+  fixture.route = { name: "Thread", key: "linked", params: { threadId: "linked" } };
+  presentPendingIncomingShare();
+  expect(fixture.dispatch).not.toHaveBeenCalled();
+  resumeSharedImage(id);
+  expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({
+    type: "PUSH",
+    payload: { name: "NewTaskProject", params: { incomingShareId: id } },
+  });
+  stop();
+});
+
+it("explains a stale confirmation when a newer share arrives before Discard", async () => {
+  const image = { ...screenshot, id: "waiting" };
+  setup({}, image);
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  vi.mocked(removeIncomingShareDraft).mockClear();
+  vi.mocked(Dialog.alert).mockClear();
+  fixture.shares = [{ ...image, id: "new", createdAt: "2026-12-01T08:00:00Z" }, image];
+  const refresh = startIncomingShareInbox();
+  await fixture.refresh;
+  await discardSharedImage(image);
+  expect(removeIncomingShareDraft).not.toHaveBeenCalled();
+  expect(Dialog.alert).toHaveBeenCalledExactlyOnceWith(
+    "The pending share changed. Nothing was discarded.",
+  );
   refresh();
   stop();
 });

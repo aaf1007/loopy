@@ -268,9 +268,9 @@ function hasSharedImage(share: IncomingShareDraft): boolean {
 }
 
 function setPresentation(next: typeof presentation) {
-  const changed = next.dismissedShareId !== presentation.dismissedShareId;
+  const before = dismissedImage();
   presentation = next;
-  if (changed) for (const listener of snapshotListeners) listener();
+  if (before !== dismissedImage()) for (const listener of snapshotListeners) listener();
 }
 
 let discardingImageId: string | null = null;
@@ -279,7 +279,7 @@ function dismissedImage() {
   const share = snapshot.drafts[0];
   return share &&
     share.id !== discardingImageId &&
-    share.id === presentation.dismissedShareId &&
+    presentation.dismissedShareIds.includes(share.id) &&
     hasSharedImage(share)
     ? share
     : null;
@@ -290,6 +290,8 @@ export function useDismissedImage() {
 }
 
 export async function discardSharedImage(expected: IncomingShareDraft) {
+  if (discardingImageId === expected.id) return;
+  const changed = () => Dialog.alert(m(msg("The pending share changed. Nothing was discarded.")));
   const image = dismissedImage();
   if (
     !image ||
@@ -297,13 +299,13 @@ export async function discardSharedImage(expected: IncomingShareDraft) {
     image.id !== expected.id ||
     image.createdAt !== expected.createdAt
   )
-    return;
+    return changed();
   discardingImageId = image.id;
   try {
     const remaining = await incomingShareInbox.discard(image);
     publish(remaining);
-    if (!remaining.some((item) => item.id === image.id))
-      scheduleUnusedComposerAttachmentCleanup(image.attachments);
+    if (remaining.some((item) => item.id === image.id)) return changed();
+    scheduleUnusedComposerAttachmentCleanup(image.attachments);
   } catch {
     Dialog.alert(m(msg("Could not discard shared content")));
   } finally {
@@ -314,18 +316,17 @@ export async function discardSharedImage(expected: IncomingShareDraft) {
 
 export function resumeSharedImage(id: string) {
   const image = dismissedImage();
-  if (
-    !rootNavigationRef.isReady() ||
-    image?.id !== id ||
-    deferredForLink === "loading" ||
-    deferredForLink?.has(id)
-  )
-    return;
+  if (!rootNavigationRef.isReady() || image?.id !== id || deferredForLink === "loading") return;
   const state = rootNavigationRef.getRootState();
   const route = state?.routes[state.index];
   if (route?.name !== "Home" && route?.name !== "Thread") return;
   // A tablet can have an unrelated draft open alongside the thread list.
-  setPresentation({ presentedShareId: id, dismissedShareId: null });
+  if (deferredForLink)
+    deferredForLink = new Set([...deferredForLink].filter((held) => held !== id));
+  setPresentation({
+    presentedShareId: id,
+    dismissedShareIds: presentation.dismissedShareIds.filter((dismissed) => dismissed !== id),
+  });
   openIncomingShare(image, { separateDraft: true });
 }
 
@@ -429,18 +430,18 @@ export function presentPendingIncomingShare(): void {
     deferredForLink = snapshot.isLoading
       ? "loading"
       : new Set(snapshot.drafts.map((draft) => draft.id));
-    if (presentation.presentedShareId) setPresentation(EMPTY_INCOMING_SHARE_PRESENTATION_STATE);
+    if (presentation.presentedShareId) setPresentation({ ...presentation, presentedShareId: null });
     return;
   }
   if (share && deferredForLink?.has(share.id)) return;
   const isDraft = isDraftThreadRoute(route);
   let separateDraft = false;
-  if (route && isDraft && share && presentation.dismissedShareId !== share.id) {
+  if (route && isDraft && share && !presentation.dismissedShareIds.includes(share.id)) {
     separateDraft = handPendingShareToOpenDraft(route, share) === "separate";
   }
   const transition = transitionIncomingSharePresentation(presentation, {
     isShareSheetPresented: (isDraft && !separateDraft) || route?.name === "NewTaskProject",
-    pendingShareId: share?.id ?? null,
+    pendingShareIds: snapshot.drafts.map((draft) => draft.id),
   });
   setPresentation(transition.state);
   if (transition.shareIdToPresent && share) openIncomingShare(share, { separateDraft });
@@ -477,7 +478,9 @@ async function consumeShare(shareId: string) {
 }
 
 async function reserveShare(shareId: string, destination: IncomingShareDestination) {
-  publish(await incomingShareInbox.reserve(shareId, destination));
+  const { drafts, reservation } = await incomingShareInbox.reserve(shareId, destination);
+  publish(drafts);
+  return reservation;
 }
 
 async function releaseShareReservation(
@@ -540,7 +543,11 @@ export const incomingShareImports = makeIncomingShareImports({
   },
   leave: (target) => {
     // Cancellation keeps the inbox copy. Back must not immediately offer it again.
-    setPresentation({ presentedShareId: null, dismissedShareId: target.shareId });
+    setPresentation({
+      presentedShareId:
+        presentation.presentedShareId === target.shareId ? null : presentation.presentedShareId,
+      dismissedShareIds: [...new Set([...presentation.dismissedShareIds, target.shareId])],
+    });
     rootNavigationRef.dispatch({
       ...CommonActions.goBack(),
       source: target.routeKey,

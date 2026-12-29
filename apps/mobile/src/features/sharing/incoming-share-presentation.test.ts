@@ -9,26 +9,26 @@ describe("incoming share presentation", () => {
   it("does not reopen a dismissed share when refresh returns a new object for the same id", () => {
     const presented = transitionIncomingSharePresentation(EMPTY_INCOMING_SHARE_PRESENTATION_STATE, {
       isShareSheetPresented: false,
-      pendingShareId: "share-1",
+      pendingShareIds: ["share-1"],
     });
     expect(presented.shareIdToPresent).toBe("share-1");
 
     const whilePresented = transitionIncomingSharePresentation(presented.state, {
       isShareSheetPresented: true,
-      pendingShareId: "share-1",
+      pendingShareIds: ["share-1"],
     });
     expect(whilePresented).toEqual({ state: presented.state, shareIdToPresent: null });
 
     const dismissed = transitionIncomingSharePresentation(whilePresented.state, {
       isShareSheetPresented: false,
-      pendingShareId: "share-1",
+      pendingShareIds: ["share-1"],
     });
-    expect(dismissed.state.dismissedShareId).toBe("share-1");
+    expect(dismissed.state.dismissedShareIds).toEqual(["share-1"]);
 
     expect(
       transitionIncomingSharePresentation(dismissed.state, {
         isShareSheetPresented: false,
-        pendingShareId: "share-1",
+        pendingShareIds: ["share-1"],
       }),
     ).toEqual({ state: dismissed.state, shareIdToPresent: null });
   });
@@ -36,18 +36,18 @@ describe("incoming share presentation", () => {
   it("forgets dismissal after consumption so a later handoff may reuse the id", () => {
     const dismissed = {
       presentedShareId: null,
-      dismissedShareId: "share-1",
+      dismissedShareIds: ["share-1"],
     };
     const consumed = transitionIncomingSharePresentation(dismissed, {
       isShareSheetPresented: false,
-      pendingShareId: null,
+      pendingShareIds: [],
     });
     expect(consumed.state).toEqual(EMPTY_INCOMING_SHARE_PRESENTATION_STATE);
 
     expect(
       transitionIncomingSharePresentation(consumed.state, {
         isShareSheetPresented: false,
-        pendingShareId: "share-1",
+        pendingShareIds: ["share-1"],
       }).shareIdToPresent,
     ).toBe("share-1");
   });

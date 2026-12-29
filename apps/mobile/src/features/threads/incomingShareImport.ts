@@ -73,7 +73,10 @@ export interface ShareImportDeps {
   readonly registry: AtomRegistry.AtomRegistry;
   /** The share as the inbox holds it now. */
   readonly getShare: (shareId: string) => IncomingShareDraft | null;
-  readonly reserve: (shareId: string, destination: IncomingShareDestination) => Promise<void>;
+  readonly reserve: (
+    shareId: string,
+    destination: IncomingShareDestination,
+  ) => Promise<"created" | "existing">;
   readonly release: (shareId: string, destination: IncomingShareDestination) => Promise<void>;
   readonly consume: (shareId: string) => Promise<void>;
   readonly readDraft: (draftKey: string) => ComposerDraft;
@@ -205,11 +208,22 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       return true;
     };
     try {
-      await deps.reserve(shareId, destination);
+      const reservation = await deps.reserve(shareId, destination);
       entry.reservedFor = destination;
-      // The durable reservation makes an interrupted transfer resume only in
-      // this project instead of copying into a second project draft.
-      if (stopped()) return;
+      if (stopped()) {
+        // Back can race the first durable write. An earlier or shared reservation
+        // may already protect an attachment in a recovered project draft.
+        if (
+          reservation === "created" &&
+          !entry.superseded &&
+          !entry.needsRestore &&
+          !entry.backup?.importedShareIds?.includes(shareId) &&
+          !Array.from(entries.values()).some((other) => other.target.shareId === shareId)
+        ) {
+          await deps.release(shareId, destination);
+        }
+        return;
+      }
       advance(entry, "reserved");
       const share = deps.getShare(shareId);
       if (!share) throw new Error(m(msg("The shared content is no longer in the inbox.")));

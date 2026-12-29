@@ -1,6 +1,6 @@
 export interface IncomingSharePresentationState {
   readonly presentedShareId: string | null;
-  readonly dismissedShareId: string | null;
+  readonly dismissedShareIds: readonly string[];
 }
 
 export interface IncomingSharePresentationTransition {
@@ -10,57 +10,32 @@ export interface IncomingSharePresentationTransition {
 
 export const EMPTY_INCOMING_SHARE_PRESENTATION_STATE: IncomingSharePresentationState = {
   presentedShareId: null,
-  dismissedShareId: null,
+  dismissedShareIds: [],
 };
 
 export function transitionIncomingSharePresentation(
   state: IncomingSharePresentationState,
   input: {
     readonly isShareSheetPresented: boolean;
-    readonly pendingShareId: string | null;
+    readonly pendingShareIds: readonly string[];
   },
 ): IncomingSharePresentationTransition {
-  if (input.isShareSheetPresented) {
-    if (state.presentedShareId !== null && input.pendingShareId !== state.presentedShareId) {
-      // Forget consumed presentations immediately so later handoffs can reuse their ids.
-      return {
-        state: EMPTY_INCOMING_SHARE_PRESENTATION_STATE,
-        shareIdToPresent: null,
-      };
-    }
-    return { state, shareIdToPresent: null };
-  }
+  const { pendingShareIds, isShareSheetPresented } = input;
+  const head = pendingShareIds[0];
+  if (!head) return { state: EMPTY_INCOMING_SHARE_PRESENTATION_STATE, shareIdToPresent: null };
 
-  let nextState = state;
-  if (state.presentedShareId !== null) {
-    if (input.pendingShareId === state.presentedShareId) {
-      return {
-        state: {
-          presentedShareId: null,
-          dismissedShareId: state.presentedShareId,
-        },
-        shareIdToPresent: null,
-      };
-    }
-    nextState = { ...state, presentedShareId: null };
+  // Keep Back sticky across other shares, but let a later import reuse a consumed ID.
+  const dismissedShareIds = state.dismissedShareIds.filter((id) => pendingShareIds.includes(id));
+  const shown = state.presentedShareId;
+  if (shown && (!isShareSheetPresented || shown !== head) && pendingShareIds.includes(shown)) {
+    dismissedShareIds.push(shown);
   }
-
-  if (input.pendingShareId === null) {
-    return {
-      state: EMPTY_INCOMING_SHARE_PRESENTATION_STATE,
-      shareIdToPresent: null,
-    };
-  }
-
-  if (nextState.dismissedShareId === input.pendingShareId) {
-    return { state: nextState, shareIdToPresent: null };
-  }
-
+  const present = !isShareSheetPresented && !dismissedShareIds.includes(head);
   return {
     state: {
-      presentedShareId: input.pendingShareId,
-      dismissedShareId: null,
+      presentedShareId: present || (isShareSheetPresented && shown === head) ? head : null,
+      dismissedShareIds,
     },
-    shareIdToPresent: input.pendingShareId,
+    shareIdToPresent: present ? head : null,
   };
 }

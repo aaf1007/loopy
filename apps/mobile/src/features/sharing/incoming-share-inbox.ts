@@ -153,7 +153,10 @@ export class IncomingShareInbox {
   reserve(
     shareId: string,
     destination: IncomingShareDestination,
-  ): Promise<ReadonlyArray<IncomingShareDraft>> {
+  ): Promise<{
+    readonly drafts: ReadonlyArray<IncomingShareDraft>;
+    readonly reservation: "created" | "existing";
+  }> {
     return this.runExclusive(async () => {
       const persisted = await this.dependencies.loadDrafts();
       const target = persisted.find((draft) => draft.id === shareId);
@@ -169,14 +172,17 @@ export class IncomingShareInbox {
             m(msg("The shared content is already reserved for another project draft.")),
           );
         }
-        return sortAndDedupeIncomingShares(persisted);
+        return { drafts: sortAndDedupeIncomingShares(persisted), reservation: "existing" };
       }
 
       const reserved = { ...target, destination };
       await this.dependencies.writeDraft(reserved);
-      return sortAndDedupeIncomingShares(
-        persisted.map((draft) => (draft.id === shareId ? reserved : draft)),
-      );
+      return {
+        reservation: "created",
+        drafts: sortAndDedupeIncomingShares(
+          persisted.map((draft) => (draft.id === shareId ? reserved : draft)),
+        ),
+      };
     });
   }
 

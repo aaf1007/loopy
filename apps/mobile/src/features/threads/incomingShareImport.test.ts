@@ -85,6 +85,7 @@ function setup(overrides: Partial<ShareImportDeps> = {}) {
     getShare: (shareId) => inbox.get(shareId) ?? null,
     reserve: vi.fn(async () => {
       calls.push("reserve");
+      return "created" as const;
     }),
     release: vi.fn(async () => {
       calls.push("release");
@@ -371,19 +372,49 @@ describe("incoming share imports", () => {
     expect(deps.leave).not.toHaveBeenCalled();
   });
 
+  it.each(["created", "existing"] as const)(
+    "releases only a fresh reservation if Back wins the race (%s)",
+    async (result) => {
+      const reservation = Promise.withResolvers<typeof result>();
+      const { deps, imports, watch } = setup({ reserve: vi.fn(() => reservation.promise) });
+      watch(importTarget()).unmount();
+      const pruned = imports.prune(new Set());
+      reservation.resolve(result);
+      await pruned;
+      expect(deps.mergeIntoDraft).not.toHaveBeenCalled();
+      expect(deps.consume).not.toHaveBeenCalled();
+      if (result === "created") {
+        expect(deps.release).toHaveBeenCalledExactlyOnceWith("share-1", destination);
+      } else {
+        expect(deps.release).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("retains the reservation of a share already written to its draft", async () => {
+    const { deps, imports, drafts, watch } = setup();
+    drafts.set("draft-a", { text: "mine", attachments: [], importedShareIds: ["share-1"] });
+    watch(importTarget()).unmount();
+    await imports.prune(new Set());
+    expect(deps.reserve).toHaveBeenCalledOnce();
+    expect(deps.release).not.toHaveBeenCalled();
+    expect(deps.mergeIntoDraft).not.toHaveBeenCalled();
+  });
+
   it("a route switching drafts abandons the in-flight import", async () => {
-    const reserved = Promise.withResolvers<void>();
+    const reserved = Promise.withResolvers<"created">();
     const { deps, imports, watch } = setup({
-      reserve: vi.fn().mockReturnValueOnce(reserved.promise).mockResolvedValue(undefined),
+      reserve: vi.fn().mockReturnValueOnce(reserved.promise).mockResolvedValue("existing"),
     });
     watch(importTarget()).unmount();
     const secondTarget = importTarget({ draftKey: "draft-b" });
     const second = watch(secondTarget);
-    reserved.resolve();
+    reserved.resolve("created");
 
     await imports.settled(secondTarget);
     expect(second.phase()).toBe("done");
     expect(deps.mergeIntoDraft).toHaveBeenCalledTimes(1);
+    expect(deps.release).not.toHaveBeenCalled();
     expect(deps.mergeIntoDraft).toHaveBeenCalledWith("draft-b", expect.anything());
   });
 

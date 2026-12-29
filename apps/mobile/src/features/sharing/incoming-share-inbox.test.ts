@@ -169,13 +169,15 @@ describe("IncomingShareInbox", () => {
     persisted.set("share-stable", draft("share-stable"));
     const destination = { environmentId: "environment-1", projectId: "project-1" };
 
-    await expect(inbox.reserve("share-stable", destination)).resolves.toEqual([
-      { ...draft("share-stable"), destination },
-    ]);
+    await expect(inbox.reserve("share-stable", destination)).resolves.toEqual({
+      reservation: "created",
+      drafts: [{ ...draft("share-stable"), destination }],
+    });
     expect(persisted.get("share-stable")?.destination).toEqual(destination);
-    await expect(inbox.reserve("share-stable", destination)).resolves.toEqual([
-      { ...draft("share-stable"), destination },
-    ]);
+    await expect(inbox.reserve("share-stable", destination)).resolves.toEqual({
+      reservation: "existing",
+      drafts: [{ ...draft("share-stable"), destination }],
+    });
   });
 
   it("rejects moving a reserved share to another project", async () => {
@@ -209,12 +211,15 @@ describe("IncomingShareInbox", () => {
         environmentId: "environment-2",
         projectId: "project-2",
       }),
-    ).resolves.toEqual([
-      {
-        ...draft("share-stable"),
-        destination: { environmentId: "environment-2", projectId: "project-2" },
-      },
-    ]);
+    ).resolves.toEqual({
+      reservation: "created",
+      drafts: [
+        {
+          ...draft("share-stable"),
+          destination: { environmentId: "environment-2", projectId: "project-2" },
+        },
+      ],
+    });
   });
 
   it("does not release a reservation that changed concurrently", async () => {
