@@ -95,13 +95,14 @@ function Card(props: MobileProofCardProps) {
     !proposed &&
     job.phase !== "stopped" &&
     job.baselineId !== null;
+  const recheckFirst = retryable && job.phase === "stale";
   const canRepair = retryable && job.access === "repair";
   const confirming = canRepair && changing === job.revision;
   const secondary = [
     ...(job.phase === "verified" && proof && job.access === "repair"
       ? [{ id: "keep", title: gt("Keep locally") }]
       : []),
-    ...(retryable ? [{ id: "rerun", title: gt("Recheck") }] : []),
+    ...(retryable && !recheckFirst ? [{ id: "rerun", title: gt("Recheck") }] : []),
     ...(canRepair ? [{ id: "change", title: gt("Request changes") }] : []),
     ...(!active && (!proposed || expired) ? [{ id: "dismiss", title: gt("Dismiss") }] : []),
   ] as Array<{ id: "keep" | "rerun" | "change" | "dismiss"; title: string }>;
@@ -193,8 +194,18 @@ function Card(props: MobileProofCardProps) {
             onPress={() => void act("stop")}
           />
         ) : null}
+        {recheckFirst && (
+          <Button
+            tone="contrast"
+            size="inline"
+            label={gt("Recheck")}
+            disabled={pending}
+            onPress={() => void act("rerun")}
+          />
+        )}
         <WorkerLink
           here={here}
+          openTone={recheckFirst ? "outline" : "contrast"}
           origin={job.origin}
           worker={job.threadId}
           onOpenThread={props.onOpenThread}
@@ -263,7 +274,7 @@ function FixStatus({ result, expired }: { readonly result: FixResult; readonly e
   const { job, proof } = result;
   switch (job.phase) {
     case "proposed":
-      return expired ? gt("Approval expired") : gt("Guest shipping");
+      return expired ? gt("Approval expired") : gt("Needs approval");
     case "preparing":
       return gt("Preparing a private worktree");
     case "checking":
@@ -339,7 +350,8 @@ function Limits(props: {
     <View className="gap-1">
       {props.proposed ? (
         <Text textRole="caption" className="font-t3-medium">
-          {gt("Private worktree")} · {inspect ? gt("Read only") : gt("Edit and test")}
+          {gt("Guest shipping")} · {gt("Private worktree")} ·{" "}
+          {inspect ? gt("Read only") : gt("Edit and test")}
         </Text>
       ) : null}
       <Text textRole="caption" className="text-foreground-muted">

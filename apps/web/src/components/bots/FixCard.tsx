@@ -41,7 +41,7 @@ function FixStatus({ job, proof }: FixResult) {
   const failed = proof?.after.failed;
   switch (job.phase) {
     case "proposed":
-      return gt("Guest shipping");
+      return gt("Needs approval");
     case "preparing":
       return gt("Preparing a private worktree");
     case "checking":
@@ -180,7 +180,7 @@ export function FixCard({
   const here = workerId === thread.threadId;
   const confirmed = current && proof;
   const warning = attentionFor(checkoutJobStatus(value) ?? undefined);
-  const recheckFirst = warning && !!retryable;
+  const recheckFirst = job.phase === "stale" && !!retryable;
   const learner = job.worker?.id ?? (job.origin.kind === "home" ? job.origin.id : null);
   const checks = useRef<HTMLDetailsElement>(null);
   const scope = useRef<HTMLDetailsElement>(null);
@@ -188,6 +188,7 @@ export function FixCard({
     <BotBadge environmentId={environmentId} id={job.worker.id} size={23} />
   );
   const workerName = job.preparedByPlan ? gt("Morning plan") : (job.workerName ?? gt("No bot"));
+  const namedWorker = job.workerName !== null || job.preparedByPlan;
   const actions = (preview?: ReactNode) =>
     here ? (
       <div className="flex flex-wrap items-center gap-1.5">
@@ -256,6 +257,16 @@ export function FixCard({
       </MenuPopup>
     </Menu>
   );
+  const recheck = retryable && (
+    <Button
+      size={recheckFirst ? "pill" : "xs"}
+      variant={recheckFirst ? "inverse" : "outline"}
+      disabled={busy}
+      onClick={() => void act("rerun")}
+    >
+      {gt("Recheck")}
+    </Button>
+  );
   return (
     <article
       data-checkout-confirmed={confirmed ? "" : undefined}
@@ -279,13 +290,23 @@ export function FixCard({
         <div className="flex min-w-0 items-center gap-1.5">
           {workerBadge}
           <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
-            <span className="font-medium text-foreground">{workerName}</span>
+            <span className="font-medium text-foreground">
+              {namedWorker ? workerName : job.projectTitle}
+            </span>
             {" · "}
-            {here ? gt("Private worktree") : job.projectTitle}
+            {here ? gt("Private worktree") : namedWorker ? job.projectTitle : workerName}
           </span>
           {moreActions}
         </div>
       ) : null}
+      {proposed && (
+        <div className="flex min-w-0 items-center gap-1.5 font-medium">
+          <FolderClosedIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{job.projectTitle}</span>
+          <span className="text-muted-foreground">/</span>
+          <span>{gt("Guest shipping")}</span>
+        </div>
+      )}
       {here && expanded && proof?.after.diff && (
         <CheckoutDiff
           diff={proof.after.diff}
@@ -307,13 +328,7 @@ export function FixCard({
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          {proposed ? (
-            <>
-              <FolderClosedIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate">{job.projectTitle}</span>
-              <span className="mx-0.5 text-muted-foreground">/</span>
-            </>
-          ) : confirmed ? (
+          {confirmed ? (
             <CheckCircle2Icon className="size-3.5 shrink-0" />
           ) : warning ? (
             <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
@@ -427,8 +442,9 @@ export function FixCard({
           </Button>
         </div>
       )}
-      {((!here && !proof && job.threadId) || active) && (
+      {((!here && !proof && job.threadId) || active || (recheckFirst && expanded)) && (
         <div className="flex flex-wrap items-center gap-1.5">
+          {recheckFirst && expanded && recheck}
           {active && (
             <Button
               size="xs"
@@ -444,21 +460,11 @@ export function FixCard({
       )}
       {expanded && !active && !proposed && !confirmed && (
         <div className="flex flex-wrap items-center gap-1">
-          {retryable ? (
-            <Button
-              size={recheckFirst ? "pill" : "xs"}
-              variant={recheckFirst ? "inverse" : "outline"}
-              disabled={busy}
-              onClick={() => void act("rerun")}
-            >
-              {gt("Recheck")}
+          {!recheckFirst && recheck}
+          {!retryable && !here && (
+            <Button size="xs" variant="outline" onClick={() => requestFix(thread)}>
+              {gt("New request")}
             </Button>
-          ) : (
-            !here && (
-              <Button size="xs" variant="outline" onClick={() => requestFix(thread)}>
-                {gt("New request")}
-              </Button>
-            )
           )}
           {retryable && job.access === "repair" && !change && (
             <Button size="xs" variant="ghost" onClick={() => setChange(true)}>

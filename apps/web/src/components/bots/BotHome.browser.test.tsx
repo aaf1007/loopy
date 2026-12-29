@@ -2572,6 +2572,8 @@ it("keeps one approval, progress and verified card in the same Home with the use
     });
     await page.viewport(1344, 660);
   };
+  await expect.element(card.getByText("Needs approval", { exact: true })).toBeVisible();
+  await expect.element(card.getByText("Guest shipping", { exact: true })).toBeVisible();
   await checkNarrowActions("Approve once");
   await page.getByRole("button", { name: "Close brief" }).click();
   await editor.click();

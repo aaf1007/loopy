@@ -141,6 +141,8 @@ it("labels the local morning result without inventing a device or another approv
 it("shows what one approval allows before anything runs", async () => {
   using card = mount(view(proposal, null, null));
   expect(card.labels()).toContain("exclamationmark.triangle");
+  expect(card.status()).toBe("Needs approval");
+  expect(card.text()).toContain("Guest shipping");
   expect(card.text()).toContain("Private worktree · Edit and test");
   expect(card.text()).toContain("Replay (dev) · Studio Mac · main @ aaaaaaaa");
   expect(card.buttons()).toEqual(["Approve once", "Decline", "Scope and worktree"]);
@@ -228,6 +230,15 @@ it.each<[Partial<FixJob>, FixResult["proof"], string, string[]]>([
   const shown = card.buttons().filter((name) => !fixed.includes(name!));
   expect(card.button("Try checkout") !== undefined).toBe(evidence !== null);
   expect(shown).toEqual(actions);
+});
+
+it("offers a fresh check first when the previous evidence is stale", async () => {
+  using card = mount(view({ phase: "stale" }, null));
+  expect(card.buttons().slice(0, 2)).toEqual(["Recheck", "Open in Code"]);
+  await card.tap("Recheck");
+  expect(calls.map((call) => call.input)).toEqual([
+    { action: "rerun", jobId: job.jobId, revision: job.revision },
+  ]);
 });
 
 it("reports failed checks from the evidence, not from the run", () => {

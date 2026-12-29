@@ -36,7 +36,7 @@ export function CardFrame(props: { readonly here: boolean; readonly children: Re
     <View
       className={cn(
         "w-full min-w-0 gap-2",
-        !props.here && "max-w-[390px] self-start rounded-[20px] bg-subtle p-3.5",
+        !props.here && "max-w-[390px] self-start rounded-[20px] bg-grouped-card p-3.5",
       )}
     >
       {props.children}
@@ -114,6 +114,7 @@ export function WorkerLink(props: {
   readonly onOpenThread: (threadId: ThreadId) => void;
   readonly onReturn: () => void;
   readonly homeName?: string | undefined;
+  readonly openTone?: "contrast" | "outline";
 }) {
   const gt = useGT();
   const { here, origin, worker } = props;
@@ -141,7 +142,7 @@ export function WorkerLink(props: {
     <Button
       label={gt("Open in Code")}
       size="inline"
-      tone="contrast"
+      tone={props.openTone ?? "contrast"}
       onPress={() => props.onOpenThread(worker)}
     />
   );
