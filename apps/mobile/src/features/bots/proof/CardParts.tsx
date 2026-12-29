@@ -1,0 +1,114 @@
+import type { BotWriteResult, EnvironmentId, FixOrigin, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
+
+import { SymbolView } from "../../../components/ui/AppSymbol";
+import { AppText as Text } from "../../../components/ui/AppText";
+import { Button } from "../../../components/ui/Button";
+import { cn } from "../../../lib/cn";
+import { MobileBotBadge } from "../../threads/MobileBots";
+
+/** A reply-shaped card in the original chat. The worker's own thread shows the same content flat. */
+export function CardFrame(props: { readonly here: boolean; readonly children: ReactNode }) {
+  return (
+    <View
+      className={cn(
+        "w-full min-w-0 gap-2",
+        !props.here && "max-w-[390px] self-start rounded-[20px] bg-subtle p-3.5",
+      )}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+export function WorkerHeading(props: {
+  readonly environmentId: EnvironmentId;
+  readonly worker: BotWriteResult | null;
+  readonly name: string | null;
+  readonly projectTitle: string;
+  readonly children?: ReactNode;
+}) {
+  const gt = useGT();
+  return (
+    <View className="min-w-0 flex-row items-center gap-2">
+      {props.worker ? (
+        <MobileBotBadge environmentId={props.environmentId} id={props.worker.id} size={23} />
+      ) : null}
+      <Text textRole="footnote" className="min-w-0 flex-1 text-foreground-muted">
+        <Text className="font-t3-medium">{props.name ?? gt("No bot")}</Text>
+        {` · ${props.projectTitle}`}
+      </Text>
+      {props.children}
+    </View>
+  );
+}
+
+export function Actions(props: { readonly children: ReactNode }) {
+  return <View className="flex-row flex-wrap items-center gap-2">{props.children}</View>;
+}
+
+/** Opens the worker from the original chat, or returns there from the worker. */
+export function WorkerLink(props: {
+  readonly here: boolean;
+  readonly origin: FixOrigin;
+  readonly worker: ThreadId | null;
+  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onReturn: () => void;
+}) {
+  const gt = useGT();
+  const { here, origin, worker } = props;
+  if (here) {
+    const label =
+      origin.kind === "draft"
+        ? gt("Back to draft")
+        : origin.kind === "thread" && origin.leadRevision
+          ? gt("Back to Lead")
+          : gt("Back to chat");
+    return <Button label={label} icon="arrow.left" onPress={props.onReturn} />;
+  }
+  if (!worker) return null;
+  return (
+    <Button label={gt("Open in Code")} tone="contrast" onPress={() => props.onOpenThread(worker)} />
+  );
+}
+
+export function Disclosure(props: { readonly label: string; readonly children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View className="min-w-0">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        className="min-h-[44px] flex-row items-center gap-1.5 self-start active:opacity-70 android:min-h-[48px]"
+        onPress={() => setExpanded(!expanded)}
+      >
+        <SymbolView
+          name={expanded ? "chevron.down" : "chevron.right"}
+          size={12}
+          tintColorClassName="accent-icon-muted"
+        />
+        <Text textRole="label">{props.label}</Text>
+      </Pressable>
+      {expanded ? <View className="gap-1 pb-1">{props.children}</View> : null}
+    </View>
+  );
+}
+
+export function Code(props: { readonly children: ReactNode }) {
+  return (
+    <Text selectable textRole="caption" className="font-mono">
+      {props.children}
+    </Text>
+  );
+}
+
+export function HostUnavailable() {
+  const gt = useGT();
+  return (
+    <Text textRole="footnote" accessibilityLiveRegion="polite" className="text-foreground-muted">
+      {gt("Reconnect to this host to check the request.")}
+    </Text>
+  );
+}
