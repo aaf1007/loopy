@@ -151,7 +151,7 @@ const appLinking = {
     const url = await Linking.getInitialURL();
     if (url) return url;
     // A remembered selection is local navigation. A notification can arrive without a URL.
-    await notifications.initialResponse;
+    if ((await notifications.initialResponse) !== "empty") return null;
     const thread = await launchWorkspaceThread(notifications.receivedNotification);
     if (thread) {
       whenRootNavigationReady(() => {

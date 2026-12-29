@@ -52,6 +52,19 @@ it("does not let a late startup response replace a newer tap", async () => {
 });
 
 describe("consumeLastAgentNotificationResponse", () => {
+  it("distinguishes an ordinary launch from a failed startup read before restoring a chat", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expo.getLastNotificationResponseAsync
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(null);
+    const failed = installAgentNotificationNavigation(vi.fn());
+    expect(await failed.initialResponse).toBe("failed");
+    failed.dispose();
+    const ordinary = installAgentNotificationNavigation(vi.fn());
+    expect(await ordinary.initialResponse).toBe("empty");
+    ordinary.dispose();
+  });
+
   it("reports routing failures before clearing the response", async () => {
     const cause = new Error("notification routing unavailable");
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
