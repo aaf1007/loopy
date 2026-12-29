@@ -57,8 +57,9 @@ function read({ tool, arguments: args }) {
     };
   }
   if (tool === "google_calendar.search_events" && args.calendar_id === "primary") {
-    const at = (h) => new Date(Date.parse(args.time_min) + h * 3_600_000).toISOString();
-    return { events: [{ id: "e1", summary: "Shipping review", start: at(14), end: at(15) }] };
+    // The brief excludes finished events, even in an evening scenario run.
+    const start = new Date(Date.parse(args.time_max) - 3_600_000).toISOString();
+    return { events: [{ id: "e1", summary: "Shipping review", start, end: args.time_max }] };
   }
   throw new Error("Unexpected app call");
 }
