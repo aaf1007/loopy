@@ -79,12 +79,14 @@ const failure = (error: unknown): FixJob["reason"] => {
 };
 
 export const make = Effect.gen(function* () {
-  return yield* makeRunner({
+  const host = yield* makeRunner({
     authority: yield* Authority.make,
     checks: yield* Checks.make,
     worker: yield* Worker.make,
     reader: yield* BriefReader.reader,
   });
+  yield* host.clock.pipe(Effect.forkScoped);
+  return Struct.omit(host, ["clock"]);
 });
 
 function checkoutStatus({ job, proof }: FixResult): BotCheckoutStatus | null {
@@ -754,6 +756,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       }),
     );
   return {
+    clock: morning.clock,
     action,
     kept,
     keptChanges: jobs.keptChanges,

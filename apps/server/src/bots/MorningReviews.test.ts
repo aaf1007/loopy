@@ -399,6 +399,64 @@ it.effect("refuses an approved setup after local project configuration changes",
   }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect("the host wakes with no client, then delivers once after a restart", () =>
+  Effect.gen(function* () {
+    const { approve, create, read } = yield* setup;
+    let attempts = 0;
+    const prepare: ContainedPreparation = ({ item }) =>
+      Effect.gen(function* () {
+        assert.strictEqual(item.entry, "urgent");
+        attempts++;
+        return { jobId: "sample" };
+      });
+    yield* at("14:29");
+    const { service, plan } = yield* approve(prepare);
+    const completed = yield* service.planChanges(home).pipe(Stream.runHead, Effect.forkChild);
+    const clock = yield* service.clock.pipe(Effect.forkChild);
+    yield* TestClock.adjust("1 minute");
+    yield* Fiber.join(completed);
+    assert.strictEqual((yield* service.windows.read(plan.id, "2026-03-08"))?.status, "prepared");
+    assert.isNull((yield* read(service)).report);
+    yield* Fiber.interrupt(clock);
+    yield* at("14:59");
+    const restarted = yield* create(prepare);
+    const resumed = yield* restarted.clock.pipe(Effect.forkChild);
+    yield* TestClock.adjust("1 minute");
+    const delivery = yield* restarted.windows.read(plan.id, "2026-03-08");
+    assert.strictEqual(delivery?.delivered_at, Date.parse(day("15:00")));
+    assert.strictEqual((yield* read(restarted)).report?.items.length, 3);
+    yield* TestClock.adjust("2 minutes");
+    assert.deepEqual(yield* restarted.windows.read(plan.id, "2026-03-08"), delivery);
+    assert.strictEqual(attempts, 1);
+    yield* Fiber.interrupt(resumed);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("the idle host wakes for an opt-in and skips paused and late mornings", () =>
+  Effect.gen(function* () {
+    const { create, read } = yield* setup;
+    const service = yield* create(() => Effect.die("unapproved"));
+    yield* at("14:29");
+    const clock = yield* service.clock.pipe(Effect.forkChild);
+    yield* service.decide(request);
+    const { id, checkoutSetup } = (yield* read(service)).plan!;
+    const agreement = { id, checkoutSetup: checkoutSetup! };
+    yield* service.decide({ action: "confirm", revision: 1, ...agreement });
+    yield* service.decide({ action: "pause", revision: 2, id });
+    yield* TestClock.adjust("2 minutes");
+    assert.isUndefined(yield* service.windows.read(id, "2026-03-08"));
+    yield* service.decide({ action: "resume", revision: 3, ...agreement });
+    yield* TestClock.adjust("30 minutes");
+    const delivered = yield* service.windows.read(id, "2026-03-08");
+    assert.strictEqual(delivered?.status, "review");
+    assert.strictEqual(delivered?.delivered_at, Date.parse(day("15:00")));
+    yield* service.decide({ action: "revoke", revision: 4, id });
+    yield* TestClock.adjust("1 day");
+    assert.isUndefined(yield* service.windows.read(id, "2026-03-09"));
+    yield* Fiber.interrupt(clock);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.effect("keeps the budget consumed through timeout and restart", () =>
   Effect.gen(function* () {
     const { approve, create } = yield* setup;

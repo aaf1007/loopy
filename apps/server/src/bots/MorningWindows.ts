@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { denied } from "./checkout/FixAuthority.ts";
@@ -49,15 +50,16 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
   eligible,
   report,
   runner,
-  onDelivered,
+  onChange,
 }: {
   current: (ref: PlanRef) => Effect.Effect<MorningReview, BotError>;
   eligible: (plan: MorningReview) => Guard;
   report: (plan: MorningReview) => Report;
   runner?: ContainedPreparation;
-  onDelivered: (plan: MorningReview) => Effect.Effect<void>;
+  onChange: (plan: MorningReview) => Effect.Effect<void>;
 }) {
   const sql = yield* SqlClient.SqlClient;
+  const wake = yield* Queue.dropping<void>(1);
   const active = Effect.fn("MorningWindows.active")(function* (ref: PlanRef) {
     const plan = yield* current(ref);
     if (plan.state !== "active" || DateTime.formatIso(yield* DateTime.now) >= plan.expiresAt)
@@ -100,7 +102,6 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
     return rows.length === 1;
   }, Effect.mapError(failure));
 
-  // Called with the host clock. Nothing in this module installs a schedule or subscribes to mail.
   const advance = Effect.fn("MorningWindows.advance")(function* (ref: PlanRef) {
     const plan = yield* active(ref);
     const window = windowFor(yield* DateTime.now, plan.timeZone);
@@ -159,6 +160,7 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
             Effect.onError(() => interrupt(plan.id).pipe(Effect.ignore)),
             Effect.ignore,
           );
+          yield* onChange(plan);
         } else {
           // Another agreement may already own this report. Keep the morning delivery for this one.
           yield* reserve(plan, window, "review");
@@ -176,12 +178,45 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
            WHERE agreement_id=${plan.id} AND day=${day} AND delivered_at IS NULL RETURNING agreement_id`;
           if (rows.length === 1) {
             yield* sql`UPDATE morning_reviews SET report=${data.observedAt} WHERE id=${plan.id} AND revision=${plan.revision} AND state='active'`;
-            yield* sql.afterCommit(onDelivered(plan));
+            yield* sql.afterCommit(onChange(plan));
           }
         }),
       );
     }
     return yield* read(plan.id, day);
   }, Effect.mapError(failure));
-  return { advance, read, interrupt, recover };
+  const tick = Effect.fn("MorningWindows.tick")(function* (ref: PlanRef) {
+    const plan = yield* active(ref);
+    const at = yield* DateTime.now;
+    const { day, now, start, delivery } = windowFor(at, plan.timeZone);
+    if (!plan.checkoutSetup || !plan.activeSince || Date.parse(plan.activeSince) >= delivery)
+      return Infinity;
+    if (now < start) return start;
+    const previous = yield* read(ref.id, day);
+    if (previous?.delivered_at != null) return Infinity;
+    if (!previous || now >= delivery) yield* advance(ref);
+    return now < delivery ? delivery : Infinity;
+  });
+
+  // Dormant until an explicitly enabled plan exists. Re-read wall time after sleep or a clock change.
+  const cycle = Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const plans = yield* sql<PlanRef>`SELECT id,revision FROM morning_reviews
+      WHERE state='active' AND json_extract(plan,'$.checkoutSetup') IS NOT NULL
+        AND json_extract(plan,'$.expiresAt') > ${DateTime.formatIso(now)}`;
+    if (!plans.length) return yield* Queue.take(wake);
+    let until = DateTime.toEpochMillis(now) + 60_000;
+    for (const plan of plans) {
+      const next = yield* tick(plan).pipe(Effect.orElseSucceed(() => Infinity));
+      until = Math.min(until, next);
+    }
+    const delay = until - DateTime.toEpochMillis(yield* DateTime.now);
+    if (delay > 0) yield* Queue.take(wake).pipe(Effect.timeoutOption(delay));
+  });
+  const clock = cycle.pipe(
+    Effect.catch(() => Effect.sleep("30 seconds")),
+    Effect.forever,
+  );
+  const changed = Queue.offer(wake, undefined).pipe(Effect.asVoid);
+  return { advance, read, interrupt, recover, clock, changed };
 });

@@ -116,6 +116,7 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
             WHERE id=${plan.id} AND revision=${plan.revision - 1} RETURNING id`;
     if (!rows.length) return yield* conflict();
     yield* sql.afterCommit(updates.invalidate(key(plan.owner)));
+    if (plan.checkoutSetup) yield* sql.afterCommit(windows.changed);
   }, Effect.mapError(mapError));
   const checkoutSetup = Effect.fn("MorningReviews.checkoutSetup")(function* (
     project: Pick<MorningReview, "workspaceRoot" | "baseSha">,
@@ -238,7 +239,7 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
   });
   const windows = yield* MorningWindows.make({
     current,
-    onDelivered: (plan) => updates.invalidate(key(plan.owner)),
+    onChange: (plan) => updates.invalidate(key(plan.owner)),
     eligible: (plan) => Effect.andThen(check(plan), validateProject(plan)),
     report: (plan) => Effect.flatMap(DateTime.now, (at) => reportFor(plan, at)),
     ...(runner ? { runner } : {}),
@@ -354,5 +355,14 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     updates.stream(key(owner), get(owner)).pipe(Stream.drop(1));
   const changes = (owner: FixLocation) =>
     Stream.merge(planChanges(owner), reader.changes.pipe(Stream.drop(1)));
-  return { decide, observe, changes, planChanges, assertLink, windows, current };
+  return {
+    decide,
+    observe,
+    changes,
+    planChanges,
+    assertLink,
+    windows,
+    current,
+    clock: windows.clock,
+  };
 });
