@@ -1,4 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { BotSummary } from "@t3tools/contracts";
 import { View } from "react-native";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -13,6 +14,7 @@ import {
 } from "../../components/ui/menuActionItems";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { useEnvironmentServerConfig } from "../../state/entities";
+import { MobileBotAvatar } from "./MobileBots";
 
 /** The bar's own buttons don't grow, and the name would cover the messages under it. */
 const NAME_MAX_FONT_SCALE = 1.2;
@@ -25,11 +27,13 @@ export function useConversationProvider(thread: EnvironmentThreadShell) {
 }
 
 /**
- * The agent's icon and the thread's name, hanging under the bar. Tapping them opens the thread's
- * menu. In the bar itself, its buttons leave no room for a centered title on most iPhones.
+ * The agent's icon and the thread's name, or a Home's bot, hanging under the bar. Tapping them
+ * opens the thread's menu. In the bar itself, its buttons leave no room for a centered title on
+ * most iPhones.
  */
 export function ConversationName(props: {
   readonly provider: ReturnType<typeof useConversationProvider>;
+  readonly homeBot: BotSummary | null;
   readonly title: string;
   readonly status: string | null;
   readonly detail: string;
@@ -47,17 +51,21 @@ export function ConversationName(props: {
       <GlassSurface chrome="none" style={{ borderRadius: 14 }}>
         <View className="items-center px-3 py-1">
           <View className="flex-row items-center gap-1.5">
-            <ProviderIcon
-              iconUrl={props.provider?.iconUrl}
-              provider={props.provider?.driver}
-              size={16}
-            />
+            {props.homeBot ? (
+              <MobileBotAvatar bot={props.homeBot} size={18} />
+            ) : (
+              <ProviderIcon
+                iconUrl={props.provider?.iconUrl}
+                provider={props.provider?.driver}
+                size={16}
+              />
+            )}
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={NAME_MAX_FONT_SCALE}
               className="shrink text-sm font-t3-medium text-foreground"
             >
-              {props.title}
+              {props.homeBot?.name ?? props.title}
             </Text>
             {props.menu ? (
               <SymbolView

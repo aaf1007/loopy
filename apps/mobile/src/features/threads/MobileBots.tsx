@@ -128,6 +128,7 @@ export function MobileBotChoice(props: {
           : bot?.toolCount && !supportsBotConnectors(props.driver)
             ? gt("Choose Codex or Claude Code to use this bot’s tools.")
             : null;
+  if (selection?.home && !warning) return null;
   const button = (
     <Pressable
       disabled={props.disabled || selection?.home}

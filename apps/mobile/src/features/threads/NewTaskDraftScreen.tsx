@@ -922,8 +922,8 @@ export function NewTaskDraftScreen(props: {
             style={{ flex: 1 }}
             testID="new-task-hero-scroll"
           >
-            <View style={{ flexGrow: 1 }} />
-            {hero}
+            {homeBot && jobs ? null : <View style={{ flexGrow: 1 }} />}
+            {homeBot && jobs ? shareUnavailableNotice : hero}
             {jobs ? <View className="w-full max-w-2xl px-4">{jobs}</View> : null}
             <View style={{ flexGrow: 2 }} />
           </ScrollView>
@@ -1113,7 +1113,9 @@ export function NewTaskDraftScreen(props: {
             draftKey={flow.draftKey}
             value={flow.prompt}
             onChangeText={flow.setPrompt}
-            placeholder={gt("Ask anything")}
+            placeholder={
+              homeBot ? gt("Message {name}…", { name: homeBot.name }) : gt("Ask anything")
+            }
             multiline
             style={{ minHeight: 64 }}
           />
@@ -1144,9 +1146,10 @@ export function NewTaskDraftScreen(props: {
             thread={thread}
             project={selectedProject}
             cwd={flow.workspaceCwd}
-            title={homeBot ? gt("{name} · Home", { name: homeBot.name }) : undefined}
+            homeBot={homeBot}
           />
         }
+        homeBotName={homeBot?.name}
         draftMode={{
           home: draftBot?.home ? draftBot : undefined,
           content: heroViewport,

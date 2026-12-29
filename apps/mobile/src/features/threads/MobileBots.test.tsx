@@ -1,0 +1,75 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vite-plus/test";
+
+const fixture = vi.hoisted(() => ({
+  home: true,
+  permitted: true,
+  query: { data: undefined as unknown, error: null as string | null },
+}));
+
+type Children = { children?: ReactNode };
+vi.mock("react-native", () => ({
+  Image: () => null,
+  Pressable: ({ children }: Children) => <button type="button">{children}</button>,
+  View: ({ children }: Children) => <div>{children}</div>,
+}));
+vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../components/ui/AppText", () => ({
+  AppText: ({ children }: Children) => <span>{children}</span>,
+}));
+vi.mock("../../components/ui/Menu", () => ({
+  Menu: ({ children }: Children) => <div data-menu>{children}</div>,
+}));
+vi.mock("../../state/entities", () => ({
+  useServerConfigs: () => new Map([["host", { environment: { capabilities: { bots: true } } }]]),
+}));
+vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => fixture.query }));
+vi.mock("../../state/server", () => ({ serverEnvironment: { botsSubscribe: () => null } }));
+vi.mock("../../state/session", () => ({ useEnvironmentScope: () => fixture.permitted }));
+vi.mock("../../state/use-composer-drafts", () => ({
+  updateComposerDraftSettings: vi.fn(),
+  useComposerDraftSettings: () => ({ bot: { id: "loopy", home: fixture.home } }),
+}));
+
+import { MobileBotChoice } from "./MobileBots";
+
+const bot = { id: "loopy", name: "Loopy", avatar: "cat.png", enabled: true, toolCount: 0 };
+const loaded = (overrides = {}) => ({ data: { bots: [{ ...bot, ...overrides }] }, error: null });
+const loading = { data: undefined, error: null };
+
+function render(state: Partial<typeof fixture>, driver = "codex") {
+  Object.assign(fixture, { home: true, permitted: true, query: loaded() }, state);
+  return renderToStaticMarkup(
+    <MobileBotChoice
+      environmentId={EnvironmentId.make("host")}
+      draftKey="draft"
+      driver={driver}
+      disabled={false}
+    />,
+  );
+}
+
+it.each([
+  ["a ready bot", {}, "codex", ""],
+  ["a loading directory", { query: loading }, "codex", ""],
+  ["lost access", { permitted: false }, "codex", "Bot unavailable"],
+  ["a failed directory", { query: { ...loading, error: "Offline" } }, "codex", "Bot unavailable"],
+  ["a deleted bot", { query: { data: { bots: [] }, error: null } }, "codex", "Bot unavailable"],
+  ["a disabled bot", { query: loaded({ enabled: false }) }, "codex", "This bot is disabled."],
+  ["new connectors", { query: loaded({ needsReview: true }) }, "codex", "Review connector access"],
+  ["no tool support", { query: loaded({ toolCount: 1 }) }, "cursor", "Choose Codex or Claude Code"],
+])("shows a Home's bot above the composer only to warn: %s", (_, state, driver, warning) => {
+  const markup = render(state, driver);
+  if (warning) expect(markup).toContain(warning);
+  else expect(markup).toBe("");
+  expect(markup).not.toContain("data-menu");
+});
+
+it("keeps the picker for a bot outside its Home", () => {
+  const markup = render({ home: false });
+  expect(markup).toContain("data-menu");
+  expect(markup).toContain("Loopy");
+});
