@@ -122,6 +122,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.watchProjectAction]: "bots",
   [WS_METHODS.repairFeed]: "bots",
   [WS_METHODS.repairAction]: "bots",
+  [WS_METHODS.learnedCheckFeed]: "bots",
+  [WS_METHODS.learnedCheckAction]: "bots",
   [WS_METHODS.privateFixFeed]: "bots",
   [WS_METHODS.privateFixWork]: "bots",
   [WS_METHODS.privateFixAction]: "bots",

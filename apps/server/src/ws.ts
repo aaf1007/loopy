@@ -143,6 +143,7 @@ import * as StudioAgent from "./project/StudioAgent.ts";
 import * as BriefApps from "./bots/BriefApps.ts";
 import * as BriefReader from "./bots/BriefReader.ts";
 import * as ProjectWatches from "./bots/ProjectWatches.ts";
+import * as LearnedChecks from "./bots/LearnedChecks.ts";
 import * as ProjectRepairs from "./bots/ProjectRepairs.ts";
 import * as ProjectChecks from "./bots/ProjectChecks.ts";
 import * as RepairAuthority from "./bots/RepairAuthority.ts";
@@ -1478,6 +1479,8 @@ const watchUnavailable = () =>
   new BotError({ code: "unsupported", message: "Assignments are unavailable." });
 const repairUnavailable = () =>
   new BotError({ code: "unsupported", message: "This host cannot start project repairs." });
+const learnedUnavailable = () =>
+  new BotError({ code: "unsupported", message: "This host cannot save reusable checks." });
 
 export const layerWsRpc = (
   currentSession: EnvironmentAuth.AuthenticatedSession,
@@ -1490,6 +1493,7 @@ export const layerWsRpc = (
   repairs?: Effect.Success<ReturnType<typeof ProjectRepairs.make>>,
   google?: GoogleBrief.Service,
   watches?: Effect.Success<ReturnType<typeof ProjectWatches.make>>,
+  learned?: Effect.Success<ReturnType<typeof LearnedChecks.make>>,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2476,6 +2480,9 @@ export const layerWsRpc = (
         [WS_METHODS.watchProjectAction]: watches?.action ?? (() => Effect.fail(watchUnavailable())),
         [WS_METHODS.repairAction]: repairs?.action ?? (() => Effect.fail(repairUnavailable())),
         [WS_METHODS.repairFeed]: repairs?.feed ?? (() => Stream.fail(repairUnavailable())),
+        [WS_METHODS.learnedCheckAction]:
+          learned?.action ?? (() => Effect.fail(learnedUnavailable())),
+        [WS_METHODS.learnedCheckFeed]: learned?.feed ?? (() => Stream.fail(learnedUnavailable())),
         [WS_METHODS.privateFixAction]: privateFixes.action,
         [WS_METHODS.privateFixFeed]: privateFixes.feed,
         [WS_METHODS.privateFixWork]: privateFixes.work,
@@ -3926,6 +3933,7 @@ export const layer = Layer.unwrap(
       (yield* ServerConfig.ServerConfig).devUrl === undefined
         ? PrivateFixes.unavailableService
         : yield* PrivateFixes.make;
+    const learned = yield* LearnedChecks.make({ authority, checks, fixes: privateFixes, repairs });
     const googleBrief = yield* GoogleBrief.make;
     return HttpRouter.add(
       "GET",
@@ -4006,6 +4014,7 @@ export const layer = Layer.unwrap(
               repairs,
               googleBrief,
               watches,
+              learned,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

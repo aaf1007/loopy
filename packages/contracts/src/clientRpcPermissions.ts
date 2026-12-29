@@ -99,6 +99,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.watchProjectAction]: AuthProvidersManageScope,
   [WS_METHODS.repairFeed]: AuthProvidersManageScope,
   [WS_METHODS.repairAction]: AuthProvidersManageScope,
+  [WS_METHODS.learnedCheckFeed]: AuthProvidersManageScope,
+  [WS_METHODS.learnedCheckAction]: AuthProvidersManageScope,
   [WS_METHODS.privateFixAction]: AuthProvidersManageScope,
   [WS_METHODS.privateFixFeed]: AuthProvidersManageScope,
   [WS_METHODS.privateFixWork]: AuthProvidersManageScope,
@@ -164,6 +166,8 @@ export function clientRpcRequiredScopes(
     method === WS_METHODS.morningReview ||
     method === WS_METHODS.repairFeed ||
     method === WS_METHODS.repairAction ||
+    method === WS_METHODS.learnedCheckFeed ||
+    method === WS_METHODS.learnedCheckAction ||
     method === WS_METHODS.privateFixAction ||
     method === WS_METHODS.privateFixFeed ||
     method === WS_METHODS.privateFixWork ||
