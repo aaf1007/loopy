@@ -508,9 +508,6 @@ function environmentPublishesAgentActivity(environmentId: EnvironmentId): boolea
 
 export function armAgentAwarenessLiveActivityForLocalWork(input: {
   readonly environmentId: EnvironmentId;
-  readonly threadTitle: string;
-  readonly projectTitle: string;
-  readonly privateWork: boolean;
 }): void {
   if (!canRegisterRemoteLiveActivities() || !relayTokenProvider) {
     return;
@@ -524,18 +521,12 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
       if (preferences?.liveActivitiesEnabled === false) {
         return;
       }
-      armAgentAwarenessLiveActivityForLocalWorkNow(
-        input.privateWork
-          ? { threadTitle: m(msg("Agent work in progress")), projectTitle: "Loopy" }
-          : input,
-      );
+      armAgentAwarenessLiveActivityForLocalWorkNow();
     });
 }
 
-function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
-  readonly threadTitle: string;
-  readonly projectTitle: string;
-}): void {
+// Only the host has the original launch record after a Lead stops or a worker changes branches.
+function armAgentAwarenessLiveActivityForLocalWorkNow(): void {
   try {
     if (getAgentLiveActivities().length > 0) {
       return;
@@ -552,8 +543,8 @@ function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
           {
             environmentId: "",
             threadId: "",
-            projectTitle: input.projectTitle,
-            threadTitle: input.threadTitle,
+            projectTitle: "Loopy",
+            threadTitle: m(msg("Agent work in progress")),
             modelTitle: "",
             phase: "starting",
             status: m(msg("Connecting", { $context: "agent status" })),

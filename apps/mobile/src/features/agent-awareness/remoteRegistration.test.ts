@@ -34,7 +34,6 @@ import {
 } from "../../persistence/mobile-preferences";
 import { MobileSecureStorageError } from "../../persistence/mobile-secure-storage";
 import * as MobileStorage from "../../persistence/mobile-storage";
-import { isPrivateWork } from "./privateWork";
 import { makeRelayDeviceRegistrationRequest } from "./registrationPayload";
 import {
   __resetAgentAwarenessRemoteRegistrationForTest,
@@ -558,13 +557,7 @@ describe("makeRelayDeviceRegistrationRequest", () => {
     );
   });
 
-  it.each([
-    { name: "a bot's Home", root: "home", home: true, hidden: true },
-    { name: "a repair worker or its fork", root: "repair-job", home: false, hidden: true },
-    { name: "a Lead's worker", root: "worker", home: false, hidden: true },
-    { name: "a former Lead's worker", root: "former", home: false, hidden: true },
-    { name: "the Lead or a thread linked to it", root: "linked", home: false, hidden: false },
-  ])("starts the local Live Activity without private titles: $name", async (row) => {
+  it("leaves local titles off the lock screen until the host can classify the work", async () => {
     vi.mocked(loadPreferences).mockResolvedValue({ liveActivitiesEnabled: true });
     setAgentAwarenessRelayTokenProvider(() => Promise.resolve("clerk-token"));
     const started = new Promise((resolve) => {
@@ -573,23 +566,9 @@ describe("makeRelayDeviceRegistrationRequest", () => {
         return {};
       }) as never);
     });
-    armAgentAwarenessLiveActivityForLocalWork({
-      environmentId: "env-1" as EnvironmentId,
-      threadTitle: "Refund maya@example.com",
-      projectTitle: "Studio Mac",
-      privateWork: isPrivateWork({
-        rootThreadId: row.root as ThreadId,
-        branch: row.root === "former" ? "lead/former" : "main",
-        home: row.home,
-        workers: [{ threadId: null }, { threadId: "worker" as ThreadId }],
-      }),
-    });
+    armAgentAwarenessLiveActivityForLocalWork({ environmentId: "env-1" as EnvironmentId });
     expect(await started).toMatchObject({
-      activities: [
-        row.hidden
-          ? { threadTitle: "Agent work in progress", projectTitle: "Loopy" }
-          : { threadTitle: "Refund maya@example.com", projectTitle: "Studio Mac" },
-      ],
+      activities: [{ threadTitle: "Agent work in progress", projectTitle: "Loopy" }],
     });
   });
 
