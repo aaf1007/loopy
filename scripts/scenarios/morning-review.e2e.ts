@@ -122,6 +122,18 @@ test(
       await button("Review plan").click();
       await button("Save read-only plan").waitFor();
       await app.screenshot("plan");
+      const preparation = screen.getByRole("checkbox", "Prepare one private fix each morning");
+      if (await preparation.count()) {
+        await preparation.click();
+        await button("Enable morning preparation").waitFor();
+        await app.screenshot("preparation");
+        await browser.setViewport({ width: 390, height: 844 });
+        await button("Enable morning preparation").waitFor();
+        await app.screenshot("preparation-narrow");
+        await preparation.click();
+        await browser.setViewport({ width: 1380, height: 946 });
+        expect(await runPromise(data.current)).toHaveLength(0);
+      }
       await button("Save read-only plan").click();
       await button("Pause plan").click();
       await expect(button("Read morning brief")).toHaveCount(0);

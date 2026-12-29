@@ -177,7 +177,7 @@ export function FixCard({
   const workerBadge = job.worker && (
     <BotBadge environmentId={environmentId} id={job.worker.id} size={23} />
   );
-  const workerName = job.workerName ?? gt("No bot");
+  const workerName = job.preparedByPlan ? gt("Morning plan") : (job.workerName ?? gt("No bot"));
   const actions = (preview?: ReactNode) =>
     here ? (
       <div className="flex flex-wrap items-center gap-1.5">
@@ -319,6 +319,9 @@ export function FixCard({
         </button>
         {workerNamedAbove && moreActions}
       </div>
+      {job.preparedByPlan && (
+        <p className="text-xs text-foreground/85">{gt("Local checkout check · No model used")}</p>
+      )}
       <ApprovalReceipt device={job.approvedByDevice} />
       {expanded && (
         <>

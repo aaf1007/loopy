@@ -119,6 +119,18 @@ beforeEach(() => {
   calls.length = 0;
 });
 
+it("labels the local morning result without inventing a device or another approval", () => {
+  using card = mount(
+    view({ phase: "verified", workerName: null, source: "support", preparedByPlan: true }, proof),
+  );
+  expect(card.text()).toContain("Morning plan");
+  expect(card.text()).toContain("Local checkout check · No model used");
+  expect(card.text()).not.toContain("Approved on");
+  expect(card.button("Approve once")).toBeUndefined();
+  card.setAccess({ connected: false });
+  expect(card.text()).not.toContain("Morning plan");
+});
+
 it("shows what one approval allows before anything runs", async () => {
   using card = mount(view(proposal, null, null));
   expect(card.text()).toContain("Private worktree · Edit and test");

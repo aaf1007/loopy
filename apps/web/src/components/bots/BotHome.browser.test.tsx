@@ -21,6 +21,7 @@ import {
   type RepairItem,
   type FixTry,
   type MorningSnapshot,
+  type MorningDecision,
   type FixAction,
   type BotBriefInput,
   type BotBriefResult,
@@ -1683,6 +1684,92 @@ function recoverableFeed(results: readonly FixResult[], disconnect: Promise<void
   };
 }
 
+it("sends only the selected morning setup and blocks activation without a live feed", async () => {
+  const { origin, fix, bots } = checkoutConversation();
+  const { projectId, projectTitle, workspaceRoot, baseSha } = fix.job;
+  const source = {
+    key: "support",
+    revision: 1,
+    kind: "mail",
+    account: "care@example.invalid",
+    label: "Customer care",
+    sample: true,
+  } as const;
+  const id = "8da1ee82-ef71-45ad-b83e-1822c8ad9c89";
+  const checkoutSetup = "4".repeat(64);
+  const plan = {
+    owner: fix.job.origin,
+    id,
+    revision: 1,
+    checkoutSetup,
+    projectId,
+    projectTitle,
+    workspaceRoot,
+    baseSha,
+    source,
+    calendar: null,
+    timeZone: "UTC",
+    state: "review",
+    expiresAt: fix.job.expiresAt,
+  } as const;
+  using _environment = installFakeEnvironment([origin, projectWork], {
+    bots: bots("approval"),
+    botBrief: true,
+    briefApps: true,
+    privateFixes: true,
+  });
+  const disconnected = Promise.withResolvers<void>();
+  const confirmed = Promise.withResolvers<void>();
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, recoverableFeed([], disconnected.promise));
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.succeed({ version: "one", sources: [source], unavailable: false }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  using _summary = answerRpc(WS_METHODS.morningReview, () =>
+    Stream.succeed<MorningSnapshot>({ plan, report: null }).pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.as(
+            Effect.promise(() => confirmed.promise),
+            { plan: { ...plan, state: "active" as const, revision: 2 }, report: null },
+          ),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  const sent: MorningDecision[] = [];
+  using _action = answerRpc(WS_METHODS.morningDecision, (decision: MorningDecision) => {
+    sent.push(decision);
+    if (decision.action === "confirm") confirmed.resolve();
+    return Effect.void;
+  });
+  await using app = await renderApp(homePath, { boringSidebarEnabled: false });
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  await page.getByRole("button", { name: "Morning plan" }).click();
+  const choice = page.getByRole("checkbox", {
+    name: "Prepare one private fix each morning",
+  });
+  await expect.element(choice, { timeout: 2500 }).not.toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Save read-only plan" })).toBeEnabled();
+  await choice.click();
+  const enable = page.getByRole("button", { name: "Enable morning preparation" });
+  await expect.element(enable).toBeEnabled();
+  expect(sent).toEqual([]);
+  await act(async () => disconnected.resolve());
+  await expect.element(enable).toBeDisabled();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await enable.click();
+  const pause = page.getByRole("button", { name: "Pause plan" });
+  await expect.element(pause).toBeEnabled();
+  expect(sent).toEqual([{ id, revision: 1, action: "confirm", checkoutSetup }]);
+  await pause.click();
+  expect(sent.at(-1)).toEqual({ id, revision: 2, action: "pause" });
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("jumps from a morning report to the matching earlier result without leaving Home", async () => {
   const { origin, worker, fix, bots } = checkoutConversation();
   const history = threadWithHistory(home.id, 14);
@@ -1705,7 +1792,16 @@ it("jumps from a morning report to the matching earlier result without leaving H
   const { projectId, projectTitle, workspaceRoot, baseSha } = fix.job;
   const first: FixResult = {
     ...fix,
-    job: { ...fix.job, createdAt: "2026-03-15T09:00:00.000Z", assignment },
+    job: {
+      ...fix.job,
+      source: "support",
+      preparedByPlan: true,
+      runId: null,
+      worker: null,
+      workerName: null,
+      createdAt: "2026-03-15T09:00:00.000Z",
+      assignment,
+    },
   };
   const next: FixResult = {
     job: {
@@ -1785,6 +1881,7 @@ it("jumps from a morning report to the matching earlier result without leaving H
     .getByRole("article", { name: "Guest checkout result" })
     .getByRole("button", { name: "3 checks passed" });
   await expect.element(earlier, { timeout: 2200 }).toHaveFocus();
+  await expect.element(page.getByText("Local checkout check · No model used")).toBeVisible();
   await expect.element(earlier, { timeout: 2000 }).toHaveAttribute("aria-expanded", "true");
   const preview = page.getByRole("button", { name: "Try checkout" });
   await expect.element(preview).toBeVisible();

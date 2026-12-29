@@ -24,6 +24,7 @@ import { leadDirectoryAtom } from "~/state/threadLeads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Checkbox } from "../ui/checkbox";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { requestFix } from "./usePrivateFix";
 import { BriefReply, useReplyEdits } from "./BriefReply";
@@ -154,7 +155,8 @@ function ScopePicker({
       </label>
       <div className="flex justify-end">
         <Button
-          size="sm"
+          size="pill"
+          variant="inverse"
           disabled={pending || !source || !project || !zone.trim()}
           onClick={() => {
             if (source && project)
@@ -175,46 +177,100 @@ function ScopePicker({
   );
 }
 
-function PlanActions({ plan, pending, send }: Actions & { plan: MorningReview }) {
+function PlanActions({
+  plan,
+  pending,
+  send,
+  canPropose,
+}: Actions & Pick<Props, "canPropose"> & { plan: MorningReview }) {
   const gt = useGT();
-  const request = (action: "confirm" | "pause" | "resume" | "end" | "revoke" | "read") =>
-    void send({ action, id: plan.id, revision: plan.revision });
   const reviewing = plan.state === "review";
+  const [selected, setSelected] = useState(false);
+  const setup = !reviewing || selected ? plan.checkoutSetup : undefined;
+  const request = (action: "confirm" | "pause" | "resume" | "end" | "revoke" | "read") =>
+    void send({
+      action,
+      id: plan.id,
+      revision: plan.revision,
+      ...(setup && (action === "confirm" || action === "resume") ? { checkoutSetup: setup } : {}),
+    });
+  const lock = pending || (!!setup && !canPropose);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1">
-      <Button size="xs" variant="ghost-muted" disabled={pending} onClick={() => request("end")}>
-        {reviewing ? gt("Cancel") : gt("End plan")}
-      </Button>
-      {!reviewing && (
-        <Button
-          size="xs"
-          variant="ghost-destructive"
-          disabled={pending}
-          onClick={() => request("revoke")}
-        >
-          {gt("Revoke")}
-        </Button>
+    <div className="grid min-w-0 gap-2">
+      {reviewing && plan.checkoutSetup && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm font-medium">
+          <Checkbox
+            checked={selected}
+            onCheckedChange={setSelected}
+            disabled={pending || !canPropose}
+          />
+          {gt("Prepare one private fix each morning")}
+        </label>
       )}
-      {reviewing && (
-        <Button size="sm" disabled={pending} onClick={() => request("confirm")}>
-          {gt("Save read-only plan")}
-        </Button>
+      {setup && plan.state !== "active" && (
+        <div className="grid gap-1 px-1 text-xs leading-5">
+          <p>
+            {gt(
+              "At 7:30 AM, try the matching sample report with the nearest deadline. One attempt in a private worktree, up to 2 minutes. Stop by 7:50 AM.",
+            )}
+          </p>
+          <p>
+            {gt(
+              "Edit only the free shipping condition in checkout.html. Test $49.99, $50 and $50.01 in Chromium.",
+            )}
+          </p>
+          <p>
+            {gt(
+              "Checks run offline without a model, project scripts or paid fallback. Keep the host awake for the 8 AM brief.",
+            )}
+          </p>
+        </div>
       )}
-      {plan.state === "paused" && (
-        <Button size="xs" disabled={pending} onClick={() => request("resume")}>
-          {gt("Resume plan")}
+      <div className="flex flex-wrap items-center justify-end gap-1">
+        <Button size="pill" variant="ghost-muted" disabled={pending} onClick={() => request("end")}>
+          {reviewing ? gt("Cancel") : gt("End plan")}
         </Button>
-      )}
-      {plan.state === "active" && (
-        <>
-          <Button size="xs" variant="outline" disabled={pending} onClick={() => request("pause")}>
-            {gt("Pause plan")}
+        {!reviewing && (
+          <Button
+            size="pill"
+            variant="ghost-destructive"
+            disabled={pending}
+            onClick={() => request("revoke")}
+          >
+            {gt("Revoke")}
           </Button>
-          <Button size="xs" disabled={pending} onClick={() => request("read")}>
-            {gt("Read morning brief")}
+        )}
+        {reviewing && (
+          <Button size="pill" variant="inverse" disabled={lock} onClick={() => request("confirm")}>
+            {setup ? gt("Enable morning preparation") : gt("Save read-only plan")}
           </Button>
-        </>
-      )}
+        )}
+        {plan.state === "paused" && (
+          <Button size="pill" variant="inverse" disabled={lock} onClick={() => request("resume")}>
+            {gt("Resume plan")}
+          </Button>
+        )}
+        {plan.state === "active" && (
+          <>
+            <Button
+              size="pill"
+              variant="outline"
+              disabled={pending}
+              onClick={() => request("pause")}
+            >
+              {gt("Pause plan")}
+            </Button>
+            <Button
+              size="pill"
+              variant="inverse"
+              disabled={pending}
+              onClick={() => request("read")}
+            >
+              {gt("Read morning brief")}
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -418,10 +474,12 @@ export function MorningPlan({
       </div>
       <p className="text-xs text-muted-foreground">
         {plan?.state === "active"
-          ? gt("On demand · Test data · Each fix needs approval.")
-          : gt(
-              "Test data · Manual review only. This host can’t isolate unattended work. Nothing is scheduled.",
-            )}
+          ? plan.checkoutSetup
+            ? gt("Test data · Prepare at 7:30 AM · Brief at 8 AM")
+            : gt("On demand · Test data · Each fix needs approval.")
+          : plan?.state === "paused"
+            ? gt("Plan paused")
+            : gt("Test data · Nothing scheduled")}
       </p>
       {!owner || data.error || sources.error || access?.unavailable ? (
         <p role="alert">{gt("Check the owner and source permissions.")}</p>
@@ -440,36 +498,45 @@ export function MorningPlan({
         <>
           <details
             key={plan.state}
-            open={plan.state === "review"}
-            className="min-w-0 text-xs text-muted-foreground"
+            open={plan.state !== "active"}
+            className="min-w-0 wrap-anywhere text-xs leading-4.5 text-foreground/80"
           >
             <summary className="cursor-pointer text-sm font-medium text-foreground">
               {plan.projectTitle} · {plan.source.label} · {plan.timeZone}
             </summary>
-            <div className="mt-2 grid min-w-0 gap-1 ps-3">
-              <p>{host?.label}</p>
+            <div className="mt-1.5 grid min-w-0 gap-1 ps-3">
+              <details>
+                <summary className="min-h-6 cursor-pointer leading-6 text-foreground pointer-coarse:min-h-11 pointer-coarse:leading-11">
+                  {host?.label ?? environmentId} ·{" "}
+                  {gt("main @ {commit}", { commit: plan.baseSha.slice(0, 8) })}
+                </summary>
+                <p className="my-1 font-mono">
+                  {plan.workspaceRoot} · {plan.baseSha}
+                </p>
+              </details>
               <p>
                 {plan.source.label} · {plan.source.account}
-                {plan.calendar && " · " + plan.calendar.label + " · " + plan.calendar.account}
               </p>
+              {plan.calendar && (
+                <p>
+                  {plan.calendar.label} · {plan.calendar.account}
+                </p>
+              )}
               <p>
                 {gt(
                   "Read the last 24 hours of mail and today’s selected events. No model access to messages.",
                 )}
               </p>
-              <p>
-                {gt(
-                  "Target times are 7:30 AM for review and 8 AM for the brief. Each fix needs approval.",
-                )}
-              </p>
-              <p>
-                {gt(
-                  "Replay (dev) · checkout.html only · guest totals in Chromium · no paid fallback or external writes.",
-                )}
-              </p>
-              <p className="font-mono [overflow-wrap:anywhere]">
-                {plan.workspaceRoot} · {gt("main @ {commit}", { commit: plan.baseSha })}
-              </p>
+              {plan.state === "review" && (
+                <p>{gt("This plan lasts seven days. By default, each fix needs approval.")}</p>
+              )}
+              {plan.state === "active" && plan.checkoutSetup && (
+                <p>
+                  {gt(
+                    "One private checkout.html change per morning. Offline checks only, up to 2 minutes. No model or paid fallback.",
+                  )}
+                </p>
+              )}
               {plan.state !== "review" && (
                 <p>
                   {gt("Ends {date}", {
@@ -481,8 +548,13 @@ export function MorningPlan({
               )}
             </div>
           </details>
-          {plan.state === "paused" && <p role="status">{gt("Plan paused")}</p>}
-          <PlanActions plan={plan} pending={pending} send={send} />
+          <PlanActions
+            key={plan.id + ":" + plan.revision}
+            canPropose={canPropose}
+            plan={plan}
+            pending={pending}
+            send={send}
+          />
           {plan.state === "active" && report && (
             <Report
               key={plan.id}

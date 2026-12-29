@@ -110,7 +110,7 @@ function Card(props: MobileProofCardProps) {
       <WorkerHeading
         environmentId={environmentId}
         worker={job.worker}
-        name={job.workerName}
+        name={job.preparedByPlan ? gt("Morning plan") : job.workerName}
         projectTitle={job.projectTitle}
       >
         {confirmed ? (
@@ -148,6 +148,11 @@ function Card(props: MobileProofCardProps) {
           <FixStatus result={result} expired={expired} />
         </Text>
       </View>
+      {job.preparedByPlan && (
+        <Text textRole="caption" className="text-foreground-muted">
+          {gt("Local checkout check · No model used")}
+        </Text>
+      )}
       <ApprovalReceipt device={job.approvedByDevice} />
       <Reason job={job} />
       {proof ? (
