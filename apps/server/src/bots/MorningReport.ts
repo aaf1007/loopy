@@ -1,4 +1,4 @@
-import { decisionsForDay } from "./briefDecisions.ts";
+import { decisionsForDay, withBriefTimes } from "./briefDecisions.ts";
 import {
   type BriefCoverage,
   type BriefEntry,
@@ -117,21 +117,24 @@ export const readMorning = Effect.fn("MorningReport.read")(function* (
   const observedAt = DateTime.formatIso(at);
   const brief =
     plan.owner.kind === "home"
-      ? {
-          observedAt,
-          version,
-          coverage,
-          entries: [...items, ...events],
-          drafts: [],
-          decisions: decisionsForDay({
-            mail: items,
-            calendar: events,
-            complete: !!plan.calendar && !limited,
-            now: DateTime.toEpochMillis(at),
-            start: DateTime.toEpochMillis(day),
-            end: DateTime.toEpochMillis(DateTime.add(day, { days: 1 })),
-          }),
-        }
+      ? withBriefTimes(
+          {
+            observedAt,
+            version,
+            coverage,
+            entries: [...items, ...events],
+            drafts: [],
+            decisions: decisionsForDay({
+              mail: items,
+              calendar: events,
+              complete: !!plan.calendar && !limited,
+              now: DateTime.toEpochMillis(at),
+              start: DateTime.toEpochMillis(day),
+              end: DateTime.toEpochMillis(DateTime.add(day, { days: 1 })),
+            }),
+          },
+          plan.timeZone,
+        )
       : null;
   return {
     sourceVersion: version,

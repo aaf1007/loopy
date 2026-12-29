@@ -1,4 +1,6 @@
-import type { BriefDecision, BriefEntry } from "@t3tools/contracts";
+import type { BriefAppsResult, BriefDecision, BriefEntry } from "@t3tools/contracts";
+import { isInstant } from "./BriefReader.ts";
+import { hostOffsets } from "./HostTimes.ts";
 
 const reference = (item: BriefEntry) => ({ entry: item.id, source: item.source });
 const intersects = (item: BriefEntry, start: number, end: number) =>
@@ -68,4 +70,25 @@ export function decisionsForDay({
     }
   }
   return decisions;
+}
+
+/** The instants a client prints. Calendars can hold many more that no decision mentions. */
+export function withBriefTimes(brief: BriefAppsResult, timeZone: string): BriefAppsResult {
+  const { observedAt, coverage, decisions, entries } = brief;
+  const shown = new Set(
+    decisions
+      .flatMap((item) => [item, ...item.related])
+      .map((ref) => JSON.stringify([ref.source, ref.entry])),
+  );
+  const times = [
+    observedAt,
+    ...coverage.map((item) => (item.state === "checked" ? null : item.lastSuccess)),
+    ...decisions.map((item) => item.suggested),
+    ...entries.flatMap((item) =>
+      shown.has(JSON.stringify([item.source, item.id]))
+        ? [item.at, item.allDay ? null : item.end, item.due, item.meeting?.start]
+        : [],
+    ),
+  ].filter((at) => at && isInstant(at));
+  return { ...brief, hostOffsetsMs: hostOffsets(timeZone, times) };
 }

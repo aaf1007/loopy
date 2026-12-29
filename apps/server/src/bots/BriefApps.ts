@@ -17,9 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 import * as Bots from "./BotService.ts";
 import { conflict } from "./BotStore.ts";
-import { hostOffsets } from "./HostTimes.ts";
 import {
-  isInstant,
   newest,
   openSession,
   readPages,
@@ -27,7 +25,7 @@ import {
   type BriefReadIssue,
   type BriefSession,
 } from "./BriefReader.ts";
-import { decisionsForDay } from "./briefDecisions.ts";
+import { decisionsForDay, withBriefTimes } from "./briefDecisions.ts";
 
 const isBotError = Schema.is(BotError);
 const storageError = (error: unknown) =>
@@ -51,23 +49,6 @@ const manual = { key: "manual", revision: 1 } as const;
 const sourceFor = (access: BriefAccess, ref: BriefSourceRef) =>
   access.sources.find((source) => source.key === ref.key && source.revision === ref.revision);
 const dayMs = 24 * 60 * 60 * 1000;
-
-/** The instants a client prints. Calendars can hold many more that no decision mentions. */
-function shownTimes({ observedAt, coverage, decisions, entries }: BriefAppsResult) {
-  const shown = new Set(
-    decisions
-      .flatMap((item) => [item, ...item.related])
-      .map((ref) => JSON.stringify([ref.source, ref.entry])),
-  );
-  return [
-    observedAt,
-    ...coverage.map((item) => (item.state === "checked" ? null : item.lastSuccess)),
-    ...decisions.map((item) => item.suggested),
-    ...entries
-      .filter((item) => shown.has(JSON.stringify([item.source, item.id])))
-      .flatMap((item) => [item.at, item.allDay ? null : item.end, item.due, item.meeting?.start]),
-  ].filter((at) => at && isInstant(at));
-}
 
 type StoredDraft = {
   entry: string;
@@ -274,7 +255,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
         yield* recheck(input, access);
       }),
     );
-    return { ...result, hostOffsetsMs: hostOffsets(input.timeZone, shownTimes(result)) };
+    return withBriefTimes(result, input.timeZone);
   }, settle);
   const writeDraft = Effect.fn("BriefApps.writeDraft")(function* (input: BriefDraftInput) {
     yield* bots.requireRevision(input);

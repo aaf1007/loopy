@@ -216,6 +216,7 @@ export function useBrief(request: BriefRequest) {
     context,
     items: items ?? [],
     projects,
+    unavailableProjects: projects?.unavailable ?? projectIds,
     busy,
     onSave,
     zone,

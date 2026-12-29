@@ -24,7 +24,7 @@ export function BriefResults({
 }) {
   const gt = useGT();
   const [all, setAll] = useState(false);
-  const { items, projects: work, context, zone, busy } = brief;
+  const { items, projects: work, unavailableProjects, context, zone, busy } = brief;
   const apps = context?.apps;
   const reason = useBriefReasons();
   const coverage = {
@@ -59,7 +59,7 @@ export function BriefResults({
   rows.sort((a, b) => a.rank - b.rank);
   const compact = rows.filter((row, i) => i < 3 || ("app" in row && row.app.edit));
   const partial =
-    apps?.coverage.some((record) => record.state !== "checked") || work?.unavailable.length;
+    apps?.coverage.some((record) => record.state !== "checked") || unavailableProjects.length;
   const workDate = (at: string) =>
     briefDate(at, { timeZone: zone, hostOffsetsMs: work?.hostOffsetsMs });
   const appDate = (at: string) =>
@@ -91,11 +91,11 @@ export function BriefResults({
             </Text>
           );
         })}
-        {!!work?.unavailable.length && (
+        {!!unavailableProjects.length && (
           <Text>
             {gt("Could not check {projects}. Refresh or change sources.", {
               projects: projects
-                .filter((p) => work.unavailable.includes(p.id))
+                .filter((p) => unavailableProjects.includes(p.id))
                 .map((p) => p.title)
                 .join(", "),
             })}

@@ -482,6 +482,10 @@ it.effect("includes the host clock for each visible time across daylight saving 
     yield* at("15:00");
     yield* service.decide({ ...ref, action: "read" });
     const today = yield* read(service);
+    const brief = today.report!.brief!;
+    for (const time of [brief.observedAt, team.at, team.end!, mail[1]!.at]) {
+      assert.strictEqual(brief.hostOffsetsMs?.[time], -7 * 3_600_000);
+    }
     for (const time of [
       today.report!.observedAt,
       today.report!.meetings[0]!.at,

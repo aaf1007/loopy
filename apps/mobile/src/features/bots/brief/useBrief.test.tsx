@@ -334,6 +334,7 @@ it("shows the host's wall times on a phone with older clock rules", async () => 
   await act(async () => {
     await view.model.open(task!);
   });
+  host.botsBrief.mockResolvedValueOnce({ _tag: "Failure" });
   const mail = view.model.items[0]!;
   const state = replyState(mail, view.model.context!);
   await act(async () => {
@@ -343,6 +344,16 @@ it("shows the host's wall times on a phone with older clock rules", async () => 
   expect(zones).toEqual([timeZone, timeZone, "Asia/Tokyo"]);
   expect(host.botsBriefDraft).not.toHaveBeenCalled();
   expect(view.model.zone).toBe("Asia/Tokyo");
+  act(() =>
+    root.render(
+      <BriefResults
+        brief={view.model}
+        projects={[{ id: projectId, title: "Shop" }]}
+        onEdit={view.onEdit}
+      />,
+    ),
+  );
+  expect(node.textContent).toContain("Could not check Shop. Refresh or change sources.");
 
   zone(timeZone);
   view.request.sources = [];
