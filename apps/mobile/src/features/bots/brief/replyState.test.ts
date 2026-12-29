@@ -87,3 +87,51 @@ it("drops proposed times when coverage lapses and rechecks earlier assumptions",
   expect(partial.change("keep", edit.text, initial.reviewKey)).toBeNull();
   expect(partial.localEdit("new").calendarContext).toBe(edit.calendarContext);
 });
+
+it("invalidates an edited reply when its worker, tested revision or before/after evidence changes", () => {
+  const proof = {
+    baseline: { id: "before", jobId: "job", baseSha: "base", worktreeId: "tree" },
+    after: {
+      id: "after",
+      jobId: "job",
+      baselineId: "before",
+      baseSha: "base",
+      worktreeId: "tree",
+      revision: "tested",
+      failed: 0,
+      passed: 3,
+    },
+  };
+  const job = {
+    origin: { kind: "home", ...context.bot },
+    assignment: { source: item.source, entry: item.id, entryRevision: 1 },
+    jobId: "job",
+    runId: "run",
+    threadId: "thread",
+    revision: 1,
+    baseSha: "base",
+    phase: "verified",
+    baselineId: "before",
+    afterId: "after",
+    lastCheck: { revision: "tested" },
+  };
+  const state = (row: AppItem, result: object) =>
+    replyState(row, { ...context, fixes: [result as ReplyContext["fixes"][number]] });
+  const original = state(item, { job, proof });
+  const edit = original.localEdit("Three checks passed.");
+  expect(original.change("keep", edit.text, null)?.change).toMatchObject({ checkoutChecked: true });
+  for (const result of [
+    { job, proof: null },
+    { job: { ...job, runId: null }, proof },
+    { job: { ...job, lastCheck: { revision: "other" } }, proof },
+    { job, proof: { ...proof, after: { ...proof.after, worktreeId: "other" } } },
+    { job, proof: { ...proof, after: { ...proof.after, passed: 0 } } },
+  ]) {
+    const next = state({ ...item, edit }, result);
+    expect(next.change("keep", edit.text, next.reviewKey)?.change).toEqual({
+      type: "keep",
+      text: edit.text,
+    });
+    expect(next.change("keep", edit.text, original.reviewKey)).toBeNull();
+  }
+});
