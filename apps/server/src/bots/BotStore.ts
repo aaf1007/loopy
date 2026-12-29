@@ -201,3 +201,4 @@ export const makeBotStore = Effect.gen(function* () {
     lastTurn,
   };
 });
+export type BotStore = Effect.Success<typeof makeBotStore>;
