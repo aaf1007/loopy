@@ -141,6 +141,10 @@ function keyOf(target: ShareImportTarget): string {
   ]);
 }
 
+function sameDestination(left: IncomingShareDestination, right: IncomingShareDestination) {
+  return left.environmentId === right.environmentId && left.projectId === right.projectId;
+}
+
 interface ImportedShare {
   readonly flowKey: string;
   readonly shareId: string;
@@ -168,14 +172,13 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       ),
     ).pipe(Atom.withLabel("mobile:incoming-share-imported:route")),
   );
-  // One flow key per running attempt, abandoned ones included: an abandoned
-  // attempt can still be inside a draft write when the screen's target goes away.
-  const runningAtom = Atom.make<ReadonlyArray<string>>([]).pipe(
+  // Abandoned routes can still be finishing a reservation or a draft write.
+  const runningAtom = Atom.make<ReadonlyArray<Entry>>([]).pipe(
     Atom.keepAlive,
     Atom.withLabel("mobile:incoming-share-import-running"),
   );
   const isRunningAtom = Atom.family((flowKey: string) =>
-    Atom.make((get) => get(runningAtom).includes(flowKey)).pipe(
+    Atom.make((get) => get(runningAtom).some(({ target }) => target.flowKey === flowKey)).pipe(
       Atom.withLabel("mobile:incoming-share-import-running:route"),
     ),
   );
@@ -208,6 +211,18 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       return true;
     };
     try {
+      // A new project can be chosen before Back finishes releasing the old reservation.
+      // The inbox queues individual writes, so reserving immediately could overtake that release.
+      const previous = deps.registry
+        .get(runningAtom)
+        .filter(
+          ({ target }) =>
+            target.shareId === shareId && !sameDestination(target.destination, destination),
+        );
+      if (previous.length) {
+        await Promise.all(previous.map((other) => other.run));
+        if (stopped()) return;
+      }
       const reservation = await deps.reserve(shareId, destination);
       entry.reservedFor = destination;
       if (stopped()) {
@@ -219,9 +234,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
           !entry.backup?.importedShareIds?.includes(shareId) &&
           !Array.from(entries.values()).some(
             ({ target }) =>
-              target.shareId === shareId &&
-              target.destination.environmentId === destination.environmentId &&
-              target.destination.projectId === destination.projectId,
+              target.shareId === shareId && sameDestination(target.destination, destination),
           )
         ) {
           await deps.release(shareId, destination);
@@ -291,12 +304,12 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
   function begin(key: string, entry: Entry): void {
     entry.backup ??= deps.readDraft(entry.target.draftKey);
     advance(entry, "start");
-    const { flowKey } = entry.target;
-    deps.registry.set(runningAtom, [...deps.registry.get(runningAtom), flowKey]);
+    deps.registry.set(runningAtom, [...deps.registry.get(runningAtom), entry]);
     entry.run = runImport(key, entry).finally(() => {
-      const running = [...deps.registry.get(runningAtom)];
-      running.splice(running.indexOf(flowKey), 1);
-      deps.registry.set(runningAtom, running);
+      deps.registry.set(
+        runningAtom,
+        deps.registry.get(runningAtom).filter((other) => other !== entry),
+      );
     });
   }
 

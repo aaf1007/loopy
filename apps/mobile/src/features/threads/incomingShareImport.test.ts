@@ -423,6 +423,55 @@ describe("incoming share imports", () => {
     },
   );
 
+  it.each(["before", "after"])(
+    "finishes releasing an abandoned image when another project opens %s Back",
+    async (when) => {
+      const first = Promise.withResolvers<"created">();
+      const next = importTarget({
+        flowKey: "flow-b",
+        draftKey: "draft-b",
+        destination: { ...destination, projectId: "project-2" },
+      });
+      let free = false;
+      const { deps, imports, watch } = setup({
+        reserve: vi.fn<ShareImportDeps["reserve"]>(async (_, project) => {
+          if (project.projectId === destination.projectId) return first.promise;
+          if (!free) throw new Error("Still reserved");
+          return "created" as const;
+        }),
+        release: vi.fn(async () => {
+          free = true;
+        }),
+      });
+      watch(importTarget()).unmount();
+      if (when === "before") watch(next);
+      const leaving = imports.prune(new Set(["flow-b"]));
+      if (when === "after") watch(next);
+      first.resolve("created");
+      await Promise.all([leaving, imports.settled(next)]);
+      expect(deps.onImportFailure).not.toHaveBeenCalled();
+      expect(deps.release).toHaveBeenCalledExactlyOnceWith("share-1", destination);
+      expect(deps.mergeIntoDraft).toHaveBeenCalledExactlyOnceWith("draft-b", expect.anything());
+      expect(deps.consume).toHaveBeenCalledExactlyOnceWith("share-1");
+    },
+  );
+
+  it("skips the queued reservation when both project pickers have closed", async () => {
+    const first = Promise.withResolvers<"created">();
+    const { deps, imports, watch } = setup({ reserve: vi.fn(() => first.promise) });
+    watch(importTarget()).unmount();
+    watch(
+      importTarget({ flowKey: "flow-b", destination: { ...destination, projectId: "other" } }),
+    ).unmount();
+    const leaving = imports.prune(new Set());
+    first.resolve("created");
+    await leaving;
+    expect(deps.reserve).toHaveBeenCalledOnce();
+    expect(deps.release).toHaveBeenCalledExactlyOnceWith("share-1", destination);
+    expect(deps.mergeIntoDraft).not.toHaveBeenCalled();
+    expect(deps.onImportFailure).not.toHaveBeenCalled();
+  });
+
   it("retains the reservation of a share already written to its draft", async () => {
     const { deps, imports, drafts, watch } = setup();
     drafts.set("draft-a", { text: "mine", attachments: [], importedShareIds: ["share-1"] });
