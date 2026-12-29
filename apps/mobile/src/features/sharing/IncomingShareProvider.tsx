@@ -15,7 +15,7 @@ import { msg } from "gt-react-native";
 import { Atom } from "effect/reactivity";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
-import { CommonActions } from "@react-navigation/native";
+import { CommonActions, StackActions } from "@react-navigation/native";
 
 import {
   buildIncomingShareDraft,
@@ -31,16 +31,23 @@ import { subscribeAppActive } from "../../lib/appState";
 import { coalescedRun } from "../../lib/coalescedRun";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { selectWorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
-import { isDraftThreadRoute } from "../threads/thread-route-state";
+import { isDraftThreadRoute, type NewTaskDraftRouteParams } from "../threads/thread-route-state";
 import { makeIncomingShareImports } from "../threads/incomingShareImport";
-import { liveNewTaskFlowKeys, newTaskFlowKey } from "../threads/new-task-flow-state";
+import {
+  liveNewTaskFlowKeys,
+  newTaskFlowKey,
+  readNewTaskFlowState,
+} from "../threads/new-task-flow-state";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentProjects } from "../../state/projects";
 import { serverEnvironment } from "../../state/server";
 import {
   getComposerDraftSnapshot,
   mergeComposerDraftContent,
+  newTaskComposerDraftsAtom,
   scheduleUnusedComposerAttachmentCleanup,
   undoComposerDraftMerge,
+  waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import {
   EMPTY_INCOMING_SHARE_PRESENTATION_STATE,
@@ -215,7 +222,7 @@ let snapshot: IncomingShareSnapshot = { drafts: [], isLoading: true };
 const snapshotListeners = new Set<() => void>();
 let presentation = EMPTY_INCOMING_SHARE_PRESENTATION_STATE;
 
-// A share that arrives while a new-task draft is on screen goes into that draft, by its flow key.
+// Only the draft that accepted a handoff may import it.
 const handedSharesAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:incoming-share-handed"),
@@ -236,19 +243,55 @@ function isPendingShare(shareId: string | undefined): boolean {
   return shareId !== undefined && snapshot.drafts.some((draft) => draft.id === shareId);
 }
 
-/** Hands the oldest pending share to the draft on screen once that draft's own imports finished. */
-function handPendingShareToOpenDraft(route: { readonly key: string; readonly params?: object }) {
-  const pendingShareId = snapshot.drafts[0]?.id;
+// The draft write can survive a restart before the inbox acknowledges it.
+// Reopen that exact draft so the existing import receipt makes the retry idempotent.
+function savedShareDraftId(share: IncomingShareDraft): string | undefined {
+  const { destination } = share;
+  if (!destination) return undefined;
+  const drafts = appAtomRegistry.get(newTaskComposerDraftsAtom);
+  return Object.keys(drafts).find((key) => {
+    const draft = drafts[key];
+    return (
+      draft?.project?.environmentId === destination.environmentId &&
+      draft.project.projectId === destination.projectId &&
+      !draft.bot?.home &&
+      draft.importedShareIds?.includes(share.id)
+    );
+  });
+}
+
+function handPendingShareToOpenDraft(
+  route: { readonly key: string; readonly params?: object },
+  share: IncomingShareDraft,
+): "handled" | "separate" {
   const flowKey = newTaskFlowKey(route);
-  if (pendingShareId === undefined || flowKey === undefined) return;
-  const draft = (route.params as { draft?: { incomingShareId?: string | string[] } }).draft;
-  const routeShareId = Array.isArray(draft?.incomingShareId)
+  if (flowKey === undefined) return "separate";
+  const draft = (route.params as { draft: NewTaskDraftRouteParams }).draft;
+  const routeShareId = Array.isArray(draft.incomingShareId)
     ? draft.incomingShareId[0]
-    : draft?.incomingShareId;
+    : draft.incomingShareId;
   const handed = appAtomRegistry.get(handedSharesAtom);
-  if (isPendingShare(routeShareId) || isPendingShare(handed[flowKey])) return;
-  if (Object.values(handed).includes(pendingShareId)) return;
-  appAtomRegistry.set(handedSharesAtom, { ...handed, [flowKey]: pendingShareId });
+  if (isPendingShare(routeShareId) || isPendingShare(handed[flowKey])) return "handled";
+  if (Object.values(handed).includes(share.id)) return "handled";
+  if (share.destination) return "separate";
+
+  // A reopened draft may not have written to its flow yet. Its stored Home flag
+  // is authoritative even while the bot list and project catalog are loading.
+  const routeDraftId = Array.isArray(draft.draftId) ? draft.draftId[0] : draft.draftId;
+  const draftKey = readNewTaskFlowState(flowKey).draftKey ?? routeDraftId;
+  const current = draftKey ? getComposerDraftSnapshot(draftKey) : null;
+  if (current?.bot?.home) return "separate";
+  if (
+    share.attachments.some(
+      (attachment) => attachment.type === "image" || attachment.mimeType.startsWith("image/"),
+    )
+  ) {
+    const project =
+      current?.project && appAtomRegistry.get(environmentProjects.projectAtom(current.project));
+    if (!project || project.isScratch) return "separate";
+  }
+  appAtomRegistry.set(handedSharesAtom, { ...handed, [flowKey]: share.id });
+  return "handled";
 }
 
 function publish(drafts: ReadonlyArray<IncomingShareDraft>) {
@@ -286,17 +329,24 @@ function reportRefreshFailure(cause: unknown) {
 // passed, so it queues one more refresh instead of joining the running one.
 const refreshIncomingShares = coalescedRun(async () => {
   const enabled = receiveSharingEnabled();
+  let drafts: ReadonlyArray<IncomingShareDraft>;
   try {
-    publish(await incomingShareInbox.refresh({ ingestNative: enabled }));
+    drafts = await incomingShareInbox.refresh({ ingestNative: enabled });
   } catch (cause) {
     const persisted = await incomingShareInbox.refresh({ ingestNative: false }).catch(() => null);
-    publish(persisted ?? snapshot.drafts);
+    drafts = persisted ?? snapshot.drafts;
+    reportRefreshFailure(cause);
+  }
+  try {
+    if (drafts.length > 0) await waitForComposerDraftsLoaded();
+    publish(drafts);
+  } catch (cause) {
     reportRefreshFailure(cause);
   }
 });
 
 /**
- * Opens the oldest pending share as a new-task draft unless the user already
+ * Opens the pending share as a new-task draft unless the user already
  * dismissed it. Runs whenever the inbox or the root navigation state changes.
  */
 export function presentPendingIncomingShare(): void {
@@ -304,17 +354,29 @@ export function presentPendingIncomingShare(): void {
   const state = rootNavigationRef.getRootState();
   if (!state) return;
   const route = state.routes[state.index];
-  if (route && isDraftThreadRoute(route)) handPendingShareToOpenDraft(route);
+  const share = snapshot.drafts[0];
+  const isDraft = isDraftThreadRoute(route);
+  let separateDraft = false;
+  if (route && isDraft && share && presentation.dismissedShareId !== share.id) {
+    separateDraft = handPendingShareToOpenDraft(route, share) === "separate";
+  }
   const transition = transitionIncomingSharePresentation(presentation, {
-    isShareSheetPresented: isDraftThreadRoute(state.routes[state.index]),
-    pendingShareId: snapshot.drafts[0]?.id ?? null,
+    isShareSheetPresented: (isDraft && !separateDraft) || route?.name === "NewTaskProject",
+    pendingShareId: share?.id ?? null,
   });
   presentation = transition.state;
-  if (!transition.shareIdToPresent) return;
+  if (!transition.shareIdToPresent || !share) return;
+  const draftId = savedShareDraftId(share);
+  if (!draftId && (separateDraft || share.destination)) {
+    rootNavigationRef.dispatch(
+      StackActions.push("NewTaskProject", { incomingShareId: transition.shareIdToPresent }),
+    );
+    return;
+  }
   rootNavigationRef.dispatch(
     selectWorkspaceDetail({
       name: "Thread",
-      params: { draft: { incomingShareId: transition.shareIdToPresent } },
+      params: { draft: { draftId, incomingShareId: transition.shareIdToPresent } },
     }),
   );
 }
@@ -394,6 +456,8 @@ export const incomingShareImports = makeIncomingShareImports({
     );
   },
   leave: (target) => {
+    // Cancellation keeps the inbox copy. Back must not immediately offer it again.
+    presentation = { presentedShareId: null, dismissedShareId: target.shareId };
     rootNavigationRef.dispatch({
       ...CommonActions.goBack(),
       source: target.routeKey,

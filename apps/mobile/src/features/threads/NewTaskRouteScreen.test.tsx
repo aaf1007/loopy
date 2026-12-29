@@ -113,7 +113,10 @@ vi.mock("../../state/workspace", () => ({
   useWorkspaceState: () => ({ state: { hasReadyEnvironment: true } }),
 }));
 vi.mock("../sharing/IncomingShareProvider", () => ({
-  useIncomingShare: () => ({ getShare: () => null, releaseShareReservation: vi.fn() }),
+  useIncomingShare: () => ({
+    getShare: (id: string) => ({ id, attachments: [{ type: "image" }] }),
+    releaseShareReservation: vi.fn(),
+  }),
 }));
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", () => ({
   useSelectWorkspaceDetail: () => harness.selectDetail,
@@ -137,6 +140,24 @@ vi.mock("./new-task-flow-provider", () => ({
 }));
 
 import { NewTaskRouteScreen } from "./NewTaskRouteScreen";
+
+it("chooses a fresh project draft for a screenshot over an unrelated draft", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  harness.setProject.mockClear();
+  harness.selectDetail.mockClear();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  const route = { params: { incomingShareId: "screenshot" } } as never;
+  act(() => root.render(<NewTaskRouteScreen route={route} />));
+  expect(container.querySelector('[aria-label="No project"]')).toBeNull();
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="app"]')!.click());
+  expect(harness.setProject).not.toHaveBeenCalled();
+  expect(harness.selectDetail).toHaveBeenCalledWith({
+    name: "Thread",
+    params: { draft: { environmentId, projectId: regular.id, incomingShareId: "screenshot" } },
+  });
+});
 
 it("keeps the project picked while No project was still opening", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

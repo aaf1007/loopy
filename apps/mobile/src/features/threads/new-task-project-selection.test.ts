@@ -236,6 +236,22 @@ describe("resolveDraftProjectSelection", () => {
     ).toEqual({ kind: "select", project: projects[0] });
   });
 
+  it("never picks scratch as the remembered or only project for a share", () => {
+    const scratch = { ...makeProject("scratch"), isScratch: true as const };
+    for (const lastProject of [
+      undefined,
+      { environmentId: scratch.environmentId, projectId: scratch.id },
+    ]) {
+      expect(
+        resolveDraftProjectSelection(null, [scratch], [makeScope([scratch])], {
+          ...draft,
+          incomingShareId: "screenshot",
+          lastProject,
+        }),
+      ).toEqual({ kind: "pick" });
+    }
+  });
+
   it("dismisses the draft when the first picker closes without a choice", () => {
     expect(
       resolveDraftProjectSelection(null, projects, [makeScope(projects)], {
@@ -276,6 +292,10 @@ describe("resolveDraftProjectSelection", () => {
       kind: "select",
       project: projects[1],
     });
+    const otherHost = [makeProject("t3code-2", "other")];
+    expect(
+      resolveDraftProjectSelection(null, otherHost, [makeScope(otherHost)], shareDraft),
+    ).toEqual({ kind: "pick" });
     expect(
       resolveDraftProjectSelection(null, projects, scopes, {
         ...shareDraft,
