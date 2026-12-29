@@ -58,7 +58,7 @@ const failure = (cause: unknown) =>
     : new BotError({ code: "storage", message: "Could not read or save this bot’s checks." });
 
 /** An upgraded checkout test is a different test, even if the user approved the old one. */
-const isCurrent = (note: LearnedNote, access: string | undefined) =>
+export const isCurrent = (note: LearnedNote, access: string | undefined) =>
   note.access === access && (note.kind === "file" || note.test === checkId);
 
 function accessOf(
@@ -124,7 +124,7 @@ function applyLearnedChange(
 }
 
 /** Offer a check once. Ask again only when an approved one no longer matches the project. */
-function suggests(notes: readonly LearnedNote[], key: string, access: string) {
+export function suggests(notes: readonly LearnedNote[], key: string, access: string) {
   const known = notes.filter((note) => note.key === key);
   if (known.some((note) => note.status === "declined")) return false;
   const active = known.find((note) => note.status === "active");
