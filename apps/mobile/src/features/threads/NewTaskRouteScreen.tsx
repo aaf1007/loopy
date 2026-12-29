@@ -399,6 +399,11 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               : {}),
           }}
         >
+          {incomingShare && incomingShare.attachments.length > 0 ? (
+            <Text className="px-1 text-sm leading-normal text-foreground-muted">
+              {gt("Shared files go to the selected host before you send the draft.")}
+            </Text>
+          ) : null}
           {scratchOption !== null && listScopes.length > 0 ? (
             Platform.OS === "android" ? (
               <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">

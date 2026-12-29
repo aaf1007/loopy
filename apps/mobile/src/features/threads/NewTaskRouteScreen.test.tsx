@@ -151,6 +151,9 @@ it("chooses a fresh project draft for a screenshot over an unrelated draft", asy
   const route = { params: { incomingShareId: "screenshot" } } as never;
   act(() => root.render(<NewTaskRouteScreen route={route} />));
   expect(container.querySelector('[aria-label="No project"]')).toBeNull();
+  expect(container.textContent).toContain(
+    "Shared files go to the selected host before you send the draft.",
+  );
   await act(async () => container.querySelector<HTMLElement>('[aria-label="app"]')!.click());
   expect(harness.setProject).not.toHaveBeenCalled();
   expect(harness.selectDetail).toHaveBeenCalledWith({
@@ -170,6 +173,7 @@ it("keeps the project picked while No project was still opening", async () => {
   act(() => root.render(<NewTaskRouteScreen route={{ params: undefined } as never} />));
   const row = (label: string) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
 
+  expect(container.textContent).not.toContain("Shared files go");
   act(() => row("No project").click());
   await act(async () => row("app").click());
   await act(async () => opening.resolve({ _tag: "Success", value: scratch }));

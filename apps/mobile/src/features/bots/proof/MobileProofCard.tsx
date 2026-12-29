@@ -88,6 +88,8 @@ function Card(props: MobileProofCardProps) {
   const proposed = job.phase === "proposed";
   const expired = useDeadlinePassed(proposed ? Date.parse(job.expiresAt) : null);
   const confirmed = (job.phase === "verified" || job.phase === "kept") && proof !== null;
+  const needsReview =
+    job.phase === "failed" || job.phase === "stale" || job.phase === "unavailable";
   const retryable = !active && !proposed && job.phase !== "stopped" && job.baselineId !== null;
   const canRepair = retryable && job.access === "repair";
   const secondary = [
@@ -126,11 +128,13 @@ function Card(props: MobileProofCardProps) {
         ) : null}
       </WorkerHeading>
       <View className="flex-row items-center gap-1.5">
-        {confirmed ? (
+        {confirmed || needsReview ? (
           <SymbolView
-            name="checkmark.circle"
+            name={confirmed ? "checkmark.circle" : "exclamationmark.triangle"}
             size={16}
-            tintColorClassName="accent-adaptive-emerald-600-400"
+            tintColorClassName={
+              confirmed ? "accent-adaptive-emerald-600-400" : "accent-warning-foreground"
+            }
           />
         ) : null}
         <Text
@@ -138,6 +142,7 @@ function Card(props: MobileProofCardProps) {
           className={cn(
             "min-w-0 shrink font-t3-medium",
             confirmed && "text-adaptive-emerald-600-400",
+            needsReview && "text-warning-foreground",
           )}
         >
           <FixStatus result={result} expired={expired} />
