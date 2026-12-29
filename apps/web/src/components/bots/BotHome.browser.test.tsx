@@ -1374,7 +1374,7 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
   await expect.element(page.getByText("File check passed", { exact: true })).toBeVisible();
   expect(asked).toEqual([]);
   await button("Keep locally").click();
-  expect(repairs).toEqual([{ action: "keep", id }]);
+  expect(repairs).toEqual([{ action: "keep", id, tested: passed }]);
 
   const offer = page.getByRole("region", { name: "Reusable check", exact: true });
   await expect.element(offer.getByText("Save this check for Bolt?")).toBeVisible();

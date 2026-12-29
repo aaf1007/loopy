@@ -22,6 +22,7 @@ vi.mock("../../../state/assets", () => ({
 vi.mock("../../../state/server", async () => ({
   serverEnvironment: {
     repairAction: (await import("./cards.test-support")).hostCommand("repair"),
+    learnedCheckAction: (await import("./cards.test-support")).hostCommand("learning"),
   },
   environmentServerConfigsAtom: Atom.make(new Map()),
 }));
@@ -214,6 +215,25 @@ it("keeps run completion, an old file check and a current file check apart", () 
     view({ ...launched, check, lastCheck: { ...observation, passed: false } }, "completed"),
   );
   expect(card.status()).toBe("File check failed");
+});
+
+it("only keeps the displayed pass on a host with learning enabled", async () => {
+  const lastCheck = { revision: "a".repeat(64), checkedAt: at, passed: true };
+  const checked = { ...launched, check, lastCheck };
+  using card = mount(view(checked, "completed"));
+  expect(card.button("Keep locally")).toBeUndefined();
+  await card.setAccess({ learning: true });
+  await card.tap("Keep locally");
+  expect(calls.map((c) => c.input)).toEqual([
+    { action: "keep", id: checked.id, tested: lastCheck },
+  ]);
+  await calls[0]!.refuse();
+  expect(handlers.onRefresh).toHaveBeenCalledTimes(1);
+  card.rerender(view({ ...checked, lastCheck: { ...lastCheck, passed: false } }, "completed"));
+  expect(card.button("Keep locally")).toBeUndefined();
+  card.rerender(view({ ...checked, kept: lastCheck }, "completed"));
+  expect(card.status()).toBe("File check passed · Kept locally");
+  expect(card.button("Keep locally")).toBeUndefined();
 });
 
 it("offers the way back, not Dismiss, inside the worker", () => {

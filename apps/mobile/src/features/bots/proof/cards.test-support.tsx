@@ -8,7 +8,7 @@ import { vi } from "vite-plus/test";
 
 export const environmentId = EnvironmentId.make("host");
 
-type Access = { connected: boolean; allowed: boolean };
+type Access = { connected: boolean; allowed: boolean; learning?: boolean };
 const accessAtom = Atom.make<Access>({ connected: true, allowed: true });
 
 /** A host command whose answers the test settles by hand. */
@@ -42,6 +42,9 @@ export const presentationMock = {
   useEnvironmentPresentation: () => ({
     presentation: {
       entry: { enabled: true },
+      serverConfig: {
+        environment: { capabilities: { learnedChecks: useAtomValue(accessAtom).learning } },
+      },
       connection: { phase: useAtomValue(accessAtom).connected ? "connected" : "reconnecting" },
     },
   }),

@@ -22,6 +22,7 @@ import { assetImageSource } from "../../../lib/assetImageSource";
 import { useDeadlinePassed } from "../../../lib/clock";
 import { cn } from "../../../lib/cn";
 import { useAssetUrlState, type AssetUrlState } from "../../../state/assets";
+import { useEnvironmentPresentation } from "../../../state/presentation";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../../state/server";
 import {
   Actions,
@@ -64,7 +65,11 @@ function Card(props: MobileRepairCardProps) {
   const [failure, setFailure] = useState<{ action: ActionName; message: string } | null>(null);
   const running = job.phase === "starting" || job.phase === "restricted" || repairRunActive(status);
   const act = async (action: ActionName) => {
-    const result = await run({ action, id: job.id });
+    const tested = job.phase === "launched" ? job.lastCheck : null;
+    const result =
+      action === "keep"
+        ? tested?.passed && (await run({ action, id: job.id, tested }))
+        : await run({ action, id: job.id });
     if (!result) return;
     if (result._tag === "Success") return setFailure(null);
     const cause = squashAtomCommandFailure(result);
@@ -156,6 +161,9 @@ function Details(
   const proposed = job.phase === "pending";
   const expired = useDeadlinePassed(proposed ? Date.parse(job.expiresAt) : null);
   const { check, lastCheck: observation } = job;
+  const { presentation: host } = useEnvironmentPresentation(environmentId);
+  const allowed = useAtomValue(serverEnvironment.learnedCheckAction.permissionAtom(environmentId));
+  const canKeep = allowed && host?.serverConfig?.environment.capabilities.learnedChecks;
   const canCheck = check !== null && job.phase === "launched" && item.status === "completed";
   const outcome = canCheck ? observation : undefined;
   const screenshot = proposed ? job.screenshot : null;
@@ -194,7 +202,11 @@ function Details(
         >
           {outcome ? (
             outcome.passed ? (
-              gt("File check passed")
+              job.kept ? (
+                gt("File check passed · Kept locally")
+              ) : (
+                gt("File check passed")
+              )
             ) : (
               gt("File check failed")
             )
@@ -306,6 +318,9 @@ function Details(
             onReturn={props.onReturn}
             homeName={props.homeName}
           />
+        ) : null}
+        {canKeep && outcome?.passed && !job.kept ? (
+          <Button label={gt("Keep locally")} disabled={pending} onPress={() => act("keep")} />
         ) : null}
         {canCheck ? (
           <Button

@@ -120,8 +120,13 @@ const setup = Effect.gen(function* () {
       action === "accept" ? { action, ...ref, text, setupId: item.setup!.id } : { action, ...ref },
     );
   };
+  const checkAndKeep = Effect.fn("checkAndKeep")(function* (jobId: string) {
+    const { observation: tested } = yield* repairs.action({ action: "check", id: jobId });
+    return yield* repairs.action({ action: "keep", id: jobId, tested: tested! });
+  });
   return {
     ...host,
+    checkAndKeep,
     state,
     repairs,
     repair,
@@ -137,17 +142,36 @@ const setup = Effect.gen(function* () {
 });
 const jobs = ["0b2a4104-14e9-481a-8fb3-18b7de070a01", "7cfa704d-e700-497f-be22-ecaa24b05340"];
 
+it.effect("requires the displayed pass, even if a different file revision would also pass", () =>
+  Effect.gen(function* () {
+    const { state, repairs, repair, rows } = yield* setup;
+    const { id } = yield* repair(jobs[0]!);
+    const tested = (yield* repairs.action({ action: "check", id })).observation!;
+    state.revision = "e".repeat(64);
+    const keep = repairs.action({ action: "keep", id, tested });
+    assert.strictEqual((yield* keep.pipe(Effect.flip)).code, "conflict");
+    assert.deepEqual(yield* rows(), []);
+    const after = (yield* repairs.action({ action: "check", id })).observation!;
+    assert.strictEqual((yield* keep.pipe(Effect.flip)).code, "conflict");
+    yield* repairs.action({ action: "keep", id, tested: after });
+    assert.deepEqual(yield* rows(), ["suggested"]);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("offers only a kept file that still matches, and stores nothing before a decision", () =>
   Effect.gen(function* () {
-    const { state, repairs, repair, read, rows, decide, other, sql } = yield* setup;
+    const { state, repairs, repair, checkAndKeep, read, rows, decide, other, sql } = yield* setup;
     const { id } = yield* repair(jobs[0]!);
-    yield* repairs.action({ action: "check", id });
+    const tested = (yield* repairs.action({ action: "check", id })).observation!;
     assert.deepEqual(yield* rows(), [], "A passing check is not a decision to keep it");
     state.passed = false;
-    yield* repairs.action({ action: "keep", id });
+    assert.strictEqual(
+      (yield* repairs.action({ action: "keep", id, tested }).pipe(Effect.flip)).code,
+      "conflict",
+    );
     state.passed = true;
     assert.deepEqual(yield* rows(), [], "Keeping a failed check records nothing");
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     const [offer] = (yield* read()).checks;
     assert.ok(offer?.status === "suggested");
     assert.strictEqual(offer.kind, "file");
@@ -171,7 +195,7 @@ it.effect("offers only a kept file that still matches, and stores nothing before
     );
     state.revision = offer.revision;
     assert.deepEqual(yield* rows(), [], "Checking another version clears the decision");
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     assert.deepEqual(yield* rows(), ["suggested"]);
     yield* repairs.action({ action: "dismiss", id });
     assert.deepEqual(yield* rows(), []);
@@ -181,9 +205,21 @@ it.effect("offers only a kept file that still matches, and stores nothing before
 
 it.effect("saves the approved words without the report, and never offers a repeat", () =>
   Effect.gen(function* () {
-    const { bots, repairs, repair, make, read, rows, act, decide, id: botId, sql } = yield* setup;
+    const {
+      bots,
+      repair,
+      checkAndKeep,
+      make,
+      read,
+      rows,
+      act,
+      decide,
+      id: botId,
+      sql,
+      repairs,
+    } = yield* setup;
     const { id, origin } = yield* repair(jobs[0]!);
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     yield* decide((yield* read()).checks[0]!, "accept");
     const [saved] = (yield* read()).checks;
     assert.ok(saved?.status === "active" && saved.current);
@@ -204,7 +240,7 @@ it.effect("saves the approved words without the report, and never offers a repea
       assert.notInclude(row!.payload + note, secret);
 
     const repeat = yield* repair(jobs[1]!);
-    yield* repairs.action({ action: "keep", id: repeat.id });
+    yield* checkAndKeep(repeat.id);
     assert.deepEqual(yield* rows(), ["active"]);
     yield* act({ action: "forget", version: saved.version });
     const restarted = yield* make;
@@ -223,9 +259,9 @@ it.effect("saves the approved words without the report, and never offers a repea
 
 it.effect("refuses an edit between reading the offer and saving its wording", () =>
   Effect.gen(function* () {
-    const { state, repairs, repair, read, decide, bots, id } = yield* setup;
+    const { state, repair, checkAndKeep, read, decide, bots, id } = yield* setup;
     const job = yield* repair(jobs[0]!);
-    yield* repairs.action({ action: "keep", id: job.id });
+    yield* checkAndKeep(job.id);
     const offer = (yield* read()).checks[0]!;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -241,11 +277,11 @@ it.effect("refuses an edit between reading the offer and saving its wording", ()
 
 it.effect("respects a rejection, a pause and the bot’s own memory setting", () =>
   Effect.gen(function* () {
-    const { bots, repairs, repair, read, rows, act, decide, id: botId } = yield* setup;
+    const { bots, repair, checkAndKeep, read, rows, act, decide, id: botId } = yield* setup;
     const { id } = yield* repair(jobs[0]!);
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     yield* decide((yield* read()).checks[0]!, "decline");
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     const [declined] = (yield* read()).checks;
     assert.ok(declined?.status === "declined");
     assert.lengthOf((yield* read()).checks, 1);
@@ -268,7 +304,8 @@ it.effect("respects a rejection, a pause and the bot’s own memory setting", ()
 
 it.effect("needs a fresh pass after project commands change, and reuse starts no worker", () =>
   Effect.gen(function* () {
-    const { state, repairs, repair, read, rows, act, decide, launched, sql } = yield* setup;
+    const { state, repairs, repair, checkAndKeep, read, rows, act, decide, launched, sql } =
+      yield* setup;
     const { id } = yield* repair(jobs[0]!);
     const setCommand = (command: string) => {
       const scripts = [
@@ -276,14 +313,14 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
       ];
       return sql`UPDATE projection_projects SET scripts_json=${JSON.stringify(scripts)} WHERE project_id=${shop}`;
     };
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     const early = (yield* read()).checks[0]!;
     yield* setCommand("make test");
     assert.deepEqual(yield* rows(), [], "A pass under other commands was never approved");
     assert.strictEqual((yield* decide(early, "accept").pipe(Effect.flip)).code, "conflict");
     yield* repairs.action({ action: "check", id });
     assert.deepEqual(yield* rows(), [], "A check cannot renew Keep under changed commands");
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     assert.deepEqual(yield* rows(), ["suggested"]);
     assert.strictEqual(
       (yield* decide(early, "accept").pipe(Effect.flip)).code,
@@ -311,7 +348,7 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     state.checkedAt = later;
     yield* repairs.action({ action: "check", id });
     assert.deepEqual(yield* rows(), ["active"]);
-    yield* repairs.action({ action: "keep", id });
+    yield* checkAndKeep(id);
     assert.deepEqual(
       yield* rows(),
       ["suggested", "active"],
@@ -332,7 +369,7 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
 
 it.effect("updates an open client, and keeps a checkout test apart from a file match", () =>
   Effect.gen(function* () {
-    const { bots, learned, repairs, repair, id, checkouts, decide, act } = yield* setup;
+    const { bots, learned, repair, checkAndKeep, id, checkouts, decide, act } = yield* setup;
     const job = yield* repair(jobs[0]!);
     const now = yield* bots.learnedAccess(id, shop);
     checkouts.push(
@@ -353,7 +390,7 @@ it.effect("updates an open client, and keeps a checkout test apart from a file m
       Effect.forkScoped,
     );
     assert.lengthOf(yield* Queue.take(inbox), 1);
-    yield* repairs.action({ action: "keep", id: job.id });
+    yield* checkAndKeep(job.id);
     const offers = yield* Queue.take(inbox);
     assert.deepEqual(
       offers.map(({ kind, check }) => [kind, check !== null]),

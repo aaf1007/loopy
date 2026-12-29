@@ -94,6 +94,11 @@ export function RepairCard({
   const running = job.phase === "starting" || repairRunActive(status);
   const busy = pending || !host || host.connection.phase !== "connected";
   const action = async (name: "stop" | "check" | "keep" | "approve" | "dismiss") => {
+    if (name === "keep") {
+      if (job.phase === "launched" && job.lastCheck?.passed)
+        await submit({ action: name, id: job.id, tested: job.lastCheck });
+      return;
+    }
     const accepted = await submit({ action: name, id: job.id });
     if (!accepted && name === "approve" && job.phase === "pending")
       refreshApproval(environmentId, job.origin, "repair");

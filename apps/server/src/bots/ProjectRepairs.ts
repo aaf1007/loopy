@@ -296,25 +296,41 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       // Read first, so a change during the check cannot pass for the conditions it ran under.
       const conditions = yield* authority.conditions(job);
       const observation = yield* verify(job);
-      yield* jobs.withLock(
+      const refreshRequired = yield* jobs.withLock(
         id,
         Effect.gen(function* () {
           const { kept, conditions: previousConditions, ...current } = yield* jobs.get(id);
           if (current.lastCheck && current.lastCheck.checkedAt > observation.checkedAt)
             return yield* conflict();
-          const retained =
-            kept?.revision === observation.revision && previousConditions === conditions.conditions;
-          const decision = input.action === "keep" ? observation : retained ? kept : null;
+          const keeping = input.action === "keep";
+          if (
+            keeping &&
+            (!input.tested.passed ||
+              !current.lastCheck?.passed ||
+              current.lastCheck.checkedAt !== input.tested.checkedAt ||
+              current.lastCheck.revision !== input.tested.revision)
+          )
+            return yield* conflict();
+          const sameSetup = previousConditions === conditions.conditions;
+          const changed =
+            keeping &&
+            (!sameSetup || !observation.passed || observation.revision !== input.tested.revision);
+          const retained = sameSetup && kept?.revision === observation.revision;
+          const decision = keeping && !changed ? observation : retained ? kept : null;
           yield* jobs.save(
             {
               ...current,
               lastCheck: observation,
-              ...(observation.passed && decision ? { kept: decision, ...conditions } : {}),
+              ...conditions,
+              ...(observation.passed && decision ? { kept: decision } : {}),
             },
             "launched",
           );
+          return changed;
         }),
       );
+      // Publish what the host actually found, but never keep a revision the person hasn't seen.
+      if (refreshRequired) return yield* conflict();
       return { id, observation };
     }
     return { id };

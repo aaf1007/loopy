@@ -37,7 +37,7 @@ export const ProjectRepair = Schema.Struct({
   lastCheck: Schema.optionalKey(ProjectObservation),
   /** The passing file the user chose to keep. Cleared once a later check sees another version. */
   kept: Schema.optionalKey(ProjectObservation),
-  /** The project commands and bot tools in place for the kept pass. */
+  /** The project commands and bot tools in place for the latest file check. */
   conditions: Schema.optionalKey(CheckoutRun.fields.revision),
   phase: Schema.Literals(["pending", "starting", "launched", "interrupted", "dismissed"]),
   threadId: Schema.NullOr(ThreadId),
@@ -67,7 +67,12 @@ export type RepairItem = typeof RepairItem.Type;
 export const RepairAction = Schema.Union([
   Schema.Struct({ action: Schema.Literal("propose"), request: RepairProposal }),
   Schema.Struct({
-    action: Schema.Literals(["approve", "dismiss", "stop", "check", "keep"]),
+    action: Schema.Literals(["approve", "dismiss", "stop", "check"]),
+    id: ProjectRepair.fields.id,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("keep"),
+    tested: ProjectObservation,
     id: ProjectRepair.fields.id,
   }),
 ]);
