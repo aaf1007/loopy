@@ -37,6 +37,8 @@ export const ProjectRepair = Schema.Struct({
   lastCheck: Schema.optionalKey(ProjectObservation),
   /** The passing file the user chose to keep. Cleared once a later check sees another version. */
   kept: Schema.optionalKey(ProjectObservation),
+  /** The project commands and bot tools in place for the kept pass. */
+  conditions: Schema.optionalKey(CheckoutRun.fields.revision),
   phase: Schema.Literals(["pending", "starting", "launched", "interrupted", "dismissed"]),
   threadId: Schema.NullOr(ThreadId),
   runId: Schema.NullOr(RunId),
@@ -46,6 +48,7 @@ export type ProjectRepair = typeof ProjectRepair.Type;
 const {
   providerRevision: _providerRevision,
   identity: _identity,
+  conditions: _conditions,
   ...publicFields
 } = ProjectRepair.fields;
 export const RepairItem = Schema.Struct({

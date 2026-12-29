@@ -58,6 +58,7 @@ const setup = Effect.gen(function* () {
     authority: {
       worktree,
       changes: Stream.empty,
+      conditions: () => Effect.succeed({ conditions: "c".repeat(64) }),
       ensureParent: Effect.void,
       access: () =>
         Effect.succeed({

@@ -163,6 +163,7 @@ it.effect(
                 workerName: null,
               }),
             changes: Stream.empty,
+            conditions: () => Effect.succeed({}),
             check: () => Effect.undefined,
             worktree: (id) => path.join(path.dirname(target.workspaceRoot), id),
             ensureParent: Effect.void,

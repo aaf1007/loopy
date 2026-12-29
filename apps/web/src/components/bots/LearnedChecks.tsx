@@ -51,7 +51,7 @@ function Conditions({ check, bot }: { check: LearnedCheck; bot: string }) {
         </>
       )}
       <span>
-        {gt("Last passed {time} · from commit {commit}", {
+        {gt("Last passed {time} · started from {commit}", {
           time: time(check.passedAt),
           commit: check.baseSha.slice(0, 8),
         })}
@@ -93,7 +93,7 @@ function CheckEditor({
       />
       {invalid && (
         <p role="alert" className="text-xs text-destructive-foreground">
-          {gt("Use plain words. Leave out commands, links and email addresses.")}
+          {gt("Use plain words. Leave out shell symbols, web links and email addresses.")}
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">

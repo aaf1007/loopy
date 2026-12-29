@@ -47,7 +47,8 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       ref.kind === "file"
         ? repairs.source(ref.jobId, ref.test).pipe(Effect.orElseSucceed(() => null))
         : Effect.succeed(null);
-    // Nothing is stored for a suggestion. It lasts only while the kept result still verifies.
+    // Nothing is stored for a suggestion. It lasts only while the kept result still verifies under
+    // the conditions it passed in.
     const offers = Effect.gen(function* () {
       if (!profile.enabled || suggestions !== "on") return [];
       const kept = [...(yield* fixes.kept(id)), ...(yield* repairs.kept(id))].sort((a, b) =>
@@ -55,10 +56,10 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       );
       const offered = new Set<string>();
       const found = [];
-      for (const ref of kept) {
+      for (const { conditions, ...ref } of kept) {
         const project = yield* access(ref.projectId);
-        if (!project || offered.has(ref.key) || !suggests(saved.notes, ref, project.access))
-          continue;
+        if (project?.access !== conditions || offered.has(ref.key)) continue;
+        if (!suggests(saved.notes, ref.key, project.access)) continue;
         offered.add(ref.key);
         found.push({ ref, access: project.access, title: project.title });
       }
@@ -119,10 +120,10 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
     const project = yield* access(note.projectId);
     const check = yield* source(note);
     if (!project || !check) return yield* conflict();
-    const { before } = yield* checks.baseline(workspaceRoot, check);
+    const { before, baseSha } = yield* checks.baseline(workspaceRoot, check);
     yield* authority.scope(owner, note.projectId);
     if (!before) return yield* conflict();
-    return { observation: before, access: project.access };
+    return { observation: before, access: project.access, baseSha };
   });
 
   const action = Effect.fn("LearnedChecks.action")(function* (
@@ -148,11 +149,11 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       case "renew": {
         const { version } = input;
         const note = saved.notes.find((entry) => entry.version === version);
-        const { observation, access } = yield* observe(input.id, note);
+        const { observation, access, baseSha } = yield* observe(input.id, note);
         if (input.action === "check" || !observation.passed)
           return { revision: saved.revision, observation };
         const { revision, checkedAt: passedAt } = observation;
-        const change = { action: input.action, version, access, revision, passedAt };
+        const change = { action: input.action, version, access, baseSha, revision, passedAt };
         return { revision: yield* bots.changeLearned(input, change), observation };
       }
       case "edit":

@@ -57,7 +57,12 @@ const setup = Effect.gen(function* () {
         })
       : Effect.fail(denied());
   const inputs = {
-    authority: { access, visible: () => Effect.as(access(), undefined), changes: Stream.empty },
+    authority: {
+      access,
+      visible: () => Effect.as(access(), undefined),
+      conditions: () => Effect.succeed({ conditions: "c".repeat(64) }),
+      changes: Stream.empty,
+    },
     checks: {
       baseline: () =>
         Effect.succeed({

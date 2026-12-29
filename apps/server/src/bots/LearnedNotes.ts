@@ -4,6 +4,7 @@ import {
   LearnedCheckRef,
   type BotGrant,
   type BotNote,
+  type FixProposal,
   type ProjectCheck,
   type ProjectId,
   type ProjectScript,
@@ -21,7 +22,8 @@ import { hash } from "./checkout/Checkout.ts";
 import { checkId } from "./checkout/CheckoutBrowser.ts";
 
 /** Identify a kept result by its project and exact test, so a repeat of the same check is not offered twice. */
-export function keptCheck(kept: Omit<LearnedCheckRef, "key">): LearnedCheckRef {
+export type KeptCheck = LearnedCheckRef & { conditions: string };
+export function keptCheck(kept: Omit<KeptCheck, "key">): KeptCheck {
   return { ...kept, key: hash(JSON.stringify([kept.projectId, kept.kind, kept.test])) };
 }
 export const fileTest = ({ path, expectation, text }: ProjectCheck) =>
@@ -45,7 +47,10 @@ export type Learned = typeof Learned.Type;
 
 type NoteChange =
   | { action: "accept" | "decline"; ref: LearnedCheckRef; access: string }
-  | { action: "renew"; version: string; access: string; revision: string; passedAt: string }
+  | ({ action: "renew"; version: string; access: string } & Pick<
+      LearnedCheckRef,
+      "baseSha" | "revision" | "passedAt"
+    >)
   | { action: "edit" | "forget" | "restore" | "reconsider"; version: string };
 export type LearnedChange = NoteChange | { action: "pause" | "resume" };
 
@@ -89,7 +94,7 @@ function applyLearnedChange(
     );
   if ("ref" in change) {
     const { ref, access } = change;
-    if (!suggests(notes, ref, access)) return null;
+    if (!suggests(notes, ref.key, access)) return null;
     const status = change.action === "accept" ? ("active" as const) : ("declined" as const);
     const rest = status === "active" ? archive(ref.key) : notes;
     return [{ ...ref, access, version, status, updatedAt }, ...rest];
@@ -115,24 +120,20 @@ function applyLearnedChange(
         ...archive(current.key).filter((note) => note.version !== current.version),
       ];
     case "renew": {
-      const { access, revision, passedAt } = change;
+      const { access, baseSha, revision, passedAt } = change;
       return notes.map((note) =>
-        note === current ? { ...note, access, revision, passedAt } : note,
+        note === current ? { ...note, access, baseSha, revision, passedAt } : note,
       );
     }
   }
 }
 
-/** Offer a check once. Once its conditions change, only a pass newer than the approved one counts. */
-export function suggests(
-  notes: readonly LearnedNote[],
-  { key, passedAt }: Pick<LearnedCheckRef, "key" | "passedAt">,
-  access: string,
-) {
+/** Offer a check once. Ask again only when an approved one no longer matches the project. */
+export function suggests(notes: readonly LearnedNote[], key: string, access: string) {
   const known = notes.filter((note) => note.key === key);
   if (known.some((note) => note.status === "declined")) return false;
   const active = known.find((note) => note.status === "active");
-  return active ? !isCurrent(active, access) && passedAt > active.passedAt : known.length === 0;
+  return active ? !isCurrent(active, access) : known.length === 0;
 }
 
 // Indexed apart from the profile: approvals, results and daily checks bind to the bot’s revision,
@@ -162,6 +163,17 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
       access: accessOf(project, grants, yield* store.connectors()),
     };
   }, Effect.mapError(failure));
+
+  /** What a kept pass was checked under, for the bot that did the work or the Home that asked. */
+  const conditions = Effect.fn("LearnedNotes.conditions")(function* ({
+    worker,
+    origin,
+    projectId,
+  }: Pick<FixProposal, "worker" | "origin" | "projectId">) {
+    const botId = worker?.id ?? (origin.kind === "home" ? origin.id : null);
+    const now = botId ? yield* access(botId, projectId) : null;
+    return now ? { conditions: now.access } : {};
+  });
 
   const change = Effect.fn("LearnedNotes.change")(function* (
     { id, revision }: { id: string; revision: number },
@@ -241,6 +253,7 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
   return {
     read,
     access,
+    conditions,
     change,
     texts,
     recall,

@@ -13,7 +13,6 @@ import {
   FixProposal,
   type FixReceipt,
   type FixLocation,
-  type LearnedCheckRef,
   type FixWorkRequest,
   type FixWorkItem,
   type FixResult,
@@ -33,7 +32,7 @@ import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
 import * as MorningReviews from "../MorningReviews.ts";
 import * as BriefReader from "../BriefReader.ts";
-import { keptCheck } from "../LearnedNotes.ts";
+import { keptCheck, type KeptCheck } from "../LearnedNotes.ts";
 import * as Checks from "./CheckoutChecks.ts";
 import { CheckoutError } from "./Checkout.ts";
 import * as Jobs from "./FixStore.ts";
@@ -359,16 +358,18 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
   });
   /** Kept repairs whose three browser checks still match the files on disk. */
   const kept = Effect.fn("PrivateFixes.kept")(function* (botId: string) {
-    const refs: LearnedCheckRef[] = [];
+    const refs: KeptCheck[] = [];
     for (const saved of yield* jobs.kept(botId)) {
       const current = yield* result(saved).pipe(Effect.orElseSucceed(() => null));
       if (current?.job.phase !== "kept" || current.job.access !== "repair" || !current.proof)
         continue;
       const { checkId, revision, finishedAt, baseSha } = current.proof.after;
-      const { projectId, jobId } = current.job;
+      const { projectId, jobId, conditions } = current.job;
+      if (!conditions) continue;
       refs.push(
         keptCheck({
           kind: "checkout",
+          conditions,
           test: checkId,
           passedAt: finishedAt,
           projectId,
@@ -426,9 +427,11 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     if (!job.baselineId || !job.threadId || job.phase === "stopped") return yield* conflict();
     yield* authority.check(job, "launch");
     if (input.action === "keep") {
+      // Read first, so a change during the check cannot pass for the conditions it ran under.
+      const conditions = yield* authority.conditions(job);
       if (job.phase !== "verified" || job.access !== "repair" || !(yield* result(job))?.proof)
         return yield* conflict();
-      return receipt(yield* jobs.change(job, { phase: "kept" }));
+      return receipt(yield* jobs.change(job, { phase: "kept", ...conditions }));
     }
     if (input.action === "repair" && job.access !== "repair") return yield* Authority.denied();
     return input.action === "rerun"

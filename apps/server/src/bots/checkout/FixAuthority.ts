@@ -178,6 +178,7 @@ export const make = Effect.gen(function* () {
   return {
     access,
     check,
+    conditions: bots.learnedConditions,
     worktree,
     ensureParent: fs
       .makeDirectory(parent, { recursive: true, mode: 0o700 })

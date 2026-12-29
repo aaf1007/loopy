@@ -132,6 +132,7 @@ export const make = Effect.gen(function* () {
         | "afterId"
         | "reason"
         | "lastCheck"
+        | "conditions"
       >
     >,
   ) {
