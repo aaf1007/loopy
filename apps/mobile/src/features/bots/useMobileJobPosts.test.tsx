@@ -8,6 +8,7 @@ import { useMobileJobPosts } from "./useMobileJobPosts";
 const test = vi.hoisted(() => ({
   directory: vi.fn(),
   feed: vi.fn(),
+  lead: vi.fn(),
   get: vi.fn(),
   dispatch: vi.fn(),
   open: vi.fn(),
@@ -31,7 +32,8 @@ vi.mock("../home/BotHomes", () => ({ useOpenMobileHome: () => test.home }));
 vi.mock("../threads/MobileBots", () => ({ useMobileBots: test.directory }));
 vi.mock("../threads/useOpenLinkedThread", () => ({ useOpenLinkedThread: () => test.open }));
 vi.mock("./MobileDailyCheck", () => ({ DailyControl: () => null, DailyReport: () => null }));
-vi.mock("./MobileLead", () => ({ useMobileLead: () => null }));
+vi.mock("./MobileMorningPlan", () => ({ MorningControl: () => "Morning plan" }));
+vi.mock("./MobileLead", () => ({ useMobileLead: test.lead }));
 vi.mock("./useMobileJobFeed", () => ({ useMobileJobFeed: test.feed }));
 vi.mock("./proof/MobileProofCard", () => ({ MobileProofCard: () => null }));
 vi.mock("./proof/MobileRepairCard", () => ({
@@ -53,7 +55,7 @@ function Worker() {
     enabled: true,
     home: undefined,
   });
-  return jobs.posts?.map((post) => post.content);
+  return [jobs.daily, jobs.posts?.map((post) => post.content)];
 }
 
 it("returns to the exact previous draft or saved Home without opening a similarly named bot", () => {
@@ -106,6 +108,14 @@ it("returns to the exact previous draft or saved Home without opening a similarl
     expect(test.open).toHaveBeenCalledOnce();
     pick({ kind: "thread", threadId: ThreadId.make("lead"), leadRevision: 1 }, bot);
     expect(test.open).toHaveBeenLastCalledWith({ environmentId, threadId: "lead" });
+    // A plan needs no daily check beside it, and its brief never becomes a chat post.
+    test.feed.mockReturnValue({ items: [], results: [], morning: { plan: { id: "plan" } } });
+    test.lead.mockReturnValue({ threadId, revision: 2, completed: true });
+    act(() => root.render(<Worker />));
+    expect(node.textContent).toBe("Morning plan");
+    expect(test.feed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ leadRevision: 2, activeLeadRevision: null }),
+    );
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();

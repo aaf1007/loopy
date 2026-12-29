@@ -1,4 +1,5 @@
 import { DailyControl, DailyReport } from "./MobileDailyCheck";
+import { MorningControl } from "./MobileMorningPlan";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -82,11 +83,13 @@ export function useMobileJobPosts({
   const focused = useIsFocused();
   const threadId = thread?.id ?? null;
   const lead = useMobileLead(environmentId, thread);
+  const leadRevision = lead && lead.threadId === threadId ? lead.revision : null;
   const feed = useMobileJobFeed({
     environmentId,
     threadId,
     home,
-    leadRevision: lead && lead.threadId === threadId ? lead.revision : null,
+    leadRevision,
+    activeLeadRevision: lead?.completed ? null : leadRevision,
     enabled:
       enabled &&
       focused &&
@@ -165,15 +168,29 @@ export function useMobileJobPosts({
   }
   return {
     lead,
-    daily: feed.daily ? (
-      <DailyControl
-        key={feed.daily.kind === "watch" ? feed.daily.plan.id : feed.daily.id}
-        environmentId={environmentId}
-        host={feed.label}
-        snapshot={feed.daily}
-        onRefresh={feed.refreshDaily}
-      />
-    ) : null,
+    daily:
+      feed.daily || feed.morning ? (
+        <>
+          {feed.daily ? (
+            <DailyControl
+              key={feed.daily.kind === "watch" ? feed.daily.plan.id : feed.daily.id}
+              environmentId={environmentId}
+              host={feed.label}
+              snapshot={feed.daily}
+              onRefresh={feed.refreshDaily}
+            />
+          ) : null}
+          {feed.morning ? (
+            <MorningControl
+              key={feed.morning.plan.id}
+              {...common}
+              {...feed.morning}
+              results={feed.results}
+              onRefresh={feed.refreshMorning}
+            />
+          ) : null}
+        </>
+      ) : null,
     posts: posts.length
       ? posts.reverse().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       : undefined,

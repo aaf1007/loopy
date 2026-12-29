@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { useState } from "react";
 import { useAppActive } from "../../lib/appState";
+import { useDeadlinePassed } from "../../lib/clock";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -20,12 +21,15 @@ export function useMobileJobFeed({
   threadId,
   home,
   leadRevision,
+  activeLeadRevision,
   enabled,
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId | null;
   home: BotSelection | undefined;
   leadRevision: number | null;
+  /** Null once the Lead completes, which ends its Morning plan. */
+  activeLeadRevision: number | null;
   enabled: boolean;
 }) {
   const { presentation: host } = useEnvironmentPresentation(environmentId);
@@ -37,6 +41,7 @@ export function useMobileJobFeed({
   const canRepair = useAtomValue(serverEnvironment.repairAction.permissionAtom(environmentId));
   const canWatch = useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId));
   const canTry = useAtomValue(serverEnvironment.privateFixAction.permissionAtom(environmentId));
+  const canPlan = useAtomValue(serverEnvironment.morningDecision.permissionAtom(environmentId));
   const directory = useMobileBots(environmentId, !!(ready && home?.home));
   const owner =
     home?.home && directory.isSuccess
@@ -52,10 +57,12 @@ export function useMobileJobFeed({
   const [previous, setPrevious] = useState<{
     key: string | null;
     daily: boolean;
+    morning: boolean;
     repair: boolean;
     checkout: boolean;
-  }>({ key: null, daily: false, repair: false, checkout: false });
+  }>({ key: null, daily: false, morning: false, repair: false, checkout: false });
   const hadDaily = previous.key === key && previous.daily;
+  const hadMorning = previous.key === key && previous.morning;
   const hadRepair = previous.key === key && previous.repair;
   const hadCheckout = previous.key === key && previous.checkout;
   const visible = ready && (!home?.home || owner);
@@ -77,8 +84,18 @@ export function useMobileJobFeed({
     (owner?.enabled || leadRevision !== null || hadDaily)
       ? location
       : null;
+  const morningInput =
+    visible &&
+    canPlan &&
+    capabilities?.privateFixes &&
+    (owner?.enabled || activeLeadRevision !== null || hadMorning)
+      ? location
+      : null;
   const watch = useEnvironmentQuery(
     dailyInput ? serverEnvironment.watchProject({ environmentId, input: dailyInput }) : null,
+  );
+  const mornings = useEnvironmentQuery(
+    morningInput ? serverEnvironment.morningReview({ environmentId, input: morningInput }) : null,
   );
   const repairs = useEnvironmentQuery(
     repairInput ? serverEnvironment.repairFeed({ environmentId, input: repairInput }) : null,
@@ -102,17 +119,27 @@ export function useMobileJobFeed({
         (job.origin.kind === "thread" && job.origin.threadId === threadId))
     );
   }
+  const owns = (plan: { owner: FixOrigin }, lead: number | null) =>
+    matches({ origin: plan.owner, threadId: null }) &&
+    (plan.owner.kind !== "thread" || (lead !== null && plan.owner.leadRevision === lead));
   const dailyReady = dailyInput && watch.isSuccess;
   const snapshot = dailyReady ? watch.data : null;
   const daily =
-    snapshot?.kind === "ended" ||
-    (snapshot?.kind === "watch" &&
-      matches({ origin: snapshot.plan.owner, threadId: null }) &&
-      (snapshot.plan.owner.kind !== "thread" ||
-        (leadRevision !== null && snapshot.plan.owner.leadRevision === leadRevision)))
+    snapshot?.kind === "ended" || (snapshot?.kind === "watch" && owns(snapshot.plan, leadRevision))
       ? snapshot
       : null;
   const hasDaily = dailyReady ? !!daily : hadDaily;
+  const morningReady = morningInput && mornings.isSuccess;
+  const saved = morningReady ? mornings.data : null;
+  const expired = useDeadlinePassed(saved?.plan ? Date.parse(saved.plan.expiresAt) : null);
+  const morning =
+    saved?.plan &&
+    !expired &&
+    (saved.plan.state === "active" || saved.plan.state === "paused") &&
+    owns(saved.plan, activeLeadRevision)
+      ? { plan: saved.plan, report: saved.report }
+      : null;
+  const hasMorning = morningReady ? !!morning : hadMorning;
   const repairReady = repairInput && repairs.isSuccess;
   const checkoutReady = checkoutInput && fixes.isSuccess;
   const items = repairReady
@@ -129,11 +156,13 @@ export function useMobileJobFeed({
     previous.key !== key ||
     repair !== previous.repair ||
     checkout !== previous.checkout ||
-    hasDaily !== previous.daily
+    hasDaily !== previous.daily ||
+    hasMorning !== previous.morning
   )
-    setPrevious({ key, repair, checkout, daily: hasDaily });
+    setPrevious({ key, repair, checkout, daily: hasDaily, morning: hasMorning });
   const failed = !!(
     (dailyInput && watch.error) ||
+    (hadMorning && morningInput && mornings.error) ||
     (repairInput && repairs.error) ||
     (checkoutInput && fixes.error)
   );
@@ -142,18 +171,22 @@ export function useMobileJobFeed({
     active &&
     (failed ||
       (hadDaily && !dailyReady) ||
+      (hadMorning && !morningReady) ||
       (hadRepair && !repairReady) ||
       (hadCheckout && !checkoutReady))
   );
   return {
     daily,
     refreshDaily: watch.refresh,
+    morning,
+    refreshMorning: mornings.refresh,
     items,
     results,
     unavailable,
     retry: failed
       ? () => {
           if (watch.error) watch.refresh();
+          if (mornings.error) mornings.refresh();
           if (repairs.error) repairs.refresh();
           if (fixes.error) fixes.refresh();
         }
