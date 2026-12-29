@@ -308,7 +308,9 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     phase: "preparing" | "rechecking" | "repairing",
     approvedByDevice?: ApprovalDevice,
   ) {
-    const next = yield* jobs.change(job, {
+    // A new edit has its own authorization. A read-only recheck keeps the last approval.
+    const previous = phase === "repairing" ? Struct.omit(job, ["approvedByDevice"]) : job;
+    const next = yield* jobs.change(previous, {
       phase,
       reason: null,
       afterId: null,
@@ -404,7 +406,9 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       return receipt(yield* jobs.change(job, { phase: "kept" }));
     }
     if (input.action === "repair" && job.access !== "repair") return yield* Authority.denied();
-    return yield* start(job, input.action === "rerun" ? "rechecking" : "repairing");
+    return input.action === "rerun"
+      ? yield* start(job, "rechecking")
+      : yield* start(job, "repairing", device);
   });
   const preview = Effect.fn("PrivateFixes.preview")(function* (
     input: FixTry,

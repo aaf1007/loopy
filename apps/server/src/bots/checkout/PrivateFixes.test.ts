@@ -357,6 +357,26 @@ it.effect(
     }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.live("attributes a newly authorized edit to its own session, including unknown devices", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    const ref = yield* s.action(request);
+    yield* s.action({ ...ref, action: "approve" }, "tablet");
+    yield* Deferred.await(s.launched);
+    yield* Deferred.succeed(s.finish, undefined);
+    for (const device of ["mobile", undefined] as const) {
+      yield* s.feed(origin).pipe(
+        Stream.filter(({ results }) => results.some(({ job }) => !fixRunning(job.phase))),
+        Stream.runHead,
+      );
+      const { job } = (yield* s.snapshot())[0]!;
+      yield* s.action({ action: "repair", jobId: job.jobId, revision: job.revision }, device);
+      const [next] = yield* s.snapshot();
+      assert.strictEqual(next?.job.approvedByDevice, device);
+    }
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.live("only shows passing checks in the directory while the checkout still matches", () =>
   Effect.gen(function* () {
     const s = yield* setup;
