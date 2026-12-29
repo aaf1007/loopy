@@ -1,3 +1,4 @@
+import { MobileLeadControl } from "../bots/MobileLead";
 import { StudioThreadControl } from "./StudioThreadControl";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -1756,6 +1757,11 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
                     />
+                    {!props.draftMode &&
+                    !props.selectedThread.bot?.home &&
+                    props.serverConfig?.environment.capabilities.threadLeads ? (
+                      <MobileLeadControl thread={props.selectedThread} />
+                    ) : null}
                     <ThreadGuestShareBar
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
