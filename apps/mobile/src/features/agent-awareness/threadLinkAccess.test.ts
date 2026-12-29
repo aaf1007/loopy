@@ -18,7 +18,14 @@ const makeHost = Effect.gen(function* () {
   const lookup = vi.fn<() => Promise<Record<string, string>>>(async () => titles);
   const session = Atom.make(() => Effect.promise(permission)).pipe(Atom.swr({ staleTime: 30_000 }));
   const threads = Atom.make(() => Effect.promise(lookup));
-  const state = yield* SubscriptionRef.make({ phase: "connected" });
+  const state = yield* SubscriptionRef.make({ phase: "connected", desired: true } as {
+    phase: string;
+    desired?: boolean;
+  });
+  const retry = vi.fn();
+  const retryNow = Effect.sync(retry).pipe(
+    Effect.andThen(SubscriptionRef.set(state, { phase: "connected" })),
+  );
   const socket = yield* SubscriptionRef.make(Option.some({}));
   return {
     permission,
@@ -27,8 +34,10 @@ const makeHost = Effect.gen(function* () {
     threads,
     state,
     socket,
+    retry,
     supervisor: {
       state,
+      retryNow,
       session: socket,
     } as unknown as EnvironmentSupervisor.EnvironmentSupervisor["Service"],
   };
@@ -104,6 +113,32 @@ it.effect("does not share permission evidence from a request that predates the t
     prior.resolve(read);
     expect(yield* Effect.promise(() => opening)).toBe(false);
   }),
+);
+
+it.effect("tries once during reconnect backoff and still checks the host permissions", () =>
+  Effect.gen(function* () {
+    const host = yield* setup;
+    yield* SubscriptionRef.set(host.state, { phase: "backoff", desired: true });
+    expect(yield* check()).toBe(true);
+    expect(host.retry).toHaveBeenCalledTimes(1);
+    expect(host.lookup).toHaveBeenCalledTimes(1);
+    yield* SubscriptionRef.set(host.state, { phase: "backoff", desired: true });
+    host.permission.mockResolvedValue({ ...read, permissions: [] });
+    expect(yield* check()).toBe(false);
+    expect(host.retry).toHaveBeenCalledTimes(2);
+  }),
+);
+
+it.effect.each(["blocked", "offline", "available"] as const)(
+  "never retries a link to a %s host",
+  (phase) =>
+    Effect.gen(function* () {
+      const host = yield* setup;
+      yield* SubscriptionRef.set(host.state, { phase, desired: phase !== "available" });
+      expect(yield* check()).toBe(false);
+      expect(host.retry).not.toHaveBeenCalled();
+      expect(host.lookup).not.toHaveBeenCalled();
+    }),
 );
 
 it.effect("waits for the first connection and rejects ambiguous ids", () =>

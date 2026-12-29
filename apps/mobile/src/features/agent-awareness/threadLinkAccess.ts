@@ -25,8 +25,11 @@ const checkThread = createEnvironmentCommand(connectionAtomRuntime, {
   label: "mobile:check-thread-link",
   execute: Effect.fn("checkThreadLink")(function* (threadId: ThreadId, registry, environmentId) {
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+    const initial = yield* SubscriptionRef.get(supervisor.state);
+    const retry = initial.desired && initial.phase === "backoff";
+    if (retry) yield* supervisor.retryNow;
     const state = yield* SubscriptionRef.changes(supervisor.state).pipe(
-      Stream.filter((state) => state.phase !== "connecting"),
+      Stream.filter((state) => state.phase !== "connecting" && (!retry || state !== initial)),
       Stream.runHead,
     );
     if (Option.isNone(state) || state.value.phase !== "connected") return false;
