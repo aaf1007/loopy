@@ -134,9 +134,17 @@ export function BriefResults({
           >
             <View className="flex-1 gap-1">
               <Text className="font-t3-medium text-base">{item.title || gt("Project thread")}</Text>
+              <Text
+                className={
+                  item.reason === "review" || item.reason === "stale"
+                    ? "text-sm text-foreground-muted"
+                    : "text-sm font-t3-medium text-warning-foreground"
+                }
+              >
+                {reason[item.reason]}
+              </Text>
               <Text className="text-sm text-foreground-muted">
-                {projects.find((p) => p.id === item.projectId)?.title} · {reason[item.reason]} ·{" "}
-                {date(item.updatedAt)}
+                {projects.find((p) => p.id === item.projectId)?.title} · {date(item.updatedAt)}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={15} tintColorClassName="accent-icon-muted" />

@@ -268,6 +268,11 @@ function Panel(
               </View>
             </View>
           )}
+          {!selected && !props.loading && (!!access?.sources.length || !!projects.length) && (
+            <Text className="text-sm text-foreground-muted">
+              {gt("Select a source or project to run the brief.")}
+            </Text>
+          )}
           {!props.loading && !access?.sources.length && !projects.length && (
             <Text>{gt("Add a project or connect a source on this host to run a brief.")}</Text>
           )}

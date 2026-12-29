@@ -7,7 +7,6 @@ import {
   requestMorning,
   useCanFix,
 } from "../bots/usePrivateFix";
-import { isWorkThread } from "@t3tools/client-runtime/state/work-groups";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -15,6 +14,7 @@ import {
   leadWorkPriority,
   leadWorkStatus,
   leadSources,
+  readLeadAttention,
   needsWorkerAttention,
   workerStatus,
 } from "@t3tools/client-runtime/state/threadLeads";
@@ -73,22 +73,7 @@ const attentionAtom = Atom.family((key: string) =>
       (item) => item.threadId === threadId,
     );
     if (!lead) return false;
-    if (lead.workers?.some((worker) => !worker.threadId)) return true;
-    const workers = new Map(lead.workers?.map((worker) => [worker.threadId, worker]));
-    const hidden = get(environmentThreadShells.hiddenThreadKeysAtom);
-    return [lead.threadId, ...lead.linkedThreadIds].some((id) => {
-      const ref = scopeThreadRef(environmentId, id);
-      if (hidden.has(threadKey(ref))) return false;
-      const thread = get(environmentThreadShells.quietThreadShellAtom(ref));
-      const worker = workers.get(id);
-      if (worker) return needsWorkerAttention(workerStatus(worker, thread));
-      return (
-        thread !== null &&
-        thread.projectId === lead.projectId &&
-        isWorkThread(thread) &&
-        leadWorkPriority(leadWorkStatus(thread)) < 2
-      );
-    });
+    return readLeadAttention(get, { environmentId, lead, shells: environmentThreadShells });
   }).pipe(Atom.withLabel("thread-leads:attention")),
 );
 

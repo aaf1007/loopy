@@ -14,8 +14,16 @@ const fixture = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Pressable: ({ children, onPress }: { children: ReactNode; onPress: () => void }) => (
-    <button type="button" onClick={onPress}>
+  Pressable: ({
+    children,
+    onPress,
+    accessibilityLabel,
+  }: {
+    children: ReactNode;
+    onPress: () => void;
+    accessibilityLabel?: string;
+  }) => (
+    <button type="button" onClick={onPress} aria-label={accessibilityLabel}>
       {children}
     </button>
   ),
@@ -46,6 +54,8 @@ vi.mock("../../state/threads", () => ({
       return hidden;
     },
     threadShellAtom: () => null,
+    quietThreadShellAtom: (ref: { threadId: string }) =>
+      ref.threadId === threadId ? parentShell : linkedShell,
   },
   threadFamilies: { mount: fixture.mount },
 }));
@@ -60,9 +70,11 @@ vi.mock("@t3tools/client-runtime/state/threadLeads", async (read) => {
   const impl = await read<typeof import("@t3tools/client-runtime/state/threadLeads")>();
   return { ...impl, createThreadLeadAtoms: () => ({ directory: () => ({}) }) };
 });
-import { MobileLeadSheet } from "./MobileLead";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { useQuietThreadShell } from "../../state/entities";
+import { MobileLeadControl, MobileLeadSheet, useMobileLead } from "./MobileLead";
 
-const hidden = Atom.make(new Set());
+const hidden = Atom.make(new Set<string>());
 const live = Atom.make("live");
 const environmentId = EnvironmentId.make("host");
 const threadId = ThreadId.make("lead");
@@ -85,6 +97,8 @@ const child = {
   hasPendingApprovals: true,
   latestRun: { runId: "original", status: "waiting" },
 };
+const parentShell = Atom.make(owner);
+const linkedShell = Atom.make(child);
 const lead = {
   threadId,
   projectId: owner.projectId,
@@ -139,6 +153,49 @@ it("opens the right worker and hides cached decisions when the host, scope or li
     snapshot([]);
     render();
     expect(node.textContent).not.toContain("Private goal");
+  } finally {
+    act(() => root.unmount());
+    registry.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("flags a visible linked approval on the owner until it is hidden or resolved", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  const registry = AtomRegistry.make();
+  fixture.scope.mockReturnValue(true);
+  fixture.snapshot.mockReturnValue({ isSuccess: true, data: { leads: [lead] } });
+  function Trigger() {
+    const thread = useQuietThreadShell({ environmentId, threadId });
+    const current = useMobileLead(environmentId, thread);
+    return thread && current ? <MobileLeadControl lead={current} thread={thread} /> : null;
+  }
+  const label = () => node.querySelector("button")?.getAttribute("aria-label");
+  try {
+    act(() =>
+      root.render(
+        <RegistryContext value={registry}>
+          <Trigger />
+        </RegistryContext>,
+      ),
+    );
+    expect(label()).toBe("Lead needs attention");
+    act(() => registry.set(hidden, new Set([threadKey({ environmentId, threadId: child.id })])));
+    expect(label()).toBe("Lead");
+    act(() => registry.set(hidden, new Set<string>()));
+    expect(label()).toBe("Lead needs attention");
+    act(() =>
+      registry.set(linkedShell, {
+        ...child,
+        hasPendingApprovals: false,
+        latestRun: { runId: "original", status: "completed" },
+      }),
+    );
+    expect(label()).toBe("Lead");
+    act(() => registry.set(live, "cached"));
+    expect(label()).toBeUndefined();
   } finally {
     act(() => root.unmount());
     registry.dispose();

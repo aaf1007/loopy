@@ -11,6 +11,8 @@ import {
 import type { Atom } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import { threadKey } from "./entities.ts";
+import type { createEnvironmentThreadShellAtoms } from "./threadShell.ts";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcSubscriptionAtomFamily,
@@ -199,4 +201,37 @@ export function leadSources<
     workers,
     missing: lead.linkedThreadIds.filter((id) => !shown.has(id)),
   };
+}
+
+export function readLeadAttention(
+  get: Atom.AtomContext,
+  {
+    environmentId,
+    lead,
+    shells,
+  }: {
+    environmentId: EnvironmentId;
+    lead: ThreadLead;
+    shells: Pick<
+      ReturnType<typeof createEnvironmentThreadShellAtoms>,
+      "hiddenThreadKeysAtom" | "quietThreadShellAtom"
+    >;
+  },
+) {
+  if (lead.workers?.some((worker) => !worker.threadId)) return true;
+  const workers = new Map(lead.workers?.map((worker) => [worker.threadId, worker]));
+  const hidden = get(shells.hiddenThreadKeysAtom);
+  return [lead.threadId, ...lead.linkedThreadIds].some((id) => {
+    const ref = { environmentId, threadId: id };
+    if (hidden.has(threadKey(ref))) return false;
+    const thread = get(shells.quietThreadShellAtom(ref));
+    const worker = workers.get(id);
+    if (worker) return needsWorkerAttention(workerStatus(worker, thread));
+    return (
+      thread !== null &&
+      thread.projectId === lead.projectId &&
+      isWorkThread(thread) &&
+      leadWorkPriority(leadWorkStatus(thread)) < 2
+    );
+  });
 }

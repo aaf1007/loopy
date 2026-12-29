@@ -22,6 +22,15 @@ export function SelectionRow(props: {
   readonly title: string;
 }) {
   const role = props.role ?? "radio";
+  const checkbox =
+    role === "checkbox" ? (
+      <SymbolView
+        name={props.selected ? "checkmark.circle.fill" : "circle"}
+        size={21}
+        tintColorClassName={props.selected ? "accent-focus" : "accent-icon-muted"}
+        type="monochrome"
+      />
+    ) : null;
   const row =
     Platform.OS === "android" ? (
       <NavigationRow
@@ -36,9 +45,10 @@ export function SelectionRow(props: {
           )
         }
         trailing={
-          props.selected ? (
+          checkbox ??
+          (props.selected ? (
             <SymbolView name="checkmark" size={20} tintColorClassName="accent-focus" />
-          ) : null
+          ) : null)
         }
         accessibilityRole={role}
         accessibilityState={{ checked: props.selected }}
@@ -78,15 +88,16 @@ export function SelectionRow(props: {
             </Text>
           ) : null}
         </View>
-        {props.selected ? (
-          <SymbolView
-            name="checkmark"
-            size={16}
-            tintColorClassName="accent-icon"
-            type="monochrome"
-            weight="semibold"
-          />
-        ) : null}
+        {checkbox ??
+          (props.selected ? (
+            <SymbolView
+              name="checkmark"
+              size={16}
+              tintColorClassName="accent-icon"
+              type="monochrome"
+              weight="semibold"
+            />
+          ) : null)}
       </Pressable>
     );
   if (!props.isFirst && !props.isLast) return row;

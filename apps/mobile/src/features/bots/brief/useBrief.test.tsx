@@ -325,7 +325,9 @@ it.each([false, true])("recovers a saved reply after sleep (%s)", async (suspend
       </RegistryContext>,
     );
   });
+  expect(container.textContent).toContain("Select a source or project to run the brief.");
   await click("Test");
+  expect(container.textContent).not.toContain("Select a source or project to run the brief.");
   expect(host.botsBriefApps).not.toHaveBeenCalled();
   await click("Run once");
   await click("Message");

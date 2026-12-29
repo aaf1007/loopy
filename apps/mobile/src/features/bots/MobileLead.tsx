@@ -6,6 +6,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import {
   createThreadLeadAtoms,
   leadSources,
+  readLeadAttention,
   leadWorkPriority,
   leadWorkStatus,
   needsWorkerAttention,
@@ -19,7 +20,8 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { Atom } from "effect/reactivity";
 import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -86,11 +88,27 @@ export function MobileLeadControl({
   const openThread = useOpenLinkedThread();
   const target = scopeThreadRef(thread.environmentId, lead.threadId);
   const owner = thread.id === lead.threadId;
+  const { environmentId } = thread;
+  const attention = useAtomValue(
+    useMemo(
+      () =>
+        Atom.make(
+          (get) =>
+            owner &&
+            readLeadAttention(get, {
+              environmentId,
+              lead,
+              shells: environmentThreadShells,
+            }),
+        ),
+      [environmentId, lead, owner],
+    ),
+  );
   const title = owner ? gt("Lead", { $context: "project thread role" }) : gt("Back to Lead");
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={attention ? gt("Lead needs attention") : title}
       className="min-h-[44px] self-start flex-row items-center gap-1.5 px-1 active:opacity-70 android:min-h-[48px]"
       onPress={() => {
         Keyboard.dismiss();
@@ -98,11 +116,15 @@ export function MobileLeadControl({
         else openThread(target);
       }}
     >
-      <SymbolView
-        name={owner ? (lead.completed ? "checkmark" : "arrow.triangle.branch") : "chevron.left"}
-        size={14}
-        tintColorClassName="accent-foreground"
-      />
+      {attention ? (
+        <View className="size-2 rounded-full bg-warning-foreground" />
+      ) : (
+        <SymbolView
+          name={owner ? (lead.completed ? "checkmark" : "arrow.triangle.branch") : "chevron.left"}
+          size={14}
+          tintColorClassName="accent-foreground"
+        />
+      )}
       <Text className="font-t3-medium text-sm text-foreground">{title}</Text>
       {owner ? (
         <SymbolView name="chevron.down" size={12} tintColorClassName="accent-foreground-muted" />
@@ -190,7 +212,10 @@ function Sources({ environmentId, lead }: { environmentId: EnvironmentId; lead: 
       </View>
       <View className="gap-2">
         {pending.map((worker) => (
-          <View key={worker.requestId + worker.task} className="rounded-2xl bg-card-alt p-3">
+          <View
+            key={worker.requestId + worker.task}
+            className="rounded-2xl border border-border bg-card-alt p-3"
+          >
             <Text className="text-base text-foreground">{worker.task}</Text>
             <Text className="text-sm text-warning-foreground">
               {worker.launchFailed ? gt("Didn’t start") : gt("Launch unconfirmed")}
@@ -207,7 +232,7 @@ function Sources({ environmentId, lead }: { environmentId: EnvironmentId; lead: 
             <Pressable
               key={thread.id}
               accessibilityRole="button"
-              className="min-h-12 flex-row items-center gap-3 rounded-2xl bg-card-alt px-4 py-3 active:opacity-70"
+              className="min-h-12 flex-row items-center gap-3 rounded-2xl border border-border bg-card-alt px-4 py-3 active:opacity-70"
               onPress={() => open(thread.id)}
             >
               <View className="min-w-0 flex-1 gap-1">
