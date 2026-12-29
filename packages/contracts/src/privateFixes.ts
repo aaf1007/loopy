@@ -104,6 +104,7 @@ export const FixJob = Schema.Struct({
   phase: FixPhase,
   approvedByDevice: Schema.optionalKey(ApprovalDevice),
   assignment: Schema.optionalKey(MorningLink),
+  preparedByPlan: Schema.optionalKey(Schema.Literal(true)),
   projectTitle: Schema.String,
   workspaceRoot: Schema.String,
   worktreePath: Schema.String,

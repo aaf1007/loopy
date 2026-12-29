@@ -1,8 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
   ProjectId,
-  fixRunning,
-  RunId,
   type FixLocation,
   ThreadId,
   type BriefEntry,
@@ -156,9 +154,8 @@ it.effect(
   "claims the closest deadline once, runs the fixed Chromium proof and delivers at eight after restart",
   () =>
     Effect.gen(function* () {
-      const { approve, create, read, fixture, reader, grants } = yield* setup;
+      const { create, read, fixture, reader, grants } = yield* setup;
       const { target, check, fs, mainFile, html, path } = fixture;
-      const chosen: string[] = [];
       const launched: string[] = [];
       const makeHost = () =>
         makeRunner({
@@ -178,15 +175,19 @@ it.effect(
             ensureParent: Effect.void,
           },
           worker: {
-            start: (job) =>
+            start: () => Effect.die("No provider may start"),
+            completed: () => Effect.die("No provider turn to await"),
+            openReview: (target) =>
               Effect.sync(() => {
-                launched.push(job.jobId);
-                return {
-                  threadId: ThreadId.make(job.jobId),
-                  runId: RunId.make("run-" + job.jobId),
-                };
+                assert.deepEqual(Object.keys(target).sort(), [
+                  "jobId",
+                  "projectId",
+                  "worktreePath",
+                ]);
+                const { jobId } = target;
+                launched.push(jobId);
+                return ThreadId.make(jobId);
               }),
-            completed: () => Effect.undefined,
             stop: () => Effect.undefined,
           },
         });
@@ -197,43 +198,27 @@ it.effect(
           Effect.map(Option.getOrThrow),
           Effect.map((feed) => feed.results),
         );
-      const { service, ref } = yield* approve(({ item, agreement, check: guard }) =>
-        Effect.gen(function* () {
-          chosen.push(item.entry);
-          assert.deepEqual(Object.keys(item).sort(), ["entry", "entryRevision"]);
-          yield* guard;
-          yield* host.morningDecision({ action: "propose", ...agreement, ...item });
-          const [proposal] = yield* results(home);
-          if (!proposal || proposal.job.phase !== "proposed") return yield* denied();
-          yield* guard;
-          // Only the test runner supplies the decision. The installed host always needs the user.
-          const { jobId } = yield* host.action({
-            action: "approve",
-            jobId: proposal.job.jobId,
-            revision: proposal.job.revision,
-          });
-          const completed = yield* host.feed(home).pipe(
-            Stream.filter((feed) =>
-              feed.results.some(({ job }) => job.jobId === jobId && !fixRunning(job.phase)),
-            ),
-            Stream.runHead,
-            Effect.map(Option.getOrThrow),
-          );
-          assert.strictEqual(completed.results[0]?.job.phase, "verified");
-          return { jobId };
-        }),
-      );
-      assert.isNull(yield* service.windows.advance(ref));
-      yield* at("14:30");
-      yield* Effect.all([service.windows.advance(ref), service.windows.advance(ref)], {
-        concurrency: "unbounded",
+      yield* host.morningDecision(request);
+      const { plan } = yield* host
+        .morningReview(home)
+        .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      assert.isString(plan?.checkoutSetup);
+      const ref = { id: plan!.id, revision: 2 };
+      yield* host.morningDecision({
+        action: "confirm",
+        id: ref.id,
+        revision: 1,
+        checkoutSetup: plan!.checkoutSetup!,
       });
-      assert.deepEqual(chosen, ["urgent"]);
-      assert.strictEqual((yield* service.windows.advance(ref))?.status, "prepared");
-      assert.strictEqual((yield* read(service)).report, null);
+      assert.deepEqual(yield* results(home), []);
+      yield* at("14:30");
+      const readNow = host.morningDecision({ action: "read", ...ref });
+      yield* Effect.all([readNow, readNow], { concurrency: "unbounded" });
+      assert.strictEqual(launched.length, 1);
       const restarted = yield* create();
       yield* at("15:00");
       const slot = yield* restarted.windows.advance(ref);
+      assert.strictEqual(slot?.status, "prepared");
       assert.deepEqual(launched, [slot?.job_id]);
       const restored = yield* makeHost();
       const [linked] = yield* results(home, restored);
@@ -243,7 +228,11 @@ it.effect(
       assert.strictEqual(job.assignment?.id, ref.id);
       assert.strictEqual(job.assignment?.entry, "urgent");
       assert.strictEqual(job.assignment?.revision, ref.revision);
-      assert.strictEqual(job.runId, "run-" + job.jobId);
+      assert.isNull(job.runId);
+      assert.isUndefined(job.approvedByDevice);
+      assert.isTrue(job.preparedByPlan);
+      assert.strictEqual(job.threadId, job.jobId);
+      assert.strictEqual(job.worker, null);
       assert.strictEqual(job.phase, "verified");
       assert.strictEqual(proof?.after.failed, 0);
       const work = (projectId: ProjectId) =>

@@ -30,6 +30,7 @@ import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
+import type { ContainedPreparation } from "../MorningWindows.ts";
 import * as MorningReviews from "../MorningReviews.ts";
 import * as BriefReader from "../BriefReader.ts";
 import { keptCheck, type KeptCheck } from "../LearnedNotes.ts";
@@ -108,6 +109,13 @@ function checkoutStatus({ job, proof }: FixResult): BotCheckoutStatus | null {
   }
 }
 
+type WorkerActions = Effect.Success<typeof Worker.make>;
+type Preparation = {
+  check: Effect.Effect<void, BotError>;
+  openReview: WorkerActions["openReview"];
+  cutoff: number;
+};
+
 type Proposal = FixProposal & { assignment?: MorningLink };
 
 function sameAssignment(job: FixJob, proposal: Proposal) {
@@ -127,7 +135,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
 }: {
   authority: Effect.Success<typeof Authority.make>;
   checks: Effect.Success<typeof Checks.make>;
-  worker: Effect.Success<typeof Worker.make>;
+  worker: Omit<WorkerActions, "openReview"> & { openReview?: WorkerActions["openReview"] };
   reader: BriefReader.BriefReader;
 }) {
   const scope = yield* Effect.scope;
@@ -142,6 +150,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
 
   const propose = Effect.fn("PrivateFixes.propose")(function* (
     input: Proposal,
+    preparation?: Preparation,
   ): Effect.fn.Return<FixReceipt, BotError> {
     const access = yield* authority.access(input, "launch");
     const { baseSha } = yield* checks
@@ -171,7 +180,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
           );
         }
       }
-      if (existing.phase === "stopping") return yield* conflict();
+      if (preparation || existing.phase === "stopping") return yield* conflict();
       if (existing.phase === "proposed" || fixRunning(existing.phase)) {
         if (
           !sameAssignment(existing, input) ||
@@ -190,7 +199,8 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     yield* authority.access(input, "launch");
     const jobId = yield* random.uuidV4();
     const createdAt = DateTime.formatIso(DateTime.makeUnsafe(now));
-    const job = yield* jobs.create({
+    if (preparation) yield* preparation.check;
+    const proposal: FixJob = {
       ...Struct.pick(input, [...Struct.keys(FixProposal.fields), "assignment"]),
       ...access,
       baseSha,
@@ -199,21 +209,45 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       worktreePath: authority.worktree(jobId),
       threadId: null,
       runId: null,
-      phase: "proposed",
+      phase: preparation ? "preparing" : "proposed",
+      ...(preparation ? { preparedByPlan: true as const } : {}),
       createdAt,
       updatedAt: createdAt,
-      expiresAt: DateTime.formatIso(DateTime.makeUnsafe(now + approvalMs)),
+      expiresAt: DateTime.formatIso(DateTime.makeUnsafe(preparation?.cutoff ?? now + approvalMs)),
       reason: null,
       baselineId: null,
       afterId: null,
-    });
-    return receipt(job);
+    };
+    if (!preparation) return receipt(yield* jobs.create(proposal));
+    return yield* runPrepared(proposal, preparation);
+  });
+  const runner: ContainedPreparation = Effect.fn("PrivateFixes.prepareMorning")(function* ({
+    agreement,
+    item,
+    cutoff,
+    check,
+  }: Parameters<ContainedPreparation>[0]) {
+    const { openReview } = worker;
+    if (!openReview) return yield* Authority.unsupported();
+    const plan = yield* morning.current(agreement);
+    if (!plan.checkoutSetup || plan.state !== "active") return yield* Authority.denied();
+    const assignment = {
+      ...agreement,
+      ...item,
+      source: { key: plan.source.key, revision: plan.source.revision },
+    };
+    yield* check;
+    return yield* propose(
+      { ...MorningReviews.scopeOf(plan), assignment },
+      { check, cutoff, openReview },
+    );
   });
   const morning = yield* MorningReviews.make({
     reader,
     authority,
     checks,
     propose,
+    ...(worker.openReview ? { runner } : {}),
   });
   const grant = Effect.fn("PrivateFixes.grant")(function* (
     job: FixJob,
@@ -247,14 +281,35 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       }),
     );
   }, Effect.uninterruptible);
-  const execute = Effect.fn("PrivateFixes.execute")(function* (initial: FixJob) {
+  const execute = Effect.fn("PrivateFixes.execute")(function* (
+    initial: FixJob,
+    preparation?: Preparation,
+  ) {
     let job = initial;
+    const active = (target: FixJob) =>
+      preparation
+        ? Effect.gen(function* () {
+            yield* preparation.check;
+            yield* authority.check(target, "launch");
+            const current = yield* jobs.current(target);
+            if (!fixRunning(current.phase) || !current.preparedByPlan) return yield* conflict();
+          })
+        : assertActive(target);
+    const guard = (target: FixJob) =>
+      active(target).pipe(Effect.mapError(CheckoutError.wrap("stale")));
     if (job.phase === "preparing") {
-      job = yield* attach(job);
-      if (!job.threadId || !job.runId) return yield* conflict();
-      yield* worker.completed(job.threadId, job.runId);
-      yield* assertActive(job);
-      const baseline = yield* checks.baseline(job);
+      if (preparation) {
+        yield* active(job);
+        yield* authority.ensureParent;
+        yield* checks.prepare(job, guard(job));
+        job = yield* jobs.change(job, { phase: "checking" });
+      } else {
+        job = yield* attach(job);
+        if (!job.threadId || !job.runId) return yield* conflict();
+        yield* worker.completed(job.threadId, job.runId);
+      }
+      yield* active(job);
+      const baseline = yield* checks.baseline(job, preparation ? guard(job) : undefined);
       job = yield* jobs.change(job, {
         baselineId: baseline.id,
         phase: job.access === "repair" ? "repairing" : "rechecking",
@@ -264,19 +319,22 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     const baselineId = job.baselineId;
     if (job.phase === "repairing") {
       if (job.access !== "repair") return yield* Authority.denied();
-      yield* checks
-        .repair(
-          job,
-          baselineId,
-          assertActive(job).pipe(Effect.mapError(CheckoutError.wrap("stale"))),
-        )
-        .pipe(critical.withPermits(1));
+      yield* checks.repair(job, baselineId, guard(job)).pipe(critical.withPermits(1));
       job = yield* jobs.change(job, { phase: "rechecking" });
     }
-    yield* assertActive(job);
-    const after = yield* checks.rerun(job, baselineId);
+    yield* active(job);
+    const after = yield* checks.rerun(job, baselineId, preparation ? guard(job) : undefined);
     const review = yield* checks.review(job, after.id);
-    yield* assertActive(job);
+    if (preparation) {
+      const { jobId, projectId, worktreePath } = job;
+      const threadId = yield* active(job).pipe(
+        Effect.andThen(() => preparation.openReview({ jobId, projectId, worktreePath })),
+        critical.withPermits(1),
+      );
+      if (threadId !== jobId) return yield* conflict();
+      job = { ...job, threadId };
+    }
+    yield* active(job);
     yield* jobs.change(job, {
       afterId: after.id,
       lastCheck: { revision: after.revision, finishedAt: after.finishedAt },
@@ -289,7 +347,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
   const fail = Effect.fn("PrivateFixes.fail")(function* (jobId: string, error: unknown) {
     const job = yield* jobs.read(jobId);
     if (!fixRunning(job.phase) || job.phase === "stopping") return;
-    if (!(yield* Effect.isSuccess(worker.stop(job)))) {
+    if (job.runId && !(yield* Effect.isSuccess(worker.stop(job)))) {
       yield* jobs.change(job, { phase: "stopping", reason: "interrupted" });
       return;
     }
@@ -304,13 +362,44 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       reason,
     });
   }, Effect.ignore());
+  const runPrepared = Effect.fn("PrivateFixes.runPrepared")(function* (
+    proposal: FixJob,
+    preparation: Preparation,
+  ): Effect.fn.Return<FixReceipt, BotError> {
+    const { jobId } = proposal;
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const job = yield* jobs.create(proposal);
+        const fiber = yield* restore(execute(job, preparation)).pipe(
+          Effect.catch((error) => fail(jobId, error)),
+          Effect.catchCause(() => fail(jobId, null)),
+          Effect.forkChild,
+        );
+        running.set(jobId, fiber);
+        yield* restore(Fiber.await(fiber)).pipe(
+          Effect.ensuring(
+            Effect.gen(function* () {
+              running.delete(jobId);
+              yield* Fiber.interrupt(fiber);
+              yield* fail(jobId, null);
+            }),
+          ),
+        );
+        const completed = yield* jobs.read(jobId);
+        if (completed.phase !== "verified" || !completed.threadId || !completed.afterId)
+          return yield* conflict();
+        return receipt(completed);
+      }),
+    );
+  });
   const start = Effect.fn("PrivateFixes.start")(function* (
     job: FixJob,
     phase: "preparing" | "rechecking" | "repairing",
     approvedByDevice?: ApprovalDevice,
   ) {
     // A new edit has its own authorization. A read-only recheck keeps the last approval.
-    const previous = phase === "repairing" ? Struct.omit(job, ["approvedByDevice"]) : job;
+    const previous =
+      phase === "repairing" ? Struct.omit(job, ["approvedByDevice", "preparedByPlan"]) : job;
     const next = yield* jobs.change(previous, {
       phase,
       reason: null,
@@ -394,7 +483,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       .pipe(critical.withPermits(1));
     const fiber = running.get(job.jobId);
     if (fiber) yield* Fiber.interrupt(fiber);
-    const confirmed = yield* Effect.isSuccess(worker.stop(stopping));
+    const confirmed = !stopping.runId || (yield* Effect.isSuccess(worker.stop(stopping)));
     return receipt(
       yield* jobs.change(
         stopping,

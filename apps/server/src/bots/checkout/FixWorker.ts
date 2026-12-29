@@ -19,6 +19,30 @@ const interrupted = () =>
 export const make = Effect.gen(function* () {
   const launch = yield* ThreadLaunch.ThreadLaunchService;
   const engine = yield* Orchestrator.OrchestratorV2;
+  const openReview = Effect.fn("FixWorker.openReview")(function* ({
+    jobId,
+    projectId,
+    worktreePath,
+  }: Pick<FixJob, "jobId" | "projectId" | "worktreePath">) {
+    const threadId = ThreadId.make(jobId);
+    // A review destination only. Even an empty launch message would start a provider turn.
+    yield* engine.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("checkout-review-" + jobId),
+      threadId,
+      projectId,
+      worktreePath,
+      branch: "loopy/checkout-" + jobId,
+      title: "Guest checkout",
+      titleRenamed: true,
+      modelSelection: { instanceId: replay, model: "checkout" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      createdBy: "user",
+      creationSource: "web",
+    });
+    return threadId;
+  }, Effect.mapError(interrupted));
   const start = Effect.fn("FixWorker.start")(function* (job: FixJob) {
     const messageId = MessageId.make("checkout-" + job.jobId);
     const { threadId, projection } = yield* launch.launch({
@@ -94,5 +118,5 @@ export const make = Effect.gen(function* () {
       runId: job.runId,
     });
   }, Effect.mapError(interrupted));
-  return { start, completed, stop };
+  return { start, completed, stop, openReview };
 });

@@ -37,7 +37,7 @@ const mapError = (e: unknown) =>
     ? e
     : new BotError({ code: "storage", message: "Check your morning review and try again." });
 const empty: MorningSnapshot = { plan: null, report: null };
-const scopeOf = (plan: MorningReview): FixProposal => ({
+export const scopeOf = (plan: MorningReview): FixProposal => ({
   origin: plan.owner,
   projectId: plan.projectId,
   source: "support",
