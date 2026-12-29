@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type {
   BotSummary,
@@ -298,12 +299,7 @@ function Report({
   const [all, setAll] = useState(false);
   if (report.sourceVersion !== access.version)
     return <p role="alert">{gt("Sources changed. Refresh before using this brief.")}</p>;
-  const time = (value: string) =>
-    new Date(value).toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: plan.timeZone,
-    });
+  const time = (value: string) => formatWatchTime(plan, value, "time");
   const brief = report.brief;
   return (
     <div className="grid min-w-0 gap-2 rounded-xl bg-muted/50 p-2">
@@ -540,9 +536,7 @@ export function MorningPlan({
               {plan.state !== "review" && (
                 <p>
                   {gt("Ends {date}", {
-                    date: new Date(plan.expiresAt).toLocaleString(undefined, {
-                      timeZone: plan.timeZone,
-                    }),
+                    date: formatWatchTime(plan, plan.expiresAt),
                   })}
                 </p>
               )}

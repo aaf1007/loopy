@@ -24,6 +24,7 @@ import { checkId } from "./checkout/CheckoutBrowser.ts";
 import type { BriefReader } from "./BriefReader.ts";
 import * as MorningWindows from "./MorningWindows.ts";
 import { draftsFor } from "./BriefApps.ts";
+import { hostOffsets } from "./HostTimes.ts";
 import { readMorning, reviewSources } from "./MorningReport.ts";
 import { conflict } from "./checkout/FixStore.ts";
 import { denied, unsafe, type make as makeAuthority } from "./checkout/FixAuthority.ts";
@@ -355,6 +356,20 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
         return Stream.merge(Stream.merge(authority.changes, reader.changes), expire(plan)).pipe(
           Stream.mapEffect(() => refresh),
         );
+      }),
+      Stream.map(({ plan, report }): MorningSnapshot => {
+        if (!plan) return empty;
+        const times = report
+          ? [
+              report.observedAt,
+              ...report.meetings.map((meeting) => meeting.at),
+              ...report.items.map((item) => item.due),
+            ]
+          : [];
+        return {
+          plan: { ...plan, hostOffsetsMs: hostOffsets(plan.timeZone, [plan.expiresAt, ...times]) },
+          report,
+        };
       }),
     );
   const planChanges = (owner: FixLocation) =>

@@ -56,16 +56,16 @@ export function jobActionKey(job: FixJob | RepairItem["job"]) {
 export function formatWatchTime(
   plan: Pick<ProjectWatch, "timeZone" | "hostOffsetsMs">,
   at: string,
+  format: "dateTime" | "time" = "dateTime",
 ): string {
   const offset = plan.hostOffsetsMs?.[at];
   const formatter = new Intl.DateTimeFormat(undefined, {
     timeZone: offset === undefined ? plan.timeZone : "UTC",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
+    ...(format === "dateTime"
+      ? ({ year: "numeric", month: "short", day: "numeric", second: "2-digit" } as const)
+      : {}),
     hour: "numeric",
     minute: "2-digit",
-    second: "2-digit",
   });
   return formatter.format(Date.parse(at) + (offset ?? 0));
 }

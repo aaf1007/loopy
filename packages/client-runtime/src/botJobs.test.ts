@@ -44,4 +44,12 @@ it("displays the host's wall time even when the phone has different time-zone ru
   );
   expect(formatWatchTime({ timeZone: "Asia/Tokyo", hostOffsetsMs: { [at]: 0 } }, at)).toBe(utc(at));
   expect(formatWatchTime({ timeZone: "UTC" }, at)).toBe(utc(at));
+  const clock = new Intl.DateTimeFormat(undefined, {
+    timeZone: "UTC",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  expect(
+    formatWatchTime({ timeZone: "UTC", hostOffsetsMs: { [at]: -7 * 3_600_000 } }, at, "time"),
+  ).toBe(clock.format(Date.parse("2026-12-28T19:09:49.000Z")));
 });

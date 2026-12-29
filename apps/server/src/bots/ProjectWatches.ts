@@ -26,6 +26,7 @@ import type * as Checks from "./ProjectChecks.ts";
 import { denied } from "./checkout/FixAuthority.ts";
 import { conflict } from "./checkout/FixStore.ts";
 import * as Store from "./ProjectWatchStore.ts";
+import { hostOffsets } from "./HostTimes.ts";
 import { endsAt, makeWindow, nextStep } from "./WatchWindow.ts";
 
 const now = DateTime.now.pipe(Effect.map(DateTime.toEpochMillis));
@@ -170,18 +171,12 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
     const { plan, report } = record;
     const reason = yield* ended(plan);
     if (reason) return { kind: "ended", id: plan.id, revision: plan.revision, reason };
-    // The phone's time-zone database can disagree with the host that actually runs this check.
-    const offsets: Record<string, number> = {};
-    const projectTime = (at: string) => {
-      const local = DateTime.setZoneNamedUnsafe(DateTime.makeUnsafe(at), plan.timeZone);
-      offsets[at] = DateTime.zonedOffset(local);
-    };
-    projectTime(plan.reviewUntil);
-    projectTime(plan.expiresAt);
-    if (report) {
-      projectTime(report.deliveredAt);
-      if (typeof report.file === "object") projectTime(report.file.checkedAt);
-    }
+    const offsets = hostOffsets(plan.timeZone, [
+      plan.reviewUntil,
+      plan.expiresAt,
+      report?.deliveredAt,
+      typeof report?.file === "object" ? report.file.checkedAt : null,
+    ]);
     return { kind: "watch", plan: { ...plan, hostOffsetsMs: offsets }, report };
   });
   const feed = (owner: FixLocation) => store.observe(owner).pipe(Stream.mapEffect(snapshot));

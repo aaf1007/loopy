@@ -22,6 +22,7 @@ export const MorningReview = Schema.Struct({
   expiresAt: IsoDateTime,
   checkoutSetup: CheckoutSetup,
   activeSince: Schema.optionalKey(IsoDateTime),
+  hostOffsetsMs: Schema.optionalKey(Schema.Record(IsoDateTime, Schema.Int)),
   state: Schema.Literals(["review", "active", "paused", "revoked", "ended"]),
 });
 export type MorningReview = typeof MorningReview.Type;

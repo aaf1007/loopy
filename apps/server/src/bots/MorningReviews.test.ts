@@ -455,6 +455,28 @@ it.effect.each(["pending", "verified"] as const)(
     }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect("includes the host clock for each visible time across daylight saving changes", () =>
+  Effect.gen(function* () {
+    const { approve, read } = yield* setup;
+    yield* TestClock.setTime(Date.parse("2026-03-07T13:45:00.000Z"));
+    const { service, plan, ref } = yield* approve();
+    assert.strictEqual(plan.hostOffsetsMs?.[plan.expiresAt], -7 * 3_600_000);
+    yield* service.decide({ ...ref, action: "read" });
+    const before = yield* read(service);
+    assert.strictEqual(before.plan!.hostOffsetsMs?.[before.report!.observedAt], -8 * 3_600_000);
+    yield* at("15:00");
+    yield* service.decide({ ...ref, action: "read" });
+    const today = yield* read(service);
+    for (const time of [
+      today.report!.observedAt,
+      today.report!.meetings[0]!.at,
+      today.report!.items[0]!.due!,
+    ]) {
+      assert.strictEqual(today.plan!.hostOffsetsMs?.[time], -7 * 3_600_000);
+    }
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.effect("stops a source read before the calendar or support routes after a pause", () =>
   Effect.gen(function* () {
     const { approve, reader, read } = yield* setup;
