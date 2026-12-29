@@ -1893,6 +1893,7 @@ function ThreadDetailBody(
                             nestedScrollEnabled
                           >
                             <PendingApprovalCard
+                              thread={props.selectedThread}
                               canOperateThread={props.canOperateThread}
                               approval={props.activePendingApproval}
                               respondingApprovalId={props.respondingApprovalId}

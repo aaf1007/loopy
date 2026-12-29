@@ -1,31 +1,180 @@
-import { Button } from "../../components/ui/Button";
 import type {
+  BotSelection,
+  EnvironmentId,
   ProviderApprovalDecision,
   ProviderApprovalOption,
   RuntimeRequestId,
+  ThreadId,
 } from "@t3tools/contracts";
 import {
+  homeLaunchPrompt,
+  homeLaunchSections,
+} from "@t3tools/client-runtime/state/home-launch-approval";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  type ApprovalResponder,
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import type { PendingApproval } from "../../lib/threadActivity";
+import { useProjects } from "../../state/entities";
+import { useMobileBotAccess } from "../bots/useMobileBotAccess";
+import { MobileBotAvatar } from "./MobileBots";
 
 export interface PendingApprovalCardProps {
+  readonly thread?: Pick<EnvironmentThreadShell, "id" | "environmentId" | "bot">;
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
-  readonly onRespond: (
-    requestId: RuntimeRequestId,
-    decision: ProviderApprovalDecision,
-  ) => Promise<unknown>;
+  readonly onRespond: ApprovalResponder;
 }
 
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
+  const { thread, approval } = props;
+  const prompt = homeLaunchPrompt(approval, thread?.bot?.home === true);
+  if (!thread?.bot || !prompt) return <GenericApprovalCard {...props} />;
+  return (
+    <HomeLaunchApproval
+      key={JSON.stringify([thread.environmentId, thread.id, approval.requestId])}
+      {...props}
+      environmentId={thread.environmentId}
+      threadId={thread.id}
+      selection={thread.bot}
+      prompt={prompt}
+    />
+  );
+}
+
+function ScopeRow({ icon, text }: { icon: AppSymbolName; text: string }) {
+  return (
+    <View className="min-w-0 flex-row items-start gap-2">
+      <SymbolView name={icon} size={16} tintColorClassName="accent-icon-muted" />
+      <Text selectable textRole="label" className="min-w-0 flex-1 text-foreground-secondary">
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function HomeLaunchApproval(
+  props: PendingApprovalCardProps & {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly selection: BotSelection;
+    readonly prompt: string;
+  },
+) {
+  const gt = useGT();
+  const { approval, environmentId } = props;
+  const access = useMobileBotAccess(environmentId, props.selection, props.threadId);
+  const sections = homeLaunchSections(props.prompt, useProjects(), environmentId);
+  const sending = useRef(false);
+  const [pending, setPending] = useState<ProviderApprovalDecision | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const allowed = props.canOperateThread && access.current;
+  const respondingApprovalId = pending === null ? props.respondingApprovalId : approval.requestId;
+  if (!sections)
+    return (
+      <GenericApprovalCard
+        {...props}
+        canOperateThread={allowed}
+        respondingApprovalId={respondingApprovalId}
+      />
+    );
+  const disabled = !allowed || respondingApprovalId === approval.requestId;
+  async function respond(decision: ProviderApprovalDecision) {
+    if (disabled || sending.current) return;
+    sending.current = true;
+    setPending(decision);
+    setError(null);
+    const result = await props.onRespond(approval.requestId, decision);
+    // The host can acknowledge before the projection removes this request.
+    if (result?._tag === "Success") return;
+    sending.current = false;
+    setPending(null);
+    if (result && !isAtomCommandInterrupted(result)) {
+      const failure = squashAtomCommandFailure(result);
+      setError(
+        failure instanceof Error ? failure.message : gt("Failed to submit approval decision."),
+      );
+    }
+  }
+  return (
+    <View className="w-full min-w-0 max-w-[390px] self-start gap-3 rounded-[20px] bg-grouped-card p-3.5">
+      <View className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <Text textRole="footnote" className="font-t3-medium text-foreground-secondary">
+          <T>Approval needed</T>
+        </Text>
+        {access.bot ? (
+          <View
+            accessible
+            accessibilityLabel={access.bot.name}
+            className="max-w-full flex-row items-center gap-1.5 rounded-xl bg-screen px-2 py-1"
+          >
+            <MobileBotAvatar bot={access.bot} size={21} />
+            <Text textRole="footnote" className="min-w-0 shrink font-t3-medium">
+              {access.bot.name}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <View className="gap-1">
+        <Text selectable textRole="body" className="font-t3-medium">
+          {sections.project.title}
+        </Text>
+        <Text selectable textRole="footnote">
+          {sections.proposal}
+        </Text>
+      </View>
+      <View className="gap-1.5">
+        <ScopeRow icon="arrow.branch" text={sections.workspace} />
+        <ScopeRow icon="exclamationmark.shield" text={sections.limits} />
+        <ScopeRow icon="folder" text={sections.project.workspaceRoot} />
+      </View>
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          textRole="footnote"
+          className="text-danger-foreground"
+        >
+          {error}
+        </Text>
+      ) : null}
+      <View className="flex-row flex-wrap gap-2">
+        {approval.options?.map(({ decision, label }) => (
+          <Button
+            key={decision}
+            label={label}
+            size="inline"
+            tone={decision === "accept" ? "contrast" : "outline"}
+            disabled={disabled}
+            loading={pending === decision}
+            onPress={() => void respond(decision)}
+          />
+        ))}
+      </View>
+      {!allowed ? (
+        <Text textRole="label" className="text-foreground-muted">
+          <T>This connection cannot respond to approvals.</T>
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function GenericApprovalCard(props: PendingApprovalCardProps) {
   const gt = useGT();
   const m = useMessages();
   const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [

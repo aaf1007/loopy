@@ -1,10 +1,10 @@
+import { homeLaunchSections } from "@t3tools/client-runtime/state/home-launch-approval";
 import { T, useGT } from "gt-react";
 import { FolderIcon, GitBranchIcon, ShieldIcon } from "lucide-react";
 import { use, type ReactNode } from "react";
 import { useProjects } from "../../state/entities";
 import { BotAvatar } from "../bots/BotAvatar";
 import { useBots } from "../bots/useBots";
-import { homeLaunchSections } from "./HomeLaunchApproval.logic";
 import { TimelineRowCtx } from "./timelineRowContext";
 
 export function HomeLaunchApproval({ prompt, children }: { prompt: string; children: ReactNode }) {

@@ -73,6 +73,7 @@ const reactTests = [
   "src/features/bots/useMobileBotAccess.test.tsx",
   "src/features/threads/BotProjectThreadCard.test.tsx",
   "src/features/threads/UsageLimitRecoveryCard.test.tsx",
+  "src/features/threads/PendingApprovalCard.test.tsx",
   "src/features/threads/PendingUserInputCard.test.tsx",
   "src/features/threads/NewTaskDraftRouteScreen.test.tsx",
   "src/native/NativeHeaderToolbar.test.tsx",

@@ -1,3 +1,4 @@
+import { homeLaunchPrompt } from "@t3tools/client-runtime/state/home-launch-approval";
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
@@ -10,7 +11,6 @@ import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { HomeLaunchApproval } from "./HomeLaunchApproval";
-import { homeLaunchPrompt } from "./HomeLaunchApproval.logic";
 import { ToolActivityIconView, type WorkEntryIconName } from "./TimelineToolActivityIcon";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { WorkLogRow } from "./WorkLog";
