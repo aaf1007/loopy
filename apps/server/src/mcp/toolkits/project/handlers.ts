@@ -548,24 +548,28 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 Effect.orElseSucceed(() => runtimeMode),
               )
             : runtimeMode;
+        let provider: ServerProvider | undefined;
         if (!replaying) {
           const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+          provider = providers.find((item) => item.instanceId === modelSelection.instanceId);
           startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
             modelSelection,
-            supportedRuntimeModes: providers.find(
-              (provider) => provider.instanceId === modelSelection.instanceId,
-            )?.supportedRuntimeModes,
+            supportedRuntimeModes: provider?.supportedRuntimeModes,
           });
         }
         if (home && card && !replaying) {
           if (!project) return yield* unavailable();
+          const { instanceId, model } = modelSelection;
+          const modelName = provider?.models.find((item) => item.slug === model)?.name;
+          const label = (id: string, name?: string) =>
+            name && name !== id ? `${name} (${id})` : id;
           yield* approveHomeLaunch(
             context.threads,
             home.id,
             card,
             [
               `Start a thread in ${project.title} (${project.workspaceRoot})?`,
-              `Access: ${startedRuntimeMode}. Model: ${modelSelection.model}.`,
+              `Access: ${startedRuntimeMode.replaceAll("-", " ")}. Provider: ${label(instanceId, provider?.displayName)}. Model: ${label(model, modelName)}.`,
               strategy?.type === "worktree"
                 ? `New worktree from ${strategy.baseRef}`
                 : strategy?.type === "existing_worktree"

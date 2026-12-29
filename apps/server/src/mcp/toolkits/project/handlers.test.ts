@@ -671,6 +671,9 @@ it.effect("a bot's Home starts work as a new thread in the project, with its car
     });
     const thread = launched[0];
     expect(harness.approvals).toEqual([expect.stringMatching(/App .*Fix the login bug/s)]);
+    expect(harness.approvals[0]).toContain("Access: auto accept edits.");
+    expect(harness.approvals[0]).toContain(harness.modelSelection.instanceId);
+    expect(harness.approvals[0]).toContain(harness.modelSelection.model);
     expect(result).toMatchObject({ threadId: thread?.threadId, projectId: harness.projectId });
     // The project's model and the bot's mode as a ceiling, not the bot's own model.
     expect(thread).toMatchObject({
