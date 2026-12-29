@@ -89,7 +89,7 @@ function applyLearnedChange(
     );
   if ("ref" in change) {
     const { ref, access } = change;
-    if (!suggests(notes, ref.key, access)) return null;
+    if (!suggests(notes, ref, access)) return null;
     const status = change.action === "accept" ? ("active" as const) : ("declined" as const);
     const rest = status === "active" ? archive(ref.key) : notes;
     return [{ ...ref, access, version, status, updatedAt }, ...rest];
@@ -123,12 +123,16 @@ function applyLearnedChange(
   }
 }
 
-/** Offer a check once. Ask again only when an approved one no longer matches the project. */
-export function suggests(notes: readonly LearnedNote[], key: string, access: string) {
+/** Offer a check once. Once its conditions change, only a pass newer than the approved one counts. */
+export function suggests(
+  notes: readonly LearnedNote[],
+  { key, passedAt }: Pick<LearnedCheckRef, "key" | "passedAt">,
+  access: string,
+) {
   const known = notes.filter((note) => note.key === key);
   if (known.some((note) => note.status === "declined")) return false;
   const active = known.find((note) => note.status === "active");
-  return active ? !isCurrent(active, access) : known.length === 0;
+  return active ? !isCurrent(active, access) && passedAt > active.passedAt : known.length === 0;
 }
 
 // Indexed apart from the profile: approvals, results and daily checks bind to the bot’s revision,

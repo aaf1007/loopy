@@ -1,6 +1,6 @@
 # Loopy bots, memory and worktrees
 
-**Status** — Implemented. Automatic learning remains a future option.
+**Status** — Implemented. Bots suggest what to learn. Saving without a review remains a future option.
 
 For setup, see [Bots, memory and MCP connectors](../user/bots.md) and
 [Start a thread in an existing worktree](../user/thread-sidebar.md#worktrees).
@@ -176,6 +176,25 @@ version stays archived and is excluded from recall. Restore returns the selected
 to its original scope and archives any newer active version.
 Forgetting cannot erase text already sent to a provider or remove prior chat messages.
 Starting a fresh chat avoids carrying that transcript forward.
+
+### Learn from a result the user keeps
+
+Keeping a passing repair can suggest one reusable check for the bot that did the work. The
+suggestion is [derived](../../apps/server/src/bots/LearnedChecks.ts) each time from evidence
+that still verifies. Nothing is stored until the user decides, so a stale result, a changed file
+or a lost project withdraws it without cleanup.
+
+An approved check is a note with the same versions, files and recall as other project notes, but
+its [index](../../apps/server/src/bots/LearnedNotes.ts) lives beside the bot profile. Pending
+approvals, kept results and daily checks bind to the profile's revision. Learning from a result
+through the profile would revoke that result.
+
+The index records the conditions of the last pass: the project folder and scripts, the bot's tool
+grants and the test itself. A mismatch keeps the note visible and withholds it from recall until
+the check passes again. The literal text to match stays with the original repair. A saved check
+can fill in a new request. It never approves one.
+
+A file check matches text. Never present it as a regression test.
 
 ## What grants access?
 

@@ -23,15 +23,26 @@ import * as Repairs from "./ProjectRepairs.ts";
 import * as Store from "./RepairStore.ts";
 
 const checkedAt = "2026-12-28T07:05:00.000Z";
+const later = "2026-12-28T08:05:00.000Z";
 const check = { path: "cart.ts", text: "jane@example.com", expectation: "excludes" as const };
 
 const setup = Effect.gen(function* () {
   const host = yield* learnedBots;
   const { bots, id, revision } = host;
-  const state = { permission: true, passed: true, revision: "f".repeat(64), project: false };
+  const state = {
+    permission: true,
+    passed: true,
+    revision: "f".repeat(64),
+    project: false,
+    checkedAt,
+  };
   const access = () => (state.permission ? Effect.undefined : Effect.fail(denied()));
   const scope = () => Effect.as(access(), { workspaceRoot: "/work/shop", projectTitle: "Shop" });
-  const observation = () => ({ passed: state.passed, revision: state.revision, checkedAt });
+  const observation = () => ({
+    passed: state.passed,
+    revision: state.revision,
+    checkedAt: state.checkedAt,
+  });
   const launched: string[] = [];
   const store = yield* Store.make;
   const repairs = yield* Repairs.make({
@@ -126,8 +137,8 @@ it.effect("offers only a kept file that still matches, and stores nothing before
     assert.deepEqual(yield* rows(), [], "A passing check is not a decision to keep it");
     state.passed = false;
     yield* repairs.action({ action: "keep", id });
-    assert.deepEqual(yield* rows(), []);
     state.passed = true;
+    assert.deepEqual(yield* rows(), [], "Keeping a failed check records nothing");
     yield* repairs.action({ action: "keep", id });
     const [offer] = (yield* read()).checks;
     assert.ok(offer?.status === "suggested");
@@ -237,14 +248,16 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
       { id: "test", name: "Test", command: "make all", icon: "test", runOnWorktreeCreate: false },
     ];
     yield* sql`UPDATE projection_projects SET scripts_json=${JSON.stringify(scripts)} WHERE project_id=${shop}`;
-    // The kept result still verifies, so the user may approve it again under the new commands.
-    assert.deepEqual(yield* rows(), ["suggested", "active"]);
-    assert.deepInclude((yield* read()).checks[1], { current: false });
+    assert.deepEqual(yield* rows(), ["active"], "A pass from before the change is not offered");
+    assert.deepInclude((yield* read()).checks[0], { current: false });
     assert.isFalse((yield* act({ action: "renew", version })).observation?.passed);
-    assert.deepInclude((yield* read()).checks[1], { current: false });
+    assert.deepInclude((yield* read()).checks[0], { current: false });
     state.project = true;
     assert.isTrue((yield* act({ action: "check", version })).observation?.passed);
-    assert.deepInclude((yield* read()).checks[1], { current: false });
+    assert.deepInclude((yield* read()).checks[0], { current: false });
+    state.checkedAt = later;
+    yield* repairs.action({ action: "keep", id });
+    assert.deepEqual(yield* rows(), ["suggested", "active"], "A newer pass can replace it");
     yield* act({ action: "renew", version });
     assert.deepInclude((yield* read()).checks[0], { status: "active", current: true });
     state.permission = false;

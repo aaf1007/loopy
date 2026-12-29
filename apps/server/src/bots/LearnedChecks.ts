@@ -57,7 +57,7 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       const found = [];
       for (const ref of kept) {
         const project = yield* access(ref.projectId);
-        if (!project || offered.has(ref.key) || !suggests(saved.notes, ref.key, project.access))
+        if (!project || offered.has(ref.key) || !suggests(saved.notes, ref, project.access))
           continue;
         offered.add(ref.key);
         found.push({ ref, access: project.access, title: project.title });
