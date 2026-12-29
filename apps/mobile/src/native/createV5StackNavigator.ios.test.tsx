@@ -32,6 +32,7 @@ vi.mock("./NativeScrollViewMarker", () => ({
   NativeScrollEdgeEffectsContext: createContext(undefined),
 }));
 
+import { NativeWorkspaceTabActivityContext } from "./v5-workspace-context";
 import { V5CardStackView, type V5StackViewProps } from "./createV5StackNavigator.ios";
 
 const home = { key: "home", name: "Home" };
@@ -43,7 +44,7 @@ function fire(key: string, event: "onWillAppear" | "onWillDisappear" | "onDidDis
   act(() => handler());
 }
 
-it("forgets native Back when a full-screen presentation covers the top card", () => {
+function renderStack(tab: React.ContextType<typeof NativeWorkspaceTabActivityContext> = null) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const state: StackNavigationState<ParamListBase> = {
     key: "stack",
@@ -62,10 +63,11 @@ it("forgets native Back when a full-screen presentation covers the top card", ()
     render: () => null,
   });
   const onNativePopChange = vi.fn();
+  const onRootVisibilityChange = vi.fn();
   const root = createRoot(document.createElement("div"));
-  try {
-    act(() =>
-      root.render(
+  act(() =>
+    root.render(
+      <NativeWorkspaceTabActivityContext value={tab}>
         <V5CardStackView
           {...({
             state,
@@ -74,22 +76,50 @@ it("forgets native Back when a full-screen presentation covers the top card", ()
             describe: () => descriptor(home),
           } as unknown as V5StackViewProps)}
           onNativePopChange={onNativePopChange}
-        />,
-      ),
-    );
+          onRootVisibilityChange={onRootVisibilityChange}
+        />
+      </NativeWorkspaceTabActivityContext>,
+    ),
+  );
+  return {
+    onNativePopChange,
+    onRootVisibilityChange,
+    [Symbol.dispose]() {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    },
+  };
+}
 
-    // A presentation covers the thread: nothing in the stack appears beneath it.
-    fire("thread", "onWillDisappear");
-    fire("thread", "onDidDisappear");
-    expect(onNativePopChange).toHaveBeenLastCalledWith(null);
+it("ignores a prewarmed Home appearance over the active thread", () => {
+  using stack = renderStack({ active: false, headerOnly: true, isActive: () => false });
+  fire("home", "onWillAppear");
+  expect(stack.onRootVisibilityChange).not.toHaveBeenCalled();
+});
 
-    // Native Back reveals Home, so the thread stays the card being popped.
-    fire("thread", "onWillDisappear");
-    fire("home", "onWillAppear");
-    fire("thread", "onDidDisappear");
-    expect(onNativePopChange).toHaveBeenLastCalledWith("thread");
-  } finally {
-    act(() => root.unmount());
-    vi.unstubAllGlobals();
-  }
+it("ignores late dock events after the tab switches", () => {
+  let active = true;
+  using stack = renderStack({ active, isActive: () => active });
+  fire("home", "onWillAppear");
+  fire("home", "onWillDisappear");
+  active = false;
+  fire("home", "onWillAppear");
+  fire("home", "onWillDisappear");
+  expect(stack.onRootVisibilityChange.mock.calls).toEqual([[true], [false]]);
+});
+
+it("forgets native Back when a full-screen presentation covers the top card", () => {
+  using stack = renderStack();
+  const { onNativePopChange } = stack;
+  // A presentation covers the thread: nothing in the stack appears beneath it.
+  fire("thread", "onWillDisappear");
+  fire("thread", "onDidDisappear");
+  expect(onNativePopChange).toHaveBeenLastCalledWith(null);
+
+  // Native Back reveals Home, so the thread stays the card being popped.
+  fire("thread", "onWillDisappear");
+  fire("home", "onWillAppear");
+  fire("thread", "onDidDisappear");
+  expect(onNativePopChange).toHaveBeenLastCalledWith("thread");
+  expect(stack.onRootVisibilityChange).toHaveBeenLastCalledWith(true);
 });
