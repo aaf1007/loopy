@@ -53,7 +53,8 @@ export function useBrief(request: BriefRequest) {
     apps && request.checkFixes && sources.some((source) => source.kind === "mail")
       ? serverEnvironment.privateFixFeed({ environmentId, input: { kind: "home", id: bot.id } })
       : null;
-  const fixes = useEnvironmentQuery(feed).successResult?.value.results ?? [];
+  const proof = useEnvironmentQuery(feed);
+  const fixes = proof.isSuccess ? (proof.data?.results ?? []) : [];
   const items = apps ? appItems(apps, access, sources, edits) : [];
   const context = apps && items ? { bot, sources, apps, zone, fixes } : null;
   const failed = gt("Could not read a selected source. Check access and try again.");
@@ -67,12 +68,10 @@ export function useBrief(request: BriefRequest) {
     pending.current = controller;
     setBusy(true);
     setNotice("");
-    try {
-      return await action(controller.signal);
-    } finally {
+    return action(controller.signal).finally(() => {
       pending.current = null;
       setBusy(false);
-    }
+    });
   }
 
   async function fetchProjects(signal: AbortSignal) {
@@ -158,7 +157,7 @@ export function useBrief(request: BriefRequest) {
           (row) => row.source.key === item.source.key && row.id === item.id,
         );
       const live = feed && registry.get(feed);
-      const latest = live?._tag === "Success" && !live.waiting ? live.value.results : [];
+      const latest = live?._tag === "Success" ? live.value.results : [];
       if (
         !fresh ||
         !next ||
