@@ -27,6 +27,7 @@ import { makeRunner } from "./checkout/PrivateFixes.ts";
 import * as BriefApps from "./BriefApps.ts";
 import * as Bots from "./BotService.ts";
 import { denied } from "./checkout/FixAuthority.ts";
+import { CheckoutError } from "./checkout/Checkout.ts";
 
 const day = (time: string) => "2026-03-08T" + time + ":00.000Z";
 const at = (time: string) => TestClock.setTime(Date.parse(day(time)));
@@ -94,10 +95,13 @@ const setup = Effect.gen(function* () {
       },
     })),
   );
-  const create = (runner?: ContainedPreparation) =>
+  const create = (
+    runner?: ContainedPreparation,
+    browserReady: typeof check.browserReady = Effect.void,
+  ) =>
     make({
       reader,
-      checks: check,
+      checks: { ...check, browserReady },
       authority: {
         access: () =>
           enabled
@@ -122,7 +126,12 @@ const setup = Effect.gen(function* () {
     const service = yield* create(runner);
     yield* service.decide(request);
     const pending = (yield* read(service)).plan!;
-    yield* service.decide({ action: "confirm", id: pending.id, revision: pending.revision });
+    yield* service.decide({
+      action: "confirm",
+      id: pending.id,
+      revision: pending.revision,
+      ...(runner && pending.checkoutSetup ? { checkoutSetup: pending.checkoutSetup } : {}),
+    });
     const snapshot = yield* read(service);
     return { service, plan: snapshot.plan!, ref: { id: pending.id, revision: 2 } };
   });
@@ -321,6 +330,86 @@ it.effect("stops a source read before the calendar or support routes after a pau
   }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect("a missing browser offers only manual review, even for an eligible report", () =>
+  Effect.gen(function* () {
+    const { create, read } = yield* setup;
+    const service = yield* create(
+      () => Effect.die("missing browser"),
+      Effect.fail(new CheckoutError({ code: "browser_unavailable" })),
+    );
+    yield* service.decide(request);
+    const review = (yield* read(service)).plan!;
+    assert.isUndefined(review.checkoutSetup);
+    yield* service
+      .decide({ action: "confirm", id: review.id, revision: 1, checkoutSetup: "0".repeat(64) })
+      .pipe(Effect.flip);
+    yield* service.decide({ action: "confirm", id: review.id, revision: 1 });
+    yield* at("14:30");
+    assert.strictEqual(
+      (yield* service.windows.advance({ id: review.id, revision: 2 }))?.status,
+      "review",
+    );
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("keeps confirmations from earlier clients read-only even with a runner", () =>
+  Effect.gen(function* () {
+    const { create, read } = yield* setup;
+    let starts = 0;
+    const service = yield* create(() =>
+      Effect.sync(() => {
+        starts++;
+        return { jobId: "unexpected" };
+      }),
+    );
+    yield* service.decide(request);
+    const review = (yield* read(service)).plan!;
+    yield* service.decide({ action: "confirm", id: review.id, revision: review.revision });
+    const plan = (yield* read(service)).plan!;
+    assert.isUndefined(plan.checkoutSetup);
+    yield* at("14:30");
+    assert.strictEqual((yield* service.windows.advance(plan))?.status, "review");
+    assert.strictEqual(starts, 0);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("requires the reviewed setup and never spends an earlier window on resume", () =>
+  Effect.gen(function* () {
+    const { create, read } = yield* setup;
+    const service = yield* create(() => Effect.die("resumed too late"));
+    yield* service.decide(request);
+    const { id, checkoutSetup } = (yield* read(service)).plan!;
+    assert.isString(checkoutSetup);
+    const choice = { id, checkoutSetup: checkoutSetup! };
+    yield* service
+      .decide({ action: "confirm", revision: 1, id, checkoutSetup: "0".repeat(64) })
+      .pipe(Effect.flip);
+    yield* service.decide({ action: "confirm", revision: 1, ...choice });
+    yield* service.decide({ action: "pause", revision: 2, id });
+    yield* at("14:31");
+    yield* service.decide({ action: "resume", revision: 3, id }).pipe(Effect.flip);
+    yield* service.decide({ action: "resume", revision: 3, ...choice });
+    const plan = (yield* read(service)).plan!;
+    assert.strictEqual(plan.checkoutSetup, checkoutSetup);
+    assert.strictEqual((yield* service.windows.advance(plan))?.status, "review");
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect("refuses an approved setup after local project configuration changes", () =>
+  Effect.gen(function* () {
+    const { create, read, fixture } = yield* setup;
+    const service = yield* create(() => Effect.die("changed project"));
+    yield* service.decide(request);
+    const { id, checkoutSetup } = (yield* read(service)).plan!;
+    assert.isString(checkoutSetup);
+    yield* fixture.git("config", "core.filemode", "false");
+    yield* service
+      .decide({ action: "confirm", revision: 1, id, checkoutSetup: checkoutSetup! })
+      .pipe(Effect.flip);
+    assert.strictEqual((yield* read(service)).plan?.state, "review");
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.effect("keeps the budget consumed through timeout and restart", () =>
   Effect.gen(function* () {
     const { approve, create } = yield* setup;
@@ -336,7 +425,7 @@ it.effect("keeps the budget consumed through timeout and restart", () =>
     yield* at("14:30");
     const attempt = yield* service.windows.advance(ref).pipe(Effect.forkChild);
     yield* Deferred.await(entered);
-    yield* TestClock.adjust("21 minutes");
+    yield* TestClock.adjust("2 minutes");
     assert.strictEqual((yield* Fiber.join(attempt))?.status, "interrupted");
     const next = yield* create();
     assert.strictEqual((yield* next.windows.advance(ref))?.status, "interrupted");

@@ -18,6 +18,9 @@ import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
+import { hash } from "./checkout/Checkout.ts";
+import { checkId } from "./checkout/CheckoutBrowser.ts";
 import type { BriefReader } from "./BriefReader.ts";
 import * as MorningWindows from "./MorningWindows.ts";
 import { draftsFor } from "./BriefApps.ts";
@@ -66,7 +69,10 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
   reader: BriefReader;
   runner?: MorningWindows.ContainedPreparation;
   authority: Pick<Effect.Success<typeof makeAuthority>, "access" | "changes">;
-  checks: Pick<Effect.Success<typeof makeChecks>, "preflight">;
+  checks: Pick<
+    Effect.Success<typeof makeChecks>,
+    "preflight" | "preparationSetup" | "browserReady"
+  >;
   propose: (
     input: FixProposal & { assignment: MorningLink },
   ) => Effect.Effect<FixReceipt, BotError>;
@@ -111,9 +117,22 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     if (!rows.length) return yield* conflict();
     yield* sql.afterCommit(updates.invalidate(key(plan.owner)));
   }, Effect.mapError(mapError));
+  const checkoutSetup = Effect.fn("MorningReviews.checkoutSetup")(function* (
+    project: Pick<MorningReview, "workspaceRoot" | "baseSha">,
+  ) {
+    const setup = yield* checks
+      .preparationSetup(project.workspaceRoot)
+      .pipe(Effect.mapError(unsafe));
+    if (setup.baseSha !== project.baseSha) return yield* unsafe();
+    return hash([setup.identity, setup.baseSha, checkId, "morning-guest-v1"].join("\0"));
+  });
   const validateProject = Effect.fn("MorningReviews.validateProject")(function* (
     plan: MorningReview,
   ) {
+    if (plan.checkoutSetup) {
+      if (plan.checkoutSetup !== (yield* checkoutSetup(plan))) return yield* conflict();
+      return;
+    }
     const base = yield* checks.preflight(plan.workspaceRoot).pipe(Effect.mapError(unsafe));
     if (base.baseSha !== plan.baseSha) return yield* unsafe();
   });
@@ -138,6 +157,12 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
       "launch",
     );
     const { baseSha } = yield* checks.preflight(workspaceRoot).pipe(Effect.mapError(unsafe));
+    const offered = runner
+      ? yield* checkoutSetup({ workspaceRoot, baseSha }).pipe(
+          Effect.tap(() => checks.browserReady),
+          Effect.orElseSucceed(() => undefined),
+        )
+      : undefined;
     const previous = yield* get(owner);
     if (previous && !(yield* Effect.isSuccess(check(previous.plan))))
       yield* write(
@@ -153,6 +178,7 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
       timeZone,
       revision: 1,
       state: "review",
+      ...(offered ? { checkoutSetup: offered } : {}),
       expiresAt,
       source,
       calendar: calendar ?? null,
@@ -248,17 +274,28 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     }
     const state = nextState(action, plan.state);
     if (!state) return yield* conflict();
+    const next: MorningReview =
+      action === "confirm" && !input.checkoutSetup ? Struct.omit(plan, ["checkoutSetup"]) : plan;
     if (state === "active") {
-      yield* check(plan);
-      yield* validateProject(plan);
+      if (input.checkoutSetup !== next.checkoutSetup || (next.checkoutSetup && !runner))
+        return yield* conflict();
+      yield* check(next);
+      yield* validateProject(next);
+      if (next.checkoutSetup) yield* checks.browserReady.pipe(Effect.mapError(unsafe));
+      if (plan.expiresAt <= (yield* nowIso)) return yield* denied();
     }
+    const activation =
+      state === "active" && next.checkoutSetup ? { activeSince: yield* nowIso } : {};
     const expiresAt =
       action === "confirm"
         ? DateTime.formatIso(DateTime.add(yield* DateTime.now, { days: 7 }))
         : plan.expiresAt;
     yield* sql.withTransaction(
       Effect.gen(function* () {
-        yield* write({ ...plan, state, expiresAt, revision: plan.revision + 1 }, null);
+        yield* write(
+          { ...next, ...activation, state, expiresAt, revision: plan.revision + 1 },
+          null,
+        );
         if (state !== "active") yield* windows.interrupt(plan.id);
       }),
     );

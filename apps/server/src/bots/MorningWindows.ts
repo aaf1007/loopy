@@ -16,7 +16,6 @@ type Slot = { status: Status; job_id: string | null; delivered_at: number | null
 type Report = Effect.Effect<MorningReport, BotError>;
 type Guard = Effect.Effect<void, BotError>;
 
-// No provider currently implements this boundary. Only the controlled-clock tests supply a runner.
 export type ContainedPreparation = (input: {
   agreement: PlanRef;
   item: Pick<MorningItem, "entry" | "entryRevision">;
@@ -111,23 +110,33 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
     if (!previous && now < cutoff) {
       const latest = yield* report(plan);
       const first = latest.items.find((item) => item.eligible);
-      if (!runner || !first || latest.limited) {
+      if (
+        !runner ||
+        !plan.checkoutSetup ||
+        !plan.activeSince ||
+        Date.parse(plan.activeSince) > start ||
+        !first ||
+        latest.limited
+      ) {
         yield* reserve(plan, window, first ? "review" : "empty");
       } else {
-        yield* eligible(plan);
         if (yield* reserve(plan, window, "reserved", first)) {
+          const deadline = Math.min(cutoff, now + 120_000);
           const check = Effect.gen(function* () {
             const valid = yield* active(ref);
             yield* eligible(valid);
             const live = yield* report(valid);
             const row = yield* read(plan.id, day);
             const candidate = live.items.find((item) => item.eligible);
+            yield* active(ref);
+            const at = DateTime.toEpochMillis(yield* DateTime.now);
             if (
               row?.status !== "reserved" ||
               candidate?.entry !== first.entry ||
               candidate.entryRevision !== first.entryRevision ||
               live.limited ||
-              DateTime.toEpochMillis(yield* DateTime.now) >= cutoff
+              at < now ||
+              at >= deadline
             )
               return yield* denied();
           });
@@ -136,7 +145,7 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
             const { jobId } = yield* runner({
               agreement: { id: plan.id, revision: plan.revision },
               item: { entry: first.entry, entryRevision: first.entryRevision },
-              cutoff,
+              cutoff: deadline,
               check,
             });
             yield* check;
@@ -144,7 +153,7 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
                  WHERE agreement_id=${plan.id} AND day=${day} AND status='reserved' AND revision=${plan.revision}
                  AND EXISTS(SELECT 1 FROM morning_reviews WHERE id=${plan.id} AND revision=${plan.revision} AND state='active')`;
           });
-          const remaining = cutoff - DateTime.toEpochMillis(yield* DateTime.now);
+          const remaining = deadline - DateTime.toEpochMillis(yield* DateTime.now);
           yield* prepare.pipe(
             Effect.timeout(Math.max(0, remaining)),
             Effect.onError(() => interrupt(plan.id).pipe(Effect.ignore)),

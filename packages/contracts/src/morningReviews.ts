@@ -6,6 +6,7 @@ import { FixOrigin } from "./privateFixes.ts";
 
 const Id = CheckoutRun.fields.id;
 const Ref = { id: Id, revision: PositiveInt };
+const CheckoutSetup = Schema.optionalKey(CheckoutRun.fields.revision);
 const Zone = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80));
 
 export const MorningReview = Schema.Struct({
@@ -19,6 +20,8 @@ export const MorningReview = Schema.Struct({
   calendar: Schema.NullOr(BriefSource),
   timeZone: Zone,
   expiresAt: IsoDateTime,
+  checkoutSetup: CheckoutSetup,
+  activeSince: Schema.optionalKey(IsoDateTime),
   state: Schema.Literals(["review", "active", "paused", "revoked", "ended"]),
 });
 export type MorningReview = typeof MorningReview.Type;
@@ -34,6 +37,7 @@ export const MorningDecision = Schema.Union([
   }),
   Schema.Struct({
     ...Ref,
+    checkoutSetup: CheckoutSetup,
     action: Schema.Literals(["confirm", "pause", "resume", "end", "revoke", "read"]),
   }),
   Schema.Struct({
