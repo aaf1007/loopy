@@ -4,7 +4,6 @@ import {
   ThreadId,
   type LearnedCheck,
   type LearnedCheckAction,
-  type LearnedCheckRef,
   type ProjectRepair,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -16,7 +15,7 @@ import * as Stream from "effect/Stream";
 import { ServerConfig } from "../config.ts";
 import { denied } from "./checkout/FixAuthority.ts";
 import * as Learned from "./LearnedChecks.ts";
-import { keptCheck } from "./LearnedNotes.ts";
+import { keptCheck, type KeptCheck } from "./LearnedNotes.ts";
 import { learnedLayer as layer, learnedBots, shop, text } from "./learned.testkit.ts";
 import { proposal } from "./repair.testkit.ts";
 import * as Repairs from "./ProjectRepairs.ts";
@@ -48,6 +47,7 @@ const setup = Effect.gen(function* () {
   const repairs = yield* Repairs.make({
     authority: {
       visible: access,
+      conditions: bots.learnedConditions,
       changes: Stream.empty,
       access: () => Effect.fail(denied()),
     },
@@ -64,7 +64,7 @@ const setup = Effect.gen(function* () {
       changes: () => Stream.empty,
     },
   });
-  const checkouts: LearnedCheckRef[] = [];
+  const checkouts: KeptCheck[] = [];
   const make = Learned.make({
     repairs,
     fixes: { kept: () => Effect.succeed(checkouts), keptChanges: Stream.empty },
@@ -72,7 +72,7 @@ const setup = Effect.gen(function* () {
     checks: {
       baseline: () =>
         Effect.sync(() => ({
-          baseSha: proposal.baseSha,
+          baseSha: "d".repeat(40),
           identity: proposal.identity,
           before: { ...observation(), passed: state.project },
         })),
@@ -156,6 +156,11 @@ it.effect("offers only a kept file that still matches, and stores nothing before
     state.permission = true;
     state.revision = "e".repeat(64);
     yield* repairs.action({ action: "check", id });
+    assert.deepEqual(
+      yield* rows(),
+      [],
+      "Another version needs its own decision, even if it passes",
+    );
     state.revision = offer.revision;
     assert.deepEqual(yield* rows(), [], "Checking another version clears the decision");
     yield* repairs.action({ action: "keep", id });
@@ -239,15 +244,24 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
   Effect.gen(function* () {
     const { state, repairs, repair, read, rows, act, decide, launched, sql } = yield* setup;
     const { id } = yield* repair(jobs[0]!);
+    const setCommand = (command: string) => {
+      const scripts = [
+        { id: "test", name: "Test", command, icon: "test", runOnWorktreeCreate: false },
+      ];
+      return sql`UPDATE projection_projects SET scripts_json=${JSON.stringify(scripts)} WHERE project_id=${shop}`;
+    };
     yield* repairs.action({ action: "keep", id });
+    const early = (yield* read()).checks[0]!;
+    yield* setCommand("make test");
+    assert.deepEqual(yield* rows(), [], "A pass under other commands was never approved");
+    assert.strictEqual((yield* decide(early, "accept").pipe(Effect.flip)).code, "conflict");
+    yield* repairs.action({ action: "check", id });
+    assert.deepEqual(yield* rows(), ["suggested"], "Rechecking the kept file is a fresh pass");
     yield* decide((yield* read()).checks[0]!, "accept");
     const saved = (yield* read()).checks[0]!;
-    assert.ok(saved.status === "active");
+    assert.ok(saved.status === "active" && saved.current);
     const { version } = saved;
-    const scripts = [
-      { id: "test", name: "Test", command: "make all", icon: "test", runOnWorktreeCreate: false },
-    ];
-    yield* sql`UPDATE projection_projects SET scripts_json=${JSON.stringify(scripts)} WHERE project_id=${shop}`;
+    yield* setCommand("make all");
     assert.deepEqual(yield* rows(), ["active"], "A pass from before the change is not offered");
     assert.deepInclude((yield* read()).checks[0], { current: false });
     assert.isFalse((yield* act({ action: "renew", version })).observation?.passed);
@@ -256,10 +270,15 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     assert.isTrue((yield* act({ action: "check", version })).observation?.passed);
     assert.deepInclude((yield* read()).checks[0], { current: false });
     state.checkedAt = later;
-    yield* repairs.action({ action: "keep", id });
-    assert.deepEqual(yield* rows(), ["suggested", "active"], "A newer pass can replace it");
+    yield* repairs.action({ action: "check", id });
+    assert.deepEqual(yield* rows(), ["suggested", "active"], "A fresh pass can replace it");
     yield* act({ action: "renew", version });
-    assert.deepInclude((yield* read()).checks[0], { status: "active", current: true });
+    assert.deepInclude((yield* read()).checks[0], {
+      status: "active",
+      current: true,
+      passedAt: later,
+      baseSha: "d".repeat(40),
+    });
     state.permission = false;
     assert.strictEqual((yield* act({ action: "check", version }).pipe(Effect.flip)).code, "denied");
     assert.deepEqual(launched, []);
@@ -268,11 +287,13 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
 
 it.effect("updates an open client, and keeps a checkout test apart from a file match", () =>
   Effect.gen(function* () {
-    const { learned, repairs, repair, id, checkouts, decide, act } = yield* setup;
+    const { bots, learned, repairs, repair, id, checkouts, decide, act } = yield* setup;
     const job = yield* repair(jobs[0]!);
+    const now = yield* bots.learnedAccess(id, shop);
     checkouts.push(
       keptCheck({
         kind: "checkout",
+        conditions: now!.access,
         test: "1".repeat(64),
         projectId: shop,
         jobId: jobs[1]!,

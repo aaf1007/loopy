@@ -21,14 +21,14 @@ export const LearnedCheckRef = Schema.Struct({
 });
 export type LearnedCheckRef = typeof LearnedCheckRef.Type;
 
-/** Plain words for the bot. Shell syntax, links and email addresses stay out of a saved procedure. */
+/** Plain words for the bot. This catches common shell symbols, links and addresses. The user reviews the rest. */
 export const LearnedCheckText = Schema.String.check(
   Schema.isMaxLength(600),
   Schema.isPattern(/^\S(?:.*\S)?$/u),
   Schema.makeFilter(
     (text: string) =>
       !/[`|;<>{}\\]|&&|\$\(|:\/\/|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/iu.test(text),
-    { expected: "plain text without commands, links or email addresses" },
+    { expected: "plain text without shell symbols, web links or email addresses" },
   ),
 );
 

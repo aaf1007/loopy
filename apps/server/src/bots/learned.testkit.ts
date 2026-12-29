@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Bots from "./BotService.ts";
-import { testResolver } from "./fixture.ts";
+import { testCredential, testResolver } from "./fixture.ts";
 
 export const shop = ProjectId.make("shop");
 export const twin = ProjectId.make("shop-copy");
@@ -30,7 +30,7 @@ export const learnedLayer = Bots.layer.pipe(
       Layer.provideMerge(NodeServices.layer),
     ),
   ),
-  Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+  Layer.provide(Layer.succeed(SecretResolver, testResolver(testCredential))),
   Layer.provideMerge(NodeCrypto.layer),
 );
 

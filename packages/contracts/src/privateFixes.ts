@@ -117,6 +117,8 @@ export const FixJob = Schema.Struct({
       finishedAt: CheckoutRun.fields.finishedAt,
     }),
   ),
+  /** The project commands and bot tools in place when the user kept this. */
+  conditions: Schema.optionalKey(CheckoutRun.fields.revision),
   updatedAt: IsoDateTime,
   reason: Schema.NullOr(
     Schema.Literals([

@@ -217,8 +217,8 @@ want. The patch stays in its worktree. If a bot did the work, Loopy can then sug
 reusable check. In a Lead repair without a bot, there is no bot to remember it.
 
 Check the bot, project and last pass, edit the wording, then choose **Save check** or
-**Don’t save**. Keep customer details out of the wording. Loopy rejects commands, links and
-email addresses. Your bug report and screenshot are never copied into the check.
+**Don’t save**. Loopy blocks shell symbols, web links and email addresses, but it can’t spot
+every command or customer detail, so read the wording first. Your bug report and screenshot are never copied into the check.
 
 Open the bot’s **Memory** to edit, forget or restore a check, or to turn off these suggestions.
 **Check file** tests the project’s current folder without starting a worker. In **Fix a project**,

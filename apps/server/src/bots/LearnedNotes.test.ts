@@ -7,6 +7,7 @@ import {
   type ProjectScript,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import { jiraConnection } from "./fixture.ts";
 import { learnedBots, learnedLayer as layer, shop, text, twin } from "./learned.testkit.ts";
 
 const ref: LearnedCheckRef = {
@@ -142,5 +143,25 @@ it.effect("refuses evidence read before the bot or its project changed", () =>
     yield* bots.write({ type: "enable", id, revision: 1, enabled: false });
     assert.strictEqual((yield* accept.pipe(Effect.flip)).code, "conflict");
     assert.deepEqual((yield* bots.readLearned(id)).notes, []);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.live("withholds an approved check once a connector the bot uses changes", () =>
+  Effect.gen(function* () {
+    const { bots, id, revision, recalled, accept } = yield* setup;
+    const connect = {
+      type: "connect" as const,
+      name: "Sample Jira",
+      connection: jiraConnection,
+      allowCommand: true,
+    };
+    const server = yield* bots.write({ ...connect, previous: null });
+    const { id: _id, revision: _revision, notes: _notes, ...profile } = yield* bots.get(id);
+    const grants = [{ ...server, tools: ["search"] }];
+    yield* bots.write({ type: "update", id, revision, profile: { ...profile, grants } });
+    yield* accept(0);
+    assert.isTrue(yield* recalled(id, shop));
+    yield* bots.write({ ...connect, previous: server });
+    assert.isFalse(yield* recalled(id, shop));
   }).pipe(Effect.provide(layer)),
 );

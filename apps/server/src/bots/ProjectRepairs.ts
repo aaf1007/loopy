@@ -72,7 +72,10 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
   checks,
   worker,
 }: {
-  authority: Pick<Effect.Success<typeof Authority.make>, "access" | "visible" | "changes">;
+  authority: Pick<
+    Effect.Success<typeof Authority.make>,
+    "access" | "visible" | "conditions" | "changes"
+  >;
   checks: Effect.Success<typeof Checks.make>;
   worker: Effect.Success<typeof Worker.make>;
 }) {
@@ -175,11 +178,21 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       (job) =>
         Effect.gen(function* () {
           const { revision, passed } = yield* verify(job);
-          if (!job.check || !job.kept || !passed || revision !== job.kept.revision) return null;
-          const { id: jobId, projectId, baseSha } = job;
+          const { id: jobId, projectId, baseSha, conditions } = job;
+          if (!job.check || !job.kept || !conditions) return null;
+          if (!passed || revision !== job.kept.revision) return null;
           const passedAt = job.kept.checkedAt;
           const test = fileTest(job.check);
-          return keptCheck({ kind: "file", test, jobId, projectId, baseSha, revision, passedAt });
+          return keptCheck({
+            kind: "file",
+            test,
+            jobId,
+            projectId,
+            baseSha,
+            revision,
+            passedAt,
+            conditions,
+          });
         }).pipe(Effect.orElseSucceed(() => null)),
       { concurrency: 2 },
     );
@@ -254,16 +267,24 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
         return yield* conflict();
       yield* jobs.save({ ...job, phase: "dismissed" }, job.phase);
     } else {
+      // Read first, so a change during the check cannot pass for the conditions it ran under.
+      const conditions = yield* authority.conditions(job);
       const observation = yield* verify(job);
       yield* lock.withPermits(1)(
         Effect.gen(function* () {
-          const { kept, ...current } = yield* jobs.get(id);
+          const { kept, conditions: _conditions, ...current } = yield* jobs.get(id);
           if (current.lastCheck && current.lastCheck.checkedAt > observation.checkedAt)
             return yield* conflict();
-          const same = observation.passed && kept?.revision === observation.revision ? kept : null;
-          const next = input.action === "keep" && observation.passed ? observation : same;
+          // Rechecking the kept version is a fresh pass. Another version needs a new decision.
+          const keep =
+            observation.passed &&
+            (input.action === "keep" || kept?.revision === observation.revision);
           yield* jobs.save(
-            { ...current, lastCheck: observation, ...(next ? { kept: next } : {}) },
+            {
+              ...current,
+              lastCheck: observation,
+              ...(keep ? { kept: observation, ...conditions } : {}),
+            },
             "launched",
           );
         }),
@@ -282,7 +303,12 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       if (job.phase !== "starting" && (!status || !repairRunActive(status))) return yield* denied();
       return { job: { phase: "restricted", id: job.id, createdAt: job.createdAt }, status };
     }
-    const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;
+    const {
+      identity: _identity,
+      providerRevision: _providerRevision,
+      conditions: _conditions,
+      ...visible
+    } = job;
     return { job: visible, status };
   });
   const observe = (records: readonly ProjectRepair[]) => {

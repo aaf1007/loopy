@@ -113,5 +113,11 @@ export const make = Effect.gen(function* () {
     if (project.workspaceRoot !== job.workspaceRoot) return yield* denied();
     if (job.worker) yield* bots.requireRevision(job.worker);
   });
-  return { scope, access, visible, changes: yield* projectChanges };
+  return {
+    scope,
+    access,
+    visible,
+    conditions: bots.learnedConditions,
+    changes: yield* projectChanges,
+  };
 });

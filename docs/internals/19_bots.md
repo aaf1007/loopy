@@ -189,9 +189,9 @@ its [index](../../apps/server/src/bots/LearnedNotes.ts) lives beside the bot pro
 approvals, kept results and daily checks bind to the profile's revision. Learning from a result
 through the profile would revoke that result.
 
-The index records the conditions of the last pass: the project folder and scripts, the bot's tool
-grants and the test itself. A mismatch keeps the note visible and withholds it from recall until
-the check passes again. The literal text to match stays with the original repair. A saved check
+A kept result and its approved note both record the conditions they passed under: the project
+folder and scripts, the bot's tool grants and the test itself. A mismatch withdraws a suggestion.
+It leaves an approved note visible and withholds it from recall until the check passes again. The literal text to match stays with the original repair. A saved check
 can fill in a new request. It never approves one.
 
 A file check matches text. Never present it as a regression test.

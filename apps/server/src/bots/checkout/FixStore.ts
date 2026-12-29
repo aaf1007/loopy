@@ -124,7 +124,14 @@ export const make = Effect.gen(function* () {
     patch: Partial<
       Pick<
         FixJob,
-        "phase" | "threadId" | "runId" | "baselineId" | "afterId" | "reason" | "lastCheck"
+        | "phase"
+        | "threadId"
+        | "runId"
+        | "baselineId"
+        | "afterId"
+        | "reason"
+        | "lastCheck"
+        | "conditions"
       >
     >,
   ) {

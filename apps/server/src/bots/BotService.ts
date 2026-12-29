@@ -352,6 +352,7 @@ const make = Effect.gen(function* () {
   return {
     readLearned: learned.read,
     learnedAccess: learned.access,
+    learnedConditions: learned.conditions,
     learnedTexts: learned.texts,
     changeLearned: learned.change,
     learnedChanges: learned.changes,
