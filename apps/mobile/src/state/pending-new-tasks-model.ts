@@ -1,4 +1,5 @@
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
+import { fileDisplayName } from "@t3tools/shared/path";
 import { botHomeKey } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, MessageId, ProjectId } from "@t3tools/contracts";
 
@@ -51,6 +52,15 @@ function composerDraftHasUserContent(draft: ComposerDraft): boolean {
 function draftTitle(draft: ComposerDraft, resolve: MessageResolver): string {
   if (draft.text.trim().length > 0) {
     return deriveThreadTitleFromPrompt(draft.text);
+  }
+  const [attachment] = draft.attachments;
+  if (
+    draft.attachments.length === 1 &&
+    attachment &&
+    (attachment.type === "image" || attachment.mimeType.startsWith("image/"))
+  ) {
+    const title = fileDisplayName(attachment.name).replace(/\s+/g, " ").trim();
+    if (title) return title;
   }
   return resolve(
     msg("{count, plural, one {{count} attachment} other {{count} attachments}}", {

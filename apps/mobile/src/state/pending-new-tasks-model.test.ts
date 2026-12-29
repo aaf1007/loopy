@@ -148,18 +148,55 @@ describe("buildPendingNewTasks", () => {
     );
   });
 
+  const sendGate = {
+    connectedEnvironmentIds: new Set<EnvironmentId>(),
+    operableEnvironmentIds: new Set<EnvironmentId>(),
+    shellStatuses: new Map(),
+    retryingMessageIds: {},
+    heldMessageIds: {},
+  };
+
+  const image = {
+    type: "file",
+    id: "screen",
+    name: "/private/Customer Cart.png",
+    fileUri: "file:///local/cart.png",
+    mimeType: "image/png",
+    sizeBytes: 1024,
+  } as const;
+  it.each([
+    { attachments: [image], text: "", title: "Customer Cart.png" },
+    {
+      attachments: [
+        {
+          ...image,
+          type: "image" as const,
+          name: "cart\\Order\npage.png",
+          previewUri: image.fileUri,
+        },
+      ],
+      text: " ",
+      title: "Order page.png",
+    },
+    { attachments: [image], text: "Check this cart", title: "Check this cart" },
+    { attachments: [image, image], text: "", title: "2 attachments" },
+    { attachments: [{ ...image, name: " " }], text: "", title: "1 attachment" },
+    { attachments: [{ ...image, mimeType: "application/pdf" }], text: "", title: "1 attachment" },
+  ])("lists the local draft as $title", ({ attachments, text, title }) => {
+    const tasks = buildPendingNewTasks({
+      queuedMessages: [],
+      botHomes: new Set(),
+      sendGate,
+      drafts: { "new-task:image": { ...draft(), attachments, text } },
+    });
+    expect(tasks.map((task) => task.title)).toEqual([title]);
+  });
+
   it("leaves a Home draft to Bots until its bot's Home thread exists", () => {
     const bot = { id: "bot-scout", home: true };
     const drafts = {
       "new-task:home": { ...draft(), text: "Plan my week", bot },
       "new-task:chat": { ...draft(), text: "One-off question", bot: { ...bot, home: false } },
-    };
-    const sendGate = {
-      connectedEnvironmentIds: new Set<EnvironmentId>(),
-      operableEnvironmentIds: new Set<EnvironmentId>(),
-      shellStatuses: new Map(),
-      retryingMessageIds: {},
-      heldMessageIds: {},
     };
     const titles = (botHomes: ReadonlySet<string>) =>
       buildPendingNewTasks({ queuedMessages: [], drafts, sendGate, botHomes }).map(
