@@ -16,6 +16,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Context from "effect/Context";
@@ -31,6 +32,7 @@ import {
   type NoteChange,
 } from "./BotMemory.ts";
 import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
+import { makeLearnedNotes } from "./LearnedNotes.ts";
 
 type BotThread = Pick<
   OrchestrationV2AppThread,
@@ -57,6 +59,7 @@ const requireEnabled = (profile: StoredProfile) =>
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* makeBotStore;
+  const learned = yield* makeLearnedNotes(store);
   const client = makeBotConnectorClient(yield* SecretResolver, store.directory);
   const snapshot = Effect.fn("BotService.snapshot")(function* (): Effect.fn.Return<
     BotDirectory,
@@ -256,7 +259,10 @@ const make = Effect.gen(function* () {
     if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
     const soul = yield* store.readSoul(profile);
     const notes = recallNotes(
-      yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId)),
+      [
+        ...(yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId))),
+        ...(projectId ? yield* learned.recall(profile.id, projectId) : []),
+      ],
       input.query,
     );
     yield* store.recordTurn(input.thread.id, {
@@ -344,6 +350,11 @@ const make = Effect.gen(function* () {
     return { pending: true };
   });
   return {
+    readLearned: learned.read,
+    learnedAccess: learned.access,
+    learnedTexts: learned.texts,
+    changeLearned: learned.change,
+    learnedChanges: learned.changes,
     subscribe: store.changes.pipe(Stream.mapEffect(snapshot)),
     notify: store.notify,
     get,
@@ -363,4 +374,4 @@ const make = Effect.gen(function* () {
 export class BotService extends Context.Service<BotService, Effect.Success<typeof make>>()(
   "t3/bots/BotService",
 ) {}
-export const layer = Layer.effect(BotService, make);
+export const layer = Layer.effect(BotService, make).pipe(Layer.provide(ProjectStore.layer));

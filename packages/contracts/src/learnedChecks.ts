@@ -1,0 +1,93 @@
+import * as Schema from "effect/Schema";
+import { IsoDateTime, NonNegativeInt, ProjectId } from "./baseSchemas.ts";
+import { BotGet } from "./bots.ts";
+import { CheckoutRun } from "./checkout.ts";
+import { ProjectCheck, ProjectObservation } from "./projectChecks.ts";
+
+const { id: Id, revision: Digest, baseSha } = CheckoutRun.fields;
+
+/** Where a saved check came from. It identifies host records and never carries a task, command or matched text. */
+export const LearnedCheckRef = Schema.Struct({
+  /** One check in one project. A changed test or another project has a different key. */
+  key: Digest,
+  /** `file` matches text in one tracked file. Only `checkout` is a regression test. */
+  kind: Schema.Literals(["checkout", "file"]),
+  test: Digest,
+  projectId: ProjectId,
+  jobId: Id,
+  baseSha,
+  revision: Digest,
+  passedAt: IsoDateTime,
+});
+export type LearnedCheckRef = typeof LearnedCheckRef.Type;
+
+/** Plain words for the bot. Shell syntax, links and email addresses stay out of a saved procedure. */
+export const LearnedCheckText = Schema.String.check(
+  Schema.isMaxLength(600),
+  Schema.isPattern(/^\S(?:.*\S)?$/u),
+  Schema.makeFilter(
+    (text: string) =>
+      !/[`|;<>{}\\]|&&|\$\(|:\/\/|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/iu.test(text),
+    { expected: "plain text without commands, links or email addresses" },
+  ),
+);
+
+const View = {
+  ...LearnedCheckRef.fields,
+  /** Null once this host no longer offers the project. */
+  projectTitle: Schema.NullOr(Schema.String),
+  /** Read from the original request while the project is available. */
+  check: Schema.NullOr(ProjectCheck),
+};
+export const LearnedCheck = Schema.Union([
+  Schema.Struct({ ...View, status: Schema.Literal("suggested") }),
+  Schema.Struct({ ...View, status: Schema.Literal("declined"), version: Id }),
+  Schema.Struct({
+    ...View,
+    status: Schema.Literals(["active", "archived"]),
+    version: Id,
+    text: LearnedCheckText,
+    /** The bot recalls a check only while its project, commands, tools and test match. */
+    current: Schema.Boolean,
+  }),
+]);
+export type LearnedCheck = typeof LearnedCheck.Type;
+
+export const LearnedChecks = Schema.Struct({
+  revision: NonNegativeInt,
+  /** `manual` follows the bot's own memory setting. */
+  suggestions: Schema.Literals(["on", "paused", "manual"]),
+  checks: Schema.Array(LearnedCheck),
+});
+export type LearnedChecks = typeof LearnedChecks.Type;
+
+const Target = { ...BotGet.fields, revision: NonNegativeInt };
+const Suggestion = { key: Digest, jobId: Id, tested: Digest };
+export const LearnedCheckAction = Schema.Union([
+  Schema.Struct({
+    ...Target,
+    action: Schema.Literal("accept"),
+    ...Suggestion,
+    text: LearnedCheckText,
+  }),
+  Schema.Struct({ ...Target, action: Schema.Literal("decline"), ...Suggestion }),
+  Schema.Struct({
+    ...Target,
+    action: Schema.Literal("edit"),
+    version: Id,
+    text: LearnedCheckText,
+  }),
+  // "check" reads the project once. "renew" also approves the check under the current conditions.
+  Schema.Struct({
+    ...Target,
+    action: Schema.Literals(["reconsider", "forget", "restore", "check", "renew"]),
+    version: Id,
+  }),
+  Schema.Struct({ ...Target, action: Schema.Literals(["pause", "resume"]) }),
+]);
+export type LearnedCheckAction = typeof LearnedCheckAction.Type;
+export const LearnedCheckReceipt = Schema.Struct({
+  revision: NonNegativeInt,
+  observation: Schema.optionalKey(ProjectObservation),
+});
+export type LearnedCheckReceipt = typeof LearnedCheckReceipt.Type;
