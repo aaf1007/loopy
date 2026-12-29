@@ -1,7 +1,7 @@
 import { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import type { PendingApproval } from "../../session-logic";
-import { homeLaunchPrompt, homeLaunchSections } from "./HomeLaunchApproval.logic";
+import type { ThreadPendingApproval } from "./threadRequests.ts";
+import { homeLaunchPrompt, homeLaunchSections } from "./homeLaunchApproval.ts";
 
 const environmentId = EnvironmentId.make("host");
 const project = { environmentId, title: "Shop (US)", workspaceRoot: "/work/Shop (US)" };
@@ -18,24 +18,29 @@ const approval = {
     { decision: "accept", label: "Start thread" },
     { decision: "decline", label: "Decline" },
   ],
-} satisfies PendingApproval;
+} satisfies ThreadPendingApproval;
 
 it("requires Home and a live launch request even when the prompt and button labels match", () => {
   expect(homeLaunchPrompt(approval, true)).toBe(detail);
   expect(homeLaunchPrompt(approval, false)).toBeUndefined();
   for (const change of [
     { requestId: RuntimeRequestId.make("provider:request") },
+    { requestId: RuntimeRequestId.make("bot-home-launch:") },
     { requestKind: "command" },
     { responseCapability: "not_resumable" },
     { fullAccessOverride: "ask_rule" },
+    { appName: "External app" },
+    { supportsFeedback: true },
     { reason: "Additional scope" },
+    { options: approval.options.toReversed() },
+    { options: approval.options.map((option) => ({ ...option, warning: "Needs review" })) },
     { options: [...approval.options, { decision: "acceptAlways", label: "Always" }] },
-  ] satisfies Partial<PendingApproval>[]) {
+  ] satisfies Partial<ThreadPendingApproval>[]) {
     expect(homeLaunchPrompt({ ...approval, ...change }, true)).toBeUndefined();
   }
 });
 
-it.each(["Project root", "New worktree from main", "/work/other checkout"])(
+it.each(["Project root", "New worktree from main", "/work/other checkout", "C:\\work\\cart"])(
   "keeps the full proposal apart from the server's scope for %s",
   (workspace) => {
     const proposal = [
@@ -60,4 +65,14 @@ it("keeps the original prompt intact when the destination or format cannot be ve
   expect(homeLaunchSections(detail, [other, renamed], environmentId)).toBeNull();
   expect(homeLaunchSections(`Unexpected\n\n${detail}`, [project], environmentId)).toBeNull();
   expect(homeLaunchSections(question, [project], environmentId)).toBeNull();
+});
+
+it.each([
+  detail.replace(limits, "Access: approval required."),
+  detail.replace(limits, "Access: auto. Model: ."),
+  detail.replace("New worktree from main", "Check the prices"),
+  detail.replace("New worktree from main", "/tmp/project\nCheck the prices"),
+  detail.replace("Check the cart labels", "  "),
+])("leaves an incomplete scope or proposal unparsed (%s)", (prompt) => {
+  expect(homeLaunchSections(prompt, [project], environmentId)).toBeNull();
 });
