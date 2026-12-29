@@ -53,8 +53,23 @@ const report: MorningReport = {
   meetings: [],
   limited: true,
 };
-const checkout = (entry: string, planId = id) =>
-  ({ job: { threadId, assignment: { id: planId, entry, entryRevision: 1 } } }) as FixResult;
+const checkout = (entry: string, planId = id, revision = plan.revision) =>
+  ({
+    job: {
+      threadId,
+      origin: plan.owner,
+      projectId: plan.projectId,
+      baseSha: plan.baseSha,
+      source: "support",
+      assignment: {
+        id: planId,
+        revision,
+        source: { key: plan.source.key, revision: plan.source.revision },
+        entry,
+        entryRevision: 1,
+      },
+    },
+  }) as FixResult;
 const onRefresh = vi.fn(),
   onOpenThread = vi.fn();
 beforeEach(() => {
@@ -102,7 +117,11 @@ it("pauses and revokes only the displayed revision and leaves resuming to the co
 
 it("summarizes the latest brief without its contents and links only its own checkout", async () => {
   using card = mount(
-    display({}, report, [checkout("urgent", "another-plan"), checkout("older report")]),
+    display({}, report, [
+      checkout("urgent", "another-plan"),
+      checkout("older report"),
+      checkout("urgent", id, plan.revision - 1),
+    ]),
   );
   await card.tap("Morning plan");
   for (const part of ["1 report", "records are missing", "window passed"])
@@ -117,14 +136,22 @@ it("summarizes the latest brief without its contents and links only its own chec
   expect(card.buttons()).toEqual(["Morning plan"]);
 });
 
-it("keeps a manual plan read-only and never says it missed a check", async () => {
+it("lets a phone pause a read-only plan without suggesting it missed a check", async () => {
   const { checkoutSetup: _, ...manual } = plan;
   using card = mount(display({}, report, [], manual));
   await card.tap("Morning plan");
   expect(card.text()).toContain("Nothing is scheduled.");
   expect(card.text()).toContain("1 report");
   expect(card.text()).not.toContain("window passed");
-  expect(card.buttons()).toEqual(["Morning plan"]);
+  expect(card.buttons()).toEqual(["Morning plan", "Pause", "Revoke"]);
+  await card.tap("Pause");
+  expect(calls[0]?.input).toEqual({ id, revision: plan.revision, action: "pause" });
+  await calls[0]!.succeed({});
+  card.rerender(display({ state: "paused", revision: 4 }, null, [], manual));
+  expect(card.button("Pause")).toBeUndefined();
+  await card.tap("Revoke");
+  expect(calls[1]?.input).toEqual({ id, revision: 4, action: "revoke" });
+  await calls[1]!.succeed({});
 });
 
 it.each([{ allowed: false }, { connected: false }])(

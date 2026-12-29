@@ -1807,6 +1807,8 @@ it("jumps from a morning report to the matching earlier result without leaving H
     job: {
       ...fix.job,
       jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a02",
+      source: "support",
+      assignment: { ...assignment, revision: 1 },
       phase: "expired",
       baselineId: null,
       afterId: null,

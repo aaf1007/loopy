@@ -2,6 +2,8 @@ import {
   fixRunning,
   type BotSummary,
   type FixJob,
+  type MorningItem,
+  type MorningReview,
   type ProjectWatch,
   type RepairItem,
 } from "@t3tools/contracts";
@@ -51,6 +53,37 @@ export function jobActionKey(job: FixJob | RepairItem["job"]) {
   if (!("jobId" in job)) return job.id + (job.phase === "pending" ? "/consent" : "/worker");
   const stage = job.phase === "proposed" ? "consent" : fixRunning(job.phase) ? "working" : "result";
   return job.jobId + "/" + stage;
+}
+
+export function matchesMorningItem(plan: MorningReview, item: MorningItem, job: FixJob) {
+  const { assignment, origin } = job;
+  const { owner, source } = plan;
+  if (
+    !assignment ||
+    job.source !== "support" ||
+    job.projectId !== plan.projectId ||
+    job.baseSha !== plan.baseSha
+  )
+    return false;
+  if (owner.kind === "home") {
+    if (origin.kind !== "home" || origin.id !== owner.id || origin.revision !== owner.revision)
+      return false;
+  } else if (
+    owner.kind !== "thread" ||
+    origin.kind !== "thread" ||
+    origin.threadId !== owner.threadId ||
+    !owner.leadRevision ||
+    origin.leadRevision !== owner.leadRevision
+  )
+    return false;
+  return (
+    assignment.id === plan.id &&
+    assignment.revision === plan.revision &&
+    assignment.source.key === source.key &&
+    assignment.source.revision === source.revision &&
+    assignment.entry === item.entry &&
+    assignment.entryRevision === item.entryRevision
+  );
 }
 
 export function formatWatchTime(

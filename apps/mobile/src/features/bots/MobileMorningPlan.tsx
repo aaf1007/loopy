@@ -1,4 +1,4 @@
-import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
+import { formatWatchTime, matchesMorningItem } from "@t3tools/client-runtime/bot-jobs";
 import type {
   EnvironmentId,
   FixResult,
@@ -117,7 +117,7 @@ function MorningTerms(props: Props) {
         <>
           <Text>
             {gt(
-              "Between 7:30 and 7:50 AM ({zone}), this host can prepare one guest shipping fix for up to 2 minutes. It edits and tests checkout.html in a private worktree, not your project folder. The brief arrives at 8 AM.",
+              "Between 7:30 and 7:50 AM ({zone}), this host can spend up to 2 minutes on one guest shipping fix. It edits and tests checkout.html in a private worktree. The brief arrives at 8 AM.",
               { zone: plan.timeZone },
             )}
           </Text>
@@ -145,40 +145,28 @@ function MorningTerms(props: Props) {
           zone: plan.timeZone,
         })}
       </Text>
-      {automatic ? (
-        <>
-          <Text>
-            {paused
-              ? gt(
-                  "Resume this plan on your computer. Revoking ends it for good. A new plan needs setup there.",
-                )
-              : gt(
-                  "Pausing stops upcoming mornings and any fix in progress, and clears the latest brief. Resume on your computer. Revoking ends the plan for good.",
-                )}
-          </Text>
-          <Actions>
-            {!paused && (
-              <Button
-                disabled={disabled}
-                tone="contrast"
-                label={gt("Pause")}
-                onPress={() => void decide("pause")}
-              />
-            )}
-            <Button
-              disabled={disabled}
-              label={gt("Revoke")}
-              onPress={() => void decide("revoke")}
-            />
-          </Actions>
-        </>
-      ) : (
-        <Text>
-          {paused
-            ? gt("Resume or end this plan on your computer.")
-            : gt("Manage this plan on your computer.")}
-        </Text>
-      )}
+      <Text>
+        {paused
+          ? gt("Resume this plan on your computer. Revoking ends it for good.")
+          : automatic
+            ? gt(
+                "Pausing stops upcoming mornings and any fix in progress, and clears the latest brief. Resume on your computer. Revoking ends the plan for good.",
+              )
+            : gt(
+                "Pausing clears the latest brief and stops new reads. Resume on your computer. Revoking ends the plan for good.",
+              )}
+      </Text>
+      <Actions>
+        {!paused && (
+          <Button
+            disabled={disabled}
+            tone="contrast"
+            label={gt("Pause")}
+            onPress={() => void decide("pause")}
+          />
+        )}
+        <Button disabled={disabled} label={gt("Revoke")} onPress={() => void decide("revoke")} />
+      </Actions>
       {failed && (
         <Text accessibilityRole="alert">
           {gt("Couldn’t update this plan. Check its current state before trying again.")}
@@ -197,13 +185,7 @@ function LatestBrief({
 }: Pick<Props, "plan" | "results" | "onOpenThread"> & { report: MorningReport }) {
   const gt = useGT();
   const checkout = results.find(
-    ({ job: { assignment, threadId } }) =>
-      threadId &&
-      assignment?.id === plan.id &&
-      report.items.some(
-        (item) =>
-          item.entry === assignment.entry && item.entryRevision === assignment.entryRevision,
-      ),
+    ({ job }) => job.threadId && report.items.some((item) => matchesMorningItem(plan, item, job)),
   )?.job.threadId;
   return (
     <CardFrame here={false}>

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
+import { formatWatchTime, matchesMorningItem } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type {
   BotSummary,
@@ -306,7 +306,7 @@ function Report({
       <h3 className="text-xs font-medium">
         {gt("As of {time}", { time: time(report.observedAt) })}
       </h3>
-      {report.preparation && (
+      {plan.checkoutSetup && report.preparation && (
         <p role="status">
           {report.preparation === "missed"
             ? gt("The preparation window closed. Review reports manually.")
@@ -329,12 +329,7 @@ function Report({
         const decision = brief?.decisions.find(
           (value) => value.entry === item.entry && value.source === plan.source.key,
         );
-        const job = results.find(
-          (result) =>
-            result.job.assignment?.id === plan.id &&
-            result.job.assignment.entry === item.entry &&
-            result.job.assignment.entryRevision === item.entryRevision,
-        )?.job;
+        const job = results.find(({ job }) => matchesMorningItem(plan, item, job))?.job;
         const saved = drafts.find((value) => value.entry === item.entry);
         return (
           <div key={item.entry} className="grid min-w-0 gap-1">
