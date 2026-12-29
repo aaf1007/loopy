@@ -157,25 +157,12 @@ function BotProjectThreadCard(props: {
   const project =
     owner && !isScratchProject(owner, host?.serverConfig?.scratchWorkspaceRoot) ? owner : null;
   const available = project ? shell : null;
-  // The shell follows the newest turn. A later request, error or PR belongs to that turn.
-  const latest = available?.source.latestRunId;
-  const anotherRun = !!props.launchRunId && !!latest && latest !== props.launchRunId;
+  const { status, anotherRun, requestId, error } = botProjectThreadDetails(available, props);
   const pullRequest = useThreadDisplayedPullRequest(
     props.environmentId,
     anotherRun ? null : available,
   );
   const openPrLink = useOpenPrLink(home);
-  const details = botProjectThreadDetails(available);
-  const status =
-    available && props.outcome
-      ? props.outcome === "completed"
-        ? "done"
-        : "failed"
-      : anotherRun
-        ? "idle"
-        : details.status;
-  const requestId = anotherRun || props.outcome ? null : details.requestId;
-  const error = !anotherRun && status === "failed" ? details.error : null;
   const visual = status === "unavailable" ? null : STATUS[status];
   const title = available?.title ?? gt("Project thread unavailable");
   const PullRequestIcon = pullRequest.status?.Icon;

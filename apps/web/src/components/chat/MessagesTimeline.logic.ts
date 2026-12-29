@@ -1,3 +1,4 @@
+import type { HomeReportOutcome } from "@t3tools/client-runtime/state/turn-item-presentation";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-react";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
@@ -531,7 +532,7 @@ export type TimelineLatestRun = Pick<
 
 const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 
-export type HomeReportOutcome = "completed" | "failed";
+export type { HomeReportOutcome } from "@t3tools/client-runtime/state/turn-item-presentation";
 
 export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;

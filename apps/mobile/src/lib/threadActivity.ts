@@ -3,7 +3,10 @@ import type {
   ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { linkRequestTargetName } from "@t3tools/client-runtime/link-request";
-import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
+import {
+  turnItemIsWorkspacePreparation,
+  type HomeReportOutcome,
+} from "@t3tools/client-runtime/state/turn-item-presentation";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   isLiveSubagentTurnItem,
@@ -93,6 +96,7 @@ export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
+  readonly homeOutcome?: HomeReportOutcome;
   readonly id: string;
   readonly createdAt: string;
   readonly runId: RunId | null;
@@ -360,6 +364,7 @@ const projectedEntriesCache = new WeakMap<
   {
     readonly attemptId: RunAttemptId | null;
     readonly locale: string | undefined;
+    readonly homeOutcome?: HomeReportOutcome | undefined;
     readonly entries: ReadonlyArray<RawThreadFeedEntry>;
   }
 >();
@@ -2480,6 +2485,7 @@ interface ThreadFeedBuild {
   readonly locale: string | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
+  readonly homeReports: ReadonlyMap<OrchestrationV2TurnItem, HomeReportOutcome | "merged">;
   readonly foldedAnswerRunIdByMessageId: ReadonlyMap<string, RunId | null>;
   readonly delegatedChildrenByRun: ReadonlyMap<RunId, ReadonlySet<string>>;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
@@ -2574,7 +2580,27 @@ export function buildThreadFeed(
   // An answer that started a later run stays a normal message at that run's position.
   const foldedAnswerRunIdByMessageId = new Map<string, RunId | null>();
   const delegatedChildrenByRun = new Map<RunId, Set<string>>();
-  for (const { item } of visibleTurnItems) {
+  const launches = new Map<RunId, Extract<OrchestrationV2TurnItem, { type: "thread_created" }>>();
+  const homeReports = new Map<OrchestrationV2TurnItem, HomeReportOutcome | "merged">();
+  for (const { item, visibility } of visibleTurnItems) {
+    if (visibility === "local" && item.type === "thread_created" && item.targetRunId) {
+      launches.set(item.targetRunId, item);
+    } else if (
+      visibility === "local" &&
+      item.type === "notification" &&
+      item.source.kind === "system" &&
+      item.homeReport &&
+      (item.outcome === "completed" || item.outcome === "failed")
+    ) {
+      const launch = launches.get(item.homeReport.runId);
+      if (
+        launch?.targetThreadId === item.homeReport.threadId &&
+        launch.threadId === item.threadId
+      ) {
+        homeReports.set(launch, item.outcome);
+        homeReports.set(item, "merged");
+      }
+    }
     if (item.type === "user_input_request" && item.questionAnswer) {
       foldedAnswerRunIdByMessageId.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
     } else if (item.type === "subagent" && item.origin === "app_owned" && item.runId !== null) {
@@ -2593,6 +2619,7 @@ export function buildThreadFeed(
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
+    mapsEqual(previous.homeReports, homeReports) &&
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
     setMapsEqual(previous.delegatedChildrenByRun, delegatedChildrenByRun)
   ) {
@@ -2645,9 +2672,15 @@ export function buildThreadFeed(
     ) {
       continue;
     }
+    const homeOutcome = homeReports.get(item);
+    if (homeOutcome === "merged") continue;
     const attemptId = resolveAttemptId(item);
     const cached = projectedEntriesCache.get(row);
-    if (cached?.attemptId === attemptId && cached.locale === locale) {
+    if (
+      cached?.attemptId === attemptId &&
+      cached.locale === locale &&
+      cached.homeOutcome === homeOutcome
+    ) {
       for (const entry of cached.entries) {
         entries.push(entry);
         entryRows.push(index);
@@ -2728,7 +2761,13 @@ export function buildThreadFeed(
     }
     const activity = toFeedActivity(row, attemptId, resolve);
     const rowEntries: RawThreadFeedEntry[] = [
-      { type: "activity", id: activity.id, createdAt, runId: item.runId, activity },
+      {
+        type: "activity",
+        id: activity.id,
+        createdAt,
+        runId: item.runId,
+        activity: homeOutcome ? { ...activity, homeOutcome } : activity,
+      },
     ];
     // The card follows its tool activity: a feed restart resumes after a row's last entry.
     const app = item.type === "dynamic_tool" ? mcpAppFromToolItem(item) : undefined;
@@ -2744,7 +2783,7 @@ export function buildThreadFeed(
         app,
       });
     }
-    projectedEntriesCache.set(row, { attemptId, locale, entries: rowEntries });
+    projectedEntriesCache.set(row, { attemptId, locale, homeOutcome, entries: rowEntries });
     for (const entry of rowEntries) {
       entries.push(entry);
       entryRows.push(index);
@@ -2811,6 +2850,7 @@ export function buildThreadFeed(
             attempts: options?.attempts,
             nodes: options?.nodes,
             foldedAnswerRunIdByMessageId,
+            homeReports,
             delegatedChildrenByRun,
             feed,
             restarts,

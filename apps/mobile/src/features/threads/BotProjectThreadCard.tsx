@@ -1,13 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   botProjectRequestPreview,
   botProjectThreadDetails,
   type BotProjectThreadStatus,
+  type HomeReportOutcome,
 } from "@t3tools/client-runtime/state/turn-item-presentation";
 import type {
+  BotSelection,
   EnvironmentId,
+  RunId,
+  ThreadId,
   OrchestrationV2TurnItem,
   RuntimeRequestId,
   ScopedThreadRef,
@@ -21,6 +26,7 @@ import { useNavigateToPullRequest } from "../../native/useOpenPullRequest";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { environmentThreadDetails } from "../../state/threads";
 import { useThreadPr } from "../../state/use-thread-pr";
+import { useMobileBotAccess } from "../bots/useMobileBotAccess";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 
 const STATUS: Record<Exclude<BotProjectThreadStatus, "unavailable">, string> = {
@@ -38,31 +44,62 @@ export function CreatedThreadSummary(props: {
   readonly environmentId: EnvironmentId;
   readonly item: Pick<
     Extract<OrchestrationV2TurnItem, { readonly type: "thread_created" }>,
-    "threadId" | "targetThreadId" | "title"
+    "threadId" | "targetThreadId" | "title" | "targetRunId"
   >;
   readonly children: ReactNode;
+  readonly outcome?: HomeReportOutcome | undefined;
 }) {
   const source = useQuietThreadShell(scopeThreadRef(props.environmentId, props.item.threadId));
   if (!source?.bot?.home) return props.children;
   return (
     <BotProjectThreadCard
       target={scopeThreadRef(props.environmentId, props.item.targetThreadId)}
-      title={props.item.title}
+      selection={source.bot}
+      homeThreadId={props.item.threadId}
+      launchRunId={props.item.targetRunId}
+      outcome={props.outcome}
     />
   );
 }
 
 function BotProjectThreadCard(props: {
   readonly target: ScopedThreadRef;
-  readonly title: string | null;
+  readonly selection: BotSelection;
+  readonly homeThreadId: ThreadId;
+  readonly launchRunId: RunId | null;
+  readonly outcome: HomeReportOutcome | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
   const openLinkedThread = useOpenLinkedThread();
-  const shell = useQuietThreadShell(props.target);
+  const access = useMobileBotAccess(
+    props.target.environmentId,
+    props.selection,
+    props.homeThreadId,
+  );
+  const target = useQuietThreadShell(props.target);
+  const shell =
+    access.current &&
+    target &&
+    target.deletedAt === null &&
+    target.archivedAt == null &&
+    !target.bot?.home &&
+    !target.lineage?.sideChat
+      ? target
+      : null;
   const project = useProject(shell ? scopeProjectRef(shell.environmentId, shell.projectId) : null);
-  const { status, requestId, error } = botProjectThreadDetails(shell);
-  const title = shell?.title ?? props.title ?? gt("Project thread");
+  if (
+    !shell ||
+    !project ||
+    project.archivedAt != null ||
+    isScratchProject(project, access.scratchWorkspaceRoot)
+  ) {
+    return (
+      <Text className="py-2 text-sm text-foreground-muted">{gt("Project thread unavailable")}</Text>
+    );
+  }
+  const { status, anotherRun, requestId, error } = botProjectThreadDetails(shell, props);
+  const title = shell.title;
   return (
     <View className="my-1 flex-row items-center rounded-[20px] border border-border bg-card-alt">
       <Pressable
@@ -91,7 +128,7 @@ function BotProjectThreadCard(props: {
           </Text>
         ) : null}
       </Pressable>
-      {shell && status !== "unavailable" ? <ProjectPullRequest shell={shell} /> : null}
+      {!anotherRun ? <ProjectPullRequest shell={shell} /> : null}
     </View>
   );
 }

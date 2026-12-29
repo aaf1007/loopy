@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { EnvironmentId, ProjectId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({
   openThread: vi.fn(),
   openPr: vi.fn(),
   requests: vi.fn(),
+  access: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -24,7 +25,10 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../state/entities", () => ({
   useQuietThreadShell: ({ threadId }: { threadId: string }) => useAtomValue(shellAtom(threadId)),
-  useProject: () => ({ title: "Loopy" }),
+  useProject: () => ({ title: "Loopy", workspaceRoot: "/project" }),
+}));
+vi.mock("../bots/useMobileBotAccess", () => ({
+  useMobileBotAccess: fixture.access,
 }));
 vi.mock("../../state/threads", () => ({
   environmentThreadDetails: { pendingRequestsAtom: fixture.requests },
@@ -52,9 +56,11 @@ const shell = { environmentId, projectId, title: "Fix the sidebar", deletedAt: n
 const shellAtom = Atom.family((_threadId: string) => Atom.make<unknown>(null));
 function renderCard({
   home = true,
+  outcome,
   launched = { ...shell, runtime: { status: "running" } },
 }: {
   readonly home?: boolean;
+  readonly outcome?: "completed" | "failed";
   readonly launched?: object;
 } = {}) {
   const container = document.createElement("div");
@@ -67,7 +73,13 @@ function renderCard({
       <RegistryContext value={registry}>
         <CreatedThreadSummary
           environmentId={environmentId}
-          item={{ threadId, targetThreadId, title: "Original title" }}
+          item={{
+            threadId,
+            targetThreadId,
+            targetRunId: RunId.make("first"),
+            title: "Original title",
+          }}
+          outcome={outcome}
         >
           Ordinary row
         </CreatedThreadSummary>
@@ -87,6 +99,7 @@ function renderCard({
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  fixture.access.mockReturnValue({ current: true, scratchWorkspaceRoot: "/scratch" });
   return () => {
     vi.unstubAllGlobals();
   };
@@ -140,3 +153,44 @@ it("keeps a bot's ordinary project conversations on the standard row", () => {
   expect(card.container.textContent).toBe("Ordinary row");
   expect(card.container.querySelector("button")).toBeNull();
 });
+
+it.each([
+  ["completed", "Done"],
+  ["failed", "Failed"],
+  [undefined, "Ready"],
+] as const)(
+  "limits the %s launch to its own outcome after the project moves on",
+  (outcome, label) => {
+    using card = renderCard({
+      outcome,
+      launched: {
+        ...shell,
+        hasPendingUserInput: true,
+        source: { latestRunId: "second", pendingRuntimeRequest: { id: requestId } },
+        runtime: { status: "failed", lastError: "New error" },
+      },
+    });
+    expect(card.container.textContent).toContain(label);
+    expect(card.container.textContent).not.toMatch(/New error|#19|Needs your answer/);
+    expect(fixture.requests).not.toHaveBeenCalled();
+  },
+);
+it.each(["archived", "removed", "moved", "scratch"] as const)(
+  "withholds the %s launch and link",
+  (reason) => {
+    fixture.access.mockReturnValue({
+      current: reason !== "moved",
+      scratchWorkspaceRoot: reason === "scratch" ? "/project" : "/scratch",
+    });
+    using card = renderCard({
+      outcome: "completed",
+      launched: {
+        ...shell,
+        archivedAt: reason === "archived" ? 1 : null,
+        deletedAt: reason === "removed" ? 1 : null,
+      },
+    });
+    expect(card.container.textContent).toBe("Project thread unavailable");
+    expect(card.container.querySelector("button")).toBeNull();
+  },
+);

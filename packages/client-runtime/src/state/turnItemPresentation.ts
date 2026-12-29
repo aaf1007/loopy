@@ -3,6 +3,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
   type RuntimeRequestId,
+  type RunId,
 } from "@t3tools/contracts";
 
 import type { EnvironmentThreadShell, ThreadStructureTurnItem } from "./models.ts";
@@ -85,15 +86,35 @@ export function botProjectThreadStatus(
   }
 }
 
-export function botProjectThreadDetails(shell: EnvironmentThreadShell | null) {
-  const status = botProjectThreadStatus(shell);
+export type HomeReportOutcome = "completed" | "failed";
+
+export function botProjectThreadDetails(
+  shell: EnvironmentThreadShell | null,
+  launch: { readonly launchRunId: RunId | null; readonly outcome: HomeReportOutcome | undefined },
+) {
+  // The shell follows the newest turn. Its questions, error and pull request may belong to a later run.
+  const latest = shell?.source?.latestRunId;
+  const anotherRun = !!launch.launchRunId && !!latest && latest !== launch.launchRunId;
+  const live = botProjectThreadStatus(shell);
+  const status: BotProjectThreadStatus =
+    live === "unavailable"
+      ? live
+      : launch.outcome
+        ? launch.outcome === "completed"
+          ? "done"
+          : "failed"
+        : anotherRun
+          ? "idle"
+          : live;
   const request =
     status === "needs_answer" || status === "needs_approval"
       ? shell?.source.pendingRuntimeRequest
       : null;
   return {
     status,
-    error: status === "failed" ? shell?.runtime?.lastError : null,
+    anotherRun,
+    error:
+      !anotherRun && status === "failed" && live === "failed" ? shell?.runtime?.lastError : null,
     requestId: request && !request.userOnly ? request.id : null,
   };
 }

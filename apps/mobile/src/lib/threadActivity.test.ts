@@ -2249,3 +2249,47 @@ it("caps live thought previews while preserving reasoning detail", () => {
   expect(JSON.parse(activity.getFullDetail()!).item).toMatchObject({ text });
   expect(activity.getCopyText()).toContain(text);
 });
+
+it("anchors an exact Home outcome across cached appends without swallowing unrelated notices", () => {
+  const cache = createThreadFeedCache();
+  const targetRunId = RunId.make("worker-run");
+  const created = projected(
+    {
+      ...base("launch", "2026-06-20T00:00:04.000Z", 4),
+      type: "thread_created",
+      targetThreadId: sourceThreadId,
+      targetRunId,
+      targetProviderInstanceId: ProviderInstanceId.make("codex"),
+      targetModel: "model",
+    },
+    4,
+  );
+  const notice = (worker: ThreadId, run: RunId, source: "system" | "background_task" = "system") =>
+    projected(
+      {
+        ...base("report", "2026-06-20T00:00:06.000Z", 6),
+        type: "notification",
+        source: { kind: source },
+        summary: "Report",
+        outcome: "completed",
+        homeReport: { threadId: worker, runId: run },
+      },
+      6,
+    );
+  const rows = [created, projected(assistantMessage("2026-06-20T00:00:05.000Z"), 5)];
+  const groups = (...extra: OrchestrationV2ProjectedTurnItem[]) =>
+    buildThreadFeed([...rows, ...extra], { cache }).flatMap((row) =>
+      row.type === "activity-group" ? row.activities : [],
+    );
+  expect(groups()[0]?.homeOutcome).toBeUndefined();
+  expect(groups(notice(sourceThreadId, targetRunId))).toMatchObject([{ homeOutcome: "completed" }]);
+  for (const other of [
+    notice(threadId, targetRunId),
+    notice(sourceThreadId, runId),
+    notice(sourceThreadId, targetRunId, "background_task"),
+  ]) {
+    const next = groups(other);
+    expect(next).toHaveLength(2);
+    expect(next[0]?.homeOutcome).toBeUndefined();
+  }
+});

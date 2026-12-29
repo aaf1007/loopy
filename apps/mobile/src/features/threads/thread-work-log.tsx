@@ -569,7 +569,11 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
   );
   if (item?.type !== "thread_created") return rows;
   return (
-    <CreatedThreadSummary environmentId={props.environmentId} item={item}>
+    <CreatedThreadSummary
+      environmentId={props.environmentId}
+      item={item}
+      outcome={props.activities[0]?.homeOutcome}
+    >
       {rows}
     </CreatedThreadSummary>
   );
