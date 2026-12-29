@@ -27,6 +27,18 @@ const cases = MOBILE_THEME_OPTIONS.flatMap((theme) => {
 
 describe("native theme colors", () => {
   it.each(cases)(
+    "$label $appearance keeps button outlines distinct from cards and button fills",
+    ({ themeId, appearance }) => {
+      const theme = getMobileThemeVariables(themeId, appearance);
+      const colors = createNativeThemeColors(theme, { buttonOutline: true });
+      for (const fill of [colors.surface, theme["--color-subtle"]]) {
+        expect(contrast(colors.outline, fill)).toBeGreaterThanOrEqual(3);
+        expect(contrast(colors.outlineVariant, fill)).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
+  it.each(cases)(
     "$label $appearance keeps native labels legible on every container",
     ({ themeId, appearance }) => {
       const colors = createNativeThemeColors(getMobileThemeVariables(themeId, appearance));

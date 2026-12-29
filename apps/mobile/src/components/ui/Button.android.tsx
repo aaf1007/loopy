@@ -5,6 +5,7 @@ import {
   Button as ComposeButton,
   LoadingIndicator,
   FilledTonalButton,
+  OutlinedButton,
   Row,
   RNHostView,
   Text,
@@ -18,33 +19,22 @@ import { useScaledTextRole } from "../../features/settings/appearance/useScaledT
 import type { ButtonProps } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 
+const buttons = {
+  contrast: [ComposeButton, "--color-foreground", "--color-screen"],
+  primary: [ComposeButton, "--color-primary", "--color-primary-foreground"],
+  danger: [ComposeButton, "--color-danger", "--color-danger-foreground"],
+  secondary: [FilledTonalButton, "--color-secondary", "--color-secondary-foreground"],
+  outline: [OutlinedButton, "--color-screen", "--color-foreground"],
+  text: [TextButton, null, "--color-primary-text"],
+} as const;
+
 export function Button(props: ButtonProps) {
   const { colors } = useControlTheme();
   const typography = useScaledTextRole("footnote");
   const { scale, mediumIconSize } = useAndroidControlSizing();
-  const tone = props.tone ?? "secondary";
-  const Component =
-    tone === "text" ? TextButton : tone === "secondary" ? FilledTonalButton : ComposeButton;
-  const containerColor =
-    tone === "contrast"
-      ? colors["--color-foreground"]
-      : tone === "primary"
-        ? colors["--color-primary"]
-        : tone === "danger"
-          ? colors["--color-danger"]
-          : tone === "text"
-            ? "#00000000"
-            : colors["--color-secondary"];
-  const contentColor =
-    tone === "contrast"
-      ? colors["--color-screen"]
-      : tone === "primary"
-        ? colors["--color-primary-foreground"]
-        : tone === "danger"
-          ? colors["--color-danger-foreground"]
-          : tone === "text"
-            ? colors["--color-primary-text"]
-            : colors["--color-secondary-foreground"];
+  const [Component, background, foreground] = buttons[props.tone ?? "secondary"];
+  const containerColor = background ? colors[background] : "#00000000";
+  const contentColor = colors[foreground];
   return (
     <View
       accessible
@@ -63,6 +53,7 @@ export function Button(props: ButtonProps) {
     >
       <View importantForAccessibility="no-hide-descendants">
         <NativeThemeHost
+          buttonOutline={props.tone === "outline"}
           matchContents={props.fullWidth ? { vertical: true } : true}
           ignoreSafeAreaKeyboardInsets
           style={props.fullWidth ? { width: "100%" } : { alignSelf: "flex-start" }}
@@ -70,6 +61,7 @@ export function Button(props: ButtonProps) {
           <Component
             enabled={!props.disabled && !props.loading}
             onClick={props.onPress}
+            {...(props.size === "inline" && { contentPadding: { start: 14, end: 14 } })}
             modifiers={[
               defaultMinSize({ minHeight: 48 }),
               ...(props.fullWidth ? [fillMaxWidth()] : []),

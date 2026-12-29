@@ -1,7 +1,10 @@
 import type { MaterialColors } from "@expo/ui/jetpack-compose";
 import { flattenThemeColor, type MobileThemeVariables } from "./mobileTheme";
 
-export function createNativeThemeColors(colors: MobileThemeVariables): MaterialColors {
+export function createNativeThemeColors(
+  colors: MobileThemeVariables,
+  { buttonOutline = false }: { readonly buttonOutline?: boolean } = {},
+): MaterialColors {
   const roles = {
     primary: colors["--color-primary"],
     onPrimary: colors["--color-primary-foreground"],
@@ -29,8 +32,10 @@ export function createNativeThemeColors(colors: MobileThemeVariables): MaterialC
     onError: colors["--color-danger"],
     errorContainer: colors["--color-danger"],
     onErrorContainer: colors["--color-danger-foreground"],
-    outline: colors["--color-input-border"],
-    outlineVariant: colors["--color-separator"],
+    outline: buttonOutline ? colors["--color-foreground-muted"] : colors["--color-input-border"],
+    outlineVariant: buttonOutline
+      ? colors["--color-foreground-muted"]
+      : colors["--color-separator"],
     scrim: "#000000",
     surfaceBright: colors["--color-card-alt"],
     surfaceDim: colors["--color-input"],
