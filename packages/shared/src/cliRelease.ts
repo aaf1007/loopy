@@ -6,7 +6,30 @@ import { compareSemverVersions } from "./semver.ts";
 // Loopy's own releases; T3 Code's `t3` builds are never offered as Loopy updates.
 const CLI_RELEASE_REPOSITORY = "aaf1007/loopy";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
-export const PREVIEW_FEED_URL = `${CLI_RELEASES_PAGE_URL}/download/preview/`;
+const desktopPreviews = {
+  preview: {
+    channel: "preview",
+    label: "Preview",
+    productName: "Loopy (Preview)",
+    slug: "loopy-preview",
+    feedUrl: `${CLI_RELEASES_PAGE_URL}/download/preview/`,
+  },
+  labs: {
+    channel: "labs",
+    label: "Labs",
+    productName: "Loopy Labs",
+    slug: "loopy-labs",
+    feedUrl: `${CLI_RELEASES_PAGE_URL}/download/labs/`,
+  },
+} as const;
+
+export type DesktopPreviewBuild = (typeof desktopPreviews)[keyof typeof desktopPreviews];
+
+export function desktopPreviewBuild(version: string): DesktopPreviewBuild | null {
+  const channel = /^[^-+]+-(preview|labs)\.\d{8}\.\d+$/.exec(version)?.[1];
+  return channel === "preview" || channel === "labs" ? desktopPreviews[channel] : null;
+}
+
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 
@@ -88,8 +111,9 @@ export const CLI_RELEASE_CHANNELS: ReadonlyArray<CliReleaseChannel> = [
 ];
 
 export function cliReleaseChannelOf(version: string): CliReleaseChannel {
-  const channel = /^[^-+]+-(nightly|preview)\.\d{8}\.\d+$/.exec(version)?.[1];
-  return channel === "nightly" || channel === "preview" ? channel : "stable";
+  // Both desktop previews are outside the switchable Stable and Nightly tracks.
+  if (desktopPreviewBuild(version)) return "preview";
+  return /^[^-+]+-nightly\.\d{8}\.\d+$/.test(version) ? "nightly" : "stable";
 }
 
 /** Whether updating between these versions crosses Stable and Nightly. Preview builds cross nothing.
@@ -149,7 +173,7 @@ export function newestCliReleaseVersion(
   for (const release of releases) {
     if (release.draft) continue;
     const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
-    if (version === undefined) continue;
+    if (version === undefined || desktopPreviewBuild(version)?.channel === "labs") continue;
     if (cliReleaseChannelOf(version) === channel) return version;
   }
   return undefined;

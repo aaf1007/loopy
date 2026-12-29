@@ -43,11 +43,7 @@ import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
-import {
-  cliReleaseChannelOf,
-  desktopUpdateChannelOf,
-  PREVIEW_FEED_URL,
-} from "@t3tools/shared/cliRelease";
+import { desktopPreviewBuild, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import {
   createInitialDesktopUpdateState,
@@ -396,7 +392,8 @@ export const make = Effect.gen(function* () {
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
   // Any user can set the mock flag, so it never replaces an administrator's update source.
-  const mockUpdates = !environment.isPreview && config.mockUpdates && policy.message === null;
+  const preview = environment.previewBuild;
+  const mockUpdates = !preview && config.mockUpdates && policy.message === null;
 
   const appUpdateYmlConfigRef = yield* Ref.make<Option.Option<AppUpdateYmlConfig>>(Option.none());
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
@@ -415,8 +412,8 @@ export const make = Effect.gen(function* () {
     Ref.get(releaseFloorRef).pipe(
       Effect.map(
         (floor) =>
-          environment.isPreview === (cliReleaseChannelOf(version) === "preview") &&
-          (!environment.isPreview || compareSemverVersions(version, environment.appVersion) > 0) &&
+          preview?.channel === desktopPreviewBuild(version)?.channel &&
+          (!preview || compareSemverVersions(version, environment.appVersion) > 0) &&
           desktopUpdateChannelOf(version) === state.channel &&
           (Option.isSome(floor)
             ? compareSemverVersions(version, floor.value) >= 0
@@ -484,16 +481,16 @@ export const make = Effect.gen(function* () {
     ),
   );
 
-  const previewUpdateMessage = "Loopy Preview only supports the Preview update feed.";
+  const previewUpdateMessage = `${environment.displayName} only supports the ${environment.branding.stageLabel} update feed.`;
   const resolveDisabledReason = Effect.gen(function* () {
-    if (environment.isPreview) {
+    if (preview) {
       const feed = Option.getOrUndefined(yield* Ref.get(appUpdateYmlConfigRef));
       if (
         policy.feedUrl !== undefined ||
         feed?.provider !== "generic" ||
-        feed.url !== PREVIEW_FEED_URL ||
-        feed.channel !== "preview" ||
-        feed.updaterCacheDirName !== "loopy-preview-updater"
+        feed.url !== preview.feedUrl ||
+        feed.channel !== preview.channel ||
+        feed.updaterCacheDirName !== `${preview.slug}-updater`
       ) {
         return Option.some(previewUpdateMessage);
       }
@@ -589,8 +586,8 @@ export const make = Effect.gen(function* () {
     channel: DesktopUpdateChannel,
   ) {
     yield* Effect.annotateCurrentSpan({ channel });
-    const allowsPrerelease = environment.isPreview || channel === "nightly";
-    yield* electronUpdater.setChannel(environment.isPreview ? "preview" : channel);
+    const allowsPrerelease = Boolean(preview) || channel === "nightly";
+    yield* electronUpdater.setChannel(preview?.channel ?? channel);
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only a guarded track switch's own check
     // may offer one.
@@ -1072,7 +1069,7 @@ export const make = Effect.gen(function* () {
   const checkInBackground = Effect.fn("desktop.updates.checkInBackground")(function* (
     reason: "startup" | "poll",
   ) {
-    if ((yield* checkForUpdates(reason)) && environment.isPreview && policy.mode === "auto") {
+    if ((yield* checkForUpdates(reason)) && preview && policy.mode === "auto") {
       yield* downloadAvailableUpdate(false);
     }
   });
@@ -1331,7 +1328,7 @@ export const make = Effect.gen(function* () {
           provider: "generic",
           url: `http://localhost:${config.mockUpdateServerPort}`,
         } as ElectronUpdater.ElectronUpdaterFeedUrl);
-      } else if (!environment.isPreview && policy.feedUrl !== undefined) {
+      } else if (!preview && policy.feedUrl !== undefined) {
         // The administrator's mirror replaces the GitHub feed baked into app-update.yml.
         yield* electronUpdater.setFeedURL({
           provider: "generic",
@@ -1339,7 +1336,7 @@ export const make = Effect.gen(function* () {
         } as ElectronUpdater.ElectronUpdaterFeedUrl);
       }
 
-      const channel = environment.isPreview ? "latest" : (yield* desktopSettings.get).updateChannel;
+      const channel = preview ? "latest" : (yield* desktopSettings.get).updateChannel;
       const disabledReason = yield* resolveDisabledReason;
       // A blocked nightly channel still lets the user switch back to stable, so it stays updatable.
       yield* Ref.set(desktopState.canInstallUpdates, Option.isNone(disabledReason));
@@ -1397,10 +1394,10 @@ export const make = Effect.gen(function* () {
       options?: { readonly minimumVersion?: string | undefined },
     ) {
       yield* Effect.annotateCurrentSpan({ channel: nextChannel });
-      if (environment.isPreview || Option.isSome(channelBlockedReason(nextChannel))) {
+      if (preview || Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: environment.isPreview
+          policyMessage: preview
             ? previewUpdateMessage
             : (policy.message ?? "Your administrator manages Loopy updates."),
         });

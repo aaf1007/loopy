@@ -170,7 +170,7 @@ export const install = Effect.gen(function* () {
     target,
     shimPath,
     t3Home: environment.baseDir,
-    isPreview: environment.isPreview,
+    isPreview: Boolean(environment.previewBuild),
   });
 
   return yield* Effect.gen(function* () {

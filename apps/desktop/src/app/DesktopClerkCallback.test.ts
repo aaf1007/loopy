@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
 import { assert, it } from "@effect/vitest";
+import { desktopPreviewBuild } from "@t3tools/shared/cliRelease";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { afterAll, beforeEach, vi } from "vite-plus/test";
@@ -78,14 +79,45 @@ const invokeFromPage = (channel: string, ...args: unknown[]) =>
 const GOOGLE = "https://accounts.google.com/o/oauth2/auth";
 
 it.effect.each([
-  { build: "Stable on macOS", platform: "darwin", origin: "loopy", callback: "loopy" },
-  { build: "Preview on macOS", platform: "darwin", origin: "loopy", callback: "loopy-preview" },
-  { build: "development on macOS", platform: "darwin", origin: "loopy-dev", callback: "loopy-dev" },
-  // Only the Mac Preview package claims its own scheme.
-  { build: "Preview on Linux", platform: "linux", origin: "loopy", callback: "loopy" },
+  {
+    build: "Stable on macOS",
+    version: "1.0.0",
+    platform: "darwin",
+    origin: "loopy",
+    callback: "loopy",
+  },
+  {
+    build: "Labs on macOS",
+    version: "0.1.11-labs.20261229.1",
+    platform: "darwin",
+    origin: "loopy",
+    callback: "loopy-labs",
+  },
+  {
+    build: "Preview on macOS",
+    version: "0.1.11-preview.20261214.43",
+    platform: "darwin",
+    origin: "loopy",
+    callback: "loopy-preview",
+  },
+  {
+    build: "development on macOS",
+    version: "0.0.0",
+    platform: "darwin",
+    origin: "loopy-dev",
+    callback: "loopy-dev",
+  },
+  // Separate login schemes are registered on macOS only.
+  {
+    build: "Preview on Linux",
+    version: "0.1.11-preview.20261214.43",
+    platform: "linux",
+    origin: "loopy",
+    callback: "loopy",
+  },
 ] as const)(
   "$build receives its own browser sign-in at $callback:// and keeps its page on $origin://",
-  ({ build, platform, origin, callback }) =>
+  ({ build, version, platform, origin, callback }) =>
     Effect.gen(function* () {
       const isDevelopment = origin === "loopy-dev";
       const openedLinks: string[] = [];
@@ -93,7 +125,7 @@ it.effect.each([
         stateDir: NodePath.join(tempDirectory, build),
         appDataDirectory: tempDirectory,
         isDevelopment,
-        isPreview: build.startsWith("Preview"),
+        previewBuild: desktopPreviewBuild(version),
         platform,
       } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
       const electronApp = {

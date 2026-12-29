@@ -39,25 +39,27 @@ const makeEnvironment = (
 ) => DesktopEnvironment.DesktopEnvironment.pipe(Effect.provide(layerEnvironment(overrides, env)));
 
 describe("DesktopEnvironment", () => {
-  it.effect("keeps packaged Preview isolated even when launched from another Loopy terminal", () =>
-    Effect.gen(function* () {
-      const preview = yield* makeEnvironment(
-        { isPackaged: true, appVersion: "0.1.11-preview.20261214.43" },
-        {
-          T3CODE_HOME: "/Users/alice/.loopy",
-          T3CODE_PORT: "3773",
-          T3CODE_COMMIT_HASH: "badabc123",
-          VITE_DEV_SERVER_URL: "http://localhost:5173",
-          T3CODE_DESKTOP_APP_USER_MODEL_ID: "io.github.aaf1007.loopy",
-        },
-      );
-      assert.equal(preview.baseDir, "/Users/alice/.loopy-preview");
-      assert.equal(preview.stateDir, "/Users/alice/.loopy-preview/userdata");
-      assert.equal(preview.appUserModelId, "io.github.aaf1007.loopy.preview");
-      assert.isTrue(Option.isNone(preview.configuredBackendPort));
-      assert.isTrue(Option.isNone(preview.commitHashOverride));
-      assert.isFalse(preview.isDevelopment);
-    }),
+  it.effect.each(["preview", "labs"] as const)(
+    "keeps packaged %s isolated even when launched from another Loopy terminal",
+    (channel) =>
+      Effect.gen(function* () {
+        const preview = yield* makeEnvironment(
+          { isPackaged: true, appVersion: `0.1.11-${channel}.20261214.43` },
+          {
+            T3CODE_HOME: "/Users/alice/.loopy",
+            T3CODE_PORT: "3773",
+            T3CODE_COMMIT_HASH: "badabc123",
+            VITE_DEV_SERVER_URL: "http://localhost:5173",
+            T3CODE_DESKTOP_APP_USER_MODEL_ID: "io.github.aaf1007.loopy",
+          },
+        );
+        assert.equal(preview.baseDir, `/Users/alice/.loopy-${channel}`);
+        assert.equal(preview.stateDir, `/Users/alice/.loopy-${channel}/userdata`);
+        assert.equal(preview.appUserModelId, `io.github.aaf1007.loopy.${channel}`);
+        assert.isTrue(Option.isNone(preview.configuredBackendPort));
+        assert.isTrue(Option.isNone(preview.commitHashOverride));
+        assert.isFalse(preview.isDevelopment);
+      }),
   );
 
   it.effect("uses the packaged Windows server sidecar as the backend root", () =>

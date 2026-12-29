@@ -92,7 +92,7 @@ export type DesktopUpdateStatus =
 export type DesktopRuntimeArch = "arm64" | "x64" | "other";
 export type DesktopTheme = "light" | "dark" | "system";
 export type DesktopUpdateChannel = "latest" | "nightly";
-export type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Nightly" | "Preview";
+export type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Labs" | "Nightly" | "Preview";
 
 export const DesktopUpdateStatusSchema = Schema.Literals([
   "disabled",
@@ -111,6 +111,7 @@ export const DesktopAppStageLabelSchema = Schema.Literals([
   "Alpha",
   "Beta",
   "Dev",
+  "Labs",
   "Nightly",
   "Preview",
 ]);

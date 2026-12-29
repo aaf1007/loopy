@@ -28,7 +28,7 @@ it.effect.each([
       const userDataPath = yield* resolveUserDataPath({
         appDataDirectory: directory,
         isDevelopment,
-        isPreview: false,
+        previewBuild: null,
       });
 
       assert.equal(userDataPath, path.join(directory, profile));

@@ -15,7 +15,11 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
 import { resolveLinuxDesktopEntryName } from "./DesktopEarlyElectronStartup.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
-import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
+import {
+  cliReleaseChannelOf,
+  desktopPreviewBuild,
+  type DesktopPreviewBuild,
+} from "@t3tools/shared/cliRelease";
 import type { OtlpProtocol } from "@t3tools/shared/observability";
 
 export interface MakeDesktopEnvironmentInput {
@@ -39,7 +43,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly processArch: string;
     readonly isPackaged: boolean;
     readonly isDevelopment: boolean;
-    readonly isPreview: boolean;
+    readonly previewBuild: DesktopPreviewBuild | null;
     readonly appVersion: string;
     readonly appPath: string;
     readonly resourcesPath: string;
@@ -88,28 +92,19 @@ export class DesktopEnvironment extends Context.Service<
 
 const APP_BASE_NAME = "Loopy";
 
-function resolveDesktopAppStageLabel(input: {
-  readonly isDevelopment: boolean;
-  readonly appVersion: string;
-}): DesktopAppStageLabel {
-  if (input.isDevelopment) {
-    return "Dev";
-  }
-
-  const channel = cliReleaseChannelOf(input.appVersion);
-  if (channel === "preview") return "Preview";
-  return channel === "nightly" ? "Nightly" : "Beta";
-}
-
 export function resolveDesktopAppBranding(input: {
   readonly isDevelopment: boolean;
   readonly appVersion: string;
 }): DesktopAppBranding {
-  const stageLabel = resolveDesktopAppStageLabel(input);
+  const preview = input.isDevelopment ? null : desktopPreviewBuild(input.appVersion);
+  const stageLabel: DesktopAppStageLabel = input.isDevelopment
+    ? "Dev"
+    : (preview?.label ??
+      (cliReleaseChannelOf(input.appVersion) === "nightly" ? "Nightly" : "Beta"));
   return {
     baseName: APP_BASE_NAME,
     stageLabel,
-    displayName: `${APP_BASE_NAME} (${stageLabel})`,
+    displayName: preview?.productName ?? `${APP_BASE_NAME} (${stageLabel})`,
   };
 }
 
@@ -149,7 +144,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
   const path = yield* Path.Path;
   const config = yield* DesktopConfig.DesktopConfig;
   const homeDirectory = input.homeDirectory;
-  const preview = input.isPackaged && cliReleaseChannelOf(input.appVersion) === "preview";
+  const preview = input.isPackaged ? desktopPreviewBuild(input.appVersion) : null;
   const devServerUrl = preview ? Option.none<URL>() : config.devServerUrl;
   const isDevelopment = Option.isSome(devServerUrl);
   const appDataDirectory =
@@ -160,9 +155,9 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : input.platform === "darwin"
         ? path.join(homeDirectory, "Library", "Application Support")
         : Option.getOrElse(config.xdgConfigHome, () => path.join(homeDirectory, ".config"));
-  // Preview can be launched from a production terminal with T3CODE_HOME already set.
+  // A preview build can inherit T3CODE_HOME from a terminal inside a different installation.
   const baseDir = preview
-    ? path.join(homeDirectory, ".loopy-preview")
+    ? path.join(homeDirectory, `.${preview.slug}`)
     : resolveDesktopBaseDir({
         homeDirectory,
         joinPath: path.join,
@@ -198,7 +193,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     processArch: input.processArch,
     isPackaged: input.isPackaged,
     isDevelopment,
-    isPreview: preview,
+    previewBuild: preview,
     appVersion: input.appVersion,
     appPath: input.appPath,
     resourcesPath,
@@ -236,7 +231,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     branding,
     displayName,
     appUserModelId: preview
-      ? "io.github.aaf1007.loopy.preview"
+      ? `io.github.aaf1007.loopy.${preview.channel}`
       : Option.getOrElse(config.appUserModelIdOverride, () =>
           isDevelopment ? "io.github.aaf1007.loopy.dev" : "io.github.aaf1007.loopy",
         ),

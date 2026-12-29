@@ -79,10 +79,12 @@ export class DesktopCliCommand extends Context.Service<
 
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
-  if (environment.isPreview) {
+  if (environment.previewBuild) {
     // The PATH link is shared by all profiles. Preview still has its own private launcher.
     const unavailable = Effect.fail(
-      new DesktopCliCommandError({ message: "Preview uses its own local launcher." }),
+      new DesktopCliCommandError({
+        message: `${environment.previewBuild.productName} uses its own local launcher.`,
+      }),
     );
     return DesktopCliCommand.of({
       state: Effect.succeed({

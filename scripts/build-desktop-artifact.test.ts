@@ -537,6 +537,28 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
+      const labs = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.1.11-labs.20261229.1",
+        true,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.equal(labs.productName, "Loopy Labs");
+      assert.equal(labs.appId, "io.github.aaf1007.loopy.labs");
+      assert.nestedPropertyVal(labs, "dmg.artifactName", "Loopy-Labs-${arch}.dmg");
+      assert.deepNestedPropertyVal(labs, "mac.protocols", [
+        { name: "Loopy Labs", schemes: ["loopy-labs"] },
+      ]);
+      assert.deepEqual(labs.publish, [
+        {
+          provider: "generic",
+          channel: "labs",
+          url: "https://github.com/aaf1007/loopy/releases/download/labs/",
+        },
+      ]);
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
       const signedPreview = yield* createBuildConfig(

@@ -1,3 +1,4 @@
+import type { DesktopPreviewBuild } from "@t3tools/shared/cliRelease";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -6,11 +7,11 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
   function* (input: {
     readonly appDataDirectory: string;
     readonly isDevelopment: boolean;
-    readonly isPreview: boolean;
+    readonly previewBuild: DesktopPreviewBuild | null;
   }) {
     const path = yield* Path.Path;
     // Never adopt or copy T3 Code's profiles: they belong to another app that may be running.
-    if (input.isPreview) return path.join(input.appDataDirectory, "loopy-preview");
+    if (input.previewBuild) return path.join(input.appDataDirectory, input.previewBuild.slug);
     return path.join(input.appDataDirectory, input.isDevelopment ? "loopy-dev" : "loopy");
   },
 );

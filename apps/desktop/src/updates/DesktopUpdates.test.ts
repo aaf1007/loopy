@@ -1403,6 +1403,7 @@ describe("DesktopUpdates under a managed policy", () => {
 
   it.effect.each([
     { reason: "no configured feed", appUpdateYml: "" },
+    { reason: "the Labs feed", appUpdateYml: previewFeed.replaceAll("preview", "labs") },
     { reason: "a different host", appUpdateYml: previewFeed.replace("github.com", "example.org") },
     {
       reason: "a different channel",
@@ -1412,8 +1413,9 @@ describe("DesktopUpdates under a managed policy", () => {
       reason: "a shared cache",
       appUpdateYml: previewFeed.replace("loopy-preview-updater", "loopy-updater"),
     },
-  ])("disables Preview updates with $reason", ({ appUpdateYml }) => {
-    const harness = makeHarness({ appVersion: "0.1.11-preview.20261214.43", appUpdateYml });
+    { reason: "the Preview feed in Labs", appUpdateYml: previewFeed, channel: "labs" },
+  ])("disables updates with $reason", ({ appUpdateYml, channel = "preview" }) => {
+    const harness = makeHarness({ appVersion: `0.1.11-${channel}.20261214.43`, appUpdateYml });
     return Effect.scoped(
       Effect.gen(function* () {
         const updates = yield* DesktopUpdates.DesktopUpdates;
@@ -1425,13 +1427,13 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(harness.layer));
   });
 
-  it.effect(
-    "downloads only newer Preview builds in the background and waits for installation",
-    () => {
-      const version = "0.1.11-preview.20261214.44";
+  it.effect.each(["preview", "labs"] as const)(
+    "downloads only newer %s builds in the background and waits for installation",
+    (channel) => {
+      const version = `0.1.11-${channel}.20261214.44`;
       const harness = makeHarness({
-        appVersion: "0.1.11-preview.20261214.43",
-        appUpdateYml: previewFeed,
+        appVersion: `0.1.11-${channel}.20261214.43`,
+        appUpdateYml: previewFeed.replaceAll("preview", channel),
         checkForUpdates: Effect.sync(() => {
           harness.emit("update-available", { version });
         }),
@@ -1443,12 +1445,13 @@ describe("DesktopUpdates under a managed policy", () => {
         Effect.gen(function* () {
           const updates = yield* DesktopUpdates.DesktopUpdates;
           yield* updates.configure;
-          assert.equal(harness.channel(), "preview");
+          assert.equal(harness.channel(), channel);
           assert.deepEqual(harness.feedUrls(), []);
           for (const other of [
             "1.0.0",
+            channel === "labs" ? "1.0.0-preview.20261215.45" : "1.0.0-labs.20261215.45",
             "1.0.0-nightly.20261214.50",
-            "0.1.11-preview.20261214.42",
+            `0.1.11-${channel}.20261214.42`,
           ]) {
             harness.emit("update-available", { version: other });
             yield* flushCallbacks;
@@ -1464,13 +1467,13 @@ describe("DesktopUpdates under a managed policy", () => {
     },
   );
 
-  it.effect("rejects a Preview offered to Stable", () => {
+  it.effect.each(["labs", "preview"] as const)("rejects %s offered to Stable", (channel) => {
     const harness = makeHarness();
     return Effect.scoped(
       Effect.gen(function* () {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
-        harness.emit("update-available", { version: "4.0.0-preview.20261214.44" });
+        harness.emit("update-available", { version: `4.0.0-${channel}.20261214.44` });
         yield* flushCallbacks;
         assert.isNull((yield* updates.getState).availableVersion);
       }),

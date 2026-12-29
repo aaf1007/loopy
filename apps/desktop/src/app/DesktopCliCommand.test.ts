@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { desktopPreviewBuild } from "@t3tools/shared/cliRelease";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -27,7 +28,7 @@ const environmentFor = (
     path,
     platform: input.platform ?? "linux",
     isPackaged: input.isPackaged ?? true,
-    isPreview: input.isPreview ?? false,
+    previewBuild: input.isPreview ? desktopPreviewBuild("0.1.11-preview.20261214.43") : null,
     homeDirectory: input.home,
     baseDir: input.baseDir,
     stateDir: path.join(input.baseDir, "userdata"),

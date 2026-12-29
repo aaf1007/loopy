@@ -157,6 +157,11 @@ describe("DesktopAppIdentity", () => {
       profile: "loopy-preview",
     },
     {
+      build: "labs",
+      environment: { appVersion: "0.1.11-labs.20261229.1" },
+      profile: "loopy-labs",
+    },
+    {
       build: "development",
       environment: { env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
       profile: "loopy-dev",
@@ -181,6 +186,7 @@ describe("DesktopAppIdentity", () => {
 
   it.effect.each([
     { stage: "Beta", environment: {} },
+    { stage: "Labs", environment: { appVersion: "0.1.11-labs.20261229.1" } },
     { stage: "Preview", environment: { appVersion: "0.1.11-preview.20261214.43" } },
     {
       stage: "Nightly",
@@ -206,7 +212,10 @@ describe("DesktopAppIdentity", () => {
         assert.isDefined(runtimeName);
         assert.equal(runtimeName, `Loopy ${stage}`);
         assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-        assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `Loopy (${stage})`);
+        assert.equal(
+          calls.setAboutPanelOptions[0]?.applicationName,
+          stage === "Labs" ? "Loopy Labs" : `Loopy (${stage})`,
+        );
       }),
       { calls, environment },
     );

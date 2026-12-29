@@ -40,6 +40,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import {
   APP_DISPLAY_NAME,
+  APP_STAGE_LABEL,
   APP_VERSION,
   HOSTED_APP_CHANNEL,
   HOSTED_APP_CHANNEL_LABEL,
@@ -377,7 +378,7 @@ function AboutVersionSection() {
           </Tooltip>
         }
       />
-      {hasDesktopBridge && isPreviewDesktop() ? (
+      {hasDesktopBridge && (isPreviewDesktop() || APP_STAGE_LABEL === "Labs") ? (
         <SettingsRow {...setting("update-track")} control={APP_DISPLAY_NAME} />
       ) : hasDesktopBridge ? (
         <SettingsRow

@@ -2,6 +2,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { EnvironmentId, StableProfile } from "@t3tools/contracts";
+import { desktopPreviewBuild } from "@t3tools/shared/cliRelease";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -27,7 +28,7 @@ it.effect("only local Preview can import active roots and selected non-sensitive
         .pipe(
           Effect.flatMap(decodeProfile),
           Effect.provideService(DesktopEnvironment, {
-            isPreview,
+            previewBuild: isPreview ? desktopPreviewBuild("0.1.11-preview.20261214.43") : null,
             homeDirectory,
             stateDir,
             path,

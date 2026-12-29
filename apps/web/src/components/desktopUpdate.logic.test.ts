@@ -153,6 +153,9 @@ describe("desktop update button state", () => {
 
 describe("desktop update UI helpers", () => {
   it("links Preview builds to the rolling release and keeps versioned links for Stable", () => {
+    expect(getDesktopUpdateReleaseUrl("0.1.11-labs.20261229.1")).toBe(
+      "https://github.com/aaf1007/loopy/releases/tag/labs",
+    );
     expect(getDesktopUpdateReleaseUrl("0.1.11-preview.20261215.19")).toBe(
       "https://github.com/aaf1007/loopy/releases/tag/preview",
     );

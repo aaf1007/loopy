@@ -4,7 +4,7 @@ import type {
   DesktopUpdateActionResult,
   DesktopUpdateState,
 } from "@t3tools/contracts";
-import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import { desktopPreviewBuild, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
@@ -43,9 +43,7 @@ export function getDesktopUpdateReleaseUrl(
   const normalizedVersion = version?.trim();
   if (!normalizedVersion) return null;
   const tag =
-    cliReleaseChannelOf(normalizedVersion) === "preview"
-      ? "preview"
-      : `v${encodeURIComponent(normalizedVersion)}`;
+    desktopPreviewBuild(normalizedVersion)?.channel ?? `v${encodeURIComponent(normalizedVersion)}`;
   return `${desktopReleaseRepositoryUrl(repository)}/tag/${tag}`;
 }
 

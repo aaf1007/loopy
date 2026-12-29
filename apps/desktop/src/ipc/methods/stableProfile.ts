@@ -41,7 +41,7 @@ export const readStableProfile = makeIpcMethod({
   handler: Effect.fn("desktop.ipc.readStableProfile")(function* (selection) {
     const env = yield* DesktopEnvironment;
     if (
-      !env.isPreview ||
+      env.previewBuild?.channel !== "preview" ||
       selection.environmentId !== (yield* getHostEnvironmentId.handler(undefined))
     )
       return null;

@@ -85,10 +85,9 @@ export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHos
     : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__,
 );
 
-// Only the Mac Preview package claims this scheme. Its page keeps the shared loopy://app origin,
+// Mac previews claim their own login callbacks. The page keeps the shared loopy://app origin,
 // because moving it would strand the browser storage saved there.
 const MAC_PREVIEW_CALLBACK = {
-  scheme: "loopy-preview",
   // Clerk registers its scheme after ours, and Electron gives pages only the latest non-empty
   // secure, CORS and fetch lists. Granting nothing here leaves those privileges with the page.
   privileges: {
@@ -113,8 +112,8 @@ function createDesktopClerkBridge(
     manageSingleInstanceLock: false,
     passkeys: true,
     renderer: {
-      ...(environment.isPreview && environment.platform === "darwin"
-        ? MAC_PREVIEW_CALLBACK
+      ...(environment.previewBuild && environment.platform === "darwin"
+        ? { ...MAC_PREVIEW_CALLBACK, scheme: environment.previewBuild.slug }
         : { scheme: ElectronProtocol.getDesktopScheme(environment.isDevelopment) }),
       host: ElectronProtocol.DESKTOP_HOST,
     },

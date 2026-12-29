@@ -18,7 +18,7 @@ import {
 import {
   cliReleaseChannelOf,
   desktopUpdateChannelOf,
-  PREVIEW_FEED_URL,
+  desktopPreviewBuild,
 } from "@t3tools/shared/cliRelease";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -2811,7 +2811,8 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
 }
 
 export function resolveDesktopProductName(version: string): string {
-  if (cliReleaseChannelOf(version) === "preview") return "Loopy (Preview)";
+  const preview = desktopPreviewBuild(version);
+  if (preview) return preview.productName;
   return resolveDesktopUpdateChannel(version) === "nightly"
     ? "Loopy (Nightly)"
     : (desktopPackageJson.productName ?? "Loopy");
@@ -2833,7 +2834,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
 ) {
-  const preview = cliReleaseChannelOf(version) === "preview";
+  const preview = desktopPreviewBuild(version);
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(
       yield* RepoRoot,
@@ -2841,7 +2842,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         ? "scripts/loopy-unsigned-mac-after-pack.cjs"
         : "scripts/prepare-server-compile-cache.cjs",
     ),
-    appId: preview ? `${DESKTOP_APP_ID}.preview` : DESKTOP_APP_ID,
+    appId: preview ? `${DESKTOP_APP_ID}.${preview.channel}` : DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
     artifactName: "Loopy-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
@@ -2873,7 +2874,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
   buildConfig.publish = null;
   if (preview && platform === "mac" && signed) {
-    buildConfig.publish = [{ provider: "generic", url: PREVIEW_FEED_URL, channel: "preview" }];
+    buildConfig.publish = [{ provider: "generic", url: preview.feedUrl, channel: preview.channel }];
   } else if (!isDesktopPreviewVersion(version)) {
     const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
     if (publishConfig) {
@@ -2927,7 +2928,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         ],
       },
       protocols: preview
-        ? [{ name: "Loopy Preview", schemes: ["loopy-preview"] }]
+        ? [{ name: `Loopy ${preview.label}`, schemes: [preview.slug] }]
         : [
             {
               name: "Loopy",
@@ -2949,7 +2950,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
 
   if (platform === "mac" && target === "dmg") {
     buildConfig.dmg = {
-      ...(preview ? { artifactName: "Loopy-Preview-${arch}.dmg" } : {}),
+      ...(preview ? { artifactName: `Loopy-${preview.label}-\${arch}.dmg` } : {}),
       // Finder caches DMG backgrounds by volume name; give each installer its own.
       title: `${resolveDesktopProductName(version)} ${version} Installer`,
       background: `dmg/dmg-background-${updateChannel}.png`,
@@ -3986,7 +3987,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: cliReleaseChannelOf(appVersion) === "preview" ? "loopy-preview" : "loopy",
+    name: desktopPreviewBuild(appVersion)?.slug ?? "loopy",
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,

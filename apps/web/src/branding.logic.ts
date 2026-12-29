@@ -1,4 +1,4 @@
-import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
+import { cliReleaseChannelOf, desktopPreviewBuild } from "@t3tools/shared/cliRelease";
 
 export function formatAppDisplayName(input: {
   readonly baseName: string;
@@ -8,6 +8,7 @@ export function formatAppDisplayName(input: {
     return input.baseName;
   }
 
+  if (input.stageLabel === "Labs") return `${input.baseName} ${input.stageLabel}`;
   return `${input.baseName} (${input.stageLabel})`;
 }
 
@@ -18,9 +19,9 @@ export function resolveHostedAppChannelLabel(channel: string | null | undefined)
 }
 
 function releaseStageLabel(version: string | null | undefined): string | null {
+  const preview = desktopPreviewBuild(version ?? "");
+  if (preview) return preview.label;
   const channel = cliReleaseChannelOf(version ?? "");
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
-  if (channel === "preview") return "Preview";
   // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
   return channel === "nightly" ? "Nightly" : null;
 }
