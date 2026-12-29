@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 import { MobileHomeTools } from "../MobileHomeTools";
+import { BriefResults } from "./BriefResults";
 import { MobileBriefSheet } from "./MobileBriefSheet";
 import { replyState } from "./replyState";
 import { type BriefRequest, useBrief } from "./useBrief";
@@ -256,6 +257,99 @@ it("rechecks with IDs only and retains the edit when desktop saved first", async
   expect(host.botsBriefDraft).not.toHaveBeenCalled();
   expect(view.onEdit).not.toHaveBeenCalled();
   expect(view.model.items[0]).toMatchObject({ edit, saved: { text: "desktop" } });
+});
+
+it("shows the host's wall times on a phone with older clock rules", async () => {
+  using view = setup();
+  // This phone puts the zone at -5 in December. The host's newer rules say -4.
+  const timeZone = "America/New_York";
+  const resolved = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+  using _zone = { [Symbol.dispose]: () => resolved.mockRestore() };
+  const zone = (name: string) =>
+    resolved.mockReturnValue({ timeZone: name } as Intl.ResolvedDateTimeFormatOptions);
+  zone(timeZone);
+  const at = "2026-12-29T04:58:00.000Z";
+  const midnight = "2026-12-29T04:00:00.000Z";
+  const suggested = "2026-12-29T06:00:00.000Z";
+  const calendar = { ...source, key: "events", kind: "calendar", label: "Agenda" } as const;
+  view.request.sources = [source, calendar];
+  view.request.access = { ...view.request.access!, sources: view.request.sources };
+  const hostOffsetsMs = Object.fromEntries(
+    [at, midnight, suggested].map((time) => [time, -4 * 3_600_000]),
+  );
+  const work = {
+    observedAt: at,
+    items: [{ ...target, updatedAt: at }],
+    total: 1,
+    working: 0,
+    unavailable: [],
+  };
+  const event = { revision: 1, excerpt: "", source: calendar.key, at };
+  const meeting = { start: at, end: suggested, alternative: suggested };
+  const apps = {
+    ...brief,
+    observedAt: at,
+    coverage: [source, calendar].map(({ key }) => ({ key, state: "checked" })),
+    entries: [
+      { ...brief.entries[0], at, meeting },
+      { ...event, id: "busy", title: "Planning", end: suggested },
+      { ...event, id: "off", title: "Closed", at: midnight, allDay: true },
+    ],
+    decisions: [
+      {
+        kind: "request",
+        source: source.key,
+        entry: "x",
+        related: [{ source: calendar.key, entry: "busy" }],
+        suggested,
+      },
+      { kind: "meeting", source: calendar.key, entry: "off", related: [] },
+    ],
+  };
+  host.botsBrief.mockResolvedValue(success({ ...work, hostOffsetsMs }));
+  host.botsBriefApps.mockResolvedValue(success({ ...apps, hostOffsetsMs }));
+  view.render();
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  const show = async () => {
+    await act(async () => {
+      await view.model.run();
+    });
+    act(() => root.render(<BriefResults brief={view.model} projects={[]} onEdit={view.onEdit} />));
+    return node.textContent;
+  };
+  const wall = (iso: string, timeStyle?: "short") =>
+    new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle, timeZone: "UTC" });
+  const text = await show();
+  expect(text).toContain(`Checked at ${wall("2026-12-29T00:58:00Z", "short")}`);
+  expect(text).toContain(wall("2026-12-29") + " · All day");
+  expect(text?.split(wall("2026-12-29T00:58:00Z", "short"))).toHaveLength(5);
+  act(() => node.querySelectorAll("button")[1]!.click());
+  expect(node.querySelector("textarea")?.value).toContain(wall("2026-12-29T02:00:00Z", "short"));
+
+  // Opening a decision rereads projects for the zone still on screen. Saving moves both to the new one.
+  const [task] = view.model.projects!.items;
+  zone("Asia/Tokyo");
+  await act(async () => {
+    await view.model.open(task!);
+  });
+  const mail = view.model.items[0]!;
+  const state = replyState(mail, view.model.context!);
+  await act(async () => {
+    await view.model.onSave(mail, state.change("keep", "ok", null)!, state.reviewKey);
+  });
+  const zones = host.botsBrief.mock.calls.map(([{ input }]) => input.timeZone);
+  expect(zones).toEqual([timeZone, timeZone, "Asia/Tokyo"]);
+  expect(host.botsBriefDraft).not.toHaveBeenCalled();
+  expect(view.model.zone).toBe("Asia/Tokyo");
+
+  zone(timeZone);
+  view.request.sources = [];
+  view.render();
+  expect(await show()).toContain(wall("2026-12-29T00:58:00Z", "short"));
+  host.botsBrief.mockResolvedValue(success(work));
+  expect(await show()).toContain(wall("2026-12-28T23:58:00Z", "short"));
 });
 
 it("serializes saves and keeps unconfirmed edits after losing access mid-write", async () => {

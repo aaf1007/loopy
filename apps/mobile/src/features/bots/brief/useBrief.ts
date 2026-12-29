@@ -74,9 +74,10 @@ export function useBrief(request: BriefRequest) {
     });
   }
 
-  async function fetchProjects(signal: AbortSignal) {
+  async function fetchProjects(signal: AbortSignal, zone: string) {
     if (!projectIds.length) return null;
-    const result = await read({ environmentId, input: { ...owner, projectIds } }, { signal });
+    const input = { ...owner, projectIds, timeZone: zone };
+    const result = await read({ environmentId, input }, { signal });
     return result._tag === "Success" ? result.value : null;
   }
 
@@ -103,7 +104,7 @@ export function useBrief(request: BriefRequest) {
       setApps(null);
       setProjects(null);
       const [work, records] = await Promise.all([
-        fetchProjects(signal),
+        fetchProjects(signal, nextZone),
         fetchApps(signal, nextZone, editingIds(edits, sources)),
       ]);
       if (signal.aborted || !isAppActive()) return false;
@@ -136,7 +137,7 @@ export function useBrief(request: BriefRequest) {
         setNotice(gt("Keep or discard your edits before opening a thread."));
         return false;
       }
-      const work = await fetchProjects(signal);
+      const work = await fetchProjects(signal, zone);
       if (signal.aborted || !isAppActive()) return false;
       setProjects(work);
       if (
@@ -163,9 +164,14 @@ export function useBrief(request: BriefRequest) {
         if (row.source.kind === "mail" && !row.saved) ids.add(row.id);
       }
       const nextZone = timeZone();
-      const fresh = await fetchApps(signal, nextZone, [...ids].slice(0, 100));
+      const [fresh, work] = await Promise.all([
+        fetchApps(signal, nextZone, [...ids].slice(0, 100)),
+        // The host's offsets only fit the zone they were read for.
+        nextZone === zone ? projects : fetchProjects(signal, nextZone),
+      ]);
       if (signal.aborted || !isAppActive()) return false;
       setZone(nextZone);
+      setProjects(work);
       setApps(fresh);
       const next =
         fresh &&
