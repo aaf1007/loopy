@@ -6,6 +6,7 @@ import {
   MessageId,
   type FixLocation,
   ThreadId,
+  RunId,
   type BriefEntry,
   type BriefSource,
   type MorningDecision,
@@ -310,6 +311,15 @@ it.effect(
       assert.strictEqual((yield* sql`SELECT day FROM morning_windows`).length, 1);
       assert.strictEqual((yield* sql`SELECT job_id FROM private_fixes`).length, 1);
       assert.strictEqual((yield* sql`SELECT id FROM checkout_runs`).length, 2);
+      const targetJob = { jobId: job.jobId, revision: job.revision };
+      yield* restored.morningDecision({ action: "pause", ...ref });
+      for (const action of ["rerun", "repair"] as const) {
+        yield* restored.action({ ...targetJob, action }, "mobile").pipe(Effect.flip);
+      }
+      yield* restored.morningDecision({ action: "revoke", id: ref.id, revision: 3 });
+      yield* restored.action({ ...targetJob, action: "repair" }, "desktop").pipe(Effect.flip);
+      assert.deepEqual((yield* results(home, restored))[0]?.proof, proof);
+      assert.strictEqual((yield* sql`SELECT id FROM checkout_runs`).length, 2);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -361,6 +371,74 @@ it.effect(
       assert.isNull((yield* read(service)).plan);
       yield* service.decide({ ...offer, revision: 4 }).pipe(Effect.flip);
       assert.strictEqual(grants(), 1);
+    }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.effect.each(["pending", "verified"] as const)(
+  "leaves a %s user approval separate from the morning attempt",
+  (state) =>
+    Effect.gen(function* () {
+      const { fixture, reader } = yield* setup;
+      const { target, path, check } = fixture;
+      const host = yield* makeRunner({
+        reader,
+        checks: check,
+        authority: {
+          access: () =>
+            Effect.succeed({
+              workspaceRoot: target.workspaceRoot,
+              projectTitle: "Store",
+              workerName: null,
+            }),
+          changes: Stream.empty,
+          conditions: () => Effect.succeed({}),
+          check: () => Effect.undefined,
+          worktree: (id) => path.join(path.dirname(target.workspaceRoot), id),
+          ensureParent: Effect.void,
+        },
+        worker: {
+          start: (job) =>
+            Effect.succeed({ threadId: ThreadId.make(job.jobId), runId: RunId.make("manual") }),
+          completed: () => Effect.undefined,
+          stop: () => Effect.undefined,
+          openReview: () => Effect.die("Do not repeat a manual fix"),
+        },
+      });
+      const snapshot = host.morningReview(home).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      yield* host.morningDecision(request);
+      const plan = (yield* snapshot).plan!;
+      const ref = { id: plan.id, revision: 2 };
+      yield* host.morningDecision({
+        action: "confirm",
+        id: ref.id,
+        revision: 1,
+        checkoutSetup: plan.checkoutSetup!,
+      });
+      yield* at("14:27");
+      yield* host.morningDecision({ action: "propose", ...ref, entry: "urgent", entryRevision: 1 });
+      const results = host.feed(home).pipe(Stream.map(({ results }) => results[0]!.job));
+      const pending = yield* results.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      if (state === "verified") {
+        yield* host.action(
+          { action: "approve", jobId: pending.jobId, revision: pending.revision },
+          "mobile",
+        );
+        yield* results.pipe(
+          Stream.filter((job) => job.phase === "verified"),
+          Stream.runHead,
+        );
+      }
+      yield* at("14:30");
+      yield* host.morningDecision({ ...ref, action: "read" });
+      const sql = yield* SqlClient.SqlClient;
+      assert.deepEqual(yield* sql`SELECT status,job_id FROM morning_windows`, [
+        { status: "review", job_id: null },
+      ]);
+      const current = yield* results.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      assert.strictEqual(current.jobId, pending.jobId);
+      assert.strictEqual(current.phase, state === "pending" ? "proposed" : "verified");
+      assert.isUndefined(current.preparedByPlan);
+      assert.strictEqual(current.approvedByDevice, state === "pending" ? undefined : "mobile");
     }).pipe(Effect.provide(checkoutLayer)),
 );
 
@@ -469,7 +547,7 @@ it.effect("the host wakes with no client, then delivers once after a restart", (
     const { approve, create, read } = yield* setup;
     let attempts = 0;
     const prepare: ContainedPreparation = ({ item }) =>
-      Effect.gen(function* () {
+      Effect.sync(() => {
         assert.strictEqual(item.entry, "urgent");
         attempts++;
         return { jobId: "sample" };

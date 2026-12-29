@@ -150,10 +150,10 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
   const clock = DateTime.now.pipe(Effect.map(DateTime.toEpochMillis));
   yield* jobs.recover;
 
-  const propose = Effect.fn("PrivateFixes.propose")(function* (
+  const requestJob = Effect.fn("PrivateFixes.requestJob")(function* (
     input: Proposal,
     preparation?: Preparation,
-  ): Effect.fn.Return<FixReceipt, BotError> {
+  ): Effect.fn.Return<FixReceipt | null, BotError> {
     const access = yield* authority.access(input, "launch");
     const { baseSha } = yield* checks
       .preflight(access.workspaceRoot)
@@ -168,6 +168,8 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
         yield* jobs.change(existing, { phase: "expired", reason: "scope" });
         continue;
       }
+      // A manual job keeps its own decision and receipt. The plan spends the slot on review.
+      if (preparation) return null;
       if (
         (existing.phase === "verified" ||
           existing.phase === "kept" ||
@@ -182,7 +184,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
           );
         }
       }
-      if (preparation || existing.phase === "stopping") return yield* conflict();
+      if (existing.phase === "stopping") return yield* conflict();
       if (existing.phase === "proposed" || fixRunning(existing.phase)) {
         if (
           !sameAssignment(existing, input) ||
@@ -223,6 +225,11 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     if (!preparation) return receipt(yield* jobs.create(proposal));
     return yield* runPrepared(proposal, preparation);
   });
+  const propose = Effect.fn("PrivateFixes.propose")(function* (input: Proposal) {
+    const receipt = yield* requestJob(input);
+    if (!receipt) return yield* conflict();
+    return receipt;
+  });
   const runner: ContainedPreparation = Effect.fn("PrivateFixes.prepareMorning")(function* ({
     agreement,
     item,
@@ -239,7 +246,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       source: { key: plan.source.key, revision: plan.source.revision },
     };
     yield* check;
-    return yield* propose(
+    return yield* requestJob(
       { ...MorningReviews.scopeOf(plan), assignment },
       { check, cutoff, openReview },
     );
@@ -261,7 +268,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     const job = yield* jobs.current(ref);
     if (!fixRunning(job.phase)) return yield* conflict();
     // A user-started worker survives Stop leading. A pending launch still needs its original owner.
-    if (!job.threadId) return yield* grant(job);
+    if (!job.threadId || job.assignment) return yield* grant(job);
     yield* authority.check(job, "continue");
   });
 
@@ -311,7 +318,10 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
         yield* worker.completed(job.threadId, job.runId);
       }
       yield* active(job);
-      const baseline = yield* checks.baseline(job, preparation ? guard(job) : undefined);
+      const baseline = yield* checks.baseline(
+        job,
+        preparation || job.assignment ? guard(job) : undefined,
+      );
       job = yield* jobs.change(job, {
         baselineId: baseline.id,
         phase: job.access === "repair" ? "repairing" : "rechecking",
@@ -325,7 +335,11 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       job = yield* jobs.change(job, { phase: "rechecking" });
     }
     yield* active(job);
-    const after = yield* checks.rerun(job, baselineId, preparation ? guard(job) : undefined);
+    const after = yield* checks.rerun(
+      job,
+      baselineId,
+      preparation || job.assignment ? guard(job) : undefined,
+    );
     const review = yield* checks.review(job, after.id);
     if (preparation) {
       const { jobId, projectId, worktreePath } = job;
@@ -529,6 +543,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       return receipt(yield* jobs.change(job, { phase: "kept", ...conditions }));
     }
     if (input.action === "repair" && job.access !== "repair") return yield* Authority.denied();
+    yield* morning.assertLink(job);
     return input.action === "rerun"
       ? yield* start(job, "rechecking")
       : yield* start(job, "repairing", device);

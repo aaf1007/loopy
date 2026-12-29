@@ -22,7 +22,7 @@ export type ContainedPreparation = (input: {
   item: Pick<MorningItem, "entry" | "entryRevision">;
   cutoff: number;
   check: Guard;
-}) => Effect.Effect<{ jobId: string }, BotError>;
+}) => Effect.Effect<{ jobId: string } | null, BotError>;
 
 export function windowFor(instant: DateTime.Utc, timeZone: string) {
   const local = DateTime.setZoneNamedUnsafe(instant, timeZone);
@@ -143,14 +143,14 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
           });
           const prepare = Effect.gen(function* () {
             yield* check;
-            const { jobId } = yield* runner({
+            const attempt = yield* runner({
               agreement: { id: plan.id, revision: plan.revision },
               item: { entry: first.entry, entryRevision: first.entryRevision },
               cutoff: deadline,
               check,
             });
             yield* check;
-            yield* sql`UPDATE morning_windows SET job_id=${jobId},status='prepared'
+            yield* sql`UPDATE morning_windows SET job_id=${attempt?.jobId ?? null},status=${attempt ? "prepared" : "review"}
                  WHERE agreement_id=${plan.id} AND day=${day} AND status='reserved' AND revision=${plan.revision}
                  AND EXISTS(SELECT 1 FROM morning_reviews WHERE id=${plan.id} AND revision=${plan.revision} AND state='active')`;
           });
