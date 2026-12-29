@@ -1,13 +1,18 @@
 import { assert, it } from "@effect/vitest";
 import {
   ProjectId,
+  CommandId,
+  ProviderDriverKind,
+  MessageId,
   type FixLocation,
   ThreadId,
   type BriefEntry,
   type BriefSource,
   type MorningDecision,
 } from "@t3tools/contracts";
+import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
+import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -22,9 +27,16 @@ import { windowFor, type ContainedPreparation } from "./MorningWindows.ts";
 import { chooseReports } from "./MorningReport.ts";
 import { checkoutFixture, checkoutLayer } from "./checkout/CheckoutFixture.testkit.ts";
 import { makeRunner } from "./checkout/PrivateFixes.ts";
+import * as FixWorker from "./checkout/FixWorker.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
+import * as Registry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as Harness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
 import * as BriefApps from "./BriefApps.ts";
 import * as Bots from "./BotService.ts";
-import { denied } from "./checkout/FixAuthority.ts";
+import { denied, replay } from "./checkout/FixAuthority.ts";
 import { CheckoutError } from "./checkout/Checkout.ts";
 
 const day = (time: string) => "2026-03-08T" + time + ":00.000Z";
@@ -157,6 +169,9 @@ it.effect(
       const { create, read, fixture, reader, grants } = yield* setup;
       const { target, check, fs, mainFile, html, path } = fixture;
       const launched: string[] = [];
+      const worker = yield* FixWorker.make;
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
       const makeHost = () =>
         makeRunner({
           reader,
@@ -178,7 +193,7 @@ it.effect(
             start: () => Effect.die("No provider may start"),
             completed: () => Effect.die("No provider turn to await"),
             openReview: (target) =>
-              Effect.sync(() => {
+              Effect.suspend(() => {
                 assert.deepEqual(Object.keys(target).sort(), [
                   "jobId",
                   "projectId",
@@ -186,7 +201,7 @@ it.effect(
                 ]);
                 const { jobId } = target;
                 launched.push(jobId);
-                return ThreadId.make(jobId);
+                return worker.openReview(target);
               }),
             stop: () => Effect.undefined,
           },
@@ -233,6 +248,16 @@ it.effect(
       assert.isTrue(job.preparedByPlan);
       assert.strictEqual(job.threadId, job.jobId);
       assert.strictEqual(job.worker, null);
+      const threadId = job.threadId!;
+      const projection = yield* engine.getThreadProjection(threadId);
+      assert.strictEqual(projection.thread.projectId, projectId);
+      assert.strictEqual(projection.thread.worktreePath, job.worktreePath);
+      assert.strictEqual(projection.thread.branch, "loopy/checkout-" + job.jobId);
+      assert.strictEqual(projection.thread.runtimeMode, "approval-required");
+      assert.isEmpty(projection.messages);
+      assert.isEmpty(projection.runs);
+      assert.isEmpty(projection.providerThreads);
+      assert.isEmpty(yield* outbox.listByCommandId(CommandId.make("checkout-review-" + job.jobId)));
       assert.strictEqual(job.phase, "verified");
       assert.strictEqual(proof?.after.failed, 0);
       const work = (projectId: ProjectId) =>
@@ -242,6 +267,20 @@ it.effect(
       const fromWorker = yield* results({ kind: "thread", threadId: job.threadId! }, restored);
       assert.strictEqual(fromWorker[0]?.proof?.after.id, proof?.after.id);
       assert.isUndefined(fromWorker[0]?.job.assignment);
+      yield* engine.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("manual-follow-up"),
+        threadId,
+        messageId: MessageId.make("another-message"),
+        text: "Inspect a different branch.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      assert.lengthOf((yield* engine.getThreadProjection(threadId)).runs, 1);
+      const [afterTurn] = yield* results(home, restored);
+      assert.deepEqual(afterTurn, linked);
       const drafts = yield* BriefApps.make(reader).pipe(
         Effect.provide(Layer.mock(Bots.BotService)({ requireRevision: () => Effect.undefined })),
       );
@@ -271,7 +310,33 @@ it.effect(
       assert.strictEqual((yield* sql`SELECT day FROM morning_windows`).length, 1);
       assert.strictEqual((yield* sql`SELECT job_id FROM private_fixes`).length, 1);
       assert.strictEqual((yield* sql`SELECT id FROM checkout_runs`).length, 2);
-    }).pipe(Effect.provide(checkoutLayer)),
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          checkoutLayer,
+          Harness.layerWithRegistry(
+            { name: "morning-review" },
+            Registry.layerFromAdapters([
+              {
+                instanceId: replay,
+                driver: ProviderDriverKind.make("acpRegistry"),
+                getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+                planSelectionTransition: () =>
+                  Effect.succeed({ type: "apply_on_next_turn" as const }),
+                openSession: () => Effect.die("The user follow-up stops at the outbox"),
+              } as ProviderAdapterV2["Service"],
+            ]),
+            {
+              databaseLayer: Sqlite.layerMemory,
+              runEffectWorker: false,
+            },
+          ),
+          Layer.mock(ThreadLaunch.ThreadLaunchService)({
+            launch: () => Effect.die("A review cannot launch a provider"),
+          }),
+        ),
+      ),
+    ),
 );
 
 it.effect(
