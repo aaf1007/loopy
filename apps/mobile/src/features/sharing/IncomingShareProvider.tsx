@@ -267,6 +267,40 @@ function hasSharedImage(share: IncomingShareDraft): boolean {
   );
 }
 
+function setPresentation(next: typeof presentation) {
+  const changed = next.dismissedShareId !== presentation.dismissedShareId;
+  presentation = next;
+  if (changed) for (const listener of snapshotListeners) listener();
+}
+
+function dismissedImage() {
+  const share = snapshot.drafts[0];
+  return share && share.id === presentation.dismissedShareId && hasSharedImage(share)
+    ? share
+    : null;
+}
+
+export function useDismissedImage() {
+  return useSyncExternalStore(subscribeIncomingShares, dismissedImage);
+}
+
+export function resumeSharedImage(id: string) {
+  const image = dismissedImage();
+  if (
+    !rootNavigationRef.isReady() ||
+    image?.id !== id ||
+    deferredForLink === "loading" ||
+    deferredForLink?.has(id)
+  )
+    return;
+  const state = rootNavigationRef.getRootState();
+  const route = state?.routes[state.index];
+  if (route?.name !== "Home" && route?.name !== "Thread") return;
+  // A tablet can have an unrelated draft open alongside the thread list.
+  setPresentation({ presentedShareId: id, dismissedShareId: null });
+  openIncomingShare(image, { separateDraft: true });
+}
+
 function handPendingShareToOpenDraft(
   route: { readonly key: string; readonly params?: object },
   share: IncomingShareDraft,
@@ -280,7 +314,9 @@ function handPendingShareToOpenDraft(
   const handed = appAtomRegistry.get(handedSharesAtom);
   if (isPendingShare(routeShareId) || isPendingShare(handed[flowKey])) return "handled";
   if (Object.values(handed).includes(share.id)) return "handled";
-  if (share.destination) return "separate";
+  // Back from a picker can uncover a different, otherwise eligible project draft.
+  if (share.destination || (presentation.presentedShareId === share.id && hasSharedImage(share)))
+    return "separate";
 
   // A reopened draft may not have written to its flow yet. Its stored Home flag
   // is authoritative even while the bot list and project catalog are loading.
@@ -365,7 +401,7 @@ export function presentPendingIncomingShare(): void {
     deferredForLink = snapshot.isLoading
       ? "loading"
       : new Set(snapshot.drafts.map((draft) => draft.id));
-    if (presentation.presentedShareId) presentation = EMPTY_INCOMING_SHARE_PRESENTATION_STATE;
+    if (presentation.presentedShareId) setPresentation(EMPTY_INCOMING_SHARE_PRESENTATION_STATE);
     return;
   }
   if (share && deferredForLink?.has(share.id)) return;
@@ -378,20 +414,24 @@ export function presentPendingIncomingShare(): void {
     isShareSheetPresented: (isDraft && !separateDraft) || route?.name === "NewTaskProject",
     pendingShareId: share?.id ?? null,
   });
-  presentation = transition.state;
-  if (!transition.shareIdToPresent || !share) return;
+  setPresentation(transition.state);
+  if (transition.shareIdToPresent && share) openIncomingShare(share, { separateDraft });
+}
+
+function openIncomingShare(
+  share: IncomingShareDraft,
+  { separateDraft }: { separateDraft: boolean },
+) {
   const draftId = savedShareDraftId(share);
   // An unbound draft can select the last project and stage its image before Send.
   if (!draftId && (separateDraft || share.destination || hasSharedImage(share))) {
-    rootNavigationRef.dispatch(
-      StackActions.push("NewTaskProject", { incomingShareId: transition.shareIdToPresent }),
-    );
+    rootNavigationRef.dispatch(StackActions.push("NewTaskProject", { incomingShareId: share.id }));
     return;
   }
   rootNavigationRef.dispatch(
     selectWorkspaceDetail({
       name: "Thread",
-      params: { draft: { draftId, incomingShareId: transition.shareIdToPresent } },
+      params: { draft: { draftId, incomingShareId: share.id } },
     }),
   );
 }
@@ -472,7 +512,7 @@ export const incomingShareImports = makeIncomingShareImports({
   },
   leave: (target) => {
     // Cancellation keeps the inbox copy. Back must not immediately offer it again.
-    presentation = { presentedShareId: null, dismissedShareId: target.shareId };
+    setPresentation({ presentedShareId: null, dismissedShareId: target.shareId });
     rootNavigationRef.dispatch({
       ...CommonActions.goBack(),
       source: target.routeKey,

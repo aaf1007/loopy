@@ -49,6 +49,7 @@ import {
   deriveCenteredContentHorizontalPadding,
 } from "../../lib/layout";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { Button } from "../../components/ui/Button";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
 import type { SavedRemoteConnection } from "../../lib/connection";
@@ -114,6 +115,7 @@ import {
   useHomeProjectSections,
   type StartCheckoutChat,
 } from "./HomeWorktreeRows";
+import { resumeSharedImage, useDismissedImage } from "../sharing/IncomingShareProvider";
 import { BotHomes } from "./BotHomes";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
@@ -202,6 +204,22 @@ function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
 function renderHomeScrollView(props: ScrollViewProps) {
   // The list passes its content and ref in these props; keep the marker inside the real ScrollView.
   return <HomeScrollView {...props} />;
+}
+
+function PendingImage() {
+  const gt = useGT();
+  const image = useDismissedImage();
+  if (!image) return null;
+  return (
+    <View className="px-4 py-2">
+      <Button
+        size="inline"
+        tone="outline"
+        label={gt("Resume shared image")}
+        onPress={() => resumeSharedImage(image.id)}
+      />
+    </View>
+  );
 }
 
 export function HomeScreen(props: HomeScreenProps) {
@@ -762,6 +780,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 }
                 variant="plain"
               />
+              {props.visible && !hasSearchQuery ? <PendingImage /> : null}
               {bots}
               {emptyState.loading ? (
                 <View className="mt-4 items-center">
@@ -795,6 +814,7 @@ export function HomeScreen(props: HomeScreenProps) {
           onOpenWork={props.onOpenWork}
         />
       ) : null}
+      {props.visible && !hasSearchQuery ? <PendingImage /> : null}
       {bots}
       <HomeWorktreeHeader worktrees={worktrees} onStart={props.onNewThreadInProject} />
     </>

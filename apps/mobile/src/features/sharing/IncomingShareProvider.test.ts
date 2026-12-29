@@ -11,6 +11,7 @@ import {
   handedShareIdAtom,
   incomingShareImports,
   presentPendingIncomingShare,
+  resumeSharedImage,
   startIncomingShareInbox,
 } from "./IncomingShareProvider";
 
@@ -139,6 +140,49 @@ it("allows a new share after a link without importing the deferred image", async
     type: "PUSH",
     payload: { name: "NewTaskProject", params: { incomingShareId: "fresh" } },
   });
+  refresh();
+  stop();
+});
+
+it("resumes a dismissed screenshot once, only on request and never into the open draft", async () => {
+  const id = "resume-image";
+  const flow = setup({ draftId: "new-task:other" }, { ...screenshot, id });
+  const other = fixture.route;
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  const picker = {
+    type: "PUSH",
+    payload: { name: "NewTaskProject", params: { incomingShareId: id } },
+  };
+  expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith(picker);
+  fixture.dispatch.mockClear();
+  fixture.route = { name: "NewTaskProject", key: "picker", params: { incomingShareId: id } };
+  presentPendingIncomingShare();
+  fixture.route = { name: "Home", key: "root", params: {} };
+  presentPendingIncomingShare();
+  const refresh = startIncomingShareInbox();
+  await fixture.refresh;
+  resumeSharedImage("an-older-image");
+  fixture.route = { name: "ThreadLink", key: "verify", params: {} };
+  resumeSharedImage(id);
+  expect(fixture.dispatch).not.toHaveBeenCalled();
+
+  fixture.route = other;
+  appAtomRegistry.set(composerDraftsAtom, {
+    "new-task:other": { project, text: "keep", attachments: [] },
+  });
+  presentPendingIncomingShare();
+  resumeSharedImage(id);
+  resumeSharedImage(id);
+  expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith(picker);
+  expect(appAtomRegistry.get(handedShareIdAtom(flow))).toBeNull();
+  fixture.route = { name: "NewTaskProject", key: "picker", params: { incomingShareId: id } };
+  presentPendingIncomingShare();
+  fixture.route = other;
+  presentPendingIncomingShare();
+  expect(appAtomRegistry.get(handedShareIdAtom(flow))).toBeNull();
+  expect(fixture.dispatch).toHaveBeenCalledTimes(1);
   refresh();
   stop();
 });
