@@ -95,6 +95,21 @@ it("changes a reply's saved context only when its suggested time reads different
   expect(context(null)).toBe(original);
   expect(context(-7)).not.toBe(original);
   expect(context(-7)).not.toBe(context(-8));
+  const fromAnotherZone = (offsets?: Record<string, number>) =>
+    replyTimeContext(
+      { timeZone: "America/Los_Angeles", hostOffsetsMs: offsets },
+      calendar,
+      suggested,
+      booked,
+    );
+  const same = { [suggested]: -7 * 3_600_000, [booked]: -7 * 3_600_000 };
+  expect(fromAnotherZone(same)).toBe(context(-7));
+  expect(fromAnotherZone({ ...same, [booked]: -8 * 3_600_000 })).not.toBe(context(-7));
+  expect(fromAnotherZone()).not.toBe(context(null));
+  const partial = { [suggested]: same[suggested]! };
+  expect(fromAnotherZone(partial)).not.toBe(
+    replyTimeContext({ timeZone: zone, hostOffsetsMs: partial }, calendar, suggested, booked),
+  );
   const busy = (hour: number) =>
     replyTimeContext(
       { timeZone: zone, hostOffsetsMs: { [booked]: hour * 3_600_000 } },

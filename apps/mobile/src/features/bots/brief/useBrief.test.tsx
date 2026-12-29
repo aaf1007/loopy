@@ -335,6 +335,12 @@ it("shows the host's wall times on a phone with older clock rules", async () => 
     await view.model.open(task!);
   });
   host.botsBrief.mockResolvedValueOnce({ _tag: "Failure" });
+  host.botsBriefApps.mockResolvedValueOnce(
+    success({
+      ...apps,
+      hostOffsetsMs: { ...hostOffsetsMs, [suggested]: 9 * 3_600_000 },
+    }),
+  );
   const mail = view.model.items[0]!;
   const state = replyState(mail, view.model.context!);
   await act(async () => {
@@ -354,6 +360,30 @@ it("shows the host's wall times on a phone with older clock rules", async () => 
     ),
   );
   expect(node.textContent).toContain("Could not check Shop. Refresh or change sources.");
+
+  // A different zone name alone does not change either time in the reply.
+  zone(timeZone);
+  await show();
+  const sameMail = view.model.items[0]!;
+  const same = replyState(sameMail, view.model.context!);
+  const keep = same.change("keep", "unchanged time", null)!;
+  zone("America/La_Paz");
+  host.botsBriefDraft.mockResolvedValueOnce(
+    success({
+      ...keep.change,
+      source: keep.source,
+      entry: keep.entry,
+      entryRevision: 1,
+      version: 1,
+      title: "Request",
+      review: false,
+    }),
+  );
+  await act(async () => {
+    await view.model.onSave(sameMail, keep, same.reviewKey);
+  });
+  expect(host.botsBriefDraft).toHaveBeenCalledTimes(1);
+  expect(view.model.zone).toBe("America/La_Paz");
 
   zone(timeZone);
   view.request.sources = [];

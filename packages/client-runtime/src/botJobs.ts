@@ -127,9 +127,10 @@ export function replyTimeContext(
   suggested: string | undefined,
   bookedUntil: string | undefined,
 ): string {
-  const context = [timeZone, calendar?.key, calendar?.revision, suggested, bookedUntil];
-  if (!suggested || !bookedUntil || !hostOffsetsMs) return JSON.stringify(context);
-  // The same instant reads differently after a clock rule changes, so the reply needs a new look.
-  const offsets = [suggested, bookedUntil].map((at) => hostOffsetsMs[at]);
-  return JSON.stringify([...context, offsets]);
+  const context = [calendar?.key, calendar?.revision, suggested, bookedUntil];
+  if (!suggested || !bookedUntil || !hostOffsetsMs) return JSON.stringify([timeZone, ...context]);
+  const offsets = [hostOffsetsMs[suggested], hostOffsetsMs[bookedUntil]];
+  // The device zone affects the reply only if at least one time uses its clock rules.
+  const fallback = offsets.some((offset) => offset === undefined) ? timeZone : null;
+  return JSON.stringify([fallback, ...context, offsets]);
 }
