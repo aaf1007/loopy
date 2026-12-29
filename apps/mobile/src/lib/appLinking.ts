@@ -26,15 +26,29 @@ export function shouldHandleAppLink(url: string, cloudConfigured: boolean): bool
 const CLOUD_ONLY_LINK_PATH =
   /^[a-z][\w+.-]*:\/*(?:[^/]*\/--\/)?(?:connect-onboarding|settings\/(?:auth|waitlist))\/*$/i;
 
-/** Keep the published draft URLs while using the root thread screen. */
-export function restoreDraftLinkState(
-  state: PartialState<NavigationState> | undefined,
-  path: string,
-) {
+/**
+ * A thread URL may use encoded path segments. Guard the parsed destination so all
+ * pages beneath a thread wait for the same check before joining the workspace.
+ */
+export function threadLinkState(state: PartialState<NavigationState> | undefined, path: string) {
   const pathname = path.split("?")[0]?.replace(/^\/+|\/+$/g, "");
-  if (!state || !pathname || !/^new\/draft(?:\/|$)/.test(pathname)) return state;
+  if (!state || !pathname) return state;
   const target = state.routes.at(-1);
   if (!target) return state;
+  const draftLink = /^new\/draft(?:\/|$)/.test(pathname);
+  if (
+    !draftLink &&
+    (target.name === "Thread" ||
+      ((target.name.startsWith("Thread") || target.name.startsWith("Git")) &&
+        target.params &&
+        "threadId" in target.params))
+  ) {
+    return {
+      index: 1,
+      routes: [{ name: "Home" }, { name: "ThreadLink", params: { destination: target } }],
+    };
+  }
+  if (!draftLink) return state;
   const draft = target.params ?? {};
   const routes = state.routes.slice(0, -1);
   routes.push({ name: "Thread", params: { draft } });

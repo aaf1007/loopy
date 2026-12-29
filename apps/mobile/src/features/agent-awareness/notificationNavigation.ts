@@ -18,25 +18,34 @@ export function setAgentNotificationPathname(pathname: string): void {
  * thread already on screen, and taps (including the cold-start tap) open the
  * notification's deep link through `navigate`.
  */
-export function installAgentNotificationNavigation(navigate: (href: string) => void): () => void {
+export function installAgentNotificationNavigation(navigate: (href: string) => void) {
   const handledResponseIds = new Set<string>();
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
       Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen)),
   });
 
+  let received = false;
   const handleResponse = (response: Notifications.NotificationResponse): void => {
+    received = true;
     routeAgentNotificationResponseOnce({ handledResponseIds, response, navigate });
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
-  void consumeLastAgentNotificationResponse({
+  const initialResponse = consumeLastAgentNotificationResponse({
     getLastResponse: () => Notifications.getLastNotificationResponseAsync(),
     clearLastResponse: () => Notifications.clearLastNotificationResponseAsync(),
-    handleResponse,
+    handleResponse: (response) => {
+      // A live tap wins over an older response read during startup.
+      if (!received) handleResponse(response);
+    },
   });
 
-  return () => {
-    subscription.remove();
-    Notifications.setNotificationHandler(null);
+  return {
+    initialResponse,
+    receivedNotification: () => received,
+    dispose() {
+      subscription.remove();
+      Notifications.setNotificationHandler(null);
+    },
   };
 }

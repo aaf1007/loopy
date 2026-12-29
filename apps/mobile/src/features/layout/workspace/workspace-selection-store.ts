@@ -1,6 +1,5 @@
 import type { NavigationState } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
 import { environmentCatalog } from "../../../connection/catalog";
@@ -148,8 +147,8 @@ export function settingsLinkPage() {
  * chat beside the list instead of an empty detail column; a compact window opens on the list.
  * It waits for the first layout metrics as long as the workspace itself does.
  */
-export async function launchWorkspaceURL(): Promise<string | null> {
-  if (!REMEMBERS) return null;
+export async function launchWorkspaceThread(receivedNotification: () => boolean) {
+  if (!REMEMBERS || receivedNotification()) return null;
   const metrics = firstNativeLayoutMetrics(NATIVE_METRICS_TIMEOUT_MS);
   await hydrateWorkspaceSelections();
   const thread = selections.threads;
@@ -161,9 +160,14 @@ export async function launchWorkspaceURL(): Promise<string | null> {
     );
   }
   await metrics;
-  if (!thread || !workspaceHasColumns() || !workspaceSelectionCheck.thread(thread)) return null;
-  // createURL runs encodeURI over its path, which would encode each segment a second time.
-  return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
+  if (
+    !thread ||
+    receivedNotification() ||
+    !workspaceHasColumns() ||
+    !workspaceSelectionCheck.thread(thread)
+  )
+    return null;
+  return { environmentId: thread.environmentId, threadId: thread.threadId };
 }
 
 /** Whether the workspace shows its first detail page, directly above its list. */

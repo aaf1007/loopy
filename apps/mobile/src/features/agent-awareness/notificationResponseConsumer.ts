@@ -18,17 +18,17 @@ export async function consumeLastAgentNotificationResponse(input: {
   readonly getLastResponse: () => Promise<NotificationResponse | null>;
   readonly clearLastResponse: () => Promise<void>;
   readonly handleResponse: (response: NotificationResponse) => void;
-}): Promise<void> {
+}): Promise<"empty" | "received" | "failed"> {
   let response: NotificationResponse | null;
   try {
     response = await input.getLastResponse();
   } catch (cause) {
     console.error(new NotificationNavigationError({ operation: "read", cause }));
-    return;
+    return "failed";
   }
 
   if (!response) {
-    return;
+    return "empty";
   }
 
   try {
@@ -41,7 +41,7 @@ export async function consumeLastAgentNotificationResponse(input: {
         cause,
       }),
     );
-    return;
+    return "failed";
   }
 
   try {
@@ -55,4 +55,5 @@ export async function consumeLastAgentNotificationResponse(input: {
       }),
     );
   }
+  return "received";
 }

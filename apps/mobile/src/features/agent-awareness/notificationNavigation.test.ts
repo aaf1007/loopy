@@ -1,12 +1,24 @@
 import type { NotificationResponse } from "expo-notifications";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { installAgentNotificationNavigation } from "./notificationNavigation";
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
 import {
   extractAgentNotificationDeepLink,
   routeAgentNotificationResponseOnce,
 } from "./notificationPayload";
+
+const expo = vi.hoisted(() => ({
+  addNotificationResponseReceivedListener: vi.fn(
+    (_listener: (response: NotificationResponse) => void) => ({ remove: vi.fn() }),
+  ),
+  getLastNotificationResponseAsync: vi.fn<() => Promise<NotificationResponse | null>>(),
+  clearLastNotificationResponseAsync: vi.fn(async () => {}),
+  setNotificationHandler: vi.fn(),
+}));
+vi.mock("expo-notifications", () => expo);
+vi.mock("./androidNotifications", () => ({ setAndroidThreadOnScreen: vi.fn() }));
 
 function responseWithData(data: Record<string, unknown>, identifier = "notification-1") {
   return {
@@ -25,7 +37,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("does not let a late startup response replace a newer tap", async () => {
+  const initial = Promise.withResolvers<NotificationResponse>();
+  expo.getLastNotificationResponseAsync.mockReturnValueOnce(initial.promise);
+  const navigate = vi.fn();
+  const navigation = installAgentNotificationNavigation(navigate);
+  const listener = expo.addNotificationResponseReceivedListener.mock.lastCall![0];
+  listener(responseWithData({ deepLink: "/threads/b/new" }, "new") as NotificationResponse);
+  initial.resolve(responseWithData({ deepLink: "/threads/a/old" }, "old") as NotificationResponse);
+  await navigation.initialResponse;
+  expect(navigation.receivedNotification()).toBe(true);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith("/threads/b/new");
+  navigation.dispose();
+});
+
 describe("consumeLastAgentNotificationResponse", () => {
+  it("distinguishes an ordinary launch from a failed startup read before restoring a chat", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expo.getLastNotificationResponseAsync
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(null);
+    const failed = installAgentNotificationNavigation(vi.fn());
+    expect(await failed.initialResponse).toBe("failed");
+    failed.dispose();
+    const ordinary = installAgentNotificationNavigation(vi.fn());
+    expect(await ordinary.initialResponse).toBe("empty");
+    ordinary.dispose();
+  });
+
   it("reports routing failures before clearing the response", async () => {
     const cause = new Error("notification routing unavailable");
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);

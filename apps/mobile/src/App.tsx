@@ -56,7 +56,7 @@ import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
-import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
+import { shouldHandleAppLink, threadLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
 import {
@@ -68,10 +68,7 @@ import {
   resolvePendingNewTaskPromptLink,
   takeNewTaskPromptLink,
 } from "./features/prompt-links/newTaskPromptLink";
-import {
-  resolvePendingThreadPromptLink,
-  takeThreadPromptLink,
-} from "./features/prompt-links/threadPromptLink";
+import { resolvePendingThreadPromptLink } from "./features/prompt-links/threadPromptLink";
 import {
   disposeOnFoundationReplace,
   type FoundationHotModule,
@@ -94,16 +91,20 @@ import {
 } from "./features/settings/settings-navigation";
 import {
   hydrateWorkspaceSelections,
-  launchWorkspaceURL,
+  launchWorkspaceThread,
   recordWorkspaceSelections,
   settingsLinkPage,
 } from "./features/layout/workspace/workspace-selection-store";
-import { workspaceDetailLinkAction } from "./features/layout/workspace/workspace-detail-selection";
+import {
+  selectWorkspaceDetail,
+  workspaceDetailLinkAction,
+} from "./features/layout/workspace/workspace-detail-selection";
 import { NativeLayoutMetricsProvider } from "./native/native-layout-metrics";
 import {
   attachRootNavigation,
   flushRootNavigationQueue,
   linkToRootPath,
+  whenRootNavigationReady,
   rootNavigationRef,
 } from "./lib/rootNavigation";
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
@@ -127,9 +128,8 @@ const linkingConfig = {
 function getAppStateFromPath(path: string, options: Parameters<typeof getStateFromPath>[1]) {
   return pipe(
     getStateFromPath(path, options),
-    (state) => restoreDraftLinkState(state, path),
+    (state) => threadLinkState(state, path),
     (state) => restoreSettingsLinkState(state, settingsLinkPage()),
-    takeThreadPromptLink,
     takeNewTaskPromptLink,
     withoutPairingTarget,
     startDevAutoConnect,
@@ -147,12 +147,40 @@ const appLinking = {
   ],
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
-  getInitialURL: async () => (await Linking.getInitialURL()) ?? (await launchWorkspaceURL()),
+  getInitialURL: async () => {
+    const url = await Linking.getInitialURL();
+    if (url) return url;
+    // A remembered selection is local navigation. A notification can arrive without a URL.
+    if ((await notifications.initialResponse) !== "empty") return null;
+    const thread = await launchWorkspaceThread(notifications.receivedNotification);
+    if (thread) {
+      whenRootNavigationReady(() => {
+        if (
+          !notifications.receivedNotification() &&
+          rootNavigationRef.getCurrentRoute()?.name === "Home"
+        ) {
+          rootNavigationRef.dispatch(selectWorkspaceDetail({ name: "Thread", params: thread }));
+        }
+      });
+    }
+    return null;
+  },
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],
   ): ReturnType<typeof getActionFromState> => {
     const current = rootNavigationRef.isReady() ? rootNavigationRef.getRootState() : undefined;
+    const target = state.routes.at(-1);
+    if (target?.name === "ThreadLink") {
+      const home = current?.routes.find((route) => route.name === "Home");
+      return CommonActions.reset({
+        index: 1,
+        routes: [
+          { name: "Home", key: home?.key },
+          { name: target.name, params: target.params },
+        ],
+      });
+    }
     return (
       // Our router handles the selection; React Navigation's type only lists its own actions.
       (workspaceDetailLinkAction(state) as ReturnType<typeof getActionFromState>) ??
@@ -198,6 +226,7 @@ function handleNavigationReady(): void {
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
+const notifications = installAgentNotificationNavigation(linkToAppPath);
 const appServiceDisposers = [
   installUiRuntimeMemoryWarningGc(),
   subscribeComposerDraftModelReconciliation({
@@ -213,7 +242,7 @@ const appServiceDisposers = [
   installThreadOutboxDelivery(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
-  installAgentNotificationNavigation(linkToAppPath),
+  notifications.dispose,
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
