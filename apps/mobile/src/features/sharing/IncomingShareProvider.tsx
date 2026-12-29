@@ -221,6 +221,7 @@ interface IncomingShareSnapshot {
 let snapshot: IncomingShareSnapshot = { drafts: [], isLoading: true };
 const snapshotListeners = new Set<() => void>();
 let presentation = EMPTY_INCOMING_SHARE_PRESENTATION_STATE;
+let deferredForLink: ReadonlySet<string> | "loading" | null = null;
 
 // Only the draft that accepted a handoff may import it.
 const handedSharesAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(
@@ -260,6 +261,12 @@ function savedShareDraftId(share: IncomingShareDraft): string | undefined {
   });
 }
 
+function hasSharedImage(share: IncomingShareDraft): boolean {
+  return share.attachments.some(
+    (attachment) => attachment.type === "image" || attachment.mimeType.startsWith("image/"),
+  );
+}
+
 function handPendingShareToOpenDraft(
   route: { readonly key: string; readonly params?: object },
   share: IncomingShareDraft,
@@ -281,11 +288,7 @@ function handPendingShareToOpenDraft(
   const draftKey = readNewTaskFlowState(flowKey).draftKey ?? routeDraftId;
   const current = draftKey ? getComposerDraftSnapshot(draftKey) : null;
   if (current?.bot?.home) return "separate";
-  if (
-    share.attachments.some(
-      (attachment) => attachment.type === "image" || attachment.mimeType.startsWith("image/"),
-    )
-  ) {
+  if (hasSharedImage(share)) {
     const project =
       current?.project && appAtomRegistry.get(environmentProjects.projectAtom(current.project));
     if (!project || project.isScratch) return "separate";
@@ -355,6 +358,17 @@ export function presentPendingIncomingShare(): void {
   if (!state) return;
   const route = state.routes[state.index];
   const share = snapshot.drafts[0];
+  // The persisted inbox can load on either side of ThreadLink's access check.
+  // Hold those shares until Home without diverting a later, intentional share.
+  if (route?.name === "Home") deferredForLink = null;
+  if (route?.name === "ThreadLink" || deferredForLink === "loading") {
+    deferredForLink = snapshot.isLoading
+      ? "loading"
+      : new Set(snapshot.drafts.map((draft) => draft.id));
+    if (presentation.presentedShareId) presentation = EMPTY_INCOMING_SHARE_PRESENTATION_STATE;
+    return;
+  }
+  if (share && deferredForLink?.has(share.id)) return;
   const isDraft = isDraftThreadRoute(route);
   let separateDraft = false;
   if (route && isDraft && share && presentation.dismissedShareId !== share.id) {
@@ -367,7 +381,8 @@ export function presentPendingIncomingShare(): void {
   presentation = transition.state;
   if (!transition.shareIdToPresent || !share) return;
   const draftId = savedShareDraftId(share);
-  if (!draftId && (separateDraft || share.destination)) {
+  // An unbound draft can select the last project and stage its image before Send.
+  if (!draftId && (separateDraft || share.destination || hasSharedImage(share))) {
     rootNavigationRef.dispatch(
       StackActions.push("NewTaskProject", { incomingShareId: transition.shareIdToPresent }),
     );

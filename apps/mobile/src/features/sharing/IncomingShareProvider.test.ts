@@ -92,6 +92,69 @@ function setup(draft: object, share: IncomingShareDraft = screenshot) {
   return newTaskFlowKey(fixture.route)!;
 }
 
+it.each(["after", "before"] as const)(
+  "defers an older share loaded %s the linked thread opens until the user returns Home",
+  async (when) => {
+    const id = `pending-${when}`;
+    const flow = setup({ draftId: "new-task:other" }, { ...screenshot, id });
+    const unrelated = fixture.route;
+    fixture.route = { name: "ThreadLink", key: "verify", params: {} };
+    if (when === "after") presentPendingIncomingShare();
+    const stop = startIncomingShareInbox();
+    if (when === "before") await fixture.refresh;
+    fixture.route = { name: "Thread", key: "linked", params: { threadId: "linked" } };
+    presentPendingIncomingShare();
+    await fixture.refresh;
+    fixture.route = unrelated;
+    appAtomRegistry.set(composerDraftsAtom, {
+      "new-task:other": { project, text: "mine", attachments: [] },
+    });
+    presentPendingIncomingShare();
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    expect(appAtomRegistry.get(handedShareIdAtom(flow))).toBeNull();
+
+    fixture.route = { name: "Home", key: "root", params: {} };
+    presentPendingIncomingShare();
+    presentPendingIncomingShare();
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({
+      type: "PUSH",
+      payload: { name: "NewTaskProject", params: { incomingShareId: id } },
+    });
+    stop();
+  },
+);
+
+it("allows a new share after a link without importing the deferred image", async () => {
+  setup({}, { ...screenshot, id: "deferred" });
+  fixture.route = { name: "ThreadLink", key: "verify", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  fixture.route = { name: "Thread", key: "linked", params: { threadId: "linked" } };
+  presentPendingIncomingShare();
+  expect(fixture.dispatch).not.toHaveBeenCalled();
+  fixture.shares.unshift({ ...screenshot, id: "fresh", createdAt: "2026-10-23T00:00:00Z" });
+  const refresh = startIncomingShareInbox();
+  await fixture.refresh;
+  expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({
+    type: "PUSH",
+    payload: { name: "NewTaskProject", params: { incomingShareId: "fresh" } },
+  });
+  refresh();
+  stop();
+});
+
+it("requires a project before staging a screenshot after a cold start", async () => {
+  setup({}, { ...screenshot, id: "cold" });
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({
+    type: "PUSH",
+    payload: { name: "NewTaskProject", params: { incomingShareId: "cold" } },
+  });
+  stop();
+});
+
 it.each([
   { kind: "Home", draft: { project, bot: { id: "bot", home: true } } },
   { kind: "scratch", draft: { project: { ...project, projectId: ProjectId.make("scratch") } } },
