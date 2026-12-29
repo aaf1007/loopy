@@ -13,6 +13,7 @@ import {
   FixProposal,
   type FixReceipt,
   type FixLocation,
+  type LearnedCheckRef,
   type FixWorkRequest,
   type FixWorkItem,
   type FixResult,
@@ -32,6 +33,7 @@ import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
 import * as MorningReviews from "../MorningReviews.ts";
 import * as BriefReader from "../BriefReader.ts";
+import { keptCheck } from "../LearnedNotes.ts";
 import * as Checks from "./CheckoutChecks.ts";
 import { CheckoutError } from "./Checkout.ts";
 import * as Jobs from "./FixStore.ts";
@@ -355,6 +357,29 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     }
     return { job: yield* expire(job), proof: null };
   });
+  /** Kept repairs whose three browser checks still match the files on disk. */
+  const kept = Effect.fn("PrivateFixes.kept")(function* (botId: string) {
+    const refs: LearnedCheckRef[] = [];
+    for (const saved of yield* jobs.kept(botId)) {
+      const current = yield* result(saved).pipe(Effect.orElseSucceed(() => null));
+      if (current?.job.phase !== "kept" || current.job.access !== "repair" || !current.proof)
+        continue;
+      const { checkId, revision, finishedAt, baseSha } = current.proof.after;
+      const { projectId, jobId } = current.job;
+      refs.push(
+        keptCheck({
+          kind: "checkout",
+          test: checkId,
+          passedAt: finishedAt,
+          projectId,
+          jobId,
+          baseSha,
+          revision,
+        }),
+      );
+    }
+    return refs;
+  });
   const cancel = Effect.fn("PrivateFixes.cancel")(function* (job: FixJob) {
     if (!fixRunning(job.phase) || (job.phase === "stopping" && job.reason === null))
       return yield* conflict();
@@ -634,6 +659,8 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     );
   return {
     action,
+    kept,
+    keptChanges: jobs.keptChanges,
     directory,
     preview,
     feed,
@@ -647,6 +674,8 @@ export type Service = Effect.Success<typeof make>;
 
 export const unavailableService: Service = {
   directory: (source) => source,
+  kept: () => Effect.succeed([]),
+  keptChanges: Stream.empty,
   action: () => Effect.fail(Authority.unsupported()),
   preview: () => Effect.fail(Authority.unsupported()),
   feed: () => Stream.fail(Authority.unsupported()),

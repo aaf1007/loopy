@@ -35,6 +35,8 @@ export const ProjectRepair = Schema.Struct({
   worktreePath: Schema.NullOr(Schema.String),
   before: Schema.NullOr(ProjectObservation),
   lastCheck: Schema.optionalKey(ProjectObservation),
+  /** The passing file the user chose to keep. Cleared once a later check sees another version. */
+  kept: Schema.optionalKey(ProjectObservation),
   phase: Schema.Literals(["pending", "starting", "launched", "interrupted", "dismissed"]),
   threadId: Schema.NullOr(ThreadId),
   runId: Schema.NullOr(RunId),
@@ -62,7 +64,7 @@ export type RepairItem = typeof RepairItem.Type;
 export const RepairAction = Schema.Union([
   Schema.Struct({ action: Schema.Literal("propose"), request: RepairProposal }),
   Schema.Struct({
-    action: Schema.Literals(["approve", "dismiss", "stop", "check"]),
+    action: Schema.Literals(["approve", "dismiss", "stop", "check", "keep"]),
     id: ProjectRepair.fields.id,
   }),
 ]);

@@ -380,11 +380,8 @@ it.live("attributes a newly authorized edit to its own session, including unknow
 it.live("only shows passing checks in the directory while the checkout still matches", () =>
   Effect.gen(function* () {
     const s = yield* setup;
-    const ref = yield* s.action({
-      ...request,
-      origin: home,
-      worker: { id: "0b5078fa-b618-423d-aa13-8e9e1b3e98b0", revision: 1 },
-    });
+    const worker = { id: "0b5078fa-b618-423d-aa13-8e9e1b3e98b0", revision: 1 };
+    const ref = yield* s.action({ ...request, origin: home, worker });
     yield* s.action({ ...ref, action: "approve" }, "tablet");
     yield* Deferred.await(s.launched);
     assert.strictEqual((yield* s.snapshot(home))[0]?.job.approvedByDevice, "tablet");
@@ -395,10 +392,21 @@ it.live("only shows passing checks in the directory while the checkout still mat
       Stream.runHead,
     );
     assert.deepEqual((yield* directoryRow(s)).bots[0]?.checkout?.status, { passed: 3 });
+    assert.deepEqual(yield* s.kept(worker.id), [], "Verified is not kept");
+    const { job } = (yield* s.snapshot(home))[0]!;
+    yield* s.action({ action: "keep", jobId: ref.jobId, revision: job.revision });
+    const [lesson] = yield* s.kept(worker.id);
+    assert.deepInclude(lesson, {
+      kind: "checkout",
+      jobId: ref.jobId,
+      projectId: request.projectId,
+    });
+    assert.deepEqual(yield* s.kept(home.id), [], "The worker learns, not the Home that asked");
     yield* s.fs.writeFileString(
       s.file(ref.jobId),
       s.html.replace(original, "subtotalCents >= 5100"),
     );
+    assert.deepEqual(yield* s.kept(worker.id), []);
     assert.strictEqual((yield* directoryRow(s)).bots[0]?.checkout?.status, "stale");
     assert.notProperty((yield* s.snapshot(home))[0]!.job, "approvedByDevice");
     s.access.worker = false;

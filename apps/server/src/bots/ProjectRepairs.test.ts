@@ -172,6 +172,13 @@ it.effect("claims once, shows the original run, and checks only a completed work
     assert.ok(review && review.job.phase === "launched");
     assert.deepEqual(review.job.lastCheck, after);
     assert.deepEqual((yield* (yield* Store.make).get(id)).lastCheck, after);
+    const owner = request.origin.kind === "home" ? request.origin.id : "";
+    assert.deepEqual(yield* api.kept(owner), [], "A passing check alone is not kept");
+    yield* api.action({ action: "keep", id });
+    const [lesson] = yield* api.kept(owner);
+    assert.deepInclude(lesson, { kind: "file", jobId: id, revision: after.revision });
+    assert.deepEqual(yield* api.source(id, lesson!.test), request.check);
+    assert.isNull(yield* api.source(id, after.revision));
     state.permission = false;
     assert.isTrue(yield* Effect.isFailure(check));
     assert.deepEqual(

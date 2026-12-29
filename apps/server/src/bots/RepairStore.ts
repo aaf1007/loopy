@@ -72,7 +72,8 @@ export const make = Effect.gen(function* () {
         : yield* sql`UPDATE project_repairs SET phase=${job.phase},worker_id=${job.threadId},payload=${payload}
           WHERE id=${job.id} AND phase=${expected} RETURNING id`;
     if (!rows.length) return yield* conflict();
-    const keys = workerId ? [origin, "thread:" + workerId] : [origin];
+    const keys = [origin, "kept"];
+    if (workerId) keys.push("thread:" + workerId);
     if (job.origin.kind === "home") keys.push("homes");
     yield* sql.afterCommit(updates.invalidate(keys));
     return job;
@@ -98,6 +99,15 @@ export const make = Effect.gen(function* () {
     return yield* Effect.forEach(rows, (row) => decode(row.payload));
   }).pipe(Effect.mapError(storage));
 
+  /** Kept results whose lessons belong to this bot: the worker, or the Home that asked without one. */
+  const kept = Effect.fn("RepairStore.kept")(function* (botId: string) {
+    const rows = yield* sql<{ payload: string }>`SELECT payload FROM project_repairs
+      WHERE json_extract(payload,'$.kept') IS NOT NULL AND phase='launched'
+        AND COALESCE(json_extract(payload,'$.worker.id'),json_extract(payload,'$.origin.id'))=${botId}
+      ORDER BY created_at DESC,rowid DESC LIMIT 8`;
+    return yield* Effect.forEach(rows, (row) => decode(row.payload));
+  }, Effect.mapError(storage));
+
   const startingIds = sql<{
     id: string;
   }>`SELECT id FROM project_repairs WHERE phase='starting'`.pipe(
@@ -111,6 +121,8 @@ export const make = Effect.gen(function* () {
     save,
     at,
     startingIds,
+    kept,
+    keptChanges: updates.stream(["kept"], Effect.void),
     homes: updates.stream(["homes"], homes),
     observe: (location: FixLocation) => updates.stream([fixLocationKey(location)], at(location)),
   };
