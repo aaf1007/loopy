@@ -43,15 +43,20 @@ export const readRegular = Effect.fn("Checkout.readRegular")(function* (
   return bytes;
 }, Effect.scoped);
 
-export const makeRepository = Effect.fn("Repository.make")(function* (maxOutputBytes = 16_384) {
+export const makeRepository = Effect.fn("Repository.make")(function* (
+  maxOutputBytes = 16_384,
+  mode: "project" | "sample" = "project",
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const vcs = yield* VcsProcess.VcsProcess;
+  const localGit = mode === "sample" && path.sep === "/" && (yield* fs.exists("/usr/bin/git"));
 
   const git = Effect.fn("Checkout.git")(function* (cwd: string, ...args: ReadonlyArray<string>) {
     const result = yield* vcs.run({
       operation: "Checkout.inspect",
-      command: "git",
+      command: localGit ? "/usr/bin/git" : "git",
+      ...(localGit ? { envMode: "replace" as const } : {}),
       args: [
         "--no-pager",
         "--no-replace-objects",
@@ -61,11 +66,22 @@ export const makeRepository = Effect.fn("Repository.make")(function* (maxOutputB
         "-c",
         "gc.auto=0",
         "-c",
+        "maintenance.auto=false",
+        "-c",
         "submodule.recurse=false",
         ...args,
       ],
       cwd,
       env: {
+        ...(localGit
+          ? {
+              PATH: "/usr/bin:/bin",
+              LC_ALL: "C",
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_CONFIG_GLOBAL: "/dev/null",
+              GIT_ATTR_NOSYSTEM: "1",
+            }
+          : {}),
         GIT_OPTIONAL_LOCKS: "0",
         GIT_NO_LAZY_FETCH: "1",
         GIT_ALLOW_PROTOCOL: "",
@@ -132,13 +148,13 @@ export const makeRepository = Effect.fn("Repository.make")(function* (maxOutputB
       return yield* new CheckoutError({ code: "unsafe_workspace" });
     return { root, cwd, worktree, gitDir, baseSha };
   });
-  return { git, directory, locate };
+  return { git, directory, locate, localGit };
 });
 
 export const makeWorkspace = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const { git, directory, locate } = yield* makeRepository();
+  const { git, directory, locate, localGit } = yield* makeRepository(16_384, "sample");
   const inspect = Effect.fn("Checkout.inspect")(
     function* (workspaceRoot: string, target?: CheckoutTarget) {
       const { root, cwd, worktree, gitDir, baseSha } = yield* locate(workspaceRoot, target);
@@ -187,8 +203,68 @@ export const makeWorkspace = Effect.gen(function* () {
     },
     Effect.mapError(CheckoutError.wrap("unsafe_workspace")),
   );
+  // Unattended work only accepts a plain local sample. Inspect metadata before invoking Git.
+  const preparationSetup = Effect.fn("Checkout.preparationSetup")(
+    function* (root: string) {
+      if (!localGit) return yield* new CheckoutError({ code: "unsafe_workspace" });
+      yield* directory(root);
+      const common = path.join(root, ".git");
+      const identity = yield* directory(common);
+      for (const part of [
+        "refs",
+        "refs/heads",
+        "refs/heads/loopy",
+        "logs",
+        "logs/refs",
+        "logs/refs/heads",
+        "logs/refs/heads/loopy",
+        "worktrees",
+        "objects",
+        "objects/info",
+        "objects/pack",
+      ]) {
+        const location = path.join(common, part);
+        if (yield* fs.exists(location)) yield* directory(location);
+      }
+      for (const part of [
+        "commondir",
+        "config.worktree",
+        "objects/info/alternates",
+        "objects/info/http-alternates",
+      ]) {
+        if (yield* fs.exists(path.join(common, part)))
+          return yield* new CheckoutError({ code: "unsafe_workspace" });
+      }
+      const config = Buffer.from(yield* readRegular(path.join(common, "config"), 4096)).toString();
+      const lines = config
+        .split(/\r?\n/u)
+        .map((line) => line.trim().toLowerCase())
+        .filter(Boolean);
+      if (
+        lines[0] !== "[core]" ||
+        !lines
+          .slice(1)
+          .every((line) =>
+            /^(?:repositoryformatversion\s*=\s*0|bare\s*=\s*false|(?:filemode|logallrefupdates|ignorecase|precomposeunicode)\s*=\s*(?:true|false))$/u.test(
+              line,
+            ),
+          )
+      )
+        return yield* new CheckoutError({ code: "unsafe_workspace" });
+      const source = yield* preflight(root);
+      return {
+        baseSha: source.baseSha,
+        identity: hash([source.worktreeId, identity, config].join("\0")),
+      };
+    },
+    Effect.mapError(CheckoutError.wrap("unsafe_workspace")),
+  );
+
   const prepare = Effect.fn("Checkout.prepare")(
-    function* (target: CheckoutTarget) {
+    function* (
+      target: CheckoutTarget,
+      authorize: Effect.Effect<void, CheckoutError> = Effect.void,
+    ) {
       const source = yield* preflight(target.workspaceRoot);
       if (
         source.baseSha !== target.baseSha ||
@@ -198,6 +274,7 @@ export const makeWorkspace = Effect.gen(function* () {
         return yield* new CheckoutError({ code: "unsafe_workspace" });
       yield* directory(path.dirname(target.worktreePath));
       // Materialize only the approved bytes. Checkout and filters must not run project code.
+      yield* authorize;
       yield* git(
         target.workspaceRoot,
         "worktree",
@@ -210,7 +287,9 @@ export const makeWorkspace = Effect.gen(function* () {
         target.baseSha,
       );
       yield* directory(target.worktreePath);
+      yield* authorize;
       yield* git(target.worktreePath, "read-tree", target.baseSha);
+      yield* authorize;
       yield* fs.writeFileString(path.join(target.worktreePath, fileName), source.html, {
         flag: "wx",
       });
@@ -220,7 +299,7 @@ export const makeWorkspace = Effect.gen(function* () {
     },
     Effect.mapError(CheckoutError.wrap("unsafe_workspace")),
   );
-  return { inspect, prepare, preflight };
+  return { inspect, prepare, preflight, preparationSetup };
 });
 
 export const replaceCondition = Effect.fn("Checkout.replaceCondition")(

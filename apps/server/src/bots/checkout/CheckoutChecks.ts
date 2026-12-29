@@ -120,7 +120,11 @@ export const make = Effect.gen(function* () {
   });
   const inspect = (target: CheckoutTarget) => workspace.inspect(target.workspaceRoot, target);
   const execute = Effect.fn("CheckoutChecks.execute")(
-    function* (target: CheckoutTarget, baseline: CheckoutRun | null) {
+    function* (
+      target: CheckoutTarget,
+      baseline: CheckoutRun | null,
+      authorize: Effect.Effect<void, CheckoutError> = Effect.void,
+    ) {
       const before = yield* inspect(target);
       if (
         baseline
@@ -131,6 +135,7 @@ export const make = Effect.gen(function* () {
       if (baseline) yield* checkCaptures(baseline);
       const id = yield* random.uuidV4();
       const startedAt = DateTime.formatIso(yield* DateTime.now);
+      yield* authorize;
       const result = yield* Browser.probe(before.html);
       const current = yield* inspect(target);
       if (current.worktreeId !== before.worktreeId || current.revision !== before.revision)
@@ -151,6 +156,7 @@ export const make = Effect.gen(function* () {
       if (baseline && !comparable({ baseline, after: record }))
         return yield* invalid("inconsistent");
       const payload = yield* encodeRun(record);
+      yield* authorize;
       yield* sql.withTransaction(
         Effect.gen(function* () {
           yield* sql`INSERT INTO checkout_runs (id,job_id,payload) VALUES (${id},${target.jobId},${payload})`;
@@ -233,8 +239,9 @@ export const make = Effect.gen(function* () {
   const rerun = Effect.fn("CheckoutChecks.rerun")(function* (
     target: CheckoutTarget,
     baselineId: string,
+    authorize?: Effect.Effect<void, CheckoutError>,
   ) {
-    return yield* execute(target, yield* load(target, baselineId));
+    return yield* execute(target, yield* load(target, baselineId), authorize);
   });
   const tryCase = Effect.fn("CheckoutChecks.tryCase")(
     function* (target: CheckoutTarget, afterId: string, subtotal: CheckoutSubtotal) {
@@ -264,7 +271,9 @@ export const make = Effect.gen(function* () {
     prepare: workspace.prepare,
     tryCase,
     preflight: workspace.preflight,
-    baseline: (target: CheckoutTarget) => execute(target, null),
+    preparationSetup: workspace.preparationSetup,
+    baseline: (target: CheckoutTarget, authorize?: Effect.Effect<void, CheckoutError>) =>
+      execute(target, null, authorize),
     repair,
     rerun,
     review,

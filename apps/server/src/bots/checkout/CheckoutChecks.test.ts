@@ -129,3 +129,49 @@ it.live(
       assert.strictEqual(yield* fs.readFileString(mainFile), html);
     }).pipe(Effect.provide(layer)),
 );
+
+it.live("stops before the next worktree write when the agreement is revoked", () =>
+  Effect.gen(function* () {
+    const { target, check, fs, path, mainFile, html } = yield* checkoutFixture(false);
+    const job = { ...target, jobId: "3b8eacec-329a-4376-96e9-aeaf6e063f8b" };
+    let seen = 0;
+    const authorize = Effect.suspend(() =>
+      ++seen < 3 ? Effect.void : Effect.fail(new CheckoutError({ code: "stale" })),
+    );
+    const error = yield* check.prepare(job, authorize).pipe(Effect.flip);
+    assert.strictEqual(error.code, "stale");
+    assert.strictEqual(seen, 3);
+    assert.isTrue(yield* fs.exists(path.join(job.worktreePath, ".git")));
+    assert.isFalse(yield* fs.exists(path.join(job.worktreePath, "checkout.html")));
+    assert.strictEqual(yield* fs.readFileString(mainFile), html);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.live(
+  "refuses unattended preparation when the sample has repository overrides or redirected metadata",
+  () =>
+    Effect.gen(function* () {
+      const { fs, git, path, target, check } = yield* checkoutFixture(false);
+      if (path.sep !== "/" || !(yield* fs.exists("/usr/bin/git"))) return;
+      const inspect = check.preparationSetup(target.workspaceRoot);
+      const first = yield* inspect;
+      assert.strictEqual(first.baseSha, target.baseSha);
+      const config = path.join(target.workspaceRoot, ".git", "config");
+      const clean = yield* fs.readFileString(config);
+      for (const key of [
+        "remote.origin.url",
+        "filter.fixture.clean",
+        "include.path",
+        "core.hooksPath",
+        "credential.helper",
+      ]) {
+        yield* git("config", "--local", key, "unused");
+        assert.strictEqual((yield* inspect.pipe(Effect.flip)).code, "unsafe_workspace", key);
+        yield* fs.writeFileString(config, clean);
+      }
+      const links = path.join(target.workspaceRoot, ".git", "worktrees");
+      yield* fs.symlink(path.dirname(target.workspaceRoot), links);
+      assert.strictEqual((yield* inspect.pipe(Effect.flip)).code, "unsafe_workspace");
+      assert.isFalse(yield* fs.exists(target.worktreePath));
+    }).pipe(Effect.provide(layer)),
+);
