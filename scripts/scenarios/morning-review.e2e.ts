@@ -197,7 +197,7 @@ test(
       await expect(button("Read morning brief")).toBeEnabled();
       await runPromise(info.cleanup);
       await screen
-        .getByText("Plan details are hidden. Check access or revoke the plan to start over.")
+        .getByText("Plan details are hidden. To set up a new plan, revoke this one first.")
         .waitFor();
       await expect(reply).toHaveCount(0);
       await expect(button("Read morning brief")).toHaveCount(0);

@@ -197,7 +197,12 @@ function ReplyEditor({ item, context, busy, onEdit, onSave }: Props) {
                 {saved ? gt("Discard the saved draft and your edits?") : gt("Discard your edits?")}
               </Text>
               <View className="flex-row flex-wrap gap-2">
-                <Button disabled={busy} label={gt("Cancel")} onPress={() => setDiscard(null)} />
+                <Button
+                  disabled={busy}
+                  label={gt("Cancel")}
+                  tone="outline"
+                  onPress={() => setDiscard(null)}
+                />
                 <Button
                   disabled={busy}
                   tone="danger"
@@ -218,6 +223,7 @@ function ReplyEditor({ item, context, busy, onEdit, onSave }: Props) {
               />
               <Button
                 disabled={busy}
+                tone="outline"
                 label={gt("Discard")}
                 onPress={() => setDiscard(state.reviewKey)}
               />

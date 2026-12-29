@@ -115,7 +115,7 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
                   {gt("Discard unsaved replies? Kept replies stay on this host.")}
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
-                  <Button label={gt("Cancel")} onPress={() => setConfirm(false)} />
+                  <Button label={gt("Cancel")} tone="outline" onPress={() => setConfirm(false)} />
                   <Button label={gt("Discard")} tone="danger" onPress={onClose} />
                 </View>
               </View>
@@ -288,6 +288,7 @@ function Panel(
         />
         {selected && (
           <Button
+            tone="outline"
             label={hasResult ? gt("Change sources") : gt("Clear selection")}
             disabled={busy}
             onPress={() => {

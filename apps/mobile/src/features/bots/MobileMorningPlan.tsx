@@ -110,7 +110,7 @@ function MorningTerms(props: Props) {
         <Scope {...props} plan={plan} />
       ) : (
         <Text accessibilityRole="alert">
-          {gt("Plan details are hidden. Check access or revoke the plan to start over.")}
+          {gt("Plan details are hidden. To set up a new plan, revoke this one first.")}
         </Text>
       )}
       <PlanControls

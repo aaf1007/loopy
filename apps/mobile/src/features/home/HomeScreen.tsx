@@ -240,13 +240,13 @@ function PendingImage() {
           onPressAction={({ nativeEvent }) => selectDismissedImage(nativeEvent.event)}
         >
           <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8}>
-            <Chip label={label} trailingIcon="chevron.down" selected />
+            <Chip label={label} trailingIcon="chevron.down" />
           </Pressable>
         </Menu>
       )}
       <Button
         size="inline"
-        tone="outline"
+        tone="contrast"
         label={gt("Resume shared image")}
         onPress={() => resumeSharedImage(image.id, image.createdAt)}
       />

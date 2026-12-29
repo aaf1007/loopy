@@ -459,12 +459,13 @@ export function MorningPlan({
     if (!matches || data.error) return gt("Check the owner and source permissions.");
     if (!data.isSuccess) return gt("Checking…");
     if (current?.state === "paused") return gt("Plan paused");
-    if (restricted) return gt("Check access");
+    if (restricted) return null;
     if (plan?.state !== "active") return gt("Test data · Nothing scheduled");
     return plan.checkoutSetup
       ? gt("Test data · Prepare at 7:30 AM · Brief at 8 AM")
       : gt("On demand · Test data · Each fix needs approval.");
   };
+  const description = status();
   return (
     <div className="grid min-w-0 gap-2" role="region" aria-label={gt("Morning plan")}>
       <div className="flex items-center gap-2">
@@ -481,11 +482,11 @@ export function MorningPlan({
           <XIcon />
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">{status()}</p>
+      {description && <p className="text-xs text-muted-foreground">{description}</p>}
       {!owner || !matches || !data.isSuccess || data.error ? null : restricted ? (
         <>
           <p role="alert">
-            {gt("Plan details are hidden. Check access or revoke the plan to start over.")}
+            {gt("Plan details are hidden. To set up a new plan, revoke this one first.")}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <RevokePlan
