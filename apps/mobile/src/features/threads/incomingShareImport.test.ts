@@ -391,6 +391,38 @@ describe("incoming share imports", () => {
     },
   );
 
+  it.each([
+    { next: destination, release: false },
+    { next: { ...destination, projectId: "project-2" }, release: true },
+    { next: { ...destination, environmentId: "env-2" }, release: true },
+  ])(
+    "only shares the abandoned reservation with a matching project $next",
+    async ({ next, release }) => {
+      const first = Promise.withResolvers<"created">();
+      const second = Promise.withResolvers<"existing">();
+      const { deps, imports, watch } = setup({
+        reserve: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      });
+      watch(importTarget()).unmount();
+      const target = importTarget({ flowKey: "flow-b", draftKey: "draft-b", destination: next });
+      watch(target);
+      const pruned = imports.prune(new Set(["flow-b"]));
+      first.resolve("created");
+      await pruned;
+      if (release) second.reject(new Error("Reserved for another project"));
+      else second.resolve("existing");
+      await imports.settled(target);
+      if (release) {
+        await imports.cancel(target);
+        expect(deps.release).toHaveBeenCalledExactlyOnceWith("share-1", destination);
+        expect(deps.mergeIntoDraft).not.toHaveBeenCalled();
+      } else {
+        expect(deps.release).not.toHaveBeenCalled();
+        expect(deps.mergeIntoDraft).toHaveBeenCalledExactlyOnceWith("draft-b", expect.anything());
+      }
+    },
+  );
+
   it("retains the reservation of a share already written to its draft", async () => {
     const { deps, imports, drafts, watch } = setup();
     drafts.set("draft-a", { text: "mine", attachments: [], importedShareIds: ["share-1"] });

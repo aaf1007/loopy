@@ -215,10 +215,14 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
         // may already protect an attachment in a recovered project draft.
         if (
           reservation === "created" &&
-          !entry.superseded &&
           !entry.needsRestore &&
           !entry.backup?.importedShareIds?.includes(shareId) &&
-          !Array.from(entries.values()).some((other) => other.target.shareId === shareId)
+          !Array.from(entries.values()).some(
+            ({ target }) =>
+              target.shareId === shareId &&
+              target.destination.environmentId === destination.environmentId &&
+              target.destination.projectId === destination.projectId,
+          )
         ) {
           await deps.release(shareId, destination);
         }
