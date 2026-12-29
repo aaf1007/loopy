@@ -13,6 +13,7 @@ import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { openBotPanel, type BotPanel } from "./botPanel";
+import { BotChecks } from "./LearnedChecks";
 import { useBotWrite } from "./useBots";
 
 type NoteDraft = { text: string; projectId: ProjectId | null; version?: string };
@@ -223,6 +224,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
           <ul>{archived.map(row)}</ul>
         </details>
       )}
+      <BotChecks environmentId={environmentId} botId={document.id} />
     </>
   );
 }
