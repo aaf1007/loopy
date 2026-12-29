@@ -197,7 +197,11 @@ export function CheckSuggestion({
       {check.status === "suggested" ? (
         <Suggestion key={check.key} check={check} bot={bot} learned={learned} />
       ) : (
-        <p role="status">{gt("Check saved for {bot}", { bot })}</p>
+        <p role="status">
+          {check.status === "active" && check.current
+            ? gt("Check saved for {bot}", { bot })
+            : gt("{bot} isn’t using this check. It needs a new pass.", { bot })}
+        </p>
       )}
       <Failure>{learned.error}</Failure>
       <div>
@@ -230,7 +234,7 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
     <li className="grid gap-2 border-b py-3 last:border-0">
       {status === "active" && (
         <span role="status" className="text-xs font-medium">
-          {check.current
+          {check.status === "active" && check.current
             ? gt("In use")
             : check.projectTitle === null
               ? gt("Not in use · project unavailable")

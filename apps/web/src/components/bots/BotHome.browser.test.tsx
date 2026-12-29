@@ -1388,6 +1388,11 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
     },
   ]);
   await expect.element(offer.getByText("Check saved for Bolt")).toBeVisible();
+  await act(async () =>
+    publish([{ ...saved, text: "Ask for this check", current: false }], state.revision),
+  );
+  await expect.element(offer.getByText(/isn’t using this check/)).toBeVisible();
+  await act(async () => publish([{ ...saved, text: "Ask for this check" }], state.revision));
 
   await button("Manage checks").click();
   const memory = page.getByRole("region", { name: "Reusable checks", exact: true });
