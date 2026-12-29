@@ -30,6 +30,7 @@ const time = (at: string) => new Date(at).toLocaleString();
 function Conditions({ check, bot }: { check: LearnedCheck; bot: string }) {
   const gt = useGT();
   const file = check.check;
+  const passed = { time: time(check.passedAt) };
   return (
     <div className="grid gap-1 text-xs leading-5 text-muted-foreground wrap-anywhere">
       <span>
@@ -57,22 +58,27 @@ function Conditions({ check, bot }: { check: LearnedCheck; bot: string }) {
         </span>
       )}
       <span>
-        {gt("Last passed {time} · started from {commit}", {
-          time: time(check.passedAt),
-          commit: check.baseSha.slice(0, 8),
-        })}
+        {check.passedIn === "worktree"
+          ? gt("Passed in the private worktree at {time}", passed)
+          : check.passedIn === "project"
+            ? gt("Passed in the project folder at {time}", passed)
+            : gt("Last passed {time}", passed)}
       </span>
-      {check.setup && (
-        <span>
-          {gt("Test {test} · Setup {setup}", {
-            test: check.test.slice(0, 8),
-            setup: check.setup.id.slice(0, 8),
-          })}
-          {check.approvedSetupId && check.approvedSetupId !== check.setup.id && (
-            <> · {gt("Previously {setup}", { setup: check.approvedSetupId.slice(0, 8) })}</>
-          )}
-        </span>
-      )}
+      <details>
+        <summary className="w-fit cursor-pointer text-foreground">{gt("Test details")}</summary>
+        <div>{gt("Base commit {commit}", { commit: check.baseSha.slice(0, 8) })}</div>
+        {check.setup && (
+          <span>
+            {gt("Test {test} · Setup {setup}", {
+              test: check.test.slice(0, 8),
+              setup: check.setup.id.slice(0, 8),
+            })}
+            {check.approvedSetupId && check.approvedSetupId !== check.setup.id && (
+              <> · {gt("Previously {setup}", { setup: check.approvedSetupId.slice(0, 8) })}</>
+            )}
+          </span>
+        )}
+      </details>
     </div>
   );
 }
@@ -316,7 +322,7 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
       {status === "active" && (
         <span role="status" className="text-xs font-medium">
           {check.status === "active" && check.current
-            ? gt("In use")
+            ? gt("Note in use")
             : check.projectTitle === null
               ? gt("Not in use · project unavailable")
               : gt("Not in use · needs a new pass")}
@@ -361,8 +367,8 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
           }
         >
           {seen.passed
-            ? gt("File check passed at {time}", { time: time(seen.checkedAt) })
-            : gt("File check failed at {time}", { time: time(seen.checkedAt) })}
+            ? gt("Passed in the project folder at {time}", { time: time(seen.checkedAt) })
+            : gt("Failed in the project folder at {time}", { time: time(seen.checkedAt) })}
         </p>
       )}
       {draft === null && (
@@ -380,7 +386,7 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
               )}
               {readable && check.current && (
                 <Button size="xs" variant="outline" disabled={pending} onClick={() => void run()}>
-                  {gt("Check file")}
+                  {gt("Check project file")}
                 </Button>
               )}
               <Button
@@ -647,7 +653,9 @@ export function SavedCheckPicker({
       }}
     >
       <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={label}>
-        <SelectValue>{selected?.check.path ?? label}</SelectValue>
+        <SelectValue>
+          {selected ? gt("Saved check · {file}", { file: selected.check.path }) : label}
+        </SelectValue>
       </SelectTrigger>
       <SelectPopup alignItemWithTrigger={false}>
         {options.map(({ key, check }) => (

@@ -18,6 +18,7 @@ export const LearnedCheckRef = Schema.Struct({
   baseSha,
   revision: Digest,
   passedAt: IsoDateTime,
+  passedIn: Schema.optionalKey(Schema.Literals(["worktree", "project"])),
   viewport: Schema.optionalKey(CheckoutRun.fields.viewport),
 });
 export type LearnedCheckRef = typeof LearnedCheckRef.Type;

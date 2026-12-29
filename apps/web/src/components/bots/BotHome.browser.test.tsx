@@ -1317,6 +1317,7 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
     baseSha: job.baseSha,
     revision: passed.revision,
     passedAt: passed.checkedAt,
+    passedIn: "worktree" as const,
     check,
   };
   const version = "54732691-050d-4234-8abc-52619e2a12f2";
@@ -1414,9 +1415,10 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
 
   await button("Manage checks").click();
   const memory = page.getByRole("region", { name: "Reusable checks", exact: true });
-  await expect.element(memory.getByText("In use", { exact: true })).toBeVisible();
-  await button("Check file").click();
-  await expect.element(memory.getByText(/File check failed at/)).toBeVisible();
+  await expect.element(memory.getByText("Note in use", { exact: true })).toBeVisible();
+  await button("Check project file").click();
+  await expect.element(memory.getByText(/Passed in the private worktree/)).toBeVisible();
+  await expect.element(memory.getByText(/Failed in the project folder/)).toBeVisible();
   await button("Edit").click();
   const edit = memory.getByRole("textbox", { name: "What the bot should remember" });
   await edit.fill("My newer wording");

@@ -54,7 +54,7 @@ test(
     const card = screen.getByRole("region", "Project repair");
     const suggestion = card.getByRole("region", "Reusable check", { exact: true });
     const memory = screen.getByRole("region", "Reusable checks", { exact: true });
-    const inUse = memory.getByText("In use", { exact: true });
+    const inUse = memory.getByText("Note in use", { exact: true });
     const file = screen.getByRole("textbox", "File path");
     const text = screen.getByRole("textbox", "Exact text");
     const checkFile = screen.getByRole("checkbox", "Check a file");
@@ -119,8 +119,9 @@ test(
       await button("Manage checks").click();
       await expect(inUse).toBeVisible();
       await expect(memory.getByText(note)).toBeVisible();
-      await memory.getByRole("button", "Check file").click();
-      await expect(memory.getByText(/File check failed at/)).toBeVisible();
+      await memory.getByRole("button", "Check project file").click();
+      await expect(memory.getByText(/Passed in the private worktree/)).toBeVisible();
+      await expect(memory.getByText(/Failed in the project folder/)).toBeVisible();
       await app.screenshot("memory-check-on-original");
       await memory.getByRole("button", "Forget").click();
       await expect(memory.getByText(/No saved checks/)).toBeVisible();
@@ -173,6 +174,7 @@ test(
       await expect(checkFile).not.toBeChecked();
       await picker.click();
       await screen.getByRole("option", `${check.path} · ${check.text}`).click();
+      await expect(picker).toContainText(`Saved check · ${check.path}`);
       await expect(file).toHaveValue(check.path);
       await expect(text).toHaveValue(check.text);
       await expect(screen.getByRole("combobox", "File condition")).toContainText("Must contain");

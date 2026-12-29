@@ -24,7 +24,11 @@ import { checkId } from "./checkout/CheckoutBrowser.ts";
 /** Identify a kept result by its project and exact test, so a repeat of the same check is not offered twice. */
 export type KeptCheck = LearnedCheckRef & { conditions: string };
 export function keptCheck(kept: Omit<KeptCheck, "key">): KeptCheck {
-  return { ...kept, key: hash(JSON.stringify([kept.projectId, kept.kind, kept.test])) };
+  return {
+    ...kept,
+    passedIn: "worktree",
+    key: hash(JSON.stringify([kept.projectId, kept.kind, kept.test])),
+  };
 }
 export const fileTest = ({ path, expectation, text }: ProjectCheck) =>
   hash(JSON.stringify([path, expectation, text]));
@@ -131,7 +135,9 @@ function applyLearnedChange(
     case "renew": {
       const { access, baseSha, revision, passedAt } = change;
       return notes.map((note) =>
-        note === current ? { ...note, access, baseSha, revision, passedAt } : note,
+        note === current
+          ? { ...note, access, baseSha, revision, passedAt, passedIn: "project" as const }
+          : note,
       );
     }
   }

@@ -315,6 +315,7 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     };
     yield* checkAndKeep(id);
     const early = (yield* read()).checks[0]!;
+    assert.strictEqual(early.passedIn, "worktree");
     yield* setCommand("make test");
     assert.deepEqual(yield* rows(), [], "A pass under other commands was never approved");
     assert.strictEqual((yield* decide(early, "accept").pipe(Effect.flip)).code, "conflict");
@@ -359,6 +360,7 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
       status: "active",
       current: true,
       passedAt: later,
+      passedIn: "project",
       baseSha: "d".repeat(40),
     });
     state.permission = false;
