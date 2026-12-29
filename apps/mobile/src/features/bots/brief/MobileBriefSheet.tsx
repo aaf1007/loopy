@@ -130,7 +130,11 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
                 <>
                   <Text accessibilityLiveRegion="polite">{warning}</Text>
                   {active && host?.entry.enabled && !connected && (
-                    <Button label={gt("Reconnect")} onPress={() => retry(environmentId)} />
+                    <Button
+                      tone="contrast"
+                      label={gt("Reconnect")}
+                      onPress={() => retry(environmentId)}
+                    />
                   )}
                 </>
               ) : missing ? (

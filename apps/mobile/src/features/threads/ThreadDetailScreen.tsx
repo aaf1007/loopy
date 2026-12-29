@@ -171,11 +171,12 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
-import type {
-  PendingApproval,
-  PendingUserInput,
-  ThreadFeedEntry,
-  ThreadFeedLatestRun,
+import {
+  feedWithoutHomeApproval,
+  type PendingApproval,
+  type PendingUserInput,
+  type ThreadFeedEntry,
+  type ThreadFeedLatestRun,
 } from "../../lib/threadActivity";
 import { PendingApprovalCard } from "./PendingApprovalCard";
 import { ComposerErrorNotice } from "./ComposerErrorNotice";
@@ -952,7 +953,11 @@ function ThreadDetailBody(
     agentsSegment !== null ||
     devicePreviews.length > 0 ||
     browserTabs.tabs.length > 0;
-  const selectedThreadFeed = props.selectedThreadFeed;
+  const selectedThreadFeed = feedWithoutHomeApproval(
+    props.selectedThreadFeed,
+    props.activePendingApproval,
+    props.selectedThread.bot?.home === true,
+  );
   const homeSelection = props.draftMode ? props.draftMode.home : props.selectedThread.bot;
   const jumpEntryId = useThreadMessageJump({
     threadKey: selectedThreadKey,
@@ -1563,7 +1568,7 @@ function ThreadDetailBody(
                   threadId={props.selectedThread.id}
                   detailRef={props.selectedThreadDetailRef}
                   workspaceRoot={props.threadCwd}
-                  feed={props.selectedThreadFeed}
+                  feed={selectedThreadFeed}
                   pendingHandoff={props.pendingHandoff}
                   statusLines={statusLines}
                   worktreeSetup={props.worktreeSetup}

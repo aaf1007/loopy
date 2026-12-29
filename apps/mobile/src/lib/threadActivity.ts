@@ -1,3 +1,4 @@
+import { homeLaunchPrompt } from "@t3tools/client-runtime/state/home-launch-approval";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
@@ -354,6 +355,28 @@ export function workEntryRowLabel(
       : null);
   if (expanded) return preview?.trim() ? truncate(preview, WORK_LOG_LABEL_MAX_LENGTH) : entry.label;
   return preview ? compactWorkEntryText(preview) || entry.label : entry.label;
+}
+
+export function feedWithoutHomeApproval(
+  feed: readonly ThreadFeedEntry[],
+  approval: PendingApproval | null,
+  botHome: boolean,
+): readonly ThreadFeedEntry[] {
+  if (!approval || !homeLaunchPrompt(approval, botHome)) return feed;
+  return feed.flatMap((entry): readonly ThreadFeedEntry[] => {
+    if (entry.type !== "activity-group") return [entry];
+    const activities = entry.activities.filter(
+      ({ projectedItem: { item } }) =>
+        !(
+          item.type === "approval_request" &&
+          item.status === "waiting" &&
+          item.requestId === approval.requestId &&
+          item.prompt === approval.detail
+        ),
+    );
+    if (activities.length === entry.activities.length) return [entry];
+    return activities.length ? [{ ...entry, activities }] : [];
+  });
 }
 
 type ThreadFeedActivityGroup = Extract<ThreadFeedEntry, { readonly type: "activity-group" }>;

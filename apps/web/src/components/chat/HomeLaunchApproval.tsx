@@ -21,19 +21,15 @@ export function HomeLaunchApproval({ prompt, children }: { prompt: string; child
       className="mt-2 flex w-full min-w-0 max-w-[24.375rem] flex-col gap-3 rounded-bubble bg-(--conversation-bubble) p-3 text-sm text-foreground wrap-anywhere sm:px-4.25 sm:py-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-foreground/8 pb-2.5 text-muted-foreground">
+        <span className="font-medium text-warning-foreground">
+          <T>Needs approval</T>
+        </span>
         {bot ? (
-          <>
-            <span>
-              <T>Requested by</T>
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background px-2 py-1 font-medium text-foreground shadow-xs">
-              <BotAvatar avatar={bot.avatar} size={20} />
-              <bdi>{bot.name}</bdi>
-            </span>
-          </>
-        ) : (
-          <T>Waiting for approval</T>
-        )}
+          <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background px-2 py-1 font-medium text-foreground shadow-xs">
+            <BotAvatar avatar={bot.avatar} size={20} />
+            <bdi>{bot.name}</bdi>
+          </span>
+        ) : null}
       </div>
       <div data-approval-detail="complete" className="flex min-w-0 flex-col gap-2 select-text">
         <div

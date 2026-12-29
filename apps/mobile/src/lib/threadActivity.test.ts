@@ -24,6 +24,7 @@ import {
   threadFeedCompactionLabels,
   createThreadFeedCache,
   deriveThreadFeedPresentation,
+  feedWithoutHomeApproval,
   feedReplyIsInProgress,
   messageFoldRunId,
   terminalAnswerIds,
@@ -2170,6 +2171,51 @@ describe("streamed feed updates", () => {
     expect(showsDelegation(steps[2]!)).toBe(true);
     expect(showsDelegation(steps[3]!)).toBe(false);
   });
+});
+
+it("hides only the activity for the exact live Home card, and keeps history after it closes", () => {
+  const createdAt = "2026-06-20T00:00:02.000Z";
+  const detail = "Start a thread in Shop (/Shop)?";
+  const approval = {
+    requestId: RuntimeRequestId.make("bot-home-launch:mcp:one"),
+    requestKind: "permission",
+    createdAt,
+    detail,
+    responseCapability: "live",
+    options: [
+      { decision: "accept", label: "Start thread" },
+      { decision: "decline", label: "Decline" },
+    ],
+  } as const;
+  const request = {
+    ...base("launch", createdAt, 2),
+    type: "approval_request",
+    status: "waiting",
+    completedAt: null,
+    requestId: approval.requestId,
+    requestKind: "permission",
+    prompt: detail,
+  } as const;
+  const feed = buildThreadFeed([projected(request, 0)]);
+  expect(feed).toHaveLength(1);
+  expect(feedWithoutHomeApproval(feed, approval, true)).toEqual([]);
+  expect(feedWithoutHomeApproval(feed, approval, false)).toBe(feed);
+  expect(feedWithoutHomeApproval(feed, null, true)).toBe(feed);
+  const other = { ...approval, requestId: RuntimeRequestId.make("bot-home-launch:mcp:two") };
+  expect(feedWithoutHomeApproval(feed, other, true)).toEqual(feed);
+  expect(feedWithoutHomeApproval(feed, { ...approval, detail: "Changed scope" }, true)).toEqual(
+    feed,
+  );
+  expect(feedWithoutHomeApproval(feed, { ...approval, supportsFeedback: true }, true)).toBe(feed);
+  const work = buildThreadFeed([projected(command(), 0), projected(request, 1)]);
+  const remaining = feedWithoutHomeApproval(work, approval, true);
+  expect(
+    remaining.flatMap((row) =>
+      row.type === "activity-group"
+        ? row.activities.map((activity) => activity.projectedItem.item.id)
+        : [],
+    ),
+  ).toEqual(["item-command"]);
 });
 
 it.each([false, true])(

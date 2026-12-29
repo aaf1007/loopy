@@ -113,8 +113,8 @@ function HomeLaunchApproval(
   return (
     <View className="w-full min-w-0 max-w-[390px] self-start gap-3 rounded-[20px] bg-grouped-card p-3.5">
       <View className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <Text textRole="footnote" className="font-t3-medium text-foreground-secondary">
-          <T>Approval needed</T>
+        <Text textRole="footnote" className="font-t3-medium text-warning-foreground">
+          <T>Needs approval</T>
         </Text>
         {access.bot ? (
           <View

@@ -78,6 +78,7 @@ it.each([
     using card = mount(render(respond));
     expect(card.text()).not.toMatch(/permission|Start a thread in/);
     for (const text of [
+      "Needs approval",
       "Scout",
       "Shop (US)",
       task,

@@ -103,6 +103,7 @@ test(
       await submit(request);
       await button("Decline").waitFor({ timeout: 15000 });
       const approval = screen.getByRole("group", "Start project thread");
+      await expect(approval).toContainText("Needs approval");
       await expect(approval).toContainText("Scout");
       await expect(approval).toContainText("Shop");
       await expect(approval).toContainText("devReplay");
