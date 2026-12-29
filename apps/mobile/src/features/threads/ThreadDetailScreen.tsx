@@ -1708,7 +1708,14 @@ function ThreadDetailBody(
               {/* No paddingTop here: the overlay's measured height becomes the
                 list's bottom inset, so any padding above the pill/composer
                 pushes the resting content floor up by the same amount. */}
-              <View onLayout={handleComposerOverlayLayout} className="w-full">
+              <View
+                onLayout={handleComposerOverlayLayout}
+                className={
+                  jobs.notice || homeSelection?.home || jobs.lead || jobs.daily
+                    ? "w-full bg-screen android:bg-thread-canvas"
+                    : "w-full"
+                }
+              >
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
