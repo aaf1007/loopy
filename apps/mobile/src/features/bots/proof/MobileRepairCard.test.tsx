@@ -68,7 +68,7 @@ const screenshot = {
 const { calls } = serverEnvironment.repairAction as unknown as ReturnType<typeof hostCommand>;
 const handlers = { onOpenThread: vi.fn(), onReturn: vi.fn(), onRefresh: vi.fn() };
 const view = (
-  value: Job,
+  value: RepairItem["job"],
   status: RepairItem["status"] = null,
   threadId: ThreadId | null = home,
 ) => (
@@ -101,6 +101,18 @@ it("approves without opening the worker", async () => {
   expect(card.button("Decline")!.disabled).toBe(true);
   await calls[0]!.succeed({ id: job.id });
   expect(handlers.onOpenThread).not.toHaveBeenCalled();
+});
+
+it("lets the host's running state enable Stop even before the approval reply arrives", async () => {
+  using card = mount(view(job));
+  await card.tap("Approve once");
+  card.rerender(view(launched, "running"));
+  expect(card.button("Stop")?.disabled).toBe(false);
+  await card.tap("Stop");
+  expect(calls[1]?.input).toEqual({ action: "stop", id: job.id });
+  await calls[1]!.refuse();
+  await calls[0]!.succeed({});
+  expect(card.text()).toContain("confirm Stop");
 });
 
 it("withdraws approval at the deadline before the host says so", () => {
@@ -144,6 +156,8 @@ it("asks for the current result after another device decides first, and shows wh
   expect(card.text()).not.toContain("Approved on");
   card.rerender(view({ ...launched, approvedByDevice: "desktop" }, "running"));
   expect(card.text()).toContain("Approved on desktop");
+  expect(card.text()).not.toContain("This request changed");
+  card.rerender(view({ phase: "restricted", id: job.id, createdAt: job.createdAt }, null));
   expect(card.text()).not.toContain("This request changed");
   expect(card.button("Approve once")).toBeUndefined();
   expect(card.button("Stop")).toBeDefined();

@@ -1,4 +1,4 @@
-import type { BotSummary } from "@t3tools/contracts";
+import { fixRunning, type BotSummary, type FixJob, type RepairItem } from "@t3tools/contracts";
 
 export type HomeJob = BotSummary["checkout"] | BotSummary["repair"] | BotSummary["dailyCheck"];
 export type HomeJobStatus = NonNullable<HomeJob>["status"];
@@ -37,4 +37,12 @@ export function attentionFor(status: HomeJobStatus | undefined) {
     status === "stale" ||
     status === "unavailable"
   );
+}
+
+// The feed can confirm a running worker before its approval RPC returns. The next stage needs
+// independent actions so a delayed response cannot disable Stop or overwrite its outcome.
+export function jobActionKey(job: FixJob | RepairItem["job"]) {
+  if (!("jobId" in job)) return job.id + (job.phase === "pending" ? "/consent" : "/worker");
+  const stage = job.phase === "proposed" ? "consent" : fixRunning(job.phase) ? "working" : "result";
+  return job.jobId + "/" + stage;
 }

@@ -137,9 +137,23 @@ it("waits for a confirmed host decision before naming the approving device", asy
   expect(card.text()).not.toContain("Approved on");
   card.rerender(view({ revision: 5, approvedByDevice: "tablet" }, proof));
   expect(card.text()).toContain("Approved on tablet");
+  card.rerender(view({ revision: 6, phase: "stale" }, null));
+  expect(card.text()).not.toContain("This request changed");
   expect(card.button("Approve once")).toBeUndefined();
   card.setAccess({ connected: false });
   expect(card.text()).not.toContain("Approved on");
+});
+
+it("lets the host's running state enable Stop even before the approval reply arrives", async () => {
+  using card = mount(view(proposal, null, null));
+  await card.tap("Approve once");
+  card.rerender(view({ revision: 5, phase: "checking" }, null));
+  expect(card.button("Stop")?.disabled).toBe(false);
+  await card.tap("Stop");
+  expect(calls[1]?.input).toEqual({ action: "stop", jobId: job.jobId, revision: 5 });
+  await calls[1]!.refuse();
+  await calls[0]!.succeed({});
+  expect(card.text()).toContain("confirm the stop");
 });
 
 it("withdraws approval at the deadline before the host says so", () => {

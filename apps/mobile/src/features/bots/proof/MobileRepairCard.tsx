@@ -1,3 +1,4 @@
+import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -52,7 +53,7 @@ export interface MobileRepairCardProps {
 export function MobileRepairCard(props: MobileRepairCardProps) {
   const ready = useHostReady(props.environmentId, serverEnvironment.repairAction);
   if (!ready) return <HostUnavailable />;
-  return <Card key={props.item.job.id} {...props} />;
+  return <Card key={jobActionKey(props.item.job)} {...props} />;
 }
 
 function Card(props: MobileRepairCardProps) {
@@ -83,9 +84,7 @@ function Card(props: MobileRepairCardProps) {
   const stop = <Button label={gt("Stop")} disabled={pending} onPress={() => void act("stop")} />;
   // Once the run has ended there is no stop left to confirm.
   const issue =
-    failure &&
-    !(failure.action === "approve" && job.phase !== "restricted" && job.approvedByDevice) &&
-    (failure.action !== "stop" || running) ? (
+    failure && (failure.action !== "stop" || running) ? (
       <Notice tone="danger" message={failure.message} />
     ) : null;
   if (job.phase === "restricted")

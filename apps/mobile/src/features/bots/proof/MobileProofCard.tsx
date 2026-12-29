@@ -1,3 +1,4 @@
+import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   fixRunning,
@@ -49,7 +50,7 @@ export interface MobileProofCardProps {
 export function MobileProofCard(props: MobileProofCardProps) {
   const ready = useHostReady(props.environmentId, serverEnvironment.privateFixAction);
   if (!ready) return <HostUnavailable />;
-  return <Card key={props.result.job.jobId} {...props} />;
+  return <Card key={jobActionKey(props.result.job)} {...props} />;
 }
 
 function Card(props: MobileProofCardProps) {
@@ -223,9 +224,7 @@ function Card(props: MobileProofCardProps) {
           </Actions>
         </View>
       ) : null}
-      {failure &&
-      !(failure.action === "approve" && job.approvedByDevice) &&
-      (failure.action !== "stop" || active) ? (
+      {failure && (failure.action !== "stop" || active) ? (
         <Notice tone="danger" message={failure.message} />
       ) : null}
       {proof ? (

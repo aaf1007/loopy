@@ -90,9 +90,7 @@ export function RepairCard({
   const src = preview._tag === "Success" ? preview.url : null;
   const running = job.phase === "starting" || repairRunActive(status);
   const busy = pending || !host || host.connection.phase !== "connected";
-  const [approving, setApproving] = useState(false);
   const action = async (name: "stop" | "check" | "approve" | "dismiss") => {
-    setApproving(name === "approve");
     const accepted = await submit({ action: name, id: job.id });
     if (!accepted && name === "approve" && job.phase === "pending")
       refreshApproval(environmentId, job.origin, "repair");
@@ -102,7 +100,7 @@ export function RepairCard({
       {gt("Stop")}
     </Button>
   );
-  const issue = error && !(approving && job.phase !== "restricted" && job.approvedByDevice) && (
+  const issue = error && (
     <p role="alert" className="text-xs text-destructive-foreground">
       {error}
     </p>

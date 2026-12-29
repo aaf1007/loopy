@@ -1196,8 +1196,14 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
     ),
   );
   const actions: RepairAction[] = [];
+  const receipt = Promise.withResolvers<void>();
   using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
     actions.push(input);
+    if (input.action === "approve")
+      return Effect.as(
+        Effect.promise(() => receipt.promise),
+        { id },
+      );
     return Effect.succeed({ id });
   });
   await using _app = await renderApp(homePath);
@@ -1221,6 +1227,8 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   await expect.element(button("Open in Code")).toBeVisible();
   await expect.element(page.getByText("Waiting for you", { exact: true }).first()).toBeVisible();
   await expect.element(page.getByText("Approved on mobile")).toBeVisible();
+  expect(button("Stop").element()).not.toBeDisabled();
+  await act(async () => receipt.resolve());
   const headline = page.getByRole("region", { name: "Project repair" }).getByRole("status");
   for (const passed of [false, true]) {
     await act(async () =>
@@ -1834,10 +1842,14 @@ it("keeps one approval, progress and verified card in the same Home with the use
     stages({ results: [proposal] }, { results: [running] }, { results: [fix] }),
   );
   const commands: FixAction[] = [];
+  const receipt = Promise.withResolvers<void>();
   using _action = answerRpc(WS_METHODS.privateFixAction, (input: FixAction) => {
     commands.push(input);
     return Effect.as(
-      Effect.sync(() => start.resolve()),
+      Effect.promise(() => {
+        start.resolve();
+        return receipt.promise;
+      }),
       {
         jobId: proposal.job.jobId,
         revision: 2,
@@ -1894,6 +1906,8 @@ it("keeps one approval, progress and verified card in the same Home with the use
   await expect.element(request.getByRole("button", { name: "Review request" })).toBeVisible();
   await expect.element(card.getByRole("button", { name: "Stop" })).toBeVisible();
   await checkNarrowActions("Stop");
+  expect(card.getByRole("button", { name: "Stop", exact: true }).element()).not.toBeDisabled();
+  await act(async () => receipt.resolve());
   await request.getByRole("button", { name: "Cancel" }).click();
   await editor.click();
   await act(async () => {

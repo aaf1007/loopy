@@ -1,3 +1,4 @@
+import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
@@ -1713,7 +1714,7 @@ function CheckoutRow({
   if (row.kind === "repair")
     return (
       <RepairCard
-        key={row.value.job.id}
+        key={jobActionKey(row.value.job)}
         thread={row.thread}
         item={row.value}
         onOpenThread={onOpenThread}
@@ -1722,7 +1723,7 @@ function CheckoutRow({
   return (
     <div className="@container min-w-0 text-sm">
       <FixCard
-        key={row.value.job.jobId}
+        key={jobActionKey(row.value.job)}
         thread={row.thread}
         value={row.value}
         compact={row.compact}
