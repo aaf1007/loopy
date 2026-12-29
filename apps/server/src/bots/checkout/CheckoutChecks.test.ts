@@ -157,8 +157,12 @@ it.live(
       const first = yield* inspect;
       assert.strictEqual(first.baseSha, target.baseSha);
       const config = path.join(target.workspaceRoot, ".git", "config");
+      yield* git("config", "--local", "branch.loopy/8951402a.t3-merge-base", "main");
+      assert.strictEqual((yield* inspect).identity, first.identity);
       const clean = yield* fs.readFileString(config);
       for (const key of [
+        "branch.loopy/8951402a.t3-merge-base",
+        "branch.loopy/8951402a.merge",
         "remote.origin.url",
         "filter.fixture.clean",
         "include.path",

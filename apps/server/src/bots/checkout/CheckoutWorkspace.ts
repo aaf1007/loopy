@@ -240,6 +240,13 @@ export const makeWorkspace = Effect.gen(function* () {
         .split(/\r?\n/u)
         .map((line) => line.trim().toLowerCase())
         .filter(Boolean);
+      // A Loopy thread appends its base marker. It cannot change how Git operates on the sample.
+      while (
+        /^\[branch "loopy\/[0-9a-f]{8}"\]$/u.test(lines.at(-2) ?? "") &&
+        lines.at(-1) === "t3-merge-base = main"
+      ) {
+        lines.splice(-2);
+      }
       if (
         lines[0] !== "[core]" ||
         !lines
@@ -254,7 +261,7 @@ export const makeWorkspace = Effect.gen(function* () {
       const source = yield* preflight(root);
       return {
         baseSha: source.baseSha,
-        identity: hash([source.worktreeId, identity, config].join("\0")),
+        identity: hash([source.worktreeId, identity, ...lines].join("\0")),
       };
     },
     Effect.mapError(CheckoutError.wrap("unsafe_workspace")),
