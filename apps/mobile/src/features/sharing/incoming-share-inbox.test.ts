@@ -76,6 +76,22 @@ describe("IncomingShareInbox", () => {
     expect(persisted.has(item.id)).toBe(true);
   });
 
+  it("discards a selected earlier item only while both the selection and the newest share still match", async () => {
+    const { inbox, persisted } = createHarness();
+    const head = draft("latest");
+    const earlier = draft("earlier", "2026-07-15T08:00:00.000Z");
+    persisted.set(head.id, head);
+    persisted.set(earlier.id, earlier);
+    const newer = draft("latest", "2026-07-17T08:00:00.000Z");
+    expect(await inbox.discard(earlier, newer)).toEqual([head, earlier]);
+    expect(await inbox.discard({ ...earlier, createdAt: head.createdAt }, head)).toEqual([
+      head,
+      earlier,
+    ]);
+    expect(await inbox.discard(earlier, head)).toEqual([head]);
+    expect([...persisted.values()]).toEqual([head]);
+  });
+
   it("coalesces a replay of an already-persisted native handoff", async () => {
     const buildDraft = vi.fn(async ({ id, createdAt }) => ({
       draft: draft(id, createdAt),

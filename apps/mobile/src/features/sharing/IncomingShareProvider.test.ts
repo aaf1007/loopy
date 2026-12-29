@@ -223,6 +223,42 @@ it("keeps every dismissed image closed when discarding a newer share", async () 
   stop();
 });
 
+it("can resume or discard the older of two dismissed images without reopening the newer one", async () => {
+  const first = { ...screenshot, id: "first-held" };
+  const second = { ...screenshot, id: "second-held", createdAt: "2026-11-01T08:00:00Z" };
+  setup({}, first);
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  fixture.shares = [second, first];
+  const refresh = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  fixture.dispatch.mockClear();
+  resumeSharedImage(first.id);
+  expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({
+    type: "PUSH",
+    payload: { name: "NewTaskProject", params: { incomingShareId: first.id } },
+  });
+  fixture.route = { name: "NewTaskProject", key: "p", params: { incomingShareId: first.id } };
+  presentPendingIncomingShare();
+  fixture.route = { name: "Home", key: "root", params: {} };
+  presentPendingIncomingShare();
+  vi.mocked(removeIncomingShareDraft)
+    .mockClear()
+    .mockImplementationOnce(async () => {
+      fixture.shares = [second];
+    });
+  await discardSharedImage(first, second);
+  expect(removeIncomingShareDraft).toHaveBeenCalledExactlyOnceWith(first.id);
+  expect(fixture.dispatch).toHaveBeenCalledOnce();
+  resumeSharedImage(second.id);
+  expect(fixture.dispatch).toHaveBeenCalledTimes(2);
+  refresh();
+  stop();
+});
+
 it("lets an explicit resume open the picker beside a verified link without attaching to it", async () => {
   const id = "link-held";
   setup({}, { ...screenshot, id });

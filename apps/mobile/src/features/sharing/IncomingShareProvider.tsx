@@ -214,11 +214,12 @@ const incomingShareInbox = new IncomingShareInbox({
 });
 
 interface IncomingShareSnapshot {
+  readonly dismissedImages: readonly IncomingShareDraft[];
   readonly drafts: ReadonlyArray<IncomingShareDraft>;
   readonly isLoading: boolean;
 }
 
-let snapshot: IncomingShareSnapshot = { drafts: [], isLoading: true };
+let snapshot: IncomingShareSnapshot = { drafts: [], isLoading: true, dismissedImages: [] };
 const snapshotListeners = new Set<() => void>();
 let presentation = EMPTY_INCOMING_SHARE_PRESENTATION_STATE;
 let deferredForLink: ReadonlySet<string> | "loading" | null = null;
@@ -267,42 +268,51 @@ function hasSharedImage(share: IncomingShareDraft): boolean {
   );
 }
 
-function setPresentation(next: typeof presentation) {
-  const before = dismissedImage();
-  presentation = next;
-  if (before !== dismissedImage()) for (const listener of snapshotListeners) listener();
-}
-
 let discardingImageId: string | null = null;
-
-function dismissedImage() {
-  const share = snapshot.drafts[0];
-  return share &&
-    share.id !== discardingImageId &&
-    presentation.dismissedShareIds.includes(share.id) &&
-    hasSharedImage(share)
-    ? share
-    : null;
+function dismissedImages(drafts: readonly IncomingShareDraft[]) {
+  return drafts.filter(
+    (share) => presentation.dismissedShareIds.includes(share.id) && hasSharedImage(share),
+  );
 }
 
-export function useDismissedImage() {
-  return useSyncExternalStore(subscribeIncomingShares, dismissedImage);
-}
-
-export async function discardSharedImage(expected: IncomingShareDraft) {
-  if (discardingImageId === expected.id) return;
-  const changed = () => Dialog.alert(m(msg("The pending share changed. Nothing was discarded.")));
-  const image = dismissedImage();
+function setPresentation(next: typeof presentation) {
+  const previous = presentation.dismissedShareIds;
+  presentation = next;
   if (
+    previous.length === next.dismissedShareIds.length &&
+    previous.every((id, i) => next.dismissedShareIds[i] === id)
+  )
+    return;
+  snapshot = { ...snapshot, dismissedImages: dismissedImages(snapshot.drafts) };
+  for (const listener of snapshotListeners) listener();
+}
+
+export function useDismissedImages() {
+  const { drafts, dismissedImages } = useSyncExternalStore(
+    subscribeIncomingShares,
+    getIncomingShareSnapshot,
+  );
+  return { images: dismissedImages, newest: drafts[0] };
+}
+
+export async function discardSharedImage(
+  expected: IncomingShareDraft,
+  newest: IncomingShareDraft = expected,
+) {
+  if (discardingImageId) return;
+  const changed = () => Dialog.alert(m(msg("The pending share changed. Nothing was discarded.")));
+  const image = snapshot.dismissedImages.find(({ id }) => id === expected.id);
+  if (
+    snapshot.drafts[0]?.id !== newest.id ||
+    snapshot.drafts[0].createdAt !== newest.createdAt ||
     !image ||
     image.destination ||
-    image.id !== expected.id ||
     image.createdAt !== expected.createdAt
   )
     return changed();
   discardingImageId = image.id;
   try {
-    const remaining = await incomingShareInbox.discard(image);
+    const remaining = await incomingShareInbox.discard(image, newest);
     publish(remaining);
     if (remaining.some((item) => item.id === image.id)) return changed();
     scheduleUnusedComposerAttachmentCleanup(image.attachments);
@@ -310,13 +320,19 @@ export async function discardSharedImage(expected: IncomingShareDraft) {
     Dialog.alert(m(msg("Could not discard shared content")));
   } finally {
     discardingImageId = null;
-    for (const listener of snapshotListeners) listener();
   }
 }
 
-export function resumeSharedImage(id: string) {
-  const image = dismissedImage();
-  if (!rootNavigationRef.isReady() || image?.id !== id || deferredForLink === "loading") return;
+export function resumeSharedImage(id: string, createdAt?: string) {
+  const image = snapshot.dismissedImages.find((share) => share.id === id);
+  if (
+    !image ||
+    discardingImageId ||
+    (createdAt && image.createdAt !== createdAt) ||
+    !rootNavigationRef.isReady() ||
+    deferredForLink === "loading"
+  )
+    return;
   const state = rootNavigationRef.getRootState();
   const route = state?.routes[state.index];
   if (route?.name !== "Home" && route?.name !== "Thread") return;
@@ -363,7 +379,7 @@ function handPendingShareToOpenDraft(
 }
 
 function publish(drafts: ReadonlyArray<IncomingShareDraft>) {
-  snapshot = { drafts, isLoading: false };
+  snapshot = { drafts, isLoading: false, dismissedImages: dismissedImages(drafts) };
   for (const listener of snapshotListeners) listener();
   presentPendingIncomingShare();
 }

@@ -30,6 +30,7 @@ import {
 } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   useWindowDimensions,
   View,
@@ -51,6 +52,8 @@ import {
 import { EmptyState } from "../../components/ui/EmptyState";
 import * as Dialog from "../../components/ui/Dialog";
 import { Button } from "../../components/ui/Button";
+import { Chip } from "../../components/ui/Chip";
+import { Menu } from "../../components/ui/Menu";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
 import type { SavedRemoteConnection } from "../../lib/connection";
@@ -119,7 +122,7 @@ import {
 import {
   discardSharedImage,
   resumeSharedImage,
-  useDismissedImage,
+  useDismissedImages,
 } from "../sharing/IncomingShareProvider";
 import { BotHomes } from "./BotHomes";
 import { ThreadListFilters } from "./ThreadListFilters";
@@ -213,15 +216,36 @@ function renderHomeScrollView(props: ScrollViewProps) {
 
 function PendingImage() {
   const gt = useGT();
-  const image = useDismissedImage();
-  if (!image) return null;
+  const { images, newest } = useDismissedImages();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const image = images.find((entry) => entry.id === chosen) ?? images[0];
+  if (!image || !newest) return null;
+  const label = gt("Image {index} of {count}", {
+    index: images.indexOf(image) + 1,
+    count: images.length,
+  });
   return (
-    <View className="flex-row flex-wrap gap-2 px-4 py-2">
+    <View className="flex-row flex-wrap items-center gap-2 px-4 py-2">
+      {images.length > 1 && (
+        <Menu
+          title={gt("Resume shared image")}
+          actions={images.map((entry, i) => ({
+            id: entry.id,
+            title: `${i + 1} · ${entry.attachments.find((attachment) => attachment.type === "image" || attachment.mimeType.startsWith("image/"))?.name ?? label}`,
+            state: entry === image ? "on" : "off",
+          }))}
+          onPressAction={({ nativeEvent }) => setChosen(nativeEvent.event)}
+        >
+          <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8}>
+            <Chip label={label} trailingIcon="chevron.down" selected />
+          </Pressable>
+        </Menu>
+      )}
       <Button
         size="inline"
         tone="outline"
         label={gt("Resume shared image")}
-        onPress={() => resumeSharedImage(image.id)}
+        onPress={() => resumeSharedImage(image.id, image.createdAt)}
       />
       {!image.destination && (
         <Button
@@ -230,13 +254,19 @@ function PendingImage() {
           label={gt("Discard")}
           onPress={() =>
             Dialog.confirm({
-              title: gt("Discard shared content?"),
+              title:
+                images.length > 1
+                  ? gt("Discard image {index} of {count}?", {
+                      index: images.indexOf(image) + 1,
+                      count: images.length,
+                    })
+                  : gt("Discard shared content?"),
               message: gt(
                 "Only the pending copy in Loopy will be removed. Your other drafts stay unchanged.",
               ),
               confirmText: gt("Discard"),
               destructive: true,
-              onConfirm: () => void discardSharedImage(image),
+              onConfirm: () => void discardSharedImage(image, newest),
             })
           }
         />

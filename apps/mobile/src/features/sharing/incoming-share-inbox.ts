@@ -125,20 +125,24 @@ export class IncomingShareInbox {
     });
   }
 
-  discard(expected: IncomingShareDraft): Promise<ReadonlyArray<IncomingShareDraft>> {
+  discard(
+    expected: IncomingShareDraft,
+    newest: IncomingShareDraft = expected,
+  ): Promise<ReadonlyArray<IncomingShareDraft>> {
     return this.runExclusive(async () => {
       const drafts = sortAndDedupeIncomingShares(await this.dependencies.loadDrafts());
-      const head = drafts[0];
+      const current = drafts.find((draft) => draft.id === expected.id);
       // The same image can be shared again under the same payload-derived ID.
       if (
-        !head ||
-        head.id !== expected.id ||
-        head.createdAt !== expected.createdAt ||
-        head.destination
+        drafts[0]?.id !== newest.id ||
+        drafts[0].createdAt !== newest.createdAt ||
+        !current ||
+        current.createdAt !== expected.createdAt ||
+        current.destination
       )
         return drafts;
-      await this.dependencies.removeDraft(head.id);
-      return drafts.slice(1);
+      await this.dependencies.removeDraft(current.id);
+      return drafts.filter((draft) => draft !== current);
     });
   }
 
