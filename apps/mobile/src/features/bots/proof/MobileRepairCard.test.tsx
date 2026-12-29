@@ -5,6 +5,9 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { environmentId, hostCommand, mount } from "./cards.test-support";
 
+const asset = vi.hoisted(() => ({ current: {} as object }));
+const loaded = { _tag: "Success", url: "https://host.example/one.png" };
+
 vi.mock("react-native", async () => (await import("./cards.test-support")).reactNativeMock);
 vi.mock("expo-image", async () => (await import("./cards.test-support")).expoImageMock);
 vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
@@ -14,7 +17,7 @@ vi.mock("../../../state/presentation", async () => ({
   ...(await import("./cards.test-support")).presentationMock,
 }));
 vi.mock("../../../state/assets", () => ({
-  useAssetUrlState: () => ({ _tag: "Success", url: "https://host.example/one.png" }),
+  useAssetUrlState: () => asset.current,
 }));
 vi.mock("../../../state/server", async () => ({
   serverEnvironment: {
@@ -81,6 +84,7 @@ const view = (
 beforeEach(() => {
   vi.clearAllMocks();
   calls.length = 0;
+  asset.current = loaded;
 });
 
 it("shows the scope of a proposal in a chat with no thread yet, and offers no worker", () => {
@@ -116,6 +120,15 @@ it("holds approval until the attached screenshot is visible", () => {
   using card = mount(view({ ...job, screenshot }));
   expect(card.button("Approve once")!.disabled).toBe(true);
   act(() => void card.image("Screenshot")!.dispatchEvent(new Event("load")));
+  expect(card.button("Approve once")!.disabled).toBe(false);
+
+  asset.current = { _tag: "Failure", reason: "failed" };
+  card.rerender(view({ ...job, screenshot }));
+  expect(card.text()).toContain("Screenshot unavailable");
+  expect(card.button("Approve once")!.disabled).toBe(true);
+
+  asset.current = loaded;
+  card.rerender(view({ ...job, screenshot }));
   expect(card.button("Approve once")!.disabled).toBe(false);
   act(() => void card.image("Screenshot")!.dispatchEvent(new Event("error")));
   expect(card.text()).toContain("Screenshot unavailable");
