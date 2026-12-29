@@ -65,7 +65,6 @@ function Card(props: MobileProofCardProps) {
   const [failure, setFailure] = useState<{ action: ActionName; message: string } | null>(null);
   // The question names one result. Another device can replace that result while it is open.
   const [changing, setChanging] = useState<number | null>(null);
-  const confirming = changing === job.revision;
   const act = async (action: ActionName) => {
     const answer = await run({ action, jobId: job.jobId, revision: job.revision });
     if (!answer) return;
@@ -90,8 +89,14 @@ function Card(props: MobileProofCardProps) {
   const confirmed = (job.phase === "verified" || job.phase === "kept") && proof !== null;
   const needsReview =
     job.phase === "failed" || job.phase === "stale" || job.phase === "unavailable";
-  const retryable = !active && !proposed && job.phase !== "stopped" && job.baselineId !== null;
+  const retryable =
+    !result.planInactive &&
+    !active &&
+    !proposed &&
+    job.phase !== "stopped" &&
+    job.baselineId !== null;
   const canRepair = retryable && job.access === "repair";
+  const confirming = canRepair && changing === job.revision;
   const secondary = [
     ...(job.phase === "verified" && proof && job.access === "repair"
       ? [{ id: "keep", title: gt("Keep locally") }]
@@ -155,6 +160,11 @@ function Card(props: MobileProofCardProps) {
       )}
       <ApprovalReceipt device={job.approvedByDevice} />
       <Reason job={job} />
+      {result.planInactive && (
+        <Text textRole="footnote">
+          {gt("This plan has changed or ended. You can still review the result.")}
+        </Text>
+      )}
       {proof ? (
         <>
           <CheckoutSummary proof={proof} access={job.access} />

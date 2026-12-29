@@ -139,7 +139,11 @@ export const FixJob = Schema.Struct({
   ),
 });
 export type FixJob = typeof FixJob.Type;
-export const FixResult = Schema.Struct({ job: FixJob, proof: Schema.NullOr(CheckoutEvidence) });
+export const FixResult = Schema.Struct({
+  job: FixJob,
+  proof: Schema.NullOr(CheckoutEvidence),
+  planInactive: Schema.optionalKey(Schema.Literal(true)),
+});
 export type FixResult = typeof FixResult.Type;
 
 export const FixReceipt = Schema.Struct(Reference);

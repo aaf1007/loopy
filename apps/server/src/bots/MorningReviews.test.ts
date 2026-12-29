@@ -312,7 +312,20 @@ it.effect(
       assert.strictEqual((yield* sql`SELECT job_id FROM private_fixes`).length, 1);
       assert.strictEqual((yield* sql`SELECT id FROM checkout_runs`).length, 2);
       const targetJob = { jobId: job.jobId, revision: job.revision };
+      const ready = yield* Deferred.make<void>();
+      const afterPause = yield* restored.feed({ kind: "thread", threadId }).pipe(
+        Stream.tap(() => Deferred.succeed(ready, undefined)),
+        Stream.filter((feed) => feed.results[0]?.planInactive === true),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+        Effect.forkChild,
+      );
+      yield* Deferred.await(ready);
       yield* restored.morningDecision({ action: "pause", ...ref });
+      const paused = (yield* Fiber.join(afterPause)).results[0]!;
+      assert.isUndefined(paused.job.assignment);
+      assert.isTrue(paused.planInactive);
+      assert.deepEqual(paused.proof, proof);
       for (const action of ["rerun", "repair"] as const) {
         yield* restored.action({ ...targetJob, action }, "mobile").pipe(Effect.flip);
       }

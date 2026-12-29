@@ -167,7 +167,8 @@ export function FixCard({
   // Compact only on first display. A later job must not close an open preview.
   const [expanded, setExpanded] = useState(!compact || active || proposed);
   const current = job.phase === "verified" || job.phase === "kept";
-  const retryable = !active && !proposed && job.phase !== "stopped" && job.baselineId;
+  const retryable =
+    !value.planInactive && !active && !proposed && job.phase !== "stopped" && job.baselineId;
   const workerId = job.threadId;
   const here = workerId === thread.threadId;
   const confirmed = current && proof;
@@ -237,8 +238,8 @@ export function FixCard({
         >
           {gt("Scope and worktree")}
         </MenuItem>
-        <MenuItem onClick={() => void act("rerun")}>{gt("Recheck")}</MenuItem>
-        {job.access === "repair" && (
+        {retryable && <MenuItem onClick={() => void act("rerun")}>{gt("Recheck")}</MenuItem>}
+        {retryable && job.access === "repair" && (
           <MenuItem onClick={() => setChange(true)}>{gt("Request changes")}</MenuItem>
         )}
         <MenuItem onClick={() => void act("dismiss")}>{gt("Dismiss")}</MenuItem>
@@ -325,6 +326,11 @@ export function FixCard({
       <ApprovalReceipt device={job.approvedByDevice} />
       {expanded && (
         <>
+          {value.planInactive && (
+            <p className="text-sm text-foreground/85">
+              {gt("This plan has changed or ended. You can still review the result.")}
+            </p>
+          )}
           {job.phase === "stale" && (
             <p className="text-sm font-medium text-foreground">
               {gt("The old result is out of date. Review any draft before using it.")}
@@ -363,7 +369,7 @@ export function FixCard({
             </p>
           )}
           {proposed && <Scope job={job} host={host?.label ?? environmentId} disclosure={scope} />}
-          {change && (
+          {retryable && change && (
             <>
               <p>{gt("Restore free shipping at $50 in this worktree and run the same checks?")}</p>
               <div className="flex flex-wrap gap-1">

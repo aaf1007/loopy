@@ -103,11 +103,16 @@ const view = (
   change: Partial<FixJob> = {},
   evidence: FixResult["proof"] = null,
   threadId: ThreadId | null = home,
+  planInactive = false,
 ) => (
   <MobileProofCard
     environmentId={environmentId}
     label="Studio Mac"
-    result={{ job: { ...job, ...change }, proof: evidence }}
+    result={{
+      job: { ...job, ...change },
+      proof: evidence,
+      ...(planInactive ? { planInactive: true as const } : {}),
+    }}
     threadId={threadId}
     {...handlers}
   />
@@ -227,6 +232,19 @@ it("shows the recorded totals and the change on request", async () => {
   await card.tap("Checks and changes");
   expect(card.labels()).toContain("Subtotal $50.00, Before $55.00, After $50.00, Expected $50.00");
   expect(card.text()).toContain("+total >= 5000");
+});
+
+it("keeps proof but closes a pending repair when the plan changes", async () => {
+  using card = mount(view({}, proof));
+  await card.tap("Request changes");
+  expect(card.button("Repair and recheck")).toBeDefined();
+  card.rerender(view({}, proof, home, true));
+  expect(card.text()).toContain("This plan has changed or ended. You can still review the result.");
+  expect(card.button("Repair and recheck")).toBeUndefined();
+  expect(card.button("Request changes")).toBeUndefined();
+  expect(card.button("Recheck")).toBeUndefined();
+  expect(card.button("Try checkout")).toBeDefined();
+  expect(card.button("Dismiss")).toBeDefined();
 });
 
 it("closes a change request when another device replaces the result", async () => {

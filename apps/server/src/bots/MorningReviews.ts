@@ -204,14 +204,19 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
         yield* current(plan);
       }),
     );
-  const allowed = Effect.fn("MorningReviews.allowed")(function* (link: MorningLink) {
+  const activePlan = Effect.fn("MorningReviews.activePlan")(function* (link: MorningLink) {
     const plan = yield* current(link);
     if (
       plan.state !== "active" ||
+      plan.expiresAt <= (yield* nowIso) ||
       plan.source.key !== link.source.key ||
       plan.source.revision !== link.source.revision
     )
       return yield* denied();
+    return plan;
+  });
+  const allowed = Effect.fn("MorningReviews.allowed")(function* (link: MorningLink) {
+    const plan = yield* activePlan(link);
     yield* check(plan);
     yield* validateProject(plan);
     const report = yield* reportFor(plan, yield* DateTime.now);
@@ -301,6 +306,17 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
       }),
     );
   }, Effect.mapError(mapError));
+  const expire = (plan: MorningReview) =>
+    Stream.fromEffect(
+      DateTime.now.pipe(
+        Effect.flatMap((now) =>
+          Effect.delay(
+            Effect.void,
+            Math.max(0, Date.parse(plan.expiresAt) - DateTime.toEpochMillis(now)),
+          ),
+        ),
+      ),
+    );
   const observe = (owner: FixLocation) =>
     updates.stream(key(owner), get(owner)).pipe(
       Stream.switchMap((row) => {
@@ -336,23 +352,20 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
           yield* current(plan);
           return { plan, report };
         }).pipe(Effect.orElseSucceed(() => empty));
-        const expire = Stream.fromEffect(
-          DateTime.now.pipe(
-            Effect.flatMap((now) =>
-              Effect.delay(
-                Effect.void,
-                Math.max(0, Date.parse(plan.expiresAt) - DateTime.toEpochMillis(now)),
-              ),
-            ),
-          ),
-        );
-        return Stream.merge(Stream.merge(authority.changes, reader.changes), expire).pipe(
+        return Stream.merge(Stream.merge(authority.changes, reader.changes), expire(plan)).pipe(
           Stream.mapEffect(() => refresh),
         );
       }),
     );
   const planChanges = (owner: FixLocation) =>
-    updates.stream(key(owner), get(owner)).pipe(Stream.drop(1));
+    updates.stream(key(owner), get(owner)).pipe(
+      Stream.switchMap((row) =>
+        row?.plan.state === "active"
+          ? Stream.concat(Stream.make(row), expire(row.plan).pipe(Stream.map(() => null)))
+          : Stream.make(row),
+      ),
+      Stream.drop(1),
+    );
   const changes = (owner: FixLocation) =>
     Stream.merge(planChanges(owner), reader.changes.pipe(Stream.drop(1)));
   return {
@@ -361,6 +374,7 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     changes,
     planChanges,
     assertLink,
+    activePlan,
     windows,
     current,
     clock: windows.clock,

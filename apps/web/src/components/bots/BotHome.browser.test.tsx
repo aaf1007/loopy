@@ -1911,6 +1911,46 @@ it("jumps from a morning report to the matching earlier result without leaving H
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
+it("keeps proof but closes a pending repair when the plan changes", async () => {
+  const { origin, worker, fix, bots } = checkoutConversation();
+  using _environment = installFakeEnvironment([origin, worker], {
+    bots: bots({ passed: 3 }),
+    privateFixes: true,
+  });
+  const next = Promise.withResolvers<void>();
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.succeed({ results: [fix] }).pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.promise(async () => {
+            await next.promise;
+            return { results: [{ ...fix, planInactive: true }] };
+          }),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  await using _app = await renderApp(homePath, { boringSidebarEnabled: false });
+  const card = page.getByRole("article", { name: "Guest checkout result" });
+  const more = card.getByRole("button", { name: "Checkout actions" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Request changes" }).click();
+  await expect.element(card.getByRole("button", { name: "Repair and recheck" })).toBeVisible();
+  next.resolve();
+  await expect
+    .element(card.getByText("This plan has changed or ended. You can still review the result."))
+    .toBeVisible();
+  await expect
+    .element(card.getByRole("button", { name: "Repair and recheck" }))
+    .not.toBeInTheDocument();
+  await expect.element(card.getByRole("button", { name: "Try checkout" })).toBeVisible();
+  await more.click();
+  await expect.element(page.getByRole("menuitem", { name: "Dismiss" })).toBeVisible();
+  expect(page.getByRole("menuitem", { name: "Request changes" }).query()).toBeNull();
+  expect(page.getByRole("menuitem", { name: "Recheck" }).query()).toBeNull();
+});
+
 it("keeps each checkout under its original reply across follow-ups, preview and rechecks", async () => {
   const { origin, worker, fix, bots } = checkoutConversation();
   using _environment = installFakeEnvironment([origin, worker, projectWork], {

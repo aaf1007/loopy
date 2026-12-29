@@ -7,6 +7,7 @@ import {
   type BotDirectory,
   type BotCheckoutStatus,
   fixRunning,
+  fixLocationKey,
   type MorningLink,
   type FixJob,
   type FixAction,
@@ -617,13 +618,16 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
           ),
         )
       : Stream.empty;
-    const assignments = rows
-      .filter((job) => job.assignment && job.phase === "proposed")
-      .map((job) =>
-        (location === null ? morning.planChanges(job.origin) : morning.changes(job.origin)).pipe(
-          Stream.map(() => true),
-        ),
-      );
+    const owners = new Map<string, FixLocation>();
+    for (const row of rows) {
+      if (row.assignment && (location !== null || row.phase === "proposed"))
+        owners.set(fixLocationKey(row.origin), row.origin);
+    }
+    const assignments = [...owners.values()].map((owner) =>
+      (location === null ? morning.planChanges(owner) : morning.changes(owner)).pipe(
+        Stream.map(() => true),
+      ),
+    );
     const events = Stream.mergeAll([files, expired, ...assignments], { concurrency: "unbounded" });
     return Stream.merge(Stream.make(true), events).pipe(
       Stream.mapEffect(() =>
@@ -633,13 +637,9 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
             // A sidebar subscription must never open support mail to renew an approval.
             const value = yield* (
               location === null && row.phase === "proposed"
-                ? Effect.gen(function* () {
+                ? Effect.gen(function* (): Effect.fn.Return<FixResult | null, BotError> {
                     yield* authority.check(row, "launch");
-                    if (row.assignment) {
-                      const plan = yield* morning.current(row.assignment);
-                      if (plan.state !== "active" || Date.parse(plan.expiresAt) <= (yield* clock))
-                        return null;
-                    }
+                    if (row.assignment) yield* morning.activePlan(row.assignment);
                     return { job: yield* expire(row), proof: null };
                   })
                 : result(row)
@@ -658,11 +658,15 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
               job.reason === "scope"
                 ? Struct.omit(job, ["approvedByDevice"])
                 : job;
-            results.push(
-              unavailable
-                ? { job: { ...visible, phase: "unavailable" }, proof: null }
-                : { job: visible, proof: value.proof },
-            );
+            const planInactive =
+              assignment && location && job.baselineId
+                ? !(yield* Effect.isSuccess(morning.activePlan(assignment)))
+                : false;
+            results.push({
+              job: unavailable ? { ...visible, phase: "unavailable" } : visible,
+              proof: unavailable ? null : value.proof,
+              ...(planInactive ? { planInactive: true as const } : {}),
+            });
           }
           return { results };
         }),
