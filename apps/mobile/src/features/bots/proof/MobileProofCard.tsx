@@ -42,6 +42,7 @@ export interface MobileProofCardProps {
   readonly threadId: ThreadId | null;
   readonly onOpenThread: (threadId: ThreadId) => void;
   readonly onReturn: () => void;
+  readonly homeName?: string | undefined;
   readonly onRefresh: () => void;
 }
 
@@ -186,6 +187,7 @@ function Card(props: MobileProofCardProps) {
           worker={job.threadId}
           onOpenThread={props.onOpenThread}
           onReturn={props.onReturn}
+          homeName={props.homeName}
         />
         {active ? (
           <Button

@@ -76,16 +76,19 @@ export function WorkerLink(props: {
   readonly worker: ThreadId | null;
   readonly onOpenThread: (threadId: ThreadId) => void;
   readonly onReturn: () => void;
+  readonly homeName?: string | undefined;
 }) {
   const gt = useGT();
   const { here, origin, worker } = props;
   if (here) {
     const label =
-      origin.kind === "draft"
-        ? gt("Back to draft")
-        : origin.kind === "thread" && origin.leadRevision
-          ? gt("Back to Lead")
-          : gt("Back to chat");
+      origin.kind === "home" && props.homeName
+        ? gt("Back to {name}", { name: props.homeName })
+        : origin.kind === "draft"
+          ? gt("Back to draft")
+          : origin.kind === "thread" && origin.leadRevision
+            ? gt("Back to Lead")
+            : gt("Back to chat");
     return <Button label={label} icon="arrow.left" onPress={props.onReturn} />;
   }
   if (!worker) return null;

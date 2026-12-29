@@ -34,11 +34,42 @@ export function BotHomes({
   const { data, supportsHome } = useMobileBots(environmentId);
   // A disabled bot keeps its Home here: lists leave Homes out, so this is the way back to it.
   const bots = data?.bots.filter((bot) => bot.homeThreadId || (bot.enabled && supportsHome));
+  const launch = useOpenMobileHome(environmentId);
+  if (!bots?.length) return null;
+  return (
+    <View className="w-full">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 18,
+          paddingBottom: 6,
+        }}
+      >
+        <Text textRole="label" className="font-t3-medium text-foreground-muted">
+          {label ?? gt("Bots")}
+        </Text>
+        {bots.map((bot) => (
+          <BotHomeChip
+            key={bot.id}
+            environmentId={environmentId}
+            bot={bot}
+            onPress={() => void launch(bot)}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function useOpenMobileHome(environmentId: EnvironmentId) {
+  const gt = useGT();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
   const pending = useRef<{ id: string } | null>(null);
-  if (!bots?.length) return null;
   const activeRoute = () => {
     const state = navigation.getState();
     return state?.routes[state.index];
@@ -98,32 +129,7 @@ export function BotHomes({
     }
     if (pending.current === attempt) pending.current = null;
   };
-  return (
-    <View className="w-full">
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingBottom: 6,
-        }}
-      >
-        <Text textRole="label" className="font-t3-medium text-foreground-muted">
-          {label ?? gt("Bots")}
-        </Text>
-        {bots.map((bot) => (
-          <BotHomeChip
-            key={bot.id}
-            environmentId={environmentId}
-            bot={bot}
-            onPress={() => void launch(bot)}
-          />
-        ))}
-      </ScrollView>
-    </View>
-  );
+  return launch;
 }
 
 function BotHomeChip({

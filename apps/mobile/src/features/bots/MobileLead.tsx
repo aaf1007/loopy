@@ -43,7 +43,7 @@ import { useOpenThreadInspector } from "../threads/thread-inspector-navigation";
 
 const threadLeads = createThreadLeadAtoms(connectionAtomRuntime);
 
-function useMobileLead(environmentId: EnvironmentId, thread: EnvironmentThreadShell | null) {
+export function useMobileLead(environmentId: EnvironmentId, thread: EnvironmentThreadShell | null) {
   const config = useEnvironmentServerConfig(environmentId);
   const permitted = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const project = useProject(
@@ -74,12 +74,16 @@ function useMobileLead(environmentId: EnvironmentId, thread: EnvironmentThreadSh
   );
 }
 
-export function MobileLeadControl({ thread }: { thread: EnvironmentThreadShell }) {
+export function MobileLeadControl({
+  thread,
+  lead,
+}: {
+  thread: EnvironmentThreadShell;
+  lead: NonNullable<ReturnType<typeof useMobileLead>>;
+}) {
   const gt = useGT();
   const navigation = useNavigation();
   const openThread = useOpenLinkedThread();
-  const lead = useMobileLead(thread.environmentId, thread);
-  if (!lead) return null;
   const target = scopeThreadRef(thread.environmentId, lead.threadId);
   const owner = thread.id === lead.threadId;
   const title = owner ? gt("Lead", { $context: "project thread role" }) : gt("Back to Lead");

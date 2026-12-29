@@ -884,8 +884,13 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
   // The nested hero scroll view does not receive UIKit's automatic navigation inset in split columns.
-  const heroViewport = (headerInset: number, bottomInset: number, viewportHeight: number) =>
-    viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? null : (
+  const heroViewport = (
+    headerInset: number,
+    bottomInset: number,
+    viewportHeight: number,
+    jobs: React.ReactNode,
+  ) =>
+    viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT && !jobs ? null : (
       <NativeScrollEdgeEffectsContext
         value={{ top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" }}
       >
@@ -914,6 +919,7 @@ export function NewTaskDraftScreen(props: {
           >
             <View style={{ flexGrow: 1 }} />
             {hero}
+            {jobs ? <View className="w-full max-w-2xl px-4">{jobs}</View> : null}
             <View style={{ flexGrow: 2 }} />
           </ScrollView>
         </View>

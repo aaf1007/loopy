@@ -77,3 +77,19 @@ it.each([
   await card.tap(back);
   expect(onReturn).toHaveBeenCalledOnce();
 });
+
+it("names the exact Home when its owning bot is still available", async () => {
+  const onReturn = vi.fn();
+  using card = mount(
+    <WorkerLink
+      here
+      origin={home}
+      worker={worker}
+      onReturn={onReturn}
+      onOpenThread={vi.fn()}
+      homeName="Loopy"
+    />,
+  );
+  await card.tap("Back to Loopy");
+  expect(onReturn).toHaveBeenCalledOnce();
+});

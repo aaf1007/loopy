@@ -1,3 +1,4 @@
+import { useMobileJobPosts } from "../bots/useMobileJobPosts";
 import { MobileHomeTools } from "../bots/MobileHomeTools";
 import { MobileLeadControl } from "../bots/MobileLead";
 import { StudioThreadControl } from "./StudioThreadControl";
@@ -232,6 +233,7 @@ export interface ThreadDetailScreenProps {
       headerInset: number,
       bottomInset: number,
       viewportHeight: number,
+      jobs: React.ReactNode,
     ) => React.ReactNode;
     readonly controls: (viewportHeight: number) => React.ReactNode;
     readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
@@ -1230,6 +1232,12 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
+  const jobs = useMobileJobPosts({
+    environmentId: props.environmentId,
+    thread: props.draftMode ? null : props.selectedThread,
+    home: homeSelection?.home ? homeSelection : undefined,
+    enabled: showContent && props.canOperateThread,
+  });
   const openFind = useAtomValue(threadFindAtom);
   const find =
     showContent && !props.draftMode && openFind?.threadKey === selectedThreadKey ? openFind : null;
@@ -1509,6 +1517,7 @@ function ThreadDetailBody(
           navigationHeaderHeight,
           liveKeyboardHeight + estimatedOverlayHeight + 24,
           draftViewportHeight,
+          jobs.posts?.map((post) => post.content),
         )
       ) : showContent ? (
         <View
@@ -1540,6 +1549,7 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <ThreadFeed
+                  jobPosts={jobs.posts}
                   toolCallVisibility={toolCallVisibility}
                   environmentId={props.environmentId}
                   threadId={props.selectedThread.id}
@@ -1760,6 +1770,7 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
                     />
+                    {jobs.notice}
                     {homeSelection?.home ? (
                       <MobileHomeTools
                         key={JSON.stringify([props.environmentId, homeSelection.id])}
@@ -1768,10 +1779,8 @@ function ThreadDetailBody(
                         threadId={props.draftMode ? null : props.selectedThread.id}
                       />
                     ) : null}
-                    {!props.draftMode &&
-                    !props.selectedThread.bot?.home &&
-                    props.serverConfig?.environment.capabilities.threadLeads ? (
-                      <MobileLeadControl thread={props.selectedThread} />
+                    {jobs.lead ? (
+                      <MobileLeadControl thread={props.selectedThread} lead={jobs.lead} />
                     ) : null}
                     <ThreadGuestShareBar
                       threadRef={props.selectedThreadDetailRef}

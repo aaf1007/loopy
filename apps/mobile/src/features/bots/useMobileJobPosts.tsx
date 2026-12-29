@@ -1,0 +1,159 @@
+import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { BotSelection, EnvironmentId, FixOrigin, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
+import { View } from "react-native";
+import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { newTaskComposerDraftsAtom } from "../../state/use-composer-drafts";
+import { useOpenMobileHome } from "../home/BotHomes";
+import { useMobileBots } from "../threads/MobileBots";
+import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
+import { isDraftThreadRoute, type NewTaskDraftRouteParams } from "../threads/thread-route-state";
+import { useMobileLead } from "./MobileLead";
+import type { MobileJobPost } from "./mobileJobTimeline";
+import { MobileProofCard } from "./proof/MobileProofCard";
+import { MobileRepairCard } from "./proof/MobileRepairCard";
+import { useMobileJobFeed } from "./useMobileJobFeed";
+
+function useJobReturn(environmentId: EnvironmentId, origin: FixOrigin | undefined) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const openThread = useOpenLinkedThread();
+  const openHome = useOpenMobileHome(environmentId);
+  const directory = useMobileBots(environmentId, origin?.kind === "home");
+  const bot =
+    origin?.kind === "home" && directory.isSuccess
+      ? directory.data?.bots.find(
+          (candidate) => candidate.id === origin.id && candidate.revision === origin.revision,
+        )
+      : undefined;
+  const goBack = () => {
+    if (!origin) return;
+    if (origin.kind === "thread") return openThread(scopeThreadRef(environmentId, origin.threadId));
+    if (bot?.homeThreadId) return openThread(scopeThreadRef(environmentId, bot.homeThreadId));
+    if (bot) {
+      const state = navigation.getState();
+      const prior = state && state.routes[state.index - 1];
+      const params = isDraftThreadRoute(prior)
+        ? (prior?.params as { draft?: NewTaskDraftRouteParams } | undefined)?.draft
+        : null;
+      const id = params?.draftId;
+      const draft = typeof id === "string" && appAtomRegistry.get(newTaskComposerDraftsAtom)[id];
+      if (
+        draft &&
+        draft.bot?.home &&
+        draft.bot.id === bot.id &&
+        draft.project?.environmentId === environmentId &&
+        params?.environmentId === environmentId &&
+        draft.project.projectId === params.projectId
+      ) {
+        navigation.dispatch(StackActions.pop());
+        return;
+      }
+      return void openHome(bot);
+    }
+    Dialog.alert(
+      gt("Original chat unavailable"),
+      origin.kind === "draft"
+        ? gt("Open the draft on the device where you started it.")
+        : gt("Check this host and your access to the bot."),
+    );
+  };
+  return { goBack, homeName: bot?.name };
+}
+
+export function useMobileJobPosts({
+  environmentId,
+  thread,
+  home,
+  enabled,
+}: {
+  environmentId: EnvironmentId;
+  thread: EnvironmentThreadShell | null;
+  home: BotSelection | undefined;
+  enabled: boolean;
+}) {
+  const gt = useGT();
+  const focused = useIsFocused();
+  const threadId = thread?.id ?? null;
+  const lead = useMobileLead(environmentId, thread);
+  const feed = useMobileJobFeed({
+    environmentId,
+    threadId,
+    home,
+    isLead: !!lead && lead.threadId === threadId,
+    enabled:
+      enabled &&
+      focused &&
+      (!thread ||
+        (thread.archivedAt == null &&
+          thread.deletedAt == null &&
+          thread.environmentId === environmentId)),
+  });
+  const worker = threadId
+    ? feed.items.find(({ job }) => job.phase !== "restricted" && job.threadId === threadId)?.job
+    : undefined;
+  const origin =
+    worker && worker.phase !== "restricted"
+      ? worker.origin
+      : threadId
+        ? feed.results.find(({ job }) => job.threadId === threadId)?.job.origin
+        : undefined;
+  const { goBack, homeName } = useJobReturn(environmentId, origin);
+  const open = useOpenLinkedThread();
+  const common = {
+    environmentId,
+    threadId,
+    label: feed.label,
+    onOpenThread: (id: ThreadId) => open(scopeThreadRef(environmentId, id)),
+    onReturn: goBack,
+    homeName,
+  };
+  const posts: MobileJobPost[] = [];
+  for (const item of feed.items) {
+    const { job } = item;
+    const id = "repair:" + job.id;
+    posts.push({
+      id,
+      createdAt: job.createdAt,
+      workerRun: job.phase !== "restricted" && job.threadId === threadId ? job.runId : null,
+      content: (
+        <View className="my-2 w-full" key={id}>
+          <MobileRepairCard {...common} item={item} onRefresh={feed.refreshRepairs} />
+        </View>
+      ),
+    });
+  }
+  for (const result of feed.results) {
+    const { job } = result;
+    const id = "checkout:" + job.jobId;
+    posts.push({
+      id,
+      createdAt: job.createdAt ?? job.updatedAt,
+      workerRun: job.threadId === threadId ? job.runId : null,
+      content: (
+        <View className="my-2 w-full" key={id}>
+          <MobileProofCard {...common} result={result} onRefresh={feed.refreshCheckouts} />
+        </View>
+      ),
+    });
+  }
+  return {
+    lead,
+    posts: posts.length
+      ? posts.reverse().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      : undefined,
+    notice: feed.unavailable ? (
+      <View className="mx-4 flex-row items-center gap-2">
+        <Text accessibilityLiveRegion="polite" className="flex-1 text-sm text-foreground-muted">
+          {gt("Reconnect to this host to check the request.")}
+        </Text>
+        {feed.retry ? <Button label={gt("Retry")} onPress={feed.retry} /> : null}
+      </View>
+    ) : null,
+  };
+}
