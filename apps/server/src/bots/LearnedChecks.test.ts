@@ -30,6 +30,7 @@ const setup = Effect.gen(function* () {
   const { bots, id, revision } = host;
   const state = {
     permission: true,
+    editAfterRead: false,
     passed: true,
     revision: "f".repeat(64),
     project: false,
@@ -53,7 +54,12 @@ const setup = Effect.gen(function* () {
     },
     checks: {
       baseline: () => Effect.fail(denied()),
-      verify: () => Effect.sync(observation),
+      verify: () =>
+        Effect.sync(() => {
+          const result = observation();
+          if (state.editAfterRead) state.revision = "e".repeat(64);
+          return result;
+        }),
     },
     worker: {
       prepare: () => Effect.fail(denied()),
@@ -213,6 +219,24 @@ it.effect("saves the approved words without the report, and never offers a repea
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("refuses an edit between reading the offer and saving its wording", () =>
+  Effect.gen(function* () {
+    const { state, repairs, repair, read, decide, bots, id } = yield* setup;
+    const job = yield* repair(jobs[0]!);
+    yield* repairs.action({ action: "keep", id: job.id });
+    const offer = (yield* read()).checks[0]!;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = path.join((yield* ServerConfig).stateDir, "bots", id);
+    const files = yield* fs.readDirectory(root);
+    state.editAfterRead = true;
+    const refusal = yield* decide(offer, "accept").pipe(Effect.flip);
+    assert.strictEqual(refusal.code, "conflict");
+    assert.deepEqual((yield* bots.readLearned(id)).notes, []);
+    assert.sameMembers(yield* fs.readDirectory(root), files);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("respects a rejection, a pause and the bot’s own memory setting", () =>
   Effect.gen(function* () {
     const { bots, repairs, repair, read, rows, act, decide, id: botId } = yield* setup;
@@ -256,7 +280,9 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     assert.deepEqual(yield* rows(), [], "A pass under other commands was never approved");
     assert.strictEqual((yield* decide(early, "accept").pipe(Effect.flip)).code, "conflict");
     yield* repairs.action({ action: "check", id });
-    assert.deepEqual(yield* rows(), ["suggested"], "Rechecking the kept file is a fresh pass");
+    assert.deepEqual(yield* rows(), [], "A check cannot renew Keep under changed commands");
+    yield* repairs.action({ action: "keep", id });
+    assert.deepEqual(yield* rows(), ["suggested"]);
     yield* decide((yield* read()).checks[0]!, "accept");
     const saved = (yield* read()).checks[0]!;
     assert.ok(saved.status === "active" && saved.current);
@@ -271,7 +297,13 @@ it.effect("needs a fresh pass after project commands change, and reuse starts no
     assert.deepInclude((yield* read()).checks[0], { current: false });
     state.checkedAt = later;
     yield* repairs.action({ action: "check", id });
-    assert.deepEqual(yield* rows(), ["suggested", "active"], "A fresh pass can replace it");
+    assert.deepEqual(yield* rows(), ["active"]);
+    yield* repairs.action({ action: "keep", id });
+    assert.deepEqual(
+      yield* rows(),
+      ["suggested", "active"],
+      "Only an explicit Keep can replace it",
+    );
     yield* act({ action: "renew", version });
     assert.deepInclude((yield* read()).checks[0], {
       status: "active",

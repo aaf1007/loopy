@@ -357,9 +357,10 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     return { job: yield* expire(job), proof: null };
   });
   /** Kept repairs whose three browser checks still match the files on disk. */
-  const kept = Effect.fn("PrivateFixes.kept")(function* (botId: string) {
+  const kept = Effect.fn("PrivateFixes.kept")(function* (botId: string, onlyJobId?: string) {
     const refs: KeptCheck[] = [];
     for (const saved of yield* jobs.kept(botId)) {
+      if (onlyJobId && saved.jobId !== onlyJobId) continue;
       const current = yield* result(saved).pipe(Effect.orElseSucceed(() => null));
       if (current?.job.phase !== "kept" || current.job.access !== "repair" || !current.proof)
         continue;

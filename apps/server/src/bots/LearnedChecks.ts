@@ -126,6 +126,24 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
     return { observation: before, access: project.access, baseSha };
   });
 
+  const verifyOffer = Effect.fn("LearnedChecks.verifyOffer")(function* (
+    id: string,
+    ref: LearnedCheckRef,
+    access: string,
+  ) {
+    const candidates = yield* (ref.kind === "file" ? repairs : fixes).kept(id, ref.jobId);
+    const current = candidates.find((candidate) => candidate.jobId === ref.jobId);
+    if (
+      !current ||
+      current.key !== ref.key ||
+      current.revision !== ref.revision ||
+      current.baseSha !== ref.baseSha ||
+      current.passedAt !== ref.passedAt ||
+      current.conditions !== access
+    )
+      return yield* conflict();
+  });
+
   const action = Effect.fn("LearnedChecks.action")(function* (
     input: LearnedCheckAction,
   ): Effect.fn.Return<LearnedCheckReceipt, BotError> {
@@ -140,9 +158,16 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
         );
         if (!offer) return yield* conflict();
         const { ref, access } = offer;
-        const text = input.action === "accept" ? input.text : undefined;
+        if (input.action === "decline") {
+          return { revision: yield* bots.changeLearned(input, { action: "decline", ref, access }) };
+        }
+        const verify = verifyOffer(input.id, ref, access);
         return {
-          revision: yield* bots.changeLearned(input, { action: input.action, ref, access }, text),
+          revision: yield* bots.changeLearned(
+            input,
+            { action: "accept", ref, access, verify },
+            input.text,
+          ),
         };
       }
       case "check":

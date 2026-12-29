@@ -45,7 +45,11 @@ const setup = Effect.gen(function* () {
   });
   const accept = (revision: number, words = text) =>
     Effect.flatMap(access, (access) =>
-      bots.changeLearned({ id, revision }, { action: "accept", ref, access }, words),
+      bots.changeLearned(
+        { id, revision },
+        { action: "accept", verify: Effect.void, ref, access },
+        words,
+      ),
     );
   return { ...host, access, recalled, accept };
 });
@@ -121,7 +125,7 @@ it.effect("keeps versions through edits and lets one of two clients save", () =>
     // The user said no. The same check may only come back through Restore.
     const again = bots.changeLearned(
       { id, revision: 4 },
-      { action: "accept", ref, access: yield* access },
+      { action: "accept", verify: Effect.void, ref, access: yield* access },
       text,
     );
     assert.strictEqual((yield* again.pipe(Effect.flip)).code, "conflict");
@@ -134,7 +138,7 @@ it.effect("refuses evidence read before the bot or its project changed", () =>
     const before = yield* access;
     const accept = bots.changeLearned(
       { id, revision: 0 },
-      { action: "accept", ref, access: before },
+      { action: "accept", verify: Effect.void, ref, access: before },
       text,
     );
     yield* sql`UPDATE projection_projects SET workspace_root='/moved' WHERE project_id=${shop}`;

@@ -198,9 +198,9 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
   });
 
   /** Kept repairs whose file still has the exact contents the user kept. */
-  const kept = Effect.fn("ProjectRepairs.kept")(function* (botId: string) {
+  const kept = Effect.fn("ProjectRepairs.kept")(function* (botId: string, onlyJobId?: string) {
     const refs = yield* Effect.forEach(
-      yield* jobs.kept(botId),
+      (yield* jobs.kept(botId)).filter((job) => !onlyJobId || job.id === onlyJobId),
       (job) =>
         Effect.gen(function* () {
           const { revision, passed } = yield* verify(job);
@@ -299,18 +299,17 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       yield* jobs.withLock(
         id,
         Effect.gen(function* () {
-          const { kept, conditions: _conditions, ...current } = yield* jobs.get(id);
+          const { kept, conditions: previousConditions, ...current } = yield* jobs.get(id);
           if (current.lastCheck && current.lastCheck.checkedAt > observation.checkedAt)
             return yield* conflict();
-          // Rechecking the kept version is a fresh pass. Another version needs a new decision.
-          const keep =
-            observation.passed &&
-            (input.action === "keep" || kept?.revision === observation.revision);
+          const retained =
+            kept?.revision === observation.revision && previousConditions === conditions.conditions;
+          const decision = input.action === "keep" ? observation : retained ? kept : null;
           yield* jobs.save(
             {
               ...current,
               lastCheck: observation,
-              ...(keep ? { kept: observation, ...conditions } : {}),
+              ...(observation.passed && decision ? { kept: decision, ...conditions } : {}),
             },
             "launched",
           );

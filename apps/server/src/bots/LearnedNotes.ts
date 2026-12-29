@@ -46,7 +46,13 @@ const Learned = Schema.Struct({
 export type Learned = typeof Learned.Type;
 
 type NoteChange =
-  | { action: "accept" | "decline"; ref: LearnedCheckRef; access: string }
+  | {
+      action: "accept";
+      ref: LearnedCheckRef;
+      access: string;
+      verify: Effect.Effect<void, BotError>;
+    }
+  | { action: "decline"; ref: LearnedCheckRef; access: string }
   | ({ action: "renew"; version: string; access: string } & Pick<
       LearnedCheckRef,
       "baseSha" | "revision" | "passedAt"
@@ -199,7 +205,9 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
             : current.notes.find((note) => note.version === input.version)?.projectId;
         // The evidence was read before this transaction. Refuse it if the project or tools moved since.
         const now = project ? yield* access(id, project) : null;
-        if (!(yield* store.profile(id)).enabled || now?.access !== input.access)
+        const profile = yield* store.profile(id);
+        if (!profile.enabled || now?.access !== input.access) return yield* conflict();
+        if (input.action === "accept" && (profile.memoryMode !== "ask" || current.paused))
           return yield* conflict();
       }
       const payload = yield* encode(next);
@@ -212,13 +220,14 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
       if (!rows.length) return yield* conflict();
       return next.revision;
     });
-    const saved = yield* sql
-      .withTransaction(commit)
-      .pipe(
-        Effect.tapError(() =>
-          text === undefined ? Effect.void : store.discardSuggestion(id, version),
-        ),
-      );
+    // Stage the wording first. Re-read the exact kept proof just before the write, outside SQLite.
+    const verify = input.action === "accept" ? input.verify : Effect.void;
+    const saved = yield* verify.pipe(
+      Effect.andThen(sql.withTransaction(commit)),
+      Effect.tapError(() =>
+        text === undefined ? Effect.void : store.discardSuggestion(id, version),
+      ),
+    );
     yield* sql.afterCommit(updates.invalidate(["checks:" + id]));
     return saved;
   }, Effect.mapError(failure));
