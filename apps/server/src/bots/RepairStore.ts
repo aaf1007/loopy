@@ -1,4 +1,5 @@
 import { BotError, ProjectRepair, fixLocationKey, type FixLocation } from "@t3tools/contracts";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Effect from "effect/Effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Schema from "effect/Schema";
@@ -13,9 +14,22 @@ const storage = (cause: unknown) =>
     ? cause
     : new BotError({ code: "storage", message: "Could not load project requests." });
 
+// Overlapping service scopes on the same host must see each other's launches and feed updates.
+const coordination = Effect.gen(function* () {
+  return {
+    updates: yield* Reactivity.make,
+    locks: yield* KeyedLock.make<string>(),
+    preparing: new Set<string>(),
+  };
+});
+const clients = new WeakMap<SqlClient.SqlClient, Effect.Success<typeof coordination>>();
+
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const updates = yield* Reactivity.make;
+  const candidate = yield* coordination;
+  const shared = clients.get(sql) ?? candidate;
+  clients.set(sql, shared);
+  const { updates, locks } = shared;
   const get = Effect.fn("RepairStore.get")(function* (id: string) {
     const [row] = yield* sql<{
       payload: string;
@@ -47,6 +61,7 @@ export const make = Effect.gen(function* () {
   const save = Effect.fn("RepairStore.save")(function* (
     job: ProjectRepair,
     expected: ProjectRepair["phase"] | null,
+    workerId = job.threadId,
   ) {
     const origin = fixLocationKey(job.origin);
     const payload = yield* encode(job);
@@ -57,7 +72,7 @@ export const make = Effect.gen(function* () {
         : yield* sql`UPDATE project_repairs SET phase=${job.phase},worker_id=${job.threadId},payload=${payload}
           WHERE id=${job.id} AND phase=${expected} RETURNING id`;
     if (!rows.length) return yield* conflict();
-    const keys = job.threadId ? [origin, "thread:" + job.threadId] : [origin];
+    const keys = workerId ? [origin, "thread:" + workerId] : [origin];
     if (job.origin.kind === "home") keys.push("homes");
     yield* sql.afterCommit(updates.invalidate(keys));
     return job;
@@ -83,17 +98,19 @@ export const make = Effect.gen(function* () {
     return yield* Effect.forEach(rows, (row) => decode(row.payload));
   }).pipe(Effect.mapError(storage));
 
-  const starting = Effect.gen(function* () {
-    const rows = yield* sql<{
-      payload: string;
-    }>`SELECT payload FROM project_repairs WHERE phase='starting'`;
-    return yield* Effect.forEach(rows, (row) => decode(row.payload));
-  }).pipe(Effect.mapError(storage));
+  const startingIds = sql<{
+    id: string;
+  }>`SELECT id FROM project_repairs WHERE phase='starting'`.pipe(
+    Effect.map((rows) => rows.map((row) => row.id)),
+    Effect.mapError(storage),
+  );
   return {
+    withLock: locks.withLock,
+    preparing: shared.preparing,
     get,
     save,
     at,
-    starting,
+    startingIds,
     homes: updates.stream(["homes"], homes),
     observe: (location: FixLocation) => updates.stream([fixLocationKey(location)], at(location)),
   };

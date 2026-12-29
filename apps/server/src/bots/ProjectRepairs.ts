@@ -16,8 +16,9 @@ import {
   type RepairReceipt,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Semaphore from "effect/Semaphore";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -29,6 +30,11 @@ import * as Store from "./RepairStore.ts";
 import type * as Worker from "./RepairWorker.ts";
 
 const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+const readBackoff = Schedule.exponential("1 second").pipe(
+  Schedule.modifyDelay(({ duration }) =>
+    Effect.succeed(Duration.min(duration, Duration.seconds(30))),
+  ),
+);
 
 type Summary = NonNullable<BotSummary["repair"]>;
 
@@ -81,7 +87,6 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
   const jobs = yield* Store.make;
   const scope = yield* Effect.scope;
   const random = yield* SecureRandom.SecureRandom;
-  const lock = yield* Semaphore.make(1);
 
   const valid = Effect.fn("ProjectRepairs.valid")(function* (job: ProjectRepair) {
     const permission = yield* authority.access(job);
@@ -107,19 +112,30 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
   });
 
   // A provider may have accepted the message just before the connection dropped. Never send it a second time.
-  const reconcile = Effect.fn("ProjectRepairs.reconcile")(function* (job: ProjectRepair) {
-    const run = yield* worker.current(job).pipe(Effect.option);
-    const next: ProjectRepair =
-      run._tag === "Some"
-        ? { ...job, phase: "launched", runId: run.value.id }
-        : { ...job, phase: "interrupted", threadId: null };
-    yield* jobs.save(next, "starting");
+  const reconcile = Effect.fn("ProjectRepairs.reconcile")(function* (id: string) {
+    const job = yield* jobs.get(id);
+    if (job.phase !== "starting") return job;
+    // Only this host's live preflight proves that dispatch hasn't begun. A persisted
+    // starting row alone may already belong to a running worker.
+    const run = jobs.preparing.has(id) ? null : yield* worker.current(job);
+    return yield* jobs.save(
+      run
+        ? { ...job, phase: "launched", runId: run.id }
+        : { ...job, phase: "interrupted", threadId: null },
+      "starting",
+      job.threadId,
+    );
   });
-  for (const job of yield* jobs.starting) yield* reconcile(job);
+  const recover = (id: string) => jobs.withLock(id, reconcile(id)).pipe(Effect.retry(readBackoff));
+  for (const id of yield* jobs.startingIds) {
+    if (!jobs.preparing.has(id)) yield* recover(id).pipe(Effect.forkIn(scope));
+  }
 
   const dispatch = Effect.fn("ProjectRepairs.dispatch")(function* (start: ProjectRepair) {
+    jobs.preparing.add(start.id);
     const worktreePath = yield* worker.prepare(start);
-    yield* lock.withPermits(1)(
+    yield* jobs.withLock(
+      start.id,
       Effect.gen(function* () {
         const job = yield* jobs.save({ ...start, worktreePath }, "starting");
         if (job.check) {
@@ -131,6 +147,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
           });
           if (snapshot.revision !== job.before?.revision) return yield* conflict();
         }
+        jobs.preparing.delete(job.id);
         const runId = yield* worker.start(job, valid(job));
         yield* jobs.save({ ...job, runId, phase: "launched" }, "starting");
       }),
@@ -153,13 +170,9 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       "pending",
     );
     yield* dispatch(start).pipe(
-      Effect.catchCause(() =>
-        Effect.gen(function* () {
-          const current = yield* jobs.get(job.id);
-          if (current.phase === "starting") yield* reconcile(current);
-        }),
-      ),
-      Effect.forkIn(scope),
+      Effect.catchCause(() => recover(job.id)),
+      Effect.ensuring(Effect.sync(() => jobs.preparing.delete(job.id))),
+      Effect.forkIn(scope, { startImmediately: true }),
     );
   }, Effect.uninterruptible);
 
@@ -210,26 +223,25 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     if (input.action === "approve") {
       yield* approve(job, device);
     } else if (input.action === "stop") {
-      yield* lock.withPermits(1)(
+      yield* jobs.withLock(
+        id,
         Effect.gen(function* () {
-          const current = yield* jobs.get(id);
-          if (current.phase === "starting")
-            yield* jobs.save({ ...current, phase: "interrupted", threadId: null }, "starting");
-          else if (current.phase === "launched") yield* worker.stop(current);
-          else return yield* conflict();
+          const current = yield* reconcile(id);
+          if (current.phase === "launched") return yield* worker.stop(current);
+          if (job.phase !== "starting" || current.phase !== "interrupted") return yield* conflict();
         }),
       );
     } else if (input.action === "dismiss") {
-      if (
-        job.phase === "starting" ||
-        (job.phase === "launched" && repairRunActive((yield* worker.current(job)).status))
-      )
-        return yield* conflict();
+      if (job.phase === "starting") return yield* conflict();
+      if (job.phase === "launched") {
+        const run = yield* worker.current(job);
+        if (!run || repairRunActive(run.status)) return yield* conflict();
+      }
       yield* jobs.save({ ...job, phase: "dismissed" }, job.phase);
     } else {
       if (!job.check || !job.worktreePath || job.phase !== "launched") return yield* conflict();
       const run = yield* worker.current(job);
-      if (run.restricted || run.status !== "completed") return yield* conflict();
+      if (!run || run.restricted || run.status !== "completed") return yield* conflict();
       const observation = yield* checks.verify({
         ...job,
         jobId: id,
@@ -237,8 +249,11 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
         check: job.check,
       });
       yield* authority.visible(job);
-      if ((yield* worker.current(job)).restricted) return yield* denied();
-      yield* lock.withPermits(1)(
+      const confirmed = yield* worker.current(job);
+      if (!confirmed || confirmed.restricted || confirmed.status !== "completed")
+        return yield* denied();
+      yield* jobs.withLock(
+        id,
         Effect.gen(function* () {
           const current = yield* jobs.get(id);
           if (current.lastCheck && current.lastCheck.checkedAt > observation.checkedAt)
@@ -253,12 +268,18 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
 
   const view = Effect.fn("ProjectRepairs.view")(function* (
     job: ProjectRepair,
-  ): Effect.fn.Return<RepairItem, BotError> {
-    const run = job.phase === "launched" ? yield* worker.current(job) : null;
+  ): Effect.fn.Return<RepairItem | null> {
+    const restricted = { phase: "restricted" as const, id: job.id, createdAt: job.createdAt };
+    const lookup =
+      job.phase === "launched" || (job.phase === "starting" && !jobs.preparing.has(job.id))
+        ? yield* worker.current(job).pipe(Effect.result)
+        : null;
+    if (lookup?._tag === "Failure") return { job: restricted, status: null };
+    const run = lookup?.success;
     const status = run?.status ?? null;
     if (run?.restricted || (yield* Effect.isFailure(authority.visible(job)))) {
-      if (job.phase !== "starting" && (!status || !repairRunActive(status))) return yield* denied();
-      return { job: { phase: "restricted", id: job.id, createdAt: job.createdAt }, status };
+      if (!repairRunActive(status) && (run || job.phase !== "starting")) return null;
+      return { job: restricted, status };
     }
     const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;
     return { job: visible, status };
@@ -269,10 +290,16 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       Stream.make(undefined),
       Stream.merge(authority.changes, worker.changes(records)),
     ).pipe(
-      Stream.mapEffect(() =>
-        Effect.forEach(records, (job) => view(job).pipe(Effect.orElseSucceed(() => null)), {
-          concurrency: 2,
-        }),
+      Stream.switchMap(() =>
+        Stream.fromEffectSchedule(
+          Effect.forEach(records, view, { concurrency: 2 }),
+          readBackoff,
+        ).pipe(
+          Stream.takeUntil(
+            (rows) =>
+              !rows.some((item) => item?.job.phase === "restricted" && item.status === null),
+          ),
+        ),
       ),
       Stream.map((rows) => rows.filter((item) => item !== null)),
     );

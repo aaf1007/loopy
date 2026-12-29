@@ -28,7 +28,8 @@ it.effect(
         1,
       );
       const restart = yield* Store.make;
-      assert.deepEqual(yield* restart.starting, [starting]);
+      assert.deepEqual(yield* restart.startingIds, [starting.id]);
+      assert.deepEqual(yield* restart.get(starting.id), starting);
       const launched = yield* restart.save(
         { ...starting, phase: "launched", runId: RunId.make("first") },
         "starting",
