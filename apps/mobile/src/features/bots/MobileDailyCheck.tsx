@@ -45,7 +45,7 @@ export function DailyControl(props: Props) {
     <>
       <Pressable
         accessibilityRole="button"
-        className="min-h-11 shrink flex-row items-center px-2 active:opacity-70 android:min-h-12"
+        className="min-h-[44px] shrink flex-row items-center px-2 active:opacity-70 android:min-h-[48px]"
         onPress={() => {
           Keyboard.dismiss();
           setOpen(true);
@@ -64,8 +64,12 @@ export function DailyControl(props: Props) {
       {open && (
         <Modal visible presentationStyle="pageSheet" animationType="slide" onRequestClose={close}>
           <SafeAreaProvider style={{ flex: 1 }}>
-            <SafeAreaView className="flex-1 bg-sheet">
-              <View className="flex-1" accessibilityViewIsModal onAccessibilityEscape={close}>
+            <View
+              className="flex-1 bg-sheet-solid"
+              accessibilityViewIsModal
+              onAccessibilityEscape={close}
+            >
+              <SafeAreaView style={{ flex: 1 }}>
                 <View className="flex-row items-center gap-3 px-4 py-3">
                   <SheetCloseButton accessibilityLabel={gt("Close")} onClose={close} />
                   <Text accessibilityRole="header" textRole="headline">
@@ -75,8 +79,8 @@ export function DailyControl(props: Props) {
                 <ScrollView contentContainerClassName="w-full max-w-2xl self-center gap-3 px-5 pb-10">
                   <DailyTerms {...props} />
                 </ScrollView>
-              </View>
-            </SafeAreaView>
+              </SafeAreaView>
+            </View>
           </SafeAreaProvider>
         </Modal>
       )}
@@ -211,7 +215,7 @@ function Decision({
   return (
     <Pressable
       accessibilityRole="button"
-      className="min-h-11 justify-center android:min-h-12"
+      className="min-h-[44px] justify-center android:min-h-[48px]"
       onPress={() => onOpenThread(item.threadId)}
     >
       <Text className="font-t3-medium">

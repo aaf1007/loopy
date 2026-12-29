@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { EnvironmentId, ThreadId, type BotSelection } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type BotSelection, type FixOrigin } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,6 +19,11 @@ const bot = Atom.make({
   enabled: true,
   homeThreadId: null as ThreadId | null,
 });
+const dailyResult = (owner: FixOrigin | null) =>
+  AsyncResult.success(owner ? { kind: "watch", plan: { owner } } : { kind: "empty" }, {
+    waiting: true,
+  });
+const daily = Atom.make(dailyResult(null));
 const repairs = Atom.make(AsyncResult.success([{ job }], { waiting: true }));
 const checkouts = Atom.make(
   AsyncResult.success({ results: [{ job: { ...job, phase: "proposed" } }] }, { waiting: true }),
@@ -32,7 +37,11 @@ vi.mock("../../state/presentation", () => ({
     presentation: {
       connection: { phase: "connected" },
       entry: { enabled: true, target: { label: "Host" } },
-      serverConfig: { environment: { capabilities: { projectRepairs: true, privateFixes: true } } },
+      serverConfig: {
+        environment: {
+          capabilities: { projectWatches: true, projectRepairs: true, privateFixes: true },
+        },
+      },
     },
   }),
 }));
@@ -41,6 +50,7 @@ vi.mock("../threads/MobileBots", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
+    watchProject: () => daily,
     repairFeed: (params: unknown) => subscribe(params),
     privateFixFeed: (params: unknown) => preview(params),
     privateFixAction: { permissionAtom: () => allowed },
@@ -68,7 +78,12 @@ function mount() {
       leadRevision: props.lead ? 2 : null,
       enabled: true,
     });
-    return [feed.items[0]?.job.phase, feed.results[0]?.job.phase, feed.unavailable && "hidden"]
+    return [
+      feed.daily?.kind,
+      feed.items[0]?.job.phase,
+      feed.results[0]?.job.phase,
+      feed.unavailable && "hidden",
+    ]
       .filter(Boolean)
       .join(" ");
   }
@@ -134,5 +149,41 @@ it("does not start a project repair feed in an ordinary chat, but keeps redacted
   view.render(saved);
   expect(view.text()).toBe("restricted");
   view.render(ThreadId.make("other"));
+  expect(view.text()).toBe("");
+});
+
+it("hides a live Home daily check on access loss and rejects changes in the bot revision", () => {
+  using view = mount();
+  const { registry } = view;
+  registry.set(daily, dailyResult({ ...origin, kind: "home" }));
+  view.render(null, home);
+  expect(view.text()).toContain("watch");
+  for (const gate of [active, allowed]) {
+    act(() => registry.set(gate, false));
+    expect(view.text()).not.toContain("watch");
+    act(() => registry.set(gate, true));
+    expect(view.text()).toContain("watch");
+  }
+  act(() => registry.set(live, "connecting"));
+  expect(view.text()).toBe("hidden");
+  act(() => registry.set(live, "live"));
+  expect(view.text()).toContain("watch");
+  act(() => registry.set(bot, { ...registry.get(bot), revision: 3 }));
+  expect(view.text()).not.toContain("watch");
+});
+it("shows the daily check only on the exact live Lead revision", () => {
+  using view = mount();
+  const setPlan = (threadId: ThreadId, leadRevision: number) =>
+    act(() => view.registry.set(daily, dailyResult({ kind: "thread", threadId, leadRevision })));
+  view.render(saved, undefined, true);
+  setPlan(saved, 2);
+  expect(view.text()).toBe("watch");
+  setPlan(ThreadId.make("other"), 2);
+  expect(view.text()).toBe("");
+  setPlan(saved, 1);
+  expect(view.text()).toBe("");
+  setPlan(saved, 2);
+  expect(view.text()).toBe("watch");
+  view.render(saved);
   expect(view.text()).toBe("");
 });

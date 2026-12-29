@@ -34,7 +34,7 @@ export function MobileHomeTools({
         <View className="flex-row flex-wrap items-center gap-x-3">
           <Pressable
             accessibilityRole="button"
-            className="min-h-11 flex-row items-center gap-1.5 px-1 active:opacity-70 android:min-h-12"
+            className="min-h-[44px] flex-row items-center gap-1.5 px-1 active:opacity-70 android:min-h-[48px]"
             onPress={() => {
               Keyboard.dismiss();
               setReview(bot);
