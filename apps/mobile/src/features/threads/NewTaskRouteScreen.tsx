@@ -1,4 +1,4 @@
-import { isDraftThreadRoute } from "./thread-route-state";
+import { isDraftThreadRoute, type NewTaskDraftRouteParams } from "./thread-route-state";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
@@ -215,7 +215,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     ? (projects.find(
         (project) =>
           project.environmentId === incomingShare.destination?.environmentId &&
-          project.id === incomingShare.destination?.projectId,
+          project.id === incomingShare.destination?.projectId &&
+          !project.isScratch,
       ) ?? null)
     : null;
   const { connectedEnvironments } = useRemoteConnectionStatus();
@@ -227,14 +228,13 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const openScratch = useAtomCommand(projectEnvironment.openScratch, {
     reportFailure: false,
   });
-  const scratchOption =
-    reservedDestinationProject === null
-      ? resolveNewTaskScratchOption({
-          environments: connectedEnvironments,
-          serverConfigs,
-          selectedEnvironmentId,
-        })
-      : null;
+  const scratchOption = !incomingShare
+    ? resolveNewTaskScratchOption({
+        environments: connectedEnvironments,
+        serverConfigs,
+        selectedEnvironmentId,
+      })
+    : null;
   const canStartScratch = scratchOption?.ready === true;
   const pendingScratchRef = useRef<AbortController | null>(null);
   const cancelPendingScratch = useCallback(() => {
@@ -263,7 +263,16 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       : navigation.getParent();
     const rootState = root?.getState();
     const threadRoute = rootState?.routes[rootState.index - 1];
-    if (routeDraftId === undefined && isDraftThreadRoute(threadRoute)) {
+    // A share can open its own picker above a Home draft. Only a draft's
+    // own picker can retarget it, or Home would lose its bot and project.
+    const threadShare = (threadRoute?.params as { draft?: NewTaskDraftRouteParams } | undefined)
+      ?.draft?.incomingShareId;
+    const threadShareId = Array.isArray(threadShare) ? threadShare[0] : threadShare;
+    if (
+      routeDraftId === undefined &&
+      isDraftThreadRoute(threadRoute) &&
+      (routeShareId === undefined || routeShareId === threadShareId)
+    ) {
       setProject(project);
       root?.goBack();
       return;

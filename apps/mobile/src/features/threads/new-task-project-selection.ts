@@ -188,20 +188,22 @@ export function resolveDraftProjectSelection(
   if (draft.incomingShareId === undefined) {
     return { kind: "pick" };
   }
-  const last =
-    draft.useLastProject === false
-      ? undefined
-      : projects.find(
-          (project) =>
-            project.environmentId === draft.lastProject?.environmentId &&
-            project.id === draft.lastProject.projectId &&
-            project.archivedAt == null,
-        );
-  if (last) {
-    return { kind: "select", project: last };
+  const remembered = draft.useLastProject === false ? undefined : draft.lastProject;
+  if (remembered) {
+    // Another host can load first, and a draft stages its attachments on the selected host.
+    const last = projects.find(
+      (project) =>
+        project.environmentId === remembered.environmentId &&
+        project.id === remembered.projectId &&
+        !project.isScratch &&
+        project.archivedAt == null,
+    );
+    return last ? { kind: "select", project: last } : { kind: "pick" };
   }
   const onlyScope = projectScopes.length === 1 ? projectScopes[0] : null;
-  return onlyScope ? { kind: "select", project: onlyScope.representative } : { kind: "pick" };
+  return onlyScope && !onlyScope.representative.isScratch
+    ? { kind: "select", project: onlyScope.representative }
+    : { kind: "pick" };
 }
 
 /** The live copy of the thread list's filtered project a new thread starts in: the remembered one if it is a copy. */

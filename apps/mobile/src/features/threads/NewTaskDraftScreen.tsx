@@ -550,6 +550,11 @@ export function NewTaskDraftScreen(props: {
       return;
     }
     initialPickerRef.current = "open";
+    if (props.incomingShareId) {
+      // Replace the unbound share route so Back can cancel without leaving a locked draft underneath.
+      setIsReturningToProjectPicker(true);
+      return;
+    }
     navigation.dispatch(CommonActions.navigate("NewTaskProject"));
   }, [
     goBack,
