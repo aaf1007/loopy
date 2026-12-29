@@ -1,3 +1,4 @@
+import { ApprovalReceipt, refreshApproval } from "./ApprovalReceipt";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -89,14 +90,19 @@ export function RepairCard({
   const src = preview._tag === "Success" ? preview.url : null;
   const running = job.phase === "starting" || repairRunActive(status);
   const busy = pending || !host || host.connection.phase !== "connected";
-  const action = (name: "stop" | "check" | "approve" | "dismiss") =>
-    void submit({ action: name, id: job.id });
+  const [approving, setApproving] = useState(false);
+  const action = async (name: "stop" | "check" | "approve" | "dismiss") => {
+    setApproving(name === "approve");
+    const accepted = await submit({ action: name, id: job.id });
+    if (!accepted && name === "approve" && job.phase === "pending")
+      refreshApproval(environmentId, job.origin, "repair");
+  };
   const stop = (
     <Button size="pill" variant="outline" disabled={busy} onClick={() => action("stop")}>
       {gt("Stop")}
     </Button>
   );
-  const issue = error && (
+  const issue = error && !(approving && job.phase !== "restricted" && job.approvedByDevice) && (
     <p role="alert" className="text-xs text-destructive-foreground">
       {error}
     </p>
@@ -154,6 +160,7 @@ export function RepairCard({
           <Status item={item} expired={expired} />
         )}
       </div>
+      <ApprovalReceipt device={job.approvedByDevice} />
       {!here && <p className="whitespace-pre-wrap">{job.task}</p>}
       {image &&
         (src && broken !== src ? (

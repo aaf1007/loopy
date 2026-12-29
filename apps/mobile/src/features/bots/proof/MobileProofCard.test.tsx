@@ -129,6 +129,19 @@ it("shows what one approval allows before anything runs", async () => {
   expect(handlers.onOpenThread).not.toHaveBeenCalled();
 });
 
+it("waits for a confirmed host decision before naming the approving device", async () => {
+  using card = mount(view(proposal, null, null));
+  await card.tap("Approve once");
+  await calls[0]!.refuse();
+  expect(handlers.onRefresh).toHaveBeenCalledOnce();
+  expect(card.text()).not.toContain("Approved on");
+  card.rerender(view({ revision: 5, approvedByDevice: "tablet" }, proof));
+  expect(card.text()).toContain("Approved on tablet");
+  expect(card.button("Approve once")).toBeUndefined();
+  card.setAccess({ connected: false });
+  expect(card.text()).not.toContain("Approved on");
+});
+
 it("withdraws approval at the deadline before the host says so", () => {
   vi.useFakeTimers({ now: Date.parse(at) });
   try {

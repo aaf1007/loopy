@@ -1,3 +1,4 @@
+import { ApprovalReceipt, refreshApproval } from "./ApprovalReceipt";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   fixRunning,
@@ -148,13 +149,15 @@ export function FixCard({
   const { environmentId } = thread;
   const host = useEnvironment(environmentId);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; approval: boolean } | null>(null);
   const [change, setChange] = useState(false);
   const command = useFixAction(environmentId);
   const act = async (action: Exclude<FixAction["action"], "propose">) => {
     if (busy) return;
     setBusy(true);
-    setError(await command({ action, jobId: job.jobId, revision: job.revision }));
+    const message = await command({ action, jobId: job.jobId, revision: job.revision });
+    setError(message ? { message, approval: action === "approve" } : null);
+    if (message && action === "approve") refreshApproval(environmentId, job.origin, "checkout");
     setBusy(false);
     setChange(false);
   };
@@ -314,6 +317,7 @@ export function FixCard({
         </button>
         {workerNamedAbove && moreActions}
       </div>
+      <ApprovalReceipt device={job.approvedByDevice} />
       {expanded && (
         <>
           {job.phase === "stale" && (
@@ -369,9 +373,9 @@ export function FixCard({
           )}
         </>
       )}
-      {error && (
+      {error && !(error.approval && job.approvedByDevice) && (
         <p role="alert" className="text-xs text-destructive-foreground">
-          {error}
+          {error.message}
         </p>
       )}
 

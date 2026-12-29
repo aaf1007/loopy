@@ -141,7 +141,10 @@ it("asks for the current result after another device decides first, and shows wh
   await calls[0]!.refuse();
   expect(card.text()).toContain("This request changed or is no longer available.");
   expect(handlers.onRefresh).toHaveBeenCalledOnce();
-  card.rerender(view(launched, "running"));
+  expect(card.text()).not.toContain("Approved on");
+  card.rerender(view({ ...launched, approvedByDevice: "desktop" }, "running"));
+  expect(card.text()).toContain("Approved on desktop");
+  expect(card.text()).not.toContain("This request changed");
   expect(card.button("Approve once")).toBeUndefined();
   expect(card.button("Stop")).toBeDefined();
 });

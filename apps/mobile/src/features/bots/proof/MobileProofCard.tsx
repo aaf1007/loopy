@@ -21,6 +21,7 @@ import { cn } from "../../../lib/cn";
 import { serverEnvironment } from "../../../state/server";
 import {
   Actions,
+  ApprovalReceipt,
   CardFrame,
   Code,
   Disclosure,
@@ -140,6 +141,7 @@ function Card(props: MobileProofCardProps) {
           <FixStatus result={result} expired={expired} />
         </Text>
       </View>
+      <ApprovalReceipt device={job.approvedByDevice} />
       <Reason job={job} />
       {proof ? (
         <>
@@ -219,7 +221,9 @@ function Card(props: MobileProofCardProps) {
           </Actions>
         </View>
       ) : null}
-      {failure && (failure.action !== "stop" || active) ? (
+      {failure &&
+      !(failure.action === "approve" && job.approvedByDevice) &&
+      (failure.action !== "stop" || active) ? (
         <Notice tone="danger" message={failure.message} />
       ) : null}
       {proof ? (

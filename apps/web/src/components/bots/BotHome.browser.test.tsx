@@ -1208,12 +1208,19 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   expect(actions).toEqual([{ action: "approve", id }]);
   await act(async () =>
     show({
-      job: { ...job, phase: "launched", threadId: worker.id, runId: worker.runs[0]!.id },
+      job: {
+        ...job,
+        phase: "launched",
+        approvedByDevice: "mobile",
+        threadId: worker.id,
+        runId: worker.runs[0]!.id,
+      },
       status: "waiting",
     }),
   );
   await expect.element(button("Open in Code")).toBeVisible();
   await expect.element(page.getByText("Waiting for you", { exact: true }).first()).toBeVisible();
+  await expect.element(page.getByText("Approved on mobile")).toBeVisible();
   const headline = page.getByRole("region", { name: "Project repair" }).getByRole("status");
   for (const passed of [false, true]) {
     await act(async () =>
@@ -1703,7 +1710,9 @@ it("distinguishes kept, interrupted, expired, failed and stale evidence and hide
   using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
     ++opened > 1
       ? Stream.succeed({ results: [] }).pipe(Stream.concat(Stream.never))
-      : Stream.succeed({ results: [fix] }).pipe(
+      : Stream.succeed({
+          results: [{ ...fix, job: { ...fix.job, approvedByDevice: "desktop" as const } }],
+        }).pipe(
           Stream.concat(
             Stream.fromIterable(updates).pipe(
               Stream.mapEffect(({ next, value }) =>
@@ -1729,6 +1738,7 @@ it("distinguishes kept, interrupted, expired, failed and stale evidence and hide
   await page.viewport(1344, 740);
   const card = page.getByRole("article", { name: "Guest checkout result" });
   await expect.element(card.getByText("3 checks passed")).toBeVisible();
+  await expect.element(card.getByText("Approved on desktop")).toBeVisible();
   for (const { phase, label, next } of updates) {
     await act(async () => next.resolve());
     await expect.element(card.getByText(label, { exact: true })).toBeVisible();

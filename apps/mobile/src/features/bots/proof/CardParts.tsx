@@ -1,4 +1,10 @@
-import type { BotWriteResult, EnvironmentId, FixOrigin, ThreadId } from "@t3tools/contracts";
+import type {
+  ApprovalDevice,
+  BotWriteResult,
+  EnvironmentId,
+  FixOrigin,
+  ThreadId,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -8,6 +14,20 @@ import { AppText as Text } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
 import { MobileBotBadge } from "../../threads/MobileBots";
+
+export function ApprovalReceipt({ device }: { device: ApprovalDevice | undefined }) {
+  const gt = useGT();
+  if (!device) return null;
+  return (
+    <Text textRole="footnote" accessibilityLiveRegion="polite" className="text-foreground-muted">
+      {device === "desktop"
+        ? gt("Approved on desktop")
+        : device === "mobile"
+          ? gt("Approved on mobile")
+          : gt("Approved on tablet")}
+    </Text>
+  );
+}
 
 /** A reply-shaped card in the original chat. The worker's own thread shows the same content flat. */
 export function CardFrame(props: { readonly here: boolean; readonly children: ReactNode }) {
