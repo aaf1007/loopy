@@ -53,6 +53,9 @@ export function useLearnedChecks(environmentId: EnvironmentId, botId: string | n
   };
   return {
     data,
+    available,
+    failed: available && !!query.error,
+    retry: query.refresh,
     submit,
     pending,
     error,

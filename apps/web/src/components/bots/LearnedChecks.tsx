@@ -1,15 +1,26 @@
-import { type EnvironmentId, type LearnedCheck, LearnedCheckText } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type LearnedCheck,
+  LearnedCheckText,
+  type ProjectCheck,
+  type ProjectId,
+  type ProjectObservation,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { useId, useState } from "react";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
 import { useLearnedChecks } from "./useLearnedChecks";
 
 type Learned = ReturnType<typeof useLearnedChecks>;
 type Suggested = Extract<LearnedCheck, { status: "suggested" }>;
+type Saved = Exclude<LearnedCheck, Suggested>;
 
 const validText = Schema.is(LearnedCheckText);
 const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim();
@@ -189,6 +200,265 @@ export function CheckSuggestion({
         <p role="status">{gt("Check saved for {bot}", { bot })}</p>
       )}
       <Failure>{learned.error}</Failure>
+      <div>
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          onClick={() => openBotPanel({ environmentId, botId, tab: "memory" })}
+        >
+          {gt("Manage checks")}
+        </Button>
+      </div>
     </section>
+  );
+}
+
+function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learned: Learned }) {
+  const gt = useGT();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [last, setLast] = useState<(ProjectObservation & { version: string }) | null>(null);
+  const { version, status } = check;
+  const { pending, submit } = learned;
+  const seen = last?.version === version ? last : null;
+  const readable = check.kind === "file" && check.check !== null;
+  const run = async (action: "check" | "renew") => {
+    setLast(null);
+    const observation = (await submit({ action, version }))?.observation;
+    if (observation) setLast({ ...observation, version });
+  };
+  return (
+    <li className="grid gap-2 border-b py-3 last:border-0">
+      {status === "active" && (
+        <span role="status" className="text-xs font-medium">
+          {check.current
+            ? gt("In use")
+            : check.projectTitle === null
+              ? gt("Not in use · project unavailable")
+              : gt("Not in use · needs a new pass")}
+        </span>
+      )}
+      {status === "declined" ? (
+        <span className="text-xs font-medium">{gt("Not saved")}</span>
+      ) : draft !== null ? (
+        <CheckEditor
+          initial={check.text}
+          pending={pending}
+          save={gt("Save")}
+          cancel={gt("Cancel")}
+          // The version comes from when editing began, so a newer edit elsewhere is never overwritten.
+          onSave={async (text) => {
+            if (await submit({ action: "edit", version: draft, text })) setDraft(null);
+          }}
+          onCancel={() => setDraft(null)}
+        />
+      ) : (
+        <p className="text-sm wrap-anywhere">{check.text}</p>
+      )}
+      <Conditions check={check} bot={bot} />
+      {status === "active" && !check.current && check.projectTitle !== null && (
+        <p className="text-xs">
+          {check.kind === "file"
+            ? gt(
+                "The project folder, its scripts or this bot’s apps changed. Check the file again to keep using this.",
+              )
+            : gt(
+                "The project, its scripts, this bot’s apps or the test changed. Keep a new passing checkout result to use this again.",
+              )}
+        </p>
+      )}
+      {seen && (
+        <p role="status" className="text-xs">
+          {seen.passed
+            ? gt("File check passed at {time}", { time: time(seen.checkedAt) })
+            : gt("File check failed at {time}", { time: time(seen.checkedAt) })}
+        </p>
+      )}
+      {draft === null && (
+        <div className="flex flex-wrap gap-1">
+          {status === "active" && (
+            <>
+              {readable && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => void run(check.current ? "check" : "renew")}
+                >
+                  {check.current ? gt("Check file") : gt("Check and use again")}
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                disabled={pending}
+                onClick={() => setDraft(version)}
+              >
+                {gt("Edit")}
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost-destructive"
+                disabled={pending}
+                onClick={() => void submit({ action: "forget", version })}
+              >
+                {gt("Forget")}
+              </Button>
+            </>
+          )}
+          {status === "archived" && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={pending}
+              onClick={() => void submit({ action: "restore", version })}
+            >
+              {gt("Restore")}
+            </Button>
+          )}
+          {status === "declined" && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={pending}
+              onClick={() => void submit({ action: "reconsider", version })}
+            >
+              {gt("Suggest again")}
+            </Button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function BotChecks({
+  environmentId,
+  botId,
+}: {
+  environmentId: EnvironmentId;
+  botId: string;
+}) {
+  const gt = useGT();
+  const id = useId();
+  const learned = useLearnedChecks(environmentId, botId);
+  const bot = useBotName(environmentId, botId);
+  const { data, pending, submit } = learned;
+  if (!learned.available) return null;
+  const suggested: Suggested[] = [];
+  const active: Saved[] = [];
+  const past: Saved[] = [];
+  for (const check of data?.checks ?? []) {
+    if (check.status === "suggested") suggested.push(check);
+    else (check.status === "active" ? active : past).push(check);
+  }
+  return (
+    <section aria-label={gt("Reusable checks")} className="grid gap-2 border-t pt-4">
+      <h3 className="text-sm font-medium">{gt("Reusable checks")}</h3>
+      {learned.failed && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          {gt("Couldn’t load this bot’s checks.")}
+          <Button size="xs" variant="outline" onClick={learned.retry}>
+            {gt("Retry")}
+          </Button>
+        </div>
+      )}
+      {data && (
+        <>
+          {data.suggestions === "manual" ? (
+            <p className="text-xs text-muted-foreground">
+              {gt("Turn on memory suggestions in the profile to get new ones.")}
+            </p>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor={id}>{gt("Suggest checks from results you keep")}</Label>
+              <Switch
+                id={id}
+                checked={data.suggestions === "on"}
+                disabled={pending}
+                onCheckedChange={(on) => void submit({ action: on ? "resume" : "pause" })}
+              />
+            </div>
+          )}
+          <Failure>{learned.error}</Failure>
+          {suggested.map((check) => (
+            <Suggestion key={check.key} check={check} bot={bot} learned={learned} />
+          ))}
+          {active.length ? (
+            <ul>
+              {active.map((check) => (
+                <SavedCheck key={check.key} check={check} bot={bot} learned={learned} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {gt("No saved checks. Keep a passing project repair to review one.")}
+            </p>
+          )}
+          {past.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium">
+                {gt("Forgotten and unsaved checks ({count})", { count: past.length })}
+              </summary>
+              <ul>
+                {past.map((check) => (
+                  <SavedCheck key={check.version} check={check} bot={bot} learned={learned} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Fills in a file check the user already approved. The request still needs its own review. */
+export function SavedCheckPicker({
+  environmentId,
+  botId,
+  projectId,
+  value,
+  onChange,
+}: {
+  environmentId: EnvironmentId;
+  botId: string;
+  projectId: ProjectId;
+  value: ProjectCheck | null;
+  onChange: (check: ProjectCheck) => void;
+}) {
+  const gt = useGT();
+  const { data } = useLearnedChecks(environmentId, botId);
+  const options = (data?.checks ?? []).flatMap((item) =>
+    item.status === "active" && item.current && item.projectId === projectId && item.check
+      ? [{ key: item.key, check: item.check }]
+      : [],
+  );
+  if (!options.length) return null;
+  const selected = options.find(
+    ({ check }) =>
+      check.path === value?.path &&
+      check.expectation === value.expectation &&
+      check.text === value.text,
+  );
+  const label = gt("Use a saved check");
+  return (
+    <Select
+      value={selected?.key ?? ""}
+      onValueChange={(key) => {
+        const next = options.find((option) => option.key === key);
+        if (next) onChange(next.check);
+      }}
+    >
+      <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={label}>
+        <SelectValue>{selected?.check.path ?? label}</SelectValue>
+      </SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>
+        {options.map(({ key, check }) => (
+          <SelectItem key={key} value={key}>
+            {check.path} · {check.text}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
   );
 }

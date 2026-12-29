@@ -19,6 +19,7 @@ import { useEnvironment } from "~/state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
 import { CheckFields, validCheck } from "./ProjectFields";
+import { SavedCheckPicker } from "./LearnedChecks";
 import { BotModelPicker } from "./BotProfileFields";
 import { requestFix } from "./usePrivateFix";
 import { WorkerProvider } from "./WorkerProvider";
@@ -72,6 +73,7 @@ export function RepairOptions({
   const existing = defaults.pending;
   const expiry = existing?.phase === "pending" ? Date.parse(existing.expiresAt) : null;
   const expired = useDeadlinePassed(expiry);
+  const learner = worker?.id ?? (origin.kind === "home" ? origin.id : null);
   const blocked = expiry !== null && !expired;
   const busy = pending || uploading;
   const enabled =
@@ -126,6 +128,15 @@ export function RepairOptions({
         </p>
       )}
       <CheckFields check={check} onChange={setCheck} />
+      {learner && projectId && (
+        <SavedCheckPicker
+          environmentId={environmentId}
+          botId={learner}
+          projectId={projectId}
+          value={check}
+          onChange={setCheck}
+        />
+      )}
       <p className="text-xs leading-5">
         {check && gt("Choose a file unchanged since the last commit. The check must fail now.")}{" "}
         {gt(

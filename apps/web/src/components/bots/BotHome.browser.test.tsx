@@ -11,6 +11,7 @@ import {
   type CheckoutRun,
   type FixResult,
   type RepairAction,
+  type BotDocument,
   type LearnedCheck,
   type LearnedCheckAction,
   type LearnedChecks,
@@ -1247,7 +1248,7 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   expect(actions.at(-1)).toEqual({ action: "stop", id });
 });
 
-it("reviews a reusable check only after keeping a pass", async () => {
+it("reviews a reusable check only after keeping a pass, then manages and reuses it", async () => {
   const { origin, worker, bots, fix } = checkoutConversation();
   const bolt = fix.job.worker!;
   using _environment = installFakeEnvironment([origin, worker, projectWork], {
@@ -1333,8 +1334,25 @@ it("reviews a reusable check only after keeping a pass", async () => {
     if (input.revision !== state.revision)
       return Effect.fail(new BotError({ code: "conflict", message: "Changed" }));
     if (input.action === "accept") publish([{ ...saved, text: input.text }]);
-    return Effect.succeed({ revision: state.revision });
+    if (input.action === "forget") publish([{ ...saved, text: "Forgotten", status: "archived" }]);
+    if (input.action === "restore") publish([{ ...saved, text: "Restored" }]);
+    return Effect.succeed({
+      revision: state.revision,
+      ...(input.action === "check" ? { observation: { ...passed, passed: false } } : {}),
+    });
   });
+  const document: BotDocument = {
+    ...bolt,
+    name: "Bolt",
+    avatar: "Bolt",
+    modelSelection: null,
+    soul: "",
+    enabled: true,
+    memoryMode: "ask",
+    grants: [],
+    notes: [],
+  };
+  using _document = answerRpc(WS_METHODS.botsGet, () => Effect.succeed(document));
   await using _app = await renderApp(homePath);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await expect.element(page.getByText("File check passed", { exact: true })).toBeVisible();
@@ -1370,6 +1388,107 @@ it("reviews a reusable check only after keeping a pass", async () => {
     },
   ]);
   await expect.element(offer.getByText("Check saved for Bolt")).toBeVisible();
+
+  await button("Manage checks").click();
+  const memory = page.getByRole("region", { name: "Reusable checks", exact: true });
+  await expect.element(memory.getByText("In use", { exact: true })).toBeVisible();
+  await button("Check file").click();
+  await expect.element(memory.getByText(/File check failed at/)).toBeVisible();
+  await button("Edit").click();
+  const edit = memory.getByRole("textbox", { name: "What the bot should remember" });
+  await edit.fill("My newer wording");
+  // Another device saves first. This edit must not replace it, and the words stay here.
+  const newer = "0957ac5c-1661-4d49-88b9-3c82976ef1fc";
+  using _raced = answerRpc(WS_METHODS.learnedCheckAction, (input: LearnedCheckAction) => {
+    changes.push(input);
+    return Effect.fail(new BotError({ code: "conflict", message: "Changed" }));
+  });
+  await act(async () => publish([{ ...saved, version: newer, text: "Saved elsewhere" }]));
+  await memory.getByRole("button", { name: "Save", exact: true }).click();
+  expect(changes.at(-1)).toEqual({
+    ...target,
+    revision: 2,
+    action: "edit",
+    version,
+    text: "My newer wording",
+  });
+  await expect.element(memory.getByText(/changed\. Review the current details/)).toBeVisible();
+  await expect.element(edit).toHaveValue("My newer wording");
+  await memory.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.element(memory.getByText("Saved elsewhere")).toBeVisible();
+
+  await act(async () => publish([{ ...saved, text: "Old conditions", current: false }]));
+  await expect.element(memory.getByText("Not in use · needs a new pass")).toBeVisible();
+  await expect.element(button("Check and use again")).toBeVisible();
+  await act(async () => publish([{ ...ref, status: "declined", version }]));
+  await expect.element(memory.getByText("No saved checks.", { exact: false })).toBeVisible();
+  await memory.getByText("Forgotten and unsaved checks (1)").click();
+  await expect.element(button("Suggest again")).toBeVisible();
+});
+
+it("offers saved checks for the chosen bot and project, and still needs a review", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    projectRepairs: true,
+    learnedChecks: true,
+  });
+  using _feed = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+  const check = { expectation: "contains" as const, path: "src/cart.ts", text: "total = 50" };
+  const saved = {
+    key: "b".repeat(64),
+    kind: "file" as const,
+    test: "c".repeat(64),
+    projectId: PROJECT_ID,
+    projectTitle: "render",
+    jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a01",
+    baseSha: "1".repeat(40),
+    revision: "a".repeat(64),
+    passedAt: "2026-12-20T09:12:00.000Z",
+    check,
+    status: "active" as const,
+    version: "54732691-050d-4234-8abc-52619e2a12f2",
+    text: "Check the cart",
+    current: true,
+  };
+  using _checks = answerRpc(WS_METHODS.learnedCheckFeed, () =>
+    Stream.make({
+      revision: 3,
+      suggestions: "on" as const,
+      checks: [
+        saved,
+        {
+          ...saved,
+          key: "d".repeat(64),
+          check: { ...check, path: "src/stale.ts" },
+          current: false,
+        },
+        {
+          ...saved,
+          key: "e".repeat(64),
+          projectId: SCRATCH_PROJECT_ID,
+          check: { ...check, path: "src/other.ts" },
+        },
+      ],
+    }),
+  );
+  const actions: RepairAction[] = [];
+  using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+    actions.push(input);
+    return Effect.succeed({ id: saved.jobId });
+  });
+  await using _app = await renderApp(homePath);
+  await revealNarrowTools();
+  await page.getByRole("button", { name: "Fix a project" }).click();
+  const picker = page.getByRole("combobox", { name: "Use a saved check" });
+  await expect.element(picker).not.toBeInTheDocument();
+  await page.getByRole("combobox", { name: "Target project" }).click();
+  await page.getByRole("option", { name: "render", exact: true }).click();
+  await picker.click();
+  expect(page.getByRole("option").elements()).toHaveLength(1);
+  await page.getByRole("option", { name: /src\/cart\.ts/ }).click();
+  await expect.element(page.getByRole("textbox", { name: "File path" })).toHaveValue("src/cart.ts");
+  await expect.element(page.getByRole("textbox", { name: "Exact text" })).toHaveValue("total = 50");
+  expect(actions).toEqual([]);
 });
 
 it("calls only the kept checkout check a regression test and can decline it", async () => {
