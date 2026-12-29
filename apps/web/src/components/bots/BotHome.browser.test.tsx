@@ -837,13 +837,123 @@ it("reads a project brief once from Home without subscribing to the project tran
   await open.click();
   await expect.element(page.getByRole("button", { name: "Run once" })).toBeDisabled();
   await page.getByRole("button", { name: "Close brief" }).click();
-  expect(reads).toEqual([{ id: BOT_ID, revision: 1, projectIds: [PROJECT_ID] }]);
+  expect(reads).toEqual([
+    { id: BOT_ID, revision: 1, projectIds: [PROJECT_ID], timeZone: expect.any(String) },
+  ]);
   expect(isThreadSubscribed(projectWork.id)).toBe(false);
   expect(
     dispatchedCommands().filter(
       (item) => item.type === "thread.create" || item.type === "message.dispatch",
     ),
   ).toEqual([]);
+});
+
+it("shows brief times with the host's clock rules and reviews a reply when they change", async () => {
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    briefApps: true,
+  });
+  const mail = {
+    key: "support",
+    revision: 1,
+    kind: "mail",
+    account: "qa@example.invalid",
+    label: "Support",
+    sample: true,
+  } as const;
+  const events = { ...mail, key: "events", kind: "calendar", label: "Agenda" } as const;
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.succeed({ version: "one", sources: [mail, events], unavailable: false }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  // The browser puts this zone at -5 in December. The host's newer rules say -4.
+  const timeZone = "America/New_York";
+  const at = "2026-12-29T04:58:00.000Z";
+  const midnight = "2026-12-29T04:00:00.000Z";
+  const booked = "2026-12-29T05:30:00.000Z";
+  const suggested = "2026-12-29T06:00:00.000Z";
+  let hour = -4;
+  const offsets = (...times: string[]) =>
+    hour ? { hostOffsetsMs: Object.fromEntries(times.map((t) => [t, hour * 3_600_000])) } : {};
+  const zones: (string | undefined)[] = [];
+  using _brief = answerRpc(WS_METHODS.botsBrief, (input: BotBriefInput) => {
+    zones.push(input.timeZone);
+    const items = briefResult.items.map((item) => ({ ...item, updatedAt: at }));
+    return Effect.succeed({ ...briefResult, observedAt: at, items, ...offsets(at) });
+  });
+  using _apps = answerRpc(WS_METHODS.botsBriefApps, (input: BriefAppsInput) => {
+    zones.push(input.timeZone);
+    const entry = { revision: 1, excerpt: "", at };
+    return Effect.succeed({
+      observedAt: at,
+      version: "one",
+      coverage: [{ key: events.key, state: "checked", since: at, lastSuccess: at }],
+      entries: [
+        {
+          ...entry,
+          id: "ask",
+          source: mail.key,
+          title: "Review call",
+          meeting: { start: at, end: booked, alternative: suggested },
+        },
+        { ...entry, id: "busy", source: events.key, title: "Planning", end: booked },
+        { ...entry, id: "off", source: events.key, title: "Closed", at: midnight, allDay: true },
+      ],
+      decisions: [
+        {
+          entry: "ask",
+          source: mail.key,
+          kind: "request",
+          related: [{ entry: "busy", source: events.key }],
+          suggested,
+        },
+        { entry: "off", source: events.key, kind: "meeting", related: [] },
+      ],
+      drafts: [],
+      ...offsets(at, midnight, booked, suggested),
+    } satisfies BriefAppsResult);
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`);
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  const region = page.getByRole("region", { name: "Morning brief" });
+  const shown = () => expect.poll(() => region.element().textContent);
+  const wall = (iso: string, options?: Intl.DateTimeFormatOptions) =>
+    new Date(iso).toLocaleString(undefined, { ...options, timeZone: "UTC" });
+  await page.getByRole("textbox", { name: "Time zone" }).fill(timeZone);
+  await page.getByRole("checkbox", { name: /render/ }).click();
+  await page.getByRole("button", { name: "Run once" }).click();
+  await shown().toContain("Refresh PR status · " + wall("2026-12-29T00:58:00Z"));
+  await shown().toContain(timeZone);
+  hour = 0;
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await refresh.click();
+  await shown().toContain("Refresh PR status · " + new Date(at).toLocaleString());
+  await shown().not.toContain(timeZone);
+
+  hour = -4;
+  await page.getByRole("button", { name: "Change sources" }).click();
+  for (const name of [/Support/, /Agenda/]) await page.getByRole("checkbox", { name }).click();
+  await page.getByRole("button", { name: "Run once" }).click();
+  await shown().toContain(wall("2026-12-29", { dateStyle: "medium" }) + " · All day");
+  const clock = { hour: "numeric", minute: "2-digit" } as const;
+  await shown().toContain(wall("2026-12-29T00:58:00Z", clock) + " overlaps with Planning");
+  await page.getByText("Review call").first().click();
+  const reply = page.getByRole("textbox", { name: "Private reply" });
+  const text = (reply.element() as HTMLTextAreaElement).value;
+  expect(text).toContain(wall("2026-12-29T02:00:00Z", clock));
+  expect(text).toContain(wall("2026-12-29T01:30:00Z", clock));
+  await reply.fill(text + " Thanks.");
+  const changed = page.getByText(/Calendar availability changed/);
+  await refresh.click();
+  await expect.element(refresh).toBeEnabled();
+  await expect.element(changed).not.toBeInTheDocument();
+  hour = -5;
+  await refresh.click();
+  await expect.element(changed).toBeVisible();
+  expect(new Set(zones)).toEqual(new Set([timeZone]));
 });
 
 it("connects Google only when asked and keeps the chosen project", async () => {

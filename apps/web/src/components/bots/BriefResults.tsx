@@ -1,5 +1,6 @@
 import { useGT } from "gt-react";
 import { useState } from "react";
+import { formatHostTime } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotBriefItem,
   BotBriefResult,
@@ -117,7 +118,10 @@ export function BriefResults({
 }) {
   const gt = useGT();
   const labels = useBriefReasonLabels();
-  const timeZone = apps ? zone : undefined;
+  // An older host never checked the zone typed for a project brief, so it may not be a real one.
+  const timeZone = apps || result?.hostOffsetsMs ? zone : undefined;
+  const workTimes = { timeZone, hostOffsetsMs: result?.hostOffsetsMs };
+  const appTimes = { timeZone, hostOffsetsMs: apps?.hostOffsetsMs };
   const [all, setAll] = useState(false);
   if (
     apps &&
@@ -192,14 +196,14 @@ export function BriefResults({
       <div className="my-2 flex flex-wrap gap-x-2 text-xs text-muted-foreground" role="status">
         {result
           ? gt("Checked at {time} · {count} working", {
-              time: new Date(result.observedAt).toLocaleTimeString(undefined, { timeZone }),
+              time: formatHostTime(workTimes, result.observedAt, { timeStyle: "medium" }),
               count: result.working,
             })
           : apps &&
             gt("Checked at {time}", {
-              time: new Date(apps.observedAt).toLocaleTimeString(undefined, { timeZone }),
+              time: formatHostTime(appTimes, apps.observedAt, { timeStyle: "medium" }),
             })}
-        {apps && <span>{zone}</span>}
+        {timeZone && <span>{timeZone}</span>}
         {apps?.coverage.map((record) => {
           const src = access?.sources.find((s) => s.key === record.key);
           return (
@@ -211,7 +215,7 @@ export function BriefResults({
               {record.state !== "checked" &&
                 (record.lastSuccess
                   ? gt(" · Last checked {time}", {
-                      time: new Date(record.lastSuccess).toLocaleString(undefined, { timeZone }),
+                      time: formatHostTime(appTimes, record.lastSuccess),
                     })
                   : gt(" · No successful read"))}
             </span>
@@ -264,7 +268,7 @@ export function BriefResults({
                   <span className="truncate font-medium">{item.title}</span>
                   <span className="truncate text-xs text-muted-foreground">
                     {projects.find((p) => p.id === item.projectId)?.title} · {labels[item.reason]} ·{" "}
-                    {new Date(item.updatedAt).toLocaleString(undefined, { timeZone })}
+                    {formatHostTime(workTimes, item.updatedAt)}
                   </span>
                 </span>
                 <ChevronRightIcon className="size-4 text-muted-foreground" />

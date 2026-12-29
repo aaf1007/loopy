@@ -1,6 +1,7 @@
 import {
   fixRunning,
   type BotSummary,
+  type BriefSourceRef,
   type FixJob,
   type MorningItem,
   type MorningReview,
@@ -86,19 +87,49 @@ export function matchesMorningItem(plan: MorningReview, item: MorningItem, job: 
   );
 }
 
+export type HostTimes = {
+  timeZone: string | undefined;
+  hostOffsetsMs?: ProjectWatch["hostOffsetsMs"] | undefined;
+};
+
+/** The device's own time-zone rules can be older, so they only apply when the host sent no offset. */
+export function formatHostTime(
+  { timeZone, hostOffsetsMs }: HostTimes,
+  at: string,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const offset = hostOffsetsMs?.[at];
+  // @effect-diagnostics-next-line globalDate:off -- Intl throws on a malformed time instead of printing it.
+  return new Date(Date.parse(at) + (offset ?? 0)).toLocaleString(undefined, {
+    ...options,
+    timeZone: offset === undefined ? timeZone : "UTC",
+  });
+}
+
 export function formatWatchTime(
   plan: Pick<ProjectWatch, "timeZone" | "hostOffsetsMs">,
   at: string,
   format: "dateTime" | "time" = "dateTime",
 ): string {
-  const offset = plan.hostOffsetsMs?.[at];
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    timeZone: offset === undefined ? plan.timeZone : "UTC",
+  return formatHostTime(plan, at, {
     ...(format === "dateTime"
       ? ({ year: "numeric", month: "short", day: "numeric", second: "2-digit" } as const)
       : {}),
     hour: "numeric",
     minute: "2-digit",
   });
-  return formatter.format(Date.parse(at) + (offset ?? 0));
+}
+
+/** Saved with a private reply. Web and mobile must build the same value for the same suggestion. */
+export function replyTimeContext(
+  { timeZone, hostOffsetsMs }: HostTimes,
+  calendar: BriefSourceRef | undefined,
+  suggested: string | undefined,
+  bookedUntil: string | undefined,
+): string {
+  const context = [timeZone, calendar?.key, calendar?.revision, suggested, bookedUntil];
+  if (!suggested || !bookedUntil || !hostOffsetsMs) return JSON.stringify(context);
+  // The same instant reads differently after a clock rule changes, so the reply needs a new look.
+  const offsets = [suggested, bookedUntil].map((at) => hostOffsetsMs[at]);
+  return JSON.stringify([...context, offsets]);
 }

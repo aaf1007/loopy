@@ -3,6 +3,7 @@ import {
   BotError,
   ProjectId,
   ThreadId,
+  type BotBriefInput,
   type OrchestrationProjectShell,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadShellSnapshot,
@@ -10,6 +11,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as Brief from "./BotBrief.ts";
@@ -135,12 +137,15 @@ function fixture(options: { revoke?: boolean; remove?: boolean; askUser?: boolea
         }),
     }),
   );
+  const run = (input: BotBriefInput) =>
+    Brief.make.pipe(
+      Effect.flatMap((service) => service.read(input)),
+      Effect.provide(layer),
+    );
   return {
     layer,
-    read: Brief.make.pipe(
-      Effect.flatMap((service) => service.read(request)),
-      Effect.provide(layer),
-    ),
+    run,
+    read: run(request),
     reads,
   };
 }
@@ -164,6 +169,22 @@ it.effect(
       assert.strictEqual(result.working, 1);
       assert.notInclude(JSON.stringify(result), "confidential");
     }),
+);
+it.effect("returns the host's offset for each shown time when a project brief names its zone", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2027-07-01T12:00:00.000Z"));
+    const { run } = fixture();
+    const result = yield* run({ ...request, timeZone: "America/New_York" });
+    assert.deepEqual(result.hostOffsetsMs, {
+      "2027-07-01T12:00:00.000Z": -4 * 3_600_000,
+      [stamp]: -5 * 3_600_000,
+    });
+    assert.notProperty(yield* run(request), "hostOffsetsMs");
+    // A device can know a newer zone than this host. Its project statuses are still valid.
+    const unknown = yield* run({ ...request, timeZone: "bad-zone" });
+    assert.strictEqual(unknown.total, result.total);
+    assert.notProperty(unknown, "hostOffsetsMs");
+  }),
 );
 it.effect("links a delegated user-only request to its source without counting it as working", () =>
   Effect.gen(function* () {

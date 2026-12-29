@@ -82,6 +82,17 @@ it("drops proposed times when coverage lapses and rechecks earlier assumptions",
   const initial = replyState(request, checked);
   expect(initial.suggested).toBe(at);
   const edit = initial.localEdit("meet at ten");
+  const host = (hour: number): ReplyContext => ({
+    ...checked,
+    apps: { ...checked.apps, hostOffsetsMs: { [at]: hour * 3_600_000 } },
+  });
+  const accepted = replyState(request, host(-7));
+  const kept = { ...request, edit: accepted.localEdit("meet at three") };
+  expect(replyState(kept, host(-7)).needsReview).toBe(false);
+  // The same instant now reads an hour earlier on the host.
+  const moved = replyState(kept, host(-8));
+  expect(moved.scheduleChanged).toBe(true);
+  expect(moved.change("keep", "meet at three", accepted.reviewKey)).toBeNull();
   const partial = replyState({ ...request, edit }, context);
   expect(partial.suggested).toBeUndefined();
   expect(partial.change("keep", edit.text, initial.reviewKey)).toBeNull();

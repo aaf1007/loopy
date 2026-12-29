@@ -182,7 +182,12 @@ function Brief({
     const mail = sources.find((item) => item.kind === "mail");
     const botRef = { id: bot.id, revision: bot.revision };
     const [projectResult, appResult] = await Promise.all([
-      ids.length ? read({ environmentId, input: { ...botRef, projectIds: ids } }) : null,
+      ids.length
+        ? read({
+            environmentId,
+            input: { ...botRef, projectIds: ids, ...(timeZone.trim() ? { timeZone } : {}) },
+          })
+        : null,
       requestApps
         ? readApps({
             environmentId,

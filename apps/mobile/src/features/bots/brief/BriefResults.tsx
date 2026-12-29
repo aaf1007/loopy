@@ -60,18 +60,21 @@ export function BriefResults({
   const compact = rows.filter((row, i) => i < 3 || ("app" in row && row.app.edit));
   const partial =
     apps?.coverage.some((record) => record.state !== "checked") || work?.unavailable.length;
-  const date = (at: string) => briefDate(at, zone);
+  const workDate = (at: string) =>
+    briefDate(at, { timeZone: zone, hostOffsetsMs: work?.hostOffsetsMs });
+  const appDate = (at: string) =>
+    briefDate(at, { timeZone: zone, hostOffsetsMs: apps?.hostOffsetsMs });
   return (
     <View className="gap-3">
       <View className="gap-1" accessibilityLiveRegion="polite">
         <Text className="text-sm text-foreground-muted">
           {work
             ? gt("Checked at {time} · {count} working", {
-                time: date(work.observedAt),
+                time: workDate(work.observedAt),
                 count: work.working,
               })
             : apps
-              ? gt("Checked at {time}", { time: date(apps.observedAt) })
+              ? gt("Checked at {time}", { time: appDate(apps.observedAt) })
               : null}{" "}
           · {zone}
         </Text>
@@ -83,7 +86,7 @@ export function BriefResults({
               {source.label} · {source.account} · {coverage[record.state]}
               {record.state !== "checked" &&
                 (record.lastSuccess
-                  ? gt(" · Last checked {time}", { time: date(record.lastSuccess) })
+                  ? gt(" · Last checked {time}", { time: appDate(record.lastSuccess) })
                   : gt(" · No successful read"))}
             </Text>
           );
@@ -144,7 +147,7 @@ export function BriefResults({
                 {reason[item.reason]}
               </Text>
               <Text className="text-sm text-foreground-muted">
-                {projects.find((p) => p.id === item.projectId)?.title} · {date(item.updatedAt)}
+                {projects.find((p) => p.id === item.projectId)?.title} · {workDate(item.updatedAt)}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={15} tintColorClassName="accent-icon-muted" />

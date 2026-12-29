@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useGT } from "gt-react";
+import { formatHostTime, replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotSummary,
   BriefAccess,
@@ -99,27 +100,16 @@ export function BriefReply({
     result.entries.filter((item) => item.id === ref.entry && item.source === ref.source),
   );
   const isMail = decision.kind === "request" || decision.kind === "reply";
-  const time = (at: string) =>
-    new Date(at).toLocaleTimeString(undefined, {
-      timeZone: zone,
-      hour: "numeric",
-      minute: "2-digit",
-    });
+  const times = { timeZone: zone, hostOffsetsMs: result.hostOffsetsMs };
+  const time = (at: string) => formatHostTime(times, at, { hour: "numeric", minute: "2-digit" });
   const date = (at: string) =>
-    new Date(at).toLocaleString(undefined, {
-      timeZone: zone,
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
+    formatHostTime(times, at, { dateStyle: "medium", timeStyle: "short" });
   const when = (item: BriefEntry) => {
     // A missing message has no known date. Its entry only carries the time of this brief.
     if (item === entry && missing) return gt("Message unavailable");
     if (item.allDay)
       return gt("{date} · All day", {
-        date: new Date(item.at).toLocaleDateString(undefined, {
-          timeZone: zone,
-          dateStyle: "medium",
-        }),
+        date: formatHostTime(times, item.at, { dateStyle: "medium" }),
       });
     return date(item.at) + (item.end ? " – " + time(item.end) : "");
   };
@@ -147,7 +137,7 @@ export function BriefReply({
       result.coverage.some((item) => item.key === source.key && item.state === "checked"),
   );
   const calendarContext = entry.meeting
-    ? JSON.stringify([zone, calendar?.key, calendar?.revision, suggested, latestEnd])
+    ? replyTimeContext(times, calendar, suggested, latestEnd)
     : undefined;
   const calendarChanged =
     !!entry.meeting &&

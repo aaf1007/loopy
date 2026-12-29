@@ -1,5 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { homeJob, attentionFor, formatWatchTime } from "./botJobs.ts";
+import {
+  attentionFor,
+  formatHostTime,
+  formatWatchTime,
+  homeJob,
+  replyTimeContext,
+} from "./botJobs.ts";
 
 const visibility = { repairs: true, daily: true, demo: true };
 const bot = {
@@ -52,4 +58,49 @@ it("displays the host's wall time even when the phone has different time-zone ru
   expect(
     formatWatchTime({ timeZone: "UTC", hostOffsetsMs: { [at]: -7 * 3_600_000 } }, at, "time"),
   ).toBe(clock.format(Date.parse("2026-12-28T19:09:49.000Z")));
+});
+
+it("keeps an all-day date on the host's day and falls back for a host without offsets", () => {
+  const midnight = "2026-12-29T07:00:00.000Z";
+  const day = { dateStyle: "medium" } as const;
+  const utc = (iso: string) =>
+    new Intl.DateTimeFormat(undefined, { ...day, timeZone: "UTC" }).format(Date.parse(iso));
+  // Older rules put this instant at 11 PM on the previous day.
+  const phone = { timeZone: "America/Los_Angeles" };
+  expect(formatHostTime(phone, midnight, day)).toBe(utc("2026-12-28"));
+  const host = { ...phone, hostOffsetsMs: { [midnight]: -7 * 3_600_000 } };
+  expect(formatHostTime(host, midnight, day)).toBe(utc("2026-12-29"));
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  expect(formatHostTime({ timeZone: undefined }, midnight)).toBe(
+    formatHostTime({ timeZone }, midnight),
+  );
+});
+
+it("changes a reply's saved context only when its suggested time reads differently", () => {
+  const [suggested, booked] = ["2026-12-29T04:58:00.000Z", "2026-12-29T04:30:00.000Z"];
+  const calendar = { key: "events", revision: 1 };
+  const zone = "America/Vancouver";
+  const context = (hour: number | null, at: string | undefined = suggested) =>
+    replyTimeContext(
+      {
+        timeZone: zone,
+        hostOffsetsMs:
+          hour === null ? undefined : { [suggested]: hour * 3_600_000, [booked]: hour * 3_600_000 },
+      },
+      calendar,
+      at,
+      booked,
+    );
+  const original = JSON.stringify([zone, "events", 1, suggested, booked]);
+  expect(context(null)).toBe(original);
+  expect(context(-7)).not.toBe(original);
+  expect(context(-7)).not.toBe(context(-8));
+  const busy = (hour: number) =>
+    replyTimeContext(
+      { timeZone: zone, hostOffsetsMs: { [booked]: hour * 3_600_000 } },
+      calendar,
+      undefined,
+      booked,
+    );
+  expect(busy(-7)).toBe(JSON.stringify([zone, "events", 1, null, booked]));
 });

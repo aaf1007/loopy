@@ -1,3 +1,4 @@
+import { formatHostTime, type HostTimes } from "@t3tools/client-runtime/bot-jobs";
 import type { BriefDraftInput } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -7,7 +8,7 @@ import { AppText as Text, AppTextInput } from "../../../components/ui/AppText";
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { Button } from "../../../components/ui/Button";
 import type { AppItem, ReplyEdit } from "./briefSources";
-import { replyState, type ReplyContext } from "./replyState";
+import { appTimes, replyState, type ReplyContext } from "./replyState";
 
 export type ReplyActions = {
   busy: boolean;
@@ -17,31 +18,22 @@ export type ReplyActions = {
 
 type Props = ReplyActions & { item: AppItem; context: ReplyContext };
 
-export function briefDate(at: string, zone: string) {
-  return new Date(at).toLocaleString(undefined, {
-    timeZone: zone,
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+export function briefDate(at: string, times: HostTimes) {
+  return formatHostTime(times, at, { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function BriefAppCard(props: Props) {
   const gt = useGT();
-  const {
-    item,
-    context: { zone },
-  } = props;
+  const { item, context } = props;
+  const times = appTimes(context);
   const { source, saved, entry, related, edit } = item;
   const [open, setOpen] = useState(!!edit);
   const title = entry?.title ?? saved?.title ?? gt("Private reply");
-  const date = (at: string) => briefDate(at, zone);
+  const date = (at: string) => briefDate(at, times);
   const when = (event: NonNullable<AppItem["entry"]>) =>
     event.allDay
       ? gt("{date} · All day", {
-          date: new Date(event.at).toLocaleDateString(undefined, {
-            timeZone: zone,
-            dateStyle: "medium",
-          }),
+          date: formatHostTime(times, event.at, { dateStyle: "medium" }),
         })
       : event.end
         ? gt("{start} – {end}", { start: date(event.at), end: date(event.end) })
@@ -114,7 +106,9 @@ function ReplyEditor({ item, context, busy, onEdit, onSave }: Props) {
   const [dismissed, setDismissed] = useState(false);
   const review = state.needsReview && reviewed !== state.reviewKey;
   const suggested = state.suggested
-    ? gt("Could we meet at {time} instead?", { time: briefDate(state.suggested, context.zone) })
+    ? gt("Could we meet at {time} instead?", {
+        time: briefDate(state.suggested, appTimes(context)),
+      })
     : entry?.meeting
       ? gt("Could we find another time? I’ll check my calendar and get back to you.")
       : gt("Thanks for reaching out. I’ll take a look and follow up.");

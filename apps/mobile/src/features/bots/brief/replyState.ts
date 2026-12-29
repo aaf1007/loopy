@@ -1,3 +1,4 @@
+import { replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotSummary,
   BriefAppsResult,
@@ -14,6 +15,11 @@ export type ReplyContext = {
   zone: string;
   fixes: readonly FixResult[];
 };
+
+export const appTimes = ({ apps, zone }: Pick<ReplyContext, "apps" | "zone">) => ({
+  timeZone: zone,
+  hostOffsetsMs: apps.hostOffsetsMs,
+});
 
 function checkout(item: AppItem, { fixes, bot }: ReplyContext) {
   const result = fixes.find(
@@ -58,7 +64,7 @@ function checkout(item: AppItem, { fixes, bot }: ReplyContext) {
 }
 
 export function replyState(item: AppItem, context: ReplyContext) {
-  const { sources, apps, zone } = context;
+  const { sources, apps } = context;
   const { entry, saved, edit } = item;
   const calendar = sources.find(
     (source) =>
@@ -70,7 +76,7 @@ export function replyState(item: AppItem, context: ReplyContext) {
   const suggested = calendar && latest ? item.decision?.suggested : undefined;
   // The wire value also has to round-trip a draft created on desktop.
   const calendarContext = entry?.meeting
-    ? JSON.stringify([zone, calendar?.key, calendar?.revision, suggested, latest])
+    ? replyTimeContext(appTimes(context), calendar, suggested, latest)
     : undefined;
   const proof = checkout(item, context);
   const version = saved?.version ?? 0;

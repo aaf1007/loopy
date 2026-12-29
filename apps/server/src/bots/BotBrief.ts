@@ -12,6 +12,7 @@ import { classifyWork } from "@t3tools/shared/threadWork";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import {
@@ -19,6 +20,7 @@ import {
   threadPullRequestsOf,
 } from "../sourceControl/threadPullRequests.ts";
 import * as Bots from "./BotService.ts";
+import { hostOffsets } from "./HostTimes.ts";
 
 const rank = { approval: 0, question: 1, attention: 2, failed: 3, checks: 3, stale: 4, review: 5 };
 const staleAfterMs = 24 * 60 * 60 * 1000;
@@ -160,8 +162,13 @@ export const make = Effect.gen(function* () {
       items: items.slice(0, 3),
     };
   });
-  const read = Effect.fn("BotBrief.read")((input: BotBriefInput) =>
-    scoped(input.projectIds, bots.requireRevision(input)),
-  );
+  const read = Effect.fn("BotBrief.read")(function* (input: BotBriefInput) {
+    const result = yield* scoped(input.projectIds, bots.requireRevision(input));
+    const { timeZone } = input;
+    // A device can know a newer zone than this host. That must not hide the project statuses.
+    if (!timeZone || Option.isNone(DateTime.zoneMakeNamed(timeZone))) return result;
+    const times = [result.observedAt, ...result.items.map((item) => item.updatedAt)];
+    return { ...result, hostOffsetsMs: hostOffsets(timeZone, times) };
+  });
   return { read, scoped };
 });
