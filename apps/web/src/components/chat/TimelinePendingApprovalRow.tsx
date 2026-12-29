@@ -9,6 +9,8 @@ import { type PendingApproval } from "../../session-logic";
 import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
+import { HomeLaunchApproval } from "./HomeLaunchApproval";
+import { homeLaunchPrompt } from "./HomeLaunchApproval.logic";
 import { ToolActivityIconView, type WorkEntryIconName } from "./TimelineToolActivityIcon";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { WorkLogRow } from "./WorkLog";
@@ -45,10 +47,25 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
 }: {
   approval: PendingApproval;
 }) {
-  const { respondingRequestIds, canOperateThread, onRespondToApproval } = use(TimelineRowCtx);
+  const { botHome, respondingRequestIds, canOperateThread, onRespondToApproval } =
+    use(TimelineRowCtx);
   const m = useMessages();
   const presentation = APPROVAL_PRESENTATION[approval.requestKind];
   const canRespond = approval.responseCapability === "live";
+  const prompt = homeLaunchPrompt(approval, botHome);
+  const actions =
+    canRespond && onRespondToApproval ? (
+      <ComposerPendingApprovalActions
+        presentation={prompt ? "handoff" : "inline"}
+        requestId={approval.requestId}
+        disabled={!canOperateThread}
+        isResponding={respondingRequestIds.includes(approval.requestId)}
+        canRespond={canRespond}
+        options={approval.options}
+        onRespondToApproval={onRespondToApproval}
+      />
+    ) : null;
+  if (prompt) return <HomeLaunchApproval prompt={prompt}>{actions}</HomeLaunchApproval>;
   return (
     <WorkLogRow
       role="group"
@@ -88,20 +105,12 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
                 <ShieldIcon aria-hidden className="size-3 shrink-0" />
                 <T>Waiting for approval</T>
               </span>
-              {onRespondToApproval ? (
+              {actions ? (
                 <>
                   <span aria-hidden className="text-muted-foreground">
                     ·
                   </span>
-                  <ComposerPendingApprovalActions
-                    presentation="inline"
-                    requestId={approval.requestId}
-                    disabled={!canOperateThread}
-                    isResponding={respondingRequestIds.includes(approval.requestId)}
-                    canRespond={canRespond}
-                    options={approval.options}
-                    onRespondToApproval={onRespondToApproval}
-                  />
+                  {actions}
                 </>
               ) : null}
             </>

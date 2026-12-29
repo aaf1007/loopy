@@ -12,7 +12,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { composerFloatingLayerProps } from "./composerEventScope";
 
 interface ComposerPendingApprovalActionsProps {
-  presentation?: "composer" | "inline";
+  presentation?: "composer" | "inline" | "handoff";
   requestId: RuntimeRequestId;
   isResponding: boolean;
   canRespond: boolean;
@@ -51,6 +51,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
 }: ComposerPendingApprovalActionsProps) {
   const gt = useGT();
   const m = useMessages();
+  const primaryVariant = presentation === "handoff" ? "inverse" : "default";
   // Provider options carry server-authored labels; only the built-in defaults are translated.
   const optionLabel = (label: string) => (options === DEFAULT_APPROVAL_OPTIONS ? m(label) : label);
   const primaryOptions = options.filter(
@@ -93,8 +94,8 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             <Button
               key={option.decision}
               {...buttonProps}
-              size="xs"
-              variant={option.decision === "accept" ? "default" : "outline"}
+              size={presentation === "handoff" ? "pill" : "xs"}
+              variant={option.decision === "accept" ? primaryVariant : "outline"}
             >
               {content}
             </Button>
