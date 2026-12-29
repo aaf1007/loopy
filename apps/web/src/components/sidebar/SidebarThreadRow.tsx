@@ -123,6 +123,7 @@ import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
+import { resolveRunCompletion, useCheckoutRuns, type RunCompletion } from "./checkoutRuns";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -574,6 +575,31 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
+// A checkout worker's run ends before its checks do, so its Done waits for their result.
+const COMPLETED_RUN_STATUS = {
+  done: {
+    label: msg("Done", { $context: "thread status" }),
+    icon: "done",
+    className: "text-success-foreground",
+  },
+  complete: { label: msg("Run complete"), icon: "done", className: "text-muted-foreground" },
+  working: {
+    label: msg("Working", { $context: "thread status" }),
+    icon: "working",
+    className: "text-info-foreground",
+  },
+  failed: { label: msg("Checkout failed"), icon: "failed", className: "text-warning-foreground" },
+  stale: { label: msg("Recheck needed"), icon: "failed", className: "text-warning-foreground" },
+  unavailable: {
+    label: msg("Evidence unavailable"),
+    icon: "failed",
+    className: "text-warning-foreground",
+  },
+} as const satisfies Record<
+  RunCompletion,
+  { label: string; icon: keyof typeof TOP_STATUS_ICONS; className: string }
+>;
+
 function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
   const Icon = TOP_STATUS_ICONS[props.icon];
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
@@ -776,6 +802,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     localLastVisitedAt,
     wokeAt: props.wokeAt,
   });
+  const completion = resolveRunCompletion(thread, useCheckoutRuns(status === "ready" && isUnread));
   const shouldRecede = shouldRecedeSidebarThread({
     status,
     isUnread,
@@ -839,9 +866,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                       }
                     : isUnread
                       ? {
-                          label: gt("Done", { $context: "thread status" }),
-                          icon: "done" as const,
-                          className: "text-success-foreground",
+                          ...COMPLETED_RUN_STATUS[completion],
+                          label: messages(COMPLETED_RUN_STATUS[completion].label),
                         }
                       : null;
   const isWokeStatus = topStatus?.icon === "woke";

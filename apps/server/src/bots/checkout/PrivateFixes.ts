@@ -667,7 +667,8 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       ),
     );
 
-  // One status per Home on the existing directory stream. Only the two chats receive evidence.
+  // One status per Home on the existing directory stream, with the worker run it belongs to.
+  // Only the two chats receive evidence.
   const directory = (
     source: Stream.Stream<BotDirectory, BotError>,
     scopes: readonly AuthEnvironmentScope[],
@@ -680,14 +681,15 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       ),
       Stream.map(({ results }) =>
         results.flatMap((value) => {
-          const { origin } = value.job;
+          const { origin, threadId, runId, updatedAt } = value.job;
           const status = checkoutJobStatus(value);
+          const run = threadId && runId ? { run: { threadId, runId } } : {};
           return origin.kind === "home" && status
             ? [
                 {
                   id: origin.id,
                   revision: origin.revision,
-                  checkout: { status, updatedAt: value.job.updatedAt },
+                  checkout: { status, updatedAt, ...run },
                 },
               ]
             : [];
