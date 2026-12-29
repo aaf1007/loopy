@@ -11,7 +11,7 @@ import { submittedThreadParams } from "./thread-route-state";
 import { ThreadScreenBinding, ThreadScreenFallback } from "./ThreadScreenHost";
 import { draftThreadShell } from "./draft-thread-shell";
 import { useRememberThreadProject } from "./useRememberThreadProject";
-import { scopedProjectKey } from "../../lib/scopedEntities";
+import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
@@ -43,9 +43,14 @@ import {
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 
+import { Button } from "../../components/ui/Button";
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
 import {
   composerContextImportsAtom,
+  continueHomeDraft,
+  hasHomeDraftContent,
+  type HomeDraftTarget,
+  useComposerDraft,
   useComposerDraftSettings,
 } from "../../state/use-composer-drafts";
 import { abortComposerDraftOperations } from "../../state/composerDraftOperations";
@@ -159,6 +164,54 @@ function NewTaskWorkspaceIcon(props: {
           type="monochrome"
         />
       </View>
+    </View>
+  );
+}
+
+function HomeDraftHandoff({
+  target,
+  ready,
+}: {
+  readonly target: HomeDraftTarget;
+  readonly ready: boolean;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const source = useComposerDraft(target.draftKey);
+  const chat = useComposerDraft(scopedThreadKey(target.environmentId, target.threadId));
+  const empty = !hasHomeDraftContent(source);
+  const occupied = hasHomeDraftContent(chat);
+  const open = () =>
+    navigation.dispatch(
+      CommonActions.setParams(submittedThreadParams(target.environmentId, target.threadId)),
+    );
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another client established this Home while its empty draft was open here
+  useEffect(() => {
+    if (ready && empty && continueHomeDraft(target, "follow")) open();
+  }, [ready, empty, target, open]);
+
+  const move = !empty && !occupied;
+  return (
+    <View className="gap-2 px-1 pb-2">
+      <Text textRole="footnote">
+        {move
+          ? gt("This chat has started. Move your draft there without sending it.")
+          : gt("This chat has started. Your edits stay in Unsent.")}
+      </Text>
+      <Button
+        tone="outline"
+        size="compact"
+        disabled={!ready}
+        label={move ? gt("Move draft to chat") : gt("Open chat")}
+        onPress={() => {
+          if (move && !continueHomeDraft(target, "move")) {
+            Dialog.alert(gt("The draft changed. Check both drafts and try again."));
+            return;
+          }
+          open();
+        }}
+      />
     </View>
   );
 }
@@ -412,6 +465,20 @@ export function NewTaskDraftScreen(props: {
   const isComposerInteractionLocked =
     isImportingShare || isIncomingShareTransferPending || flow.submitting || isImportingContext;
   const { environments, selectedEnvironmentId, switchEnvironment, switchingToEnvironmentId } = flow;
+  const existingHome =
+    homeBot?.homeThreadId &&
+    selectedProject &&
+    flow.draftKey &&
+    !props.incomingShareId &&
+    flow.draftKey === props.draftId
+      ? {
+          draftKey: flow.draftKey,
+          environmentId: selectedProject.environmentId,
+          projectId: selectedProject.id,
+          botId: homeBot.id,
+          threadId: homeBot.homeThreadId,
+        }
+      : null;
   const cycleEnvironment = () => {
     if (isComposerInteractionLocked) return true;
     const next = nextEnvironmentId(environments, switchingToEnvironmentId ?? selectedEnvironmentId);
@@ -639,6 +706,7 @@ export function NewTaskDraftScreen(props: {
     if (
       !selectedProject ||
       !draftKey ||
+      existingHome ||
       cloneBlocksStart ||
       !isIncomingShareReady ||
       isComposerInteractionLocked
@@ -1046,8 +1114,17 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
 
+  const homeHandoff = existingHome && (
+    <HomeDraftHandoff
+      target={existingHome}
+      ready={
+        isFocused && environmentConnected && !isComposerInteractionLocked && !attachmentsUploading
+      }
+    />
+  );
   const draftControls = (viewportHeight: number) => (
     <View className="pb-1">
+      {homeHandoff}
       {projectClone && projectClone.phase !== "done" && selectedProject ? (
         <View className="px-1 pb-2">
           <ProjectCloneBanner
@@ -1096,6 +1173,7 @@ export function NewTaskDraftScreen(props: {
       <ThreadScreenFallback header={<AppBar title={gt("New thread")} onBack={goBack} />}>
         <View className="flex-1 justify-end gap-3 p-4">
           {environmentControl}
+          {homeHandoff}
           <Text className="text-foreground-muted">
             {environmentConnected && selectedEnvironmentServerConfig ? (
               <T>
@@ -1155,7 +1233,7 @@ export function NewTaskDraftScreen(props: {
           content: heroViewport,
           controls: draftControls,
           editorRef: promptInputRef,
-          sendBlockedReason: setupBlockReason,
+          sendBlockedReason: existingHome ? gt("This chat has started.") : setupBlockReason,
           interactionLocked: isComposerInteractionLocked,
         }}
         canOperateThread={canOperate}

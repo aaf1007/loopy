@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "../lib/scopedEntities";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -217,6 +218,7 @@ import {
   getComposerCloudAccountId,
   getComposerDraftSnapshot,
   mergeComposerDraftContentState,
+  continueHomeDraft,
   migrateLegacyNewTaskDraft,
   modelOptionMemoryAtom,
   releaseUnusedComposerAttachmentFiles,
@@ -348,6 +350,91 @@ function contextDraft(start: number, count: number): ComposerDraft {
     attachments: [],
   };
 }
+
+describe("continuing a Home started on a paired client", () => {
+  const environmentId = EnvironmentId.make("paired");
+  const projectId = ProjectId.make("scratch");
+  const threadId = ThreadId.make("home");
+  const draftKey = "new-task:bot";
+  const chat = scopedThreadKey(environmentId, threadId);
+  const target = { draftKey, environmentId, projectId, threadId, botId: "planner" };
+  const draft = {
+    text: "",
+    attachments: [],
+    project: { environmentId, projectId, createdAt: "2026-11-01T00:00:00Z" },
+    bot: { id: "planner", home: true },
+  } as const;
+
+  it("only follows an untouched Home automatically, keeping the live chat draft", () => {
+    const prior = { [draftKey]: draft, [chat]: DRAFT };
+    appAtomRegistry.set(composerDraftsAtom, prior);
+    expect(continueHomeDraft(target, "follow")).toBe(true);
+    expect(appAtomRegistry.get(composerDraftsAtom)).toBe(prior);
+  });
+
+  it("checks against the current edit and moves content only on request, without changing access", async () => {
+    const content = contextDraft(0, 1);
+    const image = {
+      type: "image",
+      id: "screenshot",
+      name: "cart.png",
+      sizeBytes: 80,
+      previewUri: "file:///cart",
+      fileUri: "file:///cart",
+      mimeType: "image/png",
+    } as const;
+    const prior = {
+      [draftKey]: {
+        ...draft,
+        ...content,
+        attachments: [image],
+        runtimeMode: "full-access" as const,
+      },
+      [chat]: { text: "", attachments: [], runtimeMode: "approval-required" as const },
+    };
+    appAtomRegistry.set(composerDraftsAtom, prior);
+    expect(continueHomeDraft(target, "follow")).toBe(false);
+    expect(appAtomRegistry.get(composerDraftsAtom)).toBe(prior);
+    expect(continueHomeDraft(target, "move")).toBe(true);
+    expect(getComposerDraftSnapshot(chat)).toEqual({
+      ...content,
+      attachments: [image],
+      runtimeMode: "approval-required",
+    });
+    expect(getComposerDraftSnapshot(draftKey).text).toBe("");
+    expect(continueHomeDraft(target, "move")).toBe(false);
+    await flushComposerDrafts();
+    expect(composerAttachmentCleanupMocks.remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { environmentId: EnvironmentId.make("other") },
+    { projectId: ProjectId.make("other") },
+    { botId: "other" },
+  ])("refuses mismatched destinations %o", (other) => {
+    appAtomRegistry.set(composerDraftsAtom, { [draftKey]: draft });
+    expect(continueHomeDraft({ ...target, ...other }, "follow")).toBe(false);
+  });
+
+  it("leaves both drafts alone when another edit has arrived", () => {
+    const prior = { [draftKey]: { ...draft, text: "private" }, [chat]: DRAFT };
+    appAtomRegistry.set(composerDraftsAtom, prior);
+    expect(continueHomeDraft(target, "move")).toBe(false);
+    expect(appAtomRegistry.get(composerDraftsAtom)).toBe(prior);
+  });
+
+  it.each([draftKey, chat])("does not leave a picker or import behind in %s", (key) => {
+    const prior = { [draftKey]: draft };
+    appAtomRegistry.set(composerDraftsAtom, prior);
+    const picker = startComposerDraftOperation(key);
+    try {
+      expect(continueHomeDraft(target, "follow")).toBe(false);
+      expect(appAtomRegistry.get(composerDraftsAtom)).toBe(prior);
+    } finally {
+      picker.finish();
+    }
+  });
+});
 
 function modelReconciliationHarness(
   environmentId: EnvironmentId,

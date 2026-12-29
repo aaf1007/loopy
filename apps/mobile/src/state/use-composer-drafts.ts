@@ -62,6 +62,7 @@ import { appAtomRegistry } from "./atom-registry";
 import {
   abortComposerDraftOperations,
   abortComposerDraftOperationsWhere,
+  hasComposerDraftOperation,
 } from "./composerDraftOperations";
 import {
   isNewTaskDraftKey,
@@ -2246,6 +2247,48 @@ export function removeComposerDraftsForEnvironment(
         !draftKey.startsWith(environmentPrefix) && draft.project?.environmentId !== environmentId,
     ),
   );
+}
+
+export interface HomeDraftTarget {
+  readonly draftKey: string;
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly botId: string;
+  readonly threadId: ThreadId;
+}
+
+export function hasHomeDraftContent(draft: ComposerDraft): boolean {
+  return draft.text.length > 0 || draft.attachments.length > 0 || !!draft.context;
+}
+
+export function continueHomeDraft(target: HomeDraftTarget, action: "follow" | "move"): boolean {
+  const { draftKey, environmentId, projectId, botId, threadId } = target;
+  const chat = scopedThreadKey({ environmentId, threadId });
+  const current = appAtomRegistry.get(composerDraftsAtom);
+  const source = current[draftKey];
+  if (
+    !isNewTaskDraftKey(draftKey) ||
+    source?.project?.environmentId !== environmentId ||
+    source.project.projectId !== projectId ||
+    !source.bot?.home ||
+    source.bot.id !== botId ||
+    source.importedShareIds?.length ||
+    hasComposerDraftOperation(draftKey) ||
+    hasComposerDraftOperation(chat)
+  )
+    return false;
+  if (action === "follow") return !hasHomeDraftContent(source);
+  const existing = current[chat] ?? EMPTY_DRAFT;
+  if (!hasHomeDraftContent(source) || hasHomeDraftContent(existing)) return false;
+
+  // A single local write moves the content. The existing chat owns its model and access.
+  const { text, attachments, context } = source;
+  updateComposerDrafts(() => {
+    const next = { ...current, [chat]: { ...existing, text, attachments, context } };
+    delete next[draftKey];
+    return next;
+  });
+  return true;
 }
 
 export function createNewTaskDraft(project: {
