@@ -4133,6 +4133,12 @@ it.effect.each(["approve", "pair", "disable", "edit", "stop"] as const)(
         const all = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
         assert.lengthOf(all, count + 1);
         assert.lengthOf(harness.createWorktree.mock.calls, count);
+        // Phone alerts recognize a worker by these, which outlive its Lead's link.
+        for (const { id } of all) {
+          const worker = id !== owner.threadId;
+          assert.equal(yield* threads.hasReceipt(CommandId.make(`lead-worker-${id}`)), worker);
+          assert.equal((yield* threads.getThreadShell(id))!.branch === `lead/${id}`, worker);
+        }
         const current = (yield* leads.read).leads[0];
         if (action === "stop") assert.isUndefined(current);
         else {

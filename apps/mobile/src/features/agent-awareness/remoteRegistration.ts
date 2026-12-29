@@ -510,6 +510,7 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
   readonly environmentId: EnvironmentId;
   readonly threadTitle: string;
   readonly projectTitle: string;
+  readonly privateWork: boolean;
 }): void {
   if (!canRegisterRemoteLiveActivities() || !relayTokenProvider) {
     return;
@@ -523,7 +524,11 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
       if (preferences?.liveActivitiesEnabled === false) {
         return;
       }
-      armAgentAwarenessLiveActivityForLocalWorkNow(input);
+      armAgentAwarenessLiveActivityForLocalWorkNow(
+        input.privateWork
+          ? { threadTitle: m(msg("Agent work in progress")), projectTitle: "Loopy" }
+          : input,
+      );
     });
 }
 

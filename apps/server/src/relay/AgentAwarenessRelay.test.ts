@@ -16,9 +16,11 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -313,7 +315,11 @@ const makeTestRelay = Effect.fnUntraced(function* (
     updatedAt: NOW,
     deletedAt: null,
   };
+  // Built into the test's scope so markers can be written after the relay starts.
+  const database = yield* Layer.build(SqlitePersistence.layerMemory);
+  const sql = Context.get(database, SqlClient.SqlClient);
   const relay = yield* AgentAwarenessRelay.make.pipe(
+    Effect.provide(database),
     Effect.provide(EnvironmentKeys.layer),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
@@ -338,7 +344,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
     Effect.provideService(FetchHttpClient.Fetch, fetch),
     Effect.provide(NodeCrypto.layer),
   );
-  return { relay, secrets, secretReads, currentShell, shellReads, publications, catchUp };
+  return { relay, sql, secrets, secretReads, currentShell, shellReads, publications, catchUp };
 });
 
 describe("AgentAwarenessRelay", () => {
@@ -648,6 +654,125 @@ describe("AgentAwarenessRelay", () => {
       ]);
     }),
   );
+
+  describe("private bot and Lead work", () => {
+    const TASK = "Refund maya@example.com in /Users/me/storefront";
+    const FORK_ID = ThreadId.make("private-fork");
+    const botThread = (id: string, home: boolean) => (sql: SqlClient.SqlClient) =>
+      sql`INSERT INTO orchestration_v2_projection_threads
+        (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+        VALUES (${id}, ${PROJECT_ID}, ${TASK}, 'codex', 'full-access', 'default', ${NOW}, ${NOW},
+          json_object('bot', json_object('id', 'scout', 'home', json(${home ? "true" : "false"}))))`;
+    const checkout = (sql: SqlClient.SqlClient) =>
+      sql`INSERT INTO private_fixes
+        (job_id, origin, project_id, work_key, revision, phase, updated_at, payload)
+        VALUES ('checkout', 'home:scout', ${PROJECT_ID}, 'key', 1, 'preparing', ${NOW}, '{}')`;
+    // Stop leading deletes the worker's link while its run continues, so only the receipt is left.
+    const leadWorker = (sql: SqlClient.SqlClient) =>
+      sql`INSERT INTO orchestration_command_receipts
+        (command_id, aggregate_kind, aggregate_id, accepted_at, result_sequence, status)
+        VALUES ('lead-worker-lead', 'thread', 'lead', ${NOW}, 1, 'accepted')`;
+    const none = () => Effect.void;
+
+    it.effect.each([
+      { name: "a bot's Home", root: "home", mark: botThread("home", true), hidden: true },
+      {
+        name: "a checkout worker before it is attached",
+        root: "checkout",
+        mark: checkout,
+        hidden: true,
+      },
+      { name: "a repair worker", root: "repair-job", mark: none, hidden: true },
+      { name: "a former Lead's worker", root: "lead", mark: leadWorker, hidden: true },
+      {
+        name: "a project chat with a bot",
+        root: "chat",
+        mark: botThread("chat", false),
+        hidden: false,
+      },
+      { name: "an ordinary thread", root: "plain", mark: none, hidden: false },
+    ])("hides titles only for private work: $name", ({ root, mark, hidden }) =>
+      Effect.gen(function* () {
+        const { relay, sql, currentShell, publications } = yield* makeTestRelay();
+        yield* mark(sql);
+        const rootThreadId = ThreadId.make(root);
+        const lineage = { rootThreadId, parentThreadId: null, relationshipToParent: null };
+        const waiting = {
+          id: RuntimeRequestId.make("request"),
+          kind: "command" as const,
+          createdAt: DateTime.makeUnsafe(NOW),
+        };
+        for (const thread of [
+          shell({ id: rootThreadId, title: TASK, lineage, pendingRuntimeRequest: waiting }),
+          // A fork copies its source's title.
+          shell({
+            id: FORK_ID,
+            title: `${TASK} fork`,
+            lineage: { rootThreadId, parentThreadId: rootThreadId, relationshipToParent: "fork" },
+          }),
+        ]) {
+          yield* Ref.set(currentShell, thread);
+          yield* relay.publishThread(thread.id);
+          const state = publications.at(-1)?.state;
+          assert.include(state, {
+            threadId: thread.id,
+            deepLink: `/threads/relay-environment/${thread.id}`,
+            phase: thread.id === FORK_ID ? "running" : "waiting_for_approval",
+            threadTitle: hidden ? "Private task" : thread.title,
+            projectTitle: hidden ? "Loopy" : "Project",
+          });
+        }
+        assert.equal(publications.length, 2);
+      }),
+    );
+
+    it.effect("keeps a private title out of a completion that settles during its hold", () =>
+      Effect.gen(function* () {
+        const { relay, currentShell, publications } = yield* makeTestRelay();
+        const id = ThreadId.make("repair-settled");
+        const lineage = { rootThreadId: id, parentThreadId: null, relationshipToParent: null };
+        yield* Ref.set(currentShell, shell({ id, title: TASK, lineage }));
+        yield* relay.publishThread(id);
+        const completed = shell({ id, title: TASK, lineage, status: "completed" });
+        yield* Ref.set(currentShell, completed);
+        yield* relay.publishThread(id);
+        yield* Ref.set(currentShell, {
+          ...completed,
+          settledOverride: "settled",
+          settledAt: DateTime.makeUnsafe(NOW),
+        });
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+        assert.deepEqual(
+          publications.map(({ state }) => [state?.phase, state?.threadTitle, state?.projectTitle]),
+          [
+            ["running", "Private task", "Loopy"],
+            ["completed", "Private task", "Loopy"],
+          ],
+        );
+      }),
+    );
+
+    it.effect("sends nothing until it can tell whether the work is private", () =>
+      Effect.gen(function* () {
+        const { relay, sql, currentShell, publications } = yield* makeTestRelay();
+        yield* checkout(sql);
+        const id = ThreadId.make("checkout");
+        const lineage = { rootThreadId: id, parentThreadId: null, relationshipToParent: null };
+        yield* Ref.set(currentShell, shell({ id, title: TASK, lineage }));
+        yield* sql`ALTER TABLE private_fixes RENAME TO unavailable`;
+        yield* relay.publishThread(id);
+        assert.deepEqual(publications, []);
+        yield* sql`ALTER TABLE unavailable RENAME TO private_fixes`;
+        yield* TestClock.adjust("1 second");
+        yield* relay.drain;
+        assert.deepEqual(
+          publications.map(({ state }) => state?.threadTitle),
+          ["Private task"],
+        );
+      }),
+    );
+  });
 
   it.effect("deduplicates state and republishes title changes", () =>
     Effect.gen(function* () {

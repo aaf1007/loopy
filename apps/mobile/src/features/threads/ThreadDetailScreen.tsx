@@ -1,6 +1,7 @@
 import { useMobileJobPosts } from "../bots/useMobileJobPosts";
 import { MobileHomeTools } from "../bots/MobileHomeTools";
 import { MobileLeadControl } from "../bots/MobileLead";
+import { isPrivateWork } from "../agent-awareness/privateWork";
 import { StudioThreadControl } from "./StudioThreadControl";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -2003,6 +2004,12 @@ function ThreadDetailBody(
                         connectionState={props.connectionStateLabel}
                         environmentLabel={props.environmentLabel}
                         selectedThread={props.selectedThread}
+                        privateWork={isPrivateWork({
+                          rootThreadId: props.selectedThread.lineage.rootThreadId,
+                          branch: props.selectedThread.branch,
+                          home: homeSelection?.home === true,
+                          workers: jobs.lead?.workers,
+                        })}
                         compactBeforeSend={props.compactBeforeSend ?? null}
                         hasCompactableConversation={
                           hasCompactableConversation && !props.isCompacting
