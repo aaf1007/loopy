@@ -9,6 +9,13 @@ export interface MobileJobPost {
   content: ReactNode;
 }
 
+export function orderJobPosts(posts: readonly MobileJobPost[], surface: "draft" | "conversation") {
+  if (!posts.length) return undefined;
+  // A draft opens at the top of its list. An existing chat opens at its most recent message.
+  const latest = [...posts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return surface === "draft" ? latest : latest.reverse();
+}
+
 type Row = Pick<ThreadFeedRow, "id" | "createdAt"> &
   (
     | { type: Exclude<ThreadFeedRow["type"], "message"> }

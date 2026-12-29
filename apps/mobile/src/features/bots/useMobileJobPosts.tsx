@@ -16,7 +16,7 @@ import { useMobileBots } from "../threads/MobileBots";
 import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
 import { isDraftThreadRoute, type NewTaskDraftRouteParams } from "../threads/thread-route-state";
 import { useMobileLead } from "./MobileLead";
-import type { MobileJobPost } from "./mobileJobTimeline";
+import { orderJobPosts, type MobileJobPost } from "./mobileJobTimeline";
 import { MobileProofCard } from "./proof/MobileProofCard";
 import { MobileRepairCard } from "./proof/MobileRepairCard";
 import { useMobileJobFeed } from "./useMobileJobFeed";
@@ -191,9 +191,7 @@ export function useMobileJobPosts({
           ) : null}
         </>
       ) : null,
-    posts: posts.length
-      ? posts.reverse().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-      : undefined,
+    posts: orderJobPosts(posts, thread ? "conversation" : "draft"),
     notice: feed.unavailable ? (
       <View className="mx-4 flex-row items-center gap-2">
         <Text accessibilityLiveRegion="polite" className="flex-1 text-sm text-foreground-muted">

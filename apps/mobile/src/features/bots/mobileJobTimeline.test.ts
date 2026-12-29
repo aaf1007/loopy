@@ -1,6 +1,6 @@
 import { RunId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { placeJobPosts } from "./mobileJobTimeline";
+import { orderJobPosts, placeJobPosts } from "./mobileJobTimeline";
 
 const at = (second: number) => `2026-12-28T12:00:0${second}.000Z`;
 const runId = RunId.make("original");
@@ -48,4 +48,14 @@ it("keeps requests before the first user message, including on an empty Home", (
     ["approved", "next"],
   );
   expect(placeJobPosts([question], undefined)).toBeNull();
+});
+
+it("opens a draft Home on its latest request and keeps conversations chronological", () => {
+  const passed = { ...job, id: "old", createdAt: at(0), content: "passed" };
+  const pending = { ...job, id: "new", createdAt: at(5), content: "approve" };
+  const posts = [job, pending, passed];
+  expect(orderJobPosts(posts, "draft")).toEqual([pending, job, passed]);
+  expect(orderJobPosts(posts, "conversation")).toEqual([passed, job, pending]);
+  expect(posts).toEqual([job, pending, passed]);
+  expect(orderJobPosts([], "draft")).toBeUndefined();
 });
