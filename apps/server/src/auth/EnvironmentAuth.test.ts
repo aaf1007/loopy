@@ -935,7 +935,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
             "rpc",
           );
 
-        yield* upgrade({ origin: "http://192.168.1.50:3773" });
+        const verified = yield* upgrade({ origin: "http://192.168.1.50:3773" });
+        expect(verified.deviceType).toBe("desktop");
+        expect(verified).not.toHaveProperty("client");
         yield* upgrade({
           origin: "https://box.tail1234.ts.net",
           "x-forwarded-host": "box.tail1234.ts.net",
@@ -1021,7 +1023,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         const exchanged = yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
           "desktop-bootstrap-token",
           ["orchestration:read"],
-          requestMetadata,
+          { ...requestMetadata, deviceType: "mobile" },
           { proofKeyThumbprint: key.thumbprint },
         );
         const session = yield* sessions.verify(exchanged.access_token);
@@ -1048,6 +1050,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           key.sign({ method: "GET", url: socketUrl, token: Redacted.value(rpc.ticket), iat }),
         );
         expect(signed.sessionId).toBe(session.sessionId);
+        expect(signed.deviceType).toBe("mobile");
+        expect(signed).not.toHaveProperty("client");
 
         const wrongKey = yield* Effect.flip(
           upgrade(

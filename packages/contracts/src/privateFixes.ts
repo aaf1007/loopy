@@ -95,10 +95,14 @@ export const fixRunning = (phase: FixPhase) =>
   phase === "checking" ||
   phase === "repairing" ||
   phase === "rechecking";
+export const ApprovalDevice = Schema.Literals(["desktop", "mobile", "tablet"]);
+export type ApprovalDevice = typeof ApprovalDevice.Type;
+
 export const FixJob = Schema.Struct({
   ...FixProposal.fields,
   ...Reference,
   phase: FixPhase,
+  approvedByDevice: Schema.optionalKey(ApprovalDevice),
   assignment: Schema.optionalKey(MorningLink),
   projectTitle: Schema.String,
   workspaceRoot: Schema.String,

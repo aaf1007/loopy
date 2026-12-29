@@ -2,6 +2,7 @@ import {
   BotError,
   clientRpcRequiredScopes,
   WS_METHODS,
+  type ApprovalDevice,
   type AuthEnvironmentScope,
   type BotDirectory,
   type BotCheckoutStatus,
@@ -9,7 +10,7 @@ import {
   type MorningLink,
   type FixJob,
   type FixAction,
-  type FixProposal,
+  FixProposal,
   type FixReceipt,
   type FixLocation,
   type FixWorkRequest,
@@ -26,6 +27,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 import * as Fiber from "effect/Fiber";
 import * as Semaphore from "effect/Semaphore";
 import * as MorningReviews from "../MorningReviews.ts";
@@ -188,7 +190,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     const jobId = yield* random.uuidV4();
     const createdAt = DateTime.formatIso(DateTime.makeUnsafe(now));
     const job = yield* jobs.create({
-      ...input,
+      ...Struct.pick(input, [...Struct.keys(FixProposal.fields), "assignment"]),
       ...access,
       baseSha,
       jobId,
@@ -304,8 +306,14 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
   const start = Effect.fn("PrivateFixes.start")(function* (
     job: FixJob,
     phase: "preparing" | "rechecking" | "repairing",
+    approvedByDevice?: ApprovalDevice,
   ) {
-    const next = yield* jobs.change(job, { phase, reason: null, afterId: null });
+    const next = yield* jobs.change(job, {
+      phase,
+      reason: null,
+      afterId: null,
+      ...(approvedByDevice ? { approvedByDevice } : {}),
+    });
     const fiber = yield* execute(next).pipe(
       Effect.timeoutOrElse({
         duration: "2 minutes",
@@ -366,6 +374,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
   }, Effect.uninterruptible);
   const action = Effect.fn("PrivateFixes.action")(function* (
     input: FixAction,
+    device?: ApprovalDevice,
   ): Effect.fn.Return<FixReceipt, BotError> {
     if (input.action === "propose") return yield* propose(input);
     const job = yield* jobs.current(input);
@@ -385,7 +394,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       yield* grant(job);
       if (source.baseSha !== job.baseSha || Date.parse(job.expiresAt) <= (yield* clock))
         return yield* conflict();
-      return yield* start(job, "preparing");
+      return yield* start(job, "preparing", device);
     }
     if (!job.baselineId || !job.threadId || job.phase === "stopped") return yield* conflict();
     yield* authority.check(job, "launch");
@@ -499,10 +508,18 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
               assignment && location?.kind === "thread" && location.threadId === workerJob.threadId
                 ? workerJob
                 : value.job;
+            const unavailable = unavailableJobs.has(job.jobId) && value.proof !== null;
+            const visible =
+              unavailable ||
+              job.phase === "stale" ||
+              job.phase === "unavailable" ||
+              job.reason === "scope"
+                ? Struct.omit(job, ["approvedByDevice"])
+                : job;
             results.push(
-              unavailableJobs.has(job.jobId) && value.proof
-                ? { job: { ...job, phase: "unavailable" }, proof: null }
-                : { job, proof: value.proof },
+              unavailable
+                ? { job: { ...visible, phase: "unavailable" }, proof: null }
+                : { job: visible, proof: value.proof },
             );
           }
           return { results };

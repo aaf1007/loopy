@@ -157,28 +157,38 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const s = yield* setup;
-      const ref = yield* s.action(request);
+      const forged = { ...request, approvedByDevice: "tablet" };
+      const ref = yield* s.action(forged);
       const proposal = (yield* s.snapshot())[0]!.job;
       assert.strictEqual(proposal.phase, "proposed");
+      assert.notProperty(proposal, "approvedByDevice");
       assert.strictEqual(proposal.createdAt, proposal.updatedAt);
       assert.isNull(proposal.threadId);
       assert.isNull(proposal.runId);
       assert.deepEqual(s.received, []);
       assert.isFalse(yield* s.fs.exists(s.worktree(ref.jobId)));
-      const approve = s.action({ ...ref, action: "approve" }).pipe(Effect.result);
-      const claimed = yield* Effect.all([approve, approve], { concurrency: "unbounded" });
+      const clients = ["mobile", "desktop"] as const;
+      const claimed = yield* Effect.forEach(
+        clients,
+        (device) => s.action({ ...ref, action: "approve" }, device).pipe(Effect.result),
+        { concurrency: 2 },
+      );
+      const winner = clients[claimed.findIndex((r) => r._tag === "Success")];
       assert.strictEqual(claimed.filter((r) => r._tag === "Success").length, 1);
       yield* Deferred.await(s.launched);
       const job = (yield* s.snapshot())[0]!.job;
       assert.strictEqual(job.phase, "checking");
+      assert.strictEqual(job.approvedByDevice, winner);
       assert.strictEqual(job.createdAt, proposal.createdAt);
       assert.strictEqual(s.received.length, 1);
       assert.strictEqual(job.threadId, ref.jobId);
       yield* s.action({ action: "stop", jobId: job.jobId, revision: job.revision });
       yield* Deferred.succeed(s.finish, undefined);
-      yield* s.action({ ...ref, action: "approve" }).pipe(Effect.flip);
+      const retry = yield* s.action({ ...ref, action: "approve" }, "tablet").pipe(Effect.flip);
+      assert.strictEqual(retry.code, "conflict");
       const [updated] = yield* s.snapshot();
       assert.strictEqual(updated?.job.phase, "stopped");
+      assert.strictEqual(updated?.job.approvedByDevice, winner);
       assert.strictEqual(updated?.proof, null);
       assert.strictEqual(yield* s.fs.readFileString(s.file(ref.jobId)), s.html);
       const next = yield* s.action(request);
@@ -355,8 +365,9 @@ it.live("only shows passing checks in the directory while the checkout still mat
       origin: home,
       worker: { id: "0b5078fa-b618-423d-aa13-8e9e1b3e98b0", revision: 1 },
     });
-    yield* s.action({ ...ref, action: "approve" });
+    yield* s.action({ ...ref, action: "approve" }, "tablet");
     yield* Deferred.await(s.launched);
+    assert.strictEqual((yield* s.snapshot(home))[0]?.job.approvedByDevice, "tablet");
     assert.strictEqual((yield* directoryRow(s)).bots[0]?.checkout?.status, "working");
     yield* Deferred.succeed(s.finish, undefined);
     yield* s.feed(home).pipe(
@@ -369,7 +380,9 @@ it.live("only shows passing checks in the directory while the checkout still mat
       s.html.replace(original, "subtotalCents >= 5100"),
     );
     assert.strictEqual((yield* directoryRow(s)).bots[0]?.checkout?.status, "stale");
+    assert.notProperty((yield* s.snapshot(home))[0]!.job, "approvedByDevice");
     s.access.worker = false;
+    assert.deepEqual(yield* s.snapshot(home), []);
     assert.deepEqual(yield* directoryRow(s), directory);
   }).pipe(Effect.provide(checkoutLayer)),
 );

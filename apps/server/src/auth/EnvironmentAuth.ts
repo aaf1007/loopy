@@ -106,6 +106,7 @@ export interface McpClientSession {
 }
 
 export interface AuthenticatedSession {
+  readonly deviceType?: AuthClientMetadata["deviceType"];
   readonly sessionId: AuthSessionId;
   readonly subject: string;
   readonly method: ServerAuthSessionMethod;
@@ -836,6 +837,7 @@ export const make = Effect.gen(function* () {
       Effect.flatMap(rejectMcpClientAudience),
       Effect.map((session) => ({
         sessionId: session.sessionId,
+        deviceType: session.client.deviceType,
         subject: session.subject,
         method: session.method,
         scopes: session.scopes,
@@ -1572,6 +1574,7 @@ export const make = Effect.gen(function* () {
           }
           return {
             sessionId: session.sessionId,
+            deviceType: session.client.deviceType,
             subject: session.subject,
             method: session.method,
             scopes: session.scopes,

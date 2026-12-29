@@ -100,13 +100,15 @@ it.effect("recovery preserves identifiers and never resends an interrupted run",
     const threadId = ThreadId.make("exact-worker");
     const runId = RunId.make("only-run");
     const row = yield* store.create(job);
-    const running = yield* store.change(row, { phase: "checking", threadId, runId });
+    const approved = yield* store.change(row, { phase: "preparing", approvedByDevice: "mobile" });
+    const running = yield* store.change(approved, { phase: "checking", threadId, runId });
     const recovered = yield* Store.make;
     yield* recovered.recover;
     yield* recovered.recover;
     const [owned] = yield* recovered.at(job.origin);
     const [worker] = yield* recovered.at({ kind: "thread", threadId });
     assert.strictEqual(owned?.phase, "stopped");
+    assert.strictEqual(owned?.approvedByDevice, "mobile");
     assert.strictEqual(owned?.reason, "interrupted");
     assert.deepEqual(owned, worker);
     assert.strictEqual(worker?.runId, runId);
