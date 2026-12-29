@@ -11,6 +11,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import {
   StackActions,
   useNavigation,
+  useFocusEffect,
   useRoute,
   type StaticScreenProps,
 } from "@react-navigation/native";
@@ -134,6 +135,8 @@ import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspecto
 import { useStartSideChat } from "./useStartSideChat";
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
+import { confirmThreadLink } from "../agent-awareness/threadLinkAccess";
+import { takeThreadPromptLink } from "../prompt-links/threadPromptLink";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 
 function firstRouteParam(value: string | string[] | undefined): string | null {
@@ -187,6 +190,7 @@ interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
 }
 
 function ThreadUnavailableScreen(props: {
+  readonly detail?: string;
   readonly actionLabel: string;
   readonly onAction: () => void;
 }) {
@@ -205,7 +209,9 @@ function ThreadUnavailableScreen(props: {
       >
         <EmptyState
           title={gt("Thread unavailable")}
-          detail={gt("This thread is not available in the current mobile snapshot.")}
+          detail={
+            props.detail ?? gt("This thread is not available in the current mobile snapshot.")
+          }
           actionLabel={props.actionLabel}
           onAction={props.onAction}
         />
@@ -237,6 +243,45 @@ function UnavailableThreadDraftRedirect(props: { readonly environmentId: Environ
     openDraft();
   }, []);
   return <OpeningThreadLoadingScreen />;
+}
+
+export function ThreadLinkScreen({
+  route,
+}: StaticScreenProps<{
+  readonly destination: { readonly name: string; readonly params?: object };
+}>) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  useAndroidWorkspaceBack();
+  const [unavailable, setUnavailable] = useState(false);
+  const { destination } = route.params;
+  useFocusEffect(() => {
+    if (unavailable) return;
+    const controller = new AbortController();
+    void confirmThreadLink(destination.params, controller.signal).then((confirmed) => {
+      if (controller.signal.aborted || !navigation.isFocused()) return;
+      if (!confirmed) {
+        setUnavailable(true);
+        return;
+      }
+      const target = takeThreadPromptLink({ routes: [destination] })?.routes[0];
+      if (target) navigation.dispatch(StackActions.replace(target.name, target.params));
+    });
+    return () => controller.abort();
+  });
+  return (
+    <ThreadScreenHost>
+      {unavailable ? (
+        <ThreadUnavailableScreen
+          detail={gt("Reconnect to the environment and try again.")}
+          actionLabel={gt("Try again")}
+          onAction={() => navigation.dispatch(StackActions.replace("ThreadLink", { destination }))}
+        />
+      ) : (
+        <OpeningThreadLoadingScreen />
+      )}
+    </ThreadScreenHost>
+  );
 }
 
 export function ThreadRouteScreen(props: ThreadRouteScreenProps) {

@@ -56,7 +56,7 @@ import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
-import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
+import { shouldHandleAppLink, threadLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
 import {
@@ -68,10 +68,7 @@ import {
   resolvePendingNewTaskPromptLink,
   takeNewTaskPromptLink,
 } from "./features/prompt-links/newTaskPromptLink";
-import {
-  resolvePendingThreadPromptLink,
-  takeThreadPromptLink,
-} from "./features/prompt-links/threadPromptLink";
+import { resolvePendingThreadPromptLink } from "./features/prompt-links/threadPromptLink";
 import {
   disposeOnFoundationReplace,
   type FoundationHotModule,
@@ -131,9 +128,8 @@ const linkingConfig = {
 function getAppStateFromPath(path: string, options: Parameters<typeof getStateFromPath>[1]) {
   return pipe(
     getStateFromPath(path, options),
-    (state) => restoreDraftLinkState(state, path),
+    (state) => threadLinkState(state, path),
     (state) => restoreSettingsLinkState(state, settingsLinkPage()),
-    takeThreadPromptLink,
     takeNewTaskPromptLink,
     withoutPairingTarget,
     startDevAutoConnect,
@@ -174,6 +170,17 @@ const appLinking = {
     options: Parameters<typeof getActionFromState>[1],
   ): ReturnType<typeof getActionFromState> => {
     const current = rootNavigationRef.isReady() ? rootNavigationRef.getRootState() : undefined;
+    const target = state.routes.at(-1);
+    if (target?.name === "ThreadLink") {
+      const home = current?.routes.find((route) => route.name === "Home");
+      return CommonActions.reset({
+        index: 1,
+        routes: [
+          { name: "Home", key: home?.key },
+          { name: target.name, params: target.params },
+        ],
+      });
+    }
     return (
       // Our router handles the selection; React Navigation's type only lists its own actions.
       (workspaceDetailLinkAction(state) as ReturnType<typeof getActionFromState>) ??

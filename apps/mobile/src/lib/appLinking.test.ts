@@ -1,10 +1,11 @@
+import * as NodeModule from "node:module";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { NavigationState } from "@react-navigation/native";
 import {
   findLinkedRoute,
   findStackRoute,
-  restoreDraftLinkState,
+  threadLinkState,
   shouldHandleAppLink,
   updateLinkedRoute,
 } from "./appLinking";
@@ -58,11 +59,25 @@ describe("cloud-only deep links", () => {
   });
 });
 
-describe("draft deep links", () => {
+describe("thread deep links", () => {
+  const requireFromNative = NodeModule.createRequire(
+    NodeModule.createRequire(import.meta.url).resolve("@react-navigation/native/package.json"),
+  );
+  const { getStateFromPath } = requireFromNative("@react-navigation/core") as {
+    readonly getStateFromPath: typeof import("@react-navigation/native").getStateFromPath;
+  };
+  const screens = {
+    Home: "",
+    Thread: "threads/:environmentId?/:threadId?",
+    ThreadFiles: "threads/:environmentId/:threadId/files",
+    ThreadReview: "threads/:environmentId/:threadId/review",
+    GitOverview: "threads/:environmentId/:threadId/git",
+  };
+
   it("opens the old draft URL on the thread screen with its draft identity", () => {
     const draft = { projectId: "project-1", environmentId: "env-1", draftId: "draft-1" };
     expect(
-      restoreDraftLinkState(
+      threadLinkState(
         { routes: [{ name: "Home" }, { name: "Thread", params: draft }] },
         "/new/draft?draftId=draft-1",
       ),
@@ -83,19 +98,35 @@ describe("draft deep links", () => {
   ])("restores a draft beneath its %s screen", (path, name) => {
     const params = { environmentId: "env-1", projectId: "project-1" };
     const target = { name, params };
-    expect(
-      restoreDraftLinkState({ routes: [{ name: "Home" }, target] }, `/new/draft/${path}`),
-    ).toEqual({
+    expect(threadLinkState({ routes: [{ name: "Home" }, target] }, `/new/draft/${path}`)).toEqual({
       index: 2,
       routes: [{ name: "Home" }, { name: "Thread", params: { draft: params } }, target],
     });
   });
 
-  it("leaves live-thread and project-selection links unchanged", () => {
-    const state = { routes: [{ name: "Thread", params: { threadId: "thread-1" } }] };
-    expect(restoreDraftLinkState(state, "/threads/env-1/thread-1")).toBe(state);
-    expect(restoreDraftLinkState(state, "/new")).toBe(state);
-    expect(restoreDraftLinkState(undefined, "/new/draft")).toBeUndefined();
+  it.each([
+    ["Thread", "/threads/env/thread?prompt=hi&threadId=other&environmentId=other"],
+    ["ThreadFiles", "/threads/env/thread/files"],
+    ["ThreadFiles", "/%74hreads/env/thread/files"],
+    ["ThreadReview", "threads/env/thread/review"],
+    ["GitOverview", "threads/env/thread/git"],
+  ])("holds %s outside the workspace until access is checked", (name, path) => {
+    const parsed = getStateFromPath(path, { initialRouteName: "Home", screens });
+    const target = parsed?.routes.at(-1);
+    expect(target).toMatchObject({ name, params: { environmentId: "env", threadId: "thread" } });
+    const state = threadLinkState(parsed, path);
+    expect(state?.routes.map((route) => route.name)).toEqual(["Home", "ThreadLink"]);
+    expect(state?.routes[1]?.params).toEqual({ destination: target });
+  });
+
+  it("leaves unrelated links unchanged", () => {
+    const state = { routes: [{ name: "NewTaskProject" }] };
+    expect(threadLinkState(state, "/new")).toBe(state);
+    const settings = {
+      routes: [{ name: "Settings", params: { environmentId: "env", threadId: "thread" } }],
+    };
+    expect(threadLinkState(settings, "/settings?threadId=thread&environmentId=env")).toBe(settings);
+    expect(threadLinkState(undefined, "/new/draft")).toBeUndefined();
   });
 });
 
