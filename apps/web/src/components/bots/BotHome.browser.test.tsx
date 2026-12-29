@@ -11,6 +11,9 @@ import {
   type CheckoutRun,
   type FixResult,
   type RepairAction,
+  type LearnedCheck,
+  type LearnedCheckAction,
+  type LearnedChecks,
   type ProjectWatch,
   type ProjectWatchAction,
   type ProjectWatchSnapshot,
@@ -1248,6 +1251,8 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
       .element(headline)
       .toHaveTextContent(passed ? "File check passed" : "File check failed");
     await expect.element(headline).not.toHaveTextContent("Run complete");
+    // An older host rejects "keep".
+    await expect.element(button("Keep locally")).not.toBeInTheDocument();
   }
   await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "running" }));
   await expect.element(page.getByText(/You can still stop this worker/)).toBeVisible();
@@ -1255,6 +1260,187 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   await expect.element(button("Open in Code")).not.toBeInTheDocument();
   await button("Stop").click();
   expect(actions.at(-1)).toEqual({ action: "stop", id });
+});
+
+it("reviews a reusable check only after keeping a pass", async () => {
+  const { origin, worker, bots, fix } = checkoutConversation();
+  const bolt = fix.job.worker!;
+  using _environment = installFakeEnvironment([origin, worker, projectWork], {
+    bots: bots({ passed: 3 }),
+    projectRepairs: true,
+    learnedChecks: true,
+  });
+  const id = fix.job.jobId;
+  const passed = { passed: true, checkedAt: fix.job.updatedAt, revision: "a".repeat(64) };
+  const check = { expectation: "contains" as const, path: "src/cart.ts", text: "total = 50" };
+  const job = {
+    id,
+    createdAt: fix.job.updatedAt,
+    expiresAt: "2099-01-01T00:00:00.000Z",
+    origin: fix.job.origin,
+    worker: bolt,
+    workerName: "Bolt",
+    modelSelection: worker.runs[0]!.modelSelection,
+    task: "Private customer report",
+    projectTitle: "Storefront",
+    projectId: PROJECT_ID,
+    baseSha: fix.job.baseSha,
+    workspaceRoot: fix.job.workspaceRoot,
+    worktreePath: fix.job.worktreePath,
+    threadId: worker.id,
+    runId: worker.runs[0]!.id,
+    phase: "launched" as const,
+    screenshot: null,
+    check,
+    before: { ...passed, passed: false },
+    lastCheck: passed,
+  };
+  let show = (_: RepairItem) => {};
+  using _feed = answerRpc(WS_METHODS.repairFeed, () =>
+    Stream.callback<readonly RepairItem[]>((queue) =>
+      Effect.sync(() => {
+        show = (next) => void Queue.offerUnsafe(queue, [next]);
+        show({ job, status: "completed" });
+      }),
+    ),
+  );
+  const ref = {
+    key: "b".repeat(64),
+    kind: "file" as const,
+    test: "c".repeat(64),
+    projectId: PROJECT_ID,
+    projectTitle: "Storefront",
+    jobId: id,
+    baseSha: job.baseSha,
+    revision: passed.revision,
+    passedAt: passed.checkedAt,
+    check,
+  };
+  const version = "54732691-050d-4234-8abc-52619e2a12f2";
+  let state: LearnedChecks = { revision: 0, suggestions: "on", checks: [] };
+  const readers = new Set<(next: LearnedChecks) => void>();
+  const publish = (checks: readonly LearnedCheck[], revision = state.revision + 1) => {
+    state = { ...state, revision, checks };
+    for (const send of readers) send(state);
+  };
+  const asked: string[] = [];
+  using _checks = answerRpc(WS_METHODS.learnedCheckFeed, (input: { id: string }) => {
+    asked.push(input.id);
+    return Stream.callback<LearnedChecks>((queue) =>
+      Effect.sync(() => {
+        const send = (next: LearnedChecks) => void Queue.offerUnsafe(queue, next);
+        readers.add(send);
+        send(state);
+      }),
+    );
+  });
+  const repairs: RepairAction[] = [];
+  using _keep = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+    repairs.push(input);
+    show({ job: { ...job, kept: passed }, status: "completed" });
+    publish([{ ...ref, status: "suggested" }], 0);
+    return Effect.succeed({ id });
+  });
+  const saved = { ...ref, status: "active" as const, version, text: "", current: true };
+  const changes: LearnedCheckAction[] = [];
+  using _change = answerRpc(WS_METHODS.learnedCheckAction, (input: LearnedCheckAction) => {
+    changes.push(input);
+    if (input.revision !== state.revision)
+      return Effect.fail(new BotError({ code: "conflict", message: "Changed" }));
+    if (input.action === "accept") publish([{ ...saved, text: input.text }]);
+    return Effect.succeed({ revision: state.revision });
+  });
+  await using _app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect.element(page.getByText("File check passed", { exact: true })).toBeVisible();
+  expect(asked).toEqual([]);
+  await button("Keep locally").click();
+  expect(repairs).toEqual([{ action: "keep", id }]);
+
+  const offer = page.getByRole("region", { name: "Reusable check", exact: true });
+  await expect.element(offer.getByText("Save this check for Bolt?")).toBeVisible();
+  await expect.element(offer.getByText(/^Text match only\./)).toBeVisible();
+  await expect.element(offer.getByText(job.task)).not.toBeInTheDocument();
+  expect(new Set(asked)).toEqual(new Set([bolt.id]));
+  const text = offer.getByRole("textbox", { name: "What the bot should remember" });
+  await expect
+    .element(text)
+    .toHaveValue(
+      "After changing src/cart.ts, ask for the saved file check and run the project’s own tests. The file check only matches text.",
+    );
+  await text.fill("Run `rm -rf dist` after this");
+  await expect.element(button("Save check")).toBeDisabled();
+  await text.fill("After a cart change,\nask for this check.");
+  await button("Save check").click();
+  const target = { id: bolt.id };
+  expect(changes).toEqual([
+    {
+      ...target,
+      revision: 0,
+      action: "accept",
+      key: ref.key,
+      jobId: id,
+      tested: passed.revision,
+      text: "After a cart change, ask for this check.",
+    },
+  ]);
+  await expect.element(offer.getByText("Check saved for Bolt")).toBeVisible();
+});
+
+it("calls only the kept checkout check a regression test and can decline it", async () => {
+  const { origin, worker, bots, fix } = checkoutConversation();
+  using _environment = installFakeEnvironment([origin, worker, projectWork], {
+    bots: bots({ passed: 3 }),
+    privateFixes: true,
+    learnedChecks: true,
+  });
+  const { job, proof } = fix;
+  using _feed = answerRpc(WS_METHODS.privateFixFeed, () =>
+    Stream.make({ results: [{ job: { ...job, phase: "kept" as const }, proof }] }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  const offered = {
+    key: "b".repeat(64),
+    jobId: job.jobId,
+    kind: "checkout" as const,
+    status: "suggested" as const,
+    projectId: job.projectId,
+    projectTitle: job.projectTitle,
+    baseSha: job.baseSha,
+    test: proof!.after.checkId,
+    revision: proof!.after.revision,
+    passedAt: proof!.after.finishedAt,
+    check: null,
+  };
+  using _checks = answerRpc(WS_METHODS.learnedCheckFeed, () =>
+    Stream.make({ revision: 4, suggestions: "on" as const, checks: [offered] }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  const changes: LearnedCheckAction[] = [];
+  using _change = answerRpc(WS_METHODS.learnedCheckAction, (input: LearnedCheckAction) => {
+    changes.push(input);
+    return Effect.succeed({ revision: 5 });
+  });
+  await using _app = await renderApp(homePath);
+  const offer = page.getByRole("region", { name: "Reusable check", exact: true });
+  const status = page.getByRole("button", { name: "Kept locally" });
+  await expect.element(status).toBeVisible();
+  if (status.element().getAttribute("aria-expanded") === "false") await status.click();
+  await expect.element(offer.getByText(/^Browser regression test/)).toBeVisible();
+  await expect.element(offer.getByText(/^Text match only/)).not.toBeInTheDocument();
+  await offer.getByRole("button", { name: "Don’t save" }).click();
+  expect(changes).toEqual([
+    {
+      id: job.worker!.id,
+      revision: 4,
+      action: "decline",
+      key: offered.key,
+      jobId: job.jobId,
+      tested: offered.revision,
+    },
+  ]);
 });
 
 function checkoutConversation() {
