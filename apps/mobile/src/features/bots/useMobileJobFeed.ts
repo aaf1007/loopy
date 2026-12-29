@@ -132,12 +132,13 @@ export function useMobileJobFeed({
   const morningReady = morningInput && mornings.isSuccess;
   const saved = morningReady ? mornings.data : null;
   const expired = useDeadlinePassed(saved?.plan ? Date.parse(saved.plan.expiresAt) : null);
+  const visiblePlan = saved?.restricted ?? saved?.plan;
   const morning =
-    saved?.plan &&
+    visiblePlan &&
     !expired &&
-    (saved.plan.state === "active" || saved.plan.state === "paused") &&
-    owns(saved.plan, activeLeadRevision)
-      ? { plan: saved.plan, report: saved.report }
+    (visiblePlan.state === "active" || visiblePlan.state === "paused") &&
+    owns(visiblePlan, activeLeadRevision)
+      ? { plan: visiblePlan, report: saved?.restricted ? null : (saved?.report ?? null) }
       : null;
   const hasMorning = morningReady ? !!morning : hadMorning;
   const repairReady = repairInput && repairs.isSuccess;

@@ -1777,6 +1777,56 @@ it("sends only the selected morning setup and blocks activation without a live f
   expect(app.router.state.location.pathname).toBe(homePath);
 });
 
+it("lets the owner stop a morning plan without source access or a new read", async () => {
+  const { origin, fix, bots } = checkoutConversation();
+  const id = "8da1ee82-ef71-45ad-b83e-1822c8ad9c89";
+  using _environment = installFakeEnvironment([origin, projectWork], {
+    bots: bots("approval"),
+    botBrief: true,
+    briefApps: true,
+    privateFixes: true,
+  });
+  using _feed = answerRpc(
+    WS_METHODS.privateFixFeed,
+    recoverableFeed([], Promise.withResolvers<void>().promise),
+  );
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.succeed({ version: "two", sources: [], unavailable: true }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
+  using _summary = answerRpc(WS_METHODS.morningReview, () =>
+    Stream.succeed<MorningSnapshot>({
+      plan: null,
+      report: null,
+      restricted: { owner: fix.job.origin, id, revision: 3, state: "active" },
+    }).pipe(Stream.concat(Stream.never)),
+  );
+  const sent: MorningDecision[] = [];
+  using _action = answerRpc(WS_METHODS.morningDecision, (decision: MorningDecision) => {
+    sent.push(decision);
+    return Effect.void;
+  });
+  await using app = await renderApp(homePath, { boringSidebarEnabled: false });
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  await page.getByRole("button", { name: "Morning plan" }).click();
+  const region = page.getByRole("region", { name: "Morning plan" });
+  await expect
+    .element(region.getByText(/Plan details are hidden/), { timeout: 2200 })
+    .toBeVisible();
+  await expect
+    .element(region.getByRole("button", { name: "Read morning brief" }))
+    .not.toBeInTheDocument();
+  await expect.element(region.getByRole("button", { name: "Review plan" })).not.toBeInTheDocument();
+  await expect.element(region.getByRole("button", { name: "Pause plan" })).toBeEnabled();
+  await region.getByRole("button", { name: "Revoke", exact: true }).click();
+  expect(sent).toEqual([]);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke plan" }).click();
+  expect(sent).toEqual([{ id, revision: 3, action: "revoke" }]);
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("jumps from a morning report to the matching earlier result without leaving Home", async () => {
   const { origin, worker, fix, bots } = checkoutConversation();
   const history = threadWithHistory(home.id, 14);

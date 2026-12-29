@@ -2,6 +2,7 @@ import {
   BotError,
   MorningReview,
   fixLocationKey,
+  sameMorningOwner,
   type FixLocation,
   type FixJob,
   type FixProposal,
@@ -156,15 +157,11 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
       return yield* denied();
     const previous = (yield* get(owner))?.plan;
     if (previous && previous.expiresAt > (yield* nowIso)) {
-      const old = previous.owner;
-      const sameOwner =
-        old.kind === "home" && owner.kind === "home"
-          ? old.revision === owner.revision
-          : old.kind === "thread" &&
-            owner.kind === "thread" &&
-            old.leadRevision === owner.leadRevision;
       // Losing a source never consents to replacing an active or paused plan.
-      if (sameOwner && (previous.state !== "review" || (yield* Effect.isSuccess(check(previous)))))
+      if (
+        sameMorningOwner(previous.owner, owner) &&
+        (previous.state !== "review" || (yield* Effect.isSuccess(check(previous))))
+      )
         return yield* conflict();
     }
     const { projectTitle, workspaceRoot } = yield* authority.access(

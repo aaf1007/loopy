@@ -63,7 +63,7 @@ const sources = Effect.fn("scenario.morningSources")(function* (
   };
   const file = path.join(T3_HOME, "userdata/brief-fixture.json");
   const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-  yield* fs.writeFileString(
+  const restore = fs.writeFileString(
     file,
     yield* encode({
       feeds: [
@@ -87,7 +87,8 @@ const sources = Effect.fn("scenario.morningSources")(function* (
       ],
     }),
   );
-  return { zone, cleanup: fs.remove(file, { force: true }) };
+  yield* restore;
+  return { zone, restore, cleanup: fs.remove(file, { force: true }) };
 }, Effect.scoped);
 
 test(
@@ -184,9 +185,28 @@ test(
       await card.getByText("3 checks passed").waitFor({ timeout: 30000 });
       await expect(button("Copy")).toBeEnabled();
       await button("Revoke").click();
-      await button("Revoke plan").waitFor();
+      const confirmation = screen.getByRole("alertdialog");
+      await confirmation.getByRole("button", "Cancel").click();
+      await expect(button("Read morning brief")).toBeEnabled();
+      await runPromise(info.cleanup);
+      await screen.getByText("Plan details are hidden until access returns.").waitFor();
+      await expect(reply).toHaveCount(0);
+      await expect(button("Read morning brief")).toHaveCount(0);
+      await expect(button("Review plan")).toHaveCount(0);
+      await button("Close plan").click();
+      await reopenPlan();
+      await button("Pause plan").waitFor();
+      await app.screenshot("hidden-sources");
+      await button("Pause plan").click();
+      await screen.getByText("Plan paused").waitFor();
+      await expect(button("Resume plan")).toHaveCount(0);
+      await button("Revoke").click();
+      await confirmation.getByRole("button", "Cancel").hover();
+      await button("Revoke plan").scrollIntoView();
       await app.screenshot("confirm-revoke");
       await button("Revoke plan").click();
+      await expect(button("Revoke")).toHaveCount(0);
+      await runPromise(info.restore);
       await button("Review plan").waitFor();
       await expect(reply).toHaveCount(0);
       expect(await runPromise(data.current)).toHaveLength(1);

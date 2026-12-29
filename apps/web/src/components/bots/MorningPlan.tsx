@@ -14,6 +14,7 @@ import type {
   ProjectId,
   ScopedThreadRef,
 } from "@t3tools/contracts";
+import { sameMorningOwner } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { SunriseIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -100,6 +101,7 @@ function ScopePicker({
   const project = projects.find((item) => item.id === selection);
   const source = mail.find((item) => item.key === mailId);
   const calendar = events.find((item) => item.key === calendarId) ?? null;
+  if (!projects.length) return <p role="status">{gt("Add a project to continue.")}</p>;
   if (!mail.length)
     return (
       <p className="text-muted-foreground">
@@ -444,9 +446,25 @@ export function MorningPlan({
     setError(reply._tag === "Failure");
     if (reply._tag === "Success" && input.action === "propose") requestFix(null);
   };
-  const plan = data.data?.plan;
+  const plan = data.isSuccess ? data.data?.plan : null;
+  const unavailable = sources.error || sources.data?.unavailable;
+  const restricted =
+    data.data?.restricted ??
+    (unavailable && (plan?.state === "active" || plan?.state === "paused") ? plan : null);
+  const current = restricted ?? plan;
+  const matches = !!owner && (!current || sameMorningOwner(current.owner, owner));
   const report = data.data?.report;
   const access = sources.data;
+  const status = () => {
+    if (!matches || data.error) return gt("Check the owner and source permissions.");
+    if (!data.isSuccess) return gt("Checking…");
+    if (current?.state === "paused") return gt("Plan paused");
+    if (restricted) return gt("Active");
+    if (plan?.state !== "active") return gt("Test data · Nothing scheduled");
+    return plan.checkoutSetup
+      ? gt("Test data · Prepare at 7:30 AM · Brief at 8 AM")
+      : gt("On demand · Test data · Each fix needs approval.");
+  };
   return (
     <div className="grid min-w-0 gap-2" role="region" aria-label={gt("Morning plan")}>
       <div className="flex items-center gap-2">
@@ -463,18 +481,35 @@ export function MorningPlan({
           <XIcon />
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {plan?.state === "active"
-          ? plan.checkoutSetup
-            ? gt("Test data · Prepare at 7:30 AM · Brief at 8 AM")
-            : gt("On demand · Test data · Each fix needs approval.")
-          : plan?.state === "paused"
-            ? gt("Plan paused")
-            : gt("Test data · Nothing scheduled")}
-      </p>
-      {!owner || data.error || sources.error || access?.unavailable ? (
+      <p className="text-xs text-muted-foreground">{status()}</p>
+      {!owner || !matches || !data.isSuccess || data.error ? null : restricted ? (
+        <>
+          <p role="alert">{gt("Plan details are hidden until access returns.")}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <RevokePlan
+              key={restricted.id + ":" + restricted.revision}
+              pending={pending}
+              onConfirm={() =>
+                void send({ action: "revoke", id: restricted.id, revision: restricted.revision })
+              }
+            />
+            {restricted.state === "active" && (
+              <Button
+                size="pill"
+                variant="inverse"
+                disabled={pending}
+                onClick={() =>
+                  void send({ action: "pause", id: restricted.id, revision: restricted.revision })
+                }
+              >
+                {gt("Pause plan")}
+              </Button>
+            )}
+          </div>
+        </>
+      ) : unavailable ? (
         <p role="alert">{gt("Check the owner and source permissions.")}</p>
-      ) : !data.isSuccess || !sources.isSuccess || !access ? (
+      ) : !sources.isSuccess || !access ? (
         <p>{gt("Checking…")}</p>
       ) : !plan ? (
         <ScopePicker

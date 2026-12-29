@@ -90,6 +90,34 @@ const display = (
   />
 );
 
+it("keeps only controls after the source changes with the sheet open", async () => {
+  using card = mount(display({}, report));
+  await card.tap("Morning plan");
+  const restricted = (state: "active" | "paused", revision: number) => (
+    <MorningControl
+      environmentId={environmentId}
+      label="Host"
+      results={[]}
+      onRefresh={onRefresh}
+      onOpenThread={onOpenThread}
+      plan={{ id, revision, owner: plan.owner, state }}
+      report={null}
+    />
+  );
+  card.rerender(restricted("active", 3));
+  expect(card.text()).toContain("Plan details are hidden");
+  expect(card.text()).not.toMatch(/Store|Desk|Private subject|7:30|checkout.html|Latest brief/);
+  await card.tap("Pause");
+  expect(calls[0]!.input).toEqual({ id, revision: 3, action: "pause" });
+  await calls[0]!.succeed({});
+  card.rerender(restricted("paused", 4));
+  expect(card.buttons()).toEqual(["Morning plan paused", "Revoke"]);
+  await card.tap("Revoke");
+  await card.tap("Revoke plan");
+  expect(calls[1]!.input).toEqual({ id, revision: 4, action: "revoke" });
+  await calls[1]!.succeed({});
+});
+
 it("pauses and revokes only the displayed revision and leaves resuming to the computer", async () => {
   using card = mount(display());
   expect(card.buttons()).toEqual(["Morning plan"]);

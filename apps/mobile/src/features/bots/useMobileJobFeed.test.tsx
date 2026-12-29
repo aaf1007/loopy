@@ -248,7 +248,17 @@ it("shows a saved Morning plan only to its exact owner and access, then restores
     act(() => registry.set(gate as Atom.Writable<unknown>, before));
     expect(view.text()).toBe("active");
   }
+  const restricted = { owner, state: "paused", id: "saved", revision: 14 };
+  act(() =>
+    registry.set(
+      morning,
+      AsyncResult.success({ plan: null, report: null, restricted }, { waiting: true }),
+    ),
+  );
+  expect(view.text()).toBe("paused");
   act(() => registry.set(bot, { ...registry.get(bot), revision: 3 }));
+  expect(view.text()).toBe("");
+  save({ owner });
   expect(view.text()).toBe("");
 });
 it("ends a Morning plan with its Lead and never reads one from an ordinary chat", () => {

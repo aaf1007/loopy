@@ -4,24 +4,25 @@ import type {
   FixResult,
   MorningReport,
   MorningReview,
+  MorningSnapshot,
   ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-import { PlanControls } from "./PlanControls";
 import { Keyboard, Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { SheetCloseButton } from "../../components/ui/SheetHeader";
 import { serverEnvironment } from "../../state/server";
+import { PlanControls } from "./PlanControls";
 import { Actions, CardFrame, Code, HostUnavailable } from "./proof/CardParts";
 import { useHostAction, useHostReady } from "./proof/useHostAction";
 
 type Props = {
   environmentId: EnvironmentId;
   label: string;
-  plan: MorningReview;
+  plan: MorningReview | NonNullable<MorningSnapshot["restricted"]>;
   report: MorningReport | null;
   results: readonly FixResult[];
   onOpenThread: (threadId: ThreadId) => void;
@@ -82,7 +83,7 @@ export function MorningControl(props: Props) {
 
 function MorningTerms(props: Props) {
   const gt = useGT();
-  const { environmentId, plan, report } = props;
+  const { environmentId, plan } = props;
   const ready = useHostReady(environmentId, serverEnvironment.morningDecision);
   const { run, pending } = useHostAction(
     environmentId,
@@ -93,7 +94,6 @@ function MorningTerms(props: Props) {
   // The next revision arrives on the feed after the reply. Until then the plan shown is out of date.
   const [settled, setSettled] = useState<number | null>(null);
   if (!ready) return <HostUnavailable />;
-  const automatic = plan.checkoutSetup !== undefined;
   const paused = plan.state === "paused";
   const disabled = pending || settled === plan.revision;
   const decide = async (action: "pause" | "revoke") => {
@@ -108,6 +108,41 @@ function MorningTerms(props: Props) {
       <Text textRole="footnote" className="text-foreground-muted">
         {props.label}
       </Text>
+      {"projectId" in plan ? (
+        <Scope {...props} plan={plan} />
+      ) : (
+        <Text accessibilityRole="alert">{gt("Plan details are hidden until access returns.")}</Text>
+      )}
+      <PlanControls
+        key={plan.id + ":" + plan.revision}
+        disabled={disabled}
+        onRevoke={() => void decide("revoke")}
+      >
+        {!paused && (
+          <Button
+            disabled={disabled}
+            tone="contrast"
+            label={gt("Pause")}
+            onPress={() => void decide("pause")}
+          />
+        )}
+      </PlanControls>
+      {failed && (
+        <Text accessibilityRole="alert">
+          {gt("Couldn’t update this plan. Check its current state before trying again.")}
+        </Text>
+      )}
+    </>
+  );
+}
+
+function Scope(props: Omit<Props, "plan"> & { plan: MorningReview }) {
+  const gt = useGT();
+  const { plan, report } = props;
+  const automatic = plan.checkoutSetup !== undefined;
+  const paused = plan.state === "paused";
+  return (
+    <>
       <Text className="font-t3-medium">
         {plan.projectTitle} ·{" "}
         {paused ? gt("Paused") : automatic ? gt("Active") : gt("Only when you ask")}
@@ -157,25 +192,6 @@ function MorningTerms(props: Props) {
                 "Pausing clears the latest brief and stops new reads. Resume on your computer. Revoking ends the plan for good.",
               )}
       </Text>
-      <PlanControls
-        key={plan.id + ":" + plan.revision}
-        disabled={disabled}
-        onRevoke={() => void decide("revoke")}
-      >
-        {!paused && (
-          <Button
-            disabled={disabled}
-            tone="contrast"
-            label={gt("Pause")}
-            onPress={() => void decide("pause")}
-          />
-        )}
-      </PlanControls>
-      {failed && (
-        <Text accessibilityRole="alert">
-          {gt("Couldn’t update this plan. Check its current state before trying again.")}
-        </Text>
-      )}
     </>
   );
 }
@@ -186,7 +202,7 @@ function LatestBrief({
   report,
   results,
   onOpenThread,
-}: Pick<Props, "plan" | "results" | "onOpenThread"> & { report: MorningReport }) {
+}: Pick<Props, "results" | "onOpenThread"> & { plan: MorningReview; report: MorningReport }) {
   const gt = useGT();
   const checkout = results.find(
     ({ job }) => job.threadId && report.items.some((item) => matchesMorningItem(plan, item, job)),

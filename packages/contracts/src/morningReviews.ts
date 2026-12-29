@@ -2,7 +2,16 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, PositiveInt, ProjectId } from "./baseSchemas.ts";
 import { BriefSource, BriefSourceRef, BriefAppsResult } from "./briefApps.ts";
 import { CheckoutRun } from "./checkout.ts";
-import { FixOrigin } from "./privateFixes.ts";
+import { FixOrigin, fixLocationKey } from "./privateFixes.ts";
+
+export const sameMorningOwner = (a: FixOrigin, b: FixOrigin) =>
+  fixLocationKey(a) === fixLocationKey(b) &&
+  (a.kind === "home" && b.kind === "home"
+    ? a.revision === b.revision
+    : a.kind === "thread" &&
+      b.kind === "thread" &&
+      a.leadRevision !== null &&
+      a.leadRevision === b.leadRevision);
 
 const Id = CheckoutRun.fields.id;
 const Ref = { id: Id, revision: PositiveInt };

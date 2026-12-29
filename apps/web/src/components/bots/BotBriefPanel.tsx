@@ -222,17 +222,15 @@ function Brief({
           <BotAvatar avatar={bot.avatar} size={26} />
           <h2 className="font-medium">{gt("Morning brief")}</h2>
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{host}</span>
-          {canPlan &&
-            projects.length > 0 &&
-            access?.sources.some((s) => s.kind === "mail" && s.sample) && (
-              <Button
-                size="pill"
-                variant="outline"
-                onClick={() => requestMorning({ environmentId, threadId })}
-              >
-                {gt("Morning plan")}
-              </Button>
-            )}
+          {canPlan && (
+            <Button
+              size="pill"
+              variant="outline"
+              onClick={() => requestMorning({ environmentId, threadId })}
+            >
+              {gt("Morning plan")}
+            </Button>
+          )}
           <Button
             size="icon-xs"
             variant="ghost-muted"
