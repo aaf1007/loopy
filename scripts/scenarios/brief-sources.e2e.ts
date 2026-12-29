@@ -16,6 +16,11 @@ test(
       await browser.setViewport({ width: 1200, height: 865 });
       await t3.open("/");
       const button = (name: string) => screen.getByRole("button", name, { exact: true });
+      const refresh = async () => {
+        // The editor keeps its value while a read is pending, even when the next read will fail.
+        await button("Refresh").click();
+        await expect(button("Refresh")).toBeEnabled();
+      };
       await screen
         .getByRole("button", /^(Start|New bot)$/)
         .first()
@@ -39,17 +44,17 @@ test(
       await expect(editor).toHaveValue(/3:30/);
       await app.screenshot("proposal");
       await editor.fill("Can we meet at 3:30 after planning?");
-      await button("Refresh").click();
+      await refresh();
       await expect(editor).toHaveValue("Can we meet at 3:30 after planning?");
       await button("Copy").click();
       await screen.getByText("Copied", { exact: true }).waitFor();
       await button("Keep").click();
       await screen.getByText("Kept on this host").waitFor();
-      await button("Refresh").click();
+      await refresh();
       await expect(editor).toHaveValue("Can we meet at 3:30 after planning?");
       await runPromise(data.write(1, "busy"));
       await screen.getByText("Sources changed. Refresh before using this brief.").waitFor();
-      await button("Refresh").click();
+      await refresh();
       await proposal.first().waitFor();
       await browser.locator("summary").first().click();
       await expect(editor).toHaveValue("Can we meet at 3:30 after planning?");
@@ -91,7 +96,7 @@ test(
       );
       await button("Keep").click();
       await screen.getByText(/Couldn’t save/).waitFor();
-      await button("Refresh").click();
+      await refresh();
       await screen.getByText(remote).waitFor();
       await expect(editor).toHaveValue("One more question about Thursday.");
       await expect(button("Discard")).toBeDisabled();
@@ -102,7 +107,7 @@ test(
       await editor.fill("Can we meet at 3:30 after planning?");
       await runPromise(data.write(2));
       await screen.getByText("Sources changed. Refresh before using this brief.").waitFor();
-      await button("Refresh").click();
+      await refresh();
       await proposal.first().waitFor();
       await browser.locator("summary").first().click();
       await expect(editor).toHaveValue("Can we meet at 3:30 after planning?");
@@ -119,7 +124,7 @@ test(
       await screen.getByText("Would you review this document?", { exact: true }).first().waitFor();
       await browser.locator("summary").first().click();
       await editor.fill("Keep this private edit through a refresh.");
-      await button("Refresh").click();
+      await refresh();
       await expect(editor).toHaveValue("Keep this private edit through a refresh.");
       await button("Change sources").click();
       await button("Run once").click();
