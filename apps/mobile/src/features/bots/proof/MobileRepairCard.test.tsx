@@ -10,7 +10,9 @@ const loaded = { _tag: "Success", url: "https://host.example/one.png" };
 
 vi.mock("react-native", async () => (await import("./cards.test-support")).reactNativeMock);
 vi.mock("expo-image", async () => (await import("./cards.test-support")).expoImageMock);
-vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../../components/ui/AppSymbol", () => ({
+  SymbolView: ({ name }: { name: string }) => <span aria-label={name} />,
+}));
 vi.mock("../../../components/ui/GlassSurface", () => ({ GlassSurface: () => null }));
 vi.mock("../../threads/MobileBots", () => ({ MobileBotBadge: () => null }));
 vi.mock("../../../state/presentation", async () => ({
@@ -102,6 +104,17 @@ it("approves without opening the worker", async () => {
   expect(card.button("Decline")!.disabled).toBe(true);
   await calls[0]!.succeed({ id: job.id });
   expect(handlers.onOpenThread).not.toHaveBeenCalled();
+});
+
+it("flags the same decisions as the sidebar and clears the warning when work resumes", () => {
+  using card = mount(view(job));
+  expect(card.labels()).toContain("exclamationmark.triangle");
+  card.rerender(view(launched, "waiting"));
+  expect(card.labels()).toContain("exclamationmark.triangle");
+  card.rerender(view(launched, "running"));
+  expect(card.labels()).not.toContain("exclamationmark.triangle");
+  card.rerender(view(launched, "failed"));
+  expect(card.labels()).toContain("exclamationmark.triangle");
 });
 
 it("keeps Stop in place as the worker thread arrives", () => {

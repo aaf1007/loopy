@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, ProjectId, RunId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { BotWriteResult } from "./bots.ts";
+import { type BotSummary, BotWriteResult } from "./bots.ts";
 import { ChatImageAttachment } from "./chatAttachment.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ModelSelection } from "./modelSelection.ts";
@@ -105,4 +105,21 @@ export function repairRunActive(status: OrchestrationV2RunStatus | null) {
   return (
     status !== null && ["preparing", "queued", "starting", "running", "waiting"].includes(status)
   );
+}
+
+export function repairJobStatus(
+  { job, status }: RepairItem,
+  { expired }: { expired: boolean },
+): NonNullable<BotSummary["repair"]>["status"] | null {
+  if (job.phase === "restricted" || job.phase === "dismissed") return null;
+  if (job.phase === "pending") return expired ? "expired" : "approval";
+  if (job.phase === "starting") return "working";
+  if (job.phase === "interrupted") return "interrupted";
+  if (status === "waiting") return "waiting";
+  if (repairRunActive(status)) return "working";
+  if (status === "completed") {
+    if (!job.lastCheck) return "repairDone";
+    return job.lastCheck.passed ? "filePassed" : "fileFailed";
+  }
+  return status === "failed" ? "repairFailed" : "stopped";
 }

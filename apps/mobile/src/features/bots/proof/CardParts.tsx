@@ -1,3 +1,4 @@
+import { attentionFor, type HomeJobStatus } from "@t3tools/client-runtime/bot-jobs";
 import type {
   ApprovalDevice,
   BotWriteResult,
@@ -39,6 +40,42 @@ export function CardFrame(props: { readonly here: boolean; readonly children: Re
       )}
     >
       {props.children}
+    </View>
+  );
+}
+
+export function CardStatus({
+  status,
+  children,
+}: {
+  readonly status: HomeJobStatus | null;
+  readonly children: ReactNode;
+}) {
+  const passed =
+    status === "filePassed" ||
+    (status !== null && typeof status === "object" && "passed" in status);
+  const warning = attentionFor(status ?? undefined);
+  return (
+    <View className="flex-row items-center gap-1.5">
+      {passed || warning ? (
+        <SymbolView
+          name={passed ? "checkmark.circle" : "exclamationmark.triangle"}
+          size={16}
+          tintColorClassName={
+            passed ? "accent-adaptive-emerald-600-400" : "accent-warning-foreground"
+          }
+        />
+      ) : null}
+      <Text
+        accessibilityLiveRegion="polite"
+        className={cn(
+          "min-w-0 shrink font-t3-medium",
+          passed && "text-adaptive-emerald-600-400",
+          warning && "text-warning-foreground",
+        )}
+      >
+        {children}
+      </Text>
     </View>
   );
 }

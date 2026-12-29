@@ -5,7 +5,9 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { environmentId, hostCommand, mount } from "./cards.test-support";
 
 vi.mock("react-native", async () => (await import("./cards.test-support")).reactNativeMock);
-vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../../components/ui/AppSymbol", () => ({
+  SymbolView: ({ name }: { name: string }) => <span aria-label={name} />,
+}));
 vi.mock("../../../components/ui/GlassSurface", () => ({ GlassSurface: () => null }));
 vi.mock("../../../components/ui/Menu", () => ({
   Menu: (props: {
@@ -138,6 +140,7 @@ it("labels the local morning result without inventing a device or another approv
 
 it("shows what one approval allows before anything runs", async () => {
   using card = mount(view(proposal, null, null));
+  expect(card.labels()).toContain("exclamationmark.triangle");
   expect(card.text()).toContain("Private worktree · Edit and test");
   expect(card.text()).toContain("Replay (dev) · Studio Mac · main @ aaaaaaaa");
   expect(card.buttons()).toEqual(["Approve once", "Decline", "Scope and worktree"]);
@@ -186,6 +189,7 @@ it("withdraws approval at the deadline before the host says so", () => {
     using card = mount(view({ ...proposal, expiresAt: "2026-12-28T10:10:00.000Z" }));
     act(() => void vi.advanceTimersByTime(10 * 60_000));
     expect(card.status()).toBe("Approval expired");
+    expect(card.labels()).not.toContain("exclamationmark.triangle");
     expect(card.buttons()).toEqual(["Dismiss", "Scope and worktree"]);
   } finally {
     vi.useRealTimers();

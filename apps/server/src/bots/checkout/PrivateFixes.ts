@@ -5,7 +5,7 @@ import {
   type ApprovalDevice,
   type AuthEnvironmentScope,
   type BotDirectory,
-  type BotCheckoutStatus,
+  checkoutJobStatus,
   fixRunning,
   fixLocationKey,
   type MorningLink,
@@ -90,28 +90,6 @@ export const make = Effect.gen(function* () {
   yield* host.clock.pipe(Effect.forkScoped);
   return Struct.omit(host, ["clock"]);
 });
-
-function checkoutStatus({ job, proof }: FixResult): BotCheckoutStatus | null {
-  if (job.phase === "stopping" && job.reason === "interrupted") return "failed";
-  if (job.phase === "stopped" && job.reason === "interrupted") return "interrupted";
-  if (fixRunning(job.phase)) return "working";
-  switch (job.phase) {
-    case "proposed":
-      return "approval";
-    case "verified":
-    case "kept":
-      return proof ? { passed: proof.after.passed } : "unavailable";
-    case "failed":
-    case "unavailable":
-    case "expired":
-    case "stale":
-    case "stopped":
-    case "reproduced":
-      return job.phase;
-    default:
-      return null;
-  }
-}
 
 type WorkerActions = Effect.Success<typeof Worker.make>;
 type Preparation = {
@@ -703,7 +681,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
       Stream.map(({ results }) =>
         results.flatMap((value) => {
           const { origin } = value.job;
-          const status = checkoutStatus(value);
+          const status = checkoutJobStatus(value);
           return origin.kind === "home" && status
             ? [
                 {

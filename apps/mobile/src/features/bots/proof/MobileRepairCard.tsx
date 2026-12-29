@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
+  repairJobStatus,
   repairRunActive,
   type EnvironmentId,
   type RepairAction,
@@ -14,13 +15,11 @@ import { useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
-import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
 import { assetImageSource } from "../../../lib/assetImageSource";
 import { useDeadlinePassed } from "../../../lib/clock";
-import { cn } from "../../../lib/cn";
 import { useAssetUrlState, type AssetUrlState } from "../../../state/assets";
 import { useEnvironmentPresentation } from "../../../state/presentation";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../../state/server";
@@ -28,6 +27,7 @@ import {
   Actions,
   ApprovalReceipt,
   CardFrame,
+  CardStatus,
   Code,
   Disclosure,
   HostUnavailable,
@@ -184,39 +184,21 @@ function Details(
         name={job.workerName}
         projectTitle={job.projectTitle}
       />
-      <View className="flex-row items-center gap-1.5">
+      <CardStatus status={repairJobStatus(item, { expired })}>
         {outcome ? (
-          <SymbolView
-            name={outcome.passed ? "checkmark.circle" : "exclamationmark.triangle"}
-            size={16}
-            tintColorClassName={
-              outcome.passed ? "accent-adaptive-emerald-600-400" : "accent-warning-foreground"
-            }
-          />
-        ) : null}
-        <Text
-          accessibilityLiveRegion="polite"
-          className={cn(
-            "min-w-0 shrink font-t3-medium",
-            outcome &&
-              (outcome.passed ? "text-adaptive-emerald-600-400" : "text-warning-foreground"),
-          )}
-        >
-          {outcome ? (
-            outcome.passed ? (
-              job.kept ? (
-                gt("File check passed · Kept locally")
-              ) : (
-                gt("File check passed")
-              )
+          outcome.passed ? (
+            job.kept ? (
+              gt("File check passed · Kept locally")
             ) : (
-              gt("File check failed")
+              gt("File check passed")
             )
           ) : (
-            <RunStatus item={item} expired={expired} />
-          )}
-        </Text>
-      </View>
+            gt("File check failed")
+          )
+        ) : (
+          <RunStatus item={item} expired={expired} />
+        )}
+      </CardStatus>
       <ApprovalReceipt device={job.approvedByDevice} />
       {here ? null : (
         <Text selectable textRole="footnote">

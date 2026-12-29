@@ -1,6 +1,7 @@
 import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
+  checkoutJobStatus,
   fixRunning,
   type EnvironmentId,
   type FixAction,
@@ -18,12 +19,12 @@ import { Button } from "../../../components/ui/Button";
 import { Menu } from "../../../components/ui/Menu";
 import { Notice } from "../../../components/ui/Notice";
 import { useDeadlinePassed } from "../../../lib/clock";
-import { cn } from "../../../lib/cn";
 import { serverEnvironment } from "../../../state/server";
 import {
   Actions,
   ApprovalReceipt,
   CardFrame,
+  CardStatus,
   Code,
   Disclosure,
   HostUnavailable,
@@ -88,8 +89,6 @@ function Card(props: MobileProofCardProps) {
   const proposed = job.phase === "proposed";
   const expired = useDeadlinePassed(proposed ? Date.parse(job.expiresAt) : null);
   const confirmed = (job.phase === "verified" || job.phase === "kept") && proof !== null;
-  const needsReview =
-    job.phase === "failed" || job.phase === "stale" || job.phase === "unavailable";
   const retryable =
     !result.planInactive &&
     !active &&
@@ -143,27 +142,9 @@ function Card(props: MobileProofCardProps) {
           </Menu>
         ) : null}
       </WorkerHeading>
-      <View className="flex-row items-center gap-1.5">
-        {confirmed || needsReview ? (
-          <SymbolView
-            name={confirmed ? "checkmark.circle" : "exclamationmark.triangle"}
-            size={16}
-            tintColorClassName={
-              confirmed ? "accent-adaptive-emerald-600-400" : "accent-warning-foreground"
-            }
-          />
-        ) : null}
-        <Text
-          accessibilityLiveRegion="polite"
-          className={cn(
-            "min-w-0 shrink font-t3-medium",
-            confirmed && "text-adaptive-emerald-600-400",
-            needsReview && "text-warning-foreground",
-          )}
-        >
-          <FixStatus result={result} expired={expired} />
-        </Text>
-      </View>
+      <CardStatus status={expired ? "expired" : checkoutJobStatus(result)}>
+        <FixStatus result={result} expired={expired} />
+      </CardStatus>
       {job.preparedByPlan && (
         <Text textRole="caption" className="text-foreground-muted">
           {gt("Local checkout check · No model used")}

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, PositiveInt, ProjectId, RunId, ThreadId } from "./baseSchemas.ts";
-import { BotGet } from "./bots.ts";
+import { type BotCheckoutStatus, BotGet } from "./bots.ts";
 import { BriefSourceRef } from "./briefApps.ts";
 import { CheckoutRun, CheckoutEvidence, CheckoutSubtotal } from "./checkout.ts";
 
@@ -145,6 +145,28 @@ export const FixResult = Schema.Struct({
   planInactive: Schema.optionalKey(Schema.Literal(true)),
 });
 export type FixResult = typeof FixResult.Type;
+
+export function checkoutJobStatus({ job, proof }: FixResult): BotCheckoutStatus | null {
+  if (job.phase === "stopping" && job.reason === "interrupted") return "failed";
+  if (job.phase === "stopped" && job.reason === "interrupted") return "interrupted";
+  if (fixRunning(job.phase)) return "working";
+  switch (job.phase) {
+    case "proposed":
+      return "approval";
+    case "verified":
+    case "kept":
+      return proof ? { passed: proof.after.passed } : "unavailable";
+    case "failed":
+    case "unavailable":
+    case "expired":
+    case "stale":
+    case "stopped":
+    case "reproduced":
+      return job.phase;
+    default:
+      return null;
+  }
+}
 
 export const FixReceipt = Schema.Struct(Reference);
 export type FixReceipt = typeof FixReceipt.Type;

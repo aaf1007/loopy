@@ -6,6 +6,7 @@ import {
   type BotSummary,
   clientRpcRequiredScopes,
   WS_METHODS,
+  repairJobStatus,
   repairRunActive,
   ThreadId,
   type FixLocation,
@@ -39,20 +40,6 @@ const readBackoff = Schedule.exponential("1 second").pipe(
 
 type Summary = NonNullable<BotSummary["repair"]>;
 
-function summary({ job, status }: RepairItem, at: string): Summary["status"] | null {
-  if (job.phase === "restricted" || job.phase === "dismissed") return null;
-  if (job.phase === "pending") return job.expiresAt > at ? "approval" : "expired";
-  if (job.phase === "starting") return "working";
-  if (job.phase === "interrupted") return "interrupted";
-  if (status === "waiting") return "waiting";
-  if (repairRunActive(status)) return "working";
-  if (status === "completed") {
-    if (!job.lastCheck) return "repairDone";
-    return job.lastCheck.passed ? "filePassed" : "fileFailed";
-  }
-  return status === "failed" ? "repairFailed" : "stopped";
-}
-
 function rank(status: Summary["status"]) {
   if (status === "approval" || status === "waiting") return 0;
   return status === "working" ? 1 : 2;
@@ -63,7 +50,7 @@ function byHome(rows: readonly RepairItem[], at: string) {
   for (const item of rows) {
     const { job } = item;
     if (job.phase === "restricted" || job.origin.kind !== "home") continue;
-    const status = summary(item, at);
+    const status = repairJobStatus(item, { expired: job.expiresAt <= at });
     if (!status) continue;
     const { id, revision } = job.origin;
     const prior = result.get(id);
