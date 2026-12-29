@@ -33,6 +33,23 @@ describe("incoming share presentation", () => {
     ).toEqual({ state: dismissed.state, shareIdToPresent: null });
   });
 
+  it("keeps a resumed older image selected across the project picker and Back", () => {
+    const pendingShareIds = ["latest", "earlier"];
+    const picker = transitionIncomingSharePresentation(
+      {
+        presentedShareId: "earlier",
+        dismissedShareIds: ["latest"],
+      },
+      { pendingShareIds, isShareSheetPresented: true },
+    );
+    const back = transitionIncomingSharePresentation(picker.state, {
+      pendingShareIds,
+      isShareSheetPresented: false,
+    });
+    expect(back.shareIdToPresent).toBeNull();
+    expect(back.state.dismissedShareIds).toEqual(["latest", "earlier"]);
+  });
+
   it("forgets dismissal after consumption so a later handoff may reuse the id", () => {
     const dismissed = {
       presentedShareId: null,

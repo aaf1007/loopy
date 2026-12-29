@@ -122,6 +122,7 @@ import {
 import {
   discardSharedImage,
   resumeSharedImage,
+  selectDismissedImage,
   useDismissedImages,
 } from "../sharing/IncomingShareProvider";
 import { BotHomes } from "./BotHomes";
@@ -216,10 +217,12 @@ function renderHomeScrollView(props: ScrollViewProps) {
 
 function PendingImage() {
   const gt = useGT();
-  const { images, newest } = useDismissedImages();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const image = images.find((entry) => entry.id === chosen) ?? images[0];
+  const { image, images, newest } = useDismissedImages();
   if (!image || !newest) return null;
+  const fileName = (entry: typeof image) =>
+    entry.attachments.find(
+      (attachment) => attachment.type === "image" || attachment.mimeType.startsWith("image/"),
+    )?.name;
   const label = gt("Image {index} of {count}", {
     index: images.indexOf(image) + 1,
     count: images.length,
@@ -231,10 +234,10 @@ function PendingImage() {
           title={gt("Resume shared image")}
           actions={images.map((entry, i) => ({
             id: entry.id,
-            title: `${i + 1} · ${entry.attachments.find((attachment) => attachment.type === "image" || attachment.mimeType.startsWith("image/"))?.name ?? label}`,
+            title: `${i + 1} · ${fileName(entry) ?? label}`,
             state: entry === image ? "on" : "off",
           }))}
-          onPressAction={({ nativeEvent }) => setChosen(nativeEvent.event)}
+          onPressAction={({ nativeEvent }) => selectDismissedImage(nativeEvent.event)}
         >
           <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8}>
             <Chip label={label} trailingIcon="chevron.down" selected />
@@ -254,16 +257,16 @@ function PendingImage() {
           label={gt("Discard")}
           onPress={() =>
             Dialog.confirm({
-              title:
-                images.length > 1
-                  ? gt("Discard image {index} of {count}?", {
-                      index: images.indexOf(image) + 1,
-                      count: images.length,
-                    })
-                  : gt("Discard shared content?"),
-              message: gt(
-                "Only the pending copy in Loopy will be removed. Your other drafts stay unchanged.",
-              ),
+              title: gt("Discard shared content?"),
+              message: [
+                images.length > 1 ? label : null,
+                fileName(image),
+                gt(
+                  "Only the pending copy in Loopy will be removed. Your other drafts stay unchanged.",
+                ),
+              ]
+                .filter(Boolean)
+                .join("\n"),
               confirmText: gt("Discard"),
               destructive: true,
               onConfirm: () => void discardSharedImage(image, newest),

@@ -215,11 +215,17 @@ const incomingShareInbox = new IncomingShareInbox({
 
 interface IncomingShareSnapshot {
   readonly dismissedImages: readonly IncomingShareDraft[];
+  readonly selectedImageId: string | null;
   readonly drafts: ReadonlyArray<IncomingShareDraft>;
   readonly isLoading: boolean;
 }
 
-let snapshot: IncomingShareSnapshot = { drafts: [], isLoading: true, dismissedImages: [] };
+let snapshot: IncomingShareSnapshot = {
+  drafts: [],
+  isLoading: true,
+  dismissedImages: [],
+  selectedImageId: null,
+};
 const snapshotListeners = new Set<() => void>();
 let presentation = EMPTY_INCOMING_SHARE_PRESENTATION_STATE;
 let deferredForLink: ReadonlySet<string> | "loading" | null = null;
@@ -283,16 +289,30 @@ function setPresentation(next: typeof presentation) {
     previous.every((id, i) => next.dismissedShareIds[i] === id)
   )
     return;
-  snapshot = { ...snapshot, dismissedImages: dismissedImages(snapshot.drafts) };
+  snapshot = {
+    ...snapshot,
+    dismissedImages: dismissedImages(snapshot.drafts),
+    selectedImageId: next.dismissedShareIds.at(-1) ?? null,
+  };
   for (const listener of snapshotListeners) listener();
 }
 
+export function selectDismissedImage(id: string) {
+  if (!snapshot.dismissedImages.some((share) => share.id === id)) return;
+  setPresentation({
+    ...presentation,
+    dismissedShareIds: [...presentation.dismissedShareIds.filter((held) => held !== id), id],
+  });
+}
+
 export function useDismissedImages() {
-  const { drafts, dismissedImages } = useSyncExternalStore(
-    subscribeIncomingShares,
-    getIncomingShareSnapshot,
-  );
-  return { images: dismissedImages, newest: drafts[0] };
+  const {
+    drafts,
+    dismissedImages: images,
+    selectedImageId,
+  } = useSyncExternalStore(subscribeIncomingShares, getIncomingShareSnapshot);
+  const image = images.find((item) => item.id === selectedImageId) ?? images[0];
+  return { image, images, newest: drafts[0] };
 }
 
 export async function discardSharedImage(
@@ -379,7 +399,7 @@ function handPendingShareToOpenDraft(
 }
 
 function publish(drafts: ReadonlyArray<IncomingShareDraft>) {
-  snapshot = { drafts, isLoading: false, dismissedImages: dismissedImages(drafts) };
+  snapshot = { ...snapshot, drafts, isLoading: false, dismissedImages: dismissedImages(drafts) };
   for (const listener of snapshotListeners) listener();
   presentPendingIncomingShare();
 }
