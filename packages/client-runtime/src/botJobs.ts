@@ -1,4 +1,10 @@
-import { fixRunning, type BotSummary, type FixJob, type RepairItem } from "@t3tools/contracts";
+import {
+  fixRunning,
+  type BotSummary,
+  type FixJob,
+  type ProjectWatch,
+  type RepairItem,
+} from "@t3tools/contracts";
 
 export type HomeJob = BotSummary["checkout"] | BotSummary["repair"] | BotSummary["dailyCheck"];
 export type HomeJobStatus = NonNullable<HomeJob>["status"];
@@ -45,4 +51,21 @@ export function jobActionKey(job: FixJob | RepairItem["job"]) {
   if (!("jobId" in job)) return job.id + (job.phase === "pending" ? "/consent" : "/worker");
   const stage = job.phase === "proposed" ? "consent" : fixRunning(job.phase) ? "working" : "result";
   return job.jobId + "/" + stage;
+}
+
+export function formatWatchTime(
+  plan: Pick<ProjectWatch, "timeZone" | "hostOffsetsMs">,
+  at: string,
+): string {
+  const offset = plan.hostOffsetsMs?.[at];
+  const formatter = new Intl.DateTimeFormat(undefined, {
+    timeZone: offset === undefined ? plan.timeZone : "UTC",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  return formatter.format(Date.parse(at) + (offset ?? 0));
 }

@@ -1,3 +1,4 @@
+import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
@@ -107,8 +108,6 @@ function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
     const result = await run({ action, id: ref.id, revision: ref.revision });
     if (result) setFailed(result._tag === "Failure");
   };
-  const format = (at: string) =>
-    new Date(at).toLocaleString(undefined, { timeZone: plan?.timeZone });
   return (
     <>
       <Text textRole="footnote" className="text-foreground-muted">
@@ -150,11 +149,15 @@ function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
           </Text>
           <Text>
             {gt("Ends {time} ({zone}). Pausing clears the last report.", {
-              time: format(plan.expiresAt),
+              time: formatWatchTime(plan, plan.expiresAt),
               zone: plan.timeZone,
             })}
           </Text>
-          {review && <Text>{gt("Approve by {time}", { time: format(plan.reviewUntil) })}</Text>}
+          {review && (
+            <Text>
+              {gt("Approve by {time}", { time: formatWatchTime(plan, plan.reviewUntil) })}
+            </Text>
+          )}
         </>
       ) : (
         <Text>
@@ -246,8 +249,6 @@ export function DailyReport({
     onRefresh,
   );
   const [failed, setFailed] = useState(false);
-  const format = (at: string) =>
-    new Date(at).toLocaleString(undefined, { timeZone: plan.timeZone });
   const dismiss = async () => {
     const result = await run({
       action: "dismiss",
@@ -263,7 +264,7 @@ export function DailyReport({
         {plan.projectTitle} · {gt("Daily report")}
       </Text>
       <Text textRole="footnote">
-        {format(report.deliveredAt)} · {plan.timeZone}
+        {formatWatchTime(plan, report.deliveredAt)} · {plan.timeZone}
       </Text>
       {activity ? (
         <>
@@ -286,8 +287,8 @@ export function DailyReport({
           <Text>
             {typeof file === "object"
               ? file.passed
-                ? gt("File check passed at {time}", { time: format(file.checkedAt) })
-                : gt("File check failed at {time}", { time: format(file.checkedAt) })
+                ? gt("File check passed at {time}", { time: formatWatchTime(plan, file.checkedAt) })
+                : gt("File check failed at {time}", { time: formatWatchTime(plan, file.checkedAt) })
               : file === "missed"
                 ? gt("File check missed its time window.")
                 : file === "interrupted"

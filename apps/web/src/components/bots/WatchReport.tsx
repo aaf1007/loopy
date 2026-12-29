@@ -1,3 +1,4 @@
+import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   ProjectWatch,
@@ -81,8 +82,6 @@ export function WatchReport({
     setDismissing(false);
     setFailed(result._tag === "Failure");
   };
-  const format = (iso: string) =>
-    new Date(iso).toLocaleString(undefined, { timeZone: plan.timeZone });
   return (
     <section
       aria-label={gt("Daily report")}
@@ -93,7 +92,7 @@ export function WatchReport({
           {plan.projectTitle} · {gt("Daily report")}
         </h3>
         <time className="text-xs" dateTime={report.deliveredAt}>
-          {format(report.deliveredAt)} · {plan.timeZone}
+          {formatWatchTime(plan, report.deliveredAt)} · {plan.timeZone}
         </time>
       </div>
       {activity ? (
@@ -131,8 +130,10 @@ export function WatchReport({
           ) : (
             <span>
               {file.passed
-                ? gt("File check passed at {time}", { time: format(file.checkedAt) })
-                : gt("File check failed at {time}", { time: format(file.checkedAt) })}{" "}
+                ? gt("File check passed at {time}", { time: formatWatchTime(plan, file.checkedAt) })
+                : gt("File check failed at {time}", {
+                    time: formatWatchTime(plan, file.checkedAt),
+                  })}{" "}
               · {file.revision.slice(0, 8)}
             </span>
           )}

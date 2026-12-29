@@ -123,6 +123,18 @@ const setup = Effect.gen(function* () {
   };
 });
 
+it.effect("uses the host's offset at each deadline, including across a clock change", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    yield* TestClock.setTime(Date.parse("2027-03-12T12:00:00.000Z"));
+    yield* s.action({ ...review, timeZone: "America/New_York" });
+    const plan = yield* s.plan;
+    assert.strictEqual(plan.hostOffsetsMs?.[plan.reviewUntil], -5 * 3_600_000);
+    assert.strictEqual(plan.hostOffsetsMs?.[plan.expiresAt], -4 * 3_600_000);
+    assert.isEmpty(s.calls);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("does no work on review, confirms once and delivers without a connected client", () =>
   Effect.gen(function* () {
     const s = yield* setup;
@@ -140,6 +152,9 @@ it.effect("does no work on review, confirms once and delivers without a connecte
     assert.ok(result.kind === "watch");
     assert.deepEqual(s.calls, [workspaceRoot, projectId]);
     assert.strictEqual(result.report?.activity?.working, 2);
+    assert.ok(result.report && typeof result.report.file === "object");
+    assert.strictEqual(result.plan.hostOffsetsMs?.[result.report.deliveredAt], 0);
+    assert.strictEqual(result.plan.hostOffsetsMs?.[result.report.file.checkedAt], 0);
     assert.notInclude(JSON.stringify(result), "Private");
     yield* s.run("revoke");
     assert.deepEqual(yield* s.snapshot(), { kind: "empty" });

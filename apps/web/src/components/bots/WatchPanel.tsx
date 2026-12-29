@@ -1,3 +1,4 @@
+import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
 import type {
   EnvironmentId,
   FixOrigin,
@@ -41,7 +42,6 @@ export function WatchPanel({
   const review = plan?.state === "review";
   const paused = plan?.state === "paused";
   const timeZone = plan?.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const format = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone });
   const submit = async (input: ProjectWatchAction) => {
     if (pending) return;
     setPending(true);
@@ -175,11 +175,15 @@ export function WatchPanel({
               </span>
               <span>
                 {gt("Ends {time} ({zone}). Pausing clears the last report.", {
-                  time: format(plan.expiresAt),
+                  time: formatWatchTime(plan, plan.expiresAt),
                   zone: timeZone,
                 })}
               </span>
-              {review && <span>{gt("Approve by {time}", { time: format(plan.reviewUntil) })}</span>}
+              {review && (
+                <span>
+                  {gt("Approve by {time}", { time: formatWatchTime(plan, plan.reviewUntil) })}
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button

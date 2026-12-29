@@ -21,6 +21,7 @@ export const ProjectWatch = Schema.Struct({
   reviewUntil: IsoDateTime,
   expiresAt: IsoDateTime,
   activeSince: IsoDateTime,
+  hostOffsetsMs: Schema.optionalKey(Schema.Record(IsoDateTime, Schema.Int)),
 });
 export type ProjectWatch = typeof ProjectWatch.Type;
 

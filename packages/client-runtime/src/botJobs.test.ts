@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { homeJob, attentionFor } from "./botJobs.ts";
+import { homeJob, attentionFor, formatWatchTime } from "./botJobs.ts";
 
 const visibility = { repairs: true, daily: true, demo: true };
 const bot = {
@@ -26,3 +26,22 @@ it.each(["repairDone", "filePassed", "dailyReady", "working", "expired"] as cons
     expect(attentionFor(status)).toBe(false);
   },
 );
+
+it("displays the host's wall time even when the phone has different time-zone rules", () => {
+  const at = "2026-12-29T02:09:49.000Z";
+  const utc = (iso: string) =>
+    new Intl.DateTimeFormat(undefined, {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(Date.parse(iso));
+  expect(formatWatchTime({ timeZone: "UTC", hostOffsetsMs: { [at]: -7 * 3_600_000 } }, at)).toBe(
+    utc("2026-12-28T19:09:49.000Z"),
+  );
+  expect(formatWatchTime({ timeZone: "Asia/Tokyo", hostOffsetsMs: { [at]: 0 } }, at)).toBe(utc(at));
+  expect(formatWatchTime({ timeZone: "UTC" }, at)).toBe(utc(at));
+});
