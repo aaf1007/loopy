@@ -22,7 +22,7 @@ export function useMobileBotAccess(
   const connected = live && permitted && config !== null;
   const directory = useMobileBots(environmentId, connected && selection.home === true);
   const bot =
-    directory.successResult?.value.bots.find(
+    (directory.isSuccess ? directory.data : null)?.bots.find(
       (row) => row.id === selection.id && row.enabled && row.homeThreadId === threadId,
     ) ?? null;
   const legacy = connected && config.environment.capabilities.bots !== true;

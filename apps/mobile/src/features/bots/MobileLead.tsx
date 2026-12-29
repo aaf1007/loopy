@@ -64,9 +64,9 @@ function useMobileLead(environmentId: EnvironmentId, thread: EnvironmentThreadSh
   const query = useEnvironmentQuery(
     ready ? threadLeads.directory({ environmentId, input: {} }) : null,
   );
-  if (!ready || !thread) return null;
+  if (!ready || !thread || !query.isSuccess) return null;
   return (
-    query.successResult?.value.leads.find(
+    query.data?.leads.find(
       (lead) =>
         lead.projectId === thread.projectId &&
         (lead.threadId === thread.id || lead.linkedThreadIds.includes(thread.id)),

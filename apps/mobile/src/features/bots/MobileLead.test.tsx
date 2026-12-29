@@ -102,7 +102,12 @@ it("opens the right worker and hides cached decisions when the host, scope or li
   const registry = AtomRegistry.make();
   fixture.scope.mockReturnValue(true);
   const snapshot = (leads: unknown[]) =>
-    fixture.snapshot.mockReturnValue({ successResult: { value: { leads } } });
+    fixture.snapshot.mockReturnValue({
+      isSuccess: true,
+      isPending: true,
+      data: { leads },
+      successResult: null,
+    });
   const render = () =>
     act(() =>
       root.render(
