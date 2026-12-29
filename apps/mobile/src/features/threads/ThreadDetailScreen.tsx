@@ -1112,10 +1112,13 @@ function ThreadDetailBody(
   // so typing in the composer does not re-render the screen.
   const usageLimitsOpen = usageLimitsReport !== null && activeUserInputRequestId === null;
   const [usageLimitsLayout, setUsageLimitsLayout] = useState({ overlay: 0, panel: 0 });
+  const [draftOverlayHeight, setDraftOverlayHeight] = useState(0);
   const handleComposerOverlayLayout = (event: LayoutChangeEvent) => {
     if (!questionInFlow) onComposerLayout(event);
-    if (!usageLimitsOpen) return;
     const overlay = event.nativeEvent.layout.height;
+    // A draft has no list inset to keep a growing preview above the bot controls.
+    if (props.draftMode) setDraftOverlayHeight(overlay);
+    if (!usageLimitsOpen) return;
     setUsageLimitsLayout((current) =>
       current.overlay === overlay ? current : { ...current, overlay },
     );
@@ -1515,7 +1518,10 @@ function ThreadDetailBody(
       {props.draftMode ? (
         props.draftMode.content(
           navigationHeaderHeight,
-          liveKeyboardHeight + estimatedOverlayHeight + 24,
+          liveKeyboardHeight +
+            (jobs.posts
+              ? Math.max(draftOverlayHeight, estimatedOverlayHeight) + 8
+              : estimatedOverlayHeight + 24),
           draftViewportHeight,
           jobs.posts?.map((post) => post.content),
         )

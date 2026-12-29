@@ -8,6 +8,7 @@ export interface IconButtonProps {
   readonly selected?: boolean;
   readonly variant?: "standard" | "primary" | "tonal" | "danger";
   readonly tintColorClassName?: string;
+  readonly fullTouchTarget?: boolean;
   /** Android only. */
   readonly iconScale?: number;
 }

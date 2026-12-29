@@ -113,6 +113,7 @@ function Preview({ environmentId, job, after, onRefresh }: TryCheckoutProps) {
             })}
           </View>
           <SegmentedControl
+            size="large"
             options={[
               { value: "before", label: labels.before },
               { value: "now", label: labels.now },

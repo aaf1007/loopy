@@ -82,6 +82,8 @@ vi.mock("../../../state/entities", () => ({
   useProjects: () => [],
   useEnvironmentServerConfig: () => ({ environment: { capabilities: { botBrief: true } } }),
 }));
+const reconnect = vi.hoisted(() => vi.fn());
+vi.mock("../../connection/useRetryEnvironment", () => ({ useRetryEnvironment: () => reconnect }));
 vi.mock("../../threads/useOpenLinkedThread", () => ({ useOpenLinkedThread: () => vi.fn() }));
 vi.mock("../useMobileBotAccess", () => ({
   useMobileBotAccess: () => ({ bot: useAtomValue(allowed) ? bot : null }),
@@ -91,7 +93,7 @@ vi.mock("../../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({
     presentation: {
       entry: { enabled: true, target: { label: "host" } },
-      connection: { phase: "connected" },
+      connection: { phase: useAtomValue(connection) },
       serverConfig: { environment: { capabilities: { botBrief: true, briefApps: true } } },
     },
   }),
@@ -100,6 +102,7 @@ vi.mock("../../threads/MobileBots", () => ({
   MobileBotAvatar: () => null,
   useMobileBots: () => ({ isSuccess: true, isPending: true, data: { bots: [bot] } }),
 }));
+const connection = Atom.make("connected");
 const allowed = Atom.make(true);
 const active = Atom.make(true);
 for (const command of Object.values(host))
@@ -433,6 +436,16 @@ it.each([null, ThreadId.make("saved")])(
         editor.value = "private";
         editor.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      const reads = host.botsBriefApps.mock.calls.length;
+      act(() => registry.set(connection, "reconnecting"));
+      expect(node.querySelector("textarea")).toBeNull();
+      await press("Reconnect");
+      expect(reconnect).toHaveBeenCalledWith("home");
+      act(() => registry.set(connection, "connected"));
+      expect(host.botsBriefApps.mock.calls).toHaveLength(reads);
+      expect(node.textContent).toContain("unsaved replies are hidden");
+      await press("Run once");
+      expect(node.querySelector("textarea")?.value).toBe("private");
       act(() => registry.set(allowed, false));
       expect(node.querySelector("textarea")).toBeNull();
       expect(node.textContent).not.toContain("Original");

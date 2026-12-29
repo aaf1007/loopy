@@ -26,7 +26,8 @@ export function SegmentedControl<Value extends string | number>(
 ) {
   const { colors, colorScheme, themeId } = useControlTheme();
   // UIKit adds a gray fill over the sunken card track.
-  if (props.variant === "card") return <FlatSegmentedControl {...props} />;
+  if (props.variant === "card" || props.size === "large")
+    return <FlatSegmentedControl {...props} />;
   const { trackColor, selectedColor, selectedTextColor, mutedColor } = segmentedControlColors(
     colors,
     colorScheme,

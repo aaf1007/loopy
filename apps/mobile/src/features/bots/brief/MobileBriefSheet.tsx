@@ -3,7 +3,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { BotSummary, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-import { Modal, ScrollView, View } from "react-native";
+import { Keyboard, Modal, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../../components/ui/AppText";
@@ -15,6 +15,7 @@ import { useProjects } from "../../../state/entities";
 import { useEnvironmentPresentation } from "../../../state/presentation";
 import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
+import { useRetryEnvironment } from "../../connection/useRetryEnvironment";
 import { MobileBotAvatar, useMobileBots } from "../../threads/MobileBots";
 import { BriefResults } from "./BriefResults";
 import { currentSources, sameSource, toggleSource, type ReplyEdit } from "./briefSources";
@@ -36,6 +37,7 @@ export function MobileBriefSheet(props: Props) {
 function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
   const gt = useGT();
   const active = useAppActive();
+  const retry = useRetryEnvironment();
   const { presentation: host } = useEnvironmentPresentation(environmentId);
   const config = host?.serverConfig;
   const capabilities = config?.environment.capabilities;
@@ -71,6 +73,7 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
   const [edits, setEdits] = useState<readonly ReplyEdit[]>([]);
   const [confirm, setConfirm] = useState(false);
   const close = () => {
+    Keyboard.dismiss();
     if (edits.length) setConfirm(!confirm);
     else onClose();
   };
@@ -118,12 +121,18 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
               </View>
             )}
             <ScrollView
+              keyboardDismissMode="on-drag"
               automaticallyAdjustKeyboardInsets
               keyboardShouldPersistTaps="handled"
               contentContainerClassName="w-full max-w-2xl self-center gap-4 px-5 pb-10 pt-2"
             >
               {!ready ? (
-                <Text accessibilityLiveRegion="polite">{warning}</Text>
+                <>
+                  <Text accessibilityLiveRegion="polite">{warning}</Text>
+                  {active && host?.entry.enabled && !connected && (
+                    <Button label={gt("Reconnect")} onPress={() => retry(environmentId)} />
+                  )}
+                </>
               ) : missing ? (
                 <>
                   <Text accessibilityRole="alert">
