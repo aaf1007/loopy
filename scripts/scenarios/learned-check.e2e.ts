@@ -123,14 +123,30 @@ test(
       await expect(memory.getByText(/Passed in the private worktree/)).toBeVisible();
       await expect(memory.getByText(/Failed in the project folder/)).toBeVisible();
       await app.screenshot("memory-check-on-original");
+      const updatedNote = "Check the free delivery threshold when a shipping rule changes.";
+      await memory.getByRole("button", "Edit", { exact: true }).click();
+      const editor = memory.getByRole("textbox", "What the bot should remember");
+      await expect(editor).toHaveValue(note);
+      await editor.fill(updatedNote);
+      await editor.scrollIntoView();
+      await app.screenshot("edit-saved-check");
+      await memory.getByRole("button", "Save", { exact: true }).click();
+      const revision = memory.getByRole("listitem").filter({ hasText: updatedNote });
+      const history = memory.getByText(/Forgotten and unsaved checks/);
+      const expectEditedNote = async () => {
+        await expect(inUse).toHaveCount(1);
+        await expect(revision).toContainText("Note in use");
+      };
+      await expectEditedNote();
       await memory.getByRole("button", "Forget").click();
       await expect(memory.getByText(/No saved checks/)).toBeVisible();
       await expect(inUse).toHaveCount(0);
-      await memory.getByText(/Forgotten and unsaved checks/).click();
+      await history.click();
       await expect(memory.getByText(note)).toBeVisible();
-      await memory.getByRole("button", "Restore").click();
-      await expect(inUse).toBeVisible();
-      await expect(memory.getByText(note)).toBeVisible();
+      await expect(memory.getByText(updatedNote)).toBeVisible();
+      await revision.getByRole("button", "Restore").click();
+      await expectEditedNote();
+      await history.click();
       await memory.getByText("Forget project", { exact: true }).click();
       await memory.getByRole("button", "Review items").click();
       await expect(memory.getByText(/Stop Shipping QA using/)).toBeVisible();
@@ -141,9 +157,9 @@ test(
       await forgetProject.click();
       await expect(inUse).toHaveCount(0);
       await expect(memory.getByText(/No saved checks/)).toBeVisible();
-      await memory.getByText(/Forgotten and unsaved checks/).click();
-      await memory.getByRole("button", "Restore").click();
-      await expect(inUse).toBeVisible();
+      await history.click();
+      await revision.getByRole("button", "Restore").click();
+      await expectEditedNote();
       await browser.setViewport({ width: 1360, height: 1000 });
       await button("Done").click();
 
