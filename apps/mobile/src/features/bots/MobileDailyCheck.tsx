@@ -18,8 +18,8 @@ import { useDeadlinePassed } from "../../lib/clock";
 import { useQuietThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useBriefReasons } from "./brief/useBriefReasons";
-import { Actions, CardFrame, Code } from "./proof/CardParts";
-import { useHostAction } from "./proof/useHostAction";
+import { Actions, CardFrame, Code, HostUnavailable } from "./proof/CardParts";
+import { useHostAction, useHostReady } from "./proof/useHostAction";
 
 type Watch = Exclude<ProjectWatchSnapshot, { kind: "empty" }>;
 type Props = {
@@ -91,6 +91,7 @@ export function DailyControl(props: Props) {
 
 function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
   const gt = useGT();
+  const ready = useHostReady(environmentId, serverEnvironment.watchProjectAction);
   const { run, pending } = useHostAction(
     environmentId,
     serverEnvironment.watchProjectAction,
@@ -104,6 +105,7 @@ function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
   const expired = useDeadlinePassed(
     plan ? Date.parse(review ? plan.reviewUntil : plan.expiresAt) : null,
   );
+  if (!ready) return <HostUnavailable />;
   const decide = async (action: "revoke" | "confirm" | "pause" | "resume") => {
     const result = await run({ action, id: ref.id, revision: ref.revision });
     if (result) setFailed(result._tag === "Failure");
@@ -243,12 +245,14 @@ export function DailyReport({
 }) {
   const gt = useGT();
   const { file, activity } = report;
+  const ready = useHostReady(environmentId, serverEnvironment.watchProjectAction);
   const { run, pending } = useHostAction(
     environmentId,
     serverEnvironment.watchProjectAction,
     onRefresh,
   );
   const [failed, setFailed] = useState(false);
+  if (!ready) return <HostUnavailable />;
   const dismiss = async () => {
     const result = await run({
       action: "dismiss",

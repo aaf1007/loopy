@@ -106,6 +106,28 @@ it("opens the full agreement and acts only on the displayed revision", async () 
   await card.tap("Revoke");
   expect(calls[3]!.input).toEqual({ id, revision: 6, action: "revoke" });
 });
+it.each([{ allowed: false }, { connected: false }])(
+  "hides terms and private reports when a paired session changes: %o",
+  async (access) => {
+    using sheet = mount(display("review", 3));
+    await sheet.tap("Review daily check");
+    expect(sheet.button("Start daily check")).toBeDefined();
+    sheet.setAccess(access);
+    expect(sheet.button("Start daily check")).toBeUndefined();
+    expect(sheet.button("Decline")).toBeUndefined();
+    expect(sheet.text()).not.toContain("shipping.ts");
+
+    using card = mount(
+      <DailyReport {...{ environmentId, plan, report, onRefresh, onOpenThread }} />,
+    );
+    expect(card.button("Dismiss report")).toBeDefined();
+    card.setAccess(access);
+    expect(card.button("Dismiss report")).toBeUndefined();
+    expect(card.text()).not.toContain("Store");
+    expect(calls).toHaveLength(0);
+  },
+);
+
 it("does not offer approval after expiry", async () => {
   using card = mount(display("review", 3, "2020-01-01T00:00:00.000Z"));
   await card.tap("Review daily check");
