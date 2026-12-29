@@ -382,6 +382,8 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
     return refs;
   });
   const cancel = Effect.fn("PrivateFixes.cancel")(function* (job: FixJob) {
+    // Approval can still be in preflight. Withdraw its exact revision before a worker can claim it.
+    if (job.phase === "proposed") return receipt(yield* jobs.change(job, { phase: "dismissed" }));
     if (!fixRunning(job.phase) || (job.phase === "stopping" && job.reason === null))
       return yield* conflict();
     // Invalidate late work first. Allow an explicit retry until the interruption is acknowledged.

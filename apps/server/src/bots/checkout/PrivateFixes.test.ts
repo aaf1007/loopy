@@ -14,6 +14,7 @@ import {
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as Queue from "effect/Queue";
@@ -39,7 +40,14 @@ const setup = Effect.gen(function* () {
   const launched = yield* Deferred.make<void>();
   const finish = yield* Deferred.make<void>();
   const received: FixJob[] = [];
-  const access = { lead: true, worker: true, provider: true, browser: true, stop: true };
+  const access = {
+    lead: true,
+    worker: true,
+    provider: true,
+    browser: true,
+    stop: true,
+    readiness: Effect.void,
+  };
   const worktree = (id: string) => path.join(path.dirname(target.workspaceRoot), id);
   const hosted = yield* makeRunner({
     checks: {
@@ -50,7 +58,7 @@ const setup = Effect.gen(function* () {
           : Effect.fail(new CheckoutError({ code: "browser_unavailable" })),
       browserReady: Effect.suspend(() =>
         access.browser
-          ? Effect.void
+          ? access.readiness
           : Effect.fail(new CheckoutError({ code: "browser_unavailable" })),
       ),
     },
@@ -199,6 +207,31 @@ it.effect(
     }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect.each(["stop", "decline"] as const)(
+  "%s withdraws an approval still waiting for browser preflight",
+  (action) =>
+    Effect.gen(function* () {
+      const s = yield* setup;
+      const ref = yield* s.action(request);
+      const checking = yield* Deferred.make<void>();
+      const finish = yield* Deferred.make<void>();
+      s.access.readiness = Deferred.succeed(checking, undefined).pipe(
+        Effect.andThen(Deferred.await(finish)),
+      );
+      const approval = yield* s
+        .action({ ...ref, action: "approve" }, "desktop")
+        .pipe(Effect.result, Effect.forkChild);
+      yield* Deferred.await(checking);
+      yield* s.action({ ...ref, action }, "mobile");
+      yield* Deferred.succeed(finish, undefined);
+      const response = yield* Fiber.join(approval);
+      assert.ok(response._tag === "Failure");
+      assert.strictEqual(response.failure.code, "conflict");
+      assert.isFalse(yield* s.fs.exists(s.worktree(ref.jobId)));
+      assert.deepEqual(s.received, []);
+      assert.deepEqual(yield* s.snapshot(), []);
+    }).pipe(Effect.provide(checkoutLayer)),
+);
 it.effect("does not report a failed interrupt as stopped or let another attempt bypass it", () =>
   Effect.gen(function* () {
     const s = yield* setup;
