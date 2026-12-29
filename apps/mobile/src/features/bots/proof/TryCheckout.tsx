@@ -62,8 +62,10 @@ function Preview({ environmentId, job, after, onRefresh }: TryCheckoutProps) {
   const visible = open && !failed;
   const labels = { before: gt("Before · recorded"), now: gt("Now · this worktree") };
   return (
-    <View className="gap-2">
+    <>
       <Button
+        size="inline"
+        tone="outline"
         label={
           pending ? gt("Opening checkout…") : visible ? gt("Close preview") : gt("Try checkout")
         }
@@ -74,13 +76,15 @@ function Preview({ environmentId, job, after, onRefresh }: TryCheckoutProps) {
         }}
       />
       {failed ? (
-        <Notice
-          tone="danger"
-          message={gt("The live preview is unavailable. Recheck the worktree.")}
-        />
+        <View className="w-full">
+          <Notice
+            tone="danger"
+            message={gt("The live preview is unavailable. Recheck the worktree.")}
+          />
+        </View>
       ) : null}
       {visible ? (
-        <View className="gap-2 rounded-2xl bg-screen p-2">
+        <View className="w-full gap-2 rounded-2xl bg-screen p-2">
           <View
             accessibilityRole="radiogroup"
             accessibilityLabel={gt("Subtotal")}
@@ -140,6 +144,6 @@ function Preview({ environmentId, job, after, onRefresh }: TryCheckoutProps) {
           </View>
         </View>
       ) : null}
-    </View>
+    </>
   );
 }

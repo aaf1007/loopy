@@ -65,6 +65,7 @@ function Card(props: MobileProofCardProps) {
   const [failure, setFailure] = useState<{ action: ActionName; message: string } | null>(null);
   // The question names one result. Another device can replace that result while it is open.
   const [changing, setChanging] = useState<number | null>(null);
+  const [section, setSection] = useState<{ revision: number; id: "checks" | "scope" } | null>(null);
   const act = async (action: ActionName) => {
     const answer = await run({ action, jobId: job.jobId, revision: job.revision });
     if (!answer) return;
@@ -105,7 +106,17 @@ function Card(props: MobileProofCardProps) {
     ...(canRepair ? [{ id: "change", title: gt("Request changes") }] : []),
     ...(!active && (!proposed || expired) ? [{ id: "dismiss", title: gt("Dismiss") }] : []),
   ] as Array<{ id: "keep" | "rerun" | "change" | "dismiss"; title: string }>;
+  const details = [
+    { id: "checks", title: gt("Checks and changes") },
+    { id: "scope", title: gt("Scope and worktree") },
+  ];
+  const expanded = confirmed && section?.revision === job.revision ? section.id : null;
+  const closeDetails = confirmed ? () => setSection(null) : undefined;
   const choose = (id: string) => {
+    if (id === "checks" || id === "scope") {
+      setSection({ id, revision: job.revision });
+      return;
+    }
     const choice = secondary.find((item) => item.id === id)?.id;
     if (choice === "change") setChanging(job.revision);
     else if (choice) void act(choice);
@@ -123,7 +134,7 @@ function Card(props: MobileProofCardProps) {
             accessible
             accessibilityRole="button"
             accessibilityLabel={gt("Checkout actions")}
-            actions={secondary}
+            actions={[...details, ...secondary]}
             onPressAction={({ nativeEvent }) => choose(nativeEvent.event)}
           >
             <Pressable className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-70 android:min-h-[48px] android:min-w-[48px]">
@@ -165,17 +176,7 @@ function Card(props: MobileProofCardProps) {
           {gt("This plan has changed or ended. You can still review the result.")}
         </Text>
       )}
-      {proof ? (
-        <>
-          <CheckoutSummary proof={proof} access={job.access} />
-          <TryCheckout
-            environmentId={environmentId}
-            job={job}
-            after={proof.after}
-            onRefresh={onRefresh}
-          />
-        </>
-      ) : null}
+      {proof ? <CheckoutSummary proof={proof} access={job.access} /> : null}
       {!proof && job.lastCheck ? (
         <Text textRole="caption" className="text-foreground-muted">
           {gt("Last recorded check · {time} · {revision}", {
@@ -210,8 +211,18 @@ function Card(props: MobileProofCardProps) {
           onReturn={props.onReturn}
           homeName={props.homeName}
         />
+        {proof ? (
+          <TryCheckout
+            environmentId={environmentId}
+            job={job}
+            after={proof.after}
+            onRefresh={onRefresh}
+          />
+        ) : null}
         {active ? (
           <Button
+            tone="outline"
+            size="inline"
             label={job.phase === "stopping" && job.reason ? gt("Retry stop") : gt("Stop")}
             disabled={pending || (job.phase === "stopping" && !job.reason)}
             onPress={() => void act("stop")}
@@ -223,7 +234,8 @@ function Card(props: MobileProofCardProps) {
               <Button
                 key={item.id}
                 label={item.title}
-                tone={item.id === "rerun" ? "secondary" : "text"}
+                tone={item.id === "rerun" ? "outline" : "text"}
+                size="inline"
                 disabled={pending}
                 onPress={() => choose(item.id)}
               />
@@ -237,6 +249,7 @@ function Card(props: MobileProofCardProps) {
           <Actions>
             <Button
               label={gt("Repair and recheck")}
+              tone="contrast"
               disabled={pending}
               onPress={() => void act("repair")}
             />
@@ -247,17 +260,19 @@ function Card(props: MobileProofCardProps) {
       {failure && (failure.action !== "stop" || active) ? (
         <Notice tone="danger" message={failure.message} />
       ) : null}
-      {proof ? (
-        <Disclosure label={gt("Checks and changes")}>
+      {proof && (!confirmed || expanded === "checks") ? (
+        <Disclosure label={gt("Checks and changes")} onClose={closeDetails}>
           <CheckoutChecks proof={proof} />
         </Disclosure>
       ) : null}
-      <Disclosure label={gt("Scope and worktree")}>
-        {proposed ? null : <Limits job={job} label={label} />}
-        <Code>{job.workspaceRoot}</Code>
-        <Code>{gt("main @ {commit}", { commit: job.baseSha })}</Code>
-        <Code>{gt("New worktree · {path}", { path: job.worktreePath })}</Code>
-      </Disclosure>
+      {(!confirmed || expanded === "scope") && (
+        <Disclosure label={gt("Scope and worktree")} onClose={closeDetails}>
+          {proposed ? null : <Limits job={job} label={label} />}
+          <Code>{job.workspaceRoot}</Code>
+          <Code>{gt("main @ {commit}", { commit: job.baseSha })}</Code>
+          <Code>{gt("New worktree · {path}", { path: job.worktreePath })}</Code>
+        </Disclosure>
+      )}
     </CardFrame>
   );
 }
@@ -290,7 +305,9 @@ function FixStatus({ result, expired }: { readonly result: FixResult; readonly e
       return gt("Checkout changed · recheck needed");
     case "failed":
       return proof?.after.failed
-        ? gt("{count} checks failed", { count: proof.after.failed })
+        ? gt("{count, plural, one {{count} check failed} other {{count} checks failed}}", {
+            count: proof.after.failed,
+          })
         : gt("Check did not finish");
     case "stopping":
       return job.reason === "interrupted"

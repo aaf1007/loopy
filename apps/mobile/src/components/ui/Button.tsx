@@ -12,13 +12,14 @@ export interface ButtonProps {
   readonly disabled?: boolean;
   readonly accessibilityHint?: string;
   readonly loading?: boolean;
-  readonly tone?: "primary" | "secondary" | "danger" | "text" | "contrast";
+  readonly tone?: "primary" | "secondary" | "danger" | "text" | "contrast" | "outline";
   readonly fullWidth?: boolean;
-  readonly size?: "default" | "compact";
+  readonly size?: "default" | "compact" | "inline";
 }
 
 const TONE_CLASS_NAMES = {
   contrast: ["bg-foreground", "text-screen"],
+  outline: ["border border-foreground-muted bg-screen", "text-foreground"],
   primary: ["bg-primary", "text-primary-foreground"],
   secondary: ["bg-secondary", "text-secondary-foreground"],
   danger: ["bg-danger", "text-danger-foreground"],
@@ -39,6 +40,7 @@ export function Button(props: ButtonProps) {
       className={cn(
         "flex-row items-center justify-center gap-2 rounded-full active:opacity-70",
         props.size === "compact" ? "min-h-10 px-5" : "min-h-[44px] px-6 android:min-h-[48px]",
+        props.size === "inline" && "px-3.5",
         props.fullWidth ? "w-full" : "self-start",
         disabled ? "bg-subtle-strong" : containerClassName,
       )}

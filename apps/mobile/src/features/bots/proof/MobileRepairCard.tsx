@@ -86,7 +86,9 @@ function Card(props: MobileRepairCardProps) {
               : gt("This request changed or is no longer available. Review the current result."),
     });
   };
-  const stop = <Button label={gt("Stop")} disabled={pending} onPress={() => void act("stop")} />;
+  const stop = (
+    <Button label={gt("Stop")} tone="outline" disabled={pending} onPress={() => void act("stop")} />
+  );
   // Once the run has ended there is no stop left to confirm.
   const issue =
     failure && (failure.action !== "stop" || running) ? (
@@ -320,11 +322,19 @@ function Details(
           />
         ) : null}
         {canKeep && outcome?.passed && !job.kept ? (
-          <Button label={gt("Keep locally")} disabled={pending} onPress={() => act("keep")} />
+          <Button
+            label={gt("Keep locally")}
+            tone="outline"
+            size="inline"
+            disabled={pending}
+            onPress={() => act("keep")}
+          />
         ) : null}
         {canCheck ? (
           <Button
             label={observation ? gt("Recheck") : gt("Check file")}
+            tone="outline"
+            size="inline"
             disabled={pending}
             onPress={() => act("check")}
           />

@@ -222,8 +222,26 @@ it.each<[Partial<FixJob>, FixResult["proof"], string, string[]]>([
 it("reports failed checks from the evidence, not from the run", () => {
   const failed = { ...proof, after: run("after", [5499, 5500, 5001]) } as unknown as typeof proof;
   using card = mount(view({ phase: "failed" }, failed));
-  expect(card.status()).toBe("1 checks failed");
+  expect(card.status()).toBe("1 check failed");
   expect(card.text()).toContain("The $50 order still totals $55.00.");
+});
+
+it("keeps a pass compact and opens only the requested details without another command", async () => {
+  using card = mount(view({}, proof));
+  expect(card.button("Try checkout")?.parentElement).toBe(
+    card.button("Open in Code")?.parentElement,
+  );
+  expect(card.button("Checks and changes")?.closest('[role="menu"]')).not.toBeNull();
+  expect(card.button("Scope and worktree")?.closest('[role="menu"]')).not.toBeNull();
+  expect(card.text()).not.toContain(job.worktreePath);
+  await card.tap("Scope and worktree");
+  expect(card.text()).toContain(job.worktreePath);
+  await card.tap("Checks and changes");
+  expect(card.text()).not.toContain(job.worktreePath);
+  expect(card.text()).toContain("+total >= 5000");
+  card.rerender(view({ revision: job.revision + 1 }, proof));
+  expect(card.text()).not.toContain("+total >= 5000");
+  expect(calls).toHaveLength(0);
 });
 
 it("shows the recorded totals and the change on request", async () => {

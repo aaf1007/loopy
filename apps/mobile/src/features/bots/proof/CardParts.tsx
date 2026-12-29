@@ -57,8 +57,8 @@ export function WorkerHeading(props: {
         <MobileBotBadge environmentId={props.environmentId} id={props.worker.id} size={23} />
       ) : null}
       <Text textRole="footnote" className="min-w-0 flex-1 text-foreground-muted">
-        <Text className="font-t3-medium">{props.name ?? gt("No bot")}</Text>
-        {` · ${props.projectTitle}`}
+        <Text className="font-t3-medium">{props.name ?? props.projectTitle}</Text>
+        {` · ${props.name ? props.projectTitle : gt("No bot")}`}
       </Text>
       {props.children}
     </View>
@@ -89,23 +89,41 @@ export function WorkerLink(props: {
           : origin.kind === "thread" && origin.leadRevision
             ? gt("Back to Lead")
             : gt("Back to chat");
-    return <Button label={label} icon="arrow.left" onPress={props.onReturn} />;
+    return (
+      <Button
+        label={label}
+        tone="outline"
+        size="inline"
+        icon="arrow.left"
+        onPress={props.onReturn}
+      />
+    );
   }
   if (!worker) return null;
   return (
-    <Button label={gt("Open in Code")} tone="contrast" onPress={() => props.onOpenThread(worker)} />
+    <Button
+      label={gt("Open in Code")}
+      size="inline"
+      tone="contrast"
+      onPress={() => props.onOpenThread(worker)}
+    />
   );
 }
 
-export function Disclosure(props: { readonly label: string; readonly children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+export function Disclosure(props: {
+  readonly label: string;
+  readonly children: ReactNode;
+  readonly onClose?: (() => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const expanded = !!props.onClose || open;
   return (
     <View className="min-w-0">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         className="min-h-[44px] flex-row items-center gap-1.5 self-start active:opacity-70 android:min-h-[48px]"
-        onPress={() => setExpanded(!expanded)}
+        onPress={props.onClose ?? (() => setOpen(!open))}
       >
         <SymbolView
           name={expanded ? "chevron.down" : "chevron.right"}
