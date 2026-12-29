@@ -34,10 +34,12 @@ import {
 } from "../../persistence/mobile-preferences";
 import { MobileSecureStorageError } from "../../persistence/mobile-secure-storage";
 import * as MobileStorage from "../../persistence/mobile-storage";
+import { isPrivateWork } from "./privateWork";
 import { makeRelayDeviceRegistrationRequest } from "./registrationPayload";
 import {
   __resetAgentAwarenessRemoteRegistrationForTest,
   agentAwarenessNotificationsReady,
+  armAgentAwarenessLiveActivityForLocalWork,
   getAgentAwarenessRegistrationStatus,
   refreshActiveLiveActivityRemoteRegistration,
   refreshAgentAwarenessRegistration,
@@ -554,6 +556,41 @@ describe("makeRelayDeviceRegistrationRequest", () => {
       Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
       Effect.provide(layerRelayTest),
     );
+  });
+
+  it.each([
+    { name: "a bot's Home", root: "home", home: true, hidden: true },
+    { name: "a repair worker or its fork", root: "repair-job", home: false, hidden: true },
+    { name: "a Lead's worker", root: "worker", home: false, hidden: true },
+    { name: "a former Lead's worker", root: "former", home: false, hidden: true },
+    { name: "the Lead or a thread linked to it", root: "linked", home: false, hidden: false },
+  ])("starts the local Live Activity without private titles: $name", async (row) => {
+    vi.mocked(loadPreferences).mockResolvedValue({ liveActivitiesEnabled: true });
+    setAgentAwarenessRelayTokenProvider(() => Promise.resolve("clerk-token"));
+    const started = new Promise((resolve) => {
+      widgetMocks.start.mockImplementationOnce(((props: unknown) => {
+        resolve(props);
+        return {};
+      }) as never);
+    });
+    armAgentAwarenessLiveActivityForLocalWork({
+      environmentId: "env-1" as EnvironmentId,
+      threadTitle: "Refund maya@example.com",
+      projectTitle: "Studio Mac",
+      privateWork: isPrivateWork({
+        rootThreadId: row.root as ThreadId,
+        branch: row.root === "former" ? "lead/former" : "main",
+        home: row.home,
+        workers: [{ threadId: null }, { threadId: "worker" as ThreadId }],
+      }),
+    });
+    expect(await started).toMatchObject({
+      activities: [
+        row.hidden
+          ? { threadTitle: "Agent work in progress", projectTitle: "Loopy" }
+          : { threadTitle: "Refund maya@example.com", projectTitle: "Studio Mac" },
+      ],
+    });
   });
 
   it("ends local Live Activities and stops foreground reconciliation on cloud sign-out", () => {

@@ -35,6 +35,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -206,6 +207,8 @@ function resolveAgentActivityPublishingStartupState(input: {
 
 const RELAY_AGENT_ACTIVITY_DETAIL_MAX_LENGTH = 160;
 const REDACTED_RELAY_AGENT_FAILURE_DETAIL = "The agent run failed.";
+const PRIVATE_THREAD_TITLE = "Private task";
+const PRIVATE_PROJECT_TITLE = "Loopy";
 const RELAY_AGENT_ACTIVITY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000] as const;
 // Nothing else re-queues a thread when the network returns, so a lost terminal state is retried until it lands.
 const RELAY_AGENT_ACTIVITY_STEADY_RETRY_DELAY_MS = 60_000;
@@ -432,6 +435,7 @@ export const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
+  const sql = yield* SqlClient.SqlClient;
   const scope = yield* Effect.scope;
   const startedAt = (yield* DateTime.now).epochMilliseconds;
   const catchUpRequests = yield* Queue.dropping<void>(1);
@@ -591,13 +595,18 @@ export const make = Effect.gen(function* () {
       // Subagents and side chats have no relay rows to clear; per-event tombstones would needlessly redeliver user aggregates.
       return;
     }
-    const thread =
+    let thread =
       threadShell === null || threadShell.archivedAt !== null
         ? Option.none<AgentAwarenessThread>()
         : Option.some(threadShell);
-    const project = Option.isSome(thread)
+    let project = Option.isSome(thread)
       ? yield* projects.getById(thread.value.projectId)
       : Option.none<Project>();
+    // Forks copy their source's title, so the root decides.
+    if (Option.isSome(thread) && (yield* isPrivateWork(thread.value.lineage.rootThreadId))) {
+      thread = Option.some({ ...thread.value, title: PRIVATE_THREAD_TITLE });
+      project = Option.map(project, (value) => ({ ...value, title: PRIVATE_PROJECT_TITLE }));
+    }
     const snapshot = resolveAgentAwarenessRelayPublishSnapshot({
       environmentId,
       thread,
@@ -726,6 +735,25 @@ export const make = Effect.gen(function* () {
     yield* Ref.update(publishedStateByThreadRef, (publishedStates) =>
       new Map(publishedStates).set(threadId, publishIdentity),
     );
+  });
+
+  /**
+   * A bot's Home and the workers a bot or Lead starts are titled from private chats and tasks.
+   * A failed read fails the publish, which retries, rather than sending the title.
+   */
+  const isPrivateWork = Effect.fnUntraced(function* (threadId: ThreadId) {
+    if (threadId.startsWith("repair-")) return true;
+    // A checkout job learns its worker only after launch, and Stop leading deletes a live worker's
+    // link, so match the job itself and the worker's launch receipt.
+    const rows = yield* sql`SELECT 1 WHERE EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_threads
+        WHERE thread_id = ${threadId} AND json_extract(payload_json, '$.bot.home') = 1
+      )
+      OR EXISTS (SELECT 1 FROM private_fixes WHERE job_id = ${threadId})
+      OR EXISTS (
+        SELECT 1 FROM orchestration_command_receipts WHERE command_id = ${`lead-worker-${threadId}`}
+      )`;
+    return rows.length > 0;
   });
 
   const readAwarenessThread = (threadId: ThreadId) =>
