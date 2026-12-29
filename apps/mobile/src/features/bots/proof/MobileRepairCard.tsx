@@ -97,6 +97,9 @@ function Card(props: MobileRepairCardProps) {
   if (job.phase === "restricted")
     return (
       <CardFrame here={false}>
+        {status === "waiting" ? (
+          <CardStatus status="waiting">{gt("Waiting for you")}</CardStatus>
+        ) : null}
         <Text textRole="footnote" accessibilityLiveRegion="polite">
           {gt("Worker details are hidden. You can still stop this worker.")}
         </Text>

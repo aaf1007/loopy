@@ -180,9 +180,13 @@ test(
       await expect(button("Keep")).toBeDisabled();
       await expect(reply).toHaveValue(/extra \$5/);
       await app.screenshot("review-before-copy");
+      await card.scrollIntoView();
+      await app.screenshot("stale-check");
       await button("Recheck").click();
       await card.getByText("2 checks failed").waitFor({ timeout: 30000 });
       await expect(button("Copy")).toBeDisabled();
+      await card.scrollIntoView();
+      await app.screenshot("failed-check");
       await button("Request changes").click();
       await button("Repair and recheck").click();
       await card.getByText("3 checks passed").waitFor({ timeout: 30000 });

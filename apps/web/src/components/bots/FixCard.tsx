@@ -1,6 +1,8 @@
+import { attentionFor } from "@t3tools/client-runtime/bot-jobs";
 import { ApprovalReceipt, refreshApproval } from "./ApprovalReceipt";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  checkoutJobStatus,
   fixRunning,
   type FixJob,
   type FixAction,
@@ -17,6 +19,7 @@ import {
   FolderClosedIcon,
   GitBranchIcon,
   ListChecksIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -60,7 +63,11 @@ function FixStatus({ job, proof }: FixResult) {
     case "stale":
       return gt("Checkout changed · recheck needed");
     case "failed":
-      return failed ? gt("{count} checks failed", { count: failed }) : gt("Check did not finish");
+      return failed
+        ? gt("{count, plural, one {{count} check failed} other {{count} checks failed}}", {
+            count: failed,
+          })
+        : gt("Check did not finish");
     case "stopping":
       return job.reason === "interrupted"
         ? gt("Couldn’t confirm the stop. Check the worker or try again.")
@@ -172,6 +179,8 @@ export function FixCard({
   const workerId = job.threadId;
   const here = workerId === thread.threadId;
   const confirmed = current && proof;
+  const warning = attentionFor(checkoutJobStatus(value) ?? undefined);
+  const recheckFirst = warning && !!retryable;
   const learner = job.worker?.id ?? (job.origin.kind === "home" ? job.origin.id : null);
   const checks = useRef<HTMLDetailsElement>(null);
   const scope = useRef<HTMLDetailsElement>(null);
@@ -201,6 +210,7 @@ export function FixCard({
         home={thread}
         worker={scopeThreadRef(environmentId, workerId)}
         rememberOrigin={false}
+        openVariant={recheckFirst ? "outline" : "inverse"}
         onOpen={() => onOpenThread(workerId)}
       >
         {preview}
@@ -291,6 +301,7 @@ export function FixCard({
           className={cn(
             "group/status -mx-1 flex min-h-6 w-fit min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm px-1 text-start text-sm font-medium pointer-coarse:min-h-11 focus:ring-2 focus:ring-inset focus:ring-ring",
             confirmed && "text-success-foreground",
+            warning && "text-warning-foreground",
           )}
           data-checkout-status={job.jobId}
           aria-expanded={expanded}
@@ -304,6 +315,8 @@ export function FixCard({
             </>
           ) : confirmed ? (
             <CheckCircle2Icon className="size-3.5 shrink-0" />
+          ) : warning ? (
+            <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
           ) : (
             <FlaskConicalIcon className="size-3.5 shrink-0" />
           )}
@@ -432,7 +445,12 @@ export function FixCard({
       {expanded && !active && !proposed && !confirmed && (
         <div className="flex flex-wrap items-center gap-1">
           {retryable ? (
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => void act("rerun")}>
+            <Button
+              size={recheckFirst ? "pill" : "xs"}
+              variant={recheckFirst ? "inverse" : "outline"}
+              disabled={busy}
+              onClick={() => void act("rerun")}
+            >
               {gt("Recheck")}
             </Button>
           ) : (

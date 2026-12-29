@@ -194,24 +194,28 @@ it.each([{ connected: false }, { allowed: false }])(
   },
 );
 
-it("offers only Stop for a restricted worker", async () => {
-  using card = mount(view(launched, "running"));
-  card.rerender(
-    <MobileRepairCard
-      environmentId={environmentId}
-      label="Studio Mac"
-      item={{ job: { phase: "restricted", id: job.id, createdAt: at }, status: "running" }}
-      threadId={home}
-      {...handlers}
-    />,
-  );
-  expect(card.buttons()).toEqual(["Stop"]);
-  expect(card.text()).not.toContain("private");
-  await card.tap("Stop");
-  await calls[0]!.refuse();
-  expect(card.text()).toContain("Couldn’t confirm Stop.");
-  expect(card.button("Stop")!.disabled).toBe(false);
-});
+it.each(["running", "waiting"] as const)(
+  "offers only Stop for a restricted %s worker",
+  async (status) => {
+    using card = mount(view(launched, "running"));
+    card.rerender(
+      <MobileRepairCard
+        environmentId={environmentId}
+        label="Studio Mac"
+        item={{ job: { phase: "restricted", id: job.id, createdAt: at }, status }}
+        threadId={home}
+        {...handlers}
+      />,
+    );
+    expect(card.buttons()).toEqual(["Stop"]);
+    expect(card.text()).not.toContain("private");
+    expect(card.text().includes("Waiting for you")).toBe(status === "waiting");
+    await card.tap("Stop");
+    await calls[0]!.refuse();
+    expect(card.text()).toContain("Couldn’t confirm Stop.");
+    expect(card.button("Stop")!.disabled).toBe(false);
+  },
+);
 
 it("keeps run completion, an old file check and a current file check apart", () => {
   const observation = { revision: "b".repeat(64), passed: true, checkedAt: at };

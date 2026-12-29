@@ -1,7 +1,9 @@
+import { attentionFor } from "@t3tools/client-runtime/bot-jobs";
 import { ApprovalReceipt, refreshApproval } from "./ApprovalReceipt";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  repairJobStatus,
   repairRunActive,
   type RepairItem,
   type ScopedThreadRef,
@@ -116,7 +118,13 @@ export function RepairCard({
   if (job.phase === "restricted")
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span role="status">
+        <span role="status" className="min-w-0 flex-1">
+          {status === "waiting" && (
+            <span className="flex items-center gap-1.5 font-medium text-warning-foreground">
+              <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
+              {gt("Waiting for you")}
+            </span>
+          )}{" "}
           <RestrictedStatus thread={thread} />
         </span>
         {stop}
@@ -129,6 +137,7 @@ export function RepairCard({
   const observation = job.lastCheck;
   const canCheck = check && status === "completed";
   const outcome = canCheck ? observation : undefined;
+  const warning = attentionFor(repairJobStatus(item, { expired }) ?? undefined);
   const learner = job.worker?.id ?? (job.origin.kind === "home" ? job.origin.id : null);
   return (
     <section
@@ -141,27 +150,33 @@ export function RepairCard({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         {job.worker && <BotBadge environmentId={environmentId} id={job.worker.id} size={22} />}
-        <span className="font-medium">{job.workerName ?? gt("No bot")}</span>
-        <span>· {job.projectTitle}</span>
+        <span className="font-medium">{job.workerName ?? job.projectTitle}</span>
+        <span className="text-foreground/80">
+          · {job.workerName ? job.projectTitle : gt("No bot")}
+        </span>
       </div>
       <div
         role="status"
         className={cn(
           "flex items-center gap-1.5 font-medium",
-          outcome && (outcome.passed ? "text-success-foreground" : "text-warning-foreground"),
+          outcome?.passed && "text-success-foreground",
+          warning && "text-warning-foreground",
         )}
       >
+        {outcome?.passed ? (
+          <CheckCircle2Icon aria-hidden className="size-4 shrink-0" />
+        ) : warning ? (
+          <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
+        ) : null}
         {outcome ? (
           outcome.passed ? (
-            <>
-              <CheckCircle2Icon aria-hidden className="size-4 shrink-0" />
-              {job.kept ? gt("File check passed · Kept locally") : gt("File check passed")}
-            </>
+            job.kept ? (
+              gt("File check passed · Kept locally")
+            ) : (
+              gt("File check passed")
+            )
           ) : (
-            <>
-              <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
-              {gt("File check failed")}
-            </>
+            gt("File check failed")
           )
         ) : (
           <Status item={item} expired={expired} />

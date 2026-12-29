@@ -1214,6 +1214,8 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   await using _app = await renderApp(homePath);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await expect.element(page.getByText(job.task)).toBeVisible();
+  const headline = page.getByRole("region", { name: "Project repair" }).getByRole("status");
+  await expect.element(headline).toHaveClass("text-warning-foreground");
   expect(actions).toEqual([]);
   await button("Approve once").click();
   expect(actions).toEqual([{ action: "approve", id }]);
@@ -1238,7 +1240,7 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   await act(async () => receipt.resolve());
-  const headline = page.getByRole("region", { name: "Project repair" }).getByRole("status");
+  await expect.element(headline).toHaveClass("text-warning-foreground");
   for (const passed of [false, true]) {
     await act(async () =>
       show({
@@ -1257,11 +1259,17 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
       .element(headline)
       .toHaveTextContent(passed ? "File check passed" : "File check failed");
     await expect.element(headline).not.toHaveTextContent("Run complete");
+    await expect
+      .element(headline)
+      .toHaveClass(passed ? "text-success-foreground" : "text-warning-foreground");
     // An older host rejects "keep".
     await expect.element(button("Keep locally")).not.toBeInTheDocument();
   }
   await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "running" }));
   await expect.element(page.getByText(/You can still stop this worker/)).toBeVisible();
+  await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "waiting" }));
+  const restricted = page.getByRole("status").filter({ hasText: "You can still stop this worker" });
+  await expect.element(restricted.getByText("Waiting for you", { exact: true })).toBeVisible();
   await expect.element(page.getByText(job.task)).not.toBeInTheDocument();
   await expect.element(button("Open in Code")).not.toBeInTheDocument();
   await button("Stop").click();
@@ -2308,6 +2316,11 @@ it("distinguishes kept, interrupted, expired, failed and stale evidence and hide
     await act(async () => next.resolve());
     await expect.element(card.getByText(label, { exact: true })).toBeVisible();
     await expect.element(card.getByText("3 checks passed")).not.toBeInTheDocument();
+    if (phase === "failed" || phase === "stale" || phase === "unavailable") {
+      await expect
+        .element(card.getByRole("button", { name: label }))
+        .toHaveClass("text-warning-foreground");
+    }
     if (phase === "stale" || phase === "unavailable") {
       expect(card.getByText(/Last recorded check/).element().textContent).toContain(
         previous.revision.slice(0, 10),

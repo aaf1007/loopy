@@ -64,12 +64,14 @@ export function BotWorkerActions({
   worker,
   onOpen,
   rememberOrigin = true,
+  openVariant = "inverse",
   children,
 }: {
   home: ScopedThreadRef;
   worker: ScopedThreadRef;
   onOpen: () => void;
   rememberOrigin?: boolean;
+  openVariant?: "inverse" | "outline";
   children?: ReactNode;
 }) {
   const desktop = useMediaQuery("md");
@@ -113,7 +115,7 @@ export function BotWorkerActions({
   };
   return (
     <div ref={measure} className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <Button size="pill" variant="inverse" onClick={(event) => open(event.currentTarget)}>
+      <Button size="pill" variant={openVariant} onClick={(event) => open(event.currentTarget)}>
         {beside ? <T>Focus thread</T> : <T>Open in Code</T>}
         {beside ? (
           <ArrowRightIcon aria-hidden className="size-3.5" />
