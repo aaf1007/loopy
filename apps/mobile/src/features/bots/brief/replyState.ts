@@ -1,0 +1,137 @@
+import type {
+  BotSummary,
+  BriefAppsResult,
+  BriefDraftInput,
+  BriefSource,
+  FixResult,
+} from "@t3tools/contracts";
+import type { AppItem, ReplyEdit } from "./briefSources";
+
+export type ReplyContext = {
+  bot: Pick<BotSummary, "id" | "revision">;
+  apps: BriefAppsResult;
+  sources: readonly BriefSource[];
+  zone: string;
+  fixes: readonly FixResult[];
+};
+
+function checkout(item: AppItem, { fixes, bot }: ReplyContext) {
+  const result = fixes.find(
+    ({ job: { origin, assignment } }) =>
+      origin.kind === "home" &&
+      origin.id === bot.id &&
+      origin.revision === bot.revision &&
+      assignment?.source.key === item.source.key &&
+      assignment.source.revision === item.source.revision &&
+      assignment.entry === item.id,
+  );
+  if (!result) return null;
+  const { job, proof } = result;
+  const verified =
+    proof &&
+    (job.phase === "verified" || job.phase === "kept") &&
+    job.assignment?.entryRevision === item.entry?.revision &&
+    proof.baseline.id === job.baselineId &&
+    proof.baseline.jobId === job.jobId &&
+    proof.after.id === job.afterId &&
+    proof.after.jobId === job.jobId &&
+    proof.after.baselineId === job.baselineId &&
+    proof.after.revision === job.lastCheck?.revision &&
+    proof.after.failed === 0;
+  return {
+    verified: !!verified,
+    key: JSON.stringify([
+      job.jobId,
+      job.runId,
+      job.revision,
+      job.phase,
+      verified ? job.afterId : null,
+    ]),
+  };
+}
+
+export function replyState(item: AppItem, context: ReplyContext) {
+  const { sources, apps, zone } = context;
+  const { entry, saved, edit } = item;
+  const calendar = sources.find(
+    (source) =>
+      source.kind === "calendar" &&
+      apps.coverage.some((record) => record.key === source.key && record.state === "checked"),
+  );
+  const ends = item.related.flatMap(({ entry }) => (entry.end ? [entry.end] : []));
+  const latest = ends.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const suggested = calendar && latest ? item.decision?.suggested : undefined;
+  // The wire value also has to round-trip a draft created on desktop.
+  const calendarContext = entry?.meeting
+    ? JSON.stringify([zone, calendar?.key, calendar?.revision, suggested, latest])
+    : undefined;
+  const proof = checkout(item, context);
+  const version = saved?.version ?? 0;
+  const missing = !entry || !!saved?.missing;
+  const entryRevision = entry?.revision ?? saved?.entryRevision ?? edit?.entryRevision ?? 0;
+  const conflict = !!edit && edit.version !== version;
+  const changed = saved?.review || (edit && edit.entryRevision !== entryRevision);
+  const scheduleChanged =
+    !!(edit || saved) && (edit ? edit.calendarContext : saved?.calendarContext) !== calendarContext;
+  // A saved draft records only a boolean, so it cannot prove which checkout was reviewed.
+  const recheck =
+    !!saved?.checkoutChecked ||
+    (!!proof && !proof.verified) ||
+    (!!edit && edit.evidence !== (proof?.key ?? null));
+  const reviewKey = JSON.stringify([version, entryRevision, missing, calendarContext, proof?.key]);
+  const needsReview = !!(changed || scheduleChanged || missing || recheck);
+
+  function localEdit(text: string): ReplyEdit {
+    return edit
+      ? { ...edit, text }
+      : {
+          source: item.source,
+          entry: item.id,
+          entryRevision,
+          version,
+          text,
+          evidence: proof?.key ?? null,
+          calendarContext: saved ? saved.calendarContext : calendarContext,
+        };
+  }
+
+  function change(
+    type: "keep" | "discard",
+    text: string,
+    reviewed: string | null,
+  ): BriefDraftInput | null {
+    if (conflict || (type === "discard" && !saved)) return null;
+    if (type === "keep" && (missing || !text.trim() || (needsReview && reviewed !== reviewKey)))
+      return null;
+    return {
+      id: context.bot.id,
+      revision: context.bot.revision,
+      entry: item.id,
+      entryRevision,
+      version,
+      source: { key: item.source.key, revision: item.source.revision },
+      change:
+        type === "discard"
+          ? { type }
+          : {
+              type,
+              text,
+              ...(calendarContext ? { calendarContext } : {}),
+              ...(proof?.verified ? { checkoutChecked: true as const } : {}),
+            },
+    };
+  }
+  return {
+    missing,
+    conflict,
+    version,
+    suggested,
+    scheduleChanged,
+    recheck,
+    changed,
+    needsReview,
+    reviewKey,
+    localEdit,
+    change,
+  };
+}
