@@ -6,6 +6,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
+  ThreadLeadError,
   type RepairProposal,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -100,6 +101,7 @@ it("requires an enabled signed-in model, with Replay confined to development", (
 it.effect("pins provider and bot identity, rejecting changed scopes and completed Leads", () => {
   let account = "one";
   let completed = false;
+  let readFailed = false;
   const layer = Layer.mergeAll(
     Config.layerTest(import.meta.dirname, { prefix: "project-repair-" }).pipe(
       Layer.provide(NodeServices.layer),
@@ -127,7 +129,11 @@ it.effect("pins provider and bot identity, rejecting changed scopes and complete
     }),
     Layer.mock(ThreadLeads)({
       subscribe: Stream.empty,
-      read: Effect.sync(() => ({ revision: 1, leads: [{ ...lead, completed }] })),
+      read: Effect.suspend(() =>
+        readFailed
+          ? Effect.fail(new ThreadLeadError({ reason: "storage" }))
+          : Effect.succeed({ revision: 1, leads: [{ ...lead, completed }] }),
+      ),
     }),
     Layer.mock(ProviderRegistry)({
       getProviders: Effect.sync(() => [
@@ -154,7 +160,11 @@ it.effect("pins provider and bot identity, rejecting changed scopes and complete
     ]) {
       assert.isTrue(yield* Effect.isFailure(authority.access({ ...request, ...input })));
     }
+    readFailed = true;
+    assert.strictEqual((yield* Effect.flip(authority.scope(origin, projectId))).code, "storage");
+    readFailed = false;
     completed = true;
+    assert.strictEqual((yield* Effect.flip(authority.scope(origin, projectId))).code, "denied");
     assert.isTrue(yield* Effect.isFailure(authority.access(request)));
   }).pipe(Effect.provide(layer));
 });

@@ -25,6 +25,10 @@ import { denied, projectChanges } from "./checkout/FixAuthority.ts";
 
 const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const isBotError = Schema.is(BotError);
+const scopeFailure = (cause: unknown) =>
+  isBotError(cause)
+    ? cause
+    : new BotError({ code: "storage", message: "Could not verify the project and owner." });
 const guard = (error: unknown) => (isBotError(error) ? error : denied());
 
 export const make = Effect.gen(function* () {
@@ -56,7 +60,7 @@ export const make = Effect.gen(function* () {
       if (!lead || lead.completed || lead.revision !== origin.leadRevision) return yield* denied();
     } else return yield* denied();
     return { workspaceRoot: project.workspaceRoot, projectTitle: project.title };
-  }, Effect.mapError(guard));
+  }, Effect.mapError(scopeFailure));
 
   const access = Effect.fn("RepairAuthority.access")(function* (input: RepairProposal) {
     const { worker, projectId, modelSelection, origin, screenshot } = input;

@@ -149,8 +149,19 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
   const ended = Effect.fn("ProjectWatches.ended")(function* (plan: ProjectWatch) {
     if (plan.state === "expired" || plan.state === "unavailable") return plan.state;
     if ((yield* now) >= endsAt(plan)) return "expired" as const;
-    if (yield* Effect.isFailure(authorize(plan))) return "unavailable" as const;
-    return null;
+    const access = yield* Effect.result(authorize(plan));
+    if (access._tag === "Success") return null;
+    // Only a confirmed scope change can permanently retire a grant.
+    const error = access.failure;
+    switch (error.code) {
+      case "denied":
+      case "disabled":
+      case "conflict":
+      case "missing":
+        return "unavailable" as const;
+      default:
+        return yield* error;
+    }
   });
   const snapshot = Effect.fn("ProjectWatches.snapshot")(function* (
     record: Store.WatchRecord | null,
@@ -205,16 +216,24 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
       }
       const stop = yield* Deferred.make<void>();
       running = { id: record.plan.id, stop };
-      yield* Effect.raceFirst(advance(record), Deferred.await(stop)).pipe(
+      const settled = yield* Effect.raceFirst(advance(record), Deferred.await(stop)).pipe(
         Effect.ensuring(
           Effect.sync(() => {
             running = null;
           }),
         ),
+        Effect.as(true),
         Effect.catch(() =>
-          store.read(record.plan.id).pipe(Effect.flatMap(reconcile), Effect.ignore),
+          store.read(record.plan.id).pipe(
+            Effect.flatMap(reconcile),
+            Effect.orElseSucceed(() => false),
+          ),
         ),
       );
+      if (!settled) {
+        until = Math.min(until, (yield* now) + 30_000);
+        continue;
+      }
       // Recompute after I/O; another grant may now be due.
       return;
     }
@@ -246,7 +265,8 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
         const current = new Map<string, { revision: number; dailyCheck: DailyCheckStatus }>();
         for (const { plan, report } of records) {
           const { owner } = plan;
-          if (owner.kind === "draft" || (yield* ended(plan))) continue;
+          if (owner.kind === "draft" || (yield* ended(plan).pipe(Effect.orElseSucceed(() => true))))
+            continue;
           const revision = owner.kind === "home" ? owner.revision : owner.leadRevision;
           if (revision !== null)
             current.set(fixLocationKey(owner), { revision, dailyCheck: notice(plan, report) });

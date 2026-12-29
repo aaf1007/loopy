@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   type BotDirectory,
+  BotError,
   clientRpcRequiredScopes,
   WS_METHODS,
   type ProjectWatchAction,
@@ -33,7 +34,7 @@ const setup = Effect.gen(function* () {
   const entered = yield* Deferred.make<void>();
   const stopped = yield* Deferred.make<void>();
   const calls: string[] = [];
-  const state = { allowed: true, hold: false };
+  const state = { allowed: true, hold: false, offline: false, failedReads: 0 };
   const start = Watches.make({
     authority: {
       changes: Stream.fromQueue(changed),
@@ -41,6 +42,10 @@ const setup = Effect.gen(function* () {
         Effect.suspend(() => {
           assert.deepEqual(who, owner);
           assert.strictEqual(id, projectId);
+          if (state.offline) {
+            state.failedReads++;
+            return Effect.fail(new BotError({ code: "storage", message: "Busy" }));
+          }
           return state.allowed
             ? Effect.succeed({ workspaceRoot, projectTitle })
             : Effect.fail(denied());
@@ -132,6 +137,27 @@ it.effect("uses the host's offset at each deadline, including across a clock cha
     assert.strictEqual(plan.hostOffsetsMs?.[plan.reviewUntil], -5 * 3_600_000);
     assert.strictEqual(plan.hostOffsetsMs?.[plan.expiresAt], -4 * 3_600_000);
     assert.isEmpty(s.calls);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("hides a daily check during a storage failure and recovers without a new grant", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    yield* s.activate;
+    const accepted = yield* s.plan;
+    s.state.offline = true;
+    yield* Queue.offer(s.changed, undefined);
+    yield* hour("07:30");
+    assert.isTrue(yield* Effect.isFailure(s.snapshot()));
+    assert.isAbove(s.state.failedReads, 1);
+    assert.isEmpty(s.calls);
+    s.state.offline = false;
+    assert.deepEqual(yield* s.plan, accepted);
+    yield* hour("07:31");
+    yield* Deferred.await(s.entered);
+    yield* hour("08:00");
+    yield* s.delivered;
+    assert.deepEqual(s.calls, [workspaceRoot, projectId]);
   }).pipe(Effect.provide(layer)),
 );
 
