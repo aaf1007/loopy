@@ -1,35 +1,14 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
-  ProjectId,
   RunId,
   ThreadId,
-  type BotProfile,
   type LearnedCheckRef,
+  type ProjectId,
   type ProjectScript,
 } from "@t3tools/contracts";
-import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as SqlClient from "effect/sql/SqlClient";
-import { ServerConfig } from "../config.ts";
-import * as Sqlite from "../persistence/Sqlite.ts";
-import * as Bots from "./BotService.ts";
-import { testResolver } from "./fixture.ts";
+import { learnedBots, learnedLayer as layer, shop, text, twin } from "./learned.testkit.ts";
 
-const shop = ProjectId.make("shop");
-const twin = ProjectId.make("shop-copy");
-const profile: BotProfile = {
-  name: "Bolt",
-  avatar: "Bolt",
-  soul: "Fix bugs.",
-  modelSelection: null,
-  memoryMode: "ask",
-  enabled: true,
-  grants: [],
-};
-const text = "Run the saved cart check after an edit.";
 const ref: LearnedCheckRef = {
   key: "a".repeat(64),
   kind: "file",
@@ -40,29 +19,9 @@ const ref: LearnedCheckRef = {
   revision: "d".repeat(64),
   passedAt: "2026-12-28T07:00:00.000Z",
 };
-const layer = Bots.layer.pipe(
-  Layer.provideMerge(Sqlite.layerMemory),
-  Layer.provideMerge(
-    ServerConfig.layerTest(import.meta.dirname, { prefix: "learned-notes-" }).pipe(
-      Layer.provideMerge(NodeServices.layer),
-    ),
-  ),
-  Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
-  Layer.provide(NodeCrypto.layer),
-);
-
 const setup = Effect.gen(function* () {
-  const bots = yield* Bots.BotService;
-  const sql = yield* SqlClient.SqlClient;
-  // Two folders with the same name are still two projects.
-  for (const [id, root] of [
-    [shop, "/work/shop"],
-    [twin, "/copy/shop"],
-  ])
-    yield* sql`INSERT INTO projection_projects (project_id,title,workspace_root,scripts_json,created_at,updated_at)
-      VALUES (${id},'Shop',${root},'[]','2026-01-01','2026-01-01')`;
-  const { id, revision } = yield* bots.write({ type: "create", profile });
-  const other = yield* bots.write({ type: "create", profile: { ...profile, name: "Echo" } });
+  const host = yield* learnedBots;
+  const { bots, id } = host;
   const access = Effect.map(bots.learnedAccess(id, shop), (now) => now!.access);
   const recalled = Effect.fn("recalled")(function* (botId: string, projectId: ProjectId) {
     const threadId = ThreadId.make(botId + projectId);
@@ -87,7 +46,7 @@ const setup = Effect.gen(function* () {
     Effect.flatMap(access, (access) =>
       bots.changeLearned({ id, revision }, { action: "accept", ref, access }, words),
     );
-  return { bots, sql, id, revision, other: other.id, access, recalled, accept };
+  return { ...host, access, recalled, accept };
 });
 
 it.effect("recalls an approved check only for its bot, project and conditions", () =>

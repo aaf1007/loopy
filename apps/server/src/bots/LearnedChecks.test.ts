@@ -1,0 +1,296 @@
+import { assert, it } from "@effect/vitest";
+import {
+  RunId,
+  ThreadId,
+  type LearnedCheck,
+  type LearnedCheckAction,
+  type LearnedCheckRef,
+  type ProjectRepair,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import { ServerConfig } from "../config.ts";
+import { denied } from "./checkout/FixAuthority.ts";
+import * as Learned from "./LearnedChecks.ts";
+import { keptCheck } from "./LearnedNotes.ts";
+import { learnedLayer as layer, learnedBots, shop, text } from "./learned.testkit.ts";
+import { proposal } from "./repair.testkit.ts";
+import * as Repairs from "./ProjectRepairs.ts";
+import * as Store from "./RepairStore.ts";
+
+const checkedAt = "2026-12-28T07:05:00.000Z";
+const check = { path: "cart.ts", text: "jane@example.com", expectation: "excludes" as const };
+
+const setup = Effect.gen(function* () {
+  const host = yield* learnedBots;
+  const { bots, id, revision } = host;
+  const state = { permission: true, passed: true, revision: "f".repeat(64), project: false };
+  const access = () => (state.permission ? Effect.undefined : Effect.fail(denied()));
+  const scope = () => Effect.as(access(), { workspaceRoot: "/work/shop", projectTitle: "Shop" });
+  const observation = () => ({ passed: state.passed, revision: state.revision, checkedAt });
+  const launched: string[] = [];
+  const store = yield* Store.make;
+  const repairs = yield* Repairs.make({
+    authority: {
+      visible: access,
+      changes: Stream.empty,
+      access: () => Effect.fail(denied()),
+    },
+    checks: {
+      baseline: () => Effect.fail(denied()),
+      verify: () => Effect.sync(observation),
+    },
+    worker: {
+      prepare: () => Effect.fail(denied()),
+      start: (job) => Effect.sync(() => launched.push(job.id)).pipe(Effect.as(RunId.make("no"))),
+      stop: () => Effect.undefined,
+      current: () =>
+        Effect.succeed({ id: RunId.make("run"), status: "completed" as const, restricted: false }),
+      changes: () => Stream.empty,
+    },
+  });
+  const checkouts: LearnedCheckRef[] = [];
+  const make = Learned.make({
+    repairs,
+    fixes: { kept: () => Effect.succeed(checkouts), keptChanges: Stream.empty },
+    authority: { scope, changes: Stream.empty },
+    checks: {
+      baseline: () =>
+        Effect.sync(() => ({
+          baseSha: proposal.baseSha,
+          identity: proposal.identity,
+          before: { ...observation(), passed: state.project },
+        })),
+    },
+  });
+  const repair = Effect.fn("repair")(function* (jobId: string) {
+    const job: ProjectRepair = {
+      ...proposal,
+      id: jobId,
+      origin: { kind: "home", id, revision },
+      projectId: shop,
+      task: "Jane Doe was charged twice",
+      check,
+      phase: "launched",
+      worktreePath: "/private",
+      threadId: ThreadId.make(jobId),
+      runId: RunId.make("run"),
+    };
+    yield* store.save(job, null);
+    return job;
+  });
+  const learned = yield* make;
+  const read = (botId = id) =>
+    learned.feed({ id: botId }).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+  const rows = (botId = id) =>
+    Effect.map(read(botId), ({ checks }) => checks.map(({ status }) => status));
+  type Input = LearnedCheckAction extends infer A
+    ? A extends unknown
+      ? Omit<A, "id" | "revision">
+      : never
+    : never;
+  const act = (input: Input) =>
+    Effect.flatMap(bots.readLearned(id), ({ revision }) =>
+      learned.action({ ...input, id, revision } as LearnedCheckAction),
+    );
+  const decide = (item: LearnedCheck, action: "accept" | "decline") => {
+    const ref = { key: item.key, jobId: item.jobId, tested: item.revision };
+    return act(action === "accept" ? { action, ...ref, text } : { action, ...ref });
+  };
+  return {
+    ...host,
+    state,
+    repairs,
+    repair,
+    make,
+    learned,
+    read,
+    rows,
+    act,
+    decide,
+    launched,
+    checkouts,
+  };
+});
+const jobs = ["0b2a4104-14e9-481a-8fb3-18b7de070a01", "7cfa704d-e700-497f-be22-ecaa24b05340"];
+
+it.effect("offers only a kept file that still matches, and stores nothing before a decision", () =>
+  Effect.gen(function* () {
+    const { state, repairs, repair, read, rows, decide, other, sql } = yield* setup;
+    const { id } = yield* repair(jobs[0]!);
+    yield* repairs.action({ action: "check", id });
+    assert.deepEqual(yield* rows(), [], "A passing check is not a decision to keep it");
+    state.passed = false;
+    yield* repairs.action({ action: "keep", id });
+    assert.deepEqual(yield* rows(), []);
+    state.passed = true;
+    yield* repairs.action({ action: "keep", id });
+    const [offer] = (yield* read()).checks;
+    assert.ok(offer?.status === "suggested");
+    assert.strictEqual(offer.kind, "file");
+    assert.strictEqual(offer.projectTitle, "Shop");
+    assert.deepEqual(offer.check, check);
+    assert.deepEqual(yield* rows(other), []);
+
+    state.revision = "e".repeat(64);
+    assert.deepEqual(yield* rows(), []);
+    assert.strictEqual((yield* decide(offer, "accept").pipe(Effect.flip)).code, "conflict");
+    state.revision = offer.revision;
+    state.permission = false;
+    assert.strictEqual((yield* decide(offer, "accept").pipe(Effect.flip)).code, "conflict");
+    state.permission = true;
+    state.revision = "e".repeat(64);
+    yield* repairs.action({ action: "check", id });
+    state.revision = offer.revision;
+    assert.deepEqual(yield* rows(), [], "Checking another version clears the decision");
+    yield* repairs.action({ action: "keep", id });
+    assert.deepEqual(yield* rows(), ["suggested"]);
+    yield* repairs.action({ action: "dismiss", id });
+    assert.deepEqual(yield* rows(), []);
+    assert.deepEqual(yield* sql`SELECT * FROM bot_checks`, []);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("saves the approved words without the report, and never offers a repeat", () =>
+  Effect.gen(function* () {
+    const { bots, repairs, repair, make, read, rows, act, decide, id: botId, sql } = yield* setup;
+    const { id, origin } = yield* repair(jobs[0]!);
+    yield* repairs.action({ action: "keep", id });
+    yield* decide((yield* read()).checks[0]!, "accept");
+    const [saved] = (yield* read()).checks;
+    assert.ok(saved?.status === "active" && saved.current);
+    assert.strictEqual(saved.text, text);
+    const [result] = yield* repairs
+      .feed(origin)
+      .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+    assert.strictEqual(result?.job.phase, "launched", "Saving must not hide the kept result");
+
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { stateDir } = yield* ServerConfig;
+    const [row] = yield* sql<{ payload: string }>`SELECT payload FROM bot_checks`;
+    const note = yield* fs.readFileString(
+      path.join(stateDir, "bots", botId, saved.version, "MEMORY.md"),
+    );
+    for (const secret of [check.text, "Jane", "charged"])
+      assert.notInclude(row!.payload + note, secret);
+
+    const repeat = yield* repair(jobs[1]!);
+    yield* repairs.action({ action: "keep", id: repeat.id });
+    assert.deepEqual(yield* rows(), ["active"]);
+    yield* act({ action: "forget", version: saved.version });
+    const restarted = yield* make;
+    const after = yield* restarted
+      .feed({ id: botId })
+      .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+    assert.deepEqual(
+      after.checks.map(({ status }) => status),
+      ["archived"],
+    );
+    yield* act({ action: "restore", version: saved.version });
+    assert.deepEqual(yield* rows(), ["active"]);
+    assert.strictEqual((yield* bots.get(botId)).revision, 1);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("respects a rejection, a pause and the bot’s own memory setting", () =>
+  Effect.gen(function* () {
+    const { bots, repairs, repair, read, rows, act, decide, id: botId } = yield* setup;
+    const { id } = yield* repair(jobs[0]!);
+    yield* repairs.action({ action: "keep", id });
+    yield* decide((yield* read()).checks[0]!, "decline");
+    yield* repairs.action({ action: "keep", id });
+    const [declined] = (yield* read()).checks;
+    assert.ok(declined?.status === "declined");
+    assert.lengthOf((yield* read()).checks, 1);
+    yield* act({ action: "reconsider", version: declined.version });
+    assert.deepEqual(yield* rows(), ["suggested"]);
+    yield* act({ action: "pause" });
+    assert.deepEqual(yield* rows(), []);
+    yield* act({ action: "resume" });
+    assert.deepEqual(yield* rows(), ["suggested"]);
+    const { id: _id, revision, notes: _notes, ...profile } = yield* bots.get(botId);
+    yield* bots.write({
+      type: "update",
+      id: botId,
+      revision,
+      profile: { ...profile, memoryMode: "manual" },
+    });
+    assert.deepInclude(yield* read(), { suggestions: "manual", checks: [] });
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("needs a fresh pass after project commands change, and reuse starts no worker", () =>
+  Effect.gen(function* () {
+    const { state, repairs, repair, read, rows, act, decide, launched, sql } = yield* setup;
+    const { id } = yield* repair(jobs[0]!);
+    yield* repairs.action({ action: "keep", id });
+    yield* decide((yield* read()).checks[0]!, "accept");
+    const saved = (yield* read()).checks[0]!;
+    assert.ok(saved.status === "active");
+    const { version } = saved;
+    const scripts = [
+      { id: "test", name: "Test", command: "make all", icon: "test", runOnWorktreeCreate: false },
+    ];
+    yield* sql`UPDATE projection_projects SET scripts_json=${JSON.stringify(scripts)} WHERE project_id=${shop}`;
+    // The kept result still verifies, so the user may approve it again under the new commands.
+    assert.deepEqual(yield* rows(), ["suggested", "active"]);
+    assert.deepInclude((yield* read()).checks[1], { current: false });
+    assert.isFalse((yield* act({ action: "renew", version })).observation?.passed);
+    assert.deepInclude((yield* read()).checks[1], { current: false });
+    state.project = true;
+    assert.isTrue((yield* act({ action: "check", version })).observation?.passed);
+    assert.deepInclude((yield* read()).checks[1], { current: false });
+    yield* act({ action: "renew", version });
+    assert.deepInclude((yield* read()).checks[0], { status: "active", current: true });
+    state.permission = false;
+    assert.strictEqual((yield* act({ action: "check", version }).pipe(Effect.flip)).code, "denied");
+    assert.deepEqual(launched, []);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("updates an open client, and keeps a checkout test apart from a file match", () =>
+  Effect.gen(function* () {
+    const { learned, repairs, repair, id, checkouts, decide, act } = yield* setup;
+    const job = yield* repair(jobs[0]!);
+    checkouts.push(
+      keptCheck({
+        kind: "checkout",
+        test: "1".repeat(64),
+        projectId: shop,
+        jobId: jobs[1]!,
+        baseSha: proposal.baseSha,
+        revision: "2".repeat(64),
+        passedAt: "2026-12-28T06:00:00.000Z",
+      }),
+    );
+    const inbox = yield* Queue.unbounded<readonly LearnedCheck[]>();
+    yield* learned.feed({ id }).pipe(
+      Stream.runForEach(({ checks }) => Queue.offer(inbox, checks)),
+      Effect.forkScoped,
+    );
+    assert.lengthOf(yield* Queue.take(inbox), 1);
+    yield* repairs.action({ action: "keep", id: job.id });
+    const offers = yield* Queue.take(inbox);
+    assert.deepEqual(
+      offers.map(({ kind, check }) => [kind, check !== null]),
+      [
+        ["file", true],
+        ["checkout", false],
+      ],
+    );
+    yield* decide(offers[1]!, "accept");
+    const saved = (yield* Queue.take(inbox)).find(({ status }) => status === "active");
+    // This fixture's test id is not the one this host runs, as after an upgrade.
+    assert.ok(saved?.status === "active" && !saved.current);
+    const { version } = saved;
+    assert.strictEqual(
+      (yield* act({ action: "check", version }).pipe(Effect.flip)).code,
+      "unsupported",
+    );
+  }).pipe(Effect.provide(layer)),
+);

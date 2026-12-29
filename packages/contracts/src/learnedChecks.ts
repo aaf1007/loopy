@@ -77,12 +77,13 @@ export const LearnedCheckAction = Schema.Union([
     version: Id,
     text: LearnedCheckText,
   }),
-  // "check" reads the project once. "renew" also approves the check under the current conditions.
   Schema.Struct({
     ...Target,
-    action: Schema.Literals(["reconsider", "forget", "restore", "check", "renew"]),
+    action: Schema.Literals(["reconsider", "forget", "restore"]),
     version: Id,
   }),
+  // "check" reads the project once. "renew" also approves the check under the current conditions.
+  Schema.Struct({ ...Target, action: Schema.Literals(["check", "renew"]), version: Id }),
   Schema.Struct({ ...Target, action: Schema.Literals(["pause", "resume"]) }),
 ]);
 export type LearnedCheckAction = typeof LearnedCheckAction.Type;
