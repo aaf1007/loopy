@@ -178,6 +178,7 @@ export const make = Effect.gen(function* () {
     baselineId: string,
     authorize: Effect.Effect<void, CheckoutError>,
   ) {
+    yield* authorize;
     const baseline = yield* load(target, baselineId);
     const current = yield* inspect(target);
     if (!reproduced(baseline) || current.worktreeId !== baseline.worktreeId)

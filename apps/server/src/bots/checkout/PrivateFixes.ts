@@ -55,6 +55,7 @@ const hasResult = (job: FixJob) =>
   job.afterId !== null && ["failed", "verified", "kept", "reproduced"].includes(job.phase);
 const failure = (error: unknown): FixJob["reason"] => {
   if (isCheckError(error)) {
+    if (error.code === "stale" && isBotError(error.cause)) return failure(error.cause);
     switch (error.code) {
       case "browser_unavailable":
       case "capture_unavailable":

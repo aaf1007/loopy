@@ -26,6 +26,13 @@ it.live(
         "stale",
       );
       assert.strictEqual(yield* fs.readFileString(workerFile), html);
+      let grants = 0;
+      const revoked = Effect.suspend(() =>
+        ++grants === 1 ? Effect.void : Effect.fail(new CheckoutError({ code: "stale" })),
+      );
+      yield* check.repair(target, before.id, revoked).pipe(Effect.flip);
+      assert.strictEqual(grants, 2);
+      assert.strictEqual(yield* fs.readFileString(workerFile), html);
       yield* check.repair(target, before.id, Effect.void);
       const after = yield* check.rerun(target, before.id);
       assert.strictEqual(after.exitCode, 0);

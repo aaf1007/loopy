@@ -47,11 +47,17 @@ const setup = Effect.gen(function* () {
     browser: true,
     stop: true,
     readiness: Effect.void,
+    loseAccessOnEdit: false,
   };
   const worktree = (id: string) => path.join(path.dirname(target.workspaceRoot), id);
   const hosted = yield* makeRunner({
     checks: {
       ...check,
+      repair: (job, baselineId, authorize) =>
+        Effect.suspend(() => {
+          if (access.loseAccessOnEdit) access.lead = false;
+          return check.repair(job, baselineId, authorize);
+        }),
       tryCase: (job, afterId, subtotal) =>
         access.browser
           ? check.tryCase(job, afterId, subtotal)
@@ -78,7 +84,8 @@ const setup = Effect.gen(function* () {
       check: (job, use) =>
         Effect.gen(function* () {
           if (job.worker && !access.worker) return yield* denied();
-          if (use === "launch" && !access.lead) return yield* denied();
+          if ((use === "launch" || (access.loseAccessOnEdit && use === "continue")) && !access.lead)
+            return yield* denied();
           if (use !== "view" && !access.provider) return yield* unsupported();
         }),
     },
@@ -390,6 +397,33 @@ it.effect(
       yield* s.action({ ...ref, action: "decline" });
       assert.deepEqual(yield* directoryRow(s), directory);
     }).pipe(Effect.provide(checkoutLayer)),
+);
+
+it.live("stops for lost access inside an accepted edit and preserves the file", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    const ref = yield* s.action(request);
+    yield* s.action({ ...ref, action: "approve" });
+    yield* Deferred.await(s.launched);
+    yield* Deferred.succeed(s.finish, undefined);
+    const settled = s.feed(origin).pipe(
+      Stream.filter(({ results }) => results.some(({ job }) => !fixRunning(job.phase))),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+      Effect.map(({ results }) => results[0]!),
+    );
+    const { job } = yield* settled;
+    assert.strictEqual(job.phase, "verified");
+    yield* s.fs.writeFileString(s.file(job.jobId), s.html);
+    s.access.loseAccessOnEdit = true;
+    yield* s.action({ action: "repair", jobId: job.jobId, revision: job.revision }, "desktop");
+    const stopped = yield* settled;
+    assert.strictEqual(stopped.job.reason, "scope");
+    assert.strictEqual(stopped.job.phase, "stopped");
+    assert.isNull(stopped.proof);
+    assert.strictEqual(yield* s.fs.readFileString(s.file(job.jobId)), s.html);
+    assert.strictEqual(s.received.length, 1);
+  }).pipe(Effect.provide(checkoutLayer)),
 );
 
 it.live("attributes a newly authorized edit to its own session, including unknown devices", () =>
