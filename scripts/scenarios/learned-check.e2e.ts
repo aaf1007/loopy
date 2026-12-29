@@ -130,6 +130,20 @@ test(
       await memory.getByRole("button", "Restore").click();
       await expect(inUse).toBeVisible();
       await expect(memory.getByText(note)).toBeVisible();
+      await memory.getByText("Forget project", { exact: true }).click();
+      await memory.getByRole("button", "Review items").click();
+      await expect(memory.getByText(/Stop Shipping QA using/)).toBeVisible();
+      await browser.setViewport({ width: 390, height: 844 });
+      const forgetProject = memory.getByRole("button", "Forget saved items");
+      await forgetProject.scrollIntoView();
+      await app.screenshot("review-forget-project");
+      await forgetProject.click();
+      await expect(inUse).toHaveCount(0);
+      await expect(memory.getByText(/No saved checks/)).toBeVisible();
+      await memory.getByText(/Forgotten and unsaved checks/).click();
+      await memory.getByRole("button", "Restore").click();
+      await expect(inUse).toBeVisible();
+      await browser.setViewport({ width: 1360, height: 1000 });
       await button("Done").click();
 
       const { profile, shell } = await use((rpc) =>

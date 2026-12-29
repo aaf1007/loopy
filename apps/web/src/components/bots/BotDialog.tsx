@@ -77,10 +77,7 @@ export default function BotDialog({ target, close }: Props) {
         if (!open) close();
       }}
     >
-      <DialogPopup
-        variant={target.details ? "conversation" : "default"}
-        className={target.details ? undefined : "max-w-xl"}
-      >
+      <DialogPopup variant="conversation" className={target.details ? undefined : "max-w-xl"}>
         {target.details ? (
           summary ? (
             <>
@@ -412,12 +409,17 @@ function BotEditor({
         )}
       </DialogPanel>
       {!connector && (
-        <DialogFooter>
-          <Button variant="outline" disabled={write.saving} onClick={close}>
+        <DialogFooter variant="bare">
+          <Button
+            size="pill"
+            variant={edits || !document ? "ghost" : "inverse"}
+            disabled={write.saving}
+            onClick={close}
+          >
             {edits || !document ? gt("Cancel") : gt("Done")}
           </Button>
           {(edits || !document) && (
-            <Button disabled={!canSave} onClick={() => void submit()}>
+            <Button size="pill" variant="inverse" disabled={!canSave} onClick={() => void submit()}>
               {write.saving ? gt("Saving…") : document ? gt("Save changes") : gt("Create bot")}
             </Button>
           )}
