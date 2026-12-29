@@ -53,6 +53,25 @@ const captureProcessResult = (
   );
 
 describe("VcsProcess.run", () => {
+  it.live("uses exactly the supplied child environment for a contained operation", () =>
+    Effect.gen(function* () {
+      const command = yield* HostProcess.ExecutablePath;
+      const cwd = yield* HostProcess.WorkingDirectory;
+      const result = yield* run({
+        ...baseInput,
+        command,
+        cwd,
+        envMode: "replace",
+        env: { CHECKOUT_FIXTURE: "1" },
+        args: [
+          "-e",
+          "console.log([process.env.CHECKOUT_FIXTURE, 'HOME' in process.env, 'USERPROFILE' in process.env, 'GIT_CONFIG_COUNT' in process.env].join(','))",
+        ],
+      });
+      assert.strictEqual(result.stdout.trim(), "1,false,false,false");
+    }).pipe(provideLive),
+  );
+
   it.effect("explains a locked Git index and allows restore after the lock is released", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
