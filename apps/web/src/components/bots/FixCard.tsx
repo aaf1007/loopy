@@ -28,6 +28,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { useEnvironment } from "~/state/environments";
 import { Button } from "../ui/button";
 import { BotWorkerActions } from "../chat/BotWorkerNavigation";
+import { CheckSuggestion } from "./LearnedChecks";
 import { requestFix, useFixAction } from "./usePrivateFix";
 import { CheckoutDiff, FixProof } from "./FixProof";
 
@@ -167,6 +168,7 @@ export function FixCard({
   const workerId = job.threadId;
   const here = workerId === thread.threadId;
   const confirmed = current && proof;
+  const learner = job.worker?.id ?? (job.origin.kind === "home" ? job.origin.id : null);
   const checks = useRef<HTMLDetailsElement>(null);
   const scope = useRef<HTMLDetailsElement>(null);
   const workerBadge = job.worker && (
@@ -439,6 +441,9 @@ export function FixCard({
       )}
       {expanded && !proposed && (
         <Scope job={job} host={host?.label ?? environmentId} disclosure={scope} />
+      )}
+      {expanded && proof && job.phase === "kept" && job.access === "repair" && learner && (
+        <CheckSuggestion environmentId={environmentId} botId={learner} jobId={job.jobId} />
       )}
     </article>
   );

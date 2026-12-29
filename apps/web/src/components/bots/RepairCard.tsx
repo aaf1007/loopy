@@ -20,6 +20,8 @@ import { BotWorkerActions } from "../chat/BotWorkerNavigation";
 import { Button } from "../ui/button";
 import { BotBadge } from "./BotAvatar";
 import { WorkerProvider } from "./WorkerProvider";
+import { CheckSuggestion } from "./LearnedChecks";
+import { useCanLearn } from "./useLearnedChecks";
 import { useRepairAction } from "./useProjectRepairs";
 
 function RestrictedStatus({ thread }: { thread: ScopedThreadRef }) {
@@ -77,6 +79,7 @@ export function RepairCard({
   const { environmentId, threadId } = thread;
   const host = useEnvironment(environmentId);
   const { submit, pending, error } = useRepairAction(environmentId);
+  const canKeep = useCanLearn(environmentId);
   const proposed = job.phase === "pending";
   const expired = useDeadlinePassed(proposed ? Date.parse(job.expiresAt) : null);
   const image = proposed && job.screenshot;
@@ -89,7 +92,7 @@ export function RepairCard({
   const src = preview._tag === "Success" ? preview.url : null;
   const running = job.phase === "starting" || repairRunActive(status);
   const busy = pending || !host || host.connection.phase !== "connected";
-  const action = (name: "stop" | "check" | "approve" | "dismiss") =>
+  const action = (name: "stop" | "check" | "keep" | "approve" | "dismiss") =>
     void submit({ action: name, id: job.id });
   const stop = (
     <Button size="pill" variant="outline" disabled={busy} onClick={() => action("stop")}>
@@ -117,6 +120,7 @@ export function RepairCard({
   const observation = job.lastCheck;
   const canCheck = check && status === "completed";
   const outcome = canCheck ? observation : undefined;
+  const learner = job.worker?.id ?? (job.origin.kind === "home" ? job.origin.id : null);
   return (
     <section
       aria-label={gt("Project repair")}
@@ -142,7 +146,7 @@ export function RepairCard({
           outcome.passed ? (
             <>
               <CheckCircle2Icon aria-hidden className="size-4 shrink-0" />
-              {gt("File check passed")}
+              {job.kept ? gt("File check passed · Kept locally") : gt("File check passed")}
             </>
           ) : (
             <>
@@ -276,6 +280,11 @@ export function RepairCard({
             {gt("Review changes")}
           </Button>
         )}
+        {canKeep && outcome?.passed && !job.kept && (
+          <Button size="pill" variant="outline" disabled={busy} onClick={() => action("keep")}>
+            {gt("Keep locally")}
+          </Button>
+        )}
         {canCheck && (
           <Button size="pill" variant="outline" disabled={busy} onClick={() => action("check")}>
             {observation ? gt("Recheck") : gt("Check file")}
@@ -290,6 +299,9 @@ export function RepairCard({
             )}
       </div>
       {issue}
+      {outcome && job.kept && learner && (
+        <CheckSuggestion environmentId={environmentId} botId={learner} jobId={job.id} />
+      )}
     </section>
   );
 }
