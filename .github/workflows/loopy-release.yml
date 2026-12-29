@@ -9,10 +9,12 @@ name: Loopy Release
 # and notarized. Linux and Windows builds are unsigned. A manual run is an
 # unsigned dry run whose output stays in workflow artifacts.
 # Green pushes to main publish signed macOS Preview builds and refresh the rolling feed.
+# A push to loopy-labs publishes the signed macOS Labs prerelease on a separate feed.
 # Runbook: docs/operations/06_loopy-release.md.
 
 on:
   push:
+    branches: [loopy-labs]
     tags:
       - "v*.*.*"
   workflow_dispatch:
@@ -33,7 +35,11 @@ jobs:
     name: Preflight
     # A workflow_run has access to signing secrets even when the triggering run did not.
     if: >-
-      github.event_name != 'workflow_run' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted) ||
+      (github.event_name == 'push' && github.repository == 'aaf1007/loopy' &&
+       github.ref == 'refs/heads/loopy-labs' && !github.event.deleted &&
+       github.event.head_commit.id == github.sha && vars.LOOPY_LABS_DISABLED != 'true') ||
       (github.repository == 'aaf1007/loopy' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' &&
@@ -45,9 +51,19 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       targets: ${{ steps.targets.outputs.matrix }}
+      channel: ${{ steps.version.outputs.channel }}
+      label: ${{ steps.version.outputs.label }}
       release: ${{ steps.version.outputs.release }}
       signed: ${{ steps.version.outputs.signed }}
     steps:
+      - name: Verify Labs still points to this commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/loopy-labs'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/loopy-labs" --jq .object.sha)" = "$GITHUB_SHA"
+
       - name: Verify Preview commit belongs to main
         if: github.event_name == 'workflow_run'
         env:
@@ -74,22 +90,33 @@ jobs:
         shell: bash
         env:
           SIGNED_RELEASES: ${{ vars.LOOPY_SIGNED_RELEASES }}
-          CI_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          CI_CREATED_AT: ${{ github.event.workflow_run.created_at || github.event.head_commit.timestamp }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" || ( "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/loopy-labs" ) ]]; then
+            channel=preview
+            label=Preview
+            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+              channel=labs
+              label=Labs
+            fi
             if [[ "$SIGNED_RELEASES" != "true" ]]; then
-              echo "::error::Preview requires LOOPY_SIGNED_RELEASES=true."
+              echo "::error::$label requires LOOPY_SIGNED_RELEASES=true."
               exit 1
             fi
             base="$(jq -r .version apps/desktop/package.json)"
-            [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid Preview base $base"; exit 1; }
-            # Use the CI run date so retries resolve to the same release tag.
+            [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid $label base $base"; exit 1; }
+            # Event timestamps keep retries on the same numbered release.
+            test -n "$CI_CREATED_AT"
             build_date="$(date -u -d "$CI_CREATED_AT" +%Y%m%d)"
-            version="$base-preview.$build_date.$GITHUB_RUN_NUMBER"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "Loopy Preview $version selected commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+            version="$base-$channel.$build_date.$GITHUB_RUN_NUMBER"
+            {
+              echo "channel=$channel"
+              echo "label=$label"
+              echo "release=false"
+              echo "signed=true"
+            } >> "$GITHUB_OUTPUT"
+            echo "Loopy $label $version selected commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             version="${GITHUB_REF_NAME#v}"
             if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -130,6 +157,7 @@ jobs:
         id: targets
         if: steps.version.outputs.version != ''
         env:
+          CHANNEL: ${{ steps.version.outputs.channel }}
           TARGETS: |
             [
               {"label": "macOS arm64", "runner": "macos-26", "platform": "mac", "target": "dmg", "arch": "arm64", "rust_target": "aarch64-apple-darwin"},
@@ -139,7 +167,7 @@ jobs:
               {"label": "Windows x64", "runner": "windows-2025", "platform": "win", "target": "nsis", "arch": "x64", "rust_target": "x86_64-pc-windows-msvc"}
             ]
         run: |
-          matrix="$(jq -c 'map(select(env.GITHUB_EVENT_NAME != "workflow_run" or .platform == "mac"))' <<< "$TARGETS")"
+          matrix="$(jq -c 'map(select((env.CHANNEL // "") == "" or .platform == "mac"))' <<< "$TARGETS")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build:
@@ -158,8 +186,10 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       SIGNED: ${{ needs.preflight.outputs.signed }}
+      CHANNEL: ${{ needs.preflight.outputs.channel }}
+      LABEL: ${{ needs.preflight.outputs.label }}
       # Preview builds turn on Loopy Connect with Loopy's relay and Clerk
-      # development instance. These ids are public. Tag and manual builds leave
+      # development instance. These ids are public. Labs, tag and manual builds leave
       # them empty and ship with Connect off until Loopy has a production instance.
       T3CODE_RELAY_URL: ${{ github.event_name == 'workflow_run' && 'https://relay.buildloopy.dev' || '' }}
       T3CODE_CLERK_PUBLISHABLE_KEY: ${{ github.event_name == 'workflow_run' && 'pk_test_ZmlybS1vc3RyaWNoLTgwODguY2xlcmsuYWNjb3VudHMuZGV2JA' || '' }}
@@ -285,22 +315,24 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$(ls release/*.dmg)"
           trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
           app="$(ls -d "$mount"/*.app)"
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            test "$(basename "$app")" = "Loopy (Preview).app"
-            test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = io.github.aaf1007.loopy.preview
+          if [[ -n "$CHANNEL" ]]; then
+            name="Loopy (Preview)"
+            if [[ "$CHANNEL" == labs ]]; then name="Loopy Labs"; fi
+            test "$(basename "$app")" = "$name.app"
+            test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "io.github.aaf1007.loopy.$CHANNEL"
             test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
-            test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = loopy-preview
+            test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = "loopy-$CHANNEL"
             config="$app/Contents/Resources/app-update.yml"
             grep -Fx 'provider: generic' "$config"
-            grep -Fx 'channel: preview' "$config"
-            grep -Fx 'url: https://github.com/aaf1007/loopy/releases/download/preview/' "$config"
-            grep -Fx 'updaterCacheDirName: loopy-preview-updater' "$config"
+            grep -Fx "channel: $CHANNEL" "$config"
+            grep -Fx "url: https://github.com/aaf1007/loopy/releases/download/$CHANNEL/" "$config"
+            grep -Fx "updaterCacheDirName: loopy-$CHANNEL-updater" "$config"
             # The updater installs the ZIP. Check it contains the same signed app as the DMG.
             ditto -x -k "release/Loopy-$VERSION-${{ matrix.arch }}.zip" "$RUNNER_TEMP/loopy-zip"
-            update="$RUNNER_TEMP/loopy-zip/Loopy (Preview).app"
+            update="$RUNNER_TEMP/loopy-zip/$name.app"
             codesign --verify --deep --strict "$update"
             cmp "$app/Contents/_CodeSignature/CodeResources" "$update/Contents/_CodeSignature/CodeResources"
-            cmp "$app/Contents/MacOS/Loopy (Preview)" "$update/Contents/MacOS/Loopy (Preview)"
+            cmp "$app/Contents/MacOS/$name" "$update/Contents/MacOS/$name"
             xcrun stapler validate "$update"
           fi
           codesign --verify --deep --strict --verbose=2 "$app"
@@ -318,14 +350,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+          if [[ -n "$CHANNEL" ]]; then
             mkdir -p release-publish
             arch="${{ matrix.arch }}"
-            cp "release/Loopy-Preview-$arch.dmg" "release/Loopy-$VERSION-$arch.zip" release-publish/
+            cp "release/Loopy-$LABEL-$arch.dmg" "release/Loopy-$VERSION-$arch.zip" release-publish/
             cp "release/Loopy-$VERSION-$arch.zip.blockmap" release-publish/
-            manifest=preview-mac.yml
-            if [[ "$arch" == x64 ]]; then manifest=preview-mac-x64.yml; fi
-            cp release/preview-mac.yml "release-publish/$manifest"
+            manifest="$CHANNEL-mac.yml"
+            if [[ "$arch" == x64 ]]; then manifest="$CHANNEL-mac-x64.yml"; fi
+            cp "release/$CHANNEL-mac.yml" "release-publish/$manifest"
             git rev-parse HEAD > "release-publish/commit-$arch.txt"
             exit 0
           fi
@@ -345,8 +377,8 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ github.event_name == 'workflow_run' && 'loopy-preview' || 'desktop' }}-${{ matrix.platform }}-${{ matrix.arch }}
-          retention-days: ${{ github.event_name == 'workflow_run' && 7 || 0 }}
+          name: ${{ env.CHANNEL && format('loopy-{0}', env.CHANNEL) || 'desktop' }}-${{ matrix.platform }}-${{ matrix.arch }}
+          retention-days: ${{ env.CHANNEL && 7 || 0 }}
           path: release-publish/*
           if-no-files-found: error
           # Installers, zips and blockmaps are already compressed.
@@ -355,7 +387,7 @@ jobs:
   release:
     if: needs.preflight.outputs.version != ''
     concurrency:
-      group: ${{ github.event_name == 'workflow_run' && 'loopy-preview-publish' || github.run_id }}
+      group: ${{ needs.preflight.outputs.channel && format('loopy-{0}-publish', needs.preflight.outputs.channel) || github.run_id }}
       cancel-in-progress: false
     name: Release
     needs: [preflight, build]
@@ -382,7 +414,7 @@ jobs:
       - name: Download desktop artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ${{ github.event_name == 'workflow_run' && 'loopy-preview-mac-*' || 'desktop-*' }}
+          pattern: ${{ needs.preflight.outputs.channel && format('loopy-{0}-mac-*', needs.preflight.outputs.channel) || 'desktop-*' }}
           merge-multiple: true
           path: release-assets
 
@@ -412,49 +444,78 @@ jobs:
           path: release-assets/*.yml
           if-no-files-found: error
 
-      - name: Publish numbered and rolling macOS Preview
-        if: github.event_name == 'workflow_run' && needs.preflight.outputs.signed == 'true'
+      - name: Publish signed macOS prereleases and the channel feed
+        if: needs.preflight.outputs.channel != '' && needs.preflight.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.preflight.outputs.version }}
-          CANDIDATE: ${{ github.event.workflow_run.head_sha }}
+          CANDIDATE: ${{ github.event.workflow_run.head_sha || github.sha }}
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          LABEL: ${{ needs.preflight.outputs.label }}
         working-directory: release-assets
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[0-9]+$ ]] || exit 1
-          grep -Fx "version: '$VERSION'" preview-mac.yml
+          case "$CHANNEL:$LABEL" in
+            preview:Preview) [[ "$GITHUB_EVENT_NAME" == workflow_run ]] ;;
+            labs:Labs)
+              [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/loopy-labs ]]
+              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/loopy-labs" --jq .object.sha)" = "$CANDIDATE"
+              ;;
+            *) exit 1 ;;
+          esac
+          channel_version="^[0-9]+[.][0-9]+[.][0-9]+-${CHANNEL}[.][0-9]{8}[.][0-9]+$"
+          [[ "$VERSION" =~ $channel_version ]] || exit 1
+          manifest="$CHANNEL-mac.yml"
+          grep -Fx "version: '$VERSION'" "$manifest"
           for arch in arm64 x64; do
             grep -Fx "$CANDIDATE" "commit-$arch.txt"
-            grep -F "url: Loopy-$VERSION-$arch.zip" preview-mac.yml
-            test -s "Loopy-Preview-$arch.dmg"
+            grep -F "url: Loopy-$VERSION-$arch.zip" "$manifest"
+            test -s "Loopy-$LABEL-$arch.dmg"
             test -s "Loopy-$VERSION-$arch.zip"
             test -s "Loopy-$VERSION-$arch.zip.blockmap"
           done
-          title="Loopy Preview $VERSION"
-          notes="Signed macOS test build from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$CANDIDATE. Install the arm64 DMG for Apple Silicon or x64 for Intel. Preview updates separately from Stable."
-          if ! gh release view preview >/dev/null 2>&1; then
-            gh release create preview --target "$CANDIDATE" --draft --prerelease --latest=false --title "$title" --notes "$notes"
+          title="Loopy $LABEL $VERSION"
+          source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$CANDIDATE"
+          notes="Signed macOS test build from $source. Install the arm64 DMG for Apple Silicon or x64 for Intel. Preview updates separately from Stable."
+          extra=(commit.txt)
+          if [[ "$CHANNEL" == labs ]]; then
+            sha256sum Loopy-Labs-*.dmg > SHA256SUMS
+            extra+=(SHA256SUMS)
+            downloads="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION"
+            notes="$(cat <<EOF
+          **Public macOS beta** · [Apple silicon]($downloads/Loopy-Labs-arm64.dmg) · [Intel]($downloads/Loopy-Labs-x64.dmg)
+
+          Open the disk image and drag **Loopy Labs** to Applications. Labs has its own chats, settings and update feed. It can run alongside Loopy Preview and Stable. Project files and provider sign-ins can still be shared. Start with a test project.
+
+          Try **Bots** for a morning brief, promote a project chat to **Lead** to coordinate workers, or save a file check after a supervised repair. Review the scope before approving work. The unattended checkout demo and hosted sign-in are unavailable in this build.
+
+          Both apps are signed and notarized. [Source commit]($source) · [Installer checksums]($downloads/SHA256SUMS)
+          EOF
+          )"
           fi
-          rolling_state="$(gh release view preview --json isPrerelease,isDraft,assets --jq '[.isPrerelease, .isDraft, any(.assets[]; .name == "preview-mac.yml")] | @tsv')"
+          if ! gh release view "$CHANNEL" >/dev/null 2>&1; then
+            gh release create "$CHANNEL" --target "$CANDIDATE" --draft --prerelease --latest=false --title "$title" --notes "$notes"
+          fi
+          rolling_state="$(gh release view "$CHANNEL" --json isPrerelease,isDraft,assets |
+            jq -r --arg manifest "$manifest" '[.isPrerelease, .isDraft, any(.assets[]; .name == $manifest)] | @tsv')"
           read -r prerelease draft has_manifest <<< "$rolling_state"
           if [[ "$prerelease" != true ]]; then
-            echo "::error::Refusing to replace assets without a confirmed Preview prerelease."
+            echo "::error::Refusing to replace assets without a confirmed $LABEL prerelease."
             exit 1
           fi
 
-          # The publish job is serialized. Compare the live feed's numbered tag because
-          # CI can finish out of order and assign an older commit a higher run number.
+          # A delayed job must not move a live feed back to an older commit.
           if [[ "$draft" != true || "$has_manifest" == true ]]; then
-            published="$(gh release download preview -p preview-mac.yml -O - | sed -n "s/^version: '\\(.*\\)'$/\\1/p")"
-            if [[ ! "$published" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[0-9]+$ ]]; then
-              echo "::error::Cannot determine the published Preview version."
+            published="$(gh release download "$CHANNEL" -p "$manifest" -O - | sed -n "s/^version: '\\(.*\\)'$/\\1/p")"
+            if [[ ! "$published" =~ $channel_version ]]; then
+              echo "::error::Cannot determine the published $LABEL version."
               exit 1
             fi
             status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$published...$CANDIDATE" --jq .status)"
             newest="$(printf '%s\n' "$published" "$VERSION" | sort -V | tail -n 1)"
             if [[ "$newest" != "$VERSION" || ( "$status" != ahead && "$status" != identical ) ]]; then
-              message="Preview $VERSION cannot replace $published (commit comparison: $status). The update feed was left unchanged."
+              message="$LABEL $VERSION cannot replace $published (commit comparison: $status). The update feed was left unchanged."
               echo "::error::$message"
               echo "$message" >> "$GITHUB_STEP_SUMMARY"
               exit 1
@@ -462,13 +523,13 @@ jobs:
           fi
           cp commit-arm64.txt commit.txt
 
-          # Numbered Preview tags omit the v prefix used by the tag build workflow.
+          # Numbered prerelease tags omit the v prefix used by the tag build workflow.
           tag_ref="refs/tags/$VERSION"
           if ! tagged_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha 2>/dev/null)"; then
             tagged_commit="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$tag_ref" -f sha="$CANDIDATE" --jq .object.sha)"
           fi
           if [[ "$tagged_commit" != "$CANDIDATE" ]]; then
-            echo "::error::Preview tag $VERSION points to $tagged_commit, expected $CANDIDATE."
+            echo "::error::$LABEL tag $VERSION points to $tagged_commit, expected $CANDIDATE."
             exit 1
           fi
 
@@ -482,23 +543,23 @@ jobs:
             exit 1
           fi
           if [[ "$draft" == true ]]; then
-            gh release upload "$VERSION" --clobber Loopy-Preview-*.dmg commit.txt
+            gh release upload "$VERSION" --clobber "Loopy-$LABEL-"*.dmg "${extra[@]}"
             gh release edit "$VERSION" --draft=false --prerelease --latest=false
           fi
 
-          gh release upload preview --clobber Loopy-Preview-*.dmg "Loopy-$VERSION-"*.zip "Loopy-$VERSION-"*.zip.blockmap commit.txt
+          gh release upload "$CHANNEL" --clobber "Loopy-$LABEL-"*.dmg "Loopy-$VERSION-"*.zip "Loopy-$VERSION-"*.zip.blockmap "${extra[@]}"
           # Publish the manifest only after both archives are available.
-          gh release upload preview --clobber preview-mac.yml
+          gh release upload "$CHANNEL" --clobber "$manifest"
           printf -v rolling_notes '%s\n\n[Numbered release](%s/%s/releases/tag/%s).' "$notes" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$VERSION"
-          gh release edit preview --draft=false --prerelease --latest=false --title "$title" --notes "$rolling_notes"
+          gh release edit "$CHANNEL" --draft=false --prerelease --latest=false --title "$title" --notes "$rolling_notes"
           # Keep the previous archives for clients that already fetched their manifest.
-          gh release view preview --json assets --jq '.assets[].name' > assets.txt
+          gh release view "$CHANNEL" --json assets --jq '.assets[].name' > assets.txt
           for arch in arm64 x64; do
-            grep -E "^Loopy-[0-9.]+-preview[.][0-9]{8}[.][0-9]+-${arch}[.]zip$" assets.txt |
+            grep -E "^Loopy-[0-9.]+-${CHANNEL}[.][0-9]{8}[.][0-9]+-${arch}[.]zip$" assets.txt |
               sort -Vr | tail -n +3 | while read -r old; do
                 [[ "$old" != "Loopy-$VERSION-$arch.zip" ]] || continue
-                gh release delete-asset preview "$old" --yes
-                gh release delete-asset preview "$old.blockmap" --yes
+                gh release delete-asset "$CHANNEL" "$old" --yes
+                gh release delete-asset "$CHANNEL" "$old.blockmap" --yes
               done
           done
 

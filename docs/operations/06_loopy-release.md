@@ -2,11 +2,12 @@
 
 `.github/workflows/loopy-release.yml` builds the desktop app on GitHub-hosted runners. What it builds depends on how it starts:
 
-| Start                | Platforms                                                       | Result                                    |
-| -------------------- | --------------------------------------------------------------- | ----------------------------------------- |
-| `vX.Y.Z` tag         | macOS (Apple Silicon, Intel), Linux (x64, arm64), Windows (x64) | A **draft** Stable release                |
-| Manual run           | The same five builds                                            | Workflow artifacts only, unsigned         |
-| Green push to `main` | macOS only                                                      | A signed Preview, published automatically |
+| Start                                   | Platforms                                                       | Result                                                   |
+| --------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------- |
+| `vX.Y.Z` tag                            | macOS (Apple Silicon, Intel), Linux (x64, arm64), Windows (x64) | A **draft** Stable release                               |
+| Manual run                              | The same five builds                                            | Workflow artifacts only, unsigned                        |
+| Green push to `main`                    | macOS only                                                      | A signed Preview, published automatically                |
+| Push to `loopy-labs` in `aaf1007/loopy` | macOS only                                                      | A signed public Labs prerelease, published automatically |
 
 Linux and Windows builds are always unsigned. macOS tag builds are signed and notarized while the repository variable `LOOPY_SIGNED_RELEASES` is `true`. Without it they are ad-hoc signed: users open them the first time with right-click → Open, and installed apps cannot auto-update, because macOS only applies updates whose signature matches a real developer identity.
 
@@ -14,7 +15,7 @@ Because Preview covers only macOS, a green Preview says nothing about Linux or W
 
 ## macOS signing setup
 
-Preview and `LOOPY_SIGNED_RELEASES` need this. In the Apple Developer site, as the team's Account Holder or Admin:
+Preview, Labs and `LOOPY_SIGNED_RELEASES` need this. In the Apple Developer site, as the team's Account Holder or Admin:
 
 1. **Developer ID Application certificate.** Create it under Certificates (it needs a CSR from Keychain Access), install it, then export it from Keychain Access with its private key as a password-protected `.p12`.
 2. **Notarization key.** In App Store Connect → Users and Access → Integrations → App Store Connect API, create a team key with the Developer role. Download the `.p8` (Apple offers it once) and note its Key ID and the Issuer ID.
@@ -35,7 +36,17 @@ In GitHub → Settings → Secrets and variables → Actions:
 
 With `LOOPY_SIGNED_RELEASES` set, a tag build stops in Preflight and names whatever is missing. The workflow also checks that the app is signed by `APPLE_TEAM_ID`, so a wrong certificate fails the build.
 
-Preview builds turn on Loopy Connect with Loopy’s relay and Clerk development instance. Their public ids live in the build job’s `env` in `loopy-release.yml`. Tag and manual builds leave Connect off until Loopy has a production Clerk instance. Removing the ids later does not turn Connect off for Macs that already linked, because the server restarts their tunnels from the stored link. Unlink those Macs instead. Every build rejects bundles containing T3’s Clerk or relay identifiers from `.env.example`, and a Preview fails if its bundle lacks Loopy’s relay, Clerk key or JWT template.
+Preview builds turn on Loopy Connect with Loopy’s relay and Clerk development instance. Their public ids live in the build job’s `env` in `loopy-release.yml`. Labs, tag and manual builds leave Connect off until Loopy has a production Clerk instance. Removing the ids later does not turn Connect off for Macs that already linked, because the server restarts their tunnels from the stored link. Unlink those Macs instead. Every build rejects bundles containing T3’s Clerk or relay identifiers from `.env.example`, and a Preview fails if its bundle lacks Loopy’s relay, Clerk key or JWT template.
+
+## Publish a public Labs beta
+
+A push to `loopy-labs` is a release. Review the source for publication and run `vp run check:changed` against the previous published base first. From a clean, tested checkout, `git push origin HEAD:refs/heads/loopy-labs` publishes both macOS architectures when signing and notarization pass. Only push reviewed commits. Avoid force pushes. Manual workflow runs remain unsigned dry runs.
+
+The [Labs prerelease](https://github.com/aaf1007/loopy/releases/tag/labs) carries both installers, their SHA-256 checksums and `labs-mac.yml`. The numbered release links to the exact source commit. Confirm both archives appear in the feed, and compare `commit.txt` with the tested revision and About. All downloads and the branch are public.
+
+Install **Loopy Labs** alongside existing apps. It uses `~/.loopy-labs` for host state and its private launcher, `~/Library/Application Support/loopy-labs` for Electron data, and `loopy-labs://` for callbacks. Like Preview it leaves the shared PATH command alone. Use a test project since opening the same project folder still shares the files. The development-only checkout example and hosted sign-in are disabled.
+
+To pause publication, set the repository variable `LOOPY_LABS_DISABLED` to `true` and cancel any pending Labs run. This leaves the current feed available. To fix a broken release, push a tested corrective commit that descends from the published build. An older app may need the matching pre-update profile. Keep that backup separate.
 
 ## Test a merge in Loopy Preview
 
