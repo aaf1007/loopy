@@ -105,6 +105,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   bots: Schema.optionalKey(Schema.Boolean),
   projectWatches: Schema.optionalKey(Schema.Boolean),
   projectRepairs: Schema.optionalKey(Schema.Boolean),
+  /** Kept file checks and reviewable bot checks. Older hosts reject both. */
+  learnedChecks: Schema.optionalKey(Schema.Boolean),
   privateFixes: Schema.optionalKey(Schema.Boolean),
   briefApps: Schema.optionalKey(Schema.Boolean),
   briefGoogle: Schema.optionalKey(Schema.Boolean),

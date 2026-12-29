@@ -2035,6 +2035,15 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:repairAction",
       tag: WS_METHODS.repairAction,
     }),
+    learnedCheckFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:learnedCheckFeed",
+      tag: WS_METHODS.learnedCheckFeed,
+      idleTtlMs: 0,
+    }),
+    learnedCheckAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:learnedCheckAction",
+      tag: WS_METHODS.learnedCheckAction,
+    }),
     privateFixFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:bots:privateFixFeed",
       tag: WS_METHODS.privateFixFeed,

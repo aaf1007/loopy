@@ -20,6 +20,7 @@ import {
 } from "./privateFixes.ts";
 import { ProjectWatchAction, ProjectWatchSnapshot } from "./projectWatch.ts";
 import { RepairAction, RepairItem, RepairReceipt } from "./projectRepairs.ts";
+import { LearnedCheckAction, LearnedCheckReceipt, LearnedChecks } from "./learnedChecks.ts";
 import { BotBriefInput, BotBriefResult } from "./botBrief.ts";
 import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLeads.ts";
 import {
@@ -751,6 +752,8 @@ export const WS_METHODS = {
   watchProjectAction: "bots.watchProjectAction",
   repairFeed: "bots.repairFeed",
   repairAction: "bots.repairAction",
+  learnedCheckFeed: "bots.learnedCheckFeed",
+  learnedCheckAction: "bots.learnedCheckAction",
   privateFixFeed: "bots.privateFixFeed",
   privateFixWork: "bots.privateFixWork",
   privateFixAction: "bots.privateFixAction",
@@ -2648,6 +2651,17 @@ const WsRepairActionRpc = Rpc.make(WS_METHODS.repairAction, {
   success: RepairReceipt,
   error: BotRpcError,
 });
+const WsLearnedCheckFeedRpc = Rpc.make(WS_METHODS.learnedCheckFeed, {
+  payload: BotGet,
+  success: LearnedChecks,
+  stream: true,
+  error: BotRpcError,
+});
+const WsLearnedCheckActionRpc = Rpc.make(WS_METHODS.learnedCheckAction, {
+  payload: LearnedCheckAction,
+  success: LearnedCheckReceipt,
+  error: BotRpcError,
+});
 const WsPrivateFixWorkRpc = Rpc.make(WS_METHODS.privateFixWork, {
   payload: FixWorkRequest,
   success: Schema.Array(FixWorkItem),
@@ -3012,6 +3026,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsWatchProjectActionRpc,
   WsRepairFeedRpc,
   WsRepairActionRpc,
+  WsLearnedCheckFeedRpc,
+  WsLearnedCheckActionRpc,
   WsPrivateFixFeedRpc,
   WsPrivateFixWorkRpc,
   WsPrivateFixActionRpc,
