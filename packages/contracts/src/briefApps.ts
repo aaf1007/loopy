@@ -125,5 +125,6 @@ export const BriefAppsResult = Schema.Struct({
   entries: Schema.Array(BriefEntry),
   decisions: Schema.Array(BriefDecision),
   drafts: Schema.Array(BriefDraft),
+  hostOffsetsMs: Schema.optionalKey(Schema.Record(IsoDateTime, Schema.Int)),
 });
 export type BriefAppsResult = typeof BriefAppsResult.Type;

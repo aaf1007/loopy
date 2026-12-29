@@ -134,6 +134,42 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
+it.effect(
+  "returns the host's offsets for only the times a brief shows, across a clock change",
+  () =>
+    Effect.gen(function* () {
+      yield* clock;
+      const meeting = { ...request.meeting!, end: day("21:45") };
+      const events: BriefEntry[] = [
+        planning,
+        { ...planning, id: "past", at: day("08:30"), end: day("09:00") },
+        {
+          ...planning,
+          id: "holiday",
+          at: day("08:00"),
+          end: "2026-03-09T07:00:00.000Z",
+          allDay: true,
+          free: true,
+        },
+      ];
+      const mail: BriefEntry = { ...request, meeting, due: day("23:00"), end: "missing" };
+      const service = yield* BriefApps.make(source(fixture(events, [mail])).reader);
+      const [standard, daylight] = [-8 * 3_600_000, -7 * 3_600_000];
+      assert.deepEqual((yield* service.read(input)).hostOffsetsMs, {
+        [morning]: daylight,
+        [mail.at]: daylight,
+        [mail.due!]: daylight,
+        [meeting.start]: daylight,
+        [meeting.alternative]: daylight,
+        [planning.at]: daylight,
+        [planning.end!]: daylight,
+        [day("08:00")]: standard,
+      });
+      const next = yield* service.read({ ...input, timeZone: "Asia/Tokyo", sources: [inbox] });
+      assert.deepEqual(next.hostOffsetsMs, { [morning]: 9 * 3_600_000 });
+    }).pipe(Effect.provide(layer)),
+);
+
 it.effect.each(["missing", "2026-03-08T22:00:00", "2026-04-31T22:00:00Z", day("21:00")])(
   "withholds the alternative when a calendar interval has an ambiguous or invalid end (%s)",
   (end) =>

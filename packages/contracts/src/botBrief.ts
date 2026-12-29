@@ -6,6 +6,8 @@ export const BotBriefInput = Schema.Struct({
   ...BotGet.fields,
   revision: PositiveInt,
   projectIds: Schema.Array(ProjectId).check(Schema.isMinLength(1), Schema.isMaxLength(12)),
+  /** Where the times are shown. Without it the client uses its own time-zone rules. */
+  timeZone: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))),
 });
 export type BotBriefInput = typeof BotBriefInput.Type;
 
@@ -32,5 +34,6 @@ export const BotBriefResult = Schema.Struct({
   total: NonNegativeInt,
   working: NonNegativeInt,
   unavailable: Schema.Array(ProjectId),
+  hostOffsetsMs: Schema.optionalKey(Schema.Record(IsoDateTime, Schema.Int)),
 });
 export type BotBriefResult = typeof BotBriefResult.Type;
