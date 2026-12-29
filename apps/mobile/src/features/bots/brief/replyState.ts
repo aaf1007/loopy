@@ -30,18 +30,25 @@ function checkout(item: AppItem, { fixes, bot }: ReplyContext) {
   const verified =
     proof &&
     (job.phase === "verified" || job.phase === "kept") &&
+    job.threadId &&
+    job.runId &&
     job.assignment?.entryRevision === item.entry?.revision &&
     proof.baseline.id === job.baselineId &&
     proof.baseline.jobId === job.jobId &&
     proof.after.id === job.afterId &&
     proof.after.jobId === job.jobId &&
     proof.after.baselineId === job.baselineId &&
+    proof.baseline.baseSha === job.baseSha &&
+    proof.after.baseSha === job.baseSha &&
+    proof.baseline.worktreeId === proof.after.worktreeId &&
     proof.after.revision === job.lastCheck?.revision &&
+    proof.after.passed === 3 &&
     proof.after.failed === 0;
   return {
     verified: !!verified,
     key: JSON.stringify([
       job.jobId,
+      job.threadId,
       job.runId,
       job.revision,
       job.phase,
