@@ -3,11 +3,16 @@ import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../../state/atom-registry";
-import { composerDraftsAtom, waitForComposerDraftsLoaded } from "../../state/use-composer-drafts";
+import {
+  composerDraftsAtom,
+  scheduleUnusedComposerAttachmentCleanup,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
 import { newTaskFlowKey, updateNewTaskFlowState } from "../threads/new-task-flow-state";
-import { writeIncomingShareDraft } from "./incoming-share-storage";
+import { removeIncomingShareDraft, writeIncomingShareDraft } from "./incoming-share-storage";
 import type { IncomingShareDraft } from "./incoming-share-model";
 import {
+  discardSharedImage,
   handedShareIdAtom,
   incomingShareImports,
   presentPendingIncomingShare,
@@ -53,6 +58,7 @@ vi.mock("../../state/projects", () => ({
 }));
 vi.mock("../../state/use-composer-drafts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/use-composer-drafts")>()),
+  scheduleUnusedComposerAttachmentCleanup: vi.fn(),
   waitForComposerDraftsLoaded: vi.fn(async () => {}),
 }));
 vi.mock("./incoming-share-storage", () => ({
@@ -184,6 +190,43 @@ it("resumes a dismissed screenshot once, only on request and never into the open
   expect(appAtomRegistry.get(handedShareIdAtom(flow))).toBeNull();
   expect(fixture.dispatch).toHaveBeenCalledTimes(1);
   refresh();
+  stop();
+});
+
+it("prevents a second discard or resume while removing the local copy", async () => {
+  const image = { ...screenshot, id: "discarding" };
+  setup({}, image);
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  fixture.dispatch.mockClear();
+  vi.mocked(removeIncomingShareDraft)
+    .mockClear()
+    .mockImplementationOnce(async () => {
+      fixture.shares = [];
+    });
+  const discard = discardSharedImage(image);
+  resumeSharedImage(image.id);
+  await discardSharedImage(image);
+  await discard;
+  expect(removeIncomingShareDraft).toHaveBeenCalledExactlyOnceWith(image.id);
+  expect(scheduleUnusedComposerAttachmentCleanup).toHaveBeenCalledWith(image.attachments);
+  expect(fixture.dispatch).not.toHaveBeenCalled();
+  stop();
+});
+
+it("ignores late discard confirmations after a picker reopens", async () => {
+  const image = { ...screenshot, id: "in-review" };
+  setup({}, image);
+  fixture.route = { name: "Home", key: "root", params: {} };
+  const stop = startIncomingShareInbox();
+  await fixture.refresh;
+  presentPendingIncomingShare();
+  resumeSharedImage(image.id);
+  vi.mocked(removeIncomingShareDraft).mockClear();
+  await discardSharedImage(image);
+  expect(removeIncomingShareDraft).not.toHaveBeenCalled();
   stop();
 });
 

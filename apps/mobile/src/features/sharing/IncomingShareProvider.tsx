@@ -273,15 +273,43 @@ function setPresentation(next: typeof presentation) {
   if (changed) for (const listener of snapshotListeners) listener();
 }
 
+let discardingImageId: string | null = null;
+
 function dismissedImage() {
   const share = snapshot.drafts[0];
-  return share && share.id === presentation.dismissedShareId && hasSharedImage(share)
+  return share &&
+    share.id !== discardingImageId &&
+    share.id === presentation.dismissedShareId &&
+    hasSharedImage(share)
     ? share
     : null;
 }
 
 export function useDismissedImage() {
   return useSyncExternalStore(subscribeIncomingShares, dismissedImage);
+}
+
+export async function discardSharedImage(expected: IncomingShareDraft) {
+  const image = dismissedImage();
+  if (
+    !image ||
+    image.destination ||
+    image.id !== expected.id ||
+    image.createdAt !== expected.createdAt
+  )
+    return;
+  discardingImageId = image.id;
+  try {
+    const remaining = await incomingShareInbox.discard(image);
+    publish(remaining);
+    if (!remaining.some((item) => item.id === image.id))
+      scheduleUnusedComposerAttachmentCleanup(image.attachments);
+  } catch {
+    Dialog.alert(m(msg("Could not discard shared content")));
+  } finally {
+    discardingImageId = null;
+    for (const listener of snapshotListeners) listener();
+  }
 }
 
 export function resumeSharedImage(id: string) {

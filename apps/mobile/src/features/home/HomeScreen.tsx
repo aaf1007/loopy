@@ -49,6 +49,7 @@ import {
   deriveCenteredContentHorizontalPadding,
 } from "../../lib/layout";
 import { EmptyState } from "../../components/ui/EmptyState";
+import * as Dialog from "../../components/ui/Dialog";
 import { Button } from "../../components/ui/Button";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
@@ -115,7 +116,11 @@ import {
   useHomeProjectSections,
   type StartCheckoutChat,
 } from "./HomeWorktreeRows";
-import { resumeSharedImage, useDismissedImage } from "../sharing/IncomingShareProvider";
+import {
+  discardSharedImage,
+  resumeSharedImage,
+  useDismissedImage,
+} from "../sharing/IncomingShareProvider";
 import { BotHomes } from "./BotHomes";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
@@ -211,13 +216,31 @@ function PendingImage() {
   const image = useDismissedImage();
   if (!image) return null;
   return (
-    <View className="px-4 py-2">
+    <View className="flex-row flex-wrap gap-2 px-4 py-2">
       <Button
         size="inline"
         tone="outline"
         label={gt("Resume shared image")}
         onPress={() => resumeSharedImage(image.id)}
       />
+      {!image.destination && (
+        <Button
+          size="inline"
+          tone="text"
+          label={gt("Discard")}
+          onPress={() =>
+            Dialog.confirm({
+              title: gt("Discard shared content?"),
+              message: gt(
+                "Only the pending copy in Loopy will be removed. Your other drafts stay unchanged.",
+              ),
+              confirmText: gt("Discard"),
+              destructive: true,
+              onConfirm: () => void discardSharedImage(image),
+            })
+          }
+        />
+      )}
     </View>
   );
 }

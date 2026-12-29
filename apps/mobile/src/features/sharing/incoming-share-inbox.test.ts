@@ -56,6 +56,26 @@ function createHarness(overrides: Partial<IncomingShareInboxDependencies> = {}) 
 }
 
 describe("IncomingShareInbox", () => {
+  it("discards only the intended local share and preserves its neighbor", async () => {
+    const { inbox, persisted } = createHarness();
+    const current = draft("current");
+    const other = draft("other", "2026-07-15T08:00:00.000Z");
+    persisted.set(other.id, other);
+    persisted.set(current.id, current);
+    expect(await inbox.discard(current)).toEqual([other]);
+    expect([...persisted.values()]).toEqual([other]);
+  });
+
+  it.each([
+    ["reserved", { ...draft("current"), destination: { environmentId: "dev", projectId: "shop" } }],
+    ["re-shared", draft("current", "2026-07-17T08:00:00.000Z")],
+  ] as const)("keeps a %s item if a discard confirmation arrives late", async (_, item) => {
+    const { inbox, persisted } = createHarness();
+    persisted.set(item.id, item);
+    expect(await inbox.discard(draft("current"))).toEqual([item]);
+    expect(persisted.has(item.id)).toBe(true);
+  });
+
   it("coalesces a replay of an already-persisted native handoff", async () => {
     const buildDraft = vi.fn(async ({ id, createdAt }) => ({
       draft: draft(id, createdAt),

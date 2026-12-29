@@ -125,6 +125,23 @@ export class IncomingShareInbox {
     });
   }
 
+  discard(expected: IncomingShareDraft): Promise<ReadonlyArray<IncomingShareDraft>> {
+    return this.runExclusive(async () => {
+      const drafts = sortAndDedupeIncomingShares(await this.dependencies.loadDrafts());
+      const head = drafts[0];
+      // The same image can be shared again under the same payload-derived ID.
+      if (
+        !head ||
+        head.id !== expected.id ||
+        head.createdAt !== expected.createdAt ||
+        head.destination
+      )
+        return drafts;
+      await this.dependencies.removeDraft(head.id);
+      return drafts.slice(1);
+    });
+  }
+
   consume(shareId: string): Promise<ReadonlyArray<IncomingShareDraft>> {
     return this.runExclusive(async () => {
       // Identical content can be shared intentionally; only stable payload-derived ids identify retries.
