@@ -395,6 +395,7 @@ function isFreshTimestamp(input: string): boolean {
 }
 
 export interface ThreadFeedProps {
+  readonly botHome?: boolean;
   readonly jobPosts?: readonly MobileJobPost[] | undefined;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
@@ -1273,11 +1274,13 @@ interface MarkdownLinkHandlers {
 }
 
 interface MarkdownStyleSets extends ThreadBubbleLooks {
+  readonly home: boolean;
   readonly user: MessageBubbleLook;
   readonly assistant: MarkdownStyleSet;
 }
 
 interface ReplyBubbles {
+  readonly home: boolean;
   readonly tail: boolean;
   readonly percentWidth: boolean;
   readonly color: string;
@@ -1533,7 +1536,8 @@ function AssistantMarkdownBlocks(props: {
     bubbles ? (
       <ReplyBubble
         key={key}
-        tail={bubbles.tail && offset === lastBubbleOffset}
+        home={bubbles.home}
+        tail={!bubbles.home && bubbles.tail && offset === lastBubbleOffset}
         color={bubbles.color}
         wide={wide}
         percentWidth={bubbles.percentWidth}
@@ -1671,7 +1675,7 @@ function MarkdownDetailsFold(props: {
   );
 }
 
-function useMarkdownStyles(): MarkdownStyleSets {
+function useMarkdownStyles(surface: "home" | "thread"): MarkdownStyleSets {
   const { appearance } = useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
@@ -1742,7 +1746,12 @@ function useMarkdownStyles(): MarkdownStyleSets {
       boldFontFamily,
     },
   };
-  return { user, assistant, ...threadBubbleLooks(theme, user, assistant) };
+  return {
+    home: surface === "home",
+    user,
+    assistant,
+    ...threadBubbleLooks(theme, user, assistant, surface),
+  };
 }
 
 /** Messages from other agents fold to one line so the user's own messages stay easy to find. */
@@ -2280,6 +2289,7 @@ function renderFeedEntry(
             environmentId={props.environmentId}
             markdownStyles={markdownStyles.reply}
             bubbles={{
+              home: markdownStyles.home,
               tail: props.bubble.endsGroup,
               percentWidth: props.duoColumns,
               color: markdownStyles.reply.bubbleColor,
@@ -2652,7 +2662,7 @@ function renderFeedEntry(
           {hasBubble ? (
             <MessageBubble
               color={bubbleLook.bubbleColor}
-              tail={props.bubble.own && props.bubble.endsGroup}
+              tail={!markdownStyles.home && props.bubble.own && props.bubble.endsGroup}
               press={press}
               style={{
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
@@ -2914,6 +2924,7 @@ function renderFeedEntry(
               onCiteAssistantText={props.onCiteAssistantText}
               markdownStyles={markdownStyles.reply}
               bubbles={{
+                home: markdownStyles.home,
                 tail: props.bubble.endsGroup,
                 percentWidth: props.duoColumns,
                 color: markdownStyles.reply.bubbleColor,
@@ -3966,7 +3977,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     ) : null;
   };
-  const markdownStyles = useMarkdownStyles();
+  const markdownStyles = useMarkdownStyles(props.botHome ? "home" : "thread");
   const renderReasoning: RenderReasoning = (text, options) => (
     <AssistantMarkdownContent
       markdown={text}

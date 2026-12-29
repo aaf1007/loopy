@@ -9,6 +9,7 @@ import type {
   ReplyTimeProps,
   ThreadTypingRowProps,
 } from "./MessageBubble.types";
+import { ReplyBubbleSurface } from "./ReplyBubbleSurface";
 import { ThreadThinkingRow } from "./thread-work-log";
 
 export type { BubblePress } from "./MessageBubble.types";
@@ -29,7 +30,7 @@ export function ReplyPieces(props: { readonly children: ReactNode }) {
 }
 
 export function ReplyBubble(props: ReplyBubbleProps) {
-  return props.children;
+  return props.home ? <ReplyBubbleSurface {...props} /> : props.children;
 }
 
 export function ReplyCard(props: Pick<ReplyBubbleProps, "children" | "percentWidth">) {

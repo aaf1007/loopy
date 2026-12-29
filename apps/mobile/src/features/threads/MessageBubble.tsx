@@ -1,7 +1,7 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { useIsFocused } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { use, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import {
   Animated,
   type ColorValue,
@@ -25,14 +25,12 @@ import type {
   ThreadTypingRowProps,
 } from "./MessageBubble.types";
 import { calendarDayNumber, messageDay } from "./messageTimestamp";
+import { ReplyBubbleSurface, useReplyWidth } from "./ReplyBubbleSurface";
 import { MarkdownImageAvailableWidthContext } from "./ThreadMarkdownImage";
 import { startTypingDotSteps, TYPING_DOTS } from "./typing-dot-steps";
 
 export type { BubblePress } from "./MessageBubble.types";
 
-const REPLY_MAX_WIDTH = 0.9;
-const BUBBLE_HORIZONTAL_PADDING = 12.25;
-const BUBBLE_VERTICAL_PADDING = 8.75;
 const TAIL_SIZE = 20;
 const TAIL_OVERHANG = 6;
 // Drawn for the right side. Its left part lies under the bubble, so no seam shows at the edge.
@@ -95,36 +93,17 @@ export function ReplyPieces(props: { readonly children: ReactNode }) {
   return <View style={{ gap: 3 }}>{props.children}</View>;
 }
 
-function useReplyWidth(percentWidth: boolean) {
-  const availableWidth = use(MarkdownImageAvailableWidthContext);
-  const width = Math.floor(availableWidth * REPLY_MAX_WIDTH);
-  const maxWidth = percentWidth ? (`${REPLY_MAX_WIDTH * 100}%` as const) : width;
-  return { width, maxWidth };
-}
-
 export function ReplyBubble(props: ReplyBubbleProps) {
-  const { color } = props;
-  const { width, maxWidth } = useReplyWidth(props.percentWidth);
   return (
-    <View
-      className="min-w-0 self-start rounded-[20px]"
-      style={{ backgroundColor: color, maxWidth, ...(props.wide ? { width: maxWidth } : null) }}
-    >
-      {props.tail ? <BubbleTail side="start" color={color} /> : null}
-      {props.press ? <BubblePressArea {...props.press} /> : null}
-      <View
-        pointerEvents="box-none"
-        style={{
-          gap: 12,
-          paddingHorizontal: BUBBLE_HORIZONTAL_PADDING,
-          paddingVertical: BUBBLE_VERTICAL_PADDING,
-        }}
-      >
-        <MarkdownImageAvailableWidthContext value={width - BUBBLE_HORIZONTAL_PADDING * 2}>
-          {props.children}
-        </MarkdownImageAvailableWidthContext>
-      </View>
-    </View>
+    <ReplyBubbleSurface
+      {...props}
+      overlay={
+        <>
+          {props.tail ? <BubbleTail side="start" color={props.color} /> : null}
+          {props.press ? <BubblePressArea {...props.press} /> : null}
+        </>
+      }
+    />
   );
 }
 

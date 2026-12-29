@@ -19,6 +19,7 @@ export interface MessageBubbleProps {
 }
 
 export interface ReplyBubbleProps {
+  readonly home: boolean;
   readonly color: ColorValue;
   readonly tail: boolean;
   /** Content that needs a definite width rather than one that hugs it. */
