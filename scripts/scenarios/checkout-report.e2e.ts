@@ -39,7 +39,7 @@ test(
     await button("New bot").click();
     await screen.getByRole("group", "Starter bots").getByRole("button", "Bolt").click();
     await button("Create bot").click();
-    await button("Open Bolt Home").waitFor();
+    await screen.getByRole("textbox", "Message Bolt").waitFor();
     await button("New thread in Shop").click();
     await button("Choose bot").click();
     await screen.getByRole("menuitem", /Bolt/).click();
