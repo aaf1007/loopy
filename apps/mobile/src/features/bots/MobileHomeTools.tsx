@@ -31,7 +31,7 @@ export function MobileHomeTools({
   return (
     <>
       {bot && allowed && supported ? (
-        <View className="mx-4 flex-row flex-wrap items-center gap-x-3">
+        <View className="flex-row flex-wrap items-center gap-x-3">
           <Pressable
             accessibilityRole="button"
             className="min-h-11 flex-row items-center gap-1.5 px-1 active:opacity-70 android:min-h-12"

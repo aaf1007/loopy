@@ -1771,16 +1771,21 @@ function ThreadDetailBody(
                       maxHeight={pendingUserInputMaxHeight}
                     />
                     {jobs.notice}
-                    {homeSelection?.home ? (
-                      <MobileHomeTools
-                        key={JSON.stringify([props.environmentId, homeSelection.id])}
-                        selection={homeSelection}
-                        environmentId={props.environmentId}
-                        threadId={props.draftMode ? null : props.selectedThread.id}
-                      />
-                    ) : null}
-                    {jobs.lead ? (
-                      <MobileLeadControl thread={props.selectedThread} lead={jobs.lead} />
+                    {homeSelection?.home || jobs.lead || jobs.daily ? (
+                      <View className="mx-4 flex-row flex-wrap items-center gap-x-2">
+                        {homeSelection?.home ? (
+                          <MobileHomeTools
+                            key={JSON.stringify([props.environmentId, homeSelection.id])}
+                            selection={homeSelection}
+                            environmentId={props.environmentId}
+                            threadId={props.draftMode ? null : props.selectedThread.id}
+                          />
+                        ) : null}
+                        {jobs.lead ? (
+                          <MobileLeadControl thread={props.selectedThread} lead={jobs.lead} />
+                        ) : null}
+                        {jobs.daily}
+                      </View>
                     ) : null}
                     <ThreadGuestShareBar
                       threadRef={props.selectedThreadDetailRef}

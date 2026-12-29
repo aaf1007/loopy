@@ -30,6 +30,7 @@ vi.mock("../../state/use-composer-drafts", () => ({ newTaskComposerDraftsAtom: {
 vi.mock("../home/BotHomes", () => ({ useOpenMobileHome: () => test.home }));
 vi.mock("../threads/MobileBots", () => ({ useMobileBots: test.directory }));
 vi.mock("../threads/useOpenLinkedThread", () => ({ useOpenLinkedThread: () => test.open }));
+vi.mock("./MobileDailyCheck", () => ({ DailyControl: () => null, DailyReport: () => null }));
 vi.mock("./MobileLead", () => ({ useMobileLead: () => null }));
 vi.mock("./useMobileJobFeed", () => ({ useMobileJobFeed: test.feed }));
 vi.mock("./proof/MobileProofCard", () => ({ MobileProofCard: () => null }));

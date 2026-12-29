@@ -1,3 +1,4 @@
+import { useBriefReasons } from "./useBriefReasons";
 import type { BotBriefItem, ProjectId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -25,15 +26,7 @@ export function BriefResults({
   const [all, setAll] = useState(false);
   const { items, projects: work, context, zone, busy } = brief;
   const apps = context?.apps;
-  const reason = {
-    approval: gt("Approval needed"),
-    question: gt("Question"),
-    attention: gt("Needs your attention"),
-    failed: gt("Run failed"),
-    checks: gt("Checks failed"),
-    review: gt("Review"),
-    stale: gt("Refresh PR status"),
-  };
+  const reason = useBriefReasons();
   const coverage = {
     checked: gt("Checked"),
     offline: gt("Offline"),

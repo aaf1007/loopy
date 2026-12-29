@@ -1,3 +1,4 @@
+import { DailyControl, DailyReport } from "./MobileDailyCheck";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -85,7 +86,7 @@ export function useMobileJobPosts({
     environmentId,
     threadId,
     home,
-    isLead: !!lead && lead.threadId === threadId,
+    leadRevision: lead && lead.threadId === threadId ? lead.revision : null,
     enabled:
       enabled &&
       focused &&
@@ -114,6 +115,26 @@ export function useMobileJobPosts({
     homeName,
   };
   const posts: MobileJobPost[] = [];
+  if (feed.daily?.kind === "watch" && feed.daily.report) {
+    const { report, plan } = feed.daily;
+    const id = `daily:${plan.id}:${report.deliveredAt}`;
+    posts.push({
+      id,
+      createdAt: report.deliveredAt,
+      workerRun: null,
+      content: (
+        <View className="my-2 w-full" key={id}>
+          <DailyReport
+            environmentId={environmentId}
+            report={report}
+            plan={plan}
+            onOpenThread={common.onOpenThread}
+            onRefresh={feed.refreshDaily}
+          />
+        </View>
+      ),
+    });
+  }
   for (const item of feed.items) {
     const { job } = item;
     const id = "repair:" + job.id;
@@ -144,6 +165,15 @@ export function useMobileJobPosts({
   }
   return {
     lead,
+    daily: feed.daily ? (
+      <DailyControl
+        key={feed.daily.kind === "watch" ? feed.daily.plan.id : feed.daily.id}
+        environmentId={environmentId}
+        host={feed.label}
+        snapshot={feed.daily}
+        onRefresh={feed.refreshDaily}
+      />
+    ) : null,
     posts: posts.length
       ? posts.reverse().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       : undefined,

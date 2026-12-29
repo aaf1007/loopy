@@ -91,7 +91,7 @@ export function MobileLeadControl({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
-      className="mx-4 min-h-11 self-start flex-row items-center gap-1.5 px-1 active:opacity-70 android:min-h-12"
+      className="min-h-11 self-start flex-row items-center gap-1.5 px-1 active:opacity-70 android:min-h-12"
       onPress={() => {
         Keyboard.dismiss();
         if (owner) navigation.navigate("ThreadLead", target);

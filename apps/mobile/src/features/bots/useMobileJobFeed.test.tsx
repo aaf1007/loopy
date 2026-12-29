@@ -44,6 +44,7 @@ vi.mock("../../state/server", () => ({
     repairFeed: (params: unknown) => subscribe(params),
     privateFixFeed: (params: unknown) => preview(params),
     privateFixAction: { permissionAtom: () => allowed },
+    watchProjectAction: { permissionAtom: () => allowed },
     repairAction: { permissionAtom: () => allowed },
   },
 }));
@@ -64,7 +65,7 @@ function mount() {
       environmentId: EnvironmentId.make("mac"),
       threadId: props.threadId,
       home: props.home,
-      isLead: !!props.lead,
+      leadRevision: props.lead ? 2 : null,
       enabled: true,
     });
     return [feed.items[0]?.job.phase, feed.results[0]?.job.phase, feed.unavailable && "hidden"]
