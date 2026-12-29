@@ -1,6 +1,6 @@
 import { ProviderInstanceId, RunId, ThreadId, type LeadWorker } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { needsWorkerAttention, workerStatus } from "./LeadWorkerStatus.logic";
+import { needsWorkerAttention, workerStatus } from "@t3tools/client-runtime/state/threadLeads";
 
 const thread = {
   id: ThreadId.make("worker"),

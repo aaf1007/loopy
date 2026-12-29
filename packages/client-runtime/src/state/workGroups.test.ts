@@ -1,4 +1,6 @@
 import {
+  EnvironmentId,
+  ProjectId,
   ProviderInstanceId,
   RunId,
   ThreadId,
@@ -7,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { leadWorkPriority, leadWorkStatus } from "./threadLeads.ts";
+import { leadSources, leadWorkPriority, leadWorkStatus } from "./threadLeads.ts";
 import type { ThreadRuntimeSummary } from "./models.ts";
 import {
   groupWorkThreads,
@@ -304,4 +306,44 @@ it("points user-only requests at the agent while leaving coordinator questions a
   expect(leadWorkStatus({ ...agent, source: { pendingRuntimeRequest: { userOnly: true } } })).toBe(
     "needs-you",
   );
+});
+
+it("routes a Lead's rollup to the live child in the owning host and project", () => {
+  const environmentId = EnvironmentId.make("home");
+  const projectId = ProjectId.make("project");
+  const owner = {
+    ...thread({ pendingSubagentRequest: "user_input" }),
+    environmentId,
+    projectId,
+    id: ThreadId.make("parent"),
+    archivedAt: null,
+    deletedAt: null,
+  };
+  const child = {
+    ...owner,
+    ...thread({ hasPendingUserInput: true, lineage: subagentLineage }),
+    id: ThreadId.make("child"),
+    source: { pendingRuntimeRequest: { userOnly: true } },
+  };
+  const link = { ...owner, ...thread(), id: ThreadId.make("another") };
+  const lead = {
+    threadId: owner.id,
+    projectId,
+    linkedThreadIds: [link.id],
+    goal: "Launch",
+    revision: 1,
+    completed: false,
+  };
+  const result = leadSources(environmentId, lead, [
+    owner,
+    link,
+    child,
+    { ...child, environmentId: EnvironmentId.make("remote") },
+    { ...child, projectId: ProjectId.make("other") },
+  ]);
+  expect(result.statusRows.map((row) => row.id)).toEqual([child.id, link.id]);
+  expect(result.missing).toEqual([]);
+  const unavailable = leadSources(environmentId, lead, [owner, { ...child, archivedAt: at }]);
+  expect(unavailable.statusRows.map((row) => row.id)).toEqual([owner.id]);
+  expect(unavailable.missing).toEqual([link.id]);
 });

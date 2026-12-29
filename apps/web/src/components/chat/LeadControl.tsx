@@ -7,11 +7,17 @@ import {
   requestMorning,
   useCanFix,
 } from "../bots/usePrivateFix";
+import { isWorkThread } from "@t3tools/client-runtime/state/work-groups";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import { leadWorkPriority, leadWorkStatus } from "@t3tools/client-runtime/state/threadLeads";
-import { isWorkThread } from "@t3tools/client-runtime/state/work-groups";
+import {
+  leadWorkPriority,
+  leadWorkStatus,
+  leadSources,
+  needsWorkerAttention,
+  workerStatus,
+} from "@t3tools/client-runtime/state/threadLeads";
 import type {
   ScopedThreadRef,
   ThreadId,
@@ -54,7 +60,6 @@ import {
 } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ReturnLink } from "./BotWorkerNavigation";
-import { needsWorkerAttention, workerStatus } from "./LeadWorkerStatus.logic";
 import { LeadWorkers } from "./LeadWorkers";
 import { useEnvironment } from "../../state/environments";
 import { LeadStatus, LeadThreadIcon, LeadWorkerStatus } from "./LeadStatus";
@@ -432,45 +437,18 @@ function LeadSources({
   const projection = useQuietThreadProjection(threadRef)?.projection;
   const threads = useThreadShellsForProjectRefs([{ environmentId, projectId: lead.projectId }]);
   const hidden = useHiddenThreadKeys();
-  const linked = new Set(lead.linkedThreadIds);
-  const visible = threads.filter(
-    (thread) =>
-      isWorkThread(thread) && !hidden.has(threadKey(scopeThreadRef(environmentId, thread.id))),
+  const {
+    statusRows,
+    delegated,
+    workers,
+    missing: omitted,
+  } = leadSources(
+    environmentId,
+    lead,
+    threads.filter((thread) => !hidden.has(threadKey(scopeThreadRef(environmentId, thread.id)))),
   );
-  const children = visible.filter(
-    (thread) =>
-      thread.lineage.relationshipToParent === "subagent" &&
-      thread.lineage.parentThreadId === threadId,
-  );
-  const delegated = new Set(children.map((child) => child.id));
-  const rows = visible.filter(
-    (thread) => thread.id === threadId || delegated.has(thread.id) || linked.has(thread.id),
-  );
-  const workers = new Map(lead.workers?.map((worker) => [worker.threadId, worker]));
-  const statusRows = rows
-    .map((thread) => {
-      if (thread.id !== threadId || !thread.pendingSubagentRequest) return thread;
-      const shownAtSource = children.some((child) =>
-        thread.pendingSubagentRequest === "approval"
-          ? child.hasPendingApprovals
-          : child.hasPendingUserInput && child.source.pendingRuntimeRequest?.userOnly,
-      );
-      return shownAtSource ? { ...thread, pendingSubagentRequest: null } : thread;
-    })
-    .filter(
-      (thread) => thread.id !== threadId || !["done", "unknown"].includes(leadWorkStatus(thread)),
-    );
-  const priority = (thread: (typeof rows)[number]) => {
-    const worker = workers.get(thread.id);
-    if (!worker) return leadWorkPriority(leadWorkStatus(thread));
-    return needsWorkerAttention(workerStatus(worker, thread)) ? 0 : 2;
-  };
-  statusRows.sort((a, b) => priority(a) - priority(b));
+  const missing = omitted.filter((id) => !hidden.has(threadKey(scopeThreadRef(environmentId, id))));
   const agents = projection?.subagents.filter((agent) => agent.childThreadId === null) ?? [];
-  const shown = new Set(rows.map((thread) => thread.id));
-  const missing = lead.linkedThreadIds.filter(
-    (id) => !shown.has(id) && !hidden.has(threadKey(scopeThreadRef(environmentId, id))),
-  );
   const hasChildren = projection?.subagents.some((agent) => agent.childThreadId !== null) ?? false;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the shell omits idle agents until their family is mounted
   useEffect(() => {
@@ -561,7 +539,7 @@ function LeadSources({
       </ul>
       {!lead.workers?.length &&
       !lead.linkedThreadIds.length &&
-      !children.length &&
+      !delegated.size &&
       !agents.length ? (
         <p className="p-2 text-xs text-muted-foreground">
           {gt("No delegated agents or linked threads yet.")}

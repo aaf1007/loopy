@@ -1,4 +1,4 @@
-import type { workerStatus } from "./LeadWorkerStatus.logic";
+import type { workerStatus } from "@t3tools/client-runtime/state/threadLeads";
 import { leadWorkStatus } from "@t3tools/client-runtime/state/threadLeads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useGT } from "gt-react";
