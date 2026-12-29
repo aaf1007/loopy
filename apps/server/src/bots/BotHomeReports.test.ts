@@ -28,6 +28,7 @@ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterReg
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as BotHomeReports from "./BotHomeReports.ts";
+import { homeCardCommandId } from "./HomeHandoff.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
@@ -111,7 +112,7 @@ const setup = Effect.fn("test.setup")(function* (options: { readonly enabled?: b
   const targetRun = yield* start({ threadId: targetThreadId, projectId, text: "Fix login" });
   yield* orchestrator.dispatch({
     type: "thread.created.record",
-    commandId: BotHomeReports.homeCardCommandId(targetThreadId),
+    commandId: homeCardCommandId(targetThreadId),
     parentThreadId: homeThreadId,
     parentRunId: homeRun.id,
     parentNodeId: homeRun.rootNodeId!,

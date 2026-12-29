@@ -672,9 +672,26 @@ describe("AgentAwarenessRelay", () => {
       sql`INSERT INTO orchestration_command_receipts
         (command_id, aggregate_kind, aggregate_id, accepted_at, result_sequence, status)
         VALUES ('lead-worker-lead', 'thread', 'lead', ${NOW}, 1, 'accepted')`;
+    const homeHandoff = (sql: SqlClient.SqlClient) =>
+      sql`INSERT INTO orchestration_command_receipts
+        (command_id, aggregate_kind, aggregate_id, accepted_at, result_sequence, status)
+        VALUES ('legacy:home-card', 'thread', 'home', ${NOW}, 1, 'accepted')`;
     const none = () => Effect.void;
 
     it.effect.each([
+      {
+        name: "Home work before its card exists",
+        root: "home-worker-mcp:launch:pending",
+        mark: none,
+        hidden: true,
+      },
+      {
+        name: "existing work with a Home handoff",
+        root: "legacy",
+        mark: homeHandoff,
+        hidden: true,
+      },
+      { name: "a regular MCP launch", root: "mcp:launch:ordinary", mark: none, hidden: false },
       { name: "a bot's Home", root: "home", mark: botThread("home", true), hidden: true },
       {
         name: "a checkout worker before it is attached",
@@ -716,7 +733,7 @@ describe("AgentAwarenessRelay", () => {
           const state = publications.at(-1)?.state;
           assert.include(state, {
             threadId: thread.id,
-            deepLink: `/threads/relay-environment/${thread.id}`,
+            deepLink: `/threads/relay-environment/${encodeURIComponent(thread.id)}`,
             phase: thread.id === FORK_ID ? "running" : "waiting_for_approval",
             threadTitle: hidden ? "Private task" : thread.title,
             projectTitle: hidden ? "Loopy" : "Project",

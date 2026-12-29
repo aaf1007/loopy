@@ -41,6 +41,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
+import { homeCardCommandId, isHomeWorker } from "../bots/HomeHandoff.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import {
   isAgentActivityPublishingEnabledValue,
@@ -742,7 +743,7 @@ export const make = Effect.gen(function* () {
    * A failed read fails the publish, which retries, rather than sending the title.
    */
   const isPrivateWork = Effect.fnUntraced(function* (threadId: ThreadId) {
-    if (threadId.startsWith("repair-")) return true;
+    if (threadId.startsWith("repair-") || isHomeWorker(threadId)) return true;
     // A checkout job learns its worker only after launch, and Stop leading deletes a live worker's
     // link, so match the job itself and the worker's launch receipt.
     const rows = yield* sql`SELECT 1 WHERE EXISTS (
@@ -751,7 +752,7 @@ export const make = Effect.gen(function* () {
       )
       OR EXISTS (SELECT 1 FROM private_fixes WHERE job_id = ${threadId})
       OR EXISTS (
-        SELECT 1 FROM orchestration_command_receipts WHERE command_id = ${`lead-worker-${threadId}`}
+        SELECT 1 FROM orchestration_command_receipts WHERE command_id IN (${`lead-worker-${threadId}`}, ${homeCardCommandId(threadId)})
       )`;
     return rows.length > 0;
   });

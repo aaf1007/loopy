@@ -20,9 +20,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
 import { botHomeReportText } from "./BotHomeReportText.ts";
-
-/** The `thread_created` card Home records for a thread it launched, found again from that thread. */
-export const homeCardCommandId = (threadId: ThreadId) => CommandId.make(`${threadId}:home-card`);
+import { homeCardCommandId } from "./HomeHandoff.ts";
 
 /**
  * Wakes a bot's Home once when the run it launched in a project thread completes or fails, so the

@@ -25,7 +25,7 @@ import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
-import { homeCardCommandId } from "../../../bots/BotHomeReports.ts";
+import { homeCardCommandId, homeWorkerId } from "../../../bots/HomeHandoff.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
@@ -345,7 +345,6 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 home === undefined ? scope.requestNamespace : `bot-home:${home.id}`,
                 requestKey,
               );
-        const threadId = ThreadId.make(commandId);
         const messageId = MessageId.make(commandId);
         const attachments = input.attachments ?? [];
         if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
@@ -395,10 +394,13 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         // A retry of an accepted launch replays it: it keeps the model it started
         // with and skips the checks only a new launch needs, which the project
         // may no longer pass, such as a base branch deleted since.
-        const launched =
-          requestKey === undefined
-            ? null
-            : yield* context.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
+        const shell = (id: ThreadId) =>
+          context.threads.getThreadShell(id).pipe(Effect.mapError(unavailable));
+        // Older Home launches used the command id as the thread id. Keep both ids on retry.
+        const originalId = ThreadId.make(commandId);
+        const legacy = home ? yield* shell(originalId) : null;
+        const threadId = home && !legacy ? homeWorkerId(commandId) : originalId;
+        const launched = requestKey === undefined ? null : (legacy ?? (yield* shell(threadId)));
         const launchedModel =
           launched === null || launched.deletedAt !== null ? undefined : launched.modelSelection;
         const replaying = launchedModel !== undefined;

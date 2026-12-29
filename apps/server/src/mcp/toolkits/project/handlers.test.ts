@@ -680,6 +680,7 @@ it.effect("a bot's Home starts work as a new thread in the project, with its car
       initialMessage: { text: "Fix the login bug" },
     });
     // Home stays private: the new thread is no bot's and cannot name Home.
+    expect(thread?.threadId).toMatch(/^home-worker-mcp:launch:[0-9a-f]{64}$/);
     expect(thread).not.toHaveProperty("bot");
     expect(thread?.initialMessage?.senderThreadId).toBeUndefined();
     expect(dispatched).toEqual([
@@ -752,6 +753,26 @@ it.effect("a bot's Home retry or repeat in one turn starts no second thread", ()
     expect(dispatched.map((command) => (command as { commandId: string }).commandId)).toEqual(
       ids.map((id) => `${id}:home-card`),
     );
+  }),
+);
+
+it.effect("replays a project launched by Home before the private worker marker", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: true, dispatched: [] },
+    });
+    const input = { projectId: harness.projectId, clientRequestId: "before-marker" };
+    yield* launchFromBot(harness, input);
+    const initial = launched[0]!;
+    const original = ThreadId.make(initial.commandId);
+    launched[0] = { ...initial, threadId: original };
+    yield* launchFromBot(harness, input);
+    expect(harness.approvals).toHaveLength(1);
+    expect(launched[1]?.threadId).toBe(original);
+    expect(launched[1]?.commandId).toBe(initial.commandId);
   }),
 );
 
