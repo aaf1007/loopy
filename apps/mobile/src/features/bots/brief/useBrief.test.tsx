@@ -1,8 +1,12 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { act, useLayoutEffect } from "react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Stream from "effect/Stream";
+import { act, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
+import { MobileBriefSheet } from "./MobileBriefSheet";
 import { replyState } from "./replyState";
 import { type BriefRequest, useBrief } from "./useBrief";
 
@@ -11,12 +15,86 @@ const host = vi.hoisted(() => ({
   botsBriefDraft: vi.fn(),
   botsBrief: vi.fn(),
 }));
-vi.mock("../../../lib/appState", () => ({ isAppActive: () => true }));
-vi.mock("../../../state/server", () => ({ serverEnvironment: host }));
+vi.mock("../../../lib/appState", () => ({
+  isAppActive: () => true,
+  useAppActive: () => useAtomValue(active),
+}));
+vi.mock("../../../state/server", () => ({
+  serverEnvironment: {
+    ...host,
+    privateFixAction: { permissionAtom: () => allowed },
+    botsBriefAccess: () => access,
+  },
+}));
 vi.mock("../../../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) => command,
 }));
-vi.mock("../../../state/query", () => ({ useEnvironmentQuery: () => ({}) }));
+type ButtonProps = { onPress: () => void; disabled?: boolean; label: string };
+function Slot({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+vi.mock("react-native", () => ({
+  Modal: Slot,
+  ScrollView: Slot,
+  View: Slot,
+  Pressable: ({ onPress, children }: { onPress: () => void; children: ReactNode }) => (
+    <button type="button" onClick={onPress}>
+      {children}
+    </button>
+  ),
+}));
+vi.mock("react-native-safe-area-context", () => ({ SafeAreaProvider: "div", SafeAreaView: "div" }));
+vi.mock("../../../components/ui/AppText", () => ({
+  AppText: Slot,
+  AppTextInput: ({
+    value,
+    onChangeText,
+  }: {
+    value: string;
+    onChangeText: (text: string) => void;
+  }) => <textarea value={value} onInput={(event) => onChangeText(event.currentTarget.value)} />,
+}));
+vi.mock("../../../components/ui/SheetHeader", () => ({
+  SheetCloseButton: ({ onClose }: { onClose: () => void }) => (
+    <button type="button" onClick={onClose}>
+      Close
+    </button>
+  ),
+}));
+vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../../components/ui/Button", () => ({
+  Button: ({ label, onPress, disabled }: ButtonProps) => (
+    <button type="button" disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
+}));
+vi.mock("../../../components/ui/SelectionRow", () => ({
+  SelectionRow: ({ title, onPress }: { title: string; onPress: () => void }) => (
+    <button type="button" onClick={onPress}>
+      {title}
+    </button>
+  ),
+}));
+vi.mock("../../../state/entities", () => ({ useProjects: () => [] }));
+vi.mock("../../../state/presentation", () => ({
+  useEnvironmentPresentation: () => ({
+    presentation: {
+      entry: { enabled: true, target: { label: "host" } },
+      connection: { phase: "connected" },
+      serverConfig: { environment: { capabilities: { botBrief: true, briefApps: true } } },
+    },
+  }),
+}));
+vi.mock("../../threads/MobileBots", () => ({
+  MobileBotAvatar: () => null,
+  useMobileBots: () => ({ isSuccess: true, isPending: true, data: { bots: [bot] } }),
+}));
+const allowed = Atom.make(true);
+const active = Atom.make(true);
+for (const command of Object.values(host))
+  Object.assign(command, { permissionAtom: () => allowed });
+const bot = { id: "bot", revision: 2, enabled: true } as BriefRequest["bot"];
 
 const source = {
   kind: "mail",
@@ -26,6 +104,16 @@ const source = {
   sample: true,
   account: "a",
 } as const;
+const access = Atom.make(
+  Stream.concat(
+    Stream.make({
+      sources: [source],
+      version: "a",
+      unavailable: false,
+    }),
+    Stream.never,
+  ),
+);
 const projectId = ProjectId.make("app");
 const target = {
   threadId: ThreadId.make("one"),
@@ -38,20 +126,34 @@ const brief = {
   version: "a",
   coverage: [{ key: source.key, state: "checked" }],
   drafts: [],
-  entries: [{ source: source.key, id: "x", revision: 1 }],
+  observedAt: "2026-12-28T12:00:00.000Z",
+  entries: [
+    {
+      source: source.key,
+      id: "x",
+      revision: 1,
+      at: "2026-12-28T12:00:00.000Z",
+      title: "Message",
+      excerpt: "Original",
+    },
+  ],
   decisions: [{ kind: "reply", source: source.key, entry: "x", related: [] }],
 };
 const success = (value: unknown) => ({ _tag: "Success", value });
 
-function setup() {
+function setupHost() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host.botsBrief.mockReset().mockResolvedValue(success({ items: [target] }));
   host.botsBriefApps.mockReset().mockResolvedValue(success(brief));
   host.botsBriefDraft.mockReset();
+}
+
+function setup() {
+  setupHost();
   const onEdit = vi.fn();
   const onOpenThread = vi.fn();
   const request: BriefRequest = {
-    bot: { id: "bot", revision: 2 } as BriefRequest["bot"],
+    bot,
     environmentId: EnvironmentId.make("home"),
     projectIds: [projectId],
     access: { sources: [source], version: "a", unavailable: false },
@@ -175,4 +277,95 @@ it("serializes saves and keeps unconfirmed edits after losing access mid-write",
     await view.model.run();
   });
   expect(view.model.items[0]?.edit?.text).toBe("unsaved");
+});
+
+it("gates the mounted editor across backgrounding and revocation until a fresh source check", async () => {
+  setupHost();
+  const registry = AtomRegistry.make();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  using _cleanup = {
+    [Symbol.dispose]() {
+      act(() => root.unmount());
+      registry.dispose();
+      vi.unstubAllGlobals();
+    },
+  };
+  const close = vi.fn();
+  const click = (label: string) =>
+    act(async () => {
+      const button = Array.from(container.querySelectorAll("button")).find((item) =>
+        item.textContent?.startsWith(label),
+      );
+      expect(button, label).toBeDefined();
+      button!.click();
+    });
+  await act(async () => {
+    root.render(
+      <RegistryContext value={registry}>
+        <MobileBriefSheet
+          environmentId={EnvironmentId.make("home")}
+          bot={bot}
+          onClose={close}
+          onOpenThread={vi.fn()}
+        />
+      </RegistryContext>,
+    );
+  });
+  await click("Test");
+  expect(host.botsBriefApps).not.toHaveBeenCalled();
+  await click("Run once");
+  await click("Message");
+  const editor = () => container.querySelector("textarea");
+  act(() => {
+    editor()!.value = "edited privately";
+    editor()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("Close");
+  expect(close).not.toHaveBeenCalled();
+  await click("Cancel");
+  for (const gate of [active, allowed]) {
+    act(() => registry.set(gate, false));
+    expect(editor()).toBeNull();
+    expect(container.textContent).not.toContain("Original");
+    act(() => registry.set(gate, true));
+    expect(editor()).toBeNull();
+    await click("Run once");
+    expect(editor()?.value).toBe("edited privately");
+  }
+  host.botsBriefApps.mockResolvedValueOnce(
+    success({
+      ...brief,
+      coverage: [{ key: source.key, state: "denied" }],
+    }),
+  );
+  await click("Refresh");
+  expect(editor()).toBeNull();
+  expect(container.textContent).not.toContain("Original");
+  await click("Refresh");
+  expect(editor()?.value).toBe("edited privately");
+  const saved = {
+    source: { key: source.key, revision: 1 },
+    entry: "x",
+    entryRevision: 1,
+    version: 1,
+    text: "edited privately",
+  };
+  host.botsBriefDraft.mockResolvedValueOnce(success(saved));
+  await click("Keep");
+  expect(host.botsBriefDraft.mock.lastCall?.[0].input.change).toEqual({
+    type: "keep",
+    text: "edited privately",
+  });
+  host.botsBriefApps.mockResolvedValueOnce(success({ ...brief, drafts: [saved] }));
+  host.botsBriefDraft.mockResolvedValueOnce(success(null));
+  await click("Discard");
+  expect(host.botsBriefDraft).toHaveBeenCalledTimes(1);
+  await click("Discard draft");
+  expect(host.botsBriefDraft.mock.lastCall?.[0].input).toMatchObject({
+    version: 1,
+    change: { type: "discard" },
+  });
+  await click("Close");
+  expect(close).toHaveBeenCalledOnce();
 });
