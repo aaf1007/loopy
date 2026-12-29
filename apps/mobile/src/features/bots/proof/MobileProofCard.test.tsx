@@ -161,6 +161,13 @@ it("waits for a confirmed host decision before naming the approving device", asy
   expect(card.text()).not.toContain("Approved on");
 });
 
+it("keeps Stop first when the worker thread arrives", () => {
+  using card = mount(view({ phase: "preparing", threadId: null }));
+  expect(card.buttons()[0]).toBe("Stop");
+  card.rerender(view({ phase: "checking", revision: 5 }));
+  expect(card.buttons().slice(0, 2)).toEqual(["Stop", "Open in Code"]);
+});
+
 it("lets the host's running state enable Stop even before the approval reply arrives", async () => {
   using card = mount(view(proposal, null, null));
   await card.tap("Approve once");

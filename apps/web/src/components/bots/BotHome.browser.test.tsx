@@ -1233,6 +1233,10 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   await expect.element(page.getByText("Waiting for you", { exact: true }).first()).toBeVisible();
   await expect.element(page.getByText("Approved on mobile")).toBeVisible();
   expect(button("Stop").element()).not.toBeDisabled();
+  expect(
+    button("Stop").element().compareDocumentPosition(button("Open in Code").element()) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   await act(async () => receipt.resolve());
   const headline = page.getByRole("region", { name: "Project repair" }).getByRole("status");
   for (const passed of [false, true]) {
@@ -2459,6 +2463,9 @@ it("keeps one approval, progress and verified card in the same Home with the use
   await expect.element(request.getByRole("button", { name: "Review request" })).toBeVisible();
   await expect.element(card.getByRole("button", { name: "Stop" })).toBeVisible();
   await checkNarrowActions("Stop");
+  const stop = card.getByRole("button", { name: "Stop", exact: true }).element();
+  const openWorker = card.getByRole("button", { name: "Open in Code" }).element();
+  expect(stop.compareDocumentPosition(openWorker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(card.getByRole("button", { name: "Stop", exact: true }).element()).not.toBeDisabled();
   await act(async () => receipt.resolve());
   await request.getByRole("button", { name: "Cancel" }).click();

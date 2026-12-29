@@ -311,6 +311,7 @@ function Details(
             onPress={() => act("approve")}
           />
         ) : null}
+        {stop}
         {job.phase === "launched" ? (
           <WorkerLink
             here={here}
@@ -339,15 +340,14 @@ function Details(
             onPress={() => act("check")}
           />
         ) : null}
-        {stop ??
-          (here ? null : (
-            <Button
-              label={proposed && !expired ? gt("Decline") : gt("Dismiss")}
-              tone="text"
-              disabled={pending}
-              onPress={() => act("dismiss")}
-            />
-          ))}
+        {stop === null && !here ? (
+          <Button
+            label={proposed && !expired ? gt("Decline") : gt("Dismiss")}
+            tone="text"
+            disabled={pending}
+            onPress={() => act("dismiss")}
+          />
+        ) : null}
       </Actions>
       {props.issue}
     </CardFrame>

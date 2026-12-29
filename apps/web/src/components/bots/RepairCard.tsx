@@ -270,6 +270,7 @@ export function RepairCard({
             {gt("Approve once")}
           </Button>
         )}
+        {running && stop}
         {job.phase === "launched" && worker && !here && (
           <BotWorkerActions
             home={thread}
@@ -300,13 +301,11 @@ export function RepairCard({
             {observation ? gt("Recheck") : gt("Check file")}
           </Button>
         )}
-        {running
-          ? stop
-          : !here && (
-              <Button size="pill" variant="ghost" disabled={busy} onClick={() => action("dismiss")}>
-                {proposed && !expired ? gt("Decline") : gt("Dismiss")}
-              </Button>
-            )}
+        {!running && !here && (
+          <Button size="pill" variant="ghost" disabled={busy} onClick={() => action("dismiss")}>
+            {proposed && !expired ? gt("Decline") : gt("Dismiss")}
+          </Button>
+        )}
       </div>
       {issue}
       {outcome && job.kept && learner && (

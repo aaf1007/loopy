@@ -203,6 +203,15 @@ function Card(props: MobileProofCardProps) {
             />
           </>
         ) : null}
+        {active ? (
+          <Button
+            tone="outline"
+            size="inline"
+            label={job.phase === "stopping" && job.reason ? gt("Retry stop") : gt("Stop")}
+            disabled={pending || (job.phase === "stopping" && !job.reason)}
+            onPress={() => void act("stop")}
+          />
+        ) : null}
         <WorkerLink
           here={here}
           origin={job.origin}
@@ -217,15 +226,6 @@ function Card(props: MobileProofCardProps) {
             job={job}
             after={proof.after}
             onRefresh={onRefresh}
-          />
-        ) : null}
-        {active ? (
-          <Button
-            tone="outline"
-            size="inline"
-            label={job.phase === "stopping" && job.reason ? gt("Retry stop") : gt("Stop")}
-            disabled={pending || (job.phase === "stopping" && !job.reason)}
-            onPress={() => void act("stop")}
           />
         ) : null}
         {confirmed || confirming

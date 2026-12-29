@@ -416,7 +416,6 @@ export function FixCard({
       )}
       {((!here && !proof && job.threadId) || active) && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {!here && !proof && job.threadId && actions()}
           {active && (
             <Button
               size="xs"
@@ -427,6 +426,7 @@ export function FixCard({
               {job.phase === "stopping" && job.reason ? gt("Retry stop") : gt("Stop")}
             </Button>
           )}
+          {!here && !proof && job.threadId && actions()}
         </div>
       )}
       {expanded && !active && !proposed && !confirmed && (

@@ -104,6 +104,13 @@ it("approves without opening the worker", async () => {
   expect(handlers.onOpenThread).not.toHaveBeenCalled();
 });
 
+it("keeps Stop in place as the worker thread arrives", () => {
+  using card = mount(view({ ...job, phase: "starting" }));
+  expect(card.buttons()).toEqual(["Scope and worktree", "Stop"]);
+  card.rerender(view(launched, "running"));
+  expect(card.buttons()).toEqual(["Scope and worktree", "Stop", "Open in Code"]);
+});
+
 it("lets the host's running state enable Stop even before the approval reply arrives", async () => {
   using card = mount(view(job));
   await card.tap("Approve once");
