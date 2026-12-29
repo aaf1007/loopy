@@ -122,6 +122,10 @@ export function mount(element: ReactNode) {
       [...container.querySelectorAll("button")].map(
         (candidate) => candidate.getAttribute("aria-label") ?? candidate.textContent,
       ),
+    labels: () =>
+      [...container.querySelectorAll("[aria-label]")].map((node) =>
+        node.getAttribute("aria-label"),
+      ),
     image: (name: string) => container.querySelector<HTMLImageElement>(`img[alt="${name}"]`),
     status: () => container.querySelector('[role="status"]')?.textContent,
     text: () => container.textContent ?? "",
