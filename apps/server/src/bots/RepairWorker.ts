@@ -134,6 +134,7 @@ export const make = Effect.gen(function* () {
   const changes = (jobs: readonly ProjectRepair[]) =>
     engine.streamDomainEvents.pipe(
       Stream.filter((e) => {
+        if (e.type === "thread.unarchived") return jobs.some((job) => job.threadId === e.threadId);
         if (e.type === "run.updated") return jobs.some((job) => job.runId === e.payload.id);
         if (e.type !== "turn-item.updated") return false;
         const item = e.payload;

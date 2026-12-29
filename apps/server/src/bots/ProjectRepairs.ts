@@ -268,12 +268,18 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
 
   const view = Effect.fn("ProjectRepairs.view")(function* (
     job: ProjectRepair,
-  ): Effect.fn.Return<RepairItem, BotError> {
-    const run = job.phase === "launched" ? yield* worker.current(job) : null;
+  ): Effect.fn.Return<RepairItem | null> {
+    const restricted = { phase: "restricted" as const, id: job.id, createdAt: job.createdAt };
+    const lookup =
+      job.phase === "launched" || (job.phase === "starting" && !jobs.preparing.has(job.id))
+        ? yield* worker.current(job).pipe(Effect.result)
+        : null;
+    if (lookup?._tag === "Failure") return { job: restricted, status: null };
+    const run = lookup?.success;
     const status = run?.status ?? null;
     if (run?.restricted || (yield* Effect.isFailure(authority.visible(job)))) {
-      if (job.phase !== "starting" && (!status || !repairRunActive(status))) return yield* denied();
-      return { job: { phase: "restricted", id: job.id, createdAt: job.createdAt }, status };
+      if (!repairRunActive(status) && (run || job.phase !== "starting")) return null;
+      return { job: restricted, status };
     }
     const { identity: _identity, providerRevision: _providerRevision, ...visible } = job;
     return { job: visible, status };
@@ -284,10 +290,16 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       Stream.make(undefined),
       Stream.merge(authority.changes, worker.changes(records)),
     ).pipe(
-      Stream.mapEffect(() =>
-        Effect.forEach(records, (job) => view(job).pipe(Effect.orElseSucceed(() => null)), {
-          concurrency: 2,
-        }),
+      Stream.switchMap(() =>
+        Stream.fromEffectSchedule(
+          Effect.forEach(records, view, { concurrency: 2 }),
+          readBackoff,
+        ).pipe(
+          Stream.takeUntil(
+            (rows) =>
+              !rows.some((item) => item?.job.phase === "restricted" && item.status === null),
+          ),
+        ),
       ),
       Stream.map((rows) => rows.filter((item) => item !== null)),
     );

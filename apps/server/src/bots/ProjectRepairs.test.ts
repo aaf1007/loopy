@@ -251,6 +251,11 @@ it.effect.each(["status refresh", "Stop"])(
       });
       yield* Deferred.await(dropped);
       assert.deepEqual(yield* store.get(id), starting);
+      const rows = restarted
+        .feed(request.origin)
+        .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      const hidden = { phase: "restricted" as const, id, createdAt: starting.createdAt };
+      assert.deepEqual(yield* rows, [{ job: hidden, status: null }]);
       assert.isTrue(yield* Effect.isFailure(restarted.action({ action: "dismiss", id })));
       assert.strictEqual(
         (yield* restarted.action({ action: "stop", id }).pipe(Effect.flip)).code,
@@ -260,6 +265,7 @@ it.effect.each(["status refresh", "Stop"])(
       state.offline = false;
       if (recovery === "Stop") {
         state.permission = false;
+        assert.deepEqual(yield* rows, [{ job: hidden, status: "running" }]);
         yield* restarted.action({ action: "stop", id });
         assert.strictEqual(state.stops, 1);
       } else {
@@ -334,21 +340,53 @@ it.effect("a second service cannot mistake an in-flight dispatch for a missing l
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect.each(["permission", "archive"])(
-  "a %s change hides details but leaves the original run stoppable",
+it.effect("a live feed recovers a dropped worker read without another status event", () =>
+  Effect.gen(function* () {
+    const { state, api, approve, resume, observe } = yield* setup;
+    yield* approve;
+    yield* resume;
+    const [launched] = yield* observe("launched");
+    const hidden = yield* Deferred.make<void>();
+    state.offline = true;
+    const feed = yield* api.feed(request.origin).pipe(
+      Stream.tap(([row]) =>
+        row?.job.phase === "restricted" ? Deferred.succeed(hidden, undefined) : Effect.void,
+      ),
+      Stream.take(2),
+      Stream.runCollect,
+      Effect.forkChild,
+    );
+    yield* Deferred.await(hidden);
+    state.offline = false;
+    yield* TestClock.adjust("1 second");
+    const [, restored] = yield* Fiber.join(feed);
+    assert.deepEqual(restored, [launched]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["permission", "archive", "offline"])(
+  "%s hides details but leaves the original run stoppable",
   (reason) =>
     Effect.gen(function* () {
       const { state, api, approve, id, resume, observe } = yield* setup;
       yield* approve;
       yield* resume;
       const [before] = yield* observe("launched");
-      if (reason === "archive") state.restricted = true;
+      if (reason === "offline") state.offline = true;
+      else if (reason === "archive") state.restricted = true;
       else state.permission = false;
       const rows = api.feed(request.origin).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
       assert.deepEqual(yield* rows, [
-        { job: { phase: "restricted", id, createdAt: before!.job.createdAt }, status: "running" },
+        {
+          job: { phase: "restricted", id, createdAt: before!.job.createdAt },
+          status: state.offline ? null : "running",
+        },
       ]);
       assert.isTrue(yield* Effect.isFailure(api.action({ action: "dismiss", id })));
+      if (state.offline) {
+        state.offline = false;
+        state.restricted = true;
+      }
       yield* api.action({ action: "stop", id });
       assert.strictEqual(state.stops, 1);
       state.status = "completed";
