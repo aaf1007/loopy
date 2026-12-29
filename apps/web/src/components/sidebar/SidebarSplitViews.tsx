@@ -41,7 +41,11 @@ import {
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { resolveRunCompletion, useCheckoutRuns, type CheckoutRuns } from "./checkoutRuns";
+import {
+  resolveRunCompletion,
+  type CheckoutRuns,
+} from "@t3tools/client-runtime/state/checkout-runs";
+import { useCheckoutRuns } from "./checkoutRuns";
 
 interface Props {
   threads: readonly EnvironmentThreadShell[];

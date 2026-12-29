@@ -1,3 +1,14 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  createCheckoutRunsAtom,
+  NO_CHECKOUT_RUNS,
+  resolveRunCompletion,
+  type RunCompletion,
+} from "@t3tools/client-runtime/state/checkout-runs";
+
+import { environmentPresentations } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
+import { environmentShell } from "../../state/shell";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
 import {
@@ -162,11 +173,39 @@ export const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListV2Status, StatusLa
     iconTintClassName: "accent-warning-foreground",
   },
 };
-const DONE_STATUS_LABEL: StatusLabel = {
-  label: msg("Done", { $context: "thread status, turn finished" }),
-  icon: "checkmark.circle",
-  className: "text-adaptive-emerald-700-300",
-  iconTintClassName: "accent-adaptive-emerald-700-300",
+const checkoutRunsAtom = createCheckoutRunsAtom({
+  serverConfigsAtom: environmentPresentations.serverConfigsAtom,
+  statusAtom: environmentShell.statusAtom,
+  server: serverEnvironment,
+});
+
+const warning = {
+  icon: "exclamationmark.circle",
+  className: "text-warning-foreground",
+  iconTintClassName: "accent-warning-foreground",
+} as const;
+const completionLabels: Record<RunCompletion, StatusLabel> = {
+  done: {
+    label: msg("Done", { $context: "thread status, turn finished" }),
+    icon: "checkmark.circle",
+    className: "text-adaptive-emerald-700-300",
+    iconTintClassName: "accent-adaptive-emerald-700-300",
+  },
+  complete: {
+    label: msg("Run complete"),
+    icon: "checkmark.circle",
+    className: "text-foreground-muted",
+    iconTintClassName: "accent-foreground-muted",
+  },
+  working: {
+    label: msg("Working", { $context: "thread status" }),
+    icon: "circle.dashed",
+    className: "text-adaptive-sky-600-400",
+    iconTintClassName: "accent-adaptive-sky-600-400",
+  },
+  failed: { label: msg("Checkout failed"), ...warning },
+  stale: { label: msg("Recheck needed"), ...warning },
+  unavailable: { label: msg("Evidence unavailable"), ...warning },
 };
 
 // DM Sans has no tabular figures, so a ticking timer in it reflows the row every second.
@@ -885,6 +924,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const rawStatus = resolveThreadListV2Status(thread);
   const status = resolveThreadListV2RowStatus(thread);
   const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
+  const completion = useAtomValue(isUnread ? checkoutRunsAtom : NO_CHECKOUT_RUNS, (runs) =>
+    resolveRunCompletion(thread, runs),
+  );
   const workingLabel = STATUS_LABEL_BY_STATUS[status];
   const showsWoke = status === "ready" && props.wokeAt !== null;
   const statusEntry =
@@ -893,7 +935,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           ...workingLabel,
           label: msg("Goal", { $context: "thread status, working toward a goal" }),
         }
-      : workingLabel) ?? (isUnread ? DONE_STATUS_LABEL : undefined);
+      : workingLabel) ?? (isUnread ? completionLabels[completion] : undefined);
   const statusLabel = statusEntry && {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),

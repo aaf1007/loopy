@@ -123,7 +123,11 @@ import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
-import { resolveRunCompletion, useCheckoutRuns, type RunCompletion } from "./checkoutRuns";
+import {
+  resolveRunCompletion,
+  type RunCompletion,
+} from "@t3tools/client-runtime/state/checkout-runs";
+import { useCheckoutRuns } from "./checkoutRuns";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";

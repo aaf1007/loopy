@@ -1,4 +1,4 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import {
   type BotCheckoutStatus,
   EnvironmentId,
@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { type CheckoutRuns, resolveRunCompletion } from "./checkoutRuns";
+import { type CheckoutRuns, resolveRunCompletion } from "./checkoutRuns.ts";
 
 const environmentId = EnvironmentId.make("shop");
 const id = ThreadId.make("worker");

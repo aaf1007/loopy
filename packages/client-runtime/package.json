@@ -291,6 +291,10 @@
       "types": "./src/delayedStatus.ts",
       "default": "./src/delayedStatus.ts"
     },
+    "./state/checkout-runs": {
+      "types": "./src/state/checkoutRuns.ts",
+      "default": "./src/state/checkoutRuns.ts"
+    },
     "./state/connections": {
       "types": "./src/state/connections.ts",
       "default": "./src/state/connections.ts"
