@@ -6,7 +6,7 @@ import { CheckoutRun } from "./checkout.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2RunStatus } from "./orchestrationV2.ts";
 import { isProviderAvailable, type ServerProvider } from "./server.ts";
-import { FixOrigin } from "./privateFixes.ts";
+import { ApprovalDevice, FixOrigin } from "./privateFixes.ts";
 import { ProjectCheck, ProjectObservation } from "./projectChecks.ts";
 
 const { source: _source, ...image } = ChatImageAttachment.fields;
@@ -24,6 +24,7 @@ export const ProjectRepair = Schema.Struct({
   ...RepairProposal.fields,
   id: CheckoutRun.fields.id,
   createdAt: IsoDateTime,
+  approvedByDevice: Schema.optionalKey(ApprovalDevice),
   expiresAt: IsoDateTime,
   projectTitle: Schema.String,
   workspaceRoot: Schema.String,

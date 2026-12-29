@@ -93,7 +93,7 @@ const setup = Effect.gen(function* () {
   const api = yield* Repairs.make(inputs);
   const create = api.action({ action: "propose", request });
   const { id } = yield* create;
-  const approve = api.action({ action: "approve", id });
+  const approve = api.action({ action: "approve", id }, "mobile");
   const resume = Deferred.succeed(proceed, undefined);
   const observe = (phase: ProjectRepair["phase"]) =>
     api.feed(request.origin).pipe(
@@ -116,18 +116,30 @@ const setup = Effect.gen(function* () {
 
 it.effect("claims once, shows the original run, and checks only a completed worker", () =>
   Effect.gen(function* () {
-    const { state, api, approve, id, resume, observe } = yield* setup;
-    const claims = yield* Effect.all([Effect.result(approve), Effect.result(approve)], {
-      concurrency: 2,
-    });
+    const { state, api, id, resume, observe, inputs } = yield* setup;
+    const clients = ["desktop", "mobile"] as const;
+    const claims = yield* Effect.forEach(
+      clients,
+      (device) => Effect.result(api.action({ action: "approve", id }, device)),
+      { concurrency: 2 },
+    );
     assert.lengthOf(
       claims.filter((r) => r._tag === "Success"),
       1,
     );
+    const winner = clients[claims.findIndex((r) => r._tag === "Success")];
+    assert.propertyVal((yield* observe("starting"))[0]!.job, "approvedByDevice", winner);
     yield* resume;
     const [item] = yield* observe("launched");
     assert.strictEqual(item?.status, "running");
     assert.notProperty(item?.job, "providerRevision");
+    const restarted = yield* Repairs.make(inputs);
+    const retry = yield* restarted.action({ action: "approve", id }, "tablet").pipe(Effect.flip);
+    assert.strictEqual(retry.code, "conflict");
+    const rows = yield* restarted
+      .feed(request.origin)
+      .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+    assert.propertyVal(rows[0]!.job, "approvedByDevice", winner);
     assert.strictEqual(state.attempts, 1);
     const check = api.action({ action: "check", id });
     assert.isTrue(yield* Effect.isFailure(check));
@@ -145,6 +157,20 @@ it.effect("claims once, shows the original run, and checks only a completed work
       yield* api.feed(request.origin).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       [],
     );
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("ignores a device supplied with a proposal or an unattributed approval", () =>
+  Effect.gen(function* () {
+    const { api, id, observe, resume } = yield* setup;
+    yield* api.action({ action: "dismiss", id });
+    const forged = { ...request, approvedByDevice: "desktop" };
+    const next = yield* api.action({ action: "propose", request: forged });
+    assert.notProperty((yield* observe("pending"))[0]!.job, "approvedByDevice");
+    const approval = { action: "approve" as const, id: next.id, approvedByDevice: "tablet" };
+    yield* api.action(approval);
+    yield* resume;
+    assert.notProperty((yield* observe("launched"))[0]!.job, "approvedByDevice");
   }).pipe(Effect.provide(layer)),
 );
 

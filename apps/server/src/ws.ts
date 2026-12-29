@@ -108,6 +108,7 @@ import {
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
+  ApprovalDevice,
   BotError,
   WS_METHODS,
   WsRpcGroup,
@@ -1474,6 +1475,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
   },
 );
 
+const isApprovalDevice = Schema.is(ApprovalDevice);
 const watchUnavailable = () =>
   new BotError({ code: "unsupported", message: "Assignments are unavailable." });
 const repairUnavailable = () =>
@@ -1494,6 +1496,9 @@ export const layerWsRpc = (
   Layer.effectContext(
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
+      const approvalDevice = isApprovalDevice(currentSession.deviceType)
+        ? currentSession.deviceType
+        : undefined;
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const intakeContext = yield* Effect.context<
@@ -2474,9 +2479,10 @@ export const layerWsRpc = (
         [WS_METHODS.morningReview]: privateFixes.morningReview,
         [WS_METHODS.watchProject]: watches?.feed ?? (() => Stream.fail(watchUnavailable())),
         [WS_METHODS.watchProjectAction]: watches?.action ?? (() => Effect.fail(watchUnavailable())),
-        [WS_METHODS.repairAction]: repairs?.action ?? (() => Effect.fail(repairUnavailable())),
+        [WS_METHODS.repairAction]: (input) =>
+          repairs?.action(input, approvalDevice) ?? Effect.fail(repairUnavailable()),
         [WS_METHODS.repairFeed]: repairs?.feed ?? (() => Stream.fail(repairUnavailable())),
-        [WS_METHODS.privateFixAction]: privateFixes.action,
+        [WS_METHODS.privateFixAction]: (input) => privateFixes.action(input, approvalDevice),
         [WS_METHODS.privateFixFeed]: privateFixes.feed,
         [WS_METHODS.privateFixWork]: privateFixes.work,
         [WS_METHODS.privateFixTry]: privateFixes.preview,

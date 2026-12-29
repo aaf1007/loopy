@@ -1,5 +1,6 @@
 import {
   BotError,
+  type ApprovalDevice,
   type AuthEnvironmentScope,
   type BotDirectory,
   type BotSummary,
@@ -11,12 +12,14 @@ import {
   type ProjectRepair,
   type RepairAction,
   type RepairItem,
+  RepairProposal,
   type RepairReceipt,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { denied } from "./checkout/FixAuthority.ts";
 import { conflict } from "./checkout/FixStore.ts";
@@ -134,11 +137,19 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     );
   });
 
-  const approve = Effect.fn("ProjectRepairs.approve")(function* (job: ProjectRepair) {
+  const approve = Effect.fn("ProjectRepairs.approve")(function* (
+    job: ProjectRepair,
+    approvedByDevice?: ApprovalDevice,
+  ) {
     if (job.phase !== "pending") return yield* conflict();
     yield* confirm(job);
     const start = yield* jobs.save(
-      { ...job, phase: "starting", threadId: ThreadId.make("repair-" + job.id) },
+      {
+        ...job,
+        ...(approvedByDevice ? { approvedByDevice } : {}),
+        phase: "starting",
+        threadId: ThreadId.make("repair-" + job.id),
+      },
       "pending",
     );
     yield* dispatch(start).pipe(
@@ -154,6 +165,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
 
   const action = Effect.fn("ProjectRepairs.action")(function* (
     input: RepairAction,
+    device?: ApprovalDevice,
   ): Effect.fn.Return<RepairReceipt, BotError> {
     if (input.action === "propose") {
       const request = input.request;
@@ -175,7 +187,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       const id = yield* random.uuidV4();
       yield* jobs.save(
         {
-          ...request,
+          ...Struct.pick(request, Struct.keys(RepairProposal.fields)),
           ...access,
           ...base,
           id,
@@ -196,7 +208,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     // A supervisor still needs to interrupt the exact original run after access to its contents changes.
     if (input.action !== "stop") yield* authority.visible(job);
     if (input.action === "approve") {
-      yield* approve(job);
+      yield* approve(job, device);
     } else if (input.action === "stop") {
       yield* lock.withPermits(1)(
         Effect.gen(function* () {
