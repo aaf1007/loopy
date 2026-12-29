@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import type { IncomingShareDraft } from "../sharing/incoming-share-model";
-import { undoComposerDraftMergeState, type ComposerDraft } from "../../state/use-composer-drafts";
+import {
+  mergeComposerDraftContentState,
+  undoComposerDraftMergeState,
+  type ComposerDraft,
+} from "../../state/use-composer-drafts";
 import {
   makeIncomingShareImports,
   type ShareImportDeps,
@@ -540,6 +544,83 @@ describe("incoming share imports", () => {
     expect(deps.release).not.toHaveBeenCalled();
     expect(deps.mergeIntoDraft).not.toHaveBeenCalled();
   });
+
+  it("does not let a stale phase listener revive a superseded project choice", async () => {
+    const first = Promise.withResolvers<"created">();
+    const { deps, imports, watch } = setup({
+      reserve: vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue("existing"),
+    });
+    const original = importTarget();
+    const stale = importTarget({
+      draftKey: "draft-b",
+      destination: { ...destination, projectId: "other" },
+    });
+    const latest = importTarget();
+    const a = watch(original);
+    const b = watch(stale);
+    const next = watch(latest);
+    first.resolve("created");
+    await imports.settled(latest);
+    a.unmount();
+    b.unmount();
+    expect(next.phase()).toBe("done");
+    expect(deps.mergeIntoDraft).toHaveBeenCalledExactlyOnceWith("draft-a", expect.anything());
+    expect(deps.consume).toHaveBeenCalledOnce();
+    expect(deps.release).not.toHaveBeenCalled();
+    expect(deps.onImportFailure).not.toHaveBeenCalled();
+  });
+
+  it.each(["replace", "remove"])(
+    "recovers only the original draft after a forced route %s during an attachment write",
+    async (action) => {
+      const published = Promise.withResolvers<void>();
+      const writing = Promise.withResolvers<void>();
+      const { deps, drafts, imports, watch, inbox } = setup();
+      const original = importTarget();
+      inbox.set(original.shareId, share([fileAttachment("image")]));
+      vi.mocked(deps.reserve).mockImplementation(async (id, project) => {
+        const saved = inbox.get(id);
+        if (!saved) throw new Error("missing");
+        if (saved.destination && saved.destination.projectId !== project.projectId) {
+          throw new Error("reserved");
+        }
+        inbox.set(id, { ...saved, destination: project });
+        return saved.destination ? "existing" : "created";
+      });
+      vi.mocked(deps.mergeIntoDraft).mockImplementation(async (key, content) => {
+        const next = mergeComposerDraftContentState(Object.fromEntries(drafts), key, content);
+        const draft = next[key];
+        if (!draft) throw new Error("draft missing");
+        drafts.set(key, draft);
+        published.resolve();
+        await writing.promise;
+        return { skippedAttachmentCount: 0 };
+      });
+      const first = watch(original);
+      await published.promise;
+      first.unmount();
+      const leaving = action === "remove" ? imports.prune(new Set()) : undefined;
+      const other = importTarget({
+        draftKey: "draft-b",
+        destination: { ...destination, projectId: "other" },
+      });
+      const second = watch(other);
+      writing.resolve();
+      await Promise.all([leaving, imports.settled(other)]);
+      expect(second.phase()).toBe("failed");
+      expect(deps.consume).not.toHaveBeenCalled();
+      expect(deps.release).not.toHaveBeenCalled();
+      expect(drafts.has(other.draftKey)).toBe(false);
+      expect(drafts.get(original.draftKey)?.importedShareIds).toEqual([original.shareId]);
+      second.unmount();
+      await imports.cancel(other);
+      const recovered = watch(original);
+      await imports.settled(original);
+      expect(recovered.phase()).toBe("done");
+      expect(deps.consume).toHaveBeenCalledExactlyOnceWith(original.shareId);
+      expect(drafts.get(original.draftKey)?.attachments).toHaveLength(1);
+    },
+  );
 
   it("a route switching drafts abandons the in-flight import", async () => {
     const reserved = Promise.withResolvers<"created">();

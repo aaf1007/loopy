@@ -115,8 +115,7 @@ interface Entry {
   readonly target: ShareImportTarget;
   phase: ShareImportPhase;
   readonly controller: AbortController;
-  /** Set when another draft of the same route took over before this import finished. */
-  superseded: boolean;
+  readonly phaseAtom: Atom.Atom<ShareImportPhase>;
   /** Set when the route left while a failed import still waits for retry or cancel. */
   detached: boolean;
   run: Promise<void>;
@@ -183,16 +182,11 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
     ),
   );
 
-  function notify(entry: Entry): void {
-    // Listeners rebuild their node, which re-registers them; iterate a copy.
-    for (const listener of Array.from(entry.listeners)) listener();
-  }
-
   function advance(entry: Entry, event: ShareImportEvent): void {
     const next = transitionShareImport(entry.phase, event);
     if (next === entry.phase) return;
     entry.phase = next;
-    notify(entry);
+    for (const listener of entry.listeners) listener();
   }
 
   function settle(key: string, entry: Entry): void {
@@ -202,14 +196,6 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
   async function runImport(key: string, entry: Entry): Promise<void> {
     const { signal } = entry.controller;
     const { shareId, destination, draftKey } = entry.target;
-    // A phase atom node of a superseded import may still be cached; rebuilding
-    // it lets a route that switches back start over instead of showing the
-    // abandoned import's last phase.
-    const stopped = () => {
-      if (!signal.aborted) return false;
-      if (entry.superseded) notify(entry);
-      return true;
-    };
     try {
       // A new project can be chosen before Back finishes releasing the old reservation.
       // The inbox queues individual writes, so reserving immediately could overtake that release.
@@ -226,7 +212,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       }
       if (previous.length) {
         await Promise.all(previous.map((other) => other.run));
-        if (stopped()) return;
+        if (signal.aborted) return;
       }
       for (const other of entries.values()) {
         if (other.target.shareId === shareId && other.phase === "failed" && other.reservedFor) {
@@ -237,7 +223,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       }
       const reservation = await deps.reserve(shareId, destination);
       entry.reservedFor = destination;
-      if (stopped()) {
+      if (signal.aborted) {
         // Back can race the first durable write. An earlier or shared reservation
         // may already protect an attachment in a recovered project draft.
         if (
@@ -273,7 +259,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
         // persisting rejects.
         entry.merged = deps.readDraft(draftKey);
       }
-      if (stopped()) return;
+      if (signal.aborted) return;
       advance(entry, "attached");
       await deps.consume(shareId);
       entry.consumed = true;
@@ -293,7 +279,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       advance(entry, "consumed");
       entry.backup = null;
       settle(key, entry);
-      if (stopped()) return;
+      if (signal.aborted) return;
       const warnings = [...share.warnings, ...selected.warnings];
       if (skippedAttachmentCount > 0) {
         warnings.push(
@@ -307,7 +293,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       }
       if (warnings.length > 0) deps.onWarnings(warnings);
     } catch (error) {
-      if (stopped()) return;
+      if (signal.aborted) return;
       advance(entry, "failed");
       deps.onImportFailure(entry.target, error);
     }
@@ -330,7 +316,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
     entries.delete(key);
   }
 
-  function start(target: ShareImportTarget): Entry {
+  function start(target: ShareImportTarget, phaseAtom: Atom.Atom<ShareImportPhase>): Entry {
     const key = keyOf(target);
     const existing = entries.get(key);
     if (existing) return existing;
@@ -338,7 +324,6 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
     // its next step and no longer reports failures.
     for (const [otherKey, other] of entries) {
       if (other.target.flowKey === target.flowKey && isShareImportInFlight(other.phase)) {
-        other.superseded = true;
         abandon(otherKey, other);
       }
     }
@@ -346,7 +331,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
       target,
       phase: "idle",
       controller: new AbortController(),
-      superseded: false,
+      phaseAtom,
       detached: false,
       run: Promise.resolve(),
       backup: null,
@@ -401,15 +386,20 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
   }
 
   return {
-    phaseAtom: Atom.family((target: ShareImportTarget) =>
-      Atom.make((get): ShareImportPhase => {
-        const entry = start(target);
-        const rebuild = () => get.refreshSelf();
-        entry.listeners.add(rebuild);
-        get.addFinalizer(() => entry.listeners.delete(rebuild));
+    phaseAtom(target: ShareImportTarget): Atom.Atom<ShareImportPhase> {
+      // A → B → A can happen before the first write settles. Reuse the active
+      // attempt's atom only, so returning to A never revives its cancelled attempt.
+      const current = entries.get(keyOf(target));
+      if (current) return current.phaseAtom;
+      const phaseAtom: Atom.Atom<ShareImportPhase> = Atom.make((get): ShareImportPhase => {
+        const entry = start(target, phaseAtom);
+        const publish = () => get.setSelf(entry.phase);
+        entry.listeners.add(publish);
+        get.addFinalizer(() => entry.listeners.delete(publish));
         return entry.phase;
-      }).pipe(Atom.withLabel("mobile:incoming-share-import")),
-    ),
+      }).pipe(Atom.withLabel("mobile:incoming-share-import"));
+      return phaseAtom;
+    },
     /**
      * Whether an import for this route is still running, including one whose
      * target the screen no longer renders.
