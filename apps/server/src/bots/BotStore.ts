@@ -133,7 +133,7 @@ export const makeBotStore = Effect.gen(function* () {
         : yield* sql`UPDATE bot_profiles SET revision=${next.revision}, profile_json=${value}
           WHERE id=${next.id} AND revision=${next.revision - 1} RETURNING id`;
     if (rows.length === 0) return yield* conflict();
-    yield* notify;
+    yield* sql.afterCommit(notify);
     return { id: next.id, revision: next.revision };
   }, Effect.mapError(storageError));
   const connector = Effect.fn("BotStore.connector")(function* (id: string) {

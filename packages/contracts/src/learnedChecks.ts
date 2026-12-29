@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { IsoDateTime, NonNegativeInt, ProjectId } from "./baseSchemas.ts";
+import { IsoDateTime, NonNegativeInt, PositiveInt, ProjectId } from "./baseSchemas.ts";
 import { BotGet } from "./bots.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ProjectCheck, ProjectObservation } from "./projectChecks.ts";
@@ -91,6 +91,12 @@ export const LearnedCheckAction = Schema.Union([
   // "check" reads the project once. "renew" also approves the check under the current conditions.
   Schema.Struct({ ...Target, action: Schema.Literal("check"), version: Id }),
   Schema.Struct({ ...Target, action: Schema.Literal("renew"), version: Id, setupId: Digest }),
+  Schema.Struct({
+    ...Target,
+    action: Schema.Literal("forgetProject"),
+    projectId: ProjectId,
+    botRevision: PositiveInt,
+  }),
   Schema.Struct({ ...Target, action: Schema.Literals(["pause", "resume"]) }),
 ]);
 export type LearnedCheckAction = typeof LearnedCheckAction.Type;

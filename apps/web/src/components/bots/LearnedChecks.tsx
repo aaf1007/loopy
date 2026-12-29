@@ -1,4 +1,5 @@
 import {
+  type BotDocument,
   type EnvironmentId,
   type LearnedCheck,
   LearnedCheckText,
@@ -351,7 +352,14 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
         </p>
       )}
       {seen && (
-        <p role="status" className="text-xs">
+        <p
+          role="status"
+          className={
+            seen.passed
+              ? "text-xs font-medium text-success-foreground"
+              : "text-xs font-medium text-warning-foreground"
+          }
+        >
           {seen.passed
             ? gt("File check passed at {time}", { time: time(seen.checkedAt) })
             : gt("File check failed at {time}", { time: time(seen.checkedAt) })}
@@ -419,17 +427,111 @@ function SavedCheck({ check, bot, learned }: { check: Saved; bot: string; learne
   );
 }
 
+type MemoryProject = { id: ProjectId; title: string; workspaceRoot: string };
+
+function ForgetProject({
+  profile,
+  projects,
+  checks,
+  learned,
+}: {
+  profile: BotDocument;
+  projects: readonly MemoryProject[];
+  checks: readonly Saved[];
+  learned: Learned;
+}) {
+  const gt = useGT();
+  const [selected, select] = useState<ProjectId | null>(null);
+  const active = profile.notes.filter((note) => note.status === "active");
+  const ids = new Set(
+    [...active, ...checks].map((item) => item.projectId).filter((id) => id !== null),
+  );
+  if (!ids.size) return null;
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer font-medium">{gt("Forget project")}</summary>
+      {[...ids].map((id) => {
+        const project = projects.find((p) => p.id === id);
+        const notes = active.filter((n) => n.projectId === id).length;
+        const saved = checks.filter((c) => c.projectId === id).length;
+        return (
+          <div key={id} className="mt-2 grid gap-1.5 rounded-xl bg-muted p-3">
+            <p className="font-medium">{project?.title ?? gt("Unavailable project")}</p>
+            <p className="text-xs text-muted-foreground wrap-anywhere">
+              <bdi dir="ltr">{project?.workspaceRoot ?? id}</bdi>
+            </p>
+            {selected === id ? (
+              <>
+                <p>
+                  {gt(
+                    "Stop {bot} using this project’s saved notes ({notes}) and checks ({checks})? You can restore them individually. Other projects and bot-wide notes stay as they are.",
+                    { bot: profile.name, notes, checks: saved },
+                  )}
+                </p>
+                {notes > 0 && (
+                  <p className="text-xs">
+                    {gt(
+                      "Changing saved notes updates the bot. You may need to review existing approvals again.",
+                    )}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    variant="outline"
+                    size="pill"
+                    disabled={learned.pending}
+                    onClick={() => select(null)}
+                  >
+                    {gt("Cancel")}
+                  </Button>
+                  <Button
+                    variant="ghost-destructive"
+                    size="pill"
+                    disabled={learned.pending}
+                    onClick={() =>
+                      void learned.submit({
+                        action: "forgetProject",
+                        projectId: id,
+                        botRevision: profile.revision,
+                      })
+                    }
+                  >
+                    {gt("Forget saved items")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={learned.pending}
+                  onClick={() => select(id)}
+                >
+                  {gt("Review items")}
+                </Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 export function BotChecks({
   environmentId,
-  botId,
+  profile,
+  projects,
 }: {
   environmentId: EnvironmentId;
-  botId: string;
+  profile: BotDocument;
+  projects: readonly MemoryProject[];
 }) {
+  const { id: botId, name: bot } = profile;
   const gt = useGT();
   const id = useId();
   const learned = useLearnedChecks(environmentId, botId);
-  const bot = useBotName(environmentId, botId);
   const { data, pending, submit } = learned;
   if (!learned.available) return null;
   const suggested: Suggested[] = [];
@@ -482,6 +584,13 @@ export function BotChecks({
               {gt("No saved checks. Keep a passing project repair to review one.")}
             </p>
           )}
+          <ForgetProject
+            key={JSON.stringify([botId, profile.revision, data.revision])}
+            profile={profile}
+            projects={projects}
+            learned={learned}
+            checks={active}
+          />
           {past.length > 0 && (
             <details>
               <summary className="cursor-pointer text-sm font-medium">

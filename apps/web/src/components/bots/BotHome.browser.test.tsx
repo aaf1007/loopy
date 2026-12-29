@@ -1463,6 +1463,27 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
     version,
     setupId: changedSetup.id,
   });
+  await memory.getByRole("button", { name: "Cancel", exact: true }).click();
+  const forget = memory.getByText("Forget project", { exact: true });
+  await forget.click();
+  await button("Review items").click();
+  await expect.element(memory.getByText(/Stop Bolt using/)).toBeVisible();
+  await memory.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.element(button("Forget saved items")).not.toBeInTheDocument();
+  expect(changes.at(-1)?.action).toBe("renew");
+  await button("Review items").click();
+  await act(async () => publish([{ ...saved, text: "Newer wording" }]));
+  await expect.element(button("Forget saved items")).not.toBeInTheDocument();
+  await forget.click();
+  await button("Review items").click();
+  await button("Forget saved items").click();
+  expect(changes.at(-1)).toEqual({
+    ...target,
+    action: "forgetProject",
+    revision: state.revision,
+    projectId: PROJECT_ID,
+    botRevision: document.revision,
+  });
   await act(async () => publish([{ ...ref, status: "declined", version }]));
   await expect.element(memory.getByText("No saved checks.", { exact: false })).toBeVisible();
   await memory.getByText("Forgotten and unsaved checks (1)").click();

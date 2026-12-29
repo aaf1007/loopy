@@ -224,7 +224,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
           <ul>{archived.map(row)}</ul>
         </details>
       )}
-      <BotChecks environmentId={environmentId} botId={document.id} />
+      <BotChecks environmentId={environmentId} profile={document} projects={projects} />
     </>
   );
 }

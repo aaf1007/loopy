@@ -58,7 +58,10 @@ type NoteChange =
       "baseSha" | "revision" | "passedAt"
     >)
   | { action: "edit" | "forget" | "restore" | "reconsider"; version: string };
-export type LearnedChange = NoteChange | { action: "pause" | "resume" };
+export type LearnedChange =
+  | NoteChange
+  | { action: "pause" | "resume" }
+  | { action: "forgetProject"; projectId: ProjectId; botRevision: number };
 
 const decode = Schema.decodeEffect(Schema.fromJsonString(Learned));
 const encode = Schema.encodeEffect(Schema.fromJsonString(Learned));
@@ -199,7 +202,22 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
       const current = yield* read(id);
       if (current.revision !== revision) return yield* conflict();
       let next: Learned = { ...current, revision: revision + 1 };
-      if ("ref" in input || "version" in input) {
+      if (input.action === "forgetProject") {
+        const profile = yield* store.profile(id);
+        if (profile.revision !== input.botRevision) return yield* conflict();
+        const selected = (entry: { projectId: ProjectId | null; status: string }) =>
+          entry.projectId === input.projectId && entry.status === "active";
+        const archive = <T extends { projectId: ProjectId | null; status: string }>(note: T) =>
+          selected(note) ? { ...note, status: "archived" as const } : note;
+        if (profile.notes.some(selected)) {
+          yield* store.saveProfile({
+            ...profile,
+            revision: profile.revision + 1,
+            notes: profile.notes.map(archive),
+          });
+        } else if (!current.notes.some(selected)) return yield* conflict();
+        next = { ...next, notes: current.notes.map(archive) };
+      } else if ("ref" in input || "version" in input) {
         const notes = applyLearnedChange(current.notes, input, version, at);
         if (!notes) return yield* conflict();
         next = { ...next, notes };

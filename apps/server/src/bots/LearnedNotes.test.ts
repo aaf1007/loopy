@@ -169,3 +169,80 @@ it.live("withholds an approved check once a connector the bot uses changes", () 
     assert.isFalse(yield* recalled(id, shop));
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect(
+  "forgets a project's notes and checks together, without affecting global notes, a twin or another bot",
+  () =>
+    Effect.gen(function* () {
+      const { bots, id, other, accept, access } = yield* setup;
+      yield* accept(0);
+      yield* bots.changeLearned(
+        { id, revision: 1 },
+        {
+          action: "accept",
+          ref: { ...ref, projectId: twin, key: "f".repeat(64) },
+          access: (yield* bots.learnedAccess(id, twin))!.access,
+          verify: Effect.void,
+        },
+        "Twin project",
+      );
+      yield* bots.changeLearned(
+        { id: other, revision: 0 },
+        { action: "accept", ref, access: yield* access, verify: Effect.void },
+        "Another bot",
+      );
+      for (const projectId of [null, shop, twin]) {
+        const { revision } = yield* bots.get(id);
+        yield* bots.write({
+          id,
+          revision,
+          type: "memory",
+          change: { action: "remember", text: "Saved note", projectId, sourceThreadId: null },
+        });
+      }
+      const { revision: botRevision } = yield* bots.get(id);
+      const forget = { action: "forgetProject" as const, projectId: shop, botRevision };
+      const stale = yield* bots
+        .changeLearned({ id, revision: 2 }, { ...forget, botRevision: botRevision - 1 })
+        .pipe(Effect.flip);
+      assert.strictEqual(stale.code, "conflict");
+      assert.strictEqual(
+        (yield* bots.changeLearned({ id, revision: 1 }, forget).pipe(Effect.flip)).code,
+        "conflict",
+      );
+      assert.ok((yield* bots.get(id)).notes.every((n) => n.status === "active"));
+      assert.ok((yield* bots.readLearned(id)).notes.every((n) => n.status === "active"));
+      yield* bots.changeLearned({ id, revision: 2 }, forget);
+      const { notes, revision } = yield* bots.get(id);
+      assert.deepEqual(
+        notes.map((n) => [n.projectId, n.status]),
+        [
+          [twin, "active"],
+          [shop, "archived"],
+          [null, "active"],
+        ],
+      );
+      const saved = (yield* bots.readLearned(id)).notes;
+      assert.deepEqual(
+        saved.map((n) => [n.projectId, n.status]),
+        [
+          [twin, "active"],
+          [shop, "archived"],
+        ],
+      );
+      assert.strictEqual((yield* bots.readLearned(other)).notes[0]!.status, "active");
+      yield* bots.changeLearned(
+        { id, revision: 3 },
+        { action: "restore", version: saved[1]!.version },
+      );
+      assert.strictEqual((yield* bots.get(id)).revision, revision);
+      yield* bots.write({
+        type: "memory",
+        id,
+        revision,
+        change: { action: "restore", version: notes[1]!.version },
+      });
+      assert.ok((yield* bots.get(id)).notes.every((n) => n.status === "active"));
+      assert.ok((yield* bots.readLearned(id)).notes.every((n) => n.status === "active"));
+    }).pipe(Effect.provide(layer)),
+);
