@@ -49,6 +49,7 @@ export const make = Effect.gen(function* () {
       updates.invalidate([
         fixLocationKey(job.origin),
         "work:" + job.projectId,
+        "kept",
         ...(job.origin.kind === "home" ? ["homes"] : []),
         ...(job.threadId ? ["thread:" + job.threadId] : []),
       ]),
@@ -100,6 +101,13 @@ export const make = Effect.gen(function* () {
       payload: string;
     }>`SELECT payload FROM private_fixes WHERE project_id=${projectId}
       AND worker_id IS NOT NULL AND phase NOT IN ('dismissed','kept','stopped') ORDER BY updated_at DESC LIMIT 50`;
+    return yield* Effect.forEach(rows, (row) => decode(row.payload));
+  }, Effect.mapError(mapError));
+  const kept = Effect.fn("FixStore.kept")(function* (botId: string) {
+    const rows = yield* sql<{ payload: string }>`SELECT payload FROM private_fixes
+      WHERE phase='kept'
+        AND COALESCE(json_extract(payload,'$.worker.id'),json_extract(payload,'$.origin.id'))=${botId}
+      ORDER BY updated_at DESC,rowid DESC LIMIT 8`;
     return yield* Effect.forEach(rows, (row) => decode(row.payload));
   }, Effect.mapError(mapError));
   const create = Effect.fn("FixStore.create")(function* (job: FixJob) {
@@ -155,6 +163,8 @@ export const make = Effect.gen(function* () {
     create,
     change,
     recover,
+    kept,
+    keptChanges: updates.stream(["kept"], Effect.void),
     homes: updates.stream(["homes"], latestHomeJobs()),
     projectWork: (id: ProjectId) => updates.stream(["work:" + id], inProject(id)),
     observe: (location: FixLocation) => updates.stream([fixLocationKey(location)], at(location)),

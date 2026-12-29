@@ -21,6 +21,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { denied } from "./checkout/FixAuthority.ts";
 import { conflict } from "./checkout/FixStore.ts";
 import type * as Authority from "./RepairAuthority.ts";
+import { fileTest, keptCheck } from "./LearnedNotes.ts";
 import type * as Checks from "./ProjectChecks.ts";
 import * as Store from "./RepairStore.ts";
 import type * as Worker from "./RepairWorker.ts";
@@ -152,6 +153,44 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     );
   }, Effect.uninterruptible);
 
+  const verify = Effect.fn("ProjectRepairs.verify")(function* (job: ProjectRepair) {
+    if (!job.check || !job.worktreePath || job.phase !== "launched") return yield* conflict();
+    const run = yield* worker.current(job);
+    if (run.restricted || run.status !== "completed") return yield* conflict();
+    const observation = yield* checks.verify({
+      ...job,
+      jobId: job.id,
+      worktreePath: job.worktreePath,
+      check: job.check,
+    });
+    yield* authority.visible(job);
+    if ((yield* worker.current(job)).restricted) return yield* denied();
+    return observation;
+  });
+
+  /** Kept repairs whose file still has the exact contents the user kept. */
+  const kept = Effect.fn("ProjectRepairs.kept")(function* (botId: string) {
+    const refs = yield* Effect.forEach(
+      yield* jobs.kept(botId),
+      (job) =>
+        Effect.gen(function* () {
+          const { revision, passed } = yield* verify(job);
+          if (!job.check || !job.kept || !passed || revision !== job.kept.revision) return null;
+          const { id: jobId, projectId, baseSha } = job;
+          const passedAt = job.kept.checkedAt;
+          const test = fileTest(job.check);
+          return keptCheck({ kind: "file", test, jobId, projectId, baseSha, revision, passedAt });
+        }).pipe(Effect.orElseSucceed(() => null)),
+      { concurrency: 2 },
+    );
+    return refs.filter((ref) => ref !== null);
+  });
+  /** The file check behind a saved note. The note itself never holds the matched text. */
+  const source = Effect.fn("ProjectRepairs.source")(function* (jobId: string, test: string) {
+    const { check } = yield* jobs.get(jobId);
+    return check && fileTest(check) === test ? check : null;
+  });
+
   const action = Effect.fn("ProjectRepairs.action")(function* (
     input: RepairAction,
   ): Effect.fn.Return<RepairReceipt, BotError> {
@@ -215,23 +254,18 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
         return yield* conflict();
       yield* jobs.save({ ...job, phase: "dismissed" }, job.phase);
     } else {
-      if (!job.check || !job.worktreePath || job.phase !== "launched") return yield* conflict();
-      const run = yield* worker.current(job);
-      if (run.restricted || run.status !== "completed") return yield* conflict();
-      const observation = yield* checks.verify({
-        ...job,
-        jobId: id,
-        worktreePath: job.worktreePath,
-        check: job.check,
-      });
-      yield* authority.visible(job);
-      if ((yield* worker.current(job)).restricted) return yield* denied();
+      const observation = yield* verify(job);
       yield* lock.withPermits(1)(
         Effect.gen(function* () {
-          const current = yield* jobs.get(id);
+          const { kept, ...current } = yield* jobs.get(id);
           if (current.lastCheck && current.lastCheck.checkedAt > observation.checkedAt)
             return yield* conflict();
-          yield* jobs.save({ ...current, lastCheck: observation }, "launched");
+          const same = observation.passed && kept?.revision === observation.revision ? kept : null;
+          const next = input.action === "keep" && observation.passed ? observation : same;
+          yield* jobs.save(
+            { ...current, lastCheck: observation, ...(next ? { kept: next } : {}) },
+            "launched",
+          );
         }),
       );
       return { id, observation };
@@ -305,5 +339,5 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
       };
     });
   };
-  return { action, feed, directory };
+  return { action, feed, directory, kept, keptChanges: jobs.keptChanges, source };
 });

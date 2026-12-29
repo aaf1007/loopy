@@ -4,6 +4,7 @@ import {
   LearnedCheckRef,
   type BotGrant,
   type BotNote,
+  type ProjectCheck,
   type ProjectId,
   type ProjectScript,
 } from "@t3tools/contracts";
@@ -18,6 +19,13 @@ import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import { conflict, type BotStore } from "./BotStore.ts";
 import { hash } from "./checkout/Checkout.ts";
 import { checkId } from "./checkout/CheckoutBrowser.ts";
+
+/** Identify a kept result by its project and exact test, so a repeat of the same check is not offered twice. */
+export function keptCheck(kept: Omit<LearnedCheckRef, "key">): LearnedCheckRef {
+  return { ...kept, key: hash(JSON.stringify([kept.projectId, kept.kind, kept.test])) };
+}
+export const fileTest = ({ path, expectation, text }: ProjectCheck) =>
+  hash(JSON.stringify([path, expectation, text]));
 
 const LearnedNote = Schema.Struct({
   ...LearnedCheckRef.fields,
