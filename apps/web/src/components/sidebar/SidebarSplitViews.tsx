@@ -41,6 +41,7 @@ import {
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { resolveRunCompletion, useCheckoutRuns, type CheckoutRuns } from "./checkoutRuns";
 
 interface Props {
   threads: readonly EnvironmentThreadShell[];
@@ -57,6 +58,7 @@ const previewCount = 4;
 function activity(
   thread: EnvironmentThreadShell | undefined,
   localLastVisitedAt: string | undefined,
+  checkoutRuns: CheckoutRuns,
 ): keyof typeof signals | null {
   if (!thread) return null;
   const { status, isUnread } = resolveSidebarRowActivity(thread, {
@@ -76,9 +78,12 @@ function activity(
     case "limited":
     case "failed":
       return "failed";
-    default:
-      return isUnread ? "done" : null;
   }
+  if (!isUnread) return null;
+  const completion = resolveRunCompletion(thread, checkoutRuns);
+  return completion === "done" || completion === "working" || completion === "failed"
+    ? completion
+    : null;
 }
 const signals = {
   working: { Icon: CircleDashedIcon, color: "text-info-foreground" },
@@ -165,6 +170,7 @@ function SplitViewList({
   const gt = useGT();
   const groups = useSplitViews((s) => s.groups);
   const visits = useUiStateStore((s) => s.threadLastVisitedAtById);
+  const checkoutRuns = useCheckoutRuns(groups.length > 0);
   const wide = useMediaQuery("lg");
   const maximized = useSplitViews((s) => s.maximized);
   const [folded, setFolded] = useState<boolean | null>(null);
@@ -215,7 +221,7 @@ function SplitViewList({
               : thread?.bot?.home
                 ? gt("Bot Home")
                 : thread?.title || gt("Unavailable thread");
-          return { pane, index, key, title, status: activity(thread, visits[key]) };
+          return { pane, index, key, title, status: activity(thread, visits[key], checkoutRuns) };
         });
         const home =
           active && !group.name && wide && !maximized && entries.length === 2

@@ -362,7 +362,7 @@ function directoryRow(s: Effect.Success<typeof setup>, sessionScopes = scopes, b
 }
 
 it.effect(
-  "restricts checkout hints to the current authorized Home and never sends job metadata",
+  "restricts checkout hints to the current authorized Home and names no run before approval",
   () =>
     Effect.gen(function* () {
       const s = yield* setup;
@@ -454,7 +454,12 @@ it.live("only shows passing checks in the directory while the checkout still mat
     yield* s.action({ ...ref, action: "approve" }, "tablet");
     yield* Deferred.await(s.launched);
     assert.strictEqual((yield* s.snapshot(home))[0]?.job.approvedByDevice, "tablet");
-    assert.strictEqual((yield* directoryRow(s)).bots[0]?.checkout?.status, "working");
+    const run = { threadId: ref.jobId, runId: "run-" + ref.jobId };
+    const working = (yield* directoryRow(s)).bots[0]?.checkout;
+    assert.strictEqual(working?.status, "working");
+    assert.deepEqual(working?.run, run, "The worker thread's row follows this exact run");
+    assert.hasAllKeys(working, ["status", "updatedAt", "run"], "Evidence stays in the chats");
+    assert.deepEqual(yield* directoryRow(s, scopes.slice(1)), directory);
     yield* Deferred.succeed(s.finish, undefined);
     yield* s.feed(home).pipe(
       Stream.filter(({ results }) => results.some(({ job }) => !fixRunning(job.phase))),
@@ -476,7 +481,9 @@ it.live("only shows passing checks in the directory while the checkout still mat
       s.html.replace(original, "subtotalCents >= 5100"),
     );
     assert.deepEqual(yield* s.kept(worker.id), []);
-    assert.strictEqual((yield* directoryRow(s)).bots[0]?.checkout?.status, "stale");
+    const stale = (yield* directoryRow(s)).bots[0]?.checkout;
+    assert.strictEqual(stale?.status, "stale");
+    assert.deepEqual(stale?.run, run);
     assert.notProperty((yield* s.snapshot(home))[0]!.job, "approvedByDevice");
     s.access.worker = false;
     assert.deepEqual(yield* s.snapshot(home), []);

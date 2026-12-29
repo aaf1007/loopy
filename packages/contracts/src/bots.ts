@@ -183,7 +183,12 @@ export const BotSummary = Schema.Struct({
     }),
   ),
   checkout: Schema.optionalKey(
-    Schema.Struct({ status: BotCheckoutStatus, updatedAt: IsoDateTime }),
+    Schema.Struct({
+      status: BotCheckoutStatus,
+      updatedAt: IsoDateTime,
+      /** The worker run this status is about. A later run in that thread is not covered by it. */
+      run: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, runId: RunId })),
+    }),
   ),
   starter: Schema.optionalKey(BotStarter),
   ...Revision,
