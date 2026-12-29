@@ -49,10 +49,63 @@ Replies you kept stay on this host and come back if you reconnect the same accou
 discard them first if you want them gone. This works with your default Codex setup on
 desktop and web.
 
-Some test hosts also offer sample mail and calendar sources. Check the account, time
-zone and coverage before using a suggested time. A **Morning plan** on these hosts
-records what you want to review on demand. It never schedules work. You can pause,
-resume or revoke the plan. Each private fix needs separate approval.
+Check the account, time zone and calendar coverage before using a suggested time.
+If the calendar or the way a device displays the time changes, Loopy can ask you
+to check the time again. You may see this once after an update.
+
+### Review work on your phone
+
+Pair the phone with the host that owns the bot. In **Chats**, open its Home, tap
+**Brief me** and select the projects and connected sources to read. Connect accounts
+on your computer first. Open a message to edit a private reply. **Keep** saves it on
+that host. A typed edit can survive an interruption while the brief stays open.
+Save it before leaving the sheet. If another device kept a different reply, compare
+the versions before choosing one.
+
+If you’re in an empty Home when another device sends the first message, your
+phone follows the conversation. If you’ve already typed something, **Move draft to chat**
+brings it along without sending it. If both drafts have content, **Open chat**
+leaves your original draft in **Unsent**.
+
+Open **Lead** in a promoted chat to see which linked thread needs you. Follow the
+request to answer it there. In Home, **Open in Code** opens the worker that handled
+the request. Use Back to return to the conversation. On a checkout result, choose
+**Try checkout** to compare Before and Now. **Stop** asks the host to interrupt
+ongoing work and leaves the worktree in place.
+
+If another device approved a job, its receipt may show the kind of device that
+reported the approval. That label can’t tell you who tapped it. If the connection
+drops, reconnect to confirm the result before acting again.
+
+Share a screenshot to Loopy and check the destination project before continuing.
+The attachment can upload to the selected host while you’re drafting. Nothing is
+sent to a worker until you send the message or approve the request. Backing out
+of the project picker leaves the image on the phone. Return to Chats to resume
+or discard it. When an import already belongs to a draft, return to that project.
+
+### Try a Morning plan with test data
+
+On a supported test host, open **Morning plan** from Home or a Lead on your computer.
+Choose a project, a sample support queue and a time zone. You can also add a sample
+calendar. Choose **Review plan** and check the folder and starting commit.
+**Save read-only plan** lets you open a brief on demand. Each private fix then needs
+its own approval.
+
+The guest checkout sample can also offer **Prepare one private fix each morning**.
+Select it and choose **Enable morning preparation** to grant access for seven days.
+Keep the host awake. Starting at 7:30 AM in the chosen time zone, it can try the
+matching report with the nearest deadline. It gets one attempt, at most two minutes,
+and must finish by 7:50 AM. The 8 AM brief shows the result or explains a missed
+or interrupted check. Loopy doesn’t retry an interrupted attempt automatically.
+
+The host can edit only the sample shipping rule in a private worktree and test it
+offline. It uses no model, runs no project scripts, sends no replies and publishes
+no code. Real mail and calendar accounts can’t start this work.
+
+**Pause** interrupts preparation and clears the latest brief. Resume from your
+computer. **Revoke** ends the plan permanently. You can also pause or revoke
+automatic preparation from the same Home or Lead on your paired phone.
+Existing work stays in its worktree.
 
 ## Create Jira Scout
 
@@ -220,15 +273,22 @@ Check the bot, project and last pass, edit the wording, then choose **Save check
 **Don’t save**. Loopy blocks shell symbols, web links and email addresses, but it can’t spot
 every command or customer detail, so read the wording first. Your bug report and screenshot are never copied into the check.
 
-Open the bot’s **Memory** to edit, forget or restore a check, or to turn off these suggestions.
-**Check file** tests the project’s current folder without starting a worker. In **Fix a project**,
-**Use a saved check** fills in the file condition. You still review and approve each request.
+On desktop or web, open the bot’s **Memory** to edit, forget or restore a check, or turn
+off suggestions. **Check project file** looks for the text in your project folder without
+starting a worker. A check can pass in the private worktree and fail in your project
+until you bring the fix across. A text match alone can’t tell you whether the project works.
 
-A saved check applies to one bot in one project. If the project folder, its scripts or the
-bot’s apps change, Scout stops using it. Choose **Check and use again** to run it once more.
-It returns only if the file passes. For a checkout demo, keep a new passing result instead.
+A saved check applies to one bot in one project. In **Fix a project**, choose
+**Use a saved check** to fill in the file condition. You still review and approve each
+request. If the folder, project scripts or bot tools change, Scout stops using the
+check. Choose **Review setup** and then **Check and use again**. It returns to use
+only after a new pass.
+For a checkout demo, keep a new passing result instead.
 
-A file check finds text in a file. It can’t tell you whether the project works.
+To stop Scout using all saved notes and checks for one project, choose **Forget project**,
+check the folder, then **Review items** and **Forget saved items**. Restore individual items
+from history. Other projects and bot-wide notes stay as they are. If you forget notes, you
+may have to review pending approvals for this bot again, even in other projects.
 
 ## Connect a custom Jira MCP server
 

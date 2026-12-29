@@ -141,9 +141,13 @@ Mail is untrusted. It must never choose a project, plan or checkout. Morning rev
 plain sample reader and their own access version for that reason.
 
 A worktree protects an existing checkout but cannot confine commands or credentials.
-A saved morning review authorizes reads only. Running code unattended requires a separate
-execution boundary that can enforce the approved files, network, tools, budget and time
-limits independently of any provider instructions.
+A morning review grants reads by default. The only automatic edit requires a separate,
+explicit grant for the trusted sample on a development host. The host performs a
+[fixed repair](../../apps/server/src/bots/checkout/PrivateFixes.ts) and offline browser
+checks without starting a provider turn. The thread exists so a person can review the
+result. Routing this through ordinary worker launch would give the project or provider
+control of execution. An interrupted attempt consumes the claim, even across restarts,
+because the host cannot assume that an interrupted write left the file unchanged.
 
 ## How memory changes
 
@@ -191,8 +195,9 @@ through the profile would revoke that result.
 
 A kept result and its approved note both record the conditions they passed under: the project
 folder and scripts, the bot's tool grants and the test itself. A mismatch withdraws a suggestion.
-It leaves an approved note visible and withholds it from recall until the check passes again. The literal text to match stays with the original repair. A saved check
-can fill in a new request. It never approves one.
+An approved note stays visible but out of recall until the user reviews the new setup and
+the check passes again. The literal text to match stays with the original repair. A saved
+check can fill in a new request. It never approves one.
 
 A file check matches text. Never present it as a regression test.
 
@@ -226,6 +231,6 @@ future calls. It cannot retract a request that has already reached the external 
 
 Start with small, inspectable notes. Measure how often users correct recalled facts, how often
 useful notes are missed and how much prompt space memory consumes before adding semantic search
-or automatic consolidation. If bots later learn from outcomes, keep the evidence and proposed
-change reviewable. A successful task alone cannot justify changing the Soul, broadening access
-or sharing knowledge across projects.
+or automatic consolidation. Keep the evidence and proposed change reviewable. A successful
+task alone cannot justify changing the Soul, broadening access or sharing knowledge across
+projects.

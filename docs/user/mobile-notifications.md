@@ -2,6 +2,14 @@
 
 Sign in to Loopy Connect, link your environments, and enable **Device Notifications** in **Settings → Notifications** to receive alerts when an agent finishes, fails, needs approval, or asks for input. Tap a notification to open its thread. Your environment must have agent activity publishing enabled.
 
+For bot Home chats, project threads started from Home, Lead workers and private fixes, an
+updated host publishes **Private task** and **Loopy** in place of the thread and project titles.
+Alerts already delivered can keep their old titles.
+
+When you open an alert, Loopy checks the original host for access to that thread. If the
+host is asleep or offline, reconnect and try again. A removed host needs to be paired again.
+You can still read available offline conversations by opening them directly in the app.
+
 Under **Notify me about**, choose which of those updates alert you on this device: **Completions**, **Failures**, **Approval requests**, and **Input requests**. All four are on by default, and each phone or tablet keeps its own choices. Turning one off stops its push notifications and the sound or banner on Live Activity updates. Agent activity cards and the **Agent Activity** widget still show every update.
 
 Enable **Live Activity Updates** on iOS, **Agent Live Updates** on Android 16 and newer, or **Ongoing Agent Activity** on older Android versions to follow work without opening the app. Finished results remain visible for up to 15 minutes. You can dismiss an Android activity card without disabling alerts; turn off the same switch to stop future cards.
