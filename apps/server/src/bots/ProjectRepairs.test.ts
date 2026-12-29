@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  BotError,
   RunId,
   WS_METHODS,
   type BotDirectory,
@@ -11,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -28,12 +30,15 @@ const request = {
 const before = { passed: false, checkedAt: proposal.createdAt, revision: "e".repeat(64) };
 const after = { ...before, passed: true, revision: "f".repeat(64) };
 const runId = RunId.make("first");
+const offline = new BotError({ code: "offline", message: "Lost connection." });
 
 const setup = Effect.gen(function* () {
   const state = {
     status: "running" as OrchestrationV2RunStatus,
     permission: true,
     restricted: false,
+    offline: false,
+    lostReceipt: false,
     attempts: 0,
     stops: 0,
     providerRevision: proposal.providerRevision,
@@ -71,9 +76,9 @@ const setup = Effect.gen(function* () {
       start: (_job: ProjectRepair, validate: Effect.Effect<void, ReturnType<typeof denied>>) =>
         validate.pipe(
           Effect.andThen(
-            Effect.sync(() => {
+            Effect.suspend(() => {
               state.attempts++;
-              return runId;
+              return state.lostReceipt ? Effect.fail(offline) : Effect.succeed(runId);
             }),
           ),
         ),
@@ -84,9 +89,11 @@ const setup = Effect.gen(function* () {
           return undefined;
         }),
       current: () =>
-        state.attempts
-          ? Effect.succeed({ id: runId, status: state.status, restricted: state.restricted })
-          : Effect.fail(denied()),
+        Effect.gen(function* () {
+          if (state.offline) return yield* offline;
+          if (!state.attempts) return null;
+          return { id: runId, status: state.status, restricted: state.restricted };
+        }),
       changes: () => Stream.empty,
     },
   };
@@ -95,8 +102,8 @@ const setup = Effect.gen(function* () {
   const { id } = yield* create;
   const approve = api.action({ action: "approve", id }, "mobile");
   const resume = Deferred.succeed(proceed, undefined);
-  const observe = (phase: ProjectRepair["phase"]) =>
-    api.feed(request.origin).pipe(
+  const observe = (phase: ProjectRepair["phase"], source = api) =>
+    source.feed(request.origin).pipe(
       Stream.filter((rows) => rows[0]?.job.phase === phase),
       Stream.runHead,
       Effect.map(Option.getOrThrow),
@@ -111,6 +118,20 @@ const setup = Effect.gen(function* () {
     prepared: Deferred.await(prepared),
     observe,
     inputs,
+    accepted: Effect.gen(function* () {
+      const store = yield* Store.make;
+      state.attempts = 1;
+      return yield* store.save(
+        {
+          ...(yield* store.get(id)),
+          approvedByDevice: "mobile",
+          threadId: ThreadId.make("repair-" + id),
+          worktreePath: "/private",
+          phase: "starting",
+        },
+        "pending",
+      );
+    }),
   };
 });
 
@@ -196,28 +217,120 @@ it.effect.each(["stop", "switch"])("refuses dispatch after %s during checkout", 
     const { id, state, api, approve, resume, prepared, observe } = yield* setup;
     yield* approve;
     yield* prepared;
-    if (action === "stop") yield* api.action({ action: "stop", id });
-    else state.providerRevision = "f".repeat(64);
+    if (action === "stop") {
+      state.offline = true;
+      yield* api.action({ action: "stop", id });
+      state.offline = false;
+    } else state.providerRevision = "f".repeat(64);
     yield* resume;
-    yield* observe("interrupted");
+    const [interrupted] = yield* observe("interrupted");
+    assert.propertyVal(interrupted!.job, "threadId", null);
+    yield* api.action({ action: "dismiss", id });
     assert.strictEqual(state.attempts, 0);
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("recovers a launch already accepted before restart without dispatching twice", () =>
+it.effect.each(["status refresh", "Stop"])(
+  "%s recovers the accepted launch after a dropped restart read without replaying it",
+  (recovery) =>
+    Effect.gen(function* () {
+      const { state, inputs, id, accepted, observe } = yield* setup;
+      const store = yield* Store.make;
+      const starting = yield* accepted;
+      const dropped = yield* Deferred.make<void>();
+      state.offline = true;
+      const restarted = yield* Repairs.make({
+        ...inputs,
+        worker: {
+          ...inputs.worker,
+          current: () =>
+            inputs.worker
+              .current()
+              .pipe(Effect.tapError(() => Deferred.succeed(dropped, undefined))),
+        },
+      });
+      yield* Deferred.await(dropped);
+      assert.deepEqual(yield* store.get(id), starting);
+      assert.isTrue(yield* Effect.isFailure(restarted.action({ action: "dismiss", id })));
+      assert.strictEqual(
+        (yield* restarted.action({ action: "stop", id }).pipe(Effect.flip)).code,
+        "offline",
+      );
+      assert.deepEqual(yield* store.get(id), starting);
+      state.offline = false;
+      if (recovery === "Stop") {
+        state.permission = false;
+        yield* restarted.action({ action: "stop", id });
+        assert.strictEqual(state.stops, 1);
+      } else {
+        yield* TestClock.adjust("1 second");
+        yield* observe("launched", restarted);
+        assert.strictEqual(state.stops, 0);
+      }
+      assert.deepEqual(yield* store.get(id), { ...starting, phase: "launched", runId });
+      assert.strictEqual(state.attempts, 1);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("Stop during a lost launch receipt interrupts the accepted run", () =>
   Effect.gen(function* () {
-    const { state, inputs, id } = yield* setup;
-    const store = yield* Store.make;
-    const starting = {
-      ...(yield* store.get(id)),
-      threadId: ThreadId.make("worker"),
-      phase: "starting" as const,
-    };
-    yield* store.save(starting, "pending");
-    state.attempts = 1;
-    yield* Repairs.make(inputs);
-    assert.strictEqual((yield* store.get(id)).runId, runId);
+    const { state, inputs, id, resume, observe } = yield* setup;
+    const reading = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    state.lostReceipt = true;
+    const api = yield* Repairs.make({
+      ...inputs,
+      worker: {
+        ...inputs.worker,
+        current: () =>
+          Effect.gen(function* () {
+            if (yield* Deferred.succeed(reading, undefined)) yield* Deferred.await(release);
+            return yield* inputs.worker.current();
+          }),
+      },
+    });
+    yield* api.action({ action: "approve", id });
+    yield* resume;
+    yield* Deferred.await(reading);
+    const stop = yield* api
+      .action({ action: "stop", id })
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Deferred.succeed(release, undefined);
+    yield* Fiber.join(stop);
+    assert.strictEqual(state.stops, 1);
     assert.strictEqual(state.attempts, 1);
+    assert.strictEqual((yield* observe("launched", api))[0]?.status, "running");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a second service cannot mistake an in-flight dispatch for a missing launch", () =>
+  Effect.gen(function* () {
+    const { state, inputs, id, resume, observe } = yield* setup;
+    const dispatching = yield* Deferred.make<void>();
+    const accept = yield* Deferred.make<void>();
+    const original = yield* Repairs.make({
+      ...inputs,
+      worker: {
+        ...inputs.worker,
+        start: (job, validate) =>
+          Deferred.succeed(dispatching, undefined).pipe(
+            Effect.andThen(Deferred.await(accept)),
+            Effect.andThen(inputs.worker.start(job, validate)),
+          ),
+      },
+    });
+    yield* original.action({ action: "approve", id });
+    yield* resume;
+    yield* Deferred.await(dispatching);
+    const restarted = yield* Repairs.make(inputs);
+    const stop = yield* restarted
+      .action({ action: "stop", id })
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Deferred.succeed(accept, undefined);
+    yield* Fiber.join(stop);
+    assert.strictEqual(state.attempts, 1);
+    assert.strictEqual(state.stops, 1);
+    assert.strictEqual((yield* observe("launched", restarted))[0]?.status, "running");
   }).pipe(Effect.provide(layer)),
 );
 

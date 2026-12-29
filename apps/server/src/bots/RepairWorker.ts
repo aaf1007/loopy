@@ -6,9 +6,11 @@ import {
   repairRunActive,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
+import { ProjectionStoreThreadNotFoundError } from "../orchestration-v2/ProjectionStore.ts";
 import { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import { hash } from "./checkout/Checkout.ts";
 import { makeRepository } from "./checkout/CheckoutWorkspace.ts";
@@ -18,6 +20,7 @@ const unavailable = () =>
   new BotError({ code: "offline", message: "Open the project thread to check the worker." });
 const messageId = (job: ProjectRepair) => MessageId.make("repair-" + job.id);
 const branch = (job: ProjectRepair) => "loopy/fix-" + job.id.slice(0, 12);
+const missingThread = Schema.is(ProjectionStoreThreadNotFoundError);
 
 export const make = Effect.gen(function* () {
   const git = yield* GitWorkflowService;
@@ -68,24 +71,40 @@ export const make = Effect.gen(function* () {
         creationSource: "web",
       })
       .pipe(Effect.mapError(unavailable));
-    const run = projection.runs.find((r) => r.userMessageId === messageId(job));
+    const run = projection.runs.find(
+      (r) => r.threadId === threadId && r.userMessageId === messageId(job),
+    );
     if (!run) return yield* unavailable();
     return run.id;
   });
   const current = Effect.fn("RepairWorker.current")(function* (job: ProjectRepair) {
     if (!job.threadId) return yield* denied();
-    const { runs, thread, turnItems } = yield* engine.getThreadRecords(
-      job.threadId,
-      ["runs", "turnItems"],
-      {
+    const records = yield* engine
+      .getThreadRecords(job.threadId, ["runs", "turnItems"], {
         ...(job.runId ? { runIds: [job.runId], turnItemRunId: job.runId } : {}),
         turnItemStatuses: ["waiting"],
-      },
-    );
-    const run = runs.find((r) => r.userMessageId === messageId(job));
-    if (!run || thread.projectId !== job.projectId || (job.runId && run.id !== job.runId))
+      })
+      .pipe(
+        Effect.timeout("5 seconds"),
+        Effect.catchTags({
+          OrchestratorProjectionError: (error) =>
+            missingThread(error.cause) && error.cause.threadId === job.threadId
+              ? Effect.succeed(null)
+              : Effect.fail(error),
+        }),
+      );
+    if (records && records.thread.id !== job.threadId) return yield* denied();
+    const run = records?.runs.find((r) => r.userMessageId === messageId(job));
+    // A missing projection can rule out a launch, but can never retire a known run.
+    if (!records || !run) {
+      if (job.phase === "starting" && !job.runId) return null;
+      return yield* unavailable();
+    }
+    const { thread, turnItems } = records;
+    if (run.threadId !== job.threadId || (job.runId && run.id !== job.runId))
       return yield* denied();
     const restricted = Boolean(
+      thread.projectId !== job.projectId ||
       thread.archivedAt ||
       thread.deletedAt ||
       thread.worktreePath !== job.worktreePath ||
@@ -103,6 +122,7 @@ export const make = Effect.gen(function* () {
   const stop = Effect.fn("RepairWorker.stop")(function* (job: ProjectRepair) {
     if (!job.threadId || !job.runId) return yield* denied();
     const run = yield* current(job);
+    if (!run) return yield* unavailable();
     if (!repairRunActive(run.status)) return;
     yield* engine.dispatch({
       type: "run.interrupt",
