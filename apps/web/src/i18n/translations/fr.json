@@ -14220,5 +14220,11 @@
   "08cd55addf3457a9": "Configurer plus tard",
   "5f1ae66dc70abaa7": "Fournisseurs et import de projets",
   "596dafe5b45239df": "Le terminal s’ouvrira dans la copie de travail de cette discussion au premier message.",
-  "ca6865832489f602": "Changer de discussion · {project} · {title}"
+  "ca6865832489f602": "Changer de discussion · {project} · {title}",
+  "c0fe61f593ddcc9a": "Code de sortie indisponible",
+  "4032bf521f6ccae5": "Sortie {code}",
+  "42cce71308122e86": "Tests",
+  "406d6fc7a263edc3": "Tour sélectionné",
+  "cde9f82d616e491b": "Aucune commande de test trouvée pour ce tour.",
+  "d54456d256d42ac0": "Afficher toutes les commandes"
 }

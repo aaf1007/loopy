@@ -14227,5 +14227,11 @@
   "08cd55addf3457a9": "Konfigurera senare",
   "5f1ae66dc70abaa7": "Leverantörer och projektimport",
   "596dafe5b45239df": "Terminalen öppnas i chattens arbetskopia när du skickar ditt första meddelande.",
-  "ca6865832489f602": "Byt chatt · {project} · {title}"
+  "ca6865832489f602": "Byt chatt · {project} · {title}",
+  "c0fe61f593ddcc9a": "Avslutningskod saknas",
+  "4032bf521f6ccae5": "Avslutningskod {code}",
+  "42cce71308122e86": "Tester",
+  "406d6fc7a263edc3": "Vald tur",
+  "cde9f82d616e491b": "Inget testkommando hittades för den här turen.",
+  "d54456d256d42ac0": "Visa alla kommandon"
 }

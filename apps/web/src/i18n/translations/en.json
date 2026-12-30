@@ -14229,5 +14229,11 @@
   "08cd55addf3457a9": "Set up later",
   "5f1ae66dc70abaa7": "Providers and project import",
   "596dafe5b45239df": "The terminal will open in this chat’s worktree when your first message starts.",
-  "ca6865832489f602": "Switch chats · {project} · {title}"
+  "ca6865832489f602": "Switch chats · {project} · {title}",
+  "c0fe61f593ddcc9a": "Exit code unavailable",
+  "4032bf521f6ccae5": "Exit {code}",
+  "42cce71308122e86": "Tests",
+  "406d6fc7a263edc3": "Selected turn",
+  "cde9f82d616e491b": "No test command found in this turn.",
+  "d54456d256d42ac0": "Show all commands"
 }

@@ -14220,5 +14220,11 @@
   "08cd55addf3457a9": "Später einrichten",
   "5f1ae66dc70abaa7": "Anbieter und Projektimport",
   "596dafe5b45239df": "Bei der ersten Nachricht öffnet sich das Terminal im Worktree dieses Chats.",
-  "ca6865832489f602": "Chat wechseln · {project} · {title}"
+  "ca6865832489f602": "Chat wechseln · {project} · {title}",
+  "c0fe61f593ddcc9a": "Kein Exitcode verfügbar",
+  "4032bf521f6ccae5": "Exitcode {code}",
+  "42cce71308122e86": "Tests",
+  "406d6fc7a263edc3": "Ausgewählter Schritt",
+  "cde9f82d616e491b": "In diesem Schritt wurde kein Testbefehl gefunden.",
+  "d54456d256d42ac0": "Alle Befehle anzeigen"
 }

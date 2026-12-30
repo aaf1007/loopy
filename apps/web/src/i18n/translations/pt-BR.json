@@ -14220,5 +14220,11 @@
   "08cd55addf3457a9": "Configurar depois",
   "5f1ae66dc70abaa7": "Provedores e importação de projetos",
   "596dafe5b45239df": "O terminal será aberto na árvore de trabalho desta conversa ao enviar a primeira mensagem.",
-  "ca6865832489f602": "Alternar conversas · {project} · {title}"
+  "ca6865832489f602": "Alternar conversas · {project} · {title}",
+  "c0fe61f593ddcc9a": "Código de saída indisponível",
+  "4032bf521f6ccae5": "Saída {code}",
+  "42cce71308122e86": "Testes",
+  "406d6fc7a263edc3": "Turno selecionado",
+  "cde9f82d616e491b": "Nenhum comando de teste encontrado neste turno.",
+  "d54456d256d42ac0": "Mostrar todos os comandos"
 }

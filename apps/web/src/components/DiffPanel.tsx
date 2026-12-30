@@ -81,6 +81,7 @@ import {
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
+import { ChatChecks } from "./bots/ChatChecks";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
@@ -1765,6 +1766,24 @@ export default function DiffPanel({
   ) : null;
   return (
     <DiffPanelShell mode={mode} header={headerRow}>
+      {activeThread?.bot &&
+        !activeThread.bot.home &&
+        repositoryStructure &&
+        !toolCallSelection &&
+        diffSelection.kind !== "commit" && (
+          <ChatChecks
+            key={JSON.stringify([
+              activeThread.environmentId,
+              activeThread.id,
+              selectedRunId ?? activeThread.latestRun?.runId,
+            ])}
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            runId={selectedRunId ?? activeThread.latestRun?.runId ?? null}
+            items={repositoryStructure.projection.visibleTurnItems}
+            selected={!!selectedRunId}
+          />
+        )}
       {!activeThread ? (
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
           <T>Select a thread to inspect turn diffs.</T>
