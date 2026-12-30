@@ -12,6 +12,7 @@ import {
   type FixResult,
   type RepairAction,
   type BotDocument,
+  type BotWrite,
   type LearnedCheck,
   type LearnedCheckAction,
   type LearnedChecks,
@@ -167,6 +168,61 @@ const projectWork: FakeThread = {
   title: "Review the sidebar changes",
   bot: { id: BOT_ID, home: false, revision: 1, projectId: PROJECT_ID },
 };
+
+it.each([true, false])(
+  "opens Loopy without a turn when provider readiness is %s",
+  async (ready) => {
+    using _environment = installFakeEnvironment([], {
+      bots: { bots: [], connectors: [] },
+      botProjectChats: true,
+      ...(!ready && { providers: [] }),
+    });
+    const writes: BotWrite[] = [];
+    using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+      writes.push(input);
+      return Effect.succeed({ id: BOT_ID, revision: 1 });
+    });
+    await using app = await renderApp("/welcome");
+    await expect.element(page.getByRole("heading", { name: "Meet Loopy" })).toBeVisible();
+    if (ready) {
+      await page.getByRole("button", { name: /Using .*Change/ }).click();
+      await expect
+        .element(page.getByRole("heading", { name: "Choose a model provider" }))
+        .toBeVisible();
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+    }
+    expect(writes).toHaveLength(0);
+    await page
+      .getByRole("button", { name: ready ? "Get started" : "Set up later", exact: true })
+      .click();
+    await vi.waitFor(() => expect(app.router.state.location.pathname).toMatch(/^\/draft\//));
+    expect(writes).toEqual([
+      expect.objectContaining({
+        type: "create",
+        starter: "loopy",
+        profile: expect.objectContaining({
+          kind: "bot",
+          grants: [],
+          modelSelection: ready ? expect.objectContaining({ model: expect.any(String) }) : null,
+        }),
+      }),
+    ]);
+    expect(dispatchedCommands()).toHaveLength(0);
+  },
+);
+
+it("reopens a renamed Loopy instead of making another on setup", async () => {
+  using _environment = installFakeEnvironment([home], {
+    bots: { bots: [{ ...scout(home.id), starter: "loopy" }], connectors: [] },
+    botProjectChats: true,
+  });
+  await using app = await renderApp("/welcome");
+  await page.getByRole("button", { name: "Open chat", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${home.id}`),
+  );
+  expect(dispatchedCommands()).toHaveLength(0);
+});
 
 it("opens a bot's one Home from Bots while thread lists leave it out", async () => {
   const scratchNote: FakeThread = {

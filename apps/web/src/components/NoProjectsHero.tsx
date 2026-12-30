@@ -1,4 +1,8 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
+import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
+import { showProjectsAtom } from "./bots/botPanel";
+import { MeetLoopy } from "./onboarding/MeetLoopy";
 import { T, useGT } from "gt-react";
 import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
 
@@ -18,7 +22,9 @@ export function NoProjectsHero() {
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
   const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
 
-  return (
+  const navigate = useNavigate();
+  const projectsOpen = useAtomValue(showProjectsAtom);
+  const fallback = (
     <SidebarInset
       {...contentArea}
       role="main"
@@ -63,5 +69,14 @@ export function NoProjectsHero() {
         </Empty>
       </div>
     </SidebarInset>
+  );
+  if (!primaryEnvironmentId || projectsOpen) return fallback;
+  return (
+    <MeetLoopy
+      environmentId={primaryEnvironmentId}
+      setup={() => void navigate({ to: "/welcome", hash: "setup" })}
+    >
+      {fallback}
+    </MeetLoopy>
   );
 }

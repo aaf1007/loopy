@@ -14216,5 +14216,16 @@
   "e0b196715ec7a4a6": "Draft",
   "96b172799cf9a5f6": "Back to chats",
   "e85d500fcaf4940b": "Connect apps",
-  "8bbae8d49dc951d6": "Search chats"
+  "8bbae8d49dc951d6": "Search chats",
+  "7243288c70a419d7": "Couldn’t open the chat. Try again.",
+  "ef6af15c24be7dc4": "Choose a model provider",
+  "bf85f0dfb8868723": "Meet Loopy",
+  "d72f7ed3c0fa0194": "You can change this for each bot later.",
+  "c94c4463b0ea3e11": "A bot for your day. An agent for your code.",
+  "34f742896cfef4a4": "Open chat",
+  "518044cc4c1b241c": "Get started",
+  "ceb8b4cdf7967dc0": "Set up a provider",
+  "c023088a035a9fee": "Using {provider} · Change",
+  "08cd55addf3457a9": "Set up later",
+  "5f1ae66dc70abaa7": "Providers and project import"
 }

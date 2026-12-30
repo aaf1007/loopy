@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
+import { MeetLoopy } from "../components/onboarding/MeetLoopy";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
@@ -43,7 +44,7 @@ function WelcomeRouteView() {
   const openNewThread = useNewThreadHandler();
   if (waitingForCatalog) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
-  return (
+  const setup = (
     <WelcomePage
       key={environmentId}
       environmentId={environmentId}
@@ -58,5 +59,15 @@ function WelcomeRouteView() {
         await navigate({ to: "/", replace: true });
       }}
     />
+  );
+  if (hash) return setup;
+  return (
+    <MeetLoopy
+      environmentId={environmentId}
+      firstRun
+      setup={() => void navigate({ to: "/welcome", hash: "setup" })}
+    >
+      {setup}
+    </MeetLoopy>
   );
 }
