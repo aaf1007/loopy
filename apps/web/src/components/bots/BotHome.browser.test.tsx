@@ -297,6 +297,25 @@ it("opens independent project drafts for one coding agent without starting work"
     "First",
     "Second",
   ]);
+  const list = page.getByTestId("sidebar-bots");
+  await list.getByText("First", { exact: true }).click();
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
+  const other = store.getDraftSession(DraftId.make(ids[1]!))!;
+  await act(() =>
+    emitThreadShell({
+      ...threadWithHistory(other.threadId, 1),
+      title: "Saved second chat",
+      bot: { ...projectWork.bot!, connectorAccess: "none" },
+    }),
+  );
+  await expect.element(list.getByText("Saved second chat", { exact: true })).toBeVisible();
+  await expect.element(list.getByText("Second", { exact: true })).not.toBeInTheDocument();
+  expect(list.element().querySelectorAll("[data-agent-chat]")).toHaveLength(3);
+  await list.getByText(projectWork.title, { exact: true }).click();
+  await vi.waitFor(() =>
+    expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`),
+  );
   expect(dispatchedCommands().filter((item) => item.type === "message.dispatch")).toEqual([]);
 });
 

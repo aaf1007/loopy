@@ -42,6 +42,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { useDailyCheckLabels, useCanWatch } from "./useProjectWatch";
 import { useCanRepair } from "./useProjectRepairs";
 import { useCanFix } from "./usePrivateFix";
+import { AgentChats, useAgentChats, useOpenAgentChat, type AgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
@@ -97,6 +98,7 @@ function HostBots({
     true,
     Schema.Boolean,
   );
+  const chats = useAgentChats(environmentId);
   const display = useClientSettings((settings) => settings.botSidebar);
   const groups = botGroups(data?.bots ?? [], display);
   const bots = groups.flatMap((group) => group.bots);
@@ -189,6 +191,7 @@ function HostBots({
               <SidebarBot
                 key={bot.id}
                 bot={bot}
+                chats={chats.get(bot.id) ?? []}
                 checkout={homeJob(bot, showCheckouts)}
                 environmentId={environmentId}
                 active={active}
@@ -213,6 +216,7 @@ function HostBots({
 
 function SidebarBot({
   bot,
+  chats,
   checkout,
   environmentId,
   active,
@@ -221,6 +225,7 @@ function SidebarBot({
   homeAvailable,
 }: SidebarBotProps & {
   bot: BotSummary;
+  chats: readonly AgentChat[];
   checkout: HomeJob;
   environmentId: EnvironmentId;
   manage: boolean;
@@ -230,17 +235,28 @@ function SidebarBot({
   const { save, saving, error } = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const [opening, setOpening] = useState(false);
+  const openChat = useOpenAgentChat();
+  const current =
+    draft?.environmentId === environmentId
+      ? draft.threadId
+      : active?.environmentId === environmentId
+        ? active.threadId
+        : null;
+  const activeChat = chats.find((chat) => chat.ref.threadId === current);
   const selected =
+    (isCodingAgent(bot) && !!activeChat) ||
     (draft?.environmentId === environmentId && draft.bot?.home && draft.bot.id === bot.id) ||
     (active?.environmentId === environmentId && active.threadId === bot.homeThreadId);
   const hintId = useId();
   const chatHost =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
   const coding = chatHost && isCodingAgent(bot);
-  const canOpen = !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
+  const last = coding ? (activeChat ?? chats[0]) : undefined;
+  const canOpen = !!last || !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
   const target = { environmentId, botId: bot.id };
   const launch = async () => {
     if (opening) return;
+    if (last) return openChat(last);
     if (coding && !bot.homeThreadId) {
       openBotPanel({ environmentId, newChatFor: bot.id });
       return;
@@ -268,9 +284,11 @@ function SidebarBot({
           aria-describedby={canOpen ? hintId : undefined}
           aria-label={
             canOpen
-              ? coding && !bot.homeThreadId
-                ? gt("New chat with {name}", { name: bot.name })
-                : gt("Open {name} Home", { name: bot.name })
+              ? last
+                ? gt("Open {name}", { name: bot.name })
+                : coding && !bot.homeThreadId
+                  ? gt("New chat with {name}", { name: bot.name })
+                  : gt("Open {name} Home", { name: bot.name })
               : gt("Edit {name}", { name: bot.name })
           }
           className="flex min-h-[3.375rem] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl ps-2.5 pe-1 text-left text-sm text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
@@ -281,7 +299,11 @@ function SidebarBot({
             <span className="truncate font-medium">{bot.name}</span>
             {canOpen && (
               <span id={hintId} className="flex min-w-0 flex-col">
-                {bot.homeThreadId ? (
+                {last ? (
+                  <span className="truncate text-xs text-sidebar-muted-foreground">
+                    {last.thread?.title || last.project}
+                  </span>
+                ) : bot.homeThreadId ? (
                   <HomeStatus
                     environmentId={environmentId}
                     threadId={bot.homeThreadId}
@@ -370,6 +392,7 @@ function SidebarBot({
           </div>
         )}
       </div>
+      {coding && activeChat && <AgentChats bot={bot} chats={chats} selected={activeChat} />}
       {error && (
         <div role="alert" className="px-2 text-xs text-destructive-foreground">
           {error}

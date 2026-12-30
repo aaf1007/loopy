@@ -1,0 +1,200 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { BotSummary, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { MessageCircleIcon, PencilLineIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { cn } from "~/lib/utils";
+import { useHiddenThreadKeys, useProjects, useQuietThreadShells } from "~/state/entities";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import type { SidebarThreadSummary } from "~/types";
+import { useUiStateStore } from "~/uiStateStore";
+import { resolveSidebarRowActivity } from "../Sidebar.logic";
+import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
+import { ProjectsLayoutStatusDot } from "../sidebar/ProjectsLayoutStatusDot";
+import { useSidebar } from "../ui/sidebar";
+import { openBotPanel } from "./botPanel";
+
+export type AgentChat = {
+  ref: ScopedThreadRef;
+  project: string;
+  at: string;
+} & ({ draftId: DraftId; thread?: never } | { thread: SidebarThreadSummary; draftId?: never });
+
+export function useAgentChats(environmentId: EnvironmentId) {
+  const threads = useQuietThreadShells();
+  const hidden = useHiddenThreadKeys();
+  const projects = useProjects();
+  const drafts = useComposerDraftStore((state) => state.draftThreadsByThreadKey);
+  const names = new Map(
+    projects
+      .filter((project) => project.environmentId === environmentId && !project.archivedAt)
+      .map((project) => [project.id, project.title]),
+  );
+  const chats = new Map<string, AgentChat[]>();
+  const seen = new Set<string>();
+  function add(id: string, chat: AgentChat) {
+    const key = scopedThreadKey(chat.ref);
+    if (seen.has(key) || hidden.has(key)) return;
+    seen.add(key);
+    const group = chats.get(id) ?? [];
+    group.push(chat);
+    chats.set(id, group);
+  }
+  for (const thread of threads) {
+    if (
+      thread.environmentId !== environmentId ||
+      thread.archivedAt ||
+      !thread.bot ||
+      thread.bot.home ||
+      thread.lineage.sideChat ||
+      thread.lineage.relationshipToParent === "subagent" ||
+      thread.delegatedFrom
+    )
+      continue;
+    const project = names.get(thread.projectId);
+    if (!project) continue;
+    add(thread.bot.id, {
+      thread,
+      ref: scopeThreadRef(environmentId, thread.id),
+      project,
+      at: thread.updatedAt,
+    });
+  }
+  for (const [id, draft] of Object.entries(drafts)) {
+    if (draft.environmentId !== environmentId || draft.promotedTo || !draft.bot || draft.bot.home)
+      continue;
+    const project = names.get(draft.projectId);
+    if (!project) continue;
+    add(draft.bot.id, {
+      draftId: DraftId.make(id),
+      ref: scopeThreadRef(environmentId, draft.threadId),
+      project,
+      at: draft.createdAt,
+    });
+  }
+  for (const list of chats.values()) list.sort((a, b) => b.at.localeCompare(a.at));
+  return chats;
+}
+
+export function useOpenAgentChat() {
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebar();
+  return (chat: AgentChat) => {
+    if (isMobile) setOpenMobile(false);
+    if (chat.draftId) return navigate({ to: "/draft/$draftId", params: { draftId: chat.draftId } });
+    return navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(chat.ref) });
+  };
+}
+
+function ChatRow({
+  chat,
+  active,
+  open,
+}: {
+  chat: AgentChat;
+  active: boolean;
+  open: (chat: AgentChat) => void;
+}) {
+  const gt = useGT();
+  const key = scopedThreadKey(chat.ref);
+  const prompt = useComposerDraftStore((state) =>
+    chat.draftId ? state.getComposerDraft(chat.draftId)?.prompt.trim().slice(0, 80) : null,
+  );
+  const visited = useUiStateStore((state) => state.threadLastVisitedAtById[key]);
+  const dot = chat.thread
+    ? projectsLayoutDot(
+        resolveSidebarRowActivity(chat.thread, {
+          localLastVisitedAt: visited,
+          wokeAt: null,
+        }),
+      )
+    : null;
+  const title = chat.thread?.title || prompt || gt("New chat");
+  return (
+    <button
+      type="button"
+      data-agent-chat={key}
+      aria-current={active ? "page" : undefined}
+      onClick={() => open(chat)}
+      className={cn(
+        "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-start text-caption outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        active
+          ? "bg-sidebar-row-active font-medium text-sidebar-foreground"
+          : "text-sidebar-foreground/80",
+      )}
+    >
+      {dot ? (
+        <ProjectsLayoutStatusDot
+          dot={dot}
+          label={
+            dot === "attention"
+              ? gt("Needs you")
+              : dot === "working"
+                ? gt("Working", { $context: "thread status" })
+                : dot === "failed"
+                  ? gt("Chat failed")
+                  : gt("Done", { $context: "thread status" })
+          }
+        />
+      ) : chat.draftId ? (
+        <PencilLineIcon
+          className="size-3.5 shrink-0 text-sidebar-muted-foreground"
+          aria-label={gt("Draft")}
+        />
+      ) : (
+        <MessageCircleIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
+      )}
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <span className="max-w-1/3 truncate text-2xs font-normal text-sidebar-muted-foreground">
+        {chat.project}
+      </span>
+    </button>
+  );
+}
+
+export function AgentChats({
+  bot,
+  chats,
+  selected,
+}: {
+  bot: BotSummary;
+  chats: readonly AgentChat[];
+  selected: AgentChat;
+}) {
+  const gt = useGT();
+  const open = useOpenAgentChat();
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? chats : chats.slice(0, 8);
+  const rows = visible.includes(selected) ? visible : [...visible, selected];
+  return (
+    <div className="ms-[1.625rem] mb-2 space-y-px border-s border-sidebar-border/80 ps-2">
+      {rows.map((chat) => (
+        <ChatRow key={chat.ref.threadId} chat={chat} active={chat === selected} open={open} />
+      ))}
+      {chats.length > 8 && (
+        <button
+          type="button"
+          className="px-2 py-1 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? gt("Show less") : gt("Show more")}
+        </button>
+      )}
+      {bot.enabled && (
+        <button
+          type="button"
+          className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-caption text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          aria-label={gt("New chat with {name}", { name: bot.name })}
+          onClick={() =>
+            openBotPanel({ environmentId: selected.ref.environmentId, newChatFor: bot.id })
+          }
+        >
+          <PlusIcon className="size-3.5" />
+          {gt("New chat")}
+        </button>
+      )}
+    </div>
+  );
+}
