@@ -443,7 +443,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       className={cn(
         "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
         "in-data-project-composer:size-8 in-data-project-composer:bg-message-action in-data-project-composer:text-message-action-foreground in-data-project-composer:enabled:shadow-none in-data-project-composer:disabled:opacity-45 in-data-project-composer:disabled:bg-message-action in-data-project-composer:disabled:text-message-action-foreground",
-        "in-data-bot-home:size-8 in-data-bot-home:bg-foreground in-data-bot-home:text-background in-data-bot-home:shadow-none in-data-bot-home:disabled:opacity-45 in-data-bot-home:disabled:bg-foreground in-data-bot-home:disabled:text-background",
+        "in-data-bot-chat:size-8 in-data-bot-chat:bg-foreground in-data-bot-chat:text-background in-data-bot-chat:shadow-none in-data-bot-chat:disabled:opacity-45 in-data-bot-chat:disabled:bg-foreground in-data-bot-chat:disabled:text-background",
         stageBackdropVariant
           ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
@@ -468,7 +468,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     >
       {stageBackdropVariant ? (
         <span
-          className="pointer-events-none absolute inset-0 -z-10 in-data-bot-home:hidden in-data-project-composer:hidden"
+          className="pointer-events-none absolute inset-0 -z-10 in-data-bot-chat:hidden in-data-project-composer:hidden"
           aria-hidden="true"
         >
           <StageBackdropButtonArt variant={stageBackdropVariant} />

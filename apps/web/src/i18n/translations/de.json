@@ -14219,5 +14219,6 @@
   "c023088a035a9fee": "{provider} · Ändern",
   "08cd55addf3457a9": "Später einrichten",
   "5f1ae66dc70abaa7": "Anbieter und Projektimport",
-  "596dafe5b45239df": "Bei der ersten Nachricht öffnet sich das Terminal im Worktree dieses Chats."
+  "596dafe5b45239df": "Bei der ersten Nachricht öffnet sich das Terminal im Worktree dieses Chats.",
+  "ca6865832489f602": "Chat wechseln · {project} · {title}"
 }

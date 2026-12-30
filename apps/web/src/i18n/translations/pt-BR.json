@@ -14219,5 +14219,6 @@
   "c023088a035a9fee": "Usando {provider} · Alterar",
   "08cd55addf3457a9": "Configurar depois",
   "5f1ae66dc70abaa7": "Provedores e importação de projetos",
-  "596dafe5b45239df": "O terminal será aberto na árvore de trabalho desta conversa ao enviar a primeira mensagem."
+  "596dafe5b45239df": "O terminal será aberto na árvore de trabalho desta conversa ao enviar a primeira mensagem.",
+  "ca6865832489f602": "Alternar conversas · {project} · {title}"
 }

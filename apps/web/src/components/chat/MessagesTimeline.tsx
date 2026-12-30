@@ -339,6 +339,7 @@ interface MessagesTimelineProps {
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   botHome?: boolean;
+  speaker?: string;
   conversationLayout?: boolean;
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
@@ -445,6 +446,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   markdownCwd,
   resolvedTheme,
   botHome = false,
+  speaker = "Loopy",
   conversationLayout = false,
   timestampFormat,
   workspaceRoot,
@@ -1155,6 +1157,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const sharedState: TimelineRowSharedState = {
     botHome,
+    speaker,
     pendingApprovals: pendingApprovalsByRequestId,
     respondingRequestIds,
     canOperateThread,
@@ -1768,12 +1771,12 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                   row.kind === "viewed-images"
                 ? "pb-2"
                 : "pb-4",
-        (row.kind === "message" || row.kind === "assistant-meta") && "in-data-bot-home:pb-0",
+        (row.kind === "message" || row.kind === "assistant-meta") && "in-data-bot-chat:pb-0",
         (row.kind === "checkout" ||
           row.kind === "repair" ||
           row.kind === "daily" ||
           (row.kind === "event" && row.resourceSummary)) &&
-          "in-data-bot-home:pt-1.25 in-data-bot-home:pb-1",
+          "in-data-bot-chat:pt-1.25 in-data-bot-chat:pb-1",
         (row.kind === "message" && row.message.role === "assistant") ||
           row.kind === "assistant-meta"
           ? "group/assistant"

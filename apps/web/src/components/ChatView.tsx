@@ -12,7 +12,7 @@ import { Button } from "./ui/button";
 import { requestFix, usePrivateFix } from "./bots/usePrivateFix";
 import { BotBriefPanel } from "./bots/BotBriefPanel";
 import { useBots } from "./bots/useBots";
-import { offerAgentCommands } from "./bots/botPanel";
+import { offerAgentCommands, showProjectsAtom } from "./bots/botPanel";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
 import { SharedCheckoutNotice } from "./chat/SharedCheckoutNotice";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -1124,6 +1124,8 @@ export default function ChatView(props: ChatViewProps) {
   const identity = botDirectory?.bots.find((bot) => bot.id === botSelection?.id);
   const homeBot = botSelection?.home ? (identity ?? null) : null;
   const codingAgent = identity && !botSelection?.home && isCodingAgent(identity) ? identity : null;
+  const projectsOpen = useAtomValue(showProjectsAtom);
+  const messengerAgent = !projectsOpen && !embedded ? codingAgent : null;
   const briefTarget = useAtomValue(briefTargetAtom);
   const briefOpen =
     homeBot?.enabled &&
@@ -3789,6 +3791,7 @@ export default function ChatView(props: ChatViewProps) {
         draftId={isLocalDraftThread ? draftId : null}
         selection={botSelection}
         showStarters={isDraftHeroState}
+        namedInHeader={!!messengerAgent && !headerParentThreadLink}
         offerFix={offerFix && (!projectTools || composerAttachmentKind === "image")}
         initialRevision={activeThreadShell?.bot?.revision}
         busy={activeRunningTurnId !== null}
@@ -3914,6 +3917,7 @@ export default function ChatView(props: ChatViewProps) {
         data-chat-column
         data-conversation-layout={conversationLayout ? "" : undefined}
         data-bot-home={botSelection?.home ? "" : undefined}
+        data-bot-chat={botSelection?.home || messengerAgent ? "" : undefined}
         inert={rightPanelMaximized}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
@@ -3932,11 +3936,11 @@ export default function ChatView(props: ChatViewProps) {
                   )
                 : "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
               !tiled &&
-                (botSelection?.home
+                (botSelection?.home || messengerAgent
                   ? "h-[3.375rem] min-h-[3.375rem] md:h-[4.1875rem] md:min-h-[4.1875rem]"
                   : "h-14 min-h-14 border-b border-border/70"),
               tiled && "@container/chat-header h-auto",
-              tiled && !botSelection?.home && "border-b border-border/70",
+              tiled && !botSelection?.home && !messengerAgent && "border-b border-border/70",
             )}
           >
             {isElectron && rightPanelControlsAtRoot ? (
@@ -3972,6 +3976,8 @@ export default function ChatView(props: ChatViewProps) {
                 activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
                 activeProject={activeProject ?? null}
                 homeBot={homeBot}
+                codingAgent={messengerAgent}
+                {...(offerReview && { onReview: addDiffSurfaceStable })}
                 parentThreadLink={headerParentThreadLink}
                 onOpenThread={onOpenRelatedThreadStable}
                 rightPanelOpen={inlineRightPanelOwnsTitleBar}
@@ -4131,6 +4137,7 @@ export default function ChatView(props: ChatViewProps) {
                   markdownCwd={gitCwd ?? undefined}
                   resolvedTheme={resolvedTheme}
                   botHome={!!botSelection?.home}
+                  speaker={identity?.name ?? "Loopy"}
                   conversationLayout={conversationLayout}
                   timestampFormat={timestampFormat}
                   workspaceRoot={activeWorkspaceRoot}
@@ -4214,7 +4221,13 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
-                        {draftThread?.bot?.home ? (
+                        {messengerAgent && activeProject ? (
+                          <BotHomeHeading
+                            environmentId={environmentId}
+                            id={messengerAgent.id}
+                            project={activeProject.title}
+                          />
+                        ) : draftThread?.bot?.home ? (
                           <BotHomeHeading environmentId={environmentId} id={draftThread.bot.id} />
                         ) : (
                           <DraftHeroHeadline
@@ -4301,6 +4314,7 @@ export default function ChatView(props: ChatViewProps) {
                             {!composerMounted ? null : (
                               <ChatComposer
                                 homeBotName={homeBot?.name}
+                                {...(messengerAgent && { agentName: messengerAgent.name })}
                                 projectComposer={
                                   projectComposer
                                     ? {

@@ -380,6 +380,7 @@ export interface ChatComposerHandle {
 
 export interface ChatComposerProps {
   homeBotName?: string | undefined;
+  agentName?: string;
   projectComposer?: ProjectComposerContext | null;
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
@@ -1116,7 +1117,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isMobileViewport = useMediaQuery("max-sm");
   const [expandedHome, setExpandedHome] = useState<string | null>(null);
   const homeKey = homeBotName ? JSON.stringify([environmentId, activeThreadId, draftId]) : null;
-  const homePlaceholder = homeBotName ? gt("Message {name}…", { name: homeBotName }) : null;
+  const recipient = homeBotName ?? props.agentName;
+  const homePlaceholder = recipient ? gt("Message {name}…", { name: recipient }) : null;
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
@@ -4000,7 +4002,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     // Switching threads lands focus here, so the label names the thread.
                     ariaLabel={
                       activeThread
-                        ? gt("Message {title}", { title: homeBotName ?? activeThread.title })
+                        ? gt("Message {title}", { title: recipient ?? activeThread.title })
                         : gt("Message", { $context: "noun, label of the message input" })
                     }
                     suggestionListId={composerSuggestionListId}

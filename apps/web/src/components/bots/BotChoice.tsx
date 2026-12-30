@@ -27,9 +27,11 @@ import { selectDraftBot, useBots } from "./useBots";
 export function BotHomeHeading({
   environmentId,
   id,
+  project,
 }: {
   environmentId: EnvironmentId;
   id: string;
+  project?: string;
 }) {
   const gt = useGT();
   const { data } = useBots(environmentId);
@@ -44,8 +46,8 @@ export function BotHomeHeading({
       <h1 className="max-w-full truncate text-center text-lg font-semibold tracking-tight">
         {bot?.name ?? gt("Home")}
       </h1>
-      <p className="text-xs text-muted-foreground">{gt("Home · No project")}</p>
-      {bot && (
+      <p className="text-xs text-muted-foreground">{project ?? gt("Home · No project")}</p>
+      {bot && !project && (
         <p className="max-w-sm text-center text-xs text-muted-foreground">
           {gt("Your ongoing chat with {name}. Project work stays in its own thread.", {
             name: bot.name,
@@ -64,6 +66,7 @@ export function BotChoice({
   initialRevision,
   busy,
   showStarters,
+  namedInHeader = false,
   offerFix = false,
   inComposer = false,
   privateWorktree = false,
@@ -75,6 +78,7 @@ export function BotChoice({
   initialRevision: number | undefined;
   busy: boolean;
   showStarters: boolean;
+  namedInHeader?: boolean;
   offerFix?: boolean;
   inComposer?: boolean;
   privateWorktree?: boolean;
@@ -111,7 +115,7 @@ export function BotChoice({
   if (fixOnly && !fix) return null;
   const panel = { environmentId, ...(projectId && { projectId }), ...(!draftId && { threadId }) };
   const canSelect = draftId && !selection?.home;
-  const hasHomeHeader = selection?.home && bot;
+  const hasHomeHeader = (selection?.home || (namedInHeader && !canSelect)) && bot;
   const warning = issue
     ? resolve(issue)
     : selection && data && !bot

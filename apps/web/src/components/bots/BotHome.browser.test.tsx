@@ -328,6 +328,9 @@ it("opens independent project drafts for one coding agent without starting work"
     botProjectChats: true,
   });
   await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  await expect
+    .element(page.getByRole("heading", { name: "Bolt", exact: true }).first())
+    .toBeInTheDocument();
   const dialog = page.getByRole("dialog");
   for (const shared of [false, true]) {
     await page.getByRole("button", { name: "New chat with Bolt" }).click();
@@ -367,7 +370,9 @@ it("opens independent project drafts for one coding agent without starting work"
   const waiting = page.getByText(/The terminal will open/);
   await expect.element(waiting).toBeVisible();
   expect(document.querySelector("[data-terminal-owner=drawer]")).toBeNull();
-  await list.getByText("Second", { exact: true }).click();
+  const switcher = page.getByRole("button", { name: /Switch chats · render/ });
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /Second/ }).click();
   await expect.element(waiting).not.toBeInTheDocument();
   await expect.element(terminal).toHaveAttribute("aria-pressed", "false");
   await list.getByText("First", { exact: true }).click();
@@ -378,10 +383,13 @@ it("opens independent project drafts for one coding agent without starting work"
   expect(sidebarRow(projectWork.id)).toBeNull();
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await expect.element(list).not.toBeInTheDocument();
+  await expect.element(switcher).not.toBeInTheDocument();
   await vi.waitFor(() => expect(sidebarRow(projectWork.id)).not.toBeNull());
   await page.getByRole("button", { name: "Back to chats" }).click();
   await expect.element(list).toBeVisible();
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
+  await expect.element(switcher).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Bolt details" })).toBeVisible();
   const other = store.getDraftSession(DraftId.make(ids[1]!))!;
   await act(() =>
     emitThreadShell({

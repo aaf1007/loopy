@@ -903,7 +903,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   return (
     <div
-      className="group @container relative flex flex-col items-end gap-1 in-data-bot-home:pb-3"
+      className="group @container relative flex flex-col items-end gap-1 in-data-bot-chat:pb-3"
       data-user-message-attribution={folded ? "agent" : undefined}
     >
       {userMessage.attribution === "t3code" ? (
@@ -948,7 +948,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "bg-message in-data-bot-home:[--message-surface:var(--contrast-foreground)] in-data-bot-home:[--contrast-message-foreground:var(--background)]",
+                "bg-message in-data-bot-chat:[--message-surface:var(--contrast-foreground)] in-data-bot-chat:[--contrast-message-foreground:var(--background)]",
           !folded &&
             !mediaOnly &&
             !fileCardsOnly &&
@@ -1134,7 +1134,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             "flex w-full max-w-[80%] justify-end pe-1",
             ctx.conversationLayout &&
               !coarsePointer &&
-              "pointer-events-none absolute end-0 top-full z-10 w-fit rounded-lg bg-background shadow-sm group-hover:pointer-events-auto focus-within:pointer-events-auto in-data-bot-home:-mt-3",
+              "pointer-events-none absolute end-0 top-full z-10 w-fit rounded-lg bg-background shadow-sm group-hover:pointer-events-auto focus-within:pointer-events-auto in-data-bot-chat:-mt-3",
             floatActions && "@min-[37rem]:hidden",
             ACTIONS_REVEAL_CLASS_NAME,
           )}

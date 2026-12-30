@@ -14,7 +14,14 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon, EllipsisIcon, GitBranchIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  EllipsisIcon,
+  GitBranchIcon,
+  SlidersHorizontalIcon,
+  FileDiffIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import {
   memo,
   useEffect,
@@ -39,6 +46,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { openBotPanel } from "../bots/botPanel";
+import { AgentChatTitle } from "../bots/AgentChatTitle";
 import { BotAvatar } from "../bots/BotAvatar";
 import { ProjectFavicon } from "../ProjectFavicon";
 import {
@@ -65,6 +73,8 @@ interface ChatHeaderProps {
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   showThreadTools?: boolean;
+  codingAgent?: BotSummary | null;
+  onReview?: () => void;
   activeProject: EnvironmentProject | null;
   /** The bot whose Home this is: the header names the bot in place of a project and title. */
   homeBot?: Pick<BotSummary, "id" | "name" | "avatar"> | null | undefined;
@@ -97,6 +107,8 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadLinkOrigin,
   isServerThread,
   showThreadTools = false,
+  codingAgent,
+  onReview,
   activeProject,
   homeBot,
   parentThreadLink,
@@ -280,6 +292,81 @@ export const ChatHeader = memo(function ChatHeader({
       setRenaming(null);
     }
   };
+  if (codingAgent && activeProject && !parentThreadLink && !isRenamingTitle) {
+    return (
+      <div
+        className={cn(
+          "@container/agent-header flex min-w-0 flex-1 items-center gap-1",
+          rightPanelOpen && "pe-10",
+        )}
+        onContextMenu={handleHeaderContextMenu}
+      >
+        {isServerThread && (
+          <BackToBot worker={activeThreadRef} fixOrigin={fixOrigin} onOpenThread={onOpenThread} />
+        )}
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 justify-center",
+            isServerThread ? "@min-[38rem]/agent-header:ps-22" : "@min-[29rem]/agent-header:ps-8",
+          )}
+        >
+          <AgentChatTitle
+            agent={codingAgent}
+            active={activeThreadRef}
+            title={isServerThread ? activeThreadTitle : null}
+            project={activeProject.title}
+          />
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {isServerThread && (
+            <LeadControl threadRef={activeThreadRef} onOpenThread={onOpenThread} />
+          )}
+          {codingAgent.enabled && (
+            <div className="hidden @min-[29rem]/agent-header:flex">
+              <Button
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label={gt("New chat")}
+                title={gt("New chat")}
+                onClick={() =>
+                  openBotPanel({
+                    environmentId: activeThreadEnvironmentId,
+                    newChatFor: codingAgent.id,
+                  })
+                }
+              >
+                <SquarePenIcon />
+              </Button>
+            </div>
+          )}
+          {onReview && (
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={gt("Review changes")}
+              title={gt("Review changes")}
+              onClick={onReview}
+            >
+              <FileDiffIcon />
+            </Button>
+          )}
+          {isServerThread && (
+            <>
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                aria-label={gt("Thread actions for {title}", { title: activeThreadTitle })}
+                onClick={openMenuFromTitle}
+              >
+                <EllipsisIcon />
+              </Button>
+              <GuestShareIndicator threadRef={activeThreadRef} />
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       ref={breadcrumbContainerRef}
@@ -428,7 +515,7 @@ export const ChatHeader = memo(function ChatHeader({
               autoFocus
               dir="auto"
               aria-label={gt("Thread title")}
-              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
+              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-hidden ring-1 ring-inset ring-ring/50 focus-visible:ring-ring"
               defaultValue={renamingTitle}
               onBlur={(event) => {
                 if (renameCommittedRef.current) return;

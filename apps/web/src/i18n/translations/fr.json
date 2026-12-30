@@ -14219,5 +14219,6 @@
   "c023088a035a9fee": "{provider} · Modifier",
   "08cd55addf3457a9": "Configurer plus tard",
   "5f1ae66dc70abaa7": "Fournisseurs et import de projets",
-  "596dafe5b45239df": "Le terminal s’ouvrira dans la copie de travail de cette discussion au premier message."
+  "596dafe5b45239df": "Le terminal s’ouvrira dans la copie de travail de cette discussion au premier message.",
+  "ca6865832489f602": "Changer de discussion · {project} · {title}"
 }

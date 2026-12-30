@@ -27,7 +27,7 @@ import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./time
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 
 const HOME_REPLY_CLASSES =
-  "in-data-bot-home:w-fit in-data-bot-home:max-w-full in-data-bot-home:rounded-bubble in-data-bot-home:rounded-es-sm in-data-bot-home:bg-(--conversation-bubble) in-data-bot-home:px-3.5 in-data-bot-home:py-2.25 max-sm:in-data-bot-home:px-3 max-sm:in-data-bot-home:py-2";
+  "in-data-bot-chat:w-fit in-data-bot-chat:max-w-full in-data-bot-chat:rounded-bubble in-data-bot-chat:rounded-es-sm in-data-bot-chat:bg-(--conversation-bubble) in-data-bot-chat:px-3.5 in-data-bot-chat:py-2.25 max-sm:in-data-bot-chat:px-3 max-sm:in-data-bot-chat:py-2";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -55,7 +55,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             <span className="shrink-0 text-muted-foreground">· {gt("Private worktree")}</span>
           </div>
         ) : (
-          <MessageAuthorHeading>Loopy</MessageAuthorHeading>
+          <MessageAuthorHeading>{ctx.speaker}</MessageAuthorHeading>
         )}
         <div data-thread-find-text="true" className={messageText ? HOME_REPLY_CLASSES : undefined}>
           <AssistantCitationSource
@@ -92,7 +92,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         ) : null}
         {row.showAssistantMeta ? (
           <AssistantMessageMeta
-            className="mt-1.5 in-data-bot-home:mt-0"
+            className="mt-1.5 in-data-bot-chat:mt-0"
             projectedItem={row.projectedItem}
             message={row.message}
             showCopyButton={row.showAssistantCopyButton}
@@ -114,7 +114,7 @@ export function SentMessageTimelineRow({
 
   return (
     <div className={cn("min-w-0 px-1 py-0.5", HOME_REPLY_CLASSES)}>
-      <MessageAuthorHeading>Loopy</MessageAuthorHeading>
+      <MessageAuthorHeading>{ctx.speaker}</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
         messageId={MessageId.make(row.id)}
@@ -231,7 +231,7 @@ function AssistantMessageMeta({
       className={cn(
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
         alwaysVisible
-          ? "opacity-100 pointer-fine:in-data-bot-home:opacity-0 pointer-fine:in-data-bot-home:focus-within:opacity-100 pointer-fine:in-data-bot-home:group-hover/assistant:opacity-100"
+          ? "opacity-100 pointer-fine:in-data-bot-chat:opacity-0 pointer-fine:in-data-bot-chat:focus-within:opacity-100 pointer-fine:in-data-bot-chat:group-hover/assistant:opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
         className,
       )}

@@ -14214,5 +14214,6 @@
   "c023088a035a9fee": "Usando {provider} · Cambiar",
   "08cd55addf3457a9": "Configurar más tarde",
   "5f1ae66dc70abaa7": "Proveedores e importación de proyectos",
-  "596dafe5b45239df": "El terminal se abrirá en el árbol de trabajo de este chat al enviar el primer mensaje."
+  "596dafe5b45239df": "El terminal se abrirá en el árbol de trabajo de este chat al enviar el primer mensaje.",
+  "ca6865832489f602": "Cambiar de chat · {project} · {title}"
 }
