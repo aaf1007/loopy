@@ -770,7 +770,10 @@ export function useComposerSend(input: ComposerSendInput) {
     const bot = isLocalDraftThread ? draftThread?.bot : activeThread.bot;
     if (bot) {
       if (
-        !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities.bots
+        !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities.bots ||
+        (bot.connectorAccess === "none" &&
+          !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities
+            .botProjectChats)
       ) {
         setThreadError(activeThread.id, m(msg("Update this server before starting a bot chat.")));
         return;

@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isCodingAgent } from "@t3tools/contracts";
 import type {
   BotDirectory,
   BotSummary,
@@ -25,7 +26,7 @@ import { useId, useState } from "react";
 import type { DraftSessionState } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
-import { useEnvironments } from "~/state/environments";
+import { useEnvironment, useEnvironments } from "~/state/environments";
 import { environmentThreadShells } from "~/state/threads";
 import { useUiStateStore } from "~/uiStateStore";
 import type { SidebarThreadSummary } from "~/types";
@@ -209,10 +210,17 @@ function SidebarBot({
     (draft?.environmentId === environmentId && draft.bot?.home && draft.bot.id === bot.id) ||
     (active?.environmentId === environmentId && active.threadId === bot.homeThreadId);
   const hintId = useId();
-  const canOpen = !!bot.homeThreadId || (bot.enabled && homeAvailable);
+  const chatHost =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
+  const coding = chatHost && isCodingAgent(bot);
+  const canOpen = !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
   const target = { environmentId, botId: bot.id };
   const launch = async () => {
     if (opening) return;
+    if (coding && !bot.homeThreadId) {
+      openBotPanel({ environmentId, newChatFor: bot.id });
+      return;
+    }
     setOpening(true);
     try {
       await openHome(bot);
@@ -236,7 +244,9 @@ function SidebarBot({
           aria-describedby={canOpen ? hintId : undefined}
           aria-label={
             canOpen
-              ? gt("Open {name} Home", { name: bot.name })
+              ? coding && !bot.homeThreadId
+                ? gt("New chat with {name}", { name: bot.name })
+                : gt("Open {name} Home", { name: bot.name })
               : gt("Edit {name}", { name: bot.name })
           }
           className="flex min-h-[3.375rem] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl ps-2.5 pe-1 text-left text-sm text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
@@ -259,7 +269,7 @@ function SidebarBot({
                   <span className="truncate text-xs text-sidebar-muted-foreground">
                     {bot.starter === "loopy"
                       ? gt("Brief me")
-                      : bot.starter === "bolt"
+                      : coding || bot.starter === "bolt"
                         ? gt("Coding agent")
                         : gt("Ask {name}…", { name: bot.name })}
                   </span>
@@ -297,7 +307,12 @@ function SidebarBot({
                 <EllipsisIcon />
               </MenuTrigger>
               <MenuPopup align="start">
-                {!homeAvailable && (
+                {coding && bot.enabled && (
+                  <MenuItem onClick={() => openBotPanel({ environmentId, newChatFor: bot.id })}>
+                    {gt("New chat")}
+                  </MenuItem>
+                )}
+                {!homeAvailable && !coding && (
                   <MenuItem disabled>{gt("Select this bot in a project chat.")}</MenuItem>
                 )}
                 {manage && (

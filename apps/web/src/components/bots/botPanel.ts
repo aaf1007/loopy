@@ -8,6 +8,7 @@ export type BotTab = "profile" | "memory" | "connectors";
 export type BotPanel = {
   environmentId: EnvironmentId;
   botId?: string;
+  newChatFor?: string;
   projectId?: ProjectId;
   threadId?: ThreadId;
   draftId?: DraftId;

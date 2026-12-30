@@ -221,6 +221,49 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   }
 });
 
+it("opens independent project drafts for one coding agent without starting work", async () => {
+  const initial = useComposerDraftStore.getState();
+  using _store = { [Symbol.dispose]: () => useComposerDraftStore.setState(initial, true) };
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  const bot = { ...scout(null), kind: "coding" as const, name: "Bolt", toolCount: 1 };
+  using _environment = installFakeEnvironment([projectWork], {
+    bots: { bots: [bot], connectors: [] },
+    botProjectChats: true,
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const dialog = page.getByRole("dialog");
+  for (const shared of [false, true]) {
+    await page.getByRole("button", { name: "New chat with Bolt" }).click();
+    await dialog.getByRole("combobox", { name: "Target project" }).click();
+    await page.getByRole("option", { name: "render", exact: true }).click();
+    const apps = dialog.getByRole("checkbox", { name: "Use connected apps" });
+    await expect.element(apps).not.toBeChecked();
+    if (shared) {
+      await dialog.getByText("Shared checkout").click();
+      await apps.click();
+    }
+    await dialog.getByRole("button", { name: "New chat", exact: true }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    const store = useComposerDraftStore.getState();
+    const id = DraftId.make(app.router.state.location.pathname.split("/").at(-1)!);
+    expect(store.getDraftSession(id)).toMatchObject({
+      environmentId: ENVIRONMENT_ID,
+      projectId: PROJECT_ID,
+      envMode: shared ? "local" : "worktree",
+      bot: { id: bot.id, home: false },
+    });
+    expect(store.getDraftSession(id)?.bot?.connectorAccess).toBe(shared ? undefined : "none");
+    await act(() => store.setPrompt(id, shared ? "Second" : "First"));
+  }
+  const store = useComposerDraftStore.getState();
+  const ids = Object.keys(store.draftThreadsByThreadKey);
+  expect(ids.map((key) => store.getComposerDraft(DraftId.make(key))?.prompt)).toEqual([
+    "First",
+    "Second",
+  ]);
+  expect(dispatchedCommands().filter((item) => item.type === "message.dispatch")).toEqual([]);
+});
+
 it("leaves a bot's Home out of the Inbox layout too", async () => {
   using _environment = installFakeEnvironment([home, projectWork], { bots: directory(home.id) });
   await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`, {
