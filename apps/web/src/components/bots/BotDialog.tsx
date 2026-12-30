@@ -21,6 +21,9 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { Label } from "../ui/label";
+import { Input } from "../ui/input";
+import { BotTeam } from "./BotTeam";
 import { Switch } from "../ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { BotAvatar } from "./BotAvatar";
@@ -56,9 +59,14 @@ export default function BotDialog({ target, close }: Props) {
   const directory = useBots(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const choices = directory.data?.bots.filter((bot) => bot.enabled && bot.kind !== "coding") ?? [];
+  const leadId = target.teamFor ?? target.memberOf;
+  const lead = directory.data?.bots.find((bot) => bot.id === leadId && bot.enabled);
   const detail = useEnvironmentQuery(
     directory.manage && botId && !target.details
-      ? serverEnvironment.botsGet({ environmentId, input: { id: botId } })
+      ? serverEnvironment.botsGet({
+          environmentId,
+          input: { id: botId, ...(target.memberOf && { leadId: target.memberOf }) },
+        })
       : null,
   );
   const summary = target.details && directory.data?.bots.find((bot) => bot.id === botId);
@@ -73,7 +81,9 @@ export default function BotDialog({ target, close }: Props) {
       }}
     >
       <DialogPopup variant="conversation" className={target.details ? undefined : "max-w-xl"}>
-        {target.details ? (
+        {target.teamFor && lead && directory.manage ? (
+          <BotTeam target={target} lead={lead} members={directory.data?.teammates ?? []} />
+        ) : target.details ? (
           summary ? (
             <>
               <DialogHeader>
@@ -205,7 +215,11 @@ export default function BotDialog({ target, close }: Props) {
               </div>
             </DialogPanel>
           </>
-        ) : directory.manage && directory.data && (!botId || detail.data) ? (
+        ) : !target.teamFor &&
+          (!target.memberOf || lead) &&
+          directory.manage &&
+          directory.data &&
+          (!botId || (detail.data && detail.data.membership?.leadId === target.memberOf)) ? (
           <BotEditor
             target={target}
             close={close}
@@ -249,6 +263,20 @@ function BotEditor({
   const write = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const [starter, setStarter] = useState<BotStarter | undefined>(target.starter);
+  const lead = directory.bots.find((bot) => bot.id === target.memberOf && bot.enabled);
+  const [roleEdit, setRoleEdit] = useState<{ initial: string; value: string } | null>(null);
+  const originalRole = document?.membership?.role ?? "";
+  const role = roleEdit?.value ?? originalRole;
+  const changed = edits || roleEdit;
+  function done() {
+    if (lead)
+      openBotPanel({
+        environmentId,
+        teamFor: lead.id,
+        ...(target.projectId && { projectId: target.projectId }),
+      });
+    else close();
+  }
   const supportsRoles = environment?.serverConfig?.environment?.capabilities.botProjectChats;
   const [choice, setChoice] = useState<BotKind>(draftId ? "coding" : "bot");
   const kind = document
@@ -262,8 +290,15 @@ function BotEditor({
           : choice;
   const saved = starter && !document ? starters[starter] : profileOf(document);
   const profile = edits?.profile ?? saved;
-  const stale = edits && JSON.stringify(edits.base) !== JSON.stringify(saved);
-  const canSave = !!profile.name.trim() && !!profile.soul.trim() && !stale && !write.saving;
+  const stale =
+    (edits && JSON.stringify(edits.base) !== JSON.stringify(saved)) ||
+    (roleEdit && originalRole !== roleEdit.initial);
+  const canSave =
+    (!lead || !!role.trim()) &&
+    !!profile.name.trim() &&
+    !!profile.soul.trim() &&
+    !stale &&
+    !write.saving;
   function change(patch: Partial<BotProfile>) {
     write.reset();
     setEdits((prior) => ({
@@ -276,19 +311,33 @@ function BotEditor({
     const { autoDelegate, ...settings } = profile;
     const value = {
       ...settings,
-      ...(kind === "coding" && { autoDelegate: autoDelegate !== false }),
+      ...(kind === "coding" && !lead && { autoDelegate: autoDelegate !== false }),
+      ...(lead && { memoryMode: "manual" as const, grants: [] }),
       ...(kind && { kind }),
       name: profile.name.trim(),
       soul: profile.soul.trim(),
     };
     const result = await write.save(
       document
-        ? { type: "update", id: document.id, revision: document.revision, profile: value }
-        : { type: "create", profile: value, ...(starter ? { starter } : {}) },
+        ? {
+            type: "update",
+            id: document.id,
+            revision: document.revision,
+            profile: value,
+            ...(lead && { leadId: lead.id, role: role.trim() }),
+          }
+        : lead
+          ? {
+              type: "addTeammate",
+              lead: { id: lead.id, revision: lead.revision },
+              role: role.trim(),
+              profile: value,
+            }
+          : { type: "create", profile: value, ...(starter ? { starter } : {}) },
     );
     if (!result) return;
-    close();
-    if (document) return;
+    done();
+    if (document || lead) return;
     const bot = { id: result.id, homeThreadId: null, modelSelection: profile.modelSelection };
     if (draftId && kind !== "bot" && (kind !== "coding" || target.projectId)) {
       selectDraftBot(draftId, { ...bot, ...(kind && { kind }) }, environmentId);
@@ -308,11 +357,20 @@ function BotEditor({
           <div className="min-w-0 flex-1">
             <DialogTitle>
               <span className="block truncate">
-                {document ? document.name : supportsRoles ? gt("New bot or agent") : gt("New bot")}
+                {document
+                  ? document.name
+                  : lead
+                    ? gt("Add teammate")
+                    : supportsRoles
+                      ? gt("New bot or agent")
+                      : gt("New bot")}
               </span>
             </DialogTitle>
             <DialogDescription>
-              <span className="block truncate">{host}</span>
+              <span className="block truncate">
+                {lead ? lead.name + " · " : ""}
+                {host}
+              </span>
             </DialogDescription>
           </div>
         </div>
@@ -326,7 +384,7 @@ function BotEditor({
               }}
             >
               <ToggleGroupItem value="profile">{gt("Profile")}</ToggleGroupItem>
-              <ToggleGroupItem value="connectors">{gt("Connectors")}</ToggleGroupItem>
+              {!lead && <ToggleGroupItem value="connectors">{gt("Connectors")}</ToggleGroupItem>}
               {document && (
                 <ToggleGroupItem value="memory">
                   {gt("Memory", { $context: "saved bot notes" })}
@@ -354,9 +412,11 @@ function BotEditor({
               <ToggleGroupItem value="coding">{gt("Coding agent")}</ToggleGroupItem>
             </ToggleGroup>
             <p className="text-xs text-muted-foreground">
-              {kind === "coding"
-                ? gt("Start a project chat for each task, with its own changes and terminal.")
-                : gt("One ongoing chat for your plans, apps and routines.")}
+              {lead
+                ? gt("This teammate has its own notes and no access to connected apps.")
+                : kind === "coding"
+                  ? gt("Start a project chat for each task, with its own changes and terminal.")
+                  : gt("One ongoing chat for your plans, apps and routines.")}
             </p>
           </div>
         )}
@@ -368,6 +428,7 @@ function BotEditor({
         {tab === "profile" &&
           !document &&
           !edits &&
+          !lead &&
           environment?.serverConfig?.environment?.capabilities.botBrief && (
             <div className="mb-4 grid gap-2">
               <div role="group" aria-label={gt("Starter bots")} className="flex flex-wrap gap-2">
@@ -408,15 +469,32 @@ function BotEditor({
               )}
             </div>
           )}
+        {tab === "profile" && lead && (
+          <div className="mb-3 space-y-2">
+            <Label htmlFor="bot-role">{gt("Role")}</Label>
+            <Input
+              id="bot-role"
+              maxLength={64}
+              value={role}
+              onChange={(event) =>
+                setRoleEdit({
+                  initial: roleEdit?.initial ?? originalRole,
+                  value: event.target.value,
+                })
+              }
+            />
+          </div>
+        )}
         {tab === "profile" && (
           <BotProfileFields
+            manualOnly={!!lead}
             environmentId={environmentId}
             projectId={target.projectId ?? null}
             profile={profile}
             change={change}
           />
         )}
-        {tab === "profile" && kind === "coding" && (
+        {tab === "profile" && !lead && kind === "coding" && (
           <label
             htmlFor="auto-delegate"
             className="mt-4 flex items-center justify-between gap-3 text-sm font-medium"
@@ -449,6 +527,7 @@ function BotEditor({
               size="sm"
               onClick={() => {
                 setEdits(null);
+                setRoleEdit(null);
                 write.reset();
               }}
             >
@@ -466,21 +545,23 @@ function BotEditor({
         <DialogFooter variant="bare">
           <Button
             size="pill"
-            variant={edits || !document ? "ghost" : "inverse"}
+            variant={changed || !document ? "ghost" : "inverse"}
             disabled={write.saving}
-            onClick={close}
+            onClick={done}
           >
-            {edits || !document ? gt("Cancel") : gt("Done")}
+            {changed || !document ? gt("Cancel") : gt("Done")}
           </Button>
-          {(edits || !document) && (
+          {(changed || !document) && (
             <Button size="pill" variant="inverse" disabled={!canSave} onClick={() => void submit()}>
               {write.saving
                 ? gt("Saving…")
                 : document
                   ? gt("Save changes")
-                  : kind === "coding"
-                    ? gt("Create coding agent")
-                    : gt("Create bot")}
+                  : lead
+                    ? gt("Add teammate")
+                    : kind === "coding"
+                      ? gt("Create coding agent")
+                      : gt("Create bot")}
             </Button>
           )}
         </DialogFooter>

@@ -14226,5 +14226,11 @@
   "42cce71308122e86": "Tests",
   "406d6fc7a263edc3": "Ausgewählter Schritt",
   "cde9f82d616e491b": "In diesem Schritt wurde kein Testbefehl gefunden.",
-  "d54456d256d42ac0": "Alle Befehle anzeigen"
+  "d54456d256d42ac0": "Alle Befehle anzeigen",
+  "5fe9aa841d9fc60f": "Teammitglied hinzufügen",
+  "679f8d15abeaf164": "Dieses Teammitglied hat eigene Notizen und keinen Zugriff auf verbundene Apps.",
+  "7a614de3775b0581": "Rolle",
+  "4d4a4172bbe246f1": "Noch keine gespeicherten Notizen.",
+  "261ef4dd4b4d0788": "Team",
+  "21183d16bcf629ef": "Jedes Teammitglied hat ein eigenes Gedächtnis und arbeitet nur für {name}."
 }

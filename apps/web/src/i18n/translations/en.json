@@ -14235,5 +14235,11 @@
   "42cce71308122e86": "Tests",
   "406d6fc7a263edc3": "Selected turn",
   "cde9f82d616e491b": "No test command found in this turn.",
-  "d54456d256d42ac0": "Show all commands"
+  "d54456d256d42ac0": "Show all commands",
+  "5fe9aa841d9fc60f": "Add teammate",
+  "679f8d15abeaf164": "This teammate has its own notes and no access to connected apps.",
+  "7a614de3775b0581": "Role",
+  "4d4a4172bbe246f1": "No saved notes yet.",
+  "261ef4dd4b4d0788": "Team",
+  "21183d16bcf629ef": "Each teammate has a private memory and works only for {name}."
 }

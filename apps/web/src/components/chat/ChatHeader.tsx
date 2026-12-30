@@ -46,6 +46,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { openBotPanel } from "../bots/botPanel";
+import { TeamButton } from "../bots/BotTeam";
 import { AgentChatTitle } from "../bots/AgentChatTitle";
 import { BotAvatar } from "../bots/BotAvatar";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -321,6 +322,11 @@ export const ChatHeader = memo(function ChatHeader({
           {isServerThread && (
             <LeadControl threadRef={activeThreadRef} onOpenThread={onOpenThread} />
           )}
+          <TeamButton
+            environmentId={activeThreadEnvironmentId}
+            leadId={codingAgent.id}
+            projectId={activeProject.id}
+          />
           {codingAgent.enabled && (
             <div className="hidden @min-[29rem]/agent-header:flex">
               <Button
@@ -664,6 +670,7 @@ function BotHomeTitle({
         <BotAvatar avatar={bot.avatar} size={23} />
         <WorkspaceBreadcrumbText dir={textDirection(bot.name)}>{bot.name}</WorkspaceBreadcrumbText>
       </button>
+      <TeamButton environmentId={environmentId} leadId={bot.id} />
       <span className="sr-only">{gt("Home · No project")}</span>
     </>
   );

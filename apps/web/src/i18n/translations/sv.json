@@ -14233,5 +14233,11 @@
   "42cce71308122e86": "Tester",
   "406d6fc7a263edc3": "Vald tur",
   "cde9f82d616e491b": "Inget testkommando hittades för den här turen.",
-  "d54456d256d42ac0": "Visa alla kommandon"
+  "d54456d256d42ac0": "Visa alla kommandon",
+  "5fe9aa841d9fc60f": "Lägg till teammedlem",
+  "679f8d15abeaf164": "Den här teammedlemmen har egna anteckningar och saknar åtkomst till anslutna appar.",
+  "7a614de3775b0581": "Roll",
+  "4d4a4172bbe246f1": "Inga sparade anteckningar än.",
+  "261ef4dd4b4d0788": "Team",
+  "21183d16bcf629ef": "Varje teammedlem har eget minne och arbetar bara för {name}."
 }

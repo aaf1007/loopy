@@ -28,6 +28,8 @@ export type BotPanel = {
   environmentId: EnvironmentId;
   botId?: string;
   newChatFor?: string;
+  teamFor?: string;
+  memberOf?: string;
   projectId?: ProjectId;
   threadId?: ThreadId;
   draftId?: DraftId;

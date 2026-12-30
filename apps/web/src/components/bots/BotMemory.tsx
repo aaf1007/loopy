@@ -21,6 +21,8 @@ type NoteDraft = { text: string; projectId: ProjectId | null; version?: string }
 export function BotMemory({ target, document }: { target: BotPanel; document: BotDocument }) {
   const gt = useGT();
   const { environmentId, threadId } = target;
+  const projectOnly = !!document.membership && document.kind === "coding";
+  const personalOnly = !!document.membership && document.kind === "bot";
   const scratch = useServerConfigs().get(environmentId)?.scratchWorkspaceRoot;
   const projects = useProjects().filter(
     (item) => item.environmentId === environmentId && !isScratchProject(item, scratch),
@@ -33,6 +35,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
   async function apply(change: BotMemoryChange) {
     const result = await save({
       type: "memory",
+      ...(document.membership && { leadId: document.membership.leadId }),
       id: document.id,
       revision: document.revision,
       change,
@@ -48,7 +51,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
       action: "remember",
       ...note,
       text: note.text.trim(),
-      sourceThreadId: threadId ?? null,
+      sourceThreadId: document.membership ? null : (threadId ?? null),
     });
   const suggested = document.notes.filter((note) => note.status === "suggested");
   const active = document.notes.filter((note) => note.status === "active");
@@ -133,7 +136,9 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
             variant="outline"
             size="sm"
             disabled={saving}
-            onClick={() => setDraft({ text: "", projectId: target.projectId ?? null })}
+            onClick={() =>
+              setDraft({ text: "", projectId: personalOnly ? null : (target.projectId ?? null) })
+            }
           >
             {gt("Add note")}
           </Button>
@@ -150,29 +155,36 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
             onChange={(event) => setDraft({ ...draft, text: event.target.value })}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={draft.projectId ?? ""}
-              onValueChange={(value) => {
-                const project = projects.find((item) => item.id === value);
-                if (project || value === "") setDraft({ ...draft, projectId: project?.id ?? null });
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="min-w-0 max-w-full flex-1"
-                aria-label={gt("Memory scope")}
+            {!personalOnly && (
+              <Select
+                value={draft.projectId ?? ""}
+                onValueChange={(value) => {
+                  const project = projects.find((item) => item.id === value);
+                  if (project || value === "")
+                    setDraft({ ...draft, projectId: project?.id ?? null });
+                }}
               >
-                <SelectValue>{projectName(draft.projectId)}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup alignItemWithTrigger={false}>
-                <SelectItem value="">{projectName(null)}</SelectItem>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.title}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+                <SelectTrigger
+                  size="sm"
+                  className="min-w-0 max-w-full flex-1"
+                  aria-label={gt("Memory scope")}
+                >
+                  <SelectValue>
+                    {projectOnly && !draft.projectId
+                      ? gt("Choose a project")
+                      : projectName(draft.projectId)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup alignItemWithTrigger={false}>
+                  {!projectOnly && <SelectItem value="">{projectName(null)}</SelectItem>}
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.title}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            )}
             <Button
               size="sm"
               variant="ghost-muted"
@@ -183,7 +195,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
             </Button>
             <Button
               size="sm"
-              disabled={saving || !draft.text.trim()}
+              disabled={saving || !draft.text.trim() || (projectOnly && !draft.projectId)}
               onClick={() => remember(draft)}
             >
               {gt("Remember")}
@@ -206,9 +218,11 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
         <ul>{active.map(row)}</ul>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {gt(
-            "No saved notes yet. Home uses bot-wide notes. Project notes stay with their project across worktrees.",
-          )}
+          {document.membership
+            ? gt("No saved notes yet.")
+            : gt(
+                "No saved notes yet. Home uses bot-wide notes. Project notes stay with their project across worktrees.",
+              )}
         </p>
       )}
       {archived.length > 0 && (
@@ -224,7 +238,9 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
           <ul>{archived.map(row)}</ul>
         </details>
       )}
-      <BotChecks environmentId={environmentId} profile={document} projects={projects} />
+      {!document.membership && (
+        <BotChecks environmentId={environmentId} profile={document} projects={projects} />
+      )}
     </>
   );
 }

@@ -144,10 +144,12 @@ export function BotProfileFields({
   projectId,
   profile,
   change,
+  manualOnly,
 }: {
   environmentId: EnvironmentId;
   projectId: ProjectId | null;
   profile: BotProfile;
+  manualOnly?: boolean;
   change: (patch: Partial<BotProfile>) => void;
 }) {
   const gt = useGT();
@@ -248,19 +250,21 @@ export function BotProfileFields({
           )}
         </p>
       </div>
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <Label htmlFor="bot-memory-mode">{gt("Suggest memories")}</Label>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {gt("You review each suggestion before it’s saved. Turn off for manual notes only.")}
-          </p>
+      {!manualOnly && (
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <Label htmlFor="bot-memory-mode">{gt("Suggest memories")}</Label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {gt("You review each suggestion before it’s saved. Turn off for manual notes only.")}
+            </p>
+          </div>
+          <Switch
+            id="bot-memory-mode"
+            checked={profile.memoryMode === "ask"}
+            onCheckedChange={(enabled) => change({ memoryMode: enabled ? "ask" : "manual" })}
+          />
         </div>
-        <Switch
-          id="bot-memory-mode"
-          checked={profile.memoryMode === "ask"}
-          onCheckedChange={(enabled) => change({ memoryMode: enabled ? "ask" : "manual" })}
-        />
-      </div>
+      )}
     </>
   );
 }

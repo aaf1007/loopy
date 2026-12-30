@@ -14226,5 +14226,11 @@
   "42cce71308122e86": "Testes",
   "406d6fc7a263edc3": "Turno selecionado",
   "cde9f82d616e491b": "Nenhum comando de teste encontrado neste turno.",
-  "d54456d256d42ac0": "Mostrar todos os comandos"
+  "d54456d256d42ac0": "Mostrar todos os comandos",
+  "5fe9aa841d9fc60f": "Adicionar membro",
+  "679f8d15abeaf164": "Este membro tem anotações próprias e não tem acesso aos apps conectados.",
+  "7a614de3775b0581": "Função",
+  "4d4a4172bbe246f1": "Nenhuma anotação salva ainda.",
+  "261ef4dd4b4d0788": "Equipe",
+  "21183d16bcf629ef": "Cada membro tem memória privada e trabalha apenas para {name}."
 }

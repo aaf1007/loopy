@@ -50,7 +50,7 @@ vi.mock(import("../../state/environments"), async (original) => ({
     label: "Laptop",
     serverConfig: {
       scratchWorkspaceRoot: "/home/me/scratch",
-      environment: { capabilities: { botProjectChats: true } },
+      environment: { capabilities: { botProjectChats: true, botTeams: true } },
     },
   })) as never,
 }));
@@ -313,4 +313,74 @@ it("starts the new bot's chat with its saved effort", async () => {
   expect(createModelSelection(codex, effective.selectedModel, modelOptionsForDispatch)).toEqual(
     high,
   );
+});
+
+it.each(["bot", "coding"] as const)(
+  "adds a private %s without copying any access",
+  async (kind) => {
+    await setup(null);
+    const lead = { ...bot, pending: 0, toolCount: 1, needsReview: false, homeThreadId: null };
+    state.directory = { connectors: [], bots: [lead] };
+    await using _screen = await renderDialog({ environmentId, memberOf: lead.id });
+    const form = dialog();
+    await form.getByText(kind === "bot" ? "Bot" : "Coding agent", { exact: true }).click();
+    await form.getByLabelText("Name").fill("Scout");
+    await form.getByLabelText("Soul").fill("Check this task.");
+    await expect.element(form.getByRole("button", { name: "Add teammate" })).toBeDisabled();
+    await form.getByLabelText("Role").fill("Tester");
+    await expect.element(form.getByText("Connectors")).not.toBeInTheDocument();
+    await expect.element(form.getByText("Suggest memories")).not.toBeInTheDocument();
+    await expect
+      .element(form.getByText("Delegate independent work automatically"))
+      .not.toBeInTheDocument();
+    await save("Add teammate");
+    expect(state.save.mock.lastCall![0]).toMatchObject({
+      type: "addTeammate",
+      lead: { id: lead.id, revision: lead.revision },
+      role: "Tester",
+      profile: { name: "Scout", kind, grants: [], memoryMode: "manual" },
+    });
+  },
+);
+
+it("lists only this lead's team and removes a specific identity reversibly", async () => {
+  await setup(null);
+  const lead = {
+    ...bot,
+    name: "Loopy",
+    pending: 0,
+    toolCount: 0,
+    needsReview: false,
+    homeThreadId: null,
+  };
+  const scout = {
+    ...lead,
+    id: "one",
+    name: "Scout",
+    membership: { leadId: lead.id, role: "Research" },
+  };
+  state.directory = {
+    connectors: [],
+    bots: [lead],
+    teammates: [
+      scout,
+      { ...scout, id: "two", membership: { leadId: "another", role: "Review" } },
+      { ...scout, id: "three", enabled: false },
+    ],
+  };
+  await using _screen = await renderDialog({ environmentId, teamFor: lead.id });
+  await expect.element(dialog().getByText(/Review/)).not.toBeInTheDocument();
+  for (const [name, id, enabled] of [
+    ["Remove", "one", false],
+    ["Restore", "three", true],
+  ] as const) {
+    await dialog().getByRole("button", { name, exact: true }).click();
+    expect(state.save.mock.lastCall![0]).toEqual({
+      type: "enable",
+      id,
+      revision: scout.revision,
+      enabled,
+      leadId: lead.id,
+    });
+  }
 });

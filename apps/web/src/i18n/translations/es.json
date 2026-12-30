@@ -14221,5 +14221,11 @@
   "42cce71308122e86": "Pruebas",
   "406d6fc7a263edc3": "Turno seleccionado",
   "cde9f82d616e491b": "No se encontró ningún comando de prueba en este turno.",
-  "d54456d256d42ac0": "Mostrar todos los comandos"
+  "d54456d256d42ac0": "Mostrar todos los comandos",
+  "5fe9aa841d9fc60f": "Añadir integrante",
+  "679f8d15abeaf164": "Este integrante tiene sus propias notas y no puede acceder a las aplicaciones conectadas.",
+  "7a614de3775b0581": "Rol",
+  "4d4a4172bbe246f1": "Aún no hay notas guardadas.",
+  "261ef4dd4b4d0788": "Equipo",
+  "21183d16bcf629ef": "Cada integrante tiene una memoria privada y trabaja solo para {name}."
 }

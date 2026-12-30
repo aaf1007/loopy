@@ -14226,5 +14226,11 @@
   "42cce71308122e86": "Tests",
   "406d6fc7a263edc3": "Tour sélectionné",
   "cde9f82d616e491b": "Aucune commande de test trouvée pour ce tour.",
-  "d54456d256d42ac0": "Afficher toutes les commandes"
+  "d54456d256d42ac0": "Afficher toutes les commandes",
+  "5fe9aa841d9fc60f": "Ajouter un membre",
+  "679f8d15abeaf164": "Ce membre a ses propres notes et ne peut pas accéder aux applications connectées.",
+  "7a614de3775b0581": "Rôle",
+  "4d4a4172bbe246f1": "Aucune note enregistrée pour le moment.",
+  "261ef4dd4b4d0788": "Équipe",
+  "21183d16bcf629ef": "Chaque membre a une mémoire privée et travaille uniquement pour {name}."
 }
