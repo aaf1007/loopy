@@ -340,6 +340,7 @@ import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
+import { useMessengerShell } from "./ui/sidebar";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -780,6 +781,7 @@ export default function ChatView(props: ChatViewProps) {
     return () => window.removeEventListener("dragend", clearWorkspaceFileDrag);
   }, [isWorkspaceFileDragActive]);
   const tiled = use(TiledThreadContext);
+  const messengerShell = useMessengerShell();
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);
   const prefersPlanSidebarSheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY) || tiled;
@@ -3857,6 +3859,8 @@ export default function ChatView(props: ChatViewProps) {
       }}
     />
   ) : null;
+  const messengerHeader =
+    messengerShell && !embedded && !headerParentThreadLink && !!(homeIdentity || messengerAgent);
   const panelToggleControlProps = {
     showTerminalControl: !botSelection,
     terminalAvailable: activeProject !== null && terminalAccess !== "hidden",
@@ -3928,6 +3932,7 @@ export default function ChatView(props: ChatViewProps) {
           <header
             ref={threadPanelPopoverAnchorRef}
             data-chat-header
+            data-messenger-header={messengerHeader || undefined}
             className={cn(
               "relative bg-background [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
               isElectron
@@ -3952,8 +3957,10 @@ export default function ChatView(props: ChatViewProps) {
                 className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
               />
             ) : null}
-            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
-            {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            {!messengerHeader && !rightPanelControlsAtRoot && !rightPanelControlsInPanel
+              ? panelLayoutControls
+              : null}
+            {inlineRightPanelOwnsTitleBar && !messengerHeader ? threadPanelHeaderControl : null}
             <div className="contents @max-[14rem]/chat-header:block @max-[14rem]/chat-header:h-[calc(var(--workspace-topbar-height)+2rem)]">
               <ChatHeader
                 activeThreadEnvironmentId={activeThread.environmentId}
@@ -3980,6 +3987,9 @@ export default function ChatView(props: ChatViewProps) {
                 activeProject={activeProject ?? null}
                 homeBot={homeIdentity}
                 codingAgent={messengerAgent}
+                {...(messengerHeader && {
+                  messenger: { toggle: toggleRightPanelStable, open: rightPanelOpen },
+                })}
                 {...(offerReview && { onReview: addDiffSurfaceStable })}
                 parentThreadLink={headerParentThreadLink}
                 onOpenThread={onOpenRelatedThreadStable}

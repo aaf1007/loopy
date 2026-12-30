@@ -2,7 +2,7 @@ import type { BotSummary, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, SquarePenIcon } from "lucide-react";
 import { useComposerDraftStore } from "~/composerDraftStore";
-import { Button } from "../ui/button";
+
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { useAgentChats, useOpenAgentChat, type AgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
@@ -64,31 +64,28 @@ export function AgentChatTitle({
   const gt = useGT();
   const label = title || gt("New chat");
   return (
-    <div
-      data-agent-title
-      className="flex h-10 max-w-full min-w-0 items-center rounded-full border border-foreground/5 bg-card p-0.5 text-sm shadow-chat md:h-11"
-    >
+    <div data-agent-title className="messenger-chat-pill">
       <button
         type="button"
         aria-label={gt("{name} details", { name: agent.name })}
-        className="inline-flex h-full max-w-1/2 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-s-full rounded-e-sm ps-2.5 pe-1 font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="messenger-profile"
         onClick={() =>
           openBotPanel({ environmentId: active.environmentId, botId: agent.id, details: true })
         }
       >
         <BotAvatar avatar={agent.avatar} size={22} />
-        <span className="truncate @max-[16rem]/agent-header:hidden">{agent.name}</span>
-        <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
+        <span className="truncate">{agent.name}</span>
+        <ChevronRightIcon className="size-3 shrink-0 text-(--chat-faint)" />
       </button>
       <Menu>
         <MenuTrigger
           aria-label={gt("Switch chats · {project} · {title}", { project, title: label })}
-          render={<Button className="min-w-0 shrink" size="sm-pill" variant="ghost-muted" />}
+          render={<button type="button" className="messenger-switch" />}
         >
-          <span className="hidden max-w-28 shrink-0 truncate @min-[31rem]/agent-header:block">
-            {project} ·
+          <span className="truncate">
+            <span className="messenger-project">{project} · </span>
+            {label}
           </span>
-          <span className="max-w-68 truncate">{label}</span>
           <ChevronDownIcon className="size-3.5 shrink-0" />
         </MenuTrigger>
         <MenuPopup align="center" className="w-72">

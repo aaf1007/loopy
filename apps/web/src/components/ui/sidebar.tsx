@@ -97,6 +97,10 @@ function useSidebar() {
   return context;
 }
 
+function useMessengerShell() {
+  return React.use(SidebarContext)?.messenger ?? false;
+}
+
 function useSidebarVisibility() {
   const { isMobile, open, openMobile } = useSidebar();
   return isMobile ? openMobile : open;
@@ -932,6 +936,7 @@ export {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useMessengerShell,
   useMobileSidebarSheetMounted,
   useSidebar,
   useSidebarVisibility,

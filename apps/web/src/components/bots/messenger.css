@@ -85,7 +85,7 @@
 }
 
 html:root [data-messenger="shell"] [data-chat-column][data-conversation-layout] {
-  --background: var(--chat-wall);
+  container: messenger / inline-size;
 }
 [data-messenger="shell"] {
   --workspace-topbar-height: 66px;
@@ -263,7 +263,16 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       color: var(--chat-ink);
     }
   }
+  container: rail-footer / inline-size;
   .messenger-connect {
+    @container rail-footer (width < 215px) {
+      gap: 4px;
+      padding-inline: 6px;
+      font-size: 0.78125rem;
+      img:last-child {
+        display: none;
+      }
+    }
     justify-content: center;
     min-width: 0;
     flex: 1;
@@ -319,5 +328,162 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   &:hover,
   &[aria-current] {
     background: var(--chat-hover);
+  }
+}
+
+[data-messenger="shell"] [data-chat-header][data-messenger-header] {
+  container: messenger-title / inline-size;
+  padding-inline: 17px max(17px, var(--workspace-native-controls-inset));
+  @container messenger (width <= 590px) {
+    padding-inline: 7px max(7px, var(--workspace-native-controls-inset));
+  }
+}
+[data-messenger="shell"][data-sidebar-state="collapsed"] [data-chat-header][data-messenger-header] {
+  padding-left: var(--workspace-titlebar-content-left);
+}
+.messenger-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  button {
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+}
+.messenger-header-start,
+.messenger-header-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+}
+.messenger-header-end {
+  justify-content: flex-end;
+  .messenger-more {
+    opacity: 0;
+  }
+  &:is(:hover, :focus-within) .messenger-more {
+    opacity: 1;
+  }
+}
+.messenger-team,
+.messenger-profile,
+.messenger-switch {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  font-weight: 500;
+  gap: 8px;
+  border-radius: 24px;
+  &:hover,
+  &[aria-expanded="true"],
+  &[aria-pressed="true"] {
+    background: var(--chat-hover);
+    color: var(--chat-ink);
+  }
+}
+.messenger-team {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 0.78125rem;
+  line-height: 1.3;
+  color: var(--chat-sub);
+}
+.messenger-chat-pill,
+.messenger-header > .messenger-profile {
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100cqw - 222px);
+  min-width: 0;
+  height: 40px;
+  padding: 2px;
+  background: var(--chat-tile);
+  border-radius: 28px;
+  font-size: 0.875rem;
+}
+.messenger-header > .messenger-profile {
+  padding-inline: 12px 14px;
+  &:hover {
+    background: var(--chat-press);
+  }
+}
+.messenger-chat-pill {
+  > button {
+    height: 36px;
+  }
+  .messenger-profile {
+    flex-shrink: 0;
+    max-width: 46%;
+    padding-inline: 10px 4px;
+    border-radius: 24px 4px 4px 24px;
+    .truncate {
+      max-width: 105px;
+    }
+  }
+  .messenger-switch {
+    padding-inline: 4px 11px;
+    border-radius: 4px 24px 24px 4px;
+    color: var(--chat-sub);
+    font-weight: 450;
+    .truncate {
+      max-width: 275px;
+    }
+  }
+}
+@container messenger-title (width < 580px) {
+  .messenger-team {
+    padding-inline: 4px;
+    gap: 5px;
+    > span:first-child > :nth-child(3) {
+      display: none;
+    }
+  }
+  .messenger-header-end {
+    gap: 0;
+  }
+  .messenger-header {
+    gap: 4px;
+  }
+  .messenger-chat-pill,
+  .messenger-header > .messenger-profile {
+    max-width: calc(100cqw - 164px);
+  }
+}
+@container messenger-title (width < 470px) {
+  .messenger-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    > .messenger-profile,
+    .messenger-chat-pill {
+      justify-self: center;
+      max-width: 100%;
+    }
+  }
+  .messenger-team .truncate,
+  .messenger-project {
+    display: none;
+  }
+  .messenger-header-end .messenger-more {
+    position: absolute;
+    inset-inline-end: 100%;
+    background: var(--chat-wall);
+    &:not(:focus-visible) {
+      pointer-events: none;
+      opacity: 0;
+    }
+  }
+  .messenger-chat-pill .messenger-profile {
+    gap: 4px;
+    padding-inline: 6px 2px;
+  }
+}
+@container messenger-title (width < 290px) {
+  .messenger-chat-pill .messenger-profile span,
+  .messenger-header-end button:first-of-type:not(:only-of-type) {
+    display: none;
   }
 }

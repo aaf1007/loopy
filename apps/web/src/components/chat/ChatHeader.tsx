@@ -19,7 +19,8 @@ import {
   EllipsisIcon,
   GitBranchIcon,
   SlidersHorizontalIcon,
-  FileDiffIcon,
+  PanelRightIcon,
+  PanelRightCloseIcon,
   SquarePenIcon,
 } from "lucide-react";
 import {
@@ -76,6 +77,7 @@ interface ChatHeaderProps {
   showThreadTools?: boolean;
   codingAgent?: BotSummary | null;
   onReview?: () => void;
+  messenger?: { toggle: () => void; open: boolean };
   activeProject: EnvironmentProject | null;
   /** The bot whose Home this is: the header names the bot in place of a project and title. */
   homeBot?: Pick<BotSummary, "id" | "name" | "avatar"> | null | undefined;
@@ -110,6 +112,7 @@ export const ChatHeader = memo(function ChatHeader({
   showThreadTools = false,
   codingAgent,
   onReview,
+  messenger,
   activeProject,
   homeBot,
   parentThreadLink,
@@ -293,82 +296,104 @@ export const ChatHeader = memo(function ChatHeader({
       setRenaming(null);
     }
   };
-  if (codingAgent && activeProject && !parentThreadLink && !isRenamingTitle) {
+  const person = codingAgent ?? (messenger && homeBot);
+  if (messenger && person && !parentThreadLink && !isRenamingTitle) {
+    const panelOpen = messenger.open;
+    const toggleWorkspace = codingAgent
+      ? panelOpen
+        ? messenger.toggle
+        : (onReview ?? messenger.toggle)
+      : () =>
+          openBotPanel({
+            environmentId: activeThreadEnvironmentId,
+            botId: person.id,
+            details: true,
+          });
+    const PanelIcon = panelOpen ? PanelRightCloseIcon : PanelRightIcon;
     return (
       <div
-        className={cn(
-          "@container/agent-header flex min-w-0 flex-1 items-center gap-1",
-          rightPanelOpen && "pe-10",
-        )}
+        className="messenger-header @container/agent-header"
         onContextMenu={handleHeaderContextMenu}
       >
-        {isServerThread && (
-          <BackToBot worker={activeThreadRef} fixOrigin={fixOrigin} onOpenThread={onOpenThread} />
-        )}
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 justify-center",
-            isServerThread ? "@min-[38rem]/agent-header:ps-22" : "@min-[29rem]/agent-header:ps-8",
+        <div className="messenger-header-start">
+          {isServerThread && (
+            <BackToBot worker={activeThreadRef} fixOrigin={fixOrigin} onOpenThread={onOpenThread} />
           )}
-        >
+          <TeamButton
+            environmentId={activeThreadEnvironmentId}
+            leadId={person.id}
+            {...(codingAgent && activeProject && { projectId: activeProject.id })}
+            labeled
+          />
+        </div>
+        {codingAgent && activeProject ? (
           <AgentChatTitle
             agent={codingAgent}
             active={activeThreadRef}
             title={isServerThread ? activeThreadTitle : null}
             project={activeProject.title}
           />
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {isServerThread && (
-            <LeadControl threadRef={activeThreadRef} onOpenThread={onOpenThread} />
-          )}
-          <TeamButton
-            environmentId={activeThreadEnvironmentId}
-            leadId={codingAgent.id}
-            projectId={activeProject.id}
-          />
-          {codingAgent.enabled && (
-            <div className="hidden @min-[29rem]/agent-header:flex">
-              <Button
-                variant="ghost-muted"
-                size="icon-sm"
-                aria-label={gt("New chat")}
-                title={gt("New chat")}
-                onClick={() =>
-                  openBotPanel({
-                    environmentId: activeThreadEnvironmentId,
-                    newChatFor: codingAgent.id,
-                  })
-                }
-              >
-                <SquarePenIcon />
-              </Button>
-            </div>
-          )}
-          {onReview && (
-            <Button
-              size="icon-sm"
-              variant="ghost-muted"
-              aria-label={gt("Review changes")}
-              title={gt("Review changes")}
-              onClick={onReview}
-            >
-              <FileDiffIcon />
-            </Button>
-          )}
+        ) : (
+          <button
+            type="button"
+            className="messenger-profile"
+            aria-label={gt("{name} details", { name: person.name })}
+            onClick={toggleWorkspace}
+          >
+            <BotAvatar avatar={person.avatar} size={22} />
+            <span className="truncate" dir={textDirection(person.name)}>
+              {person.name}
+            </span>
+            <span className="sr-only">{gt("Home · No project")}</span>
+          </button>
+        )}
+        <div className="messenger-header-end">
           {isServerThread && (
             <>
-              <Button
-                size="icon-sm"
-                variant="ghost-muted"
-                aria-label={gt("Thread actions for {title}", { title: activeThreadTitle })}
+              <LeadControl threadRef={activeThreadRef} onOpenThread={onOpenThread} />
+              <GuestShareIndicator threadRef={activeThreadRef} />
+              <button
+                type="button"
+                className="messenger-icon messenger-more"
+                aria-label={gt("Thread actions for {title}", {
+                  title: codingAgent ? activeThreadTitle : person.name,
+                })}
                 onClick={openMenuFromTitle}
               >
-                <EllipsisIcon />
-              </Button>
-              <GuestShareIndicator threadRef={activeThreadRef} />
+                <EllipsisIcon size={17} />
+              </button>
             </>
           )}
+          {codingAgent?.enabled && (
+            <button
+              type="button"
+              className="messenger-icon"
+              aria-label={gt("New chat")}
+              onClick={() =>
+                openBotPanel({
+                  environmentId: activeThreadEnvironmentId,
+                  newChatFor: codingAgent.id,
+                })
+              }
+            >
+              <SquarePenIcon size={18} strokeWidth={1.65} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="messenger-icon"
+            aria-label={
+              codingAgent
+                ? onReview && !panelOpen
+                  ? gt("Review changes")
+                  : gt("Toggle right panel")
+                : gt("Bot details")
+            }
+            aria-pressed={panelOpen}
+            onClick={toggleWorkspace}
+          >
+            <PanelIcon size={18} strokeWidth={1.65} />
+          </button>
         </div>
       </div>
     );

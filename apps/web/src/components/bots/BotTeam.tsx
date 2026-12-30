@@ -12,10 +12,12 @@ import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 export function TeamButton({
   environmentId,
   leadId: identityId,
+  labeled = false,
   projectId,
 }: {
   environmentId: EnvironmentId;
   leadId: string;
+  labeled?: boolean;
   projectId?: ProjectId;
 }) {
   const gt = useGT();
@@ -26,15 +28,30 @@ export function TeamButton({
   const faces = data.teammates
     ?.filter((member) => member.membership.leadId === leadId && member.enabled)
     .slice(0, 3);
+  const open = () =>
+    openBotPanel({ environmentId, teamFor: leadId, ...(projectId && { projectId }) });
+  if (labeled)
+    return (
+      <button type="button" className="messenger-team" aria-label={gt("Team")} onClick={open}>
+        {faces?.length ? (
+          <span className="flex -space-x-0.5">
+            {faces.map((member) => (
+              <BotAvatar key={member.id} avatar={member.avatar} size={16} />
+            ))}
+          </span>
+        ) : (
+          <UsersRoundIcon size={17} strokeWidth={1.65} />
+        )}
+        <span className="truncate">{gt("Team")}</span>
+      </button>
+    );
   return (
     <Button
       size="sm-pill"
       variant="ghost-muted"
       title={gt("Team")}
       aria-label={gt("Team")}
-      onClick={() =>
-        openBotPanel({ environmentId, teamFor: leadId, ...(projectId && { projectId }) })
-      }
+      onClick={open}
     >
       {faces?.length ? (
         <span className="flex -space-x-1">

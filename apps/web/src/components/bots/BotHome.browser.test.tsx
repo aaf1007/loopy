@@ -302,6 +302,8 @@ it("changes bot grouping in Appearance and keeps a hidden chat open", async () =
     .element(sidebar.getByRole("button", { name: "Toggle main sidebar" }))
     .toHaveTextContent("Loopy");
   expect(document.querySelector("[data-thread-window-bar]")).toBeNull();
+  await expect.element(page.getByRole("button", { name: "Bot details" })).toBeVisible();
+  expect(document.querySelector("[data-messenger-header]")).not.toBeNull();
   await expect
     .element(sidebar.getByRole("heading", { name: "Coding agents" }))
     .not.toBeInTheDocument();

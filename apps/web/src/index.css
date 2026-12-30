@@ -2426,7 +2426,7 @@ html:not([data-theme-id]:not([data-theme-id=""])) [data-conversation-dialog] {
    A chosen theme keeps its own canvas, chrome and raised surfaces. */
 html:not([data-theme-id]:not([data-theme-id=""]))
   :is([data-conversation-layout], [data-thread-window-bar], [data-thread-sidebar]) {
-  --background: var(--color-white);
+  --background: var(--chat-wall, var(--color-white));
   --sidebar: #f7f7f8;
   --card: var(--color-white);
   --foreground: #202023;
@@ -2439,7 +2439,7 @@ html:not([data-theme-id]:not([data-theme-id=""]))
 
   @variant dark {
     --conversation-bubble: #28282e;
-    --background: #18181b;
+    --background: var(--chat-wall, #18181b);
     --sidebar: #1c1c1f;
     --card: #212125;
     --surface-raised: var(--card);
