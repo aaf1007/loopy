@@ -133,6 +133,7 @@ export const make = Effect.gen(function* () {
         yield* bots.requireRevision(worker, "work");
         const profile = yield* bots.get(worker.id);
         if (
+          profile.kind === "bot" ||
           !acceptsWorkRevision(profile, worker.revision) ||
           !profile.enabled ||
           (profile.modelSelection !== null &&

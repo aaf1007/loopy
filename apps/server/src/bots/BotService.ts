@@ -81,8 +81,12 @@ const make = Effect.gen(function* () {
           modelSelection,
           notes,
           grants,
+          kind,
+          autoDelegate,
           starter,
         }) => ({
+          ...(kind ? { kind } : {}),
+          ...(autoDelegate === undefined ? {} : { autoDelegate }),
           ...(workRevision === undefined ? {} : { workRevision }),
           ...(starter ? { starter } : {}),
           id,
@@ -179,6 +183,10 @@ const make = Effect.gen(function* () {
     previous?: StoredProfile,
     starter: BotStarter | undefined = previous?.starter,
   ) {
+    if (previous?.kind && profile.kind && previous.kind !== profile.kind)
+      return yield* invalid("Create a new profile to change the kind of assistant.");
+    if (starter && profile.kind && profile.kind !== (starter === "bolt" ? "coding" : "bot"))
+      return yield* invalid("Choose a starter that matches the kind of assistant.");
     yield* checkGrants(profile.grants);
     const { soul, ...settings } = profile;
     const id = previous?.id ?? (yield* random.uuidV4());
@@ -189,6 +197,8 @@ const make = Effect.gen(function* () {
     if (previous?.soulVersion !== soulVersion)
       yield* store.writeText(id, soulVersion, "SOUL.md", soul);
     return yield* store.saveProfile({
+      ...(previous?.kind ? { kind: previous.kind } : {}),
+      ...(previous?.autoDelegate !== undefined ? { autoDelegate: previous.autoDelegate } : {}),
       ...settings,
       id,
       revision: (previous?.revision ?? 0) + 1,
@@ -256,6 +266,10 @@ const make = Effect.gen(function* () {
       !acceptsWorkRevision(profile, input.expectedRevision)
     )
       return yield* invalid("The selected bot has changed.");
+    if (profile.kind === "coding" && input.projectId === null)
+      return yield* invalid("Choose a project for this coding agent.");
+    if (profile.kind === "bot" && !input.selection.home)
+      return yield* invalid("Open this bot in its own conversation.");
     if (input.selection.home && input.projectId !== null)
       return yield* invalid("Home must start without a project.");
     if (

@@ -105,7 +105,14 @@ export const BotGrant = Schema.Struct({
   tools: Schema.Array(ToolName).check(Schema.isMinLength(1), Schema.isMaxLength(128)),
 });
 export type BotGrant = typeof BotGrant.Type;
+export const BotKind = Schema.Literals(["bot", "coding"]);
+export type BotKind = typeof BotKind.Type;
+const botBehavior = {
+  kind: Schema.optionalKey(BotKind),
+  autoDelegate: Schema.optionalKey(Schema.Boolean),
+};
 export const BotSettings = Schema.Struct({
+  ...botBehavior,
   name: Label,
   avatar: BotAvatar,
   modelSelection: Schema.NullOr(ModelSelection),
@@ -169,6 +176,7 @@ export const DailyCheckStatus = Schema.Struct({
 export type DailyCheckStatus = typeof DailyCheckStatus.Type;
 
 export const BotSummary = Schema.Struct({
+  ...botBehavior,
   workRevision: Schema.optionalKey(PositiveInt),
   dailyCheck: Schema.optionalKey(DailyCheckStatus),
   repair: Schema.optionalKey(
@@ -208,6 +216,11 @@ export const BotSummary = Schema.Struct({
   homeThreadId: Schema.NullOr(ThreadId),
 });
 export type BotSummary = typeof BotSummary.Type;
+/** Older custom bots supported both Home and projects. Keep their existing entry points. */
+export function isCodingAgent(bot: Pick<BotSummary, "kind" | "starter">) {
+  return bot.kind === "coding" || (bot.kind === undefined && bot.starter === "bolt");
+}
+
 export const BotDirectory = Schema.Struct({
   bots: Schema.Array(BotSummary),
   connectors: Schema.Array(BotConnectorSummary),

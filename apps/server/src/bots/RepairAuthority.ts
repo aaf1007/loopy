@@ -95,6 +95,7 @@ export const make = Effect.gen(function* () {
       const profile = yield* bots.get(worker.id);
       if (
         !profile.enabled ||
+        profile.kind === "bot" ||
         !acceptsWorkRevision(profile, worker.revision) ||
         (profile.modelSelection && !modelSelectionsEqual(profile.modelSelection, modelSelection))
       )

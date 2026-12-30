@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  isCodingAgent,
   ProjectId,
   ProviderInstanceId,
   RunId,
@@ -400,6 +401,56 @@ it.live("checks connector and profile revisions for every call in open conversat
   ),
 );
 
+it.live("keeps project roles through restarts, old editors and same-name creations", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const ids = yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const create = (kind: "coding" | "bot") =>
+        bots.write({ type: "create", profile: { ...base, kind, autoDelegate: false } });
+      const first = yield* create("coding");
+      const other = yield* create("coding");
+      const personal = yield* create("bot");
+      const updated = yield* bots.write({
+        ...first,
+        type: "update",
+        profile: { ...base, name: "Renamed" },
+      });
+      assert.strictEqual(
+        (yield* bots
+          .write({
+            ...updated,
+            type: "update",
+            profile: { ...base, kind: "bot" },
+          })
+          .pipe(Effect.flip)).code,
+        "invalid",
+      );
+      return { first: updated.id, other: other.id, personal: personal.id };
+    }).pipe(Effect.provide(botLayer(root)));
+
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const list = Option.getOrThrow(yield* Stream.runHead(bots.subscribe)).bots;
+      assert.lengthOf(list, 3);
+      assert.notEqual(ids.first, ids.other);
+      const profile = yield* bots.get(ids.first);
+      assert.strictEqual(profile.kind, "coding");
+      assert.isFalse(profile.autoDelegate);
+      assert.strictEqual(list.find((row) => row.id === ids.first)?.name, "Renamed");
+      assert.lengthOf(list.filter(isCodingAgent), 2);
+      const bind = (id: string, project: ProjectId | null) =>
+        bots.bind({ selection: { id, home: !project }, projectId: project, driver: "codex" });
+      for (const project of [projectId, projectId, otherId]) {
+        assert.strictEqual((yield* bind(ids.first, project)).projectId, project);
+      }
+      assert.strictEqual((yield* bind(ids.personal, null)).id, ids.personal);
+      assert.strictEqual((yield* Effect.flip(bind(ids.personal, projectId))).code, "invalid");
+      assert.strictEqual((yield* Effect.flip(bind(ids.first, null))).code, "invalid");
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live("creates each starter once per host while leaving custom profiles independent", () =>
   Effect.gen(function* () {
     const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
@@ -421,7 +472,12 @@ it.live("creates each starter once per host while leaving custom profiles indepe
       assert.strictEqual(yield* bots.enabledRevision(saved.id), edited.revision);
       assert.strictEqual((yield* bots.requireRevision(saved).pipe(Effect.flip)).code, "conflict");
       yield* bots.write({ type: "create", profile: base });
-      yield* bots.write({ type: "create", starter: "bolt", profile: base });
+      const bolt = yield* bots.write({ type: "create", starter: "bolt", profile: base });
+      const all = Option.getOrThrow(yield* Stream.runHead(bots.subscribe)).bots;
+      assert.deepEqual(
+        all.filter(isCodingAgent).map((row) => row.id),
+        [bolt.id],
+      );
       const disabled = yield* bots.write({
         ...edited,
         type: "update",
