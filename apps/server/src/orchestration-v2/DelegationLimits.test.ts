@@ -1,15 +1,25 @@
 import { assert, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as Bots from "../bots/BotService.ts";
+import { testResolver } from "../bots/fixture.ts";
+import { ServerConfig } from "../config.ts";
 import {
   CommandId,
   EnvironmentId,
   EventId,
   MessageId,
+  type BotBinding,
+  type BotProfile,
+  type TeamMemberRef,
   type OrchestrationV2Command,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2Run,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -58,6 +68,7 @@ const layerDefaults = layerOn(SqlitePersistence.layerMemory);
 const startParent = Effect.fnUntraced(function* (
   name: string,
   delegatedFrom?: OrchestrationV2DelegatedFrom,
+  bot?: BotBinding,
 ) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threadId = ThreadId.make(`thread:${name}`);
@@ -74,6 +85,7 @@ const startParent = Effect.fnUntraced(function* (
     worktreePath: null,
     createdBy: "user",
     creationSource: "web",
+    ...(bot && { bot }),
     ...(delegatedFrom === undefined
       ? {}
       : { delegatedFrom, linkOrigin: { sessionId: "session:laptop" as never, label: "Laptop" } }),
@@ -97,11 +109,19 @@ const send = Effect.fnUntraced(function* (threadId: ThreadId, text: string) {
   });
 });
 
-const delegate = Effect.fnUntraced(function* (parentThreadId: ThreadId, id: string) {
+const delegate = Effect.fnUntraced(function* (
+  parentThreadId: ThreadId,
+  id: string,
+  assignment?: { teammate?: TeamMemberRef; sha: string },
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const parentRun = (yield* orchestrator.getThreadProjection(parentThreadId)).runs.at(-1)!;
   const result = yield* orchestrator.dispatch({
     type: "delegated_task.request",
+    ...(assignment?.teammate && { teammate: assignment.teammate }),
+    ...(assignment && {
+      workspaceStrategy: { type: "worktree", baseRef: assignment.sha, startFromOrigin: false },
+    }),
     commandId: CommandId.make(`delegate:${id}`),
     parentThreadId,
     parentRunId: parentRun.id,
@@ -522,4 +542,113 @@ it.effect("both limits hold after a restart", () =>
       );
     }).pipe(Effect.provide(boot));
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "pins a fresh assignment to this lead, worker, source and project and rejects stale authority",
+  () => {
+    const bots = Bots.layer.pipe(
+      Layer.provide(SqlitePersistence.layerMemory),
+      Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "bot-assignment-" })),
+      Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+      Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+    );
+    return Effect.gen(function* () {
+      const service = yield* Bots.BotService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const profile: BotProfile = {
+        name: "Bolt",
+        avatar: "Bolt",
+        enabled: true,
+        soul: "Private lead text.",
+        kind: "coding",
+        memoryMode: "manual",
+        grants: [],
+        modelSelection: null,
+      };
+      const lead = yield* service.write({ type: "create", profile });
+      const other = yield* service.write({ type: "create", profile });
+      const add = (owner: TeamMemberRef, kind: "coding" | "bot") =>
+        service.write({
+          type: "addTeammate",
+          lead: owner,
+          role: "Tester",
+          profile: { ...profile, kind, name: "Scout", soul: "Only test the assigned files." },
+        });
+      const scout = yield* add(lead, "coding");
+      const foreign = yield* add(other, "coding");
+      const writer = yield* add(lead, "bot");
+      const projectId = ProjectId.make("project:delegation-limits");
+      const parent = yield* startParent("lead", undefined, { ...lead, home: false, projectId });
+      const sha = "a".repeat(40);
+      for (const [index, assignment] of [
+        { teammate: writer, sha },
+        { teammate: foreign, sha },
+        { teammate: scout, sha: "main" },
+      ].entries()) {
+        assert.equal(
+          yield* refusal(delegate(parent, "invalid-" + index, assignment)),
+          "OrchestratorDispatchError",
+        );
+      }
+      const task = yield* delegate(parent, "review", { teammate: scout, sha });
+      const child = (yield* orchestrator.getThreadProjection(task.childThreadId)).thread;
+      assert.deepEqual(child.bot, {
+        ...scout,
+        home: false,
+        leadId: lead.id,
+        projectId,
+        connectorAccess: "none",
+      });
+      assert.deepEqual(child.botAssignment, {
+        lead,
+        projectId,
+        sourceRevision: sha,
+        automatic: true,
+        member: { ...scout, name: "Scout", role: "Tester" },
+      });
+      const assignments = (yield* orchestrator.getThreadProjection(parent)).subagents;
+      assert.lengthOf(assignments, 1);
+      assert.deepEqual(assignments[0]?.botAssignment, child.botAssignment);
+      assert.isTrue((yield* delegate(parent, "review", { teammate: scout, sha })).replayed);
+      const prepare = service.prepareTurn({
+        thread: child,
+        query: "test",
+        driver: "codex",
+        runId: RunId.make("test"),
+      });
+      const text = yield* prepare;
+      assert.include(text, "Only test the assigned files.");
+      assert.notInclude(text, profile.soul);
+      const assign = service.assign({ parent: child, sourceRevision: sha, automatic: true });
+      assert.strictEqual((yield* Effect.flip(assign)).code, "invalid");
+      const note = yield* service.write({
+        type: "memory",
+        ...scout,
+        leadId: lead.id,
+        change: { action: "remember", text: "Test subtitles.", projectId, sourceThreadId: null },
+      });
+      assert.include(yield* prepare, "Test subtitles.");
+      yield* service.write({ ...note, type: "enable", leadId: lead.id, enabled: false });
+      assert.strictEqual((yield* Effect.flip(prepare)).code, "disabled");
+      const temporary = yield* delegate(parent, "temporary", { sha });
+      const temp = (yield* orchestrator.getThreadProjection(temporary.childThreadId)).thread;
+      assert.isUndefined(temp.bot);
+      assert.strictEqual(temp.botAssignment?.lead.id, lead.id);
+      const instructions = yield* service.prepareTurn({
+        thread: temp,
+        query: "test",
+        driver: "codex",
+        runId: RunId.make("temporary"),
+      });
+      assert.notInclude(instructions, profile.soul);
+      assert.notInclude(instructions, "Test subtitles.");
+      yield* service.write({
+        ...lead,
+        type: "update",
+        profile: { ...profile, autoDelegate: false },
+      });
+      assert.equal(yield* refusal(delegate(parent, "off", { sha })), "OrchestratorDispatchError");
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(bots))));
+  },
 );

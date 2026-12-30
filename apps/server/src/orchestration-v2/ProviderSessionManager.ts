@@ -2542,7 +2542,7 @@ export const layerWithOptions = (
             | ProviderAdapter.ProviderAdapterV2TurnInput
             | ProviderAdapter.ProviderAdapterV2ResumeTurnInput,
         ) {
-          if (!input.appThread.bot) return undefined;
+          if (!input.appThread.bot && !input.appThread.botAssignment) return undefined;
           const failure = (detail: string) =>
             new ProviderAdapter.ProviderAdapterProtocolError({ driver: runtime.driver, detail });
           if (Option.isNone(bots)) return yield* failure("Bots are unavailable on this host");
@@ -2790,7 +2790,7 @@ export const layerWithOptions = (
             busyTurn(input, () =>
               agentFeedbackMode.pipe(
                 Effect.flatMap((agentFeedback) =>
-                  input.appThread.bot
+                  input.appThread.bot || input.appThread.botAssignment
                     ? prepareBot(input).pipe(
                         Effect.flatMap((text) =>
                           runtime.startTurn({ ...withBot(input, text), agentFeedback }),

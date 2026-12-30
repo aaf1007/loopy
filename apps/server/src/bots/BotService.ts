@@ -3,6 +3,9 @@ import {
   BotError,
   supportsBotConnectors,
   type BotBinding,
+  BotAssignment,
+  type TeamMemberRef,
+  isCodingAgent,
   type BotConnectorTest,
   type BotDirectory,
   type BotDocument,
@@ -25,6 +28,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
 import { makeBotConnectorClient } from "./BotConnectorClient.ts";
 import {
   applyNoteChange,
@@ -38,8 +42,9 @@ import { makeLearnedNotes } from "./LearnedNotes.ts";
 
 type BotThread = Pick<
   OrchestrationV2AppThread,
-  "id" | "bot" | "projectId" | "archivedAt" | "deletedAt" | "lineage"
+  "id" | "bot" | "botAssignment" | "projectId" | "archivedAt" | "deletedAt" | "lineage"
 >;
+const isSourceRevision = Schema.is(BotAssignment.fields.sourceRevision);
 const invalid = (message: string) => new BotError({ code: "invalid", message });
 const denied = () =>
   new BotError({ code: "denied", message: "This bot does not have permission to use that tool." });
@@ -340,18 +345,105 @@ const make = Effect.gen(function* () {
       return yield* invalid("This bot already has a Home chat. Open it from Bots.");
     return { ...input.selection, projectId: input.projectId, revision: profile.revision };
   });
+  const assign = Effect.fn("BotService.assign")(function* (input: {
+    parent: BotThread;
+    teammate?: TeamMemberRef | undefined;
+    automatic: boolean;
+    sourceRevision?: string | undefined;
+  }): Effect.fn.Return<{ bot?: BotBinding; botAssignment: BotAssignment } | undefined, BotError> {
+    const { parent, teammate, automatic, sourceRevision } = input;
+    if (parent.botAssignment || parent.bot?.leadId || parent.bot?.home)
+      return yield* invalid("Only a lead can assign project work.");
+    if (!parent.bot) {
+      if (teammate) return yield* denied();
+      return;
+    }
+    const lead = yield* scopedProfile(parent.bot.id);
+    yield* requireEnabled(lead);
+    if (!isCodingAgent(lead)) {
+      if (teammate || lead.kind === "bot") return yield* denied();
+      return;
+    }
+    if (
+      parent.archivedAt ||
+      parent.deletedAt ||
+      parent.projectId !== parent.bot.projectId ||
+      parent.lineage.relationshipToParent === "subagent" ||
+      parent.lineage.sideChat
+    )
+      return yield* denied();
+    if (automatic && lead.autoDelegate === false)
+      return yield* invalid("Automatic delegation is off for this agent.");
+    if (!isSourceRevision(sourceRevision))
+      return yield* invalid("Assign work in a private worktree at a resolved project commit.");
+    const botAssignment: BotAssignment = {
+      lead: { id: lead.id, revision: lead.revision },
+      projectId: parent.projectId,
+      sourceRevision,
+      automatic,
+    };
+    if (!teammate) return { botAssignment };
+    const member = yield* scopedProfile(teammate.id, lead.id);
+    yield* requireEnabled(member);
+    if (!member.membership || member.kind !== "coding" || member.grants.length)
+      return yield* invalid("Choose a coding teammate for project work.");
+    if (!acceptsWorkRevision(member, teammate.revision)) return yield* conflict();
+    return {
+      bot: {
+        id: member.id,
+        leadId: lead.id,
+        home: false,
+        connectorAccess: "none",
+        projectId: parent.projectId,
+        revision: member.revision,
+      },
+      botAssignment: {
+        ...botAssignment,
+        member: {
+          id: member.id,
+          revision: member.revision,
+          name: member.name,
+          role: member.membership.role,
+        },
+      },
+    };
+  });
+
+  const checkAssignment = Effect.fn("BotService.checkAssignment")(function* (thread: BotThread) {
+    const assignment = thread.botAssignment;
+    if (!assignment) return;
+    if (
+      thread.archivedAt ||
+      thread.deletedAt ||
+      thread.lineage.relationshipToParent !== "subagent" ||
+      !thread.lineage.parentThreadId ||
+      assignment.projectId !== thread.projectId ||
+      assignment.member?.id !== thread.bot?.id ||
+      (thread.bot &&
+        (assignment.lead.id !== thread.bot.leadId ||
+          thread.bot.revision !== assignment.member?.revision ||
+          thread.bot.home ||
+          thread.bot.projectId !== thread.projectId ||
+          thread.bot.connectorAccess !== "none"))
+    )
+      return yield* denied();
+    yield* requireRevision(assignment.lead, "work");
+  });
   const forThread = Effect.fn("BotService.forThread")(function* (thread: BotThread) {
     if (
       !thread.bot ||
-      thread.lineage.relationshipToParent === "subagent" ||
+      (thread.lineage.relationshipToParent === "subagent" && !thread.botAssignment) ||
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
       (thread.bot.projectId !== null && thread.projectId !== thread.bot.projectId)
     ) {
       return yield* denied();
     }
+    yield* checkAssignment(thread);
     const profile = yield* scopedProfile(thread.bot.id, thread.bot.leadId);
     yield* requireEnabled(profile);
+    if (thread.botAssignment && !acceptsWorkRevision(profile, thread.bot.revision))
+      return yield* conflict();
     return {
       profile: thread.bot.connectorAccess === "none" ? { ...profile, grants: [] } : profile,
       projectId: thread.bot.projectId,
@@ -363,6 +455,10 @@ const make = Effect.gen(function* () {
     readonly query: string;
     readonly driver: string | undefined;
   }) {
+    if (input.thread.botAssignment && !input.thread.bot) {
+      yield* checkAssignment(input.thread);
+      return "Work only on this assignment. You have no team or connected apps. Return a concise result and verification evidence to the lead.";
+    }
     const { profile, projectId } = yield* forThread(input.thread);
     const hasBotTools = supportsBotConnectors(input.driver);
     if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
@@ -475,6 +571,7 @@ const make = Effect.gen(function* () {
     testConnector,
     write,
     bind,
+    assign,
     prepareTurn,
     tools,
     call,

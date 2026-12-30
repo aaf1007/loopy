@@ -38,6 +38,17 @@ export const BotBinding = Schema.Struct({
 });
 export type BotBinding = typeof BotBinding.Type;
 
+export const TeamMemberRef = Schema.Struct(Revision);
+export type TeamMemberRef = typeof TeamMemberRef.Type;
+export const BotAssignment = Schema.Struct({
+  lead: TeamMemberRef,
+  projectId: ProjectId,
+  sourceRevision: Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)),
+  automatic: Schema.Boolean,
+  member: Schema.optionalKey(Schema.Struct({ ...Revision, name: Label, role: Label })),
+});
+export type BotAssignment = typeof BotAssignment.Type;
+
 export const BOT_OTTERS = ["Sunny", "Scout", "Pip", "Clover", "Bolt", "Echo"] as const;
 export const BotAvatar = Schema.Union([
   Schema.Literals(BOT_OTTERS),

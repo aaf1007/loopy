@@ -205,6 +205,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
+import { BotService } from "../bots/BotService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
@@ -1725,6 +1726,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const path = yield* Path.Path;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+  const bots = yield* Effect.serviceOption(BotService);
   const providerSessions = yield* ProviderSessionManagerV2;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -10322,6 +10324,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       yield* admitDelegatedTask(command);
+      const team =
+        parentProjection.thread.bot || parentProjection.thread.botAssignment || command.teammate
+          ? yield* mapDispatchError(command)(
+              Effect.gen(function* () {
+                if (Option.isNone(bots))
+                  return yield* Effect.fail("Bots are unavailable on this host.");
+                return yield* bots.value
+                  .assign({
+                    parent: parentProjection.thread,
+                    teammate: command.teammate,
+                    automatic: command.createdBy !== "user",
+                    sourceRevision:
+                      command.workspaceStrategy?.type === "worktree" &&
+                      !command.workspaceStrategy.startFromOrigin
+                        ? command.workspaceStrategy.baseRef
+                        : undefined,
+                  })
+                  .pipe(Effect.mapError((error) => error.message));
+              }),
+            )
+          : undefined;
 
       const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
@@ -10368,6 +10391,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
+        ...team,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
       const task: OrchestrationV2Subagent = {
@@ -10376,6 +10400,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         runId: parentRun.id,
         parentNodeId: command.parentNodeId,
         origin: "app_owned",
+        ...(team && { botAssignment: team.botAssignment }),
         createdBy: command.createdBy,
         driver: targetAdapter.driver,
         providerInstanceId: command.modelSelection.instanceId,

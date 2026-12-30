@@ -63,7 +63,7 @@ import {
   OrchestrationGetTurnDiffInput,
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
-import { BotBinding, BotSelection } from "./bots.ts";
+import { BotAssignment, BotBinding, BotSelection, TeamMemberRef } from "./bots.ts";
 import {
   DelegatedTaskModelSource,
   DelegatedTaskReserveCheck,
@@ -524,6 +524,7 @@ const OrchestrationV2LastTitleRegeneration = Schema.Struct({
 
 export const OrchestrationV2AppThread = Schema.Struct({
   bot: Schema.optionalKey(BotBinding),
+  botAssignment: Schema.optionalKey(BotAssignment),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
   projectId: ProjectId,
@@ -1053,6 +1054,7 @@ export const OrchestrationV2RemoteTaskChild = Schema.Struct({
 export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChild.Type;
 
 export const OrchestrationV2Subagent = Schema.Struct({
+  botAssignment: Schema.optionalKey(BotAssignment),
   id: NodeId,
   threadId: ThreadId,
   runId: Schema.NullOr(RunId),
@@ -2469,6 +2471,7 @@ export type OrchestrationV2LatestVisibleMessageSummary =
 
 export const OrchestrationV2ThreadShell = Schema.Struct({
   bot: Schema.optionalKey(BotBinding),
+  botAssignment: Schema.optionalKey(BotAssignment),
   /** Includes idle children omitted from the navigation snapshot. */
   subagentThreadCount: Schema.optionalKey(NonNegativeInt),
   worktreeSetupPending: Schema.optionalKey(Schema.Boolean),
@@ -3856,6 +3859,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("delegated_task.request"),
+    teammate: Schema.optionalKey(TeamMemberRef),
     ...OrchestrationV2CreationFields,
     commandId: CommandId,
     parentThreadId: ThreadId,

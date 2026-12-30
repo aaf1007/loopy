@@ -836,14 +836,32 @@ const layerBase: Layer.Layer<
           });
 
           // Bot settings can change after binding, while the workspace is being prepared.
-          if (input.commandType === "thread.create") {
+          if (
+            input.commandType === "thread.create" ||
+            input.commandType === "delegated_task.request"
+          ) {
             const created = input.events.find((event) => event.type === "thread.created")?.payload;
             const bot = created?.bot;
             if (bot) {
               const matches = yield* sql`SELECT 1 FROM bot_profiles WHERE id=${bot.id}
+                  AND json_extract(profile_json, '$.enabled') = 1
+                  AND json_extract(profile_json, '$.membership.leadId') IS ${bot.leadId ?? null}
                   AND ${bot.revision} BETWEEN COALESCE(json_extract(profile_json, '$.workRevision'), revision) AND revision`;
               if (!matches.length) return yield* reject("The selected bot has changed.");
             }
+            const leadId = created?.botAssignment?.lead.id ?? bot?.leadId;
+            if (leadId) {
+              const leadRevision = created?.botAssignment?.lead.revision ?? null;
+              const lead = yield* sql`SELECT 1 FROM bot_profiles WHERE id=${leadId}
+                AND json_extract(profile_json, '$.enabled') = 1
+                AND json_extract(profile_json,'$.membership') IS NULL
+                AND (${leadRevision} IS NULL OR ${leadRevision}
+                    BETWEEN COALESCE(json_extract(profile_json, '$.workRevision'),revision) AND revision)`;
+              if (!lead.length) return yield* reject("The lead's access has changed.");
+            }
+          }
+          if (input.commandType === "thread.create") {
+            const created = input.events.find((event) => event.type === "thread.created")?.payload;
             // Bind the first run in the same commit as creation. A concurrent edit or stop wins
             // even when it arrives after launch preflight, before this worker owns a conversation.
             const revision = yield* LeadMembership.ApprovedLeadRevision;
