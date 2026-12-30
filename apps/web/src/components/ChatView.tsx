@@ -1,3 +1,4 @@
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
@@ -1121,8 +1122,9 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadShell = serverThread;
   const botSelection = activeThreadShell?.bot ?? draftThread?.bot;
   const { data: botDirectory } = useBots(environmentId, !!botSelection);
-  const identity = botDirectory?.bots.find((bot) => bot.id === botSelection?.id);
-  const homeBot = botSelection?.home ? (identity ?? null) : null;
+  const identity = chatIdentity(botDirectory, botSelection?.id);
+  const homeIdentity = botSelection?.home ? (identity ?? null) : null;
+  const homeBot = botSelection?.leadId ? null : homeIdentity;
   const codingAgent = identity && !botSelection?.home && isCodingAgent(identity) ? identity : null;
   const projectsOpen = useAtomValue(showProjectsAtom);
   const messengerAgent = !projectsOpen && !embedded ? codingAgent : null;
@@ -3706,7 +3708,8 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
-  const offerFix = privateFix.available && !privateFix.requested && !briefOpen;
+  const offerFix =
+    !botSelection?.leadId && privateFix.available && !privateFix.requested && !briefOpen;
   const botDraft = isLocalDraftThread && serverConfig?.environment.capabilities.bots;
   const projectComposer =
     conversationLayout &&
@@ -3975,7 +3978,7 @@ export default function ChatView(props: ChatViewProps) {
                 }
                 activeThreadLinkOrigin={activeThreadShell?.linkOrigin?.label ?? null}
                 activeProject={activeProject ?? null}
-                homeBot={homeBot}
+                homeBot={homeIdentity}
                 codingAgent={messengerAgent}
                 {...(offerReview && { onReview: addDiffSurfaceStable })}
                 parentThreadLink={headerParentThreadLink}
@@ -4313,7 +4316,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                homeBotName={homeBot?.name}
+                                homeBotName={homeIdentity?.name}
                                 {...(messengerAgent && { agentName: messengerAgent.name })}
                                 projectComposer={
                                   projectComposer

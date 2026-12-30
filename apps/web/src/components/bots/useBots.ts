@@ -5,6 +5,7 @@ import {
   AuthOrchestrationOperateScope,
   type BotSelection,
   type BotSummary,
+  type BotMembership,
   type BotWrite,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -99,7 +100,11 @@ export function useOpenBotHome(environmentId: EnvironmentId) {
   const navigate = useNavigate();
   const handleNewThread = useNewThreadHandler();
   const { openScratchProject } = useScratchProject();
-  return async (bot: Pick<BotSummary, "id" | "homeThreadId" | "modelSelection">) => {
+  return async (
+    bot: Pick<BotSummary, "id" | "homeThreadId" | "modelSelection"> & {
+      membership?: BotMembership;
+    },
+  ) => {
     if (bot.homeThreadId) {
       await navigate({
         to: "/$environmentId/$threadId",
@@ -128,7 +133,11 @@ export function useOpenBotHome(environmentId: EnvironmentId) {
     if (opened) return openDraft(opened[0]);
     if (project) {
       await handleNewThread(scopeProjectRef(environmentId, project.id), {
-        bot: { id: bot.id, home: true },
+        bot: {
+          id: bot.id,
+          home: true,
+          ...(bot.membership && { leadId: bot.membership.leadId, connectorAccess: "none" }),
+        },
         botModel: bot.modelSelection,
         envMode: "local",
         worktreePath: null,

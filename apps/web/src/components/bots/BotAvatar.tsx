@@ -1,3 +1,4 @@
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { BOT_OTTERS, type BotAvatar as Avatar, type EnvironmentId } from "@t3tools/contracts";
 import { PixelMascot } from "./PixelMascot";
 import { useBots } from "./useBots";
@@ -34,6 +35,6 @@ export function BotBadge({
   size?: number;
 }) {
   const { data } = useBots(environmentId);
-  const bot = data?.bots.find((item) => item.id === id);
+  const bot = chatIdentity(data, id);
   return bot ? <BotAvatar avatar={bot.avatar} label={bot.name} size={size} /> : null;
 }

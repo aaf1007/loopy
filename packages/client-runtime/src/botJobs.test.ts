@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   attentionFor,
   botGroups,
+  chatIdentity,
   formatHostTime,
   formatWatchTime,
   homeJob,
@@ -20,6 +21,29 @@ it.each([
     { id: "c", starter: "bolt", name: "Renamed" },
   ] as const;
   expect(botGroups(profiles, mode).map(({ bots }) => bots.map((bot) => bot.id))).toEqual(expected);
+});
+
+it("looks up a teammate by identity and disables it until its own lead is available", () => {
+  const lead = {
+    id: "bolt",
+    name: "Scout",
+    avatar: "Scout",
+    revision: 2,
+    modelSelection: null,
+    enabled: true,
+    pending: 0,
+    toolCount: 0,
+    needsReview: false,
+    homeThreadId: null,
+  } as const;
+  const member = { ...lead, id: "reviewer", membership: { leadId: lead.id, role: "Test" } };
+  const directory = { bots: [lead], teammates: [member], connectors: [] };
+  expect(chatIdentity(directory, lead.id)).toBe(lead);
+  expect(chatIdentity(directory, member.id)).toBe(member);
+  expect(chatIdentity(directory, "Scout")).toBeUndefined();
+  for (const bots of [[], [{ ...lead, id: "other" }], [{ ...lead, enabled: false }]]) {
+    expect(chatIdentity({ ...directory, bots }, member.id)?.enabled).toBe(false);
+  }
 });
 
 const visibility = { repairs: true, daily: true, demo: true };

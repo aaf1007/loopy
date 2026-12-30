@@ -1,3 +1,4 @@
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -771,6 +772,9 @@ export function useComposerSend(input: ComposerSendInput) {
     if (bot) {
       if (
         !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities.bots ||
+        (bot.leadId &&
+          !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities
+            .botTeams) ||
         (bot.connectorAccess === "none" &&
           !readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities
             .botProjectChats)
@@ -781,8 +785,9 @@ export function useComposerSend(input: ComposerSendInput) {
       const directory = appAtomRegistry.get(
         serverEnvironment.botsSubscribe({ environmentId, input: {} }),
       );
-      const profile = AsyncResult.getOrElse(directory, () => null)?.bots.find(
-        (entry) => entry.id === bot.id,
+      const profile = chatIdentity(
+        AsyncResult.getOrElse(directory, () => null),
+        bot.id,
       );
       if (profile && !profile.enabled) {
         setThreadError(activeThread.id, m(msg("This bot is disabled.")));

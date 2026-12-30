@@ -78,13 +78,20 @@ export function useAgentChats(environmentId: EnvironmentId) {
   return chats;
 }
 
-export function useOpenAgentChat() {
+export function useNavigateAgentChat() {
   const navigate = useNavigate();
+  return (chat: AgentChat) => {
+    if (chat.draftId) return navigate({ to: "/draft/$draftId", params: { draftId: chat.draftId } });
+    return navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(chat.ref) });
+  };
+}
+
+export function useOpenAgentChat() {
+  const open = useNavigateAgentChat();
   const { isMobile, setOpenMobile } = useSidebar();
   return (chat: AgentChat) => {
     if (isMobile) setOpenMobile(false);
-    if (chat.draftId) return navigate({ to: "/draft/$draftId", params: { draftId: chat.draftId } });
-    return navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(chat.ref) });
+    return open(chat);
   };
 }
 

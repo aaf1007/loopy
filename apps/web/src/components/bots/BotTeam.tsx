@@ -1,16 +1,17 @@
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import type { BotSummary, EnvironmentId, ProjectId, Teammate } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { PlusIcon, UsersRoundIcon } from "lucide-react";
+import { MessageCircleIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 import { useEnvironment } from "~/state/environments";
 import { Button } from "../ui/button";
 import { DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel, type BotPanel } from "./botPanel";
-import { useBots, useBotWrite } from "./useBots";
+import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 export function TeamButton({
   environmentId,
-  leadId,
+  leadId: identityId,
   projectId,
 }: {
   environmentId: EnvironmentId;
@@ -20,6 +21,7 @@ export function TeamButton({
   const gt = useGT();
   const teams = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botTeams;
   const { data, manage } = useBots(environmentId, teams === true);
+  const leadId = chatIdentity(data, identityId)?.membership?.leadId ?? identityId;
   if (!teams || !manage || !data?.bots.some((bot) => bot.id === leadId && bot.enabled)) return null;
   const faces = data.teammates
     ?.filter((member) => member.membership.leadId === leadId && member.enabled)
@@ -64,6 +66,15 @@ export function BotTeam({
   const gt = useGT();
   const { environmentId, projectId } = target;
   const write = useBotWrite(environmentId);
+  const openHome = useOpenBotHome(environmentId);
+  async function chat(member: Teammate) {
+    if (member.kind === "coding") {
+      openBotPanel({ environmentId, newChatFor: member.id });
+      return;
+    }
+    await openHome(member);
+    openBotPanel(null);
+  }
   const team = { environmentId, memberOf: lead.id, ...(projectId && { projectId }) };
   return (
     <>
@@ -101,6 +112,18 @@ export function BotTeam({
                     </span>
                   </span>
                 </button>
+                {member.enabled && (
+                  <Button
+                    variant="ghost-muted"
+                    size="icon-sm"
+                    disabled={write.saving}
+                    aria-label={gt("Open {name} chat", { name: member.name })}
+                    title={gt("Open {name} chat", { name: member.name })}
+                    onClick={() => void chat(member)}
+                  >
+                    <MessageCircleIcon />
+                  </Button>
+                )}
                 {member.enabled && (
                   <Button
                     size="sm"

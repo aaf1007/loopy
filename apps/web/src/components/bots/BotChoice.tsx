@@ -1,3 +1,4 @@
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import {
   supportsBotConnectors,
   type BotSummary,
@@ -35,7 +36,7 @@ export function BotHomeHeading({
 }) {
   const gt = useGT();
   const { data } = useBots(environmentId);
-  const bot = data?.bots.find((item) => item.id === id);
+  const bot = chatIdentity(data, id);
   return (
     <div className="mx-auto flex max-w-full flex-col items-center gap-2">
       {bot && (
@@ -95,26 +96,32 @@ export function BotChoice({
     data?.bots.filter(
       (item) => item.enabled && item.kind !== "bot" && (item.kind !== "coding" || projectId),
     ) ?? [];
-  const bot = data?.bots.find((item) => item.id === selection?.id);
+  const bot = chatIdentity(data, selection?.id);
   const changed = bot && initialRevision !== undefined && initialRevision < bot.revision;
   const { data: turn } = useEnvironmentQuery(
     manage && changed && !busy
       ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } })
       : null,
   );
-  const fix = offerFix ? (
-    <Button
-      size={selection?.home ? "sm-pill" : "xs"}
-      variant="outline"
-      onClick={() => requestFix({ environmentId, threadId })}
-    >
-      {gt("Checkout demo")}
-    </Button>
-  ) : null;
+  const fix =
+    offerFix && !selection?.leadId ? (
+      <Button
+        size={selection?.home ? "sm-pill" : "xs"}
+        variant="outline"
+        onClick={() => requestFix({ environmentId, threadId })}
+      >
+        {gt("Checkout demo")}
+      </Button>
+    ) : null;
   const fixOnly = !selection && (!bots.length || !draftId);
   if (fixOnly && !fix) return null;
-  const panel = { environmentId, ...(projectId && { projectId }), ...(!draftId && { threadId }) };
-  const canSelect = draftId && !selection?.home;
+  const panel = {
+    environmentId,
+    ...(selection?.leadId && { memberOf: selection.leadId }),
+    ...(projectId && { projectId }),
+    ...(!draftId && { threadId }),
+  };
+  const canSelect = draftId && !selection?.home && !selection?.leadId;
   const hasHomeHeader = (selection?.home || (namedInHeader && !canSelect)) && bot;
   const warning = issue
     ? resolve(issue)
@@ -197,11 +204,13 @@ export function BotChoice({
                 <MenuItem onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "memory" })}>
                   {gt("Memory", { $context: "saved bot notes" })}
                 </MenuItem>
-                <MenuItem
-                  onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "connectors" })}
-                >
-                  {gt("Connectors")}
-                </MenuItem>
+                {!selection?.leadId && (
+                  <MenuItem
+                    onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "connectors" })}
+                  >
+                    {gt("Connectors")}
+                  </MenuItem>
+                )}
               </>
             )}
           </MenuPopup>
@@ -215,7 +224,7 @@ export function BotChoice({
         ) : !selection && canSelect ? (
           <span>· {gt("Optional bot")}</span>
         ) : null)}
-      {selection?.home && bot?.enabled && canRead && brief && (
+      {selection?.home && !selection.leadId && bot?.enabled && canRead && brief && (
         <Button
           size="sm-pill"
           variant="outline"
@@ -227,7 +236,7 @@ export function BotChoice({
           {gt("Brief me")}
         </Button>
       )}
-      {selection?.home && bot?.enabled && canRead && canRepair && (
+      {selection?.home && !selection.leadId && bot?.enabled && canRead && canRepair && (
         <Button
           size="sm-pill"
           variant="outline"
@@ -236,7 +245,7 @@ export function BotChoice({
           {gt("Fix a project")}
         </Button>
       )}
-      {selection?.home && bot?.enabled && canRead && canWatch && (
+      {selection?.home && !selection.leadId && bot?.enabled && canRead && canWatch && (
         <Button
           size="sm-pill"
           variant="outline"

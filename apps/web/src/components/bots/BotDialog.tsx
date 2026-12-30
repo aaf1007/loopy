@@ -53,12 +53,16 @@ function profileOf(document: BotDocument | null): BotProfile {
 
 type Props = { target: BotPanel; close: () => void };
 
-export default function BotDialog({ target, close }: Props) {
+export default function BotDialog({ target: requested, close }: Props) {
   const gt = useGT();
-  const { botId, environmentId } = target;
+  const { botId, environmentId } = requested;
   const directory = useBots(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const choices = directory.data?.bots.filter((bot) => bot.enabled && bot.kind !== "coding") ?? [];
+  const member = requested.details && directory.data?.teammates?.find((item) => item.id === botId);
+  const target = member
+    ? { ...requested, details: false, memberOf: member.membership.leadId }
+    : requested;
   const leadId = target.teamFor ?? target.memberOf;
   const lead = directory.data?.bots.find((bot) => bot.id === leadId && bot.enabled);
   const detail = useEnvironmentQuery(

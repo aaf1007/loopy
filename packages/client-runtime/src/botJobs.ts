@@ -3,6 +3,8 @@ import {
   isCodingAgent,
   type ClientSettings,
   type BotSummary,
+  type BotDirectory,
+  type BotMembership,
   type BriefSourceRef,
   type FixJob,
   type MorningItem,
@@ -10,6 +12,19 @@ import {
   type ProjectWatch,
   type RepairItem,
 } from "@t3tools/contracts";
+
+export type BotIdentity = BotSummary & { membership?: BotMembership };
+
+export function chatIdentity(
+  directory: BotDirectory | null | undefined,
+  id: string | undefined,
+): BotIdentity | undefined {
+  if (!directory || !id) return;
+  const member = directory.teammates?.find((item) => item.id === id);
+  if (!member) return directory.bots.find((item) => item.id === id);
+  const lead = directory.bots.find((item) => item.id === member.membership.leadId);
+  return lead?.enabled ? member : { ...member, enabled: false };
+}
 
 export function botGroups<T extends Pick<BotSummary, "kind" | "starter">>(
   bots: readonly T[],

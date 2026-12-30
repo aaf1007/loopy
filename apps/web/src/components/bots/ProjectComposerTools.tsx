@@ -1,6 +1,8 @@
+import { useEnvironment } from "~/state/environments";
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { BrainIcon, FlaskConicalIcon, PaperclipIcon, PlusIcon } from "lucide-react";
+import { UsersRoundIcon, BrainIcon, FlaskConicalIcon, PaperclipIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -33,7 +35,8 @@ export function ProjectComposerTools({
 }) {
   const gt = useGT();
   const { data, manage } = useBots(environmentId, !!project.botId);
-  const bot = manage && data?.bots.find((item) => item.id === project.botId);
+  const bot = manage && chatIdentity(data, project.botId);
+  const teams = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botTeams;
   const attach = gt("Attach files");
   if (!bot && !project.offerFix) {
     if (!onAttach) return null;
@@ -76,6 +79,7 @@ export function ProjectComposerTools({
               openBotPanel({
                 environmentId,
                 botId: bot.id,
+                ...(bot.membership && { memberOf: bot.membership.leadId }),
                 ...(projectId && { projectId }),
                 ...(!draft && { threadId }),
                 tab: "memory",
@@ -86,6 +90,24 @@ export function ProjectComposerTools({
             {gt("Memory", { $context: "saved bot notes" })}
           </MenuItem>
         )}
+        {bot &&
+          data?.bots.some(
+            (item) => item.id === (bot.membership?.leadId ?? bot.id) && item.enabled,
+          ) &&
+          teams && (
+            <MenuItem
+              onClick={() =>
+                openBotPanel({
+                  environmentId,
+                  teamFor: bot.membership?.leadId ?? bot.id,
+                  ...(projectId && { projectId }),
+                })
+              }
+            >
+              <UsersRoundIcon />
+              {gt("Team")}
+            </MenuItem>
+          )}
         {project.offerFix && (
           <MenuItem onClick={() => requestFix({ environmentId, threadId })}>
             <FlaskConicalIcon />

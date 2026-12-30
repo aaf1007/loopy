@@ -1,3 +1,4 @@
+import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isCodingAgent, type EnvironmentId, type ModelSelection } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -18,10 +19,60 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { useAgentChats, useNavigateAgentChat, type AgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { BotModelPicker } from "./BotProfileFields";
 import { TargetProject, useTargetProject } from "./ProjectFields";
 import { useBots } from "./useBots";
+
+function PreviousChat({ chat, close }: { chat: AgentChat; close: () => void }) {
+  const gt = useGT();
+  const open = useNavigateAgentChat();
+  const draft = useComposerDraftStore((state) =>
+    chat.draftId ? state.getComposerDraft(chat.draftId)?.prompt.trim().slice(0, 80) : null,
+  );
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="w-full min-w-0 justify-start"
+      onClick={() => {
+        close();
+        void open(chat);
+      }}
+    >
+      <span className="min-w-0 flex-1 truncate text-start">
+        {chat.thread?.title || draft || gt("New chat")}
+      </span>
+      <span className="max-w-1/3 truncate text-muted-foreground">{chat.project}</span>
+    </Button>
+  );
+}
+
+function PreviousChats({
+  environmentId,
+  id,
+  close,
+}: {
+  environmentId: EnvironmentId;
+  id: string;
+  close: () => void;
+}) {
+  const gt = useGT();
+  const chats = useAgentChats(environmentId).get(id);
+  if (!chats?.length) return null;
+  return (
+    <section className="min-w-0 border-b pb-3">
+      <h3 className="mb-1 text-xs text-muted-foreground">{gt("Chats")}</h3>
+      <div className="max-h-32 overflow-y-auto">
+        {chats.map((chat) => (
+          <PreviousChat key={chat.ref.threadId} chat={chat} close={close} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export default function AgentChatDialog({
   environmentId,
@@ -35,7 +86,7 @@ export default function AgentChatDialog({
   const gt = useGT();
   const host = useEnvironment(environmentId);
   const { data, issue } = useBots(environmentId);
-  const agent = data?.bots.find((bot) => bot.id === agentId);
+  const agent = chatIdentity(data, agentId);
   const target = useTargetProject(environmentId, null);
   const create = useNewThreadHandler();
   const [shared, setShared] = useState(false);
@@ -54,7 +105,12 @@ export default function AgentChatDialog({
     setOpening(true);
     setFailed(false);
     const opened = await create(scopeProjectRef(environmentId, target.selected.id), {
-      bot: { id: agent.id, home: false, ...(!allowApps && { connectorAccess: "none" }) },
+      bot: {
+        id: agent.id,
+        home: false,
+        ...(agent.membership && { leadId: agent.membership.leadId }),
+        ...(!allowApps && { connectorAccess: "none" }),
+      },
       botModel: selection,
       branch: shared ? null : "HEAD",
       envMode: shared ? "local" : "worktree",
@@ -91,6 +147,9 @@ export default function AgentChatDialog({
             <p role="status">{issue || data ? gt("Bot unavailable") : gt("Loading…")}</p>
           ) : (
             <div className="grid gap-4">
+              {agent.membership && (
+                <PreviousChats environmentId={environmentId} id={agentId} close={close} />
+              )}
               {target.projects.length ? (
                 <TargetProject {...target} />
               ) : (
