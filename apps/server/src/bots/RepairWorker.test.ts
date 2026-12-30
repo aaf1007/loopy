@@ -165,7 +165,11 @@ it.live(
       const [input] = launches;
       assert.strictEqual(input?.runtimeMode, "approval-required");
       assert.strictEqual(input?.workspaceStrategy.type, "existing_worktree");
-      assert.deepEqual(input?.bot, { id: job.worker.id, home: false });
+      assert.deepEqual(input?.bot, {
+        id: job.worker.id,
+        home: false,
+        connectorAccess: "none",
+      });
       assert.strictEqual(input?.expectedBotRevision, 2);
       assert.strictEqual(input?.initialMessage?.text, job.task);
       assert.strictEqual(input?.initialMessage?.senderThreadId, undefined);

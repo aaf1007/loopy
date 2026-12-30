@@ -60,7 +60,10 @@ export const make = Effect.gen(function* () {
         interactionMode: "default",
         workspaceStrategy: { type: "existing_worktree", worktreePath, branch: branch(job) },
         ...(worker
-          ? { bot: { id: worker.id, home: false }, expectedBotRevision: worker.revision }
+          ? {
+              bot: { id: worker.id, home: false, connectorAccess: "none" },
+              expectedBotRevision: worker.revision,
+            }
           : {}),
         initialMessage: {
           messageId: messageId(job),

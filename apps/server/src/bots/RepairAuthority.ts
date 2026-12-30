@@ -96,7 +96,6 @@ export const make = Effect.gen(function* () {
       if (
         !profile.enabled ||
         !acceptsWorkRevision(profile, worker.revision) ||
-        profile.grants.length ||
         (profile.modelSelection && !modelSelectionsEqual(profile.modelSelection, modelSelection))
       )
         return yield* denied();

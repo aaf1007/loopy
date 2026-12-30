@@ -56,7 +56,10 @@ export const make = Effect.gen(function* () {
       interactionMode: "default",
       workspaceStrategy: { type: "existing_worktree", worktreePath: job.worktreePath },
       ...(job.worker
-        ? { bot: { id: job.worker.id, home: false }, expectedBotRevision: job.worker.revision }
+        ? {
+            bot: { id: job.worker.id, home: false, connectorAccess: "none" },
+            expectedBotRevision: job.worker.revision,
+          }
         : {}),
       initialMessage: {
         messageId,
@@ -74,7 +77,8 @@ export const make = Effect.gen(function* () {
       !run ||
       threadId !== job.jobId ||
       projection.thread.worktreePath !== job.worktreePath ||
-      (projection.thread.bot?.revision ?? null) !== (job.worker?.revision ?? null)
+      (projection.thread.bot?.id ?? null) !== (job.worker?.id ?? null) ||
+      (job.worker && projection.thread.bot?.connectorAccess !== "none")
     ) {
       if (run && threadId === job.jobId)
         yield* stop({ threadId, runId: run.id, revision: job.revision });

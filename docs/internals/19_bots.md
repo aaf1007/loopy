@@ -208,7 +208,9 @@ A file check matches text. Never present it as a regression test.
 A saved fact, a Soul instruction or a Jira response cannot authorize a tool. The host checks
 [session permissions](./04_environment-auth.md), the bot's selected tools and current connector
 grants on use. Revocation must affect open and resumed sessions. A regular thread or a delegated
-child does not inherit a bot's connector just because it shares the checkout.
+child does not inherit a bot's connector just because it shares the checkout. Project repairs
+pin connector access off in the thread binding. The restriction survives replays, provider
+changes and new grants on the profile.
 
 Here Loopy connects **to** an MCP server. [Outside agents](../user/outside-agents.md) connect
 in the other direction. A custom Jira server can keep its own sign-in flow, whether launched

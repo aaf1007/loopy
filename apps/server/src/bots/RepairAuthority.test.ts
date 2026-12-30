@@ -124,7 +124,7 @@ it.effect("pins provider and bot identity, rejecting changed scopes and complete
           enabled: true,
           notes: [],
           memoryMode: "manual" as const,
-          grants: [],
+          grants: [{ id: "13bf3d15-e610-42a5-9678-4617d5f1e204", revision: 1, tools: ["read"] }],
           soul: "Fix it",
           modelSelection,
         }),

@@ -349,6 +349,25 @@ it.live("checks connector and profile revisions for every call in open conversat
       (yield* bots.bind({ selection, projectId, driver: "unavailable" }).pipe(Effect.flip)).code,
       "unsupported",
     );
+    const isolated = thread(
+      yield* bots.bind({
+        selection: { ...selection, connectorAccess: "none" },
+        projectId,
+        driver: "unavailable",
+      }),
+      "repair",
+    );
+    assert.isEmpty(yield* bots.tools(isolated));
+    assert.strictEqual((yield* bots.call(isolated, input).pipe(Effect.flip)).code, "denied");
+    for (const driver of ["codex", "unavailable"]) {
+      const context = yield* bots.prepareTurn({
+        thread: isolated,
+        query: "Check the code",
+        runId: RunId.make(driver),
+        driver,
+      });
+      assert.notInclude(context, "bot_call_tool");
+    }
     const revoked = yield* bots.write({ ...saved, type: "update", profile: base });
     assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
     const enabled = yield* bots.write({ ...revoked, type: "update", profile });
@@ -365,6 +384,8 @@ it.live("checks connector and profile revisions for every call in open conversat
       profile: { ...base, grants: [{ ...refreshed, tools: ["search"] }] },
     });
     assert.include(yield* bots.call(chat, input), "APP-42");
+    assert.isEmpty(yield* bots.tools(isolated));
+    assert.strictEqual((yield* bots.call(isolated, input).pipe(Effect.flip)).code, "denied");
     yield* bots.write({ ...refreshed, type: "disconnect" });
     assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
   }).pipe(

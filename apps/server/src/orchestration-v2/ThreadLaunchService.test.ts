@@ -1420,7 +1420,7 @@ it.effect(
           thread: "worktree-bot",
           message: "Look at the diff",
         }),
-        bot: { id: created.id, home: false },
+        bot: { id: created.id, home: false, connectorAccess: "none" as const },
       };
       const rejected = yield* launches
         .launch({
@@ -1434,13 +1434,17 @@ it.effect(
       assert.isNull(yield* threads.getThreadShell(ThreadId.make("stale-worker")));
       const result = yield* launches.launch({ ...input, expectedBotRevision: created.revision });
       const shell = yield* threads.getThreadShell(result.threadId);
-      assert.deepEqual(shell?.bot, { ...created, projectId, home: false });
+      assert.deepEqual(shell?.bot, { ...created, projectId, ...input.bot });
       assert.deepEqual(result.projection.thread.bot, shell?.bot);
       assert.deepEqual(
         result.projection.messages.map((message) => message.text),
         ["Look at the diff"],
       );
       assert.isTrue((yield* launches.launch(input)).resumed);
+      const changed = yield* launches
+        .launch({ ...input, bot: { id: created.id, home: false } })
+        .pipe(Effect.flip);
+      assert.include(changed.message, "bot has changed");
       const stripped = ThreadManagement.withCreationProvenance(
         {
           type: "thread.create",

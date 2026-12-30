@@ -18,7 +18,11 @@ const ToolName = TrimmedNonEmptyString.check(
 );
 const NoteText = TrimmedNonEmptyString.check(Schema.isMaxLength(12_000));
 const Revision = { id: Id, revision: PositiveInt };
-export const BotSelection = Schema.Struct({ id: Id, home: Schema.Boolean });
+export const BotSelection = Schema.Struct({
+  id: Id,
+  home: Schema.Boolean,
+  connectorAccess: Schema.optionalKey(Schema.Literal("none")),
+});
 export type BotSelection = typeof BotSelection.Type;
 /** A bot's Home, its one ongoing chat: Bots opens it, so thread lists leave it out. */
 export const isBotHome = (value: { readonly bot?: BotSelection | undefined }): boolean =>

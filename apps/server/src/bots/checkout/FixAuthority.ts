@@ -134,7 +134,6 @@ export const make = Effect.gen(function* () {
         const profile = yield* bots.get(worker.id);
         if (
           !acceptsWorkRevision(profile, worker.revision) ||
-          profile.grants.length !== 0 ||
           !profile.enabled ||
           (profile.modelSelection !== null &&
             (profile.modelSelection.instanceId !== replay ||

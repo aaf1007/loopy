@@ -1617,9 +1617,15 @@ const make = Effect.gen(function* () {
         }
         if (
           input.bot &&
-          (committedThread.bot?.id !== input.bot.id || committedThread.bot.home !== input.bot.home)
+          (committedThread.bot?.id !== input.bot.id ||
+            committedThread.bot.home !== input.bot.home ||
+            committedThread.bot.connectorAccess !== input.bot.connectorAccess)
         ) {
-          return yield* mapError(input, "resolve-bot", threadId)("The selected bot has changed.");
+          return yield* mapError(
+            input,
+            "resolve-bot",
+            threadId,
+          )(new BotError({ code: "invalid", message: "The selected bot has changed." }));
         }
         if (committedThread.bot?.home && Option.isSome(bots)) yield* bots.value.notify;
         let runId: RunId | null = null;

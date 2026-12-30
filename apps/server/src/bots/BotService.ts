@@ -258,7 +258,11 @@ const make = Effect.gen(function* () {
       return yield* invalid("The selected bot has changed.");
     if (input.selection.home && input.projectId !== null)
       return yield* invalid("Home must start without a project.");
-    if (profile.grants.length > 0 && !supportsBotConnectors(input.driver))
+    if (
+      input.selection.connectorAccess !== "none" &&
+      profile.grants.length > 0 &&
+      !supportsBotConnectors(input.driver)
+    )
       return yield* unsupported();
     if (input.selection.home && (yield* store.homes()).has(profile.id))
       return yield* invalid("This bot already has a Home chat. Open it from Bots.");
@@ -276,7 +280,10 @@ const make = Effect.gen(function* () {
     }
     const profile = yield* store.profile(thread.bot.id);
     yield* requireEnabled(profile);
-    return { profile, projectId: thread.bot.projectId };
+    return {
+      profile: thread.bot.connectorAccess === "none" ? { ...profile, grants: [] } : profile,
+      projectId: thread.bot.projectId,
+    };
   });
   const prepareTurn = Effect.fn("BotService.prepareTurn")(function* (input: {
     readonly thread: BotThread;
