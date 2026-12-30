@@ -10,6 +10,9 @@ import {
 } from "react";
 import { useLocation, useRouter, type AnyRouter } from "@tanstack/react-router";
 
+import { useComposerDraftStore } from "../composerDraftStore";
+import { useQuietThreadShell, useServerConfigs } from "../state/entities";
+import { showProjectsAtom } from "./bots/botPanel";
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -55,6 +58,7 @@ import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
 import { useSidebarTranslucency } from "./sidebar/useSidebarTranslucency";
 import {
   clampThreadSidebarWidth,
+  messengerRailWidth,
   resolveThreadSidebarDefaultWidth,
   resolveThreadSidebarMaximumWidth,
   resolveThreadSidebarMinimumWidth,
@@ -291,7 +295,7 @@ function SidebarControl({
   const router = useRouter();
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, messenger } = useSidebar();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const isSidebarVisible = useSidebarVisibility();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
@@ -362,7 +366,7 @@ function SidebarControl({
       ref={appShellCommandsRef}
       className={cn(
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 ml-px flex h-[var(--workspace-topbar-height)] items-center",
-        mobileSidebarSheetMounted && "hidden",
+        (mobileSidebarSheetMounted || (messenger && isSidebarVisible)) && "hidden",
       )}
       data-sidebar-control=""
     >
@@ -402,7 +406,20 @@ export function AppSidebarLayout({
   const gt = useGT();
   useSidebarTranslucency();
   const { shownTarget } = useShownThreadRouteTarget();
-  const windowBar = showSidebar && shownTarget !== null;
+  const projects = useAtomValue(showProjectsAtom);
+  const configs = useServerConfigs();
+  const shell = useQuietThreadShell(shownTarget?.kind === "server" ? shownTarget.threadRef : null);
+  const draftBot = useComposerDraftStore((store) =>
+    shownTarget?.kind === "draft"
+      ? store.getDraftSession(shownTarget.draftId)?.bot
+      : shownTarget && store.getDraftSessionByRef(shownTarget.threadRef)?.bot,
+  );
+  const messenger =
+    showSidebar &&
+    !projects &&
+    !!(shell?.bot ?? draftBot) &&
+    [...configs.values()].some((config) => config.environment.capabilities.botProjectChats);
+  const windowBar = showSidebar && shownTarget !== null && !messenger;
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -417,8 +434,11 @@ export function AppSidebarLayout({
   // A clamped drag may not change width, so viewport changes need a separate subscription.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [headerWidths, setHeaderWidths] = useState<SidebarHeaderWidths>({ controls: 0, full: 0 });
-  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(headerWidths.controls);
-  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
+  const rail = messenger ? messengerRailWidth(viewportWidth) : null;
+  const sidebarMinimumWidth =
+    rail?.minimum ?? resolveThreadSidebarMinimumWidth(headerWidths.controls);
+  const sidebarMaximumWidth =
+    rail?.maximum ?? resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
     try {
       removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
@@ -430,7 +450,9 @@ export function AppSidebarLayout({
   const windowControlsInsetStyle = useWindowControlsInset();
   const sidebarProviderStyle = {
     "--sidebar-width": `${clampThreadSidebarWidth(
-      storedSidebarWidth ?? resolveThreadSidebarDefaultWidth(windowBar ? 0 : headerWidths.full),
+      storedSidebarWidth ??
+        rail?.preferred ??
+        resolveThreadSidebarDefaultWidth(windowBar ? 0 : headerWidths.full),
       sidebarMinimumWidth,
       sidebarMaximumWidth,
     )}px`,
@@ -446,6 +468,8 @@ export function AppSidebarLayout({
           windowBar && !isElectron && "[--workspace-topbar-height:40px]",
         )}
         hasWindowBar={windowBar}
+        messenger={messenger}
+        data-messenger={messenger ? "shell" : undefined}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
@@ -472,7 +496,7 @@ export function AppSidebarLayout({
                 minWidth: sidebarMinimumWidth,
                 shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
                   nextWidth <= currentWidth ||
-                  wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+                  wrapper.clientWidth - nextWidth >= (rail ? 420 : THREAD_MAIN_CONTENT_MIN_WIDTH),
                 storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
                 onResize: setStoredSidebarWidth,
               }}

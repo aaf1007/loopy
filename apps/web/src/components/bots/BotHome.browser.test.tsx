@@ -299,6 +299,10 @@ it("changes bot grouping in Appearance and keeps a hidden chat open", async () =
   const sidebar = page.getByTestId("sidebar-bots");
   await expect.element(sidebar.getByText("Bolt", { exact: true })).toBeVisible();
   await expect
+    .element(sidebar.getByRole("button", { name: "Toggle main sidebar" }))
+    .toHaveTextContent("Loopy");
+  expect(document.querySelector("[data-thread-window-bar]")).toBeNull();
+  await expect
     .element(sidebar.getByRole("heading", { name: "Coding agents" }))
     .not.toBeInTheDocument();
   for (const botSidebar of ["grouped", "agents", "bots", "combined"] as const) {
@@ -364,6 +368,7 @@ it("opens independent project drafts for one coding agent without starting work"
     "Second",
   ]);
   const list = page.getByTestId("sidebar-bots");
+  expect(document.querySelector("[data-thread-window-bar]")).toBeNull();
   await list.getByText("First", { exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");

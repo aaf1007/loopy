@@ -36,6 +36,7 @@ import { resolveSidebarRowActivity } from "../Sidebar.logic";
 import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
 import { ProjectsLayoutStatusDot } from "../sidebar/ProjectsLayoutStatusDot";
 import { ProjectsHeadingIconButton } from "../sidebar/SidebarProjectsLayout";
+import { useSidebar } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
@@ -56,17 +57,60 @@ type SidebarBotProps = {
 export function SidebarBots({ active, draft }: SidebarBotProps) {
   const { environments } = useEnvironments();
   const capable = environments.filter((entry) => entry.serverConfig?.environment.capabilities.bots);
-  return capable.map(({ environmentId, label, serverConfig }) => (
-    <HostBots
-      key={environmentId}
-      environmentId={environmentId}
-      label={capable.length > 1 ? label : null}
-      active={active}
-      draft={draft}
-      homeAvailable={!!serverConfig?.scratchWorkspaceRoot}
-      hasBrief={!!serverConfig?.environment.capabilities.botBrief}
-    />
-  ));
+  const { messenger } = useSidebar();
+  return (
+    <>
+      {messenger && capable.length !== 1 && <MessengerHeading />}
+      {capable.map(({ environmentId, label, serverConfig }) => (
+        <HostBots
+          key={environmentId}
+          environmentId={environmentId}
+          label={capable.length > 1 ? label : null}
+          active={active}
+          draft={draft}
+          homeAvailable={!!serverConfig?.scratchWorkspaceRoot}
+          hasBrief={!!serverConfig?.environment.capabilities.botBrief}
+        />
+      ))}
+    </>
+  );
+}
+
+function MessengerHeading({ create }: { create?: (() => void) | undefined }) {
+  const gt = useGT();
+  const { toggleSidebar, state } = useSidebar();
+  return (
+    <div className="messenger-brand drag-region">
+      <button
+        type="button"
+        className="me-auto cursor-pointer truncate rounded-md"
+        aria-label={gt("Toggle main sidebar")}
+        aria-hidden={state === "collapsed"}
+        data-tour="sidebar-toggle"
+        onClick={toggleSidebar}
+      >
+        Loopy
+      </button>
+      <button
+        type="button"
+        className="messenger-icon"
+        aria-label={gt("Search chats")}
+        onClick={() => openCommandPalette({ query: "" })}
+      >
+        <SearchIcon size={17} strokeWidth={1.65} />
+      </button>
+      {create && (
+        <button
+          type="button"
+          className="messenger-icon"
+          aria-label={gt("New bot or agent")}
+          onClick={create}
+        >
+          <PlusIcon size={20} strokeWidth={1.65} />
+        </button>
+      )}
+    </div>
+  );
 }
 
 function HostBots({
@@ -93,12 +137,15 @@ function HostBots({
   };
   const supportsRoles =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
+  const { messenger } = useSidebar();
+  const branded = messenger && !label;
   const attentionId = useId();
-  const [expanded, setExpanded] = useLocalStorage(
+  const [savedExpanded, setExpanded] = useLocalStorage(
     `t3code:sidebar:bots-expanded:${environmentId}`,
     true,
     Schema.Boolean,
   );
+  const expanded = branded || savedExpanded;
   const chats = useAgentChats(environmentId);
   const display = useClientSettings((settings) => settings.botSidebar);
   const groups = botGroups(data?.bots ?? [], display);
@@ -108,7 +155,7 @@ function HostBots({
     bots: available && !expanded ? bots : undefined,
     showCheckouts,
   });
-  if (!available || (!manage && !data?.bots.length)) return null;
+  if (!available || (!manage && !data?.bots.length)) return branded ? <MessengerHeading /> : null;
   const heading = label
     ? gt("Bots · {host}", { host: label })
     : supportsRoles
@@ -121,50 +168,57 @@ function HostBots({
   };
   return (
     <section
-      className={cn("mx-0.5 mb-1.5 pb-1.5", !supportsRoles && "border-b border-sidebar-border/80")}
+      className={cn(
+        !messenger && "mx-0.5 mb-1.5 pb-1.5",
+        !supportsRoles && "border-b border-sidebar-border/80",
+      )}
       aria-label={heading}
       data-testid="sidebar-bots"
     >
-      <div className="mb-1 flex items-center gap-1">
-        <div className="min-w-0 flex-1">
-          <CollapsibleSectionHeader
-            variant="compact"
-            aria-label={heading}
-            title={attentionAvatar ? [heading, gt("Needs your attention")].join(" · ") : heading}
-            aria-describedby={attentionAvatar ? attentionId : undefined}
-            expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-            accessory={
-              attentionAvatar ? (
-                <span
-                  id={attentionId}
-                  role="img"
-                  aria-label={gt("Needs you")}
-                  className="flex shrink-0 items-center gap-1"
-                >
-                  <BotAvatar avatar={attentionAvatar} size={17} />
-                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-                </span>
-              ) : undefined
-            }
-          >
-            {heading}
-          </CollapsibleSectionHeader>
+      {branded ? (
+        <MessengerHeading create={manage ? create : undefined} />
+      ) : (
+        <div className="mb-1 flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <CollapsibleSectionHeader
+              variant="compact"
+              aria-label={heading}
+              title={attentionAvatar ? [heading, gt("Needs your attention")].join(" · ") : heading}
+              aria-describedby={attentionAvatar ? attentionId : undefined}
+              expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              accessory={
+                attentionAvatar ? (
+                  <span
+                    id={attentionId}
+                    role="img"
+                    aria-label={gt("Needs you")}
+                    className="flex shrink-0 items-center gap-1"
+                  >
+                    <BotAvatar avatar={attentionAvatar} size={17} />
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+                  </span>
+                ) : undefined
+              }
+            >
+              {heading}
+            </CollapsibleSectionHeader>
+          </div>
+          {supportsRoles && !label && (
+            <ProjectsHeadingIconButton
+              label={gt("Search chats")}
+              onClick={() => openCommandPalette({ query: "" })}
+            >
+              <SearchIcon />
+            </ProjectsHeadingIconButton>
+          )}
+          {manage && (
+            <ProjectsHeadingIconButton label={newBot} onClick={create}>
+              <PlusIcon />
+            </ProjectsHeadingIconButton>
+          )}
         </div>
-        {supportsRoles && !label && (
-          <ProjectsHeadingIconButton
-            label={gt("Search chats")}
-            onClick={() => openCommandPalette({ query: "" })}
-          >
-            <SearchIcon />
-          </ProjectsHeadingIconButton>
-        )}
-        {manage && (
-          <ProjectsHeadingIconButton label={newBot} onClick={create}>
-            <PlusIcon />
-          </ProjectsHeadingIconButton>
-        )}
-      </div>
+      )}
       {expanded &&
         hasBrief &&
         homeAvailable &&

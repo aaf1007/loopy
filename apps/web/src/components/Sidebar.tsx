@@ -1066,7 +1066,7 @@ export default function Sidebar({
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile, messenger: botChat } = useSidebar();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
@@ -3888,7 +3888,7 @@ export default function Sidebar({
   if (messenger && !projectsOpen) {
     return (
       <SidebarFolderDrop>
-        {(!windowBar || isMobile) && (
+        {!botChat && (!windowBar || isMobile) && (
           <SidebarChromeHeader isElectron={isElectron} windowBar={windowBar} />
         )}
         <SidebarContent ref={sidebarContentRef} data-tour="projects" className="min-h-full">

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   clampThreadSidebarWidth,
+  messengerRailWidth,
   resolveThreadSidebarDefaultWidth,
   resolveThreadSidebarMaximumWidth,
   resolveThreadSidebarMinimumWidth,
@@ -21,6 +22,17 @@ function renderedWidth(
 }
 
 describe("thread sidebar width", () => {
+  it.each([
+    [648, 214],
+    [800, 214],
+    [900, 226],
+    [1160, 260],
+    [1550, 296],
+  ])("fits a messenger rail beside a %ipx workspace", (viewport, expected) => {
+    const { preferred, minimum, maximum } = messengerRailWidth(viewport);
+    expect(clampThreadSidebarWidth(preferred, minimum, maximum)).toBe(expected);
+  });
+
   it("restores the stored width when the viewport widens after a narrow startup", () => {
     expect(renderedWidth(350, 840)).toBe(200);
     expect(renderedWidth(350, 1638)).toBe(350);
