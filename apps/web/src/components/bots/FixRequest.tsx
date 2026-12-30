@@ -9,6 +9,7 @@ import { useGT } from "gt-react";
 import { useState } from "react";
 import { ImageIcon, XIcon } from "lucide-react";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useEnvironment } from "~/state/environments";
 import { leadDirectoryAtom } from "~/state/threadLeads";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -76,21 +77,20 @@ export function FixRequest({
   const { data } = useBots(environmentId);
   const target = useTargetProject(environmentId, projectId);
   const { selected, projects } = target;
+  const isolated =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
   const eligible =
     data?.bots.filter(
       (bot) =>
         bot.enabled &&
-        !bot.needsReview &&
-        bot.toolCount === 0 &&
+        (isolated || (!bot.needsReview && bot.toolCount === 0)) &&
         bot.id !== home?.id &&
         (repair ||
           !bot.modelSelection ||
           (bot.modelSelection.instanceId === "devReplay" &&
             bot.modelSelection.model === "checkout")),
     ) ?? [];
-  const [workerId, setWorkerId] = useState(
-    () => eligible.find((item) => item.id === selection)?.id ?? "",
-  );
+  const [workerId, setWorkerId] = useState(selection && selection !== home?.id ? selection : "");
   const worker = eligible.find((bot) => bot.id === workerId);
   const lead = useAtomValue(leadDirectoryAtom(environmentId), (snapshot) =>
     snapshot?.leads.find((item) => item.threadId === thread.threadId),
@@ -201,7 +201,7 @@ export function FixRequest({
       <div className="grid min-w-0 gap-2 @sm:grid-cols-2">
         <TargetProject {...target} />
         <Select value={workerId} onValueChange={(id) => setWorkerId(id ?? "")}>
-          <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={gt("Coding bot")}>
+          <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={gt("Coding agent")}>
             <SelectValue>
               {worker?.name ?? (workerId ? gt("Bot unavailable") : gt("No bot"))}
             </SelectValue>
@@ -216,6 +216,11 @@ export function FixRequest({
           </SelectPopup>
         </Select>
       </div>
+      {worker && isolated && worker.toolCount > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {gt("Connected apps are off for this task.")}
+        </p>
+      )}
       {lead?.completed && <p role="status">{gt("Reopen this goal to propose work.")}</p>}
       {repair ? (
         <RepairOptions

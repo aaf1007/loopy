@@ -785,7 +785,11 @@ export function useComposerSend(input: ComposerSendInput) {
         setThreadError(activeThread.id, m(msg("This bot is disabled.")));
         return;
       }
-      if (profile?.toolCount && !supportsBotConnectors(sendCtx.selectedProvider)) {
+      if (
+        bot.connectorAccess !== "none" &&
+        profile?.toolCount &&
+        !supportsBotConnectors(sendCtx.selectedProvider)
+      ) {
         setThreadError(
           activeThread.id,
           m(msg("Choose Codex or Claude Code to use this bot’s tools.")),

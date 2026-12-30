@@ -115,11 +115,13 @@ export function BotChoice({
       ? gt("Bot no longer available")
       : bot && !bot.enabled
         ? gt("This bot is disabled.")
-        : bot?.needsReview
-          ? gt("Review connector access")
-          : bot?.toolCount && !supportsBotConnectors(target.provider?.driverKind)
-            ? gt("Choose Codex or Claude Code to use this bot’s tools.")
-            : null;
+        : selection?.connectorAccess === "none"
+          ? null
+          : bot?.needsReview
+            ? gt("Review connector access")
+            : bot?.toolCount && !supportsBotConnectors(target.provider?.driverKind)
+              ? gt("Choose Codex or Claude Code to use this bot’s tools.")
+              : null;
   const choices = { target, selected: selection?.id };
   const allBots =
     canSelect &&
@@ -241,6 +243,9 @@ export function BotChoice({
         <span role="status" className="text-warning-foreground">
           {warning}
         </span>
+      )}
+      {!warning && bot && bot.toolCount > 0 && selection?.connectorAccess === "none" && (
+        <span>{gt("Connected apps are off for this task.")}</span>
       )}
       {!warning && bot && turn?.id === bot.id && turn.revision < bot.revision && (
         <span role="status">{gt("Updated for the next turn")}</span>

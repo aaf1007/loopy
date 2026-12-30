@@ -3158,8 +3158,15 @@ it("offers a private check for an attached screenshot in a direct coding thread 
 it("reviews a project repair from Home without sending the original draft or starting work", async () => {
   const drafts = useComposerDraftStore.getState();
   using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  const worker = {
+    ...scout(null),
+    id: "67d18e6a-c8da-4eef-b49d-aaaf0b86ac51",
+    name: "Bolt",
+    toolCount: 1,
+  };
   using _environment = installFakeEnvironment([home, projectWork], {
-    bots: directory(home.id),
+    bots: { bots: [scout(home.id), worker], connectors: [] },
+    botProjectChats: true,
     projectRepairs: true,
   });
   using _feed = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
@@ -3177,6 +3184,9 @@ it("reviews a project repair from Home without sending the original draft or sta
   await expect.element(report).toHaveValue("My private notes");
   await expect.element(review).toBeDisabled();
   await report.fill("Show the cart total");
+  await page.getByRole("combobox", { name: "Coding agent" }).click();
+  await page.getByRole("option", { name: "Bolt" }).click();
+  await expect.element(page.getByText("Connected apps are off for this task.")).toBeVisible();
   await page.getByRole("combobox", { name: "Target project" }).click();
   await page.getByRole("option", { name: "render", exact: true }).click();
   await expect.element(review).toBeEnabled();
@@ -3197,7 +3207,7 @@ it("reviews a project repair from Home without sending the original draft or sta
         task: "Show the cart total",
         projectId: PROJECT_ID,
         modelSelection: home.modelSelection,
-        worker: null,
+        worker: { id: worker.id, revision: worker.revision },
         origin: { kind: "home", id: BOT_ID, revision: 1 },
         screenshot: null,
         check: { path: "src/cart.ts", expectation: "contains", text: "total = 50" },

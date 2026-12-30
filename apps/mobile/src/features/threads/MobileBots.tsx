@@ -123,11 +123,13 @@ export function MobileBotChoice(props: {
       ? gt("Bot unavailable")
       : bot && !bot.enabled
         ? gt("This bot is disabled.")
-        : bot?.needsReview
-          ? gt("Review connector access")
-          : bot?.toolCount && !supportsBotConnectors(props.driver)
-            ? gt("Choose Codex or Claude Code to use this bot’s tools.")
-            : null;
+        : selection?.connectorAccess === "none"
+          ? null
+          : bot?.needsReview
+            ? gt("Review connector access")
+            : bot?.toolCount && !supportsBotConnectors(props.driver)
+              ? gt("Choose Codex or Claude Code to use this bot’s tools.")
+              : null;
   if (selection?.home && !warning) return null;
   const button = (
     <Pressable

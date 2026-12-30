@@ -241,6 +241,7 @@ export const make = Effect.gen(function* () {
       sideChats: true,
       vcsBranchStatus: true,
       bots: true,
+      botProjectChats: true,
       projectWatches: true,
       projectRepairs: true,
       learnedChecks: true,
