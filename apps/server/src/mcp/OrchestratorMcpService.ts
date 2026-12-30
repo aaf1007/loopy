@@ -100,6 +100,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { BotService } from "../bots/BotService.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
@@ -1378,6 +1379,7 @@ function timelineItemsWithinBudget(
 }
 
 const make = Effect.gen(function* () {
+  const bots = yield* Effect.serviceOption(BotService);
   const random = yield* SecureRandom.SecureRandom;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
@@ -1499,6 +1501,11 @@ const make = Effect.gen(function* () {
         "invalid_request",
         "Home requires approval for project work. Use t3_thread_launch for a user-requested project thread.",
       );
+    if (
+      (parent.thread.bot?.leadId || parent.thread.botAssignment) &&
+      (operation === "delegate_task" || operation === "create_threads")
+    )
+      return yield* failure("invalid_request", "A teammate cannot start another assignment.");
     return { scope: threadScope, parent } as const;
   });
 
@@ -1943,6 +1950,11 @@ const make = Effect.gen(function* () {
       return { ...preferred, reserveCheck: { account, reservePercent } };
     }
     const { limit } = capacity;
+    if (preferred.modelSource === "requested")
+      return yield* failure(
+        "provider_unavailable",
+        `${account} is at the user's ${reservePercent}% reserve. ${describeLimit(limit)}. No assignment started. Keep the teammate's selected model and report the limit.`,
+      );
     const checkFallback = Effect.fnUntraced(function* (selection: ModelSelection) {
       const target = yield* resolveSavedSelection(input, selection);
       yield* resolveRuntimeMode(input.parent.thread.runtimeMode, input.runtimeMode, target);
@@ -3110,6 +3122,11 @@ const make = Effect.gen(function* () {
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
       if (input.target !== undefined && environmentId !== undefined) {
+        if (input.teammate || parent.thread.bot)
+          return yield* failure(
+            "invalid_request",
+            "Bot assignments stay on this host and project.",
+          );
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const { taskId } = yield* remoteDelegation.delegate(scope, {
           ...input,
@@ -3148,8 +3165,30 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const team =
+        !isRetryOfAcceptedDelegation && (parent.thread.bot || input.teammate)
+          ? yield* Effect.gen(function* () {
+              if (Option.isNone(bots))
+                return yield* failure("invalid_request", "Bots are unavailable on this host.");
+              return yield* bots.value
+                .automaticTarget(parent.thread, input.teammate)
+                .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
+            })
+          : null;
+      if (
+        team &&
+        (!input.clientRequestId ||
+          input.isolation === "shared" ||
+          input.startFromOrigin ||
+          (input.baseRef !== undefined && input.baseRef !== "HEAD") ||
+          input.target !== undefined)
+      )
+        return yield* failure(
+          "invalid_request",
+          "Use a stable clientRequestId and an isolated worktree at HEAD. Leave target unset to use the configured model and budget.",
+        );
       const resolveChild = Effect.fnUntraced(function* () {
-        const target = yield* resolveDelegatedTarget({
+        const selection: DelegatedTargetInput = {
           parent,
           target: input.target,
           role: input.role,
@@ -3158,7 +3197,13 @@ const make = Effect.gen(function* () {
           cwd: yield* parentWorkspaceCwd(parent),
           commandId,
           isRetryOfAcceptedDelegation,
-        });
+        };
+        const target = team?.model
+          ? yield* applyReserve(selection, {
+              ...(yield* resolveSavedSelection(selection, team.model)),
+              modelSource: "requested",
+            })
+          : yield* resolveDelegatedTarget(selection);
         return {
           modelSelection: target.modelSelection,
           modelSource: target.modelSource,
@@ -3181,7 +3226,7 @@ const make = Effect.gen(function* () {
           ? { ...parent.thread, modelSource: "parent" as const, reserveCheck: undefined }
           : yield* resolveChild();
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
-      if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+      if ((team || input.isolation === "worktree") && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
         const cwd = parent.thread.worktreePath ?? project.workspaceRoot;
         const revision = input.baseRef ?? "HEAD";
@@ -3250,6 +3295,7 @@ const make = Effect.gen(function* () {
               parentRunId: parentRun.id,
               parentNodeId,
               task: taskPrompt(input),
+              ...(input.teammate && { teammate: input.teammate }),
               ...(input.title === undefined ? {} : { title: input.title }),
               ...(input.role === undefined ? {} : { role: input.role }),
               modelSelection,

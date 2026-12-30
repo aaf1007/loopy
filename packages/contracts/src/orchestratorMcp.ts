@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Struct from "effect/Struct";
 
+import { TeamMemberRef } from "./bots.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
   DelegatedTaskModelSource,
@@ -166,6 +167,12 @@ export type OrchestratorMcpTerminalDelegatedTaskStatus =
   typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
 
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
+  teammate: Schema.optional(
+    TeamMemberRef.annotate({
+      description:
+        "Private coding teammate from your current roster. Copy its id and revision. Omit for a temporary worker.",
+    }),
+  ),
   task: OrchestratorMcpPrompt,
   // Some providers send the whole target object as JSON text.
   target: Schema.optional(

@@ -345,13 +345,15 @@ const make = Effect.gen(function* () {
       return yield* invalid("This bot already has a Home chat. Open it from Bots.");
     return { ...input.selection, projectId: input.projectId, revision: profile.revision };
   });
-  const assign = Effect.fn("BotService.assign")(function* (input: {
+  const assignmentTarget = Effect.fn("BotService.assignmentTarget")(function* ({
+    parent,
+    teammate,
+    automatic,
+  }: {
     parent: BotThread;
     teammate?: TeamMemberRef | undefined;
     automatic: boolean;
-    sourceRevision?: string | undefined;
-  }): Effect.fn.Return<{ bot?: BotBinding; botAssignment: BotAssignment } | undefined, BotError> {
-    const { parent, teammate, automatic, sourceRevision } = input;
+  }) {
     if (parent.botAssignment || parent.bot?.leadId || parent.bot?.home)
       return yield* invalid("Only a lead can assign project work.");
     if (!parent.bot) {
@@ -374,6 +376,31 @@ const make = Effect.gen(function* () {
       return yield* denied();
     if (automatic && lead.autoDelegate === false)
       return yield* invalid("Automatic delegation is off for this agent.");
+    if (!teammate) return { lead, member: null };
+    const member = yield* scopedProfile(teammate.id, lead.id);
+    yield* requireEnabled(member);
+    if (!member.membership || member.kind !== "coding" || member.grants.length)
+      return yield* invalid("Choose a coding teammate for project work.");
+    if (!acceptsWorkRevision(member, teammate.revision)) return yield* conflict();
+    return { lead, member: { ...member, membership: member.membership } };
+  });
+  const automaticTarget = Effect.fn("BotService.automaticTarget")(function* (
+    parent: BotThread,
+    teammate?: TeamMemberRef,
+  ) {
+    const target = yield* assignmentTarget({ parent, teammate, automatic: true });
+    return target ? { model: target.member?.modelSelection ?? null } : null;
+  });
+  const assign = Effect.fn("BotService.assign")(function* (input: {
+    parent: BotThread;
+    teammate?: TeamMemberRef | undefined;
+    automatic: boolean;
+    sourceRevision?: string | undefined;
+  }): Effect.fn.Return<{ bot?: BotBinding; botAssignment: BotAssignment } | undefined, BotError> {
+    const { parent, teammate, automatic, sourceRevision } = input;
+    const target = yield* assignmentTarget({ parent, teammate, automatic });
+    if (!target) return;
+    const { lead, member } = target;
     if (!isSourceRevision(sourceRevision))
       return yield* invalid("Assign work in a private worktree at a resolved project commit.");
     const botAssignment: BotAssignment = {
@@ -382,12 +409,7 @@ const make = Effect.gen(function* () {
       sourceRevision,
       automatic,
     };
-    if (!teammate) return { botAssignment };
-    const member = yield* scopedProfile(teammate.id, lead.id);
-    yield* requireEnabled(member);
-    if (!member.membership || member.kind !== "coding" || member.grants.length)
-      return yield* invalid("Choose a coding teammate for project work.");
-    if (!acceptsWorkRevision(member, teammate.revision)) return yield* conflict();
+    if (!member) return { botAssignment };
     return {
       bot: {
         id: member.id,
@@ -572,6 +594,7 @@ const make = Effect.gen(function* () {
     write,
     bind,
     assign,
+    automaticTarget,
     prepareTurn,
     tools,
     call,

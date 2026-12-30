@@ -46,6 +46,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import { BotService } from "../bots/BotService.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
@@ -2844,6 +2845,110 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.equal(isolated.code, "invalid_request");
         assert.match(isolated.message, /No remote base found for 'origin\/release'/);
       }),
+  );
+
+  it.effect("pins a private assignment to the configured member and the parent checkout", () =>
+    Effect.gen(function* () {
+      const parent = parentProjection([]);
+      const lead = { id: "lead", revision: 1, home: false, projectId };
+      const teammate = { id: "scout", revision: 2 };
+      const model = { instanceId: codexInstanceId, model: "scout-model" };
+      const sha = "a".repeat(40);
+      const dispatched: OrchestrationV2ServerCommand[] = [];
+      let nested = false;
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        ServerSettings.layerTest(),
+        providerRegistryLayer([
+          providerSnapshot({
+            instanceId: codexInstanceId,
+            driver: ProviderDriverKind.make("codex"),
+            model: model.model,
+          }),
+        ]),
+        adapterRegistryLayer([codexInstanceId]),
+        Layer.mock(BotService)({
+          automaticTarget: (thread, member) => {
+            assert.deepEqual(thread.bot, lead);
+            assert.deepEqual(member, teammate);
+            return Effect.succeed({ model });
+          },
+        }),
+        Layer.mock(ProjectService.ProjectService)({
+          getById: () => Effect.succeedSome({ id: projectId, workspaceRoot: "/repo" } as Project),
+        }),
+        Layer.mock(GitVcsDriver.GitVcsDriver)({
+          resolveCommit: ({ cwd, revision }) => {
+            assert.equal(revision, cwd === "/repo" ? sha : "HEAD");
+            return Effect.succeed({ commitSha: sha });
+          },
+        }),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          hasReceipt: () => Effect.succeed(false),
+          assertProviderInstanceEnabled: () => Effect.void,
+          getThreadRecords: () =>
+            Effect.succeed({
+              ...parent,
+              thread: {
+                ...parent.thread,
+                worktreePath: "/lead",
+                bot: nested ? { ...lead, leadId: "other" } : lead,
+              },
+            }),
+          dispatch: (command) => {
+            dispatched.push(command);
+            return Effect.fail(
+              new OrchestratorDispatchError({
+                commandId: command.commandId,
+                commandType: command.type,
+                cause: new Error("captured"),
+              }),
+            );
+          },
+        }),
+        Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+      );
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+        Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))),
+      );
+      const request = {
+        task: "Reproduce the hidden caption.",
+        teammate,
+        clientRequestId: "cue-scout",
+      };
+      for (const override of [
+        { clientRequestId: undefined },
+        { isolation: "shared" },
+        { isolation: "worktree", baseRef: "develop" },
+        { target: { model: "other" } },
+        { target: { environmentId: EnvironmentId.make("linked") } },
+      ] as const) {
+        const error = yield* service
+          .delegateTask(scope, { ...request, ...override })
+          .pipe(Effect.flip);
+        assert.equal(error.code, "invalid_request");
+      }
+      nested = true;
+      const denied = yield* service.delegateTask(scope, request).pipe(Effect.flip);
+      assert.match(denied.message, /cannot start another/);
+      nested = false;
+      const error = yield* service.delegateTask(scope, request).pipe(Effect.flip);
+      assert.match(error.message, /captured/);
+      assert.lengthOf(dispatched, 1);
+      const command = dispatched[0]!;
+      assert(command.type === "delegated_task.request");
+      assert.deepEqual(command.teammate, teammate);
+      assert.deepEqual(command.modelSelection, model);
+      assert.deepEqual(command.workspaceStrategy, {
+        type: "worktree",
+        baseRef: sha,
+        startFromOrigin: false,
+      });
+    }),
   );
 
   it.effect("reports the dispatch cause instead of the generic wrapper when delegating fails", () =>
