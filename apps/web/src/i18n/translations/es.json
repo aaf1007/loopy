@@ -14232,5 +14232,6 @@
   "8da6072f5854cc90": "Implementación",
   "029afc4fdbd009d1": "Realiza el cambio solicitado en los archivos asignados. Ejecuta las comprobaciones pertinentes y resume el parche.",
   "e7a225120ae1b58b": "Redacción",
-  "f9ced661ccff5962": "Redacta una respuesta breve a partir del resumen recibido. Déjala para revisión sin enviarla."
+  "f9ced661ccff5962": "Redacta una respuesta breve a partir del resumen recibido. Déjala para revisión sin enviarla.",
+  "5e319d8e901d0ff8": "Continuar con {provider}"
 }

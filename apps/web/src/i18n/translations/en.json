@@ -14246,5 +14246,6 @@
   "8da6072f5854cc90": "Implementation",
   "029afc4fdbd009d1": "Make the requested change in the assigned files. Run relevant checks and summarize the patch.",
   "e7a225120ae1b58b": "Writing",
-  "f9ced661ccff5962": "Draft a concise reply from the supplied brief. Leave it for review without sending it."
+  "f9ced661ccff5962": "Draft a concise reply from the supplied brief. Leave it for review without sending it.",
+  "5e319d8e901d0ff8": "Continue with {provider}"
 }

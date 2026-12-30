@@ -14237,5 +14237,6 @@
   "8da6072f5854cc90": "Développement",
   "029afc4fdbd009d1": "Applique la modification demandée aux fichiers attribués. Effectue les vérifications utiles et résume le correctif.",
   "e7a225120ae1b58b": "Rédaction",
-  "f9ced661ccff5962": "Rédige une réponse concise à partir du résumé fourni. Laisse-la pour relecture sans l’envoyer."
+  "f9ced661ccff5962": "Rédige une réponse concise à partir du résumé fourni. Laisse-la pour relecture sans l’envoyer.",
+  "5e319d8e901d0ff8": "Continuer avec {provider}"
 }

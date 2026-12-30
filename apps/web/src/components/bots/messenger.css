@@ -1,0 +1,85 @@
+@layer components {
+  [data-messenger] {
+    --chat-wall: light-dark(#fff, #121212);
+    --chat-nav: light-dark(#f6f6f6, #0b0b0b);
+    --chat-ink: light-dark(#202021, #f3f3f3);
+    --chat-faint: light-dark(#707073, #969697);
+    --chat-sub: light-dark(#606063, #b1b1b2);
+    --chat-elev: light-dark(#fefefe, #1a1a1a);
+    --chat-tile: light-dark(#efeff0, #212121);
+    --chat-field: light-dark(#ececed, #262626);
+    --chat-press: light-dark(#dedede, #333);
+    --chat-sender: light-dark(#272729, #39393b);
+    --chat-primary: light-dark(#202021, #f7f7f7);
+    --chat-inverse: light-dark(#fff, #151516);
+    --chat-line: color-mix(in srgb, var(--chat-ink) 10%, transparent);
+    --chat-hover: color-mix(in srgb, var(--chat-ink) 8%, transparent);
+    --chat-soft: color-mix(in srgb, var(--chat-ink) 5%, transparent);
+    background: var(--chat-wall);
+    color: var(--chat-ink);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    font-kerning: normal;
+    -webkit-font-smoothing: antialiased;
+  }
+  html[data-theme-id] [data-messenger] {
+    --chat-wall: var(--background);
+    --chat-nav: var(--sidebar);
+    --chat-ink: var(--foreground);
+    --chat-faint: var(--muted-foreground);
+    --chat-sub: var(--muted-foreground);
+    --chat-elev: var(--card);
+    --chat-tile: var(--muted);
+    --chat-field: var(--muted);
+    --chat-press: var(--accent);
+    --chat-primary: var(--primary);
+    --chat-inverse: var(--primary-foreground);
+  }
+  .messenger-welcome-title {
+    margin-top: 26px;
+    font-size: 1.75rem;
+    line-height: 1.2;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  .messenger-icon,
+  .messenger-solid {
+    display: inline-flex;
+    flex: none;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 9999px;
+    -webkit-app-region: no-drag;
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.42;
+    }
+  }
+  .messenger-icon {
+    color: var(--chat-sub);
+    width: 2rem;
+    height: 2rem;
+    &:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+      color: var(--chat-ink);
+      background: var(--chat-hover);
+    }
+  }
+  .messenger-solid {
+    background: var(--chat-primary);
+    color: var(--chat-inverse);
+    min-height: 2.125rem;
+    padding: 7px 14px;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    font-weight: 530;
+    &:hover:not(:disabled) {
+      opacity: 0.88;
+    }
+  }
+}

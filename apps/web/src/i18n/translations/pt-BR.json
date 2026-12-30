@@ -14237,5 +14237,6 @@
   "8da6072f5854cc90": "Implementação",
   "029afc4fdbd009d1": "Faça a alteração solicitada nos arquivos atribuídos. Execute as verificações relevantes e resuma o patch.",
   "e7a225120ae1b58b": "Redação",
-  "f9ced661ccff5962": "Redija uma resposta curta a partir do resumo fornecido. Deixe-a para revisão sem enviá-la."
+  "f9ced661ccff5962": "Redija uma resposta curta a partir do resumo fornecido. Deixe-a para revisão sem enviá-la.",
+  "5e319d8e901d0ff8": "Continuar com {provider}"
 }

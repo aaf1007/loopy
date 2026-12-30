@@ -189,6 +189,8 @@ it.each([true, false])(
       await expect
         .element(page.getByRole("heading", { name: "Choose a model provider" }))
         .toBeVisible();
+      await expect.element(page.getByRole("button", { name: /^Continue with / })).toBeVisible();
+      await expect.element(page.getByRole("button", { name: "Set up later" })).toBeVisible();
       await page.getByRole("button", { name: "Back", exact: true }).click();
     }
     expect(writes).toHaveLength(0);
