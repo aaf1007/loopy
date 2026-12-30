@@ -11,7 +11,8 @@ import { useProjectRepairs } from "./bots/useProjectRepairs";
 import { Button } from "./ui/button";
 import { requestFix, usePrivateFix } from "./bots/usePrivateFix";
 import { BotBriefPanel } from "./bots/BotBriefPanel";
-import { useHomeBot } from "./bots/useBots";
+import { useBots } from "./bots/useBots";
+import { offerAgentCommands } from "./bots/botPanel";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
 import { SharedCheckoutNotice } from "./chat/SharedCheckoutNotice";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -87,6 +88,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
+  isCodingAgent,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
   type AssistantCitation,
@@ -1118,7 +1120,10 @@ export default function ChatView(props: ChatViewProps) {
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
   const botSelection = activeThreadShell?.bot ?? draftThread?.bot;
-  const homeBot = useHomeBot(environmentId, botSelection);
+  const { data: botDirectory } = useBots(environmentId, !!botSelection);
+  const identity = botDirectory?.bots.find((bot) => bot.id === botSelection?.id);
+  const homeBot = botSelection?.home ? (identity ?? null) : null;
+  const codingAgent = identity && !botSelection?.home && isCodingAgent(identity) ? identity : null;
   const briefTarget = useAtomValue(briefTargetAtom);
   const briefOpen =
     homeBot?.enabled &&
@@ -3009,6 +3014,34 @@ export default function ChatView(props: ChatViewProps) {
     setTerminalUiLaunchContext(null);
   }
 
+  const offerChatTerminal = !!(
+    botSelection &&
+    !botSelection.home &&
+    !embedded &&
+    activeProject &&
+    (canOperateTerminal || canReadTerminal)
+  );
+  const offerReview = isServerThread && diffAvailable && !checkoutPending && !embedded;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes the focused chat's live panel controls to the command palette
+  useEffect(() => {
+    if (!activeThreadKey || !codingAgent || embedded || backgroundThread) return;
+    return offerAgentCommands({
+      threadKey: activeThreadKey,
+      ...(codingAgent.enabled && { agent: { id: codingAgent.id, name: codingAgent.name } }),
+      ...(offerChatTerminal && { toggleTerminal: toggleTerminalVisibilityStable }),
+      ...(offerReview && { review: addDiffSurfaceStable }),
+    });
+  }, [
+    activeThreadKey,
+    codingAgent,
+    embedded,
+    backgroundThread,
+    offerChatTerminal,
+    toggleTerminalVisibilityStable,
+    offerReview,
+    addDiffSurfaceStable,
+  ]);
+
   const getShortcutContext = (eventTarget: EventTarget | null = document.activeElement) => ({
     terminalFocus: getTerminalFocusOwner() !== null,
     terminalOpen: Boolean(terminalUiState.terminalOpen),
@@ -4381,13 +4414,9 @@ export default function ChatView(props: ChatViewProps) {
                                 settings={settings}
                                 keybindings={keybindings}
                                 getShortcutContext={getShortcutContextStable}
-                                {...(botSelection &&
-                                  !botSelection.home &&
-                                  !embedded &&
-                                  activeProject &&
-                                  (canOperateTerminal || canReadTerminal) && {
-                                    onToggleChatTerminal: toggleTerminalVisibilityStable,
-                                  })}
+                                {...(offerChatTerminal && {
+                                  onToggleChatTerminal: toggleTerminalVisibilityStable,
+                                })}
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
                                 gitCwd={gitCwd}
                                 pullRequestProjectId={

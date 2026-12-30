@@ -179,6 +179,41 @@ it.each(threads.flatMap((thread) => viewers.map((viewer) => ({ ...viewer, thread
   },
 );
 
+it.each([true, false])(
+  "offers the focused agent's project commands only for coding chats (%s)",
+  async (coding) => {
+    using _style = installAppStyles();
+    const thread = coding
+      ? { ...plain, bot: { ...home.bot!, home: false, projectId: PROJECT_ID } }
+      : home;
+    using _environment = installFakeEnvironment([thread], {
+      botProjectChats: true,
+      bots: { ...bots, bots: [{ ...bots.bots[0]!, kind: coding ? "coding" : "bot" }] },
+    });
+    await using _app = await openThread(thread);
+    await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+    await act(() => openCommandPalette({ query: ">" }));
+    await expect.element(goToFile).toBeVisible();
+    await vi.waitFor(() => {
+      for (const name of ["New chat with Jira Scout", "Toggle terminal drawer", "Review changes"]) {
+        expect(
+          listedRows().some((row) => row.startsWith(name)),
+          name,
+        ).toBe(coding);
+      }
+    });
+    if (coding) {
+      await page.getByRole("option", { name: /New chat with Jira Scout/ }).click();
+      await expect.element(page.getByRole("combobox", { name: "Target project" })).toBeVisible();
+      expect(dispatchedCommands().filter((entry) => entry.type !== "thread.visit")).toEqual([]);
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    }
+    await userEvent.keyboard("{Escape}");
+    await expect.element(palette).not.toBeInTheDocument();
+  },
+);
+
 async function runFromPalette(query: string) {
   await act(() => openCommandPalette({ query }));
   await expect.element(page.getByRole("combobox")).toHaveFocus();

@@ -1,6 +1,6 @@
 import { isListedThreadLineage } from "@t3tools/contracts";
 import { requestFix } from "./bots/usePrivateFix";
-import { openBotPanel, showProjects } from "./bots/botPanel";
+import { agentCommandsAtom, openBotPanel, showProjects } from "./bots/botPanel";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { decodeMsg, msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -88,6 +88,8 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   PawPrintIcon,
+  SquareTerminalIcon,
+  FileDiffIcon,
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
@@ -816,6 +818,7 @@ function OpenCommandPaletteDialog(props: {
     : activeDraftThread
       ? scopeThreadRef(activeDraftThread.environmentId, activeDraftThread.threadId)
       : null;
+  const chatCommands = useAtomValue(agentCommandsAtom);
   const mayFix = useAtomValue(
     serverEnvironment.privateFixAction.permissionAtom(previewPanelThreadRef?.environmentId ?? null),
   );
@@ -1491,6 +1494,44 @@ function OpenCommandPaletteDialog(props: {
         icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
         run: async () => requestFix(previewPanelThreadRef),
       });
+    }
+    if (
+      previewPanelThreadRef &&
+      chatCommands?.threadKey === scopedThreadKey(previewPanelThreadRef)
+    ) {
+      const { agent, review, toggleTerminal } = chatCommands;
+      if (agent)
+        actionItems.push({
+          kind: "action",
+          value: "action:new-agent-chat",
+          title: gt("New chat with {name}", { name: agent.name }),
+          searchTerms: ["new coding chat", "agent", agent.name],
+          icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+          run: async () =>
+            openBotPanel({
+              environmentId: previewPanelThreadRef.environmentId,
+              newChatFor: agent.id,
+            }),
+        });
+      if (toggleTerminal)
+        actionItems.push({
+          kind: "action",
+          value: "action:agent-terminal",
+          title: gt("Toggle terminal drawer"),
+          searchTerms: ["shell", "console", "terminal"],
+          shortcutCommand: "terminal.toggle",
+          icon: <SquareTerminalIcon className={ITEM_ICON_CLASS} />,
+          run: async () => toggleTerminal(),
+        });
+      if (review)
+        actionItems.push({
+          kind: "action",
+          value: "action:agent-diff",
+          title: gt("Review changes"),
+          searchTerms: ["diff", "patch", "review changes"],
+          icon: <FileDiffIcon className={ITEM_ICON_CLASS} />,
+          run: async () => review(),
+        });
     }
     if (environments.some((host) => host.serverConfig?.environment.capabilities.botProjectChats)) {
       actionItems.push(

@@ -4,6 +4,25 @@ import type { DraftId } from "~/composerDraftStore";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
+export type AgentCommands = {
+  threadKey: string;
+  agent?: { id: string; name: string };
+  toggleTerminal?: () => void;
+  review?: () => void;
+};
+export const agentCommandsAtom = Atom.make<AgentCommands | null>(null).pipe(
+  Atom.withLabel("agent-chat-commands"),
+  Atom.keepAlive,
+);
+
+export function offerAgentCommands(commands: AgentCommands) {
+  appAtomRegistry.set(agentCommandsAtom, commands);
+  return () => {
+    if (appAtomRegistry.get(agentCommandsAtom) === commands)
+      appAtomRegistry.set(agentCommandsAtom, null);
+  };
+}
+
 export type BotTab = "profile" | "memory" | "connectors";
 export type BotPanel = {
   environmentId: EnvironmentId;
