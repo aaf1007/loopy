@@ -20,7 +20,7 @@ export function workerChoices(
       entry.snapshot.supportedRuntimeModes?.includes("approval-required") !== false,
   );
   return [null, ...bots].flatMap((bot) => {
-    if (bot && botChoiceIssue(bot, target)) return [];
+    if (bot && (bot.kind === "bot" || botChoiceIssue(bot, target))) return [];
     const { instanceId, model } = bot?.modelSelection ?? selection;
     const provider = available.find((entry) => entry.instanceId === instanceId);
     if (!provider) return [];

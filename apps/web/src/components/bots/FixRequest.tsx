@@ -83,6 +83,7 @@ export function FixRequest({
     data?.bots.filter(
       (bot) =>
         bot.enabled &&
+        bot.kind !== "bot" &&
         (isolated || (!bot.needsReview && bot.toolCount === 0)) &&
         bot.id !== home?.id &&
         (repair ||

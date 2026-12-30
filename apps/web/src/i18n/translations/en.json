@@ -14199,5 +14199,11 @@
   "9e91e9a77b664e4e": "Could not start a review guide",
   "e828977279885fdc": "Shared checkout",
   "cab790bb818079c4": "Use connected apps",
-  "3e26c34aad969b6a": "New chat with {name}"
+  "3e26c34aad969b6a": "New chat with {name}",
+  "844096a9fd068228": "New bot or agent",
+  "d3264cfb310b4030": "Type",
+  "511694b813ed76f8": "Start a project chat for each task, with its own changes and terminal.",
+  "fc6c8ef51ad975a7": "One ongoing chat for your plans, apps and routines.",
+  "81bd80e4971b7709": "Delegate independent work automatically",
+  "a7a231a6f014b445": "Create coding agent"
 }

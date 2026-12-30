@@ -19,9 +19,9 @@ export function botHostIssue(input: { connected: boolean; capable: boolean; oper
   return null;
 }
 
-function botIssue(bot: BotSummary) {
+function botIssue(bot: BotSummary, isolated: boolean) {
   if (!bot.enabled) return msg("This bot is disabled.");
-  if (bot.needsReview) return msg("Review connector access");
+  if (!isolated && bot.needsReview) return msg("Review connector access");
   return null;
 }
 
@@ -34,9 +34,14 @@ export interface BotTarget {
 }
 
 /** A saved model replaces the draft provider when selected. Check that exact instance. */
-export function botChoiceIssue(bot: BotSummary, target: BotTarget) {
+export function botChoiceIssue(
+  bot: BotSummary,
+  target: BotTarget,
+  access: "profile" | "none" = "profile",
+) {
+  const isolated = access === "none";
   if (!target.projectAvailable) return msg("Project unavailable");
-  const issue = botIssue(bot);
+  const issue = botIssue(bot, isolated);
   if (issue) return issue;
   const provider = bot.modelSelection
     ? target.providers.find((entry) => entry.instanceId === bot.modelSelection?.instanceId)
@@ -49,7 +54,7 @@ export function botChoiceIssue(bot: BotSummary, target: BotTarget) {
     provider.snapshot.auth.status === "unauthenticated"
   )
     return msg("Provider unavailable for this project");
-  if (bot.toolCount && !supportsBotConnectors(provider.driverKind))
+  if (!isolated && bot.toolCount && !supportsBotConnectors(provider.driverKind))
     return msg("Choose Codex or Claude Code to use this bot’s tools.");
   return null;
 }

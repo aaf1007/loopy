@@ -14197,5 +14197,11 @@
   "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
   "e828977279885fdc": "Delad arbetskopia",
   "cab790bb818079c4": "Använd anslutna appar",
-  "3e26c34aad969b6a": "Ny chatt med {name}"
+  "3e26c34aad969b6a": "Ny chatt med {name}",
+  "844096a9fd068228": "Ny bot eller agent",
+  "d3264cfb310b4030": "Typ",
+  "511694b813ed76f8": "Starta en projektchatt för varje uppgift med egna ändringar och egen terminal.",
+  "fc6c8ef51ad975a7": "En löpande chatt för dina planer, appar och rutiner.",
+  "81bd80e4971b7709": "Delegera oberoende uppgifter automatiskt",
+  "a7a231a6f014b445": "Skapa kodagent"
 }

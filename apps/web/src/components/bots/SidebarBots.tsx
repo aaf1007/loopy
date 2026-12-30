@@ -88,6 +88,8 @@ function HostBots({
     demo: useCanFix(environmentId),
     repairs: useCanRepair(environmentId),
   };
+  const supportsRoles =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
   const attentionId = useId();
   const [expanded, setExpanded] = useLocalStorage(
     `t3code:sidebar:bots-expanded:${environmentId}`,
@@ -101,7 +103,7 @@ function HostBots({
   });
   if (!available || (!manage && !data?.bots.length)) return null;
   const heading = label ? gt("Bots · {host}", { host: label }) : gt("Bots");
-  const newBot = gt("New bot");
+  const newBot = supportsRoles ? gt("New bot or agent") : gt("New bot");
   const bots = data?.bots ?? [];
   const create = () => {
     setExpanded(true);

@@ -72,7 +72,7 @@ export function useBotWrite(environmentId: EnvironmentId) {
 
 export function selectDraftBot(
   draftId: DraftId,
-  bot: Pick<BotSummary, "id" | "modelSelection"> | null,
+  bot: Pick<BotSummary, "id" | "modelSelection" | "kind"> | null,
   environmentId: EnvironmentId,
 ) {
   const store = useComposerDraftStore.getState();
@@ -80,7 +80,13 @@ export function selectDraftBot(
   if (!draft || draft.environmentId !== environmentId || draft.promotedTo || draft.bot?.home)
     return;
   store.setDraftThreadContext(draftId, {
-    bot: bot ? { id: bot.id, home: false } : null,
+    bot: bot
+      ? {
+          id: bot.id,
+          home: false,
+          ...(bot.kind === "coding" && { connectorAccess: "none" }),
+        }
+      : null,
     environmentSelection: "manual",
   });
   if (bot?.modelSelection) {

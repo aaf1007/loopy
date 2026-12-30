@@ -1,4 +1,11 @@
-import type { BotDirectory, BotDocument, BotProfile, BotStarter } from "@t3tools/contracts";
+import type {
+  BotDirectory,
+  BotDocument,
+  BotKind,
+  BotProfile,
+  BotStarter,
+} from "@t3tools/contracts";
+import { isCodingAgent } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { useEnvironment } from "~/state/environments";
@@ -14,6 +21,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { Switch } from "../ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { BotAvatar } from "./BotAvatar";
 import { BotConnectors, type ConnectorEditorTarget } from "./BotConnectors";
@@ -50,7 +58,17 @@ const starters: Record<BotStarter, BotProfile> = {
 function profileOf(document: BotDocument | null): BotProfile {
   if (!document) return emptyProfile;
   const { name, avatar, modelSelection, soul, enabled, memoryMode, grants } = document;
-  return { name, avatar, modelSelection, soul, enabled, memoryMode, grants };
+  return {
+    name,
+    avatar,
+    modelSelection,
+    soul,
+    enabled,
+    memoryMode,
+    grants,
+    ...(document.kind && { kind: document.kind }),
+    ...(document.autoDelegate !== undefined && { autoDelegate: document.autoDelegate }),
+  };
 }
 
 type Props = { target: BotPanel; close: () => void };
@@ -60,7 +78,7 @@ export default function BotDialog({ target, close }: Props) {
   const { botId, environmentId } = target;
   const directory = useBots(environmentId);
   const openHome = useOpenBotHome(environmentId);
-  const choices = directory.data?.bots.filter((bot) => bot.enabled) ?? [];
+  const choices = directory.data?.bots.filter((bot) => bot.enabled && bot.kind !== "coding") ?? [];
   const detail = useEnvironmentQuery(
     directory.manage && botId && !target.details
       ? serverEnvironment.botsGet({ environmentId, input: { id: botId } })
@@ -91,14 +109,14 @@ export default function BotDialog({ target, close }: Props) {
                     <span className="block truncate text-sm font-medium">
                       {summary.starter === "loopy"
                         ? gt("Daily assistant")
-                        : summary.starter === "bolt"
+                        : isCodingAgent(summary)
                           ? gt("Coding agent")
                           : directory.host}
                     </span>
                     <DialogDescription>
                       {summary.starter === "loopy"
                         ? gt("Connects requests to projects. You choose who handles each job.")
-                        : summary.starter === "bolt"
+                        : isCodingAgent(summary)
                           ? directory.host
                           : gt(
                               "Your ongoing chat with {name}. Project work stays in its own thread.",
@@ -254,6 +272,17 @@ function BotEditor({
   const write = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const [starter, setStarter] = useState<BotStarter | undefined>(target.starter);
+  const supportsRoles = environment?.serverConfig?.environment?.capabilities.botProjectChats;
+  const [choice, setChoice] = useState<BotKind>(draftId ? "coding" : "bot");
+  const kind = document
+    ? document.kind
+    : !supportsRoles
+      ? undefined
+      : starter === "bolt"
+        ? "coding"
+        : starter === "loopy"
+          ? "bot"
+          : choice;
   const saved = starter && !document ? starters[starter] : profileOf(document);
   const profile = edits?.profile ?? saved;
   const stale = edits && JSON.stringify(edits.base) !== JSON.stringify(saved);
@@ -267,7 +296,14 @@ function BotEditor({
   }
   async function submit() {
     if (!canSave) return;
-    const value = { ...profile, name: profile.name.trim(), soul: profile.soul.trim() };
+    const { autoDelegate, ...settings } = profile;
+    const value = {
+      ...settings,
+      ...(kind === "coding" && { autoDelegate: autoDelegate !== false }),
+      ...(kind && { kind }),
+      name: profile.name.trim(),
+      soul: profile.soul.trim(),
+    };
     const result = await write.save(
       document
         ? { type: "update", id: document.id, revision: document.revision, profile: value }
@@ -277,8 +313,10 @@ function BotEditor({
     close();
     if (document) return;
     const bot = { id: result.id, homeThreadId: null, modelSelection: profile.modelSelection };
-    if (draftId) {
-      selectDraftBot(draftId, bot, environmentId);
+    if (draftId && kind !== "bot" && (kind !== "coding" || target.projectId)) {
+      selectDraftBot(draftId, { ...bot, ...(kind && { kind }) }, environmentId);
+    } else if (kind === "coding") {
+      openBotPanel({ environmentId, newChatFor: bot.id });
     } else if (environment?.serverConfig?.scratchWorkspaceRoot) {
       await openHome(bot);
       if (starter === "loopy") openBrief({ environmentId, botId: bot.id });
@@ -292,7 +330,9 @@ function BotEditor({
           <BotAvatar avatar={profile.avatar} size={44} />
           <div className="min-w-0 flex-1">
             <DialogTitle>
-              <span className="block truncate">{document ? document.name : gt("New bot")}</span>
+              <span className="block truncate">
+                {document ? document.name : supportsRoles ? gt("New bot or agent") : gt("New bot")}
+              </span>
             </DialogTitle>
             <DialogDescription>
               <span className="block truncate">{host}</span>
@@ -320,6 +360,29 @@ function BotEditor({
         )}
       </DialogHeader>
       <DialogPanel key={tab}>
+        {tab === "profile" && !document && supportsRoles && (
+          <div className="mb-4 space-y-2">
+            <ToggleGroup
+              aria-label={gt("Type")}
+              value={kind ? [kind] : []}
+              onValueChange={([next]) => {
+                if (next !== "bot" && next !== "coding") return;
+                if (next === kind) return;
+                if (starter && edits) setEdits({ ...edits, base: emptyProfile });
+                setStarter(undefined);
+                setChoice(next);
+              }}
+            >
+              <ToggleGroupItem value="bot">{gt("Bot")}</ToggleGroupItem>
+              <ToggleGroupItem value="coding">{gt("Coding agent")}</ToggleGroupItem>
+            </ToggleGroup>
+            <p className="text-xs text-muted-foreground">
+              {kind === "coding"
+                ? gt("Start a project chat for each task, with its own changes and terminal.")
+                : gt("One ongoing chat for your plans, apps and routines.")}
+            </p>
+          </div>
+        )}
         {!environment?.serverConfig?.scratchWorkspaceRoot && !document && !draftId && (
           <p className="text-xs text-muted-foreground">
             {gt("Home is unavailable on this host. Select the bot in a new project chat.")}
@@ -334,7 +397,8 @@ function BotEditor({
                 {(["loopy", "bolt"] as const)
                   .filter(
                     (key) =>
-                      (key !== "bolt" ||
+                      (supportsRoles ||
+                        key !== "bolt" ||
                         environment?.serverConfig?.environment?.capabilities.privateFixes) &&
                       !directory.bots.some((bot) => bot.starter === key),
                   )
@@ -374,6 +438,19 @@ function BotEditor({
             profile={profile}
             change={change}
           />
+        )}
+        {tab === "profile" && kind === "coding" && (
+          <label
+            htmlFor="auto-delegate"
+            className="mt-4 flex items-center justify-between gap-3 text-sm font-medium"
+          >
+            {gt("Delegate independent work automatically")}
+            <Switch
+              id="auto-delegate"
+              checked={profile.autoDelegate !== false}
+              onCheckedChange={(autoDelegate) => change({ autoDelegate })}
+            />
+          </label>
         )}
         {tab === "connectors" && (
           <BotConnectors
@@ -420,7 +497,13 @@ function BotEditor({
           </Button>
           {(edits || !document) && (
             <Button size="pill" variant="inverse" disabled={!canSave} onClick={() => void submit()}>
-              {write.saving ? gt("Saving…") : document ? gt("Save changes") : gt("Create bot")}
+              {write.saving
+                ? gt("Saving…")
+                : document
+                  ? gt("Save changes")
+                  : kind === "coding"
+                    ? gt("Create coding agent")
+                    : gt("Create bot")}
             </Button>
           )}
         </DialogFooter>

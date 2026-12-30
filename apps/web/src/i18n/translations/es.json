@@ -14185,5 +14185,11 @@
   "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
   "e828977279885fdc": "Copia de trabajo compartida",
   "cab790bb818079c4": "Usar aplicaciones conectadas",
-  "3e26c34aad969b6a": "Nuevo chat con {name}"
+  "3e26c34aad969b6a": "Nuevo chat con {name}",
+  "844096a9fd068228": "Nuevo bot o agente",
+  "d3264cfb310b4030": "Tipo",
+  "511694b813ed76f8": "Inicia un chat de proyecto para cada tarea, con sus propios cambios y terminal.",
+  "fc6c8ef51ad975a7": "Un chat continuo para tus planes, aplicaciones y rutinas.",
+  "81bd80e4971b7709": "Delegar el trabajo independiente automáticamente",
+  "a7a231a6f014b445": "Crear agente de programación"
 }

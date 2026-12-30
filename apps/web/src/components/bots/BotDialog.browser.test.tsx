@@ -48,7 +48,10 @@ vi.mock(import("../../state/environments"), async (original) => ({
   useEnvironment: (() => ({
     environmentId: "laptop",
     label: "Laptop",
-    serverConfig: { scratchWorkspaceRoot: "/home/me/scratch" },
+    serverConfig: {
+      scratchWorkspaceRoot: "/home/me/scratch",
+      environment: { capabilities: { botProjectChats: true } },
+    },
   })) as never,
 }));
 vi.mock(import("../../state/query"), async (original) => ({
@@ -71,7 +74,7 @@ vi.mock(import("./useBots"), async (original) => ({
     refresh: vi.fn(),
   })) as never,
   useBotWrite: (() => ({ save: state.save, saving: false, error: "", reset: () => {} })) as never,
-  useBotChat: (() => vi.fn()) as never,
+  useOpenBotHome: (() => vi.fn()) as never,
 }));
 
 import {
@@ -241,6 +244,27 @@ it("offers each model's effort levels and saves the pick with the bot", async ()
   expect(await save("Save changes")).toBeNull();
 });
 
+it.each(["bot", "coding"] as const)("creates a %s in the same form", async (kind) => {
+  await setup(null);
+  await using _screen = await renderDialog({ environmentId });
+  const form = dialog();
+  await form.getByLabelText("Name").fill("Scout");
+  await form.getByLabelText("Soul").fill("Find relevant details.");
+  await form.getByText("Coding agent", { exact: true }).click();
+  const automatic = form.getByRole("switch", { name: "Delegate independent work automatically" });
+  await expect.element(automatic).toBeChecked();
+  await automatic.click();
+  if (kind === "bot") {
+    await form.getByText("Bot", { exact: true }).click();
+    await expect.element(automatic).not.toBeInTheDocument();
+  }
+  await save(kind === "coding" ? "Create coding agent" : "Create bot");
+  expect(state.save.mock.lastCall![0]).toMatchObject({
+    type: "create",
+    profile: { name: "Scout", kind, ...(kind === "coding" && { autoDelegate: false }) },
+  });
+});
+
 it("starts the new bot's chat with its saved effort", async () => {
   await setup(null);
   const draftId = DraftId.make("bot-effort-draft");
@@ -261,7 +285,10 @@ it("starts the new bot's chat with its saved effort", async () => {
   await chooseModel(/GPT-5\.5/);
   await chooseEffort("Medium", "High");
   const high = createModelSelection(codex, "gpt-5.5", [{ id: "reasoningEffort", value: "high" }]);
-  expect(await save("Create bot")).toStrictEqual(high);
+  expect(await save("Create coding agent")).toStrictEqual(high);
+  expect(state.save.mock.lastCall![0]).toMatchObject({
+    profile: { kind: "coding", autoDelegate: true },
+  });
 
   // What the composer dispatches for the chat's first turn.
   await vi.waitFor(() =>

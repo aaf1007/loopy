@@ -60,6 +60,7 @@ it("checks tools against the effective provider and rejects missing or project-d
   const cursor = { ...target, provider: providers[1] };
   expect(botChoiceIssue(bot, cursor)).toBeTruthy();
   expect(botChoiceIssue({ ...bot, toolCount: 0 }, cursor)).toBeNull();
+  expect(botChoiceIssue({ ...bot, kind: "coding", needsReview: true }, cursor, "none")).toBeNull();
   const saved = {
     ...bot,
     modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },

@@ -87,7 +87,10 @@ export function BotChoice({
   const canRepair = useCanRepair(environmentId);
   const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
-  const bots = data?.bots.filter((item) => item.enabled) ?? [];
+  const bots =
+    data?.bots.filter(
+      (item) => item.enabled && item.kind !== "bot" && (item.kind !== "coding" || projectId),
+    ) ?? [];
   const bot = data?.bots.find((item) => item.id === selection?.id);
   const changed = bot && initialRevision !== undefined && initialRevision < bot.revision;
   const { data: turn } = useEnvironmentQuery(
@@ -282,7 +285,7 @@ function BotItem({
   host: string;
 }) {
   const resolve = useMessages();
-  const issue = botChoiceIssue(bot, target);
+  const issue = botChoiceIssue(bot, target, bot.kind === "coding" ? "none" : "profile");
   return (
     <MenuItem
       disabled={!!issue}
