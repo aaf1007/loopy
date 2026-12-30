@@ -46,6 +46,61 @@ export function SidebarLayoutRow() {
   );
 }
 
+export function BotSidebarRow() {
+  const setting = useSearchableSetting();
+  const { botSidebar } = useScopedSettings();
+  const update = useUpdateScopedSettings();
+  const gt = useGT();
+  const labels = {
+    grouped: gt("Both groups"),
+    bots: gt("Bots only"),
+    agents: gt("Coding agents only"),
+  };
+  return (
+    <>
+      <SettingsRow
+        {...setting("bot-sidebar")}
+        control={
+          <Switch
+            checked={botSidebar !== "combined"}
+            onCheckedChange={(checked) => update({ botSidebar: checked ? "grouped" : "combined" })}
+            aria-label={gt("Separate bots and coding agents")}
+          />
+        }
+      />
+      {botSidebar !== "combined" && (
+        <SettingsRow
+          title={gt("Show in sidebar")}
+          control={
+            <Select
+              value={botSidebar}
+              onValueChange={(value) => {
+                if (value === "grouped" || value === "bots" || value === "agents")
+                  update({ botSidebar: value });
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-48"
+                aria-label={gt("Show in sidebar")}
+              >
+                <SelectValue>{labels[botSidebar]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {Object.entries(labels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+      )}
+    </>
+  );
+}
+
 export function TranslucentSidebarRow() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();

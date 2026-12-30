@@ -1,5 +1,6 @@
 import {
   homeJob,
+  botGroups,
   attentionFor,
   type HomeJob,
   type HomeJobStatus,
@@ -96,15 +97,21 @@ function HostBots({
     true,
     Schema.Boolean,
   );
+  const display = useClientSettings((settings) => settings.botSidebar);
+  const groups = botGroups(data?.bots ?? [], display);
+  const bots = groups.flatMap((group) => group.bots);
   const attentionAvatar = useCollapsedAttention({
     environmentId,
-    bots: available && !expanded ? data?.bots : undefined,
+    bots: available && !expanded ? bots : undefined,
     showCheckouts,
   });
   if (!available || (!manage && !data?.bots.length)) return null;
-  const heading = label ? gt("Bots · {host}", { host: label }) : gt("Bots");
+  const heading = label
+    ? gt("Bots · {host}", { host: label })
+    : supportsRoles
+      ? gt("Chats")
+      : gt("Bots");
   const newBot = supportsRoles ? gt("New bot or agent") : gt("New bot");
-  const bots = data?.bots ?? [];
   const create = () => {
     setExpanded(true);
     openBotPanel({ environmentId });
@@ -147,35 +154,50 @@ function HostBots({
           </ProjectsHeadingIconButton>
         )}
       </div>
-      {expanded && hasBrief && homeAvailable && manage && data && !bots.length && (
-        <button
-          type="button"
-          onClick={() => openBotPanel({ environmentId, starter: "loopy" })}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-2.5 py-1.5 text-left hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <BotAvatar avatar="Sunny" size={24} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm text-sidebar-foreground">
-              {gt("Set up Loopy")}
-            </span>
-            <span className="block truncate text-xs text-sidebar-muted-foreground">
-              {gt("Try a morning brief")}
-            </span>
-          </span>
-        </button>
-      )}
       {expanded &&
-        bots.map((bot) => (
-          <SidebarBot
-            key={bot.id}
-            bot={bot}
-            checkout={homeJob(bot, showCheckouts)}
-            environmentId={environmentId}
-            active={active}
-            draft={draft}
-            manage={manage}
-            homeAvailable={homeAvailable}
-          />
+        hasBrief &&
+        homeAvailable &&
+        manage &&
+        data &&
+        !data.bots.length &&
+        display !== "agents" && (
+          <button
+            type="button"
+            onClick={() => openBotPanel({ environmentId, starter: "loopy" })}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-2.5 py-1.5 text-left hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <BotAvatar avatar="Sunny" size={24} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm text-sidebar-foreground">
+                {gt("Set up Loopy")}
+              </span>
+              <span className="block truncate text-xs text-sidebar-muted-foreground">
+                {gt("Try a morning brief")}
+              </span>
+            </span>
+          </button>
+        )}
+      {expanded &&
+        groups.map((group) => (
+          <div key={group.kind ?? "combined"}>
+            {group.kind && (
+              <h3 className="truncate px-2.5 pt-2 pb-1 text-xs font-medium text-sidebar-muted-foreground">
+                {group.kind === "agents" ? gt("Coding agents") : gt("Bots")}
+              </h3>
+            )}
+            {group.bots.map((bot) => (
+              <SidebarBot
+                key={bot.id}
+                bot={bot}
+                checkout={homeJob(bot, showCheckouts)}
+                environmentId={environmentId}
+                active={active}
+                draft={draft}
+                manage={manage}
+                homeAvailable={homeAvailable}
+              />
+            ))}
+          </div>
         ))}
       {queryError && (
         <div role="alert" className="px-2 text-xs text-destructive-foreground">

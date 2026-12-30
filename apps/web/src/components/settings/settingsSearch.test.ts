@@ -54,6 +54,13 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 describe("searchSettings", () => {
+  it("finds the bot grouping preference in Appearance", () => {
+    expect(searchSettings("separate bots")[0]).toMatchObject({
+      id: "bot-sidebar",
+      to: "/settings/appearance",
+    });
+  });
+
   it("matches titles, sections, and remembered setting details", () => {
     expect(searchSettings("word", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("network", ITEMS).map((item) => item.id)).toEqual(["network-access"]);

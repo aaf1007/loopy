@@ -363,6 +363,7 @@ export const DEFAULT_BROWSER_LINK_TARGET: BrowserLinkTarget = "system";
  * Where a plain click opens a subagent, a side chat or a linked environment's thread: beside the
  * thread you are in, or in its place. A modified click opens it in the other one.
  */
+const BotSidebar = Schema.Literals(["combined", "grouped", "bots", "agents"]);
 export const SideThreadOpenTarget = Schema.Literals(["panel", "main"]);
 export type SideThreadOpenTarget = typeof SideThreadOpenTarget.Type;
 const DEFAULT_SIDE_THREAD_OPEN_TARGET: SideThreadOpenTarget = "panel";
@@ -595,6 +596,7 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   proactivePanelsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  botSidebar: BotSidebar.pipe(Schema.withDecodingDefault(Effect.succeed("combined"))),
   /** Sidebar layout: true groups threads by project, false is the Inbox. Loopy defaults to Projects. */
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Desktop only: the OS draws the sidebar's background (macOS vibrancy, Windows 11 acrylic). */
@@ -2233,6 +2235,7 @@ export const ClientSettingsPatch = Schema.Struct({
   sideThreadOpenTarget: Schema.optionalKey(SideThreadOpenTarget),
   proactivePanelsEnabled: Schema.optionalKey(Schema.Boolean),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
+  botSidebar: Schema.optionalKey(BotSidebar),
   boringSidebarEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarTranslucent: Schema.optionalKey(Schema.Boolean),
   menuBarIconEnabled: Schema.optionalKey(Schema.Boolean),

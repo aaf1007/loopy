@@ -1,11 +1,26 @@
 import { expect, it } from "vite-plus/test";
 import {
   attentionFor,
+  botGroups,
   formatHostTime,
   formatWatchTime,
   homeJob,
   replyTimeContext,
 } from "./botJobs.ts";
+
+it.each([
+  ["combined", [["a", "b", "c"]]],
+  ["grouped", [["b"], ["a", "c"]]],
+  ["bots", [["b"]]],
+  ["agents", [["a", "c"]]],
+] as const)("shows %s without matching by name or avatar", (mode, expected) => {
+  const profiles = [
+    { id: "a", kind: "coding", name: "Scout" },
+    { id: "b", kind: "bot", name: "Scout" },
+    { id: "c", starter: "bolt", name: "Renamed" },
+  ] as const;
+  expect(botGroups(profiles, mode).map(({ bots }) => bots.map((bot) => bot.id))).toEqual(expected);
+});
 
 const visibility = { repairs: true, daily: true, demo: true };
 const bot = {

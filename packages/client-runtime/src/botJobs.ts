@@ -1,5 +1,7 @@
 import {
   fixRunning,
+  isCodingAgent,
+  type ClientSettings,
   type BotSummary,
   type BriefSourceRef,
   type FixJob,
@@ -8,6 +10,20 @@ import {
   type ProjectWatch,
   type RepairItem,
 } from "@t3tools/contracts";
+
+export function botGroups<T extends Pick<BotSummary, "kind" | "starter">>(
+  bots: readonly T[],
+  display: ClientSettings["botSidebar"],
+) {
+  if (display === "combined") return [{ kind: null, bots }];
+  return [
+    {
+      kind: "bots" as const,
+      bots: display === "agents" ? [] : bots.filter((bot) => !isCodingAgent(bot)),
+    },
+    { kind: "agents" as const, bots: display === "bots" ? [] : bots.filter(isCodingAgent) },
+  ].filter((group) => group.bots.length);
+}
 
 export type HomeJob = BotSummary["checkout"] | BotSummary["repair"] | BotSummary["dailyCheck"];
 export type HomeJobStatus = NonNullable<HomeJob>["status"];

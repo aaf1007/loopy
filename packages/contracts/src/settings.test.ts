@@ -341,6 +341,11 @@ describe("resolveIdleCompaction", () => {
 });
 
 describe("ClientSettings sidebar layout", () => {
+  it("combines identities by default without disturbing the saved workspace", () => {
+    expect(decodeClientSettings({ boringSidebarEnabled: false }).botSidebar).toBe("combined");
+    expect(decodeClientSettings({ botSidebar: "agents" }).botSidebar).toBe("agents");
+  });
+
   it("opens grouped by project unless the device saved the Inbox", () => {
     expect(decodeClientSettings({}).boringSidebarEnabled).toBe(true);
     expect(decodeClientSettings({ boringSidebarEnabled: false }).boringSidebarEnabled).toBe(false);

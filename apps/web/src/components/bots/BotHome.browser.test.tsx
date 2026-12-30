@@ -50,7 +50,7 @@ import { AppRoot } from "~/AppRoot";
 // The thread route loads ChatView lazily; importing it here keeps its first transform out of the test's timeout.
 import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { __setClientSettingsForTests, persistClientSettingsPatch } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
 import { getRouter } from "~/router";
 import { useUiStateStore } from "~/uiStateStore";
@@ -218,6 +218,42 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
     "Project settings",
   ]) {
     expect(page.getByRole("menuitem", { name }).elements()).toHaveLength(0);
+  }
+});
+
+it("changes bot grouping in Appearance and keeps a hidden chat open", async () => {
+  const bolt = {
+    ...scout(null),
+    id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
+    kind: "coding" as const,
+    name: "Bolt",
+  };
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: { bots: [scout(home.id), bolt], connectors: [] },
+    botProjectChats: true,
+  });
+  await using _app = await renderApp(homePath, { boringSidebarEnabled: false });
+  const sidebar = page.getByTestId("sidebar-bots");
+  await expect.element(sidebar.getByText("Bolt", { exact: true })).toBeVisible();
+  await expect
+    .element(sidebar.getByRole("heading", { name: "Coding agents" }))
+    .not.toBeInTheDocument();
+  for (const botSidebar of ["grouped", "agents", "bots", "combined"] as const) {
+    await act(() =>
+      persistClientSettingsPatch({ botSidebar }, async (settings) => {
+        expect(settings.boringSidebarEnabled).toBe(false);
+      }),
+    );
+    await expect.element(page.getByText("Answer 0 for bot-home.")).toBeVisible();
+    expect(sidebar.getByText("Jira Scout", { exact: true }).elements()).toHaveLength(
+      botSidebar === "agents" ? 0 : 1,
+    );
+    expect(sidebar.getByText("Bolt", { exact: true }).elements()).toHaveLength(
+      botSidebar === "bots" ? 0 : 1,
+    );
+    expect(sidebar.getByRole("heading", { name: "Coding agents" }).elements()).toHaveLength(
+      botSidebar === "grouped" || botSidebar === "agents" ? 1 : 0,
+    );
   }
 });
 

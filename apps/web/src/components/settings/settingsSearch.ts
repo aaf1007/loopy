@@ -500,6 +500,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     macOnly: true,
   },
   {
+    id: "bot-sidebar",
+    title: msg("Separate bots and coding agents"),
+    to: "/settings/appearance",
+    searchTerms: [msg("Show in sidebar")],
+  },
+  {
     id: "translucent-sidebar",
     title: msg("Translucent sidebar"),
     to: "/settings/appearance",

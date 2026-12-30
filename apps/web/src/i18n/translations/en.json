@@ -14205,5 +14205,12 @@
   "511694b813ed76f8": "Start a project chat for each task, with its own changes and terminal.",
   "fc6c8ef51ad975a7": "One ongoing chat for your plans, apps and routines.",
   "81bd80e4971b7709": "Delegate independent work automatically",
-  "a7a231a6f014b445": "Create coding agent"
+  "a7a231a6f014b445": "Create coding agent",
+  "175257f0e58a0e31": "Chats",
+  "bb914a74afb0546f": "Coding agents",
+  "935b60ffe9626865": "Both groups",
+  "34c1b1639cc00b1f": "Bots only",
+  "c81cdfab5a5bd179": "Coding agents only",
+  "545a891238b14fcd": "Separate bots and coding agents",
+  "dce2c8e02e11ffed": "Show in sidebar"
 }
