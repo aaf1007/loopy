@@ -14257,5 +14257,9 @@
   "e7a225120ae1b58b": "写作",
   "f9ced661ccff5962": "根据提供的简报起草简短回复，留待审核，不要发送。",
   "5e319d8e901d0ff8": "使用 {provider} 继续",
-  "0ccf1eea943a6d1b": "{count, plural, other {{count} 个聊天}}"
+  "0ccf1eea943a6d1b": "{count, plural, other {{count} 个聊天}}",
+  "47c191801087bbbe": "未读",
+  "89ab225abb34285d": "没有匹配项。",
+  "c2fb25a50b7b4a49": "问题、草稿和近期结果",
+  "6dc9d7e91638a36c": "名称、项目或消息"
 }

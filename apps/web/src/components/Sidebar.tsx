@@ -3901,13 +3901,6 @@ export default function Sidebar({
             clearSelection();
             showProjects(true);
           }}
-          openActivity={() =>
-            jumpToThreadNeedingYou({
-              currentThreadKey: routeThreadKey,
-              navigateToThread,
-              threads: searchableThreads,
-            })
-          }
         />
       </SidebarFolderDrop>
     );

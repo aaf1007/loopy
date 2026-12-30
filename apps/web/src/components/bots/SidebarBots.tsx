@@ -52,7 +52,7 @@ import {
   type AgentChat,
 } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
-import { openBotPanel } from "./botPanel";
+import { openBotPanel, openChatList } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 type SidebarBotProps = {
@@ -84,7 +84,7 @@ export function SidebarBots({ active, draft }: SidebarBotProps) {
 
 function MessengerHeading({ create }: { create?: (() => void) | undefined }) {
   const gt = useGT();
-  const { toggleSidebar, state } = useSidebar();
+  const { toggleSidebar, state, isMobile, setOpenMobile } = useSidebar();
   return (
     <div className="messenger-brand drag-region">
       <button
@@ -101,7 +101,10 @@ function MessengerHeading({ create }: { create?: (() => void) | undefined }) {
         type="button"
         className="messenger-icon"
         aria-label={gt("Search chats")}
-        onClick={() => openCommandPalette({ query: "" })}
+        onClick={() => {
+          if (isMobile) setOpenMobile(false);
+          openChatList("search");
+        }}
       >
         <SearchIcon size={17} strokeWidth={1.65} />
       </button>

@@ -14239,5 +14239,9 @@
   "e7a225120ae1b58b": "Redação",
   "f9ced661ccff5962": "Redija uma resposta curta a partir do resumo fornecido. Deixe-a para revisão sem enviá-la.",
   "5e319d8e901d0ff8": "Continuar com {provider}",
-  "0ccf1eea943a6d1b": "{count, plural, one {{count} conversa} other {{count} conversas}}"
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} conversa} other {{count} conversas}}",
+  "47c191801087bbbe": "Não lida",
+  "89ab225abb34285d": "Nenhum resultado.",
+  "c2fb25a50b7b4a49": "Perguntas, rascunhos e resultados recentes",
+  "6dc9d7e91638a36c": "Nomes, projetos ou mensagens"
 }

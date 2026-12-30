@@ -14239,5 +14239,9 @@
   "e7a225120ae1b58b": "Schreiben",
   "f9ced661ccff5962": "Verfasse eine kurze Antwort anhand der Vorgaben. Speichere sie zur Prüfung, ohne sie zu versenden.",
   "5e319d8e901d0ff8": "Mit {provider} fortfahren",
-  "0ccf1eea943a6d1b": "{count, plural, one {{count} Chat} other {{count} Chats}}"
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} Chat} other {{count} Chats}}",
+  "47c191801087bbbe": "Ungelesen",
+  "89ab225abb34285d": "Keine Treffer.",
+  "c2fb25a50b7b4a49": "Fragen, Entwürfe und aktuelle Ergebnisse",
+  "6dc9d7e91638a36c": "Namen, Projekte oder Nachrichten"
 }

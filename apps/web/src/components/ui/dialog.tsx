@@ -90,16 +90,20 @@ function DialogBackdrop({
   className,
   variant = "default",
   ...props
-}: DialogPrimitive.Backdrop.Props & { variant?: "default" | "media" | "conversation" }) {
+}: DialogPrimitive.Backdrop.Props & {
+  variant?: "default" | "media" | "conversation" | "messenger";
+}) {
   return (
     <DialogPrimitive.Backdrop
       forceRender
       className={cn(
         variant === "media"
           ? DIALOG_MEDIA_BACKDROP_CLASS
-          : variant === "conversation"
-            ? CONVERSATION_BACKDROP_CLASS
-            : DIALOG_BACKDROP_CLASS,
+          : variant === "messenger"
+            ? [CONVERSATION_BACKDROP_CLASS, "messenger-backdrop"]
+            : variant === "conversation"
+              ? CONVERSATION_BACKDROP_CLASS
+              : DIALOG_BACKDROP_CLASS,
         className,
       )}
       data-slot="dialog-backdrop"
@@ -133,11 +137,12 @@ function DialogPopup({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   bottomStickOnMobile?: boolean;
-  variant?: "default" | "media" | "workspace" | "conversation";
+  variant?: "default" | "media" | "workspace" | "conversation" | "messenger";
   mediaControlsPlacement?: "inside" | "outside";
 }) {
   const gt = useGT();
-  const bottomStickOnMobile = stickOnMobile ?? variant !== "conversation";
+  const bottomStickOnMobile =
+    stickOnMobile ?? (variant !== "conversation" && variant !== "messenger");
   const { popupRef, initialFocus } = useDialogActionInitialFocus();
   const popup = useRender({
     ref: popupRef,
@@ -148,7 +153,7 @@ function DialogPopup({
             ? "relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background outline-none"
             : variant === "media"
               ? DIALOG_MEDIA_POPUP_CLASS
-              : variant === "conversation"
+              : variant === "conversation" || variant === "messenger"
                 ? CONVERSATION_POPUP_CLASS
                 : DIALOG_POPUP_CLASS,
           variant !== "workspace" && "row-start-2 text-popover-foreground",
@@ -156,6 +161,7 @@ function DialogPopup({
           variant !== "workspace" && bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
           className,
         )}
+        data-messenger={variant === "messenger" ? "dialog" : undefined}
         data-conversation-dialog={variant === "conversation" || undefined}
         data-slot="dialog-popup"
         initialFocus={initialFocus}
@@ -166,7 +172,7 @@ function DialogPopup({
         {showCloseButton && (
           <DialogPrimitive.Close
             aria-label={gt("Close", { $context: "button, closes the dialog" })}
-            className="absolute end-2 top-2"
+            className={variant === "messenger" ? "absolute end-4 top-3.5" : "absolute end-2 top-2"}
             render={<Button size="icon" variant="ghost" />}
           >
             <XIcon />

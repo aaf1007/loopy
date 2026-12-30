@@ -14246,5 +14246,9 @@
   "e7a225120ae1b58b": "Skriva",
   "f9ced661ccff5962": "Skriv ett kort svar utifrån underlaget. Lämna det för granskning utan att skicka det.",
   "5e319d8e901d0ff8": "Fortsätt med {provider}",
-  "0ccf1eea943a6d1b": "{count, plural, one {{count} chatt} other {{count} chattar}}"
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chatt} other {{count} chattar}}",
+  "47c191801087bbbe": "Oläst",
+  "89ab225abb34285d": "Inga träffar.",
+  "c2fb25a50b7b4a49": "Frågor, utkast och senaste resultat",
+  "6dc9d7e91638a36c": "Namn, projekt eller meddelanden"
 }

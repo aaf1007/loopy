@@ -1,50 +1,107 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { BellIcon, ChevronRightIcon, FolderClosedIcon, PlugIcon, SettingsIcon } from "lucide-react";
-import { SidebarFooter, SidebarMenuButton, useSidebar } from "../ui/sidebar";
+import { BellIcon, ChevronRightIcon, FolderClosedIcon, SettingsIcon } from "lucide-react";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { useHiddenThreadKeys, useQuietThreadShells } from "~/state/entities";
+import { useUiStateStore } from "~/uiStateStore";
+import { resolveSidebarRowActivity } from "../Sidebar.logic";
+import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
+import { useSidebar } from "../ui/sidebar";
+import { AppMark } from "./AppMark";
+import { openChatList } from "./botPanel";
 
-export function MessengerFooter({
-  openProjects,
-  openActivity,
-}: {
-  openProjects: () => void;
-  openActivity: () => void;
-}) {
+export function MessengerFooter({ openProjects }: { openProjects: () => void }) {
   const gt = useGT();
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebar();
-  function settings(connections: boolean) {
+  const hidden = useHiddenThreadKeys();
+  const threads = useQuietThreadShells().filter(
+    (t) =>
+      t.bot &&
+      !t.bot.leadId &&
+      !t.archivedAt &&
+      !t.delegatedFrom &&
+      !t.lineage.sideChat &&
+      t.lineage.relationshipToParent !== "subagent" &&
+      !hidden.has(scopedThreadKey(scopeThreadRef(t.environmentId, t.id))),
+  );
+  const waiting = useUiStateStore(
+    (state) =>
+      threads.filter((t) => {
+        const key = scopedThreadKey(scopeThreadRef(t.environmentId, t.id));
+        const dot = projectsLayoutDot(
+          resolveSidebarRowActivity(t, {
+            localLastVisitedAt: state.threadLastVisitedAtById[key],
+            wokeAt: null,
+          }),
+        );
+        return dot === "attention" || dot === "failed";
+      }).length,
+  );
+  const hasDraft = useComposerDraftStore((s) =>
+    Object.values(s.draftThreadsByThreadKey).some(
+      (d) => d.bot && !d.bot.home && !d.bot.leadId && !d.promotedTo,
+    ),
+  );
+  const close = () => {
     if (isMobile) setOpenMobile(false);
-    if (connections) void navigate({ to: "/settings/chat", hash: "bot-profiles" });
-    else void navigate({ to: "/settings" });
-  }
+  };
   return (
-    <SidebarFooter>
-      <div className="grid gap-0.5 border-t border-sidebar-border/70 pt-2">
-        <SidebarMenuButton onClick={openActivity}>
-          <BellIcon />
-          {gt("Needs your attention")}
-        </SidebarMenuButton>
-        <SidebarMenuButton onClick={openProjects}>
-          <FolderClosedIcon />
-          {gt("Projects", { $context: "sidebar layout" })}
-          <ChevronRightIcon className="ms-auto" />
-        </SidebarMenuButton>
-        <div className="flex items-center gap-1">
-          <SidebarMenuButton onClick={() => settings(true)}>
-            <PlugIcon />
-            {gt("Connect apps")}
-          </SidebarMenuButton>
-          <SidebarMenuButton
-            size="icon"
-            aria-label={gt("Settings")}
-            data-tour="settings"
-            onClick={() => settings(false)}
-          >
-            <SettingsIcon />
-          </SidebarMenuButton>
-        </div>
+    <div className="messenger-footer" data-messenger="footer">
+      {(hasDraft || threads.length > 0) && (
+        <button
+          type="button"
+          className="messenger-utility"
+          aria-label={gt("Activity")}
+          onClick={() => {
+            close();
+            openChatList("activity");
+          }}
+        >
+          <BellIcon size={16} strokeWidth={1.65} />
+          {gt("Activity")}
+          {waiting > 0 && (
+            <span className="ms-auto rounded-full bg-(--chat-tile) px-1.75 py-0.5 text-xs text-(--chat-orange)">
+              {waiting}
+            </span>
+          )}
+        </button>
+      )}
+      <button type="button" className="messenger-utility" onClick={openProjects}>
+        <FolderClosedIcon size={16} strokeWidth={1.65} />
+        {gt("Projects", { $context: "sidebar layout" })}
+        <ChevronRightIcon size={13} strokeWidth={1.65} className="ms-auto" />
+      </button>
+      <div className="flex items-center gap-1.75">
+        <button
+          type="button"
+          className="messenger-connect"
+          onClick={() => {
+            close();
+            void navigate({ to: "/settings/chat", hash: "bot-profiles" });
+          }}
+        >
+          <span className="truncate">{gt("Connect apps")}</span>
+          <span className="flex shrink-0 gap-1">
+            <AppMark app="gmail" />
+            <AppMark app="calendar" />
+            <AppMark app="slack" />
+          </span>
+        </button>
+        <button
+          type="button"
+          className="messenger-icon size-9.5 bg-(--chat-tile)"
+          data-tour="settings"
+          aria-label={gt("Settings")}
+          onClick={() => {
+            close();
+            void navigate({ to: "/settings" });
+          }}
+        >
+          <SettingsIcon size={18} strokeWidth={1.65} />
+        </button>
       </div>
-    </SidebarFooter>
+    </div>
   );
 }

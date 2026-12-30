@@ -48,6 +48,13 @@ export function showProjects(open: boolean) {
   appAtomRegistry.set(showProjectsAtom, open);
 }
 
+export const chatListAtom = Atom.make<"activity" | "search" | null>(null).pipe(
+  Atom.withLabel("messenger-list"),
+);
+export function openChatList(mode: "activity" | "search" | null) {
+  appAtomRegistry.set(chatListAtom, mode);
+}
+
 export const botPanelAtom = Atom.make<BotPanel | null>(null).pipe(Atom.withLabel("bot-panel"));
 
 export function openBotPanel(target: BotPanel | null): void {

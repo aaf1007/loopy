@@ -233,3 +233,91 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-messenger] {
+  --chat-orange: light-dark(#965600, #ffbf62);
+  --chat-focus: light-dark(#1754b7, #9dc4ff);
+}
+
+.messenger-footer {
+  display: flex;
+  flex-direction: column;
+  padding: 8px var(--rail-inset, 12px) 14px;
+  gap: 8px;
+  background: transparent;
+  .messenger-utility,
+  .messenger-connect {
+    display: flex;
+    align-items: center;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    min-height: 38px;
+  }
+  .messenger-utility {
+    gap: 10px;
+    border-radius: 11px;
+    padding: 8px 11px;
+    color: var(--chat-sub);
+    &:hover {
+      background: var(--chat-soft);
+      color: var(--chat-ink);
+    }
+  }
+  .messenger-connect {
+    justify-content: center;
+    min-width: 0;
+    flex: 1;
+    gap: 8px;
+    border-radius: 999px;
+    padding-inline: 9px;
+    font-weight: 500;
+    background: var(--chat-tile);
+    &:hover {
+      background: var(--chat-press);
+    }
+  }
+}
+
+.messenger-backdrop {
+  background-color: light-dark(#18181845, #0009);
+  backdrop-filter: blur(3px);
+}
+
+[data-messenger="dialog"] {
+  max-width: 420px;
+  border-radius: 22px;
+  background: var(--chat-elev);
+  border-color: var(--chat-soft);
+  color: var(--chat-ink);
+  box-shadow:
+    0 14px 60px #0005,
+    0 2px 8px #0002;
+  overflow: hidden;
+  [data-slot="dialog-title"] {
+    padding: 15px 52px 12px 23px;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 34px;
+  }
+  .messenger-dialog-body {
+    padding: 2px 23px 22px;
+    overscroll-behavior: contain;
+    overflow: auto;
+  }
+}
+.messenger-list-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 11px;
+  gap: 10px;
+  line-height: 1.35;
+  font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+  &:hover,
+  &[aria-current] {
+    background: var(--chat-hover);
+  }
+}

@@ -370,7 +370,14 @@ it("opens independent project drafts for one coding agent without starting work"
   const list = page.getByTestId("sidebar-bots");
   expect(document.querySelector("[data-thread-window-bar]")).toBeNull();
   await expect.element(list.getByText("3 chats", { exact: true })).toBeVisible();
-  await list.getByText("First", { exact: true }).click();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await expect.element(dialog.getByText("First", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("Second", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await list.getByRole("button", { name: "Search chats" }).click();
+  await dialog.getByRole("searchbox").fill("render First");
+  await expect.element(dialog.getByText("Second", { exact: true })).not.toBeInTheDocument();
+  await dialog.getByText("First", { exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
   const terminal = page.getByRole("button", { name: "Toggle terminal drawer" });

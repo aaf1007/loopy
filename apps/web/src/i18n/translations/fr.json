@@ -14239,5 +14239,9 @@
   "e7a225120ae1b58b": "Rédaction",
   "f9ced661ccff5962": "Rédige une réponse concise à partir du résumé fourni. Laisse-la pour relecture sans l’envoyer.",
   "5e319d8e901d0ff8": "Continuer avec {provider}",
-  "0ccf1eea943a6d1b": "{count, plural, one {{count} discussion} other {{count} discussions}}"
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} discussion} other {{count} discussions}}",
+  "47c191801087bbbe": "Non lu",
+  "89ab225abb34285d": "Aucun résultat.",
+  "c2fb25a50b7b4a49": "Questions, brouillons et résultats récents",
+  "6dc9d7e91638a36c": "Noms, projets ou messages"
 }

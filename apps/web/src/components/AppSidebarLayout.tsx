@@ -12,6 +12,7 @@ import { useLocation, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useQuietThreadShell, useServerConfigs } from "../state/entities";
+import { ChatDirectory } from "./bots/ChatDirectory";
 import { showProjectsAtom } from "./bots/botPanel";
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -508,6 +509,7 @@ export function AppSidebarLayout({
           </>
         ) : null}
         {children}
+        <ChatDirectory />
         <BackgroundThreadAnnouncer />
         <SidebarControl showSidebar={showSidebar} windowBar={windowBar} />
         {isElectron ? <HistorySwipeNavigation /> : null}

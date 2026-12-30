@@ -14248,5 +14248,9 @@
   "e7a225120ae1b58b": "Writing",
   "f9ced661ccff5962": "Draft a concise reply from the supplied brief. Leave it for review without sending it.",
   "5e319d8e901d0ff8": "Continue with {provider}",
-  "0ccf1eea943a6d1b": "{count, plural, one {{count} chat} other {{count} chats}}"
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chat} other {{count} chats}}",
+  "47c191801087bbbe": "Unread",
+  "89ab225abb34285d": "No matches.",
+  "c2fb25a50b7b4a49": "Questions, drafts and recent results",
+  "6dc9d7e91638a36c": "Names, projects or messages"
 }

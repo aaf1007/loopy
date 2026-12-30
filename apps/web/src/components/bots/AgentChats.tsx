@@ -20,10 +20,11 @@ import { openBotPanel } from "./botPanel";
 export type AgentChat = {
   ref: ScopedThreadRef;
   project: string;
+  home?: boolean;
   at: string;
 } & ({ draftId: DraftId; thread?: never } | { thread: SidebarThreadSummary; draftId?: never });
 
-export function useAgentChats(environmentId: EnvironmentId) {
+export function useAgentChats(environmentId: EnvironmentId, options?: { includeHomes: boolean }) {
   const threads = useQuietThreadShells();
   const hidden = useHiddenThreadKeys();
   const projects = useProjects();
@@ -48,28 +49,35 @@ export function useAgentChats(environmentId: EnvironmentId) {
       thread.environmentId !== environmentId ||
       thread.archivedAt ||
       !thread.bot ||
-      thread.bot.home ||
+      (thread.bot.home && !options?.includeHomes) ||
       thread.lineage.sideChat ||
       thread.lineage.relationshipToParent === "subagent" ||
       thread.delegatedFrom
     )
       continue;
-    const project = names.get(thread.projectId);
-    if (!project) continue;
+    const project = thread.bot.home ? "" : names.get(thread.projectId);
+    if (project === undefined) continue;
     add(thread.bot.id, {
       thread,
+      home: !!thread.bot.home,
       ref: scopeThreadRef(environmentId, thread.id),
       project,
       at: thread.updatedAt,
     });
   }
   for (const [id, draft] of Object.entries(drafts)) {
-    if (draft.environmentId !== environmentId || draft.promotedTo || !draft.bot || draft.bot.home)
+    if (
+      draft.environmentId !== environmentId ||
+      draft.promotedTo ||
+      !draft.bot ||
+      (draft.bot.home && !options?.includeHomes)
+    )
       continue;
-    const project = names.get(draft.projectId);
-    if (!project) continue;
+    const project = draft.bot.home ? "" : names.get(draft.projectId);
+    if (project === undefined) continue;
     add(draft.bot.id, {
       draftId: DraftId.make(id),
+      home: !!draft.bot.home,
       ref: scopeThreadRef(environmentId, draft.threadId),
       project,
       at: draft.createdAt,
