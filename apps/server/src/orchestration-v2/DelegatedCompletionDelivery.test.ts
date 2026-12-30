@@ -2122,6 +2122,106 @@ it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
 it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
   "subagent follow-ups",
   (it) => {
+    it.effect("recovers a team result only after the lead and every sibling finish", () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+        const sink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread:await-team");
+        const runId = RunId.make("run:await-team");
+        const projectId = ProjectId.make("project:await-team");
+        const taskId = NodeId.make("task:await-team");
+        const siblingId = NodeId.make("task:await-other");
+        const lead = { id: "02395de9-d8c0-42b1-b41a-59a48e0cd524", revision: 1 };
+        yield* seedParentWithTerminalTask({
+          threadId,
+          projectId,
+          runId,
+          taskId,
+          now,
+          rootNodeId: NodeId.make("node:await-team"),
+          deliveryState: "claimed",
+          completionWake: "always",
+          deliveryTaskIds: [taskId],
+          siblingTasks: [{ id: siblingId, deliveryState: "delivered" }],
+        });
+        const parent = yield* orchestrator.getThreadProjection(threadId);
+        const [first, second] = [taskId, siblingId].map((id) =>
+          parent.subagents.find((task) => task.id === id)!,
+        );
+        const botAssignment = { lead, projectId, sourceRevision: "a".repeat(40), automatic: true };
+        const stamp = { threadId, runId, occurredAt: now };
+        const sibling = { ...second!, botAssignment };
+        yield* sink.write({
+          commandId: reconcileCommandId("await-team-child"),
+          events: [
+            {
+              ...stamp,
+              id: EventId.make("team:thread"),
+              type: "thread.metadata-updated",
+              payload: { ...parent.thread, bot: { ...lead, home: false, projectId } },
+            },
+            {
+              ...stamp,
+              id: EventId.make("team:first"),
+              type: "subagent.updated",
+              payload: { ...first!, botAssignment },
+            },
+            {
+              ...stamp,
+              id: EventId.make("team:second"),
+              type: "subagent.updated",
+              payload: { ...sibling, status: "running", completedAt: null, result: null },
+            },
+          ],
+        });
+        const sentinel = ThreadId.make("thread:team-sentinel");
+        const blocked = Effect.gen(function* () {
+          yield* orchestrator.recoverDelegatedTasks;
+          yield* requests.offer({
+            threadId: sentinel,
+            driver,
+            providerThreadId: ProviderThreadId.make("sentinel"),
+            detail: null,
+          });
+          assert.equal((yield* requests.take).threadId, sentinel);
+        });
+        yield* blocked;
+        yield* sink.write({
+          commandId: reconcileCommandId("await-team-lead"),
+          events: [
+            {
+              ...stamp,
+              id: EventId.make("team:ended"),
+              type: "run.updated",
+              payload: { ...parent.runs[0]!, status: "completed", completedAt: now },
+            },
+          ],
+        });
+        yield* blocked;
+        yield* sink.write({
+          commandId: reconcileCommandId("await-team-stop"),
+          events: [
+            {
+              ...stamp,
+              id: EventId.make("team:stopped"),
+              type: "subagent.updated",
+              payload: { ...sibling, status: "cancelled" },
+            },
+          ],
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+        assert.equal((yield* requests.take).delegatedCompletion?.parentRunId, runId);
+        yield* orchestrator.dispatch({
+          type: "delegated_task.completion-delivery.dispose",
+          commandId: CommandId.make("command:await-team:dispose"),
+          parentThreadId: threadId,
+          taskId,
+        });
+      }),
+    );
+
     it.effect("a late unobserved read wakes a pending result without restarting", () =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;

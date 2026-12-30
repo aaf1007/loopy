@@ -2168,7 +2168,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   const offerDelegatedCompletionDelivery =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
-    Effect.fnUntraced(function* (threadId: ThreadId, parentRunId: RunId) {
+    Effect.fnUntraced(function* (threadId: ThreadId, parentRunId: RunId, trigger?: "lead-ended") {
       const controls = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
         runIds: [parentRunId],
       });
@@ -2184,6 +2184,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         controls.thread.deletedAt !== null
       )
         return;
+      // Keep the delivery reserved across restarts while the lead can still add assignments.
+      if (controls.thread.bot) {
+        const { subagents } = yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
+          subagentRunIds: [parentRun.id],
+        });
+        const team = subagents.filter((task) => task.botAssignment?.automatic);
+        if (team.length) {
+          if (
+            isLiveRun(parentRun) ||
+            team.some((task) => !isTerminalDelegatedTaskStatus(task.status))
+          )
+            return;
+        } else if (trigger === "lead-ended") return;
+      } else if (trigger === "lead-ended") return;
       const messages = yield* projectionStore.getThreadRecords(threadId, ["messages"], {
         messageIds: [delivery.messageId],
       });
@@ -10347,9 +10361,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             )
           : undefined;
       if (team?.botAssignment.automatic) {
-        const { subagents } = yield* projectionStore
-          .getThreadRecords(command.parentThreadId, ["subagents"], {
+        const { subagents, messages } = yield* projectionStore
+          .getThreadRecords(command.parentThreadId, ["subagents", "messages"], {
             subagentRunIds: [parentRun.id],
+            messageIds: [parentRun.userMessageId],
+            delegatedTaskMessagesOnly: true,
           })
           .pipe(
             Effect.mapError(
@@ -10359,7 +10375,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           );
         // Finished assignments still count. A wake delivers results without opening a new budget.
         if (
-          parentRun.delegatedCompletion ||
+          messages[0]?.delegatedCompletion ||
           subagents.filter((task) => task.botAssignment?.automatic).length >=
             MAX_AUTOMATIC_ASSIGNMENTS
         )
@@ -16085,6 +16101,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
       if (completionPlan.offer && completionPlan.parentRun !== undefined) {
         yield* offerDelegatedCompletionDelivery(parentThreadId, completionPlan.parentRun.id);
+      } else if (cancelled && task.botAssignment?.automatic && task.runId) {
+        yield* offerDelegatedCompletionDelivery(parentThreadId, task.runId);
       }
     },
   );
@@ -17352,6 +17370,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (stored.event.type !== "run.updated") return;
       const threadId = stored.event.threadId;
       const run = stored.event.payload;
+      if (run.delegatedCompletion?.delivery && !isLiveRun(run)) {
+        yield* threadDispatch
+          .withLock(threadId, offerDelegatedCompletionDelivery(threadId, run.id, "lead-ended"))
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed to offer team results", {
+                threadId,
+                runId: run.id,
+                cause,
+              }),
+            ),
+          );
+      }
       // Take parent and child locks sequentially, never nested: delegation holds the parent
       // while writing child events, so nesting parent inside child would invert the order.
       // The keyed semaphores are neither reentrant nor deadlock-aware.
@@ -17441,10 +17472,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             (stored.event.payload.delegatedTaskId !== undefined &&
               stored.event.payload.status === "queued" &&
               stored.event.payload.queueHeld === true)) &&
-          ((stored.event.payload.delegatedTaskId !== undefined &&
-            (stored.event.payload.status === "queued" ||
-              stored.event.payload.status === "starting" ||
-              stored.event.payload.status === "waiting")) ||
+          ((stored.event.payload.status === "waiting" &&
+            stored.event.payload.delegatedCompletion?.delivery != null) ||
+            (stored.event.payload.delegatedTaskId !== undefined &&
+              (stored.event.payload.status === "queued" ||
+                stored.event.payload.status === "starting" ||
+                stored.event.payload.status === "waiting")) ||
             stored.event.payload.status === "completed" ||
             stored.event.payload.status === "interrupted" ||
             stored.event.payload.status === "failed" ||
@@ -17708,7 +17741,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId,
           Effect.gen(function* () {
             const message = yield* projectionStore.getRunMessage(threadId, completedRunId);
-            if (message?.delegatedCompletion === undefined) return;
+            if (message?.delegatedCompletion === undefined)
+              return yield* offerDelegatedCompletionDelivery(
+                threadId,
+                completedRunId,
+                "lead-ended",
+              );
             // A prior attempt may have committed the next generation before offering its wake.
             yield* offerDelegatedCompletionDelivery(
               threadId,
