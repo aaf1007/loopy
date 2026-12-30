@@ -12,7 +12,8 @@ import type { SidebarThreadSummary } from "~/types";
 import { useUiStateStore } from "~/uiStateStore";
 import { resolveSidebarRowActivity } from "../Sidebar.logic";
 import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
-import { ProjectsLayoutStatusDot } from "../sidebar/ProjectsLayoutStatusDot";
+
+import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { useSidebar } from "../ui/sidebar";
 import { openBotPanel } from "./botPanel";
 
@@ -95,6 +96,49 @@ export function useOpenAgentChat() {
   };
 }
 
+export function AgentStatus({
+  chats,
+  row = false,
+}: {
+  chats: readonly AgentChat[];
+  row?: boolean;
+}) {
+  const gt = useGT();
+  const dot = useUiStateStore((state) => {
+    let result = null;
+    for (const chat of chats) {
+      if (!chat.thread) continue;
+      const status = projectsLayoutDot(
+        resolveSidebarRowActivity(chat.thread, {
+          localLastVisitedAt: state.threadLastVisitedAtById[scopedThreadKey(chat.ref)],
+          wokeAt: null,
+        }),
+      );
+      if (status === "attention" || status === "failed") return status;
+      if (status === "working" || !result) result = status;
+    }
+    return result;
+  });
+  if (!dot)
+    return row ? (
+      <MessageCircleIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
+    ) : null;
+  const label =
+    dot === "attention"
+      ? gt("Needs you")
+      : dot === "working"
+        ? gt("Working", { $context: "thread status" })
+        : dot === "failed"
+          ? gt("Chat failed")
+          : gt("Done", { $context: "thread status" });
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span data-chat-status={dot} role="img" aria-label={label} />} />
+      <TooltipPopup side="top">{label}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 function ChatRow({
   chat,
   active,
@@ -109,15 +153,6 @@ function ChatRow({
   const prompt = useComposerDraftStore((state) =>
     chat.draftId ? state.getComposerDraft(chat.draftId)?.prompt.trim().slice(0, 80) : null,
   );
-  const visited = useUiStateStore((state) => state.threadLastVisitedAtById[key]);
-  const dot = chat.thread
-    ? projectsLayoutDot(
-        resolveSidebarRowActivity(chat.thread, {
-          localLastVisitedAt: visited,
-          wokeAt: null,
-        }),
-      )
-    : null;
   const title = chat.thread?.title || prompt || gt("New chat");
   return (
     <button
@@ -132,26 +167,13 @@ function ChatRow({
           : "text-sidebar-foreground/80",
       )}
     >
-      {dot ? (
-        <ProjectsLayoutStatusDot
-          dot={dot}
-          label={
-            dot === "attention"
-              ? gt("Needs you")
-              : dot === "working"
-                ? gt("Working", { $context: "thread status" })
-                : dot === "failed"
-                  ? gt("Chat failed")
-                  : gt("Done", { $context: "thread status" })
-          }
-        />
-      ) : chat.draftId ? (
+      {chat.draftId ? (
         <PencilLineIcon
           className="size-3.5 shrink-0 text-sidebar-muted-foreground"
           aria-label={gt("Draft")}
         />
       ) : (
-        <MessageCircleIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
+        <AgentStatus chats={[chat]} row />
       )}
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <span className="max-w-1/3 truncate text-2xs font-normal text-sidebar-muted-foreground">
@@ -176,7 +198,7 @@ export function AgentChats({
   const visible = expanded ? chats : chats.slice(0, 8);
   const rows = visible.includes(selected) ? visible : [...visible, selected];
   return (
-    <div className="ms-[1.625rem] mb-2 space-y-px border-s border-sidebar-border/80 ps-2">
+    <div className="messenger-threads ms-[1.625rem] mb-2 space-y-px border-s border-sidebar-border/80 ps-2">
       {rows.map((chat) => (
         <ChatRow key={chat.ref.threadId} chat={chat} active={chat === selected} open={open} />
       ))}

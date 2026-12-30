@@ -44,7 +44,13 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { useDailyCheckLabels, useCanWatch } from "./useProjectWatch";
 import { useCanRepair } from "./useProjectRepairs";
 import { useCanFix } from "./usePrivateFix";
-import { AgentChats, useAgentChats, useOpenAgentChat, type AgentChat } from "./AgentChats";
+import {
+  AgentChats,
+  AgentStatus,
+  useAgentChats,
+  useOpenAgentChat,
+  type AgentChat,
+} from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
@@ -336,7 +342,7 @@ function SidebarBot({
     <>
       <div
         className={cn(
-          "group/bot relative my-0.5 flex min-h-[3.375rem] min-w-0 items-center rounded-xl pe-1",
+          "messenger-person group/bot relative my-0.5 flex min-h-[3.375rem] min-w-0 items-center rounded-xl pe-1",
           selected ? "bg-sidebar-row-active" : "hover:bg-sidebar-row-hover",
         )}
       >
@@ -358,13 +364,15 @@ function SidebarBot({
           onClick={() => (canOpen ? void launch() : openBotPanel(target))}
         >
           <BotAvatar avatar={bot.avatar} size={32} />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
+          <span className="messenger-preview flex min-w-0 flex-1 flex-col gap-0.5 py-1">
             <span className="truncate font-medium">{bot.name}</span>
             {canOpen && (
               <span id={hintId} className="flex min-w-0 flex-col">
                 {last ? (
                   <span className="truncate text-xs text-sidebar-muted-foreground">
-                    {last.thread?.title || last.project}
+                    {gt("{count, plural, one {{count} chat} other {{count} chats}}", {
+                      count: chats.length,
+                    })}
                   </span>
                 ) : bot.homeThreadId ? (
                   <HomeStatus
@@ -398,11 +406,13 @@ function SidebarBot({
               >
                 {bot.pending}
               </span>
+            ) : last ? (
+              <AgentStatus chats={chats} />
             ) : null}
           </span>
         </button>
         {(manage || !homeAvailable) && (
-          <div className="opacity-0 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+          <div className="messenger-person-options opacity-0 group-focus-within/bot:opacity-100 group-hover/bot:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             <Menu>
               <MenuTrigger
                 render={

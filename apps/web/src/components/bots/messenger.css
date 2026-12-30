@@ -144,3 +144,92 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-chat-status] {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5195ff;
+  &[data-chat-status="attention"] {
+    background: #f1a842;
+  }
+  &[data-chat-status="failed"] {
+    background: #ff998f;
+  }
+  &[data-chat-status="working"] {
+    background: #65cf98;
+  }
+}
+
+[data-messenger] {
+  .messenger-person {
+    padding: 0;
+    margin: 0 0 4px;
+    border-radius: 14px;
+    > button {
+      gap: 11px;
+      min-height: 60px;
+      border-radius: inherit;
+      padding: 10px 11px 10px 10px;
+    }
+    &:has(> button[aria-current]) {
+      background: var(--chat-tile);
+    }
+    &:is(:hover, :focus-within, :has([data-popup-open])) {
+      > button {
+        padding-inline-end: 34px;
+      }
+    }
+    .messenger-person-options {
+      position: absolute;
+      inset-inline-end: 5px;
+    }
+    @media (pointer: coarse) {
+      > button {
+        padding-inline-end: 34px;
+      }
+    }
+    @media (648px <= width <= 860px) {
+      > button {
+        gap: 9px;
+      }
+    }
+  }
+  .messenger-preview {
+    gap: 1px;
+    padding: 0;
+    > span:first-child {
+      font-size: 0.90625rem;
+      line-height: 1.35;
+      font-weight: 500;
+    }
+    > span + span > span {
+      font-size: 0.78125rem;
+      line-height: 1.45;
+    }
+  }
+  .messenger-threads {
+    margin: 2px 0 13px;
+    margin-inline-start: 23px;
+    border-color: var(--chat-line);
+    button {
+      gap: 6px;
+      margin: 0;
+      padding: 8px;
+      font-size: 0.78125rem;
+      line-height: 1.45;
+      color: var(--chat-sub);
+      border-radius: 10px;
+      &[aria-current] {
+        color: var(--chat-ink);
+        background: var(--chat-field);
+        font-weight: 400;
+      }
+    }
+    [data-chat-status] {
+      width: 6px;
+      height: 6px;
+    }
+  }
+}

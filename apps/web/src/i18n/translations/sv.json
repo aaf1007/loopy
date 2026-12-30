@@ -14245,5 +14245,6 @@
   "029afc4fdbd009d1": "Gör den begärda ändringen i de tilldelade filerna. Kör relevanta kontroller och sammanfatta ändringen.",
   "e7a225120ae1b58b": "Skriva",
   "f9ced661ccff5962": "Skriv ett kort svar utifrån underlaget. Lämna det för granskning utan att skicka det.",
-  "5e319d8e901d0ff8": "Fortsätt med {provider}"
+  "5e319d8e901d0ff8": "Fortsätt med {provider}",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chatt} other {{count} chattar}}"
 }

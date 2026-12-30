@@ -14247,5 +14247,6 @@
   "029afc4fdbd009d1": "Make the requested change in the assigned files. Run relevant checks and summarize the patch.",
   "e7a225120ae1b58b": "Writing",
   "f9ced661ccff5962": "Draft a concise reply from the supplied brief. Leave it for review without sending it.",
-  "5e319d8e901d0ff8": "Continue with {provider}"
+  "5e319d8e901d0ff8": "Continue with {provider}",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chat} other {{count} chats}}"
 }

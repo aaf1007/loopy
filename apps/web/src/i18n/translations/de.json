@@ -14238,5 +14238,6 @@
   "029afc4fdbd009d1": "Nimm die gewünschte Änderung in den zugewiesenen Dateien vor. Führe passende Prüfungen aus und fasse die Änderung zusammen.",
   "e7a225120ae1b58b": "Schreiben",
   "f9ced661ccff5962": "Verfasse eine kurze Antwort anhand der Vorgaben. Speichere sie zur Prüfung, ohne sie zu versenden.",
-  "5e319d8e901d0ff8": "Mit {provider} fortfahren"
+  "5e319d8e901d0ff8": "Mit {provider} fortfahren",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} Chat} other {{count} Chats}}"
 }
