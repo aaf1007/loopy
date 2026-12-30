@@ -14227,5 +14227,6 @@
   "ceb8b4cdf7967dc0": "Set up a provider",
   "c023088a035a9fee": "Using {provider} · Change",
   "08cd55addf3457a9": "Set up later",
-  "5f1ae66dc70abaa7": "Providers and project import"
+  "5f1ae66dc70abaa7": "Providers and project import",
+  "596dafe5b45239df": "The terminal will open in this chat’s worktree when your first message starts."
 }

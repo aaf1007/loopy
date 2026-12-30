@@ -8,7 +8,7 @@ import {
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
-import { useMessages } from "gt-react";
+import { T, useMessages } from "gt-react";
 import { memo, useEffect } from "react";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -24,7 +24,7 @@ import { useProject, useQuietThreadShell } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
 import { useKnownTerminalSessions, useTerminalDrawerSessions } from "../state/terminalSessions";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
-import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
+import { chatTerminalAccess, useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 import { resolveTerminalWorktreePath } from "./ChatView.logic";
 
@@ -194,6 +194,16 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     onAddTerminalContext(selection);
   };
 
+  if (terminalActions.access === "hidden") return null;
+  if (terminalActions.access === "pending")
+    return visible ? (
+      <div
+        role="status"
+        className="shrink-0 border-t border-border/60 bg-muted/25 px-5 py-6 text-center text-sm text-muted-foreground"
+      >
+        <T>The terminal will open in this chat’s worktree when your first message starts.</T>
+      </div>
+    ) : null;
   if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
     return null;
   }
@@ -291,6 +301,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     environmentId: threadRef.environmentId,
     threadId: threadRef.threadId,
   });
+  if (chatTerminalAccess(serverThread, draftThread) !== "available") return null;
   const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
   const activeSummary =
     knownTerminalSessions?.find((session) => session.target.terminalId === surface.activeTerminalId)

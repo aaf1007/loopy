@@ -252,7 +252,15 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 import { m as resolveMessage } from "../../i18n/messages";
-import { BuildingIcon, GitBranchIcon, PlayIcon, PlusIcon, ReplyIcon, XIcon } from "lucide-react";
+import {
+  BuildingIcon,
+  GitBranchIcon,
+  PlayIcon,
+  PlusIcon,
+  ReplyIcon,
+  SquareTerminalIcon,
+  XIcon,
+} from "lucide-react";
 import { ProjectComposerTools, type ProjectComposerContext } from "../bots/ProjectComposerTools";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
@@ -445,6 +453,7 @@ export interface ChatComposerProps {
   keybindings: ResolvedKeybindingsConfig;
   getShortcutContext: (eventTarget: EventTarget | null) => ShortcutMatchContext;
   terminalOpen: boolean;
+  onToggleChatTerminal?: () => void;
   gitCwd: string | null;
   pullRequestProjectId: ProjectId | null;
   pullRequestRepository: string | null;
@@ -4168,6 +4177,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       codePrompt ? "col-start-3 row-start-1 flex items-center gap-1" : "contents"
                     }
                   >
+                    {props.onToggleChatTerminal && !dictationTakesFooter && (
+                      <Button
+                        variant="ghost-muted"
+                        size="icon-sm"
+                        aria-pressed={terminalOpen}
+                        aria-label={gt("Toggle terminal drawer")}
+                        title={
+                          shortcutLabelForCommand(keybindings, "terminal.toggle") ??
+                          gt("Toggle terminal drawer")
+                        }
+                        onClick={props.onToggleChatTerminal}
+                      >
+                        <SquareTerminalIcon />
+                      </Button>
+                    )}
                     <ComposerFooterPrimaryActions
                       // Stop state belongs to one thread; the composer stays mounted across threads.
                       key={`${environmentId}:${activeThreadId ?? "new"}`}

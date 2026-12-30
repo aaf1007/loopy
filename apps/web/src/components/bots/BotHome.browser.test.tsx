@@ -260,6 +260,11 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   await userEvent.click(openHome);
   await expect.element(page.getByText("Answer 0 for bot-home.")).toBeVisible();
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${home.id}`);
+  await expect
+    .element(page.getByRole("button", { name: "Toggle terminal drawer" }))
+    .not.toBeInTheDocument();
+  await userEvent.keyboard("{Meta>}j{/Meta}");
+  expect(document.querySelector("[data-terminal-owner=drawer]")).toBeNull();
 
   expect(page.getByText("Add project script", { exact: true }).elements()).toHaveLength(0);
   expect(page.getByText("Open in editor", { exact: true }).elements()).toHaveLength(0);
@@ -356,6 +361,19 @@ it("opens independent project drafts for one coding agent without starting work"
   const list = page.getByTestId("sidebar-bots");
   await list.getByText("First", { exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
+  const terminal = page.getByRole("button", { name: "Toggle terminal drawer" });
+  await terminal.click();
+  const waiting = page.getByText(/The terminal will open/);
+  await expect.element(waiting).toBeVisible();
+  expect(document.querySelector("[data-terminal-owner=drawer]")).toBeNull();
+  await list.getByText("Second", { exact: true }).click();
+  await expect.element(waiting).not.toBeInTheDocument();
+  await expect.element(terminal).toHaveAttribute("aria-pressed", "false");
+  await list.getByText("First", { exact: true }).click();
+  await expect.element(waiting).toBeVisible();
+  await terminal.click();
+  await expect.element(waiting).not.toBeInTheDocument();
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
   expect(sidebarRow(projectWork.id)).toBeNull();
   await page.getByRole("button", { name: "Projects", exact: true }).click();

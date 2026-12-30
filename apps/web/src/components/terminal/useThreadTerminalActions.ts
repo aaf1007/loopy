@@ -7,7 +7,8 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { nextTerminalId } from "@t3tools/shared/terminalLabels";
-import { useComposerDraftStore } from "../../composerDraftStore";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { type DraftThreadState, useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { randomUUID } from "~/lib/utils";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
@@ -25,6 +26,22 @@ export interface TerminalLaunchLocation {
   readonly worktreePath: string | null;
 }
 
+// Until a private checkout exists, a fallback to the project root would run commands in someone else's work.
+export function chatTerminalAccess(
+  thread: EnvironmentThreadShell | null,
+  draft: DraftThreadState | null | undefined,
+) {
+  const bot = thread?.bot ?? draft?.bot;
+  if (!bot) return "available";
+  if (bot.home) return "hidden";
+  if (
+    thread?.source.worktreeSetupPending ||
+    (!thread?.worktreePath && !draft?.worktreePath && draft?.envMode === "worktree")
+  )
+    return "pending";
+  return "available";
+}
+
 /** Allocate terminal ids and launch locations centrally so all surfaces share one view of sessions. */
 export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const openTerminalCommand = useAtomCommand(terminalEnvironment.open, "terminal open");
@@ -34,6 +51,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const draftThread = useComposerDraftStore((store) =>
     threadRef ? store.getDraftThreadByRef(threadRef) : null,
   );
+  const access = chatTerminalAccess(serverThread, draftThread);
   const projectRef = serverThread
     ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
     : draftThread
@@ -92,7 +110,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
     readonly stopOnSettle?: boolean;
     readonly size?: { readonly cols: number; readonly rows: number };
   }) => {
-    if (!threadRef || !canWrite() || !project) return null;
+    if (!threadRef || !canWrite() || !project || access !== "available") return null;
     const location = input.location ?? defaultLaunchLocation();
     if (!location) return null;
     const terminalId = input.terminalId ?? allocateTerminalId();
@@ -145,6 +163,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   };
 
   return {
+    access,
     canWrite: useStableCallback(canWrite),
     allocateTerminalId: useStableCallback(allocateTerminalId),
     launchTerminal: useStableCallback(launchTerminal),
