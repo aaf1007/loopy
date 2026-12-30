@@ -14239,5 +14239,10 @@
   "7a614de3775b0581": "Roll",
   "4d4a4172bbe246f1": "Inga sparade anteckningar än.",
   "261ef4dd4b4d0788": "Team",
-  "21183d16bcf629ef": "Varje teammedlem har eget minne och arbetar bara för {name}."
+  "21183d16bcf629ef": "Varje teammedlem har eget minne och arbetar bara för {name}.",
+  "85a1cdb3d03b6ec5": "Granska ändringen självständigt. Berätta vad du testade, vad som misslyckades och vad du inte kunde verifiera.",
+  "8da6072f5854cc90": "Implementering",
+  "029afc4fdbd009d1": "Gör den begärda ändringen i de tilldelade filerna. Kör relevanta kontroller och sammanfatta ändringen.",
+  "e7a225120ae1b58b": "Skriva",
+  "f9ced661ccff5962": "Skriv ett kort svar utifrån underlaget. Lämna det för granskning utan att skicka det."
 }

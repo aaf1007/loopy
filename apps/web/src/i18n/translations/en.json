@@ -14241,5 +14241,10 @@
   "7a614de3775b0581": "Role",
   "4d4a4172bbe246f1": "No saved notes yet.",
   "261ef4dd4b4d0788": "Team",
-  "21183d16bcf629ef": "Each teammate has a private memory and works only for {name}."
+  "21183d16bcf629ef": "Each teammate has a private memory and works only for {name}.",
+  "85a1cdb3d03b6ec5": "Check the change independently. Report what you tested, what failed and what you could not verify.",
+  "8da6072f5854cc90": "Implementation",
+  "029afc4fdbd009d1": "Make the requested change in the assigned files. Run relevant checks and summarize the patch.",
+  "e7a225120ae1b58b": "Writing",
+  "f9ced661ccff5962": "Draft a concise reply from the supplied brief. Leave it for review without sending it."
 }

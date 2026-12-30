@@ -268,6 +268,38 @@ function BotEditor({
   const originalRole = document?.membership?.role ?? "";
   const role = roleEdit?.value ?? originalRole;
   const changed = edits || roleEdit;
+  const teammates =
+    !lead || document || changed
+      ? []
+      : ([
+          {
+            name: "Scout",
+            avatar: "Scout",
+            kind: "coding",
+            role: gt("Tests"),
+            soul: gt(
+              "Check the change independently. Report what you tested, what failed and what you could not verify.",
+            ),
+          },
+          {
+            name: "Patch",
+            avatar: "Clover",
+            kind: "coding",
+            role: gt("Implementation"),
+            soul: gt(
+              "Make the requested change in the assigned files. Run relevant checks and summarize the patch.",
+            ),
+          },
+          {
+            name: "Echo",
+            avatar: "Echo",
+            kind: "bot",
+            role: gt("Writing"),
+            soul: gt(
+              "Draft a concise reply from the supplied brief. Leave it for review without sending it.",
+            ),
+          },
+        ] as const);
   function done() {
     if (lead)
       openBotPanel({
@@ -471,6 +503,25 @@ function BotEditor({
           )}
         {tab === "profile" && lead && (
           <div className="mb-3 space-y-2">
+            {!!teammates.length && (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {teammates.map(({ name, avatar, kind, role, soul }) => (
+                  <Button
+                    key={name}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setChoice(kind);
+                      setRoleEdit({ initial: originalRole, value: role });
+                      change({ name, avatar, soul });
+                    }}
+                  >
+                    <BotAvatar avatar={avatar} size={18} />
+                    {name} · {role}
+                  </Button>
+                ))}
+              </div>
+            )}
             <Label htmlFor="bot-role">{gt("Role")}</Label>
             <Input
               id="bot-role"

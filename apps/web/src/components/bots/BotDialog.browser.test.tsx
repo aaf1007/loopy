@@ -384,3 +384,25 @@ it("lists only this lead's team and removes a specific identity reversibly", asy
     });
   }
 });
+
+it.each([
+  ["Scout", "coding", "Scout"],
+  ["Patch", "coding", "Clover"],
+  ["Echo", "bot", "Echo"],
+] as const)("starts a fresh profile from %s", async (name, kind, avatar) => {
+  await setup(null);
+  state.directory = {
+    connectors: [],
+    bots: [{ ...bot, pending: 0, toolCount: 0, needsReview: false, homeThreadId: null }],
+  };
+  await using _screen = await renderDialog({ environmentId, memberOf: bot.id });
+  await dialog()
+    .getByRole("button", { name: new RegExp("^" + name + " · ") })
+    .click();
+  await save("Add teammate");
+  expect(state.save.mock.lastCall![0]).toMatchObject({
+    type: "addTeammate",
+    role: expect.any(String),
+    profile: { name, avatar, kind, grants: [], memoryMode: "manual", modelSelection: null },
+  });
+});

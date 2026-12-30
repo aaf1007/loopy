@@ -14232,5 +14232,10 @@
   "7a614de3775b0581": "Função",
   "4d4a4172bbe246f1": "Nenhuma anotação salva ainda.",
   "261ef4dd4b4d0788": "Equipe",
-  "21183d16bcf629ef": "Cada membro tem memória privada e trabalha apenas para {name}."
+  "21183d16bcf629ef": "Cada membro tem memória privada e trabalha apenas para {name}.",
+  "85a1cdb3d03b6ec5": "Verifique a alteração de forma independente. Informe o que testou, o que falhou e o que não conseguiu verificar.",
+  "8da6072f5854cc90": "Implementação",
+  "029afc4fdbd009d1": "Faça a alteração solicitada nos arquivos atribuídos. Execute as verificações relevantes e resuma o patch.",
+  "e7a225120ae1b58b": "Redação",
+  "f9ced661ccff5962": "Redija uma resposta curta a partir do resumo fornecido. Deixe-a para revisão sem enviá-la."
 }

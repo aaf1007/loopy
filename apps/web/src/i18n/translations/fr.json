@@ -14232,5 +14232,10 @@
   "7a614de3775b0581": "Rôle",
   "4d4a4172bbe246f1": "Aucune note enregistrée pour le moment.",
   "261ef4dd4b4d0788": "Équipe",
-  "21183d16bcf629ef": "Chaque membre a une mémoire privée et travaille uniquement pour {name}."
+  "21183d16bcf629ef": "Chaque membre a une mémoire privée et travaille uniquement pour {name}.",
+  "85a1cdb3d03b6ec5": "Vérifie la modification de manière indépendante. Indique les tests effectués, les échecs et ce que tu n’as pas pu vérifier.",
+  "8da6072f5854cc90": "Développement",
+  "029afc4fdbd009d1": "Applique la modification demandée aux fichiers attribués. Effectue les vérifications utiles et résume le correctif.",
+  "e7a225120ae1b58b": "Rédaction",
+  "f9ced661ccff5962": "Rédige une réponse concise à partir du résumé fourni. Laisse-la pour relecture sans l’envoyer."
 }

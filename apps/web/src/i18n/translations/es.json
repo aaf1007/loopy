@@ -14227,5 +14227,10 @@
   "7a614de3775b0581": "Rol",
   "4d4a4172bbe246f1": "Aún no hay notas guardadas.",
   "261ef4dd4b4d0788": "Equipo",
-  "21183d16bcf629ef": "Cada integrante tiene una memoria privada y trabaja solo para {name}."
+  "21183d16bcf629ef": "Cada integrante tiene una memoria privada y trabaja solo para {name}.",
+  "85a1cdb3d03b6ec5": "Comprueba el cambio de forma independiente. Indica qué probaste, qué falló y qué no pudiste verificar.",
+  "8da6072f5854cc90": "Implementación",
+  "029afc4fdbd009d1": "Realiza el cambio solicitado en los archivos asignados. Ejecuta las comprobaciones pertinentes y resume el parche.",
+  "e7a225120ae1b58b": "Redacción",
+  "f9ced661ccff5962": "Redacta una respuesta breve a partir del resumen recibido. Déjala para revisión sin enviarla."
 }

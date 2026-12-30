@@ -14232,5 +14232,10 @@
   "7a614de3775b0581": "Rolle",
   "4d4a4172bbe246f1": "Noch keine gespeicherten Notizen.",
   "261ef4dd4b4d0788": "Team",
-  "21183d16bcf629ef": "Jedes Teammitglied hat ein eigenes Gedächtnis und arbeitet nur für {name}."
+  "21183d16bcf629ef": "Jedes Teammitglied hat ein eigenes Gedächtnis und arbeitet nur für {name}.",
+  "85a1cdb3d03b6ec5": "Prüfe die Änderung unabhängig. Berichte, was du getestet hast, was fehlschlug und was du nicht prüfen konntest.",
+  "8da6072f5854cc90": "Umsetzung",
+  "029afc4fdbd009d1": "Nimm die gewünschte Änderung in den zugewiesenen Dateien vor. Führe passende Prüfungen aus und fasse die Änderung zusammen.",
+  "e7a225120ae1b58b": "Schreiben",
+  "f9ced661ccff5962": "Verfasse eine kurze Antwort anhand der Vorgaben. Speichere sie zur Prüfung, ohne sie zu versenden."
 }
