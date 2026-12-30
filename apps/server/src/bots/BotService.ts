@@ -498,8 +498,19 @@ const make = Effect.gen(function* () {
       runId: input.runId,
       versions: notes.map((note) => note.version),
     });
+    const team =
+      projectId && isCodingAgent(profile) && !profile.membership
+        ? profile.autoDelegate === false || !input.driver || input.thread.lineage.sideChat
+          ? "solo"
+          : yield* store.codingTeam(profile.id)
+        : undefined;
     return botContext({
       profile: { ...profile, soul },
+      team,
+      member: profile.membership && {
+        role: profile.membership.role,
+        sourceRevision: input.thread.botAssignment?.sourceRevision,
+      },
       revision: profile.revision,
       notes,
       hasBotTools,

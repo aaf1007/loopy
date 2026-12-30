@@ -356,6 +356,7 @@ export const McpToolUseCase = Schema.Struct({
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
     bot: Schema.optional(Contracts.BotProfile),
+    team: Schema.optional(Schema.Array(Contracts.BotAssignmentMember)),
     /** The thread is `bot`'s Home chat, which has no project of its own. */
     botHome: Schema.optional(Schema.Boolean),
     /** Render the case prompt as the project's result or error in a Home notification. */
@@ -1249,6 +1250,7 @@ export const buildMessages = (sample: Sample) => {
           notes: [],
           hasBotTools: true,
           home: testCase.setup.botHome === true,
+          team: testCase.setup.bot.autoDelegate === false ? "solo" : testCase.setup.team,
         })
       : undefined,
   ];

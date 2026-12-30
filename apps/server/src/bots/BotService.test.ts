@@ -609,3 +609,70 @@ it.live("scopes a private teammate to one lead across restarts, replacement and 
     }).pipe(Effect.provide(botLayer(root)));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live(
+  "offers only this lead's eligible teammates and no private instructions, notes or other names",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const profile = { ...base, kind: "coding" as const };
+        const lead = yield* bots.write({ type: "create", profile });
+        const another = yield* bots.write({ type: "create", profile });
+        const add = (owner: BotWriteResult, name: string, enabled = true) =>
+          bots.write({
+            type: "addTeammate",
+            lead: owner,
+            role: "Test accessibility",
+            profile: {
+              ...profile,
+              name,
+              soul: "Private instructions",
+              memoryMode: "manual",
+              enabled,
+            },
+          });
+        const member = yield* add(lead, "Test Scout");
+        const foreign = yield* add(another, "Foreign Scout");
+        const inactive = yield* add(lead, "Former Scout", false);
+        const ask = (binding: BotBinding) =>
+          bots.prepareTurn({
+            thread: thread(binding, binding.id),
+            driver: "acpRegistry",
+            runId: RunId.make("run"),
+            query: "Test accessibility",
+          });
+        const parent = { ...lead, projectId, home: false };
+        const brief = yield* ask(parent);
+        for (const text of [
+          member.id,
+          "Test Scout",
+          "Test accessibility",
+          "delegate_task",
+          "worktree",
+          "clientRequestId",
+        ])
+          assert.include(brief, text);
+        for (const text of [
+          foreign.id,
+          inactive.id,
+          "Foreign Scout",
+          "Former Scout",
+          "Private instructions",
+        ])
+          assert.notInclude(brief, text);
+        const direct = yield* ask({ ...member, projectId, home: false, leadId: lead.id });
+        assert.include(direct, "Private instructions");
+        assert.notInclude(direct, "delegate_task");
+        yield* bots.write({
+          ...lead,
+          type: "update",
+          profile: { ...profile, autoDelegate: false },
+        });
+        const solo = yield* ask(parent);
+        assert.include(solo, "Automatic delegation is off");
+        assert.notInclude(solo, member.id);
+      }).pipe(Effect.provide(botLayer(root)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

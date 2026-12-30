@@ -40,13 +40,15 @@ export type BotBinding = typeof BotBinding.Type;
 
 export const TeamMemberRef = Schema.Struct(Revision);
 export type TeamMemberRef = typeof TeamMemberRef.Type;
+export const BotAssignmentMember = Schema.Struct({ ...Revision, name: Label, role: Label });
+export type BotAssignmentMember = typeof BotAssignmentMember.Type;
 export const MAX_AUTOMATIC_ASSIGNMENTS = 3;
 export const BotAssignment = Schema.Struct({
   lead: TeamMemberRef,
   projectId: ProjectId,
   sourceRevision: Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)),
   automatic: Schema.Boolean,
-  member: Schema.optionalKey(Schema.Struct({ ...Revision, name: Label, role: Label })),
+  member: Schema.optionalKey(BotAssignmentMember),
 });
 export type BotAssignment = typeof BotAssignment.Type;
 

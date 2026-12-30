@@ -1,4 +1,5 @@
 import {
+  BotAssignmentMember,
   BotConnector,
   BotError,
   BotNoteMetadata,
@@ -32,6 +33,7 @@ const StoredProfile = Schema.Struct({
 });
 export type StoredProfile = typeof StoredProfile.Type;
 
+const decodeTeam = Schema.decodeEffect(Schema.Array(BotAssignmentMember));
 const decodeProfile = Schema.decodeEffect(Schema.fromJsonString(StoredProfile));
 const encodeProfile = Schema.encodeEffect(Schema.fromJsonString(StoredProfile));
 const decodeConnector = Schema.decodeEffect(Schema.fromJsonString(BotConnector));
@@ -115,6 +117,17 @@ export const makeBotStore = Effect.gen(function* () {
     }>`SELECT profile_json FROM bot_profiles ORDER BY json_extract(profile_json, '$.name') COLLATE NOCASE, id`;
     return yield* Effect.forEach(rows, (row) => decodeProfile(row.profile_json));
   }, Effect.mapError(storageError));
+  const codingTeam = Effect.fn("BotStore.codingTeam")(function* (leadId: string) {
+    const members = yield* sql<BotAssignmentMember>`SELECT id, revision,
+        json_extract(profile_json, '$.name') AS name,
+        json_extract(profile_json, '$.membership.role') AS role
+      FROM bot_profiles WHERE json_extract(profile_json, '$.membership.leadId') = ${leadId}
+        AND json_extract(profile_json, '$.enabled') = 1
+        AND json_extract(profile_json, '$.kind') = 'coding'
+        AND json_array_length(profile_json, '$.grants') = 0
+      ORDER BY name COLLATE NOCASE, id LIMIT 12`;
+    return yield* decodeTeam(members);
+  }, Effect.mapError(storageError));
   const homes = Effect.fn("BotStore.homes")(function* () {
     const rows = yield* sql<{ id: string; thread_id: string }>`
       SELECT json_extract(payload_json, '$.bot.id') AS id, thread_id
@@ -190,6 +203,7 @@ export const makeBotStore = Effect.gen(function* () {
     notify,
     profile,
     profiles,
+    codingTeam,
     homes,
     writeText,
     readSoul,
