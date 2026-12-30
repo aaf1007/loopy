@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  acceptsWorkRevision,
   fixLocationKey,
   type BotSelection,
   type EnvironmentId,
@@ -111,7 +112,7 @@ export function useMobileJobFeed({
         owner?.enabled &&
         job.origin.kind === "home" &&
         job.origin.id === owner.id &&
-        job.origin.revision === owner.revision
+        acceptsWorkRevision(owner, job.origin.revision)
       );
     return (
       !!threadId &&

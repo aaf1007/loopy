@@ -126,9 +126,25 @@ it("invalidates an edited reply when its worker, tested revision or before/after
     afterId: "after",
     lastCheck: { revision: "tested" },
   };
-  const state = (row: AppItem, result: object) =>
-    replyState(row, { ...context, fixes: [result as ReplyContext["fixes"][number]] });
+  const state = (row: AppItem, result: object, bot = context.bot) =>
+    replyState(row, { ...context, bot, fixes: [result as ReplyContext["fixes"][number]] });
   const original = state(item, { job, proof });
+  for (const [revision, workRevision, available] of [
+    [3, 1, true],
+    [3, 2, false],
+    [3, undefined, false],
+  ] as const) {
+    const updated = state(
+      item,
+      { job, proof },
+      {
+        id: context.bot.id,
+        revision,
+        ...(workRevision ? { workRevision } : {}),
+      },
+    );
+    expect(updated.localEdit("Checked").evidence !== null).toBe(available);
+  }
   const edit = original.localEdit("Three checks passed.");
   expect(original.change("keep", edit.text, null)?.change).toMatchObject({ checkoutChecked: true });
   for (const result of [

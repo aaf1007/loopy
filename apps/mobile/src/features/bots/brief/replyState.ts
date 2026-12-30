@@ -1,15 +1,16 @@
 import { replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
-import type {
-  BotSummary,
-  BriefAppsResult,
-  BriefDraftInput,
-  BriefSource,
-  FixResult,
+import {
+  acceptsWorkRevision,
+  type BotSummary,
+  type BriefAppsResult,
+  type BriefDraftInput,
+  type BriefSource,
+  type FixResult,
 } from "@t3tools/contracts";
 import type { AppItem, ReplyEdit } from "./briefSources";
 
 export type ReplyContext = {
-  bot: Pick<BotSummary, "id" | "revision">;
+  bot: Pick<BotSummary, "id" | "revision" | "workRevision">;
   apps: BriefAppsResult;
   sources: readonly BriefSource[];
   zone: string;
@@ -26,7 +27,7 @@ function checkout(item: AppItem, { fixes, bot }: ReplyContext) {
     ({ job: { origin, assignment } }) =>
       origin.kind === "home" &&
       origin.id === bot.id &&
-      origin.revision === bot.revision &&
+      acceptsWorkRevision(bot, origin.revision) &&
       assignment?.source.key === item.source.key &&
       assignment.source.revision === item.source.revision &&
       assignment.entry === item.id,

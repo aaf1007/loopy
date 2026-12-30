@@ -3,7 +3,13 @@ import { MorningControl } from "./MobileMorningPlan";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { BotSelection, EnvironmentId, FixOrigin, ThreadId } from "@t3tools/contracts";
+import {
+  acceptsWorkRevision,
+  type BotSelection,
+  type EnvironmentId,
+  type FixOrigin,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -30,7 +36,8 @@ function useJobReturn(environmentId: EnvironmentId, origin: FixOrigin | undefine
   const bot =
     origin?.kind === "home" && directory.isSuccess
       ? directory.data?.bots.find(
-          (candidate) => candidate.id === origin.id && candidate.revision === origin.revision,
+          (candidate) =>
+            candidate.id === origin.id && acceptsWorkRevision(candidate, origin.revision),
         )
       : undefined;
   const goBack = () => {

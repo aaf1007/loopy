@@ -1,5 +1,5 @@
-import { acceptsWorkRevision } from "./BotStore.ts";
 import {
+  acceptsWorkRevision,
   type BotError,
   type BotDirectory,
   type DailyCheckStatus,

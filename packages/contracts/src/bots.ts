@@ -216,6 +216,14 @@ export const BotSummary = Schema.Struct({
   homeThreadId: Schema.NullOr(ThreadId),
 });
 export type BotSummary = typeof BotSummary.Type;
+// Older profiles have no work revision. Only consecutive memory edits may share authority.
+export function acceptsWorkRevision(
+  current: { revision: number; workRevision?: number },
+  revision: number,
+) {
+  return revision >= (current.workRevision ?? current.revision) && revision <= current.revision;
+}
+
 /** Older custom bots supported both Home and projects. Keep their existing entry points. */
 export function isCodingAgent(bot: Pick<BotSummary, "kind" | "starter">) {
   return bot.kind === "coding" || (bot.kind === undefined && bot.starter === "bolt");

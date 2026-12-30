@@ -1,5 +1,5 @@
-import { acceptsWorkRevision } from "../BotStore.ts";
 import {
+  acceptsWorkRevision,
   BotError,
   clientRpcRequiredScopes,
   WS_METHODS,

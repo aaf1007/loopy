@@ -1,4 +1,5 @@
 import {
+  acceptsWorkRevision,
   BotError,
   supportsBotConnectors,
   type BotBinding,
@@ -31,7 +32,7 @@ import {
   recallNotes,
   type NoteChange,
 } from "./BotMemory.ts";
-import { acceptsWorkRevision, conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
+import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
 import { makeLearnedNotes } from "./LearnedNotes.ts";
 
 type BotThread = Pick<

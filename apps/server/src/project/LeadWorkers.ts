@@ -1,4 +1,5 @@
 import {
+  acceptsWorkRevision,
   CommandId,
   LEAD_LINK_LIMIT,
   LeadAssignment,
@@ -65,7 +66,9 @@ export const make = Effect.gen(function* () {
           const selected = directory?.bots.find((item) => item.id === bot?.id);
           if (
             bot &&
-            (!selected?.enabled || selected.needsReview || selected.revision !== bot.revision)
+            (!selected?.enabled ||
+              selected.needsReview ||
+              !acceptsWorkRevision(selected, bot.revision))
           )
             return yield* conflict;
           const provider = instances.find((instance) => instance.instanceId === instanceId);

@@ -1,5 +1,10 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { FixOrigin, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import {
+  acceptsWorkRevision,
+  type FixOrigin,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, Columns2Icon } from "lucide-react";
@@ -184,7 +189,9 @@ function CheckoutHomeLink({
   const gt = useGT();
   const { data } = useBots(worker.environmentId);
   const open = useOpenBotHome(worker.environmentId);
-  const bot = data?.bots.find((item) => item.id === origin.id && item.revision === origin.revision);
+  const bot = data?.bots.find(
+    (item) => item.id === origin.id && acceptsWorkRevision(item, origin.revision),
+  );
   if (!bot?.enabled) return null;
   return (
     <ReturnLink label={gt("Back to {name}", { name: bot.name })} onClick={() => void open(bot)} />
