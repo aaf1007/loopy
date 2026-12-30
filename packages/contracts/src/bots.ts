@@ -18,8 +18,12 @@ const ToolName = TrimmedNonEmptyString.check(
 );
 const NoteText = TrimmedNonEmptyString.check(Schema.isMaxLength(12_000));
 const Revision = { id: Id, revision: PositiveInt };
+const teamScope = { leadId: Schema.optionalKey(Id) };
+export const BotMembership = Schema.Struct({ leadId: Id, role: Label });
+export type BotMembership = typeof BotMembership.Type;
+export const BotRead = Schema.Struct({ id: Id, ...teamScope });
 export const BotSelection = Schema.Struct({
-  id: Id,
+  ...BotRead.fields,
   home: Schema.Boolean,
   connectorAccess: Schema.optionalKey(Schema.Literal("none")),
 });
@@ -139,6 +143,7 @@ export type BotNoteMetadata = typeof BotNoteMetadata.Type;
 export const BotNote = Schema.Struct({ ...BotNoteMetadata.fields, text: NoteText });
 export type BotNote = typeof BotNote.Type;
 export const BotDocument = Schema.Struct({
+  membership: Schema.optionalKey(BotMembership),
   workRevision: Schema.optionalKey(PositiveInt),
   ...Revision,
   ...BotProfile.fields,
@@ -229,7 +234,10 @@ export function isCodingAgent(bot: Pick<BotSummary, "kind" | "starter">) {
   return bot.kind === "coding" || (bot.kind === undefined && bot.starter === "bolt");
 }
 
+export const Teammate = Schema.Struct({ ...BotSummary.fields, membership: BotMembership });
+export type Teammate = typeof Teammate.Type;
 export const BotDirectory = Schema.Struct({
+  teammates: Schema.optionalKey(Schema.Array(Teammate)),
   bots: Schema.Array(BotSummary),
   connectors: Schema.Array(BotConnectorSummary),
 });
@@ -256,9 +264,31 @@ export const BotWrite = Schema.Union([
     profile: BotProfile,
     starter: Schema.optionalKey(BotStarter),
   }),
-  Schema.Struct({ type: Schema.Literal("update"), ...Revision, profile: BotProfile }),
-  Schema.Struct({ type: Schema.Literal("enable"), ...Revision, enabled: Schema.Boolean }),
-  Schema.Struct({ type: Schema.Literal("memory"), ...Revision, change: BotMemoryChange }),
+  Schema.Struct({
+    type: Schema.Literal("addTeammate"),
+    lead: Schema.Struct(Revision),
+    role: Label,
+    profile: BotProfile,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("update"),
+    ...Revision,
+    ...teamScope,
+    role: Schema.optionalKey(Label),
+    profile: BotProfile,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("enable"),
+    ...Revision,
+    ...teamScope,
+    enabled: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("memory"),
+    ...Revision,
+    ...teamScope,
+    change: BotMemoryChange,
+  }),
   Schema.Struct({
     type: Schema.Literal("connect"),
     previous: Schema.NullOr(Schema.Struct(Revision)),

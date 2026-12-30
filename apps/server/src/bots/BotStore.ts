@@ -2,6 +2,7 @@ import {
   BotConnector,
   BotError,
   BotNoteMetadata,
+  BotMembership,
   BotSettings,
   BotStarter,
   BotTurnInfo,
@@ -21,6 +22,7 @@ import { ServerConfig } from "../config.ts";
 const Id = Schema.String.check(Schema.isUUID());
 const StoredProfile = Schema.Struct({
   ...BotSettings.fields,
+  membership: Schema.optionalKey(BotMembership),
   starter: Schema.optionalKey(BotStarter),
   id: Id,
   revision: Schema.Int,

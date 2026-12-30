@@ -2498,7 +2498,7 @@ export const layerWsRpc = (
         [WS_METHODS.botsBriefDraft]: (input) => briefApps.writeDraft(input),
         [WS_METHODS.botsBriefGoogle]: google?.manage ?? GoogleBrief.unsupported,
         [WS_METHODS.botsBrief]: (input) => botBrief.read(input),
-        [WS_METHODS.botsGet]: ({ id }) => bots.get(id),
+        [WS_METHODS.botsGet]: ({ id, leadId }) => bots.get(id, leadId),
         [WS_METHODS.botsGetConnector]: ({ id }) => bots.getConnector(id),
         [WS_METHODS.botsTestConnector]: (input) => bots.testConnector(input),
         [WS_METHODS.botsWrite]: (input) => bots.write(input),

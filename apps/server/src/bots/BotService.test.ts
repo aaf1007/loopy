@@ -494,3 +494,118 @@ it.live("creates each starter once per host while leaving custom profiles indepe
     }).pipe(Effect.provide(botLayer(root)));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.live("scopes a private teammate to one lead across restarts, replacement and restoration", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const profile: BotProfile = { ...base, name: "Scout", memoryMode: "manual", kind: "coding" };
+    const note = "Cue captions must stay hidden during export.";
+    const change = { action: "remember" as const, text: note, projectId, sourceThreadId: null };
+    const { bolt, loopy, first, second, standalone } = yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const bolt = yield* bots.write({ type: "create", profile: { ...profile, name: "Bolt" } });
+      const loopy = yield* bots.write({
+        type: "create",
+        profile: { ...base, kind: "bot", name: "Loopy" },
+      });
+      const add = (lead: BotWriteResult, settings = profile) =>
+        bots.write({ type: "addTeammate", lead, role: "Test", profile: settings });
+      const scout = yield* add(bolt);
+      const second = yield* add(loopy);
+      const standalone = yield* bots.write({ type: "create", profile });
+      const first = yield* bots.write({ ...scout, leadId: bolt.id, type: "memory", change });
+      assert.strictEqual((yield* Effect.flip(add(first))).code, "denied");
+      for (const override of [
+        { autoDelegate: true },
+        { memoryMode: "ask" as const },
+        { grants: [{ id: loopy.id, revision: 1, tools: ["read"] }] },
+      ]) {
+        assert.strictEqual(
+          (yield* Effect.flip(add(bolt, { ...profile, ...override }))).code,
+          "invalid",
+        );
+      }
+      assert.strictEqual(
+        (yield* Effect.flip(
+          bots.write({
+            ...first,
+            leadId: bolt.id,
+            type: "memory",
+            change: { ...change, projectId: null },
+          }),
+        )).code,
+        "invalid",
+      );
+      return { bolt, loopy, first, second, standalone };
+    }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const directory = Option.getOrThrow(yield* Stream.runHead(bots.subscribe));
+      assert.lengthOf(directory.bots, 3);
+      assert.lengthOf(directory.teammates ?? [], 2);
+      const work = (id: string, leadId?: string, project = projectId) =>
+        bots.bind({
+          selection: { id, home: false, ...(leadId ? { leadId } : {}) },
+          projectId: project,
+          driver: "codex",
+        });
+      for (const leadId of [undefined, loopy.id, first.id]) {
+        assert.strictEqual((yield* Effect.flip(bots.get(first.id, leadId))).code, "denied");
+        assert.strictEqual((yield* Effect.flip(work(first.id, leadId))).code, "denied");
+        const scope = { ...first, ...(leadId ? { leadId } : {}) };
+        assert.strictEqual(
+          (yield* Effect.flip(bots.write({ ...scope, type: "memory", change }))).code,
+          "denied",
+        );
+        assert.strictEqual(
+          (yield* Effect.flip(bots.write({ ...scope, type: "enable", enabled: false }))).code,
+          "denied",
+        );
+      }
+      const renamed = yield* bots.write({
+        ...first,
+        leadId: bolt.id,
+        type: "update",
+        role: "Reviewer",
+        profile: { ...profile, name: "Pat" },
+      });
+      assert.strictEqual((yield* bots.get(first.id, bolt.id)).membership?.role, "Reviewer");
+      const ask = (bot: BotBinding, id: string) =>
+        bots.prepareTurn({
+          thread: thread(bot, id),
+          runId: RunId.make(id),
+          driver: "codex",
+          query: "What about Cue captions?",
+        });
+      const privateBot = yield* work(first.id, bolt.id);
+      assert.include(yield* ask(privateBot, "first"), note);
+      assert.include(yield* ask(privateBot, "next"), note);
+      assert.notInclude(yield* ask(yield* work(first.id, bolt.id, otherId), "elsewhere"), note);
+      assert.notInclude(yield* ask(yield* work(second.id, loopy.id), "second"), note);
+      assert.notInclude(yield* ask(yield* work(standalone.id), "standalone"), note);
+      assert.strictEqual(
+        (yield* Effect.flip(ask({ ...privateBot, leadId: loopy.id }, "forged"))).code,
+        "denied",
+      );
+      const disabled = yield* bots.write({
+        ...renamed,
+        type: "enable",
+        enabled: false,
+        leadId: bolt.id,
+      });
+      assert.strictEqual((yield* Effect.flip(ask(privateBot, "removed"))).code, "disabled");
+      const replacement = yield* bots.write({
+        type: "addTeammate",
+        lead: bolt,
+        role: "Test",
+        profile,
+      });
+      assert.notEqual(replacement.id, first.id);
+      assert.notInclude(yield* ask(yield* work(replacement.id, bolt.id), "new"), note);
+      yield* bots.write({ ...disabled, type: "enable", enabled: true, leadId: bolt.id });
+      assert.include(yield* ask(privateBot, "restored"), note);
+      yield* bots.write({ ...bolt, type: "enable", enabled: false });
+      assert.strictEqual((yield* Effect.flip(ask(privateBot, "disabled-lead"))).code, "disabled");
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

@@ -242,6 +242,7 @@ export const make = Effect.gen(function* () {
       vcsBranchStatus: true,
       bots: true,
       botProjectChats: true,
+      botTeams: true,
       projectWatches: true,
       projectRepairs: true,
       learnedChecks: true,

@@ -1983,12 +1983,14 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.botsGet,
       refreshTrigger: ({ environmentId, input }) => {
         const directory = botsSubscribe({ environmentId, input: {} });
-        return Atom.make(
-          (get) =>
-            Option.getOrUndefined(AsyncResult.value(get(directory)))?.bots.find(
-              (bot) => bot.id === input.id,
-            )?.revision,
-        );
+        return Atom.make((get) => {
+          const data = Option.getOrUndefined(AsyncResult.value(get(directory)));
+          return input.leadId
+            ? data?.teammates?.find(
+                (member) => member.id === input.id && member.membership.leadId === input.leadId,
+              )?.revision
+            : data?.bots.find((bot) => bot.id === input.id)?.revision;
+        });
       },
     }),
     botsGetConnector: createEnvironmentRpcQueryAtomFamily(runtime, {

@@ -1619,6 +1619,7 @@ const make = Effect.gen(function* () {
           input.bot &&
           (committedThread.bot?.id !== input.bot.id ||
             committedThread.bot.home !== input.bot.home ||
+            committedThread.bot.leadId !== input.bot.leadId ||
             committedThread.bot.connectorAccess !== input.bot.connectorAccess)
         ) {
           return yield* mapError(

@@ -7,6 +7,7 @@ import {
   type BotDirectory,
   type BotDocument,
   type BotGrant,
+  type BotMembership,
   type BotProfile,
   type BotStarter,
   type BotSelection,
@@ -69,48 +70,68 @@ const make = Effect.gen(function* () {
     const profiles = yield* store.profiles();
     const connectors = yield* store.connectors();
     const homes = yield* store.homes();
+    const summaries = profiles.map(
+      ({
+        membership,
+        id,
+        name,
+        avatar,
+        revision,
+        workRevision,
+        enabled,
+        modelSelection,
+        notes,
+        grants,
+        kind,
+        autoDelegate,
+        starter,
+      }) => ({
+        ...(membership ? { membership } : {}),
+        ...(kind ? { kind } : {}),
+        ...(autoDelegate === undefined ? {} : { autoDelegate }),
+        ...(workRevision === undefined ? {} : { workRevision }),
+        ...(starter ? { starter } : {}),
+        id,
+        name,
+        avatar,
+        revision,
+        enabled,
+        modelSelection,
+        pending: notes.filter((note) => note.status === "suggested").length,
+        toolCount: grants.reduce((count, grant) => count + grant.tools.length, 0),
+        needsReview: grants.some(
+          (grant) =>
+            !connectors.some(
+              (connector) => connector.id === grant.id && connector.revision === grant.revision,
+            ),
+        ),
+        homeThreadId: homes.get(id) ?? null,
+      }),
+    );
+    const teammates = summaries.flatMap((bot) =>
+      bot.membership ? [{ ...bot, membership: bot.membership }] : [],
+    );
     return {
       connectors,
-      bots: profiles.map(
-        ({
-          id,
-          name,
-          avatar,
-          revision,
-          workRevision,
-          enabled,
-          modelSelection,
-          notes,
-          grants,
-          kind,
-          autoDelegate,
-          starter,
-        }) => ({
-          ...(kind ? { kind } : {}),
-          ...(autoDelegate === undefined ? {} : { autoDelegate }),
-          ...(workRevision === undefined ? {} : { workRevision }),
-          ...(starter ? { starter } : {}),
-          id,
-          name,
-          avatar,
-          revision,
-          enabled,
-          modelSelection,
-          pending: notes.filter((note) => note.status === "suggested").length,
-          toolCount: grants.reduce((count, grant) => count + grant.tools.length, 0),
-          needsReview: grants.some(
-            (grant) =>
-              !connectors.some(
-                (connector) => connector.id === grant.id && connector.revision === grant.revision,
-              ),
-          ),
-          homeThreadId: homes.get(id) ?? null,
-        }),
-      ),
+      bots: summaries.filter((bot) => !bot.membership),
+      ...(teammates.length ? { teammates } : {}),
     };
   });
-  const enabledRevision = Effect.fn("BotService.enabledRevision")(function* (id: string) {
+  const scopedProfile = Effect.fn("BotService.scopedProfile")(function* (
+    id: string,
+    leadId?: string,
+  ) {
     const profile = yield* store.profile(id);
+    if (profile.membership?.leadId !== leadId) return yield* denied();
+    if (leadId) {
+      const lead = yield* store.profile(leadId);
+      if (lead.membership) return yield* denied();
+      yield* requireEnabled(lead);
+    }
+    return profile;
+  });
+  const enabledRevision = Effect.fn("BotService.enabledRevision")(function* (id: string) {
+    const profile = yield* scopedProfile(id);
     yield* requireEnabled(profile);
     return profile.revision;
   });
@@ -121,15 +142,16 @@ const make = Effect.gen(function* () {
     },
     purpose: "edit" | "work" = "edit",
   ) {
-    const profile = yield* store.profile(input.id);
+    const profile = yield* scopedProfile(input.id);
     yield* requireEnabled(profile);
     if (purpose === "work" && acceptsWorkRevision(profile, input.revision)) return;
     if (profile.revision !== input.revision) return yield* conflict();
   });
   const get = Effect.fn("BotService.get")(function* (
     id: string,
+    leadId?: string,
   ): Effect.fn.Return<BotDocument, BotError> {
-    const { soulVersion, ...settings } = yield* store.profile(id);
+    const { soulVersion, ...settings } = yield* scopedProfile(id, leadId);
     const soul = yield* store.readSoul({ ...settings, soulVersion });
     const notes = yield* store.readNotes(id, settings.notes);
     return { ...settings, notes, soul };
@@ -182,8 +204,24 @@ const make = Effect.gen(function* () {
   const saveProfile = Effect.fn("BotService.saveProfile")(function* (
     profile: BotProfile,
     previous?: StoredProfile,
-    starter: BotStarter | undefined = previous?.starter,
+    {
+      starter = previous?.starter,
+      membership = previous?.membership,
+    }: {
+      starter?: BotStarter | undefined;
+      membership?: BotMembership | undefined;
+    } = {},
   ) {
+    if (
+      membership &&
+      (!profile.kind ||
+        profile.grants.length ||
+        profile.autoDelegate ||
+        profile.memoryMode !== "manual")
+    )
+      return yield* invalid(
+        "Teammates need an explicit role, manual memory and no connected apps or delegation.",
+      );
     if (previous?.kind && profile.kind && previous.kind !== profile.kind)
       return yield* invalid("Create a new profile to change the kind of assistant.");
     if (starter && profile.kind && profile.kind !== (starter === "bolt" ? "coding" : "bot"))
@@ -205,6 +243,7 @@ const make = Effect.gen(function* () {
       revision: (previous?.revision ?? 0) + 1,
       workRevision: (previous?.revision ?? 0) + 1,
       ...(starter ? { starter } : {}),
+      ...(membership ? { membership } : {}),
       soulVersion,
       notes: previous?.notes ?? [],
     });
@@ -212,7 +251,14 @@ const make = Effect.gen(function* () {
   const write = Effect.fn("BotService.write")(function* (
     input: BotWrite,
   ): Effect.fn.Return<BotWriteResult, BotError> {
-    if (input.type === "create") return yield* saveProfile(input.profile, undefined, input.starter);
+    if (input.type === "create")
+      return yield* saveProfile(input.profile, undefined, { starter: input.starter });
+    if (input.type === "addTeammate") {
+      yield* requireRevision(input.lead, "work");
+      return yield* saveProfile(input.profile, undefined, {
+        membership: { leadId: input.lead.id, role: input.role },
+      });
+    }
     if (input.type === "connect") {
       const { previous, name, connection } = input;
       const connectors = yield* store.connectors();
@@ -241,7 +287,7 @@ const make = Effect.gen(function* () {
       });
     }
     if (input.type === "disconnect") return yield* store.disconnect(input);
-    const profile = yield* store.profile(input.id);
+    const profile = yield* scopedProfile(input.id, input.leadId);
     if (profile.revision !== input.revision) return yield* conflict();
     if (input.type === "enable")
       return yield* store.saveProfile({
@@ -250,7 +296,18 @@ const make = Effect.gen(function* () {
         revision: input.revision + 1,
         workRevision: input.revision + 1,
       });
-    if (input.type === "update") return yield* saveProfile(input.profile, profile);
+    if (input.type === "update") {
+      if (input.role && !profile.membership) return yield* denied();
+      const membership =
+        input.role && profile.membership
+          ? { ...profile.membership, role: input.role }
+          : profile.membership;
+      return yield* saveProfile(input.profile, profile, { membership });
+    }
+    if (profile.membership && input.change.action === "remember") {
+      if (input.change.sourceThreadId || (profile.kind === "coding") !== !!input.change.projectId)
+        return yield* invalid("Save an explicit note in this teammate's own scope.");
+    }
     return yield* saveMemory(profile, input.change);
   });
 
@@ -260,7 +317,7 @@ const make = Effect.gen(function* () {
     projectId: ProjectId | null;
     driver: string | undefined;
   }): Effect.fn.Return<BotBinding, BotError> {
-    const profile = yield* store.profile(input.selection.id);
+    const profile = yield* scopedProfile(input.selection.id, input.selection.leadId);
     yield* requireEnabled(profile);
     if (
       input.expectedRevision !== undefined &&
@@ -293,7 +350,7 @@ const make = Effect.gen(function* () {
     ) {
       return yield* denied();
     }
-    const profile = yield* store.profile(thread.bot.id);
+    const profile = yield* scopedProfile(thread.bot.id, thread.bot.leadId);
     yield* requireEnabled(profile);
     return {
       profile: thread.bot.connectorAccess === "none" ? { ...profile, grants: [] } : profile,
@@ -313,7 +370,7 @@ const make = Effect.gen(function* () {
     const notes = recallNotes(
       [
         ...(yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId))),
-        ...(projectId ? yield* learned.recall(profile.id, projectId) : []),
+        ...(projectId && !profile.membership ? yield* learned.recall(profile.id, projectId) : []),
       ],
       input.query,
     );

@@ -30,6 +30,7 @@ import {
   BotDocument,
   BotError,
   BotGet,
+  BotRead,
   BotTool,
   BotTurnInfo,
   BotTurnQuery,
@@ -2711,7 +2712,7 @@ const WsBotsBriefRpc = Rpc.make(WS_METHODS.botsBrief, {
   error: BotRpcError,
 });
 const WsBotsGetRpc = Rpc.make(WS_METHODS.botsGet, {
-  payload: BotGet,
+  payload: BotRead,
   success: BotDocument,
   error: BotRpcError,
 });
