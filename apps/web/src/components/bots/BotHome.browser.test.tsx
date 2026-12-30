@@ -301,6 +301,13 @@ it("opens independent project drafts for one coding agent without starting work"
   await list.getByText("First", { exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
+  expect(sidebarRow(projectWork.id)).toBeNull();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await expect.element(list).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(sidebarRow(projectWork.id)).not.toBeNull());
+  await page.getByRole("button", { name: "Back to chats" }).click();
+  await expect.element(list).toBeVisible();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
   const other = store.getDraftSession(DraftId.make(ids[1]!))!;
   await act(() =>
     emitThreadShell({

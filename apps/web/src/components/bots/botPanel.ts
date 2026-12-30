@@ -18,9 +18,19 @@ export type BotPanel = {
   starter?: import("@t3tools/contracts").BotStarter;
 };
 
+export const showProjectsAtom = Atom.make(false).pipe(
+  Atom.withLabel("show-projects"),
+  Atom.keepAlive,
+);
+
+export function showProjects(open: boolean) {
+  appAtomRegistry.set(showProjectsAtom, open);
+}
+
 export const botPanelAtom = Atom.make<BotPanel | null>(null).pipe(Atom.withLabel("bot-panel"));
 
 export function openBotPanel(target: BotPanel | null): void {
+  if (target?.newChatFor) showProjects(false);
   appAtomRegistry.set(botPanelAtom, target);
 }
 

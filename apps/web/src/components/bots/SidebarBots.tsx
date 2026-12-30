@@ -22,9 +22,10 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useGT } from "gt-react";
-import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { DraftSessionState } from "~/composerDraftStore";
+import { openCommandPalette } from "~/commandPaletteBus";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 import { useEnvironment, useEnvironments } from "~/state/environments";
@@ -120,7 +121,7 @@ function HostBots({
   };
   return (
     <section
-      className="mx-0.5 mb-1.5 border-b border-sidebar-border/80 pb-1.5"
+      className={cn("mx-0.5 mb-1.5 pb-1.5", !supportsRoles && "border-b border-sidebar-border/80")}
       aria-label={heading}
       data-testid="sidebar-bots"
     >
@@ -150,6 +151,14 @@ function HostBots({
             {heading}
           </CollapsibleSectionHeader>
         </div>
+        {supportsRoles && !label && (
+          <ProjectsHeadingIconButton
+            label={gt("Search chats")}
+            onClick={() => openCommandPalette({ query: "" })}
+          >
+            <SearchIcon />
+          </ProjectsHeadingIconButton>
+        )}
         {manage && (
           <ProjectsHeadingIconButton label={newBot} onClick={create}>
             <PlusIcon />

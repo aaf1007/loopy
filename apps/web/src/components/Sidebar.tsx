@@ -5,6 +5,8 @@ import { jumpToThreadNeedingYou } from "../attentionJump";
 import { SidebarSplitViews } from "./sidebar/SidebarSplitViews";
 import { addGroup, groupContaining, useSplitViews } from "./chat/splitViews";
 import { layoutThreadSelection, paneTargetKey, threadPanes } from "./chat/threadLayout";
+import { showProjects, showProjectsAtom } from "./bots/botPanel";
+import { MessengerFooter } from "./bots/MessengerFooter";
 import { SidebarBots } from "./bots/SidebarBots";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
@@ -79,6 +81,7 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 
 import {
+  ArrowLeftIcon,
   CheckIcon,
   ChevronDownIcon,
   FolderIcon,
@@ -1136,6 +1139,10 @@ export default function Sidebar({
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const projectsOpen = useAtomValue(showProjectsAtom);
+  const messenger = [...serverConfigs.values()].some(
+    (config) => config.environment.capabilities.botProjectChats,
+  );
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
   const setSelectionAnchor = useThreadSelectionStore((s) => s.setAnchor);
   const toggleThreadSelection = useThreadSelectionStore((s) => s.toggleThread);
@@ -3878,6 +3885,33 @@ export default function Sidebar({
       </ComboboxPopup>
     </Combobox>
   );
+  if (messenger && !projectsOpen) {
+    return (
+      <SidebarFolderDrop>
+        {(!windowBar || isMobile) && (
+          <SidebarChromeHeader isElectron={isElectron} windowBar={windowBar} />
+        )}
+        <SidebarContent ref={sidebarContentRef} data-tour="projects" className="min-h-full">
+          <SidebarGroup>
+            <SidebarBots active={routeThreadRef} draft={newThreadContext.activeDraftThread} />
+          </SidebarGroup>
+        </SidebarContent>
+        <MessengerFooter
+          openProjects={() => {
+            clearSelection();
+            showProjects(true);
+          }}
+          openActivity={() =>
+            jumpToThreadNeedingYou({
+              currentThreadKey: routeThreadKey,
+              navigateToThread,
+              threads: searchableThreads,
+            })
+          }
+        />
+      </SidebarFolderDrop>
+    );
+  }
   return (
     <SidebarFolderDrop>
       {(!windowBar || isMobile) && (
@@ -3889,6 +3923,20 @@ export default function Sidebar({
         className="min-h-full"
         fixedHeader={
           <SidebarGroup className="z-[1]">
+            {messenger && (
+              <Button
+                variant="ghost-muted"
+                size="sm"
+                onClick={() => {
+                  clearSelection();
+                  clearThreadSearch();
+                  showProjects(false);
+                }}
+              >
+                <ArrowLeftIcon />
+                {gt("Back to chats")}
+              </Button>
+            )}
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               // While the Projects heading is not shown, the filter stays here.
@@ -3935,7 +3983,7 @@ export default function Sidebar({
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
-          {!isSearchingThreads && (
+          {!messenger && !isSearchingThreads && (
             <SidebarBots active={routeThreadRef} draft={newThreadContext.activeDraftThread} />
           )}
           {isSearchingThreads ? (

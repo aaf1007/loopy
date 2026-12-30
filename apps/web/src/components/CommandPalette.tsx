@@ -1,6 +1,6 @@
 import { isListedThreadLineage } from "@t3tools/contracts";
 import { requestFix } from "./bots/usePrivateFix";
-import { openBotPanel } from "./bots/botPanel";
+import { openBotPanel, showProjects } from "./bots/botPanel";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { decodeMsg, msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1492,6 +1492,26 @@ function OpenCommandPaletteDialog(props: {
         run: async () => requestFix(previewPanelThreadRef),
       });
     }
+    if (environments.some((host) => host.serverConfig?.environment.capabilities.botProjectChats)) {
+      actionItems.push(
+        {
+          kind: "action",
+          value: "action:open-chats",
+          title: gt("Chats"),
+          searchTerms: ["show chats", "messenger", "bots", "coding agents"],
+          icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
+          run: async () => showProjects(false),
+        },
+        {
+          kind: "action",
+          value: "action:open-projects",
+          title: gt("Projects", { $context: "sidebar layout" }),
+          searchTerms: ["workspace", "project sidebar"],
+          icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+          run: async () => showProjects(true),
+        },
+      );
+    }
     for (const host of environments) {
       if (
         host.serverConfig?.environment.capabilities.botBrief &&
@@ -1521,8 +1541,12 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:new-bot:" + host.environmentId,
         title:
-          environments.length > 1 ? gt("New bot · {host}", { host: host.label }) : gt("New bot"),
-        searchTerms: ["new bot", "soul", "memory", "mcp", "connector", host.label],
+          environments.length > 1
+            ? gt("New bot · {host}", { host: host.label })
+            : host.serverConfig.environment.capabilities.botProjectChats
+              ? gt("New bot or agent")
+              : gt("New bot"),
+        searchTerms: ["new bot", "coding agent", "soul", "memory", "mcp", "connector", host.label],
         icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
         run: async () => openBotPanel({ environmentId: host.environmentId }),
       });
