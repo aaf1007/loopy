@@ -189,9 +189,11 @@ that still verifies. Nothing is stored until the user decides, so a stale result
 or a lost project withdraws it without cleanup.
 
 An approved check is a note with the same versions, files and recall as other project notes, but
-its [index](../../apps/server/src/bots/LearnedNotes.ts) lives beside the bot profile. Pending
-approvals, kept results and daily checks bind to the profile's revision. Learning from a result
-through the profile would revoke that result.
+its [index](../../apps/server/src/bots/LearnedNotes.ts) lives beside the bot profile. A memory
+edit advances the document revision for concurrent editing. Project watches and repairs remain
+valid back to the last profile or access change. Older profiles start that range at their current
+revision. Disabling and restoring a bot cannot reactivate its earlier grants. Writes and private
+account operations still check the exact revision.
 
 A kept result and its approved note both record the conditions they passed under: the project
 folder and scripts, the bot's tool grants and the test itself. A mismatch withdraws a suggestion.

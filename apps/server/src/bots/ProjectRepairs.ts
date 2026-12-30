@@ -1,3 +1,4 @@
+import { acceptsWorkRevision } from "./BotStore.ts";
 import {
   BotError,
   type ApprovalDevice,
@@ -399,7 +400,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
         ...data,
         bots: data.bots.map((bot) => {
           const next = byId.get(bot.id);
-          return bot.enabled && next?.revision === bot.revision
+          return bot.enabled && next && acceptsWorkRevision(bot, next.revision)
             ? { ...bot, repair: next.repair }
             : bot;
         }),

@@ -23,6 +23,8 @@ import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { BotService } from "./BotService.ts";
 import { make } from "./RepairAuthority.ts";
+import { learnedBots, learnedLayer } from "./learned.testkit.ts";
+import { proposal } from "./repair.testkit.ts";
 
 const now = "2026-12-28T08:00:00.000Z";
 const instanceId = ProviderInstanceId.make("codex");
@@ -168,3 +170,101 @@ it.effect("pins provider and bot identity, rejecting changed scopes and complete
     assert.isTrue(yield* Effect.isFailure(authority.access(request)));
   }).pipe(Effect.provide(layer));
 });
+
+const workLayer = Layer.mergeAll(
+  learnedLayer,
+  Layer.mock(OrchestrationEventStore)({
+    latestApplicationSequence: Effect.succeed(0),
+    streamProjectedApplicationEvents: () => Stream.never,
+  }),
+  Layer.mock(ManagedProjectFolders)({
+    namedProjectsRoot: "/projects",
+    isScratchProject: () => Effect.succeed(false),
+  }),
+  Layer.mock(ProjectStoreV2)({ get: () => Effect.succeedSome(project) }),
+  Layer.mock(ThreadLeads)({ subscribe: Stream.empty }),
+  Layer.mock(ProviderRegistry)({ getProviders: Effect.succeed([provider]) }),
+  Layer.mock(ServerSettingsService)({
+    getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+    streamChanges: Stream.empty,
+  }),
+);
+
+it.effect(
+  "keeps the original watch and worker through note review, but never through revocation",
+  () =>
+    Effect.gen(function* () {
+      const { bots, id, revision, other } = yield* learnedBots;
+      const owner = { kind: "home", id, revision } as const;
+      const worker = { id: other, revision: 1 };
+      const job = {
+        ...proposal,
+        origin: owner,
+        projectId,
+        workspaceRoot: project.workspaceRoot,
+        worker,
+        modelSelection,
+      };
+      const service = yield* make;
+      yield* service.access(job);
+      const cue = ProjectId.make("cue");
+      const threadId = ThreadId.make("cue-edit");
+      for (const ref of [owner, worker]) {
+        const bot = yield* bots.bind({
+          selection: { id: ref.id, home: false },
+          projectId: cue,
+          driver: "codex",
+        });
+        yield* bots.suggest(
+          {
+            id: threadId,
+            bot,
+            projectId: cue,
+            archivedAt: null,
+            deletedAt: null,
+            lineage: { relationshipToParent: null, parentThreadId: null, rootThreadId: threadId },
+          },
+          { scope: "project", text: "Keep the caption timing." },
+        );
+        yield* service.scope(owner, projectId);
+        yield* service.visible(job);
+        const changed = yield* bots.get(ref.id);
+        assert.strictEqual(changed.revision, 2);
+        assert.strictEqual((yield* Effect.flip(bots.requireRevision(ref))).code, "conflict");
+        yield* bots.write({
+          type: "memory",
+          id: ref.id,
+          revision: changed.revision,
+          change: { action: "dismiss", version: changed.notes[0]!.version },
+        });
+        yield* service.access(job);
+        const fresh = yield* bots.bind({
+          selection: { id: ref.id, home: false },
+          projectId,
+          driver: "codex",
+          expectedRevision: ref.revision,
+        });
+        assert.strictEqual(fresh.revision, 3);
+      }
+      const off = yield* bots.write({ type: "enable", id: other, revision: 3, enabled: false });
+      assert.strictEqual((yield* Effect.flip(service.visible(job))).code, "disabled");
+      yield* bots.write({ type: "enable", ...off, enabled: true });
+      assert.strictEqual((yield* Effect.flip(service.visible(job))).code, "conflict");
+      assert.isTrue(yield* Effect.isFailure(service.access(job)));
+      yield* bots.write({
+        type: "update",
+        id,
+        revision: 3,
+        profile: {
+          name: "Bolt",
+          avatar: "Bolt",
+          modelSelection: null,
+          memoryMode: "ask",
+          enabled: true,
+          grants: [],
+          soul: "New role",
+        },
+      });
+      assert.strictEqual((yield* Effect.flip(service.scope(owner, projectId))).code, "conflict");
+    }).pipe(Effect.provide(workLayer)),
+);

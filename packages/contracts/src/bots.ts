@@ -128,6 +128,7 @@ export type BotNoteMetadata = typeof BotNoteMetadata.Type;
 export const BotNote = Schema.Struct({ ...BotNoteMetadata.fields, text: NoteText });
 export type BotNote = typeof BotNote.Type;
 export const BotDocument = Schema.Struct({
+  workRevision: Schema.optionalKey(PositiveInt),
   ...Revision,
   ...BotProfile.fields,
   notes: Schema.Array(BotNote),
@@ -164,6 +165,7 @@ export const DailyCheckStatus = Schema.Struct({
 export type DailyCheckStatus = typeof DailyCheckStatus.Type;
 
 export const BotSummary = Schema.Struct({
+  workRevision: Schema.optionalKey(PositiveInt),
   dailyCheck: Schema.optionalKey(DailyCheckStatus),
   repair: Schema.optionalKey(
     Schema.Struct({

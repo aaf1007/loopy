@@ -1,3 +1,4 @@
+import { acceptsWorkRevision } from "./BotStore.ts";
 import {
   type BotError,
   type BotDirectory,
@@ -289,7 +290,7 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
             ...data,
             bots: data.bots.map((bot) => {
               const value = current.get(fixLocationKey({ kind: "home", id: bot.id }));
-              return bot.enabled && value?.revision === bot.revision
+              return bot.enabled && value && acceptsWorkRevision(bot, value.revision)
                 ? { ...bot, dailyCheck: value.dailyCheck }
                 : bot;
             }),

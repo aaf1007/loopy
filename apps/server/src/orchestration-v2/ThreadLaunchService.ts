@@ -1442,6 +1442,9 @@ const make = Effect.gen(function* () {
               const providers = yield* providerRegistry.getProviders;
               const binding = yield* bots.value.bind({
                 selection: input.bot!,
+                ...(input.expectedBotRevision !== undefined
+                  ? { expectedRevision: input.expectedBotRevision }
+                  : {}),
                 driver: providers.find(
                   (provider) => provider.instanceId === input.modelSelection.instanceId,
                 )?.driver,
@@ -1449,11 +1452,6 @@ const make = Effect.gen(function* () {
                   ? null
                   : input.projectId,
               });
-              if (
-                input.expectedBotRevision !== undefined &&
-                binding.revision !== input.expectedBotRevision
-              )
-                return yield* unavailable("The selected bot has changed.");
               return binding;
             }).pipe(Effect.mapError(mapError(input, "resolve-bot")))
           : undefined;

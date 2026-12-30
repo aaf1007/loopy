@@ -840,8 +840,8 @@ const layerBase: Layer.Layer<
             const created = input.events.find((event) => event.type === "thread.created")?.payload;
             const bot = created?.bot;
             if (bot) {
-              const matches =
-                yield* sql`SELECT 1 FROM bot_profiles WHERE id=${bot.id} AND revision=${bot.revision}`;
+              const matches = yield* sql`SELECT 1 FROM bot_profiles WHERE id=${bot.id}
+                  AND ${bot.revision} BETWEEN COALESCE(json_extract(profile_json, '$.workRevision'), revision) AND revision`;
               if (!matches.length) return yield* reject("The selected bot has changed.");
             }
             // Bind the first run in the same commit as creation. A concurrent edit or stop wins

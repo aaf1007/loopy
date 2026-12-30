@@ -151,8 +151,7 @@ export function suggests(notes: readonly LearnedNote[], key: string, access: str
   return active ? !isCurrent(active, access) : known.length === 0;
 }
 
-// Indexed apart from the profile: approvals, results and daily checks bind to the bot’s revision,
-// so learning from a result there would revoke them.
+// The evidence index has its own review revision, independent of edits to ordinary notes.
 export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store: BotStore) {
   const sql = yield* SqlClient.SqlClient;
   const projects = yield* ProjectStoreV2;
@@ -219,6 +218,7 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
           yield* store.saveProfile({
             ...profile,
             revision: profile.revision + 1,
+            workRevision: profile.workRevision ?? profile.revision,
             notes: profile.notes.map(archive),
           });
         } else if (!current.notes.some(selected)) return yield* conflict();

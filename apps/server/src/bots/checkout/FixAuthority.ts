@@ -1,3 +1,4 @@
+import { acceptsWorkRevision } from "../BotStore.ts";
 import {
   BotError,
   ProviderInstanceId,
@@ -90,7 +91,7 @@ export const make = Effect.gen(function* () {
       if (origin.kind === "home") {
         if (use === "controls")
           return { ...origin, revision: yield* bots.enabledRevision(origin.id) };
-        yield* bots.requireRevision(origin);
+        yield* bots.requireRevision(origin, "work");
       }
       if (origin.kind === "thread") {
         const thread = yield* threads.getThreadShell(origin.threadId);
@@ -129,10 +130,10 @@ export const make = Effect.gen(function* () {
       let workerName: string | null = null;
       if (worker) {
         if (origin.kind === "home" && worker.id === origin.id) return yield* denied();
-        yield* bots.requireRevision(worker);
+        yield* bots.requireRevision(worker, "work");
         const profile = yield* bots.get(worker.id);
         if (
-          profile.revision !== worker.revision ||
+          !acceptsWorkRevision(profile, worker.revision) ||
           profile.grants.length !== 0 ||
           !profile.enabled ||
           (profile.modelSelection !== null &&

@@ -24,10 +24,19 @@ const StoredProfile = Schema.Struct({
   starter: Schema.optionalKey(BotStarter),
   id: Id,
   revision: Schema.Int,
+  workRevision: Schema.optionalKey(Schema.Int),
   soulVersion: Id,
   notes: Schema.Array(BotNoteMetadata),
 });
 export type StoredProfile = typeof StoredProfile.Type;
+
+// Older profiles have no work revision. Only consecutive memory edits may share authority.
+export function acceptsWorkRevision(
+  current: { revision: number; workRevision?: number },
+  revision: number,
+) {
+  return revision >= (current.workRevision ?? current.revision) && revision <= current.revision;
+}
 
 const decodeProfile = Schema.decodeEffect(Schema.fromJsonString(StoredProfile));
 const encodeProfile = Schema.encodeEffect(Schema.fromJsonString(StoredProfile));

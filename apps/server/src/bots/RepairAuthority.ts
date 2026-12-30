@@ -1,3 +1,4 @@
+import { acceptsWorkRevision } from "./BotStore.ts";
 import {
   BotError,
   supportsRepair,
@@ -52,7 +53,7 @@ export const make = Effect.gen(function* () {
       (yield* folders.isScratchProject(projectId))
     )
       return yield* denied();
-    if (origin.kind === "home") yield* bots.requireRevision(origin);
+    if (origin.kind === "home") yield* bots.requireRevision(origin, "work");
     else if (origin.kind === "thread") {
       const lead = (yield* leads.read).leads.find(
         (l) => l.threadId === origin.threadId && l.projectId === projectId,
@@ -94,7 +95,7 @@ export const make = Effect.gen(function* () {
       const profile = yield* bots.get(worker.id);
       if (
         !profile.enabled ||
-        profile.revision !== worker.revision ||
+        !acceptsWorkRevision(profile, worker.revision) ||
         profile.grants.length ||
         (profile.modelSelection && !modelSelectionsEqual(profile.modelSelection, modelSelection))
       )
@@ -115,7 +116,7 @@ export const make = Effect.gen(function* () {
   const visible = Effect.fn("RepairAuthority.visible")(function* (job: ProjectRepair) {
     const project = yield* scope(job.origin, job.projectId);
     if (project.workspaceRoot !== job.workspaceRoot) return yield* denied();
-    if (job.worker) yield* bots.requireRevision(job.worker);
+    if (job.worker) yield* bots.requireRevision(job.worker, "work");
   });
   return {
     scope,

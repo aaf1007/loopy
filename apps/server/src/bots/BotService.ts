@@ -31,7 +31,7 @@ import {
   recallNotes,
   type NoteChange,
 } from "./BotMemory.ts";
-import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
+import { acceptsWorkRevision, conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
 import { makeLearnedNotes } from "./LearnedNotes.ts";
 
 type BotThread = Pick<
@@ -71,7 +71,19 @@ const make = Effect.gen(function* () {
     return {
       connectors,
       bots: profiles.map(
-        ({ id, name, avatar, revision, enabled, modelSelection, notes, grants, starter }) => ({
+        ({
+          id,
+          name,
+          avatar,
+          revision,
+          workRevision,
+          enabled,
+          modelSelection,
+          notes,
+          grants,
+          starter,
+        }) => ({
+          ...(workRevision === undefined ? {} : { workRevision }),
           ...(starter ? { starter } : {}),
           id,
           name,
@@ -97,11 +109,17 @@ const make = Effect.gen(function* () {
     yield* requireEnabled(profile);
     return profile.revision;
   });
-  const requireRevision = Effect.fn("BotService.requireRevision")(function* (input: {
-    id: string;
-    revision: number;
-  }) {
-    if ((yield* enabledRevision(input.id)) !== input.revision) return yield* conflict();
+  const requireRevision = Effect.fn("BotService.requireRevision")(function* (
+    input: {
+      id: string;
+      revision: number;
+    },
+    purpose: "edit" | "work" = "edit",
+  ) {
+    const profile = yield* store.profile(input.id);
+    yield* requireEnabled(profile);
+    if (purpose === "work" && acceptsWorkRevision(profile, input.revision)) return;
+    if (profile.revision !== input.revision) return yield* conflict();
   });
   const get = Effect.fn("BotService.get")(function* (
     id: string,
@@ -145,6 +163,7 @@ const make = Effect.gen(function* () {
       ...profile,
       notes: next.notes,
       revision: profile.revision + 1,
+      workRevision: profile.workRevision ?? profile.revision,
     });
     if (
       "version" in change &&
@@ -170,9 +189,10 @@ const make = Effect.gen(function* () {
     if (previous?.soulVersion !== soulVersion)
       yield* store.writeText(id, soulVersion, "SOUL.md", soul);
     return yield* store.saveProfile({
+      ...settings,
       id,
       revision: (previous?.revision ?? 0) + 1,
-      ...settings,
+      workRevision: (previous?.revision ?? 0) + 1,
       ...(starter ? { starter } : {}),
       soulVersion,
       notes: previous?.notes ?? [],
@@ -217,6 +237,7 @@ const make = Effect.gen(function* () {
         ...profile,
         enabled: input.enabled,
         revision: input.revision + 1,
+        workRevision: input.revision + 1,
       });
     if (input.type === "update") return yield* saveProfile(input.profile, profile);
     return yield* saveMemory(profile, input.change);
@@ -224,11 +245,17 @@ const make = Effect.gen(function* () {
 
   const bind = Effect.fn("BotService.bind")(function* (input: {
     selection: BotSelection;
+    expectedRevision?: number;
     projectId: ProjectId | null;
     driver: string | undefined;
   }): Effect.fn.Return<BotBinding, BotError> {
     const profile = yield* store.profile(input.selection.id);
     yield* requireEnabled(profile);
+    if (
+      input.expectedRevision !== undefined &&
+      !acceptsWorkRevision(profile, input.expectedRevision)
+    )
+      return yield* invalid("The selected bot has changed.");
     if (input.selection.home && input.projectId !== null)
       return yield* invalid("Home must start without a project.");
     if (profile.grants.length > 0 && !supportsBotConnectors(input.driver))

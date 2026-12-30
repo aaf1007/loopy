@@ -1,3 +1,4 @@
+import { acceptsWorkRevision } from "../BotStore.ts";
 import {
   BotError,
   clientRpcRequiredScopes,
@@ -705,7 +706,7 @@ export const makeRunner = Effect.fn("PrivateFixes.make")(function* ({
         ...data,
         bots: data.bots.map((bot) => {
           const current = byId.get(bot.id);
-          return bot.enabled && current?.revision === bot.revision
+          return bot.enabled && current && acceptsWorkRevision(bot, current.revision)
             ? { ...bot, checkout: current.checkout }
             : bot;
         }),
