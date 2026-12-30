@@ -610,6 +610,10 @@ it.effect(
       const assignments = (yield* orchestrator.getThreadProjection(parent)).subagents;
       assert.lengthOf(assignments, 1);
       assert.deepEqual(assignments[0]?.botAssignment, child.botAssignment);
+      assert.deepEqual(
+        (yield* orchestrator.getThreadShell(task.childThreadId))?.botAssignment,
+        child.botAssignment,
+      );
       assert.isTrue((yield* delegate(parent, "review", { teammate: scout, sha })).replayed);
       const prepare = service.prepareTurn({
         thread: child,
@@ -643,11 +647,20 @@ it.effect(
       });
       assert.notInclude(instructions, profile.soul);
       assert.notInclude(instructions, "Test subtitles.");
+      const last = yield* Effect.forEach(
+        ["last-a", "last-b"],
+        (id) => Effect.result(delegate(parent, id, { sha })),
+        { concurrency: "unbounded" },
+      );
+      assert.lengthOf(last.filter(Result.isSuccess), 1);
+      assert.equal(last.find(Result.isFailure)?.failure._tag, "OrchestratorDispatchError");
       yield* service.write({
         ...lead,
         type: "update",
         profile: { ...profile, autoDelegate: false },
       });
+      const reload = (yield* orchestrator.getThreadProjection(parent)).thread;
+      assert.include((yield* Effect.flip(service.automaticTarget(reload))).message, "off");
       assert.equal(yield* refusal(delegate(parent, "off", { sha })), "OrchestratorDispatchError");
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(bots))));
   },

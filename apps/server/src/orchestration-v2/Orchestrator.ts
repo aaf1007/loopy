@@ -63,6 +63,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadShellSnapshot,
   type OrchestrationV2StoredEvent,
+  MAX_AUTOMATIC_ASSIGNMENTS,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
@@ -10345,6 +10346,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               }),
             )
           : undefined;
+      if (team?.botAssignment.automatic) {
+        const { subagents } = yield* projectionStore
+          .getThreadRecords(command.parentThreadId, ["subagents"], {
+            subagentRunIds: [parentRun.id],
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+            ),
+          );
+        // Finished assignments still count. A wake delivers results without opening a new budget.
+        if (
+          parentRun.delegatedCompletion ||
+          subagents.filter((task) => task.botAssignment?.automatic).length >=
+            MAX_AUTOMATIC_ASSIGNMENTS
+        )
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "No more automatic assignments on this turn. Check the results and finish here.",
+          });
+      }
 
       const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(

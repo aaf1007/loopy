@@ -1986,6 +1986,9 @@ export function threadShellFromProjection(
       ? {}
       : { historyOrigin: projection.thread.historyOrigin }),
     ...(projection.thread.bot === undefined ? {} : { bot: projection.thread.bot }),
+    ...(projection.thread.botAssignment === undefined
+      ? {}
+      : { botAssignment: projection.thread.botAssignment }),
     ...(projection.thread.linkOrigin === undefined
       ? {}
       : { linkOrigin: projection.thread.linkOrigin }),
@@ -2310,6 +2313,9 @@ function shellFromState(input: {
       ? {}
       : { historyOrigin: input.state.thread.historyOrigin }),
     ...(input.state.thread.bot === undefined ? {} : { bot: input.state.thread.bot }),
+    ...(input.state.thread.botAssignment === undefined
+      ? {}
+      : { botAssignment: input.state.thread.botAssignment }),
     ...(input.state.thread.linkOrigin === undefined
       ? {}
       : { linkOrigin: input.state.thread.linkOrigin }),

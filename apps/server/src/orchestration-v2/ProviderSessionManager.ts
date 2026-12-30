@@ -628,6 +628,15 @@ export const layerWithOptions = (
           : mcpPrepareLock.withLock(
               threadId,
               Effect.gen(function* () {
+                const identity = yield* projectionStore.getThread(threadId).pipe(Effect.option);
+                if (
+                  Option.isNone(identity) ||
+                  identity.value.botAssignment ||
+                  identity.value.bot?.leadId
+                ) {
+                  yield* clearMcpSession(threadId);
+                  return { mcpCredentialId: undefined, issued: false };
+                }
                 // Live providers build MCP clients once; reuse credentials across workspace handoffs.
                 const { browser: browserToolsAvailable, device: deviceToolsAvailable } =
                   yield* agentAccessSettings(threadId);
@@ -644,14 +653,10 @@ export const layerWithOptions = (
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
-                const identity = yield* projectionStore.getThread(threadId).pipe(Effect.option);
-                const subagent = Option.exists(
-                  identity,
-                  (thread) => thread.lineage.relationshipToParent === "subagent",
-                );
+                const subagent = identity.value.lineage.relationshipToParent === "subagent";
                 const bot =
                   !subagent &&
-                  Option.exists(identity, (thread) => thread.bot !== undefined) &&
+                  identity.value.bot !== undefined &&
                   (yield* registry.get(providerInstanceId).pipe(
                     Effect.map((adapter) => supportsBotConnectors(adapter.driver)),
                     Effect.orElseSucceed(() => false),
@@ -680,7 +685,6 @@ export const layerWithOptions = (
                     // A failed capability read cannot tell that the live credential is wrong.
                     (Option.isNone(backgroundWait) ||
                       resolved.capabilities.has("background-wait") === backgroundWait.value) &&
-                    // A credential issued while the lineage read failed is replaced once it works.
                     (resolved.thread.bot === true) === bot &&
                     (resolved.thread.subagent === true) === subagent
                   ) {

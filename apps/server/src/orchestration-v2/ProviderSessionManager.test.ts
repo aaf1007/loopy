@@ -2873,11 +2873,12 @@ it.effect(
 );
 
 it.effect.each([
-  { relationshipToParent: null, subagent: false },
-  { relationshipToParent: "subagent", subagent: true },
+  { relationshipToParent: null, subagent: false, assigned: false },
+  { relationshipToParent: "subagent", subagent: true, assigned: false },
+  { relationshipToParent: "subagent", subagent: true, assigned: true },
 ] as const)(
-  "ProviderSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent)",
-  ({ relationshipToParent, subagent }) =>
+  "ProviderSessionManagerV2 limits MCP credentials of children ($relationshipToParent, assigned $assigned)",
+  ({ relationshipToParent, subagent, assigned }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const mcpConfigs = yield* Ref.make<
@@ -2902,6 +2903,14 @@ it.effect.each([
               ...created,
               payload: {
                 ...created.payload,
+                ...(assigned && {
+                  botAssignment: {
+                    lead: { id: "11111111-1111-4111-8111-111111111111", revision: 1 },
+                    projectId: created.payload.projectId,
+                    sourceRevision: "a".repeat(40),
+                    automatic: true,
+                  },
+                }),
                 lineage:
                   relationshipToParent === null
                     ? created.payload.lineage
@@ -2916,6 +2925,10 @@ it.effect.each([
           /^Bearer\s+/,
           "",
         );
+        if (assigned) {
+          assert.isUndefined(token);
+          return yield* manager.close(providerSessionId);
+        }
         assert.isDefined(token);
         assert.equal((yield* registry.resolve(token!))?.thread.subagent, subagent);
         assert.isNotTrue((yield* registry.resolve(token!))?.thread.bot);

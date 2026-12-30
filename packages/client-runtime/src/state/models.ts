@@ -157,6 +157,7 @@ export interface EnvironmentThreadShell {
   readonly lineage: OrchestrationV2ThreadShell["lineage"];
   readonly forkedFrom: OrchestrationV2ThreadShell["forkedFrom"];
   readonly bot?: OrchestrationV2ThreadShell["bot"];
+  readonly botAssignment?: OrchestrationV2ThreadShell["botAssignment"];
   readonly linkOrigin: OrchestrationV2ThreadShell["linkOrigin"] | null;
   /** The thread in a linked environment that delegated this one, if one did. */
   readonly delegatedFrom: OrchestrationV2ThreadShell["delegatedFrom"] | null;
@@ -313,6 +314,7 @@ export function presentThreadShell(
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
     ...(thread.bot === undefined ? {} : { bot: thread.bot }),
+    ...(thread.botAssignment === undefined ? {} : { botAssignment: thread.botAssignment }),
     linkOrigin: thread.linkOrigin ?? null,
     delegatedFrom: thread.delegatedFrom ?? null,
     workflowRun: thread.workflowRun ?? null,

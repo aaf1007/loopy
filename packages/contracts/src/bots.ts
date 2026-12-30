@@ -40,6 +40,7 @@ export type BotBinding = typeof BotBinding.Type;
 
 export const TeamMemberRef = Schema.Struct(Revision);
 export type TeamMemberRef = typeof TeamMemberRef.Type;
+export const MAX_AUTOMATIC_ASSIGNMENTS = 3;
 export const BotAssignment = Schema.Struct({
   lead: TeamMemberRef,
   projectId: ProjectId,
