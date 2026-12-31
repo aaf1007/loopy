@@ -1941,13 +1941,17 @@ export const layer: Layer.Layer<
         sideChatHandoff !== undefined ||
         restartNote !== "" ||
         noteContinuation;
-      // Pending context turns the resume into a prompted turn, which needs no native resume.
-      if (
-        manualResume &&
-        unsentResumeMessage === undefined &&
-        session.resumeTurn === undefined &&
-        !carriesPendingContext
-      ) {
+      const resume = manualResume && unsentResumeMessage === undefined;
+      // An explicit team Resume also works on providers that can reopen a session but need a prompt.
+      const promptAssignment =
+        resume &&
+        !session.resumeTurn &&
+        !carriesPendingContext &&
+        message.createdBy === "user" &&
+        run.delegatedTaskId !== undefined &&
+        projection.thread.botAssignment?.automatic &&
+        !!projection.thread.botAssignment.member;
+      if (resume && !session.resumeTurn && !carriesPendingContext && !promptAssignment) {
         yield* settleStartFailure({
           signal: "resume-unsupported",
           title: "Native resume is unavailable",
@@ -2299,7 +2303,7 @@ export const layer: Layer.Layer<
               .filter((turn) => turn.providerThreadId === providerThread.id)
               .map((turn) => turn.ordinal),
           ) + 1,
-        resume: manualResume && unsentResumeMessage === undefined,
+        resume: resume && !promptAssignment,
         nativeThreadHasTurns:
           nativeInputRunIds.size > 0 ||
           (legacyInputRunIds.size > 0 &&
@@ -2320,7 +2324,7 @@ export const layer: Layer.Layer<
         loadUnsettledWork: runControls.loadUnsettledWork,
         message: {
           messageId: message.id,
-          text: userText,
+          text: promptAssignment ? RESUME_PROMPT : userText,
           attachments: providerMessage.attachments,
           createdBy: message.createdBy,
           creationSource: message.creationSource,

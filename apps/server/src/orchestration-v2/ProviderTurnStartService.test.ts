@@ -459,6 +459,7 @@ function makeLocalCommandHarness(input: {
   readonly text: string;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
+  readonly assigned?: boolean;
   readonly steeringRestart?: boolean;
   readonly nativeGoals?: boolean;
   readonly canForkWhileSourceRunning?: boolean;
@@ -527,6 +528,7 @@ function makeLocalCommandHarness(input: {
   const messageId = MessageId.make("message-native-account-command");
   const run: OrchestrationV2ThreadProjection["runs"][number] = {
     ...(input.manualContinuation ? { manualContinuationOfRunId: RunId.make("stopped-run") } : {}),
+    ...(input.assigned && { delegatedTaskId: NodeId.make("scout") }),
     id: runId,
     threadId,
     ordinal: 2,
@@ -582,6 +584,20 @@ function makeLocalCommandHarness(input: {
       id: threadId,
       activeProviderThreadId: providerThreadId,
       projectId: ProjectId.make("project-native-account-command"),
+      ...(input.assigned && {
+        botAssignment: {
+          projectId: ProjectId.make("project-native-account-command"),
+          lead: { id: "0db90a2d-8316-40c6-873c-14e5effbc284", revision: 1 },
+          member: {
+            id: "c5b5d85b-5f82-4aa0-9fe4-12e9ccbe41fc",
+            revision: 1,
+            name: "Scout",
+            role: "Testing",
+          },
+          automatic: true,
+          sourceRevision: "b".repeat(40),
+        },
+      }),
       branch: input.worktreePath === undefined ? null : "feature/restore",
       worktreePath: input.worktreePath ?? null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
@@ -1173,7 +1189,7 @@ function makeLocalCommandHarness(input: {
           startTurn(ProviderAdapter.resumeTurnInput(input)),
   };
   const open = vi.fn(() =>
-    input.sideChat !== undefined
+    input.sideChat !== undefined || input.assigned
       ? Effect.succeed(sideChatSession as never)
       : input.interruptOpen === true
         ? Effect.interrupt
@@ -1373,7 +1389,7 @@ function makeLocalCommandHarness(input: {
           getRuntimeRecoveryProjection,
           getRun,
           getTurnStartHistory: () =>
-            input.sideChat !== undefined || input.previousTurn !== undefined
+            input.sideChat !== undefined || input.assigned || input.previousTurn !== undefined
               ? Effect.succeed([])
               : Effect.fail(
                   new ProjectionStore.ProjectionStoreReadError({
@@ -2261,6 +2277,26 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
     expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("New steering instruction");
     expect(harness.startRootRun.mock.calls[0]?.[0].resume).toBe(false);
   }),
+);
+
+effectIt.effect.each([true, false])(
+  "resumes a private assignment with native support %s",
+  (native) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "",
+        manualContinuation: true,
+        nativeResumeUnsupported: !native,
+        assigned: true,
+      });
+      harness.startRootRun.mockImplementation(() => Effect.void);
+      yield* harness.start;
+      expect(harness.settledRuns).toEqual([]);
+      expect(harness.startRootRun.mock.calls[0]?.[0]).toMatchObject({
+        resume: native,
+        message: { text: native ? "" : "Continue where you left off." },
+      });
+    }),
 );
 
 effectIt.effect("refuses unsupported resume instead of manufacturing a user prompt", () =>
