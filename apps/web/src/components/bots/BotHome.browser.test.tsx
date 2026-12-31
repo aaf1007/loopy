@@ -6922,3 +6922,106 @@ it("saves weekday mornings only with a chosen project on the host clock", async 
     projectIds: [PROJECT_ID],
   });
 });
+
+function weekdayAccess() {
+  const source = { key: "support", revision: 2, kind: "mail" } as const;
+  const grant = "735a04b5-2e48-4bfa-88b2-e224d05fee93";
+  const state = (version: string): BriefAccess => ({
+    version: "empty",
+    unavailable: false,
+    google: { version: "one", unavailable: false },
+    sources: [
+      {
+        ...source,
+        label: "Gmail",
+        sample: false,
+        account: "sam@example.test",
+        botIds: [BOT_ID],
+        readGrants: [{ id: BOT_ID, version }],
+      },
+    ],
+  });
+  let publish = (_: string) => {};
+  const access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.callback<BriefAccess>((q) =>
+      Effect.sync(() => {
+        publish = (version) => void Queue.offerUnsafe(q, state(version));
+        publish(grant);
+      }),
+    ),
+  );
+  return { ...access, ref: { ...source, grant }, regrant: (version: string) => publish(version) };
+}
+
+it("requires a fresh weekday selection after a bot loses and regains the same account", async () => {
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    botWeekdayBrief: true,
+    botProjectChats: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+  });
+  using _feed = weekdayFeed();
+  using access = weekdayAccess();
+  const write = vi.fn(() => Effect.void);
+  using _write = answerRpc(WS_METHODS.botsWeekdayChange, write);
+  await using _app = await renderApp(homePath);
+  await act(() => openBotPanel({ environmentId: ENVIRONMENT_ID, weekday: true }));
+  const form = page.getByRole("dialog", { name: "Morning brief" });
+  const action = (name: string) => form.getByRole("button", { name, exact: true });
+  await action("Jira Scout").click();
+  await form.getByRole("switch", { name: "Weekday mornings" }).click();
+  await expect.element(action("Save")).toBeEnabled();
+  const grant = "16276f22-b7b6-486f-8f68-c2a0b7a41cbf";
+  await act(() => access.regrant(grant));
+  await expect.element(action("Save")).toBeDisabled();
+  await action("Clear selection").click();
+  await action("Change sources").click();
+  const mailbox = form.getByRole("switch", { name: "Gmail" });
+  await expect.element(mailbox).toHaveAttribute("aria-checked", "false");
+  await mailbox.click();
+  await action("Done").click();
+  expect(write).not.toHaveBeenCalled();
+  await action("Save").click();
+  await expect.element(form).not.toBeInTheDocument();
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    action: "save",
+    id: BOT_ID,
+    revision: 1,
+    version: null,
+    timeZone: "UTC",
+    hour: 8,
+    sources: [{ ...access.ref, grant }],
+    projectIds: [],
+  });
+});
+
+it("cannot overwrite a weekday pause from another device", async () => {
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    botWeekdayBrief: true,
+    botProjectChats: true,
+  });
+  using feed = weekdayFeed({ plan: weekdayPlan, receipt: null });
+  const write = vi.fn(() => Effect.void);
+  using _write = answerRpc(WS_METHODS.botsWeekdayChange, write);
+  await using _app = await renderApp(homePath);
+  await act(() => openBotPanel({ environmentId: ENVIRONMENT_ID, weekday: true, botId: BOT_ID }));
+  const form = page.getByRole("dialog", { name: "Morning brief" });
+  const action = (name: string) => form.getByRole("button", { name, exact: true });
+  await form.getByRole("switch", { name: "Weekday mornings" }).click();
+  await act(() =>
+    feed.publish({
+      plan: { ...weekdayPlan, version: "c4ce0d5e-b818-4dc6-9812-5ae1a63c088a", state: "paused" },
+      receipt: null,
+    }),
+  );
+  await expect.element(action("Save")).toBeDisabled();
+  await expect.element(action("Remove")).toBeDisabled();
+  await expect.element(form.getByRole("alert")).toBeVisible();
+  await action("Cancel").click();
+  expect(write).not.toHaveBeenCalled();
+});
