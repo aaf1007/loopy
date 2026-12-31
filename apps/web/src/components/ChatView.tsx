@@ -2,6 +2,7 @@ import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
+import { ChatWelcome } from "./bots/ChatWelcome";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
 import { assignmentTarget, closeChatPanel, showChatPanel, useChatPanel } from "./bots/chatDock";
@@ -3464,6 +3465,19 @@ export default function ChatView(props: ChatViewProps) {
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
   const onComposerSendStable = useStableCallback(onSend);
+  function startConversation(text: string) {
+    const composer = composerRef.current;
+    if (!composer) return;
+    const context = composer.getSendContext();
+    const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+    const empty = !context.prompt && !composerDraftHasUserContent(draft);
+    if (!composer.insertTextAtEnd(text, { ensureLeadingBoundary: true })) return;
+    if (empty && context.providerAvailable && composer.getSendContext().prompt === text) {
+      void onSend(undefined, "auto", "foreground");
+    } else {
+      scheduleComposerFocusStable();
+    }
+  }
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -3804,6 +3818,11 @@ export default function ChatView(props: ChatViewProps) {
   const offerFix =
     !botSelection?.leadId && privateFix.available && !privateFix.requested && !briefOpen;
   const botDraft = isLocalDraftThread && serverConfig?.environment.capabilities.bots;
+  const showWelcome =
+    personalChat &&
+    homeBot &&
+    botDirectory &&
+    !!serverConfig?.environment.capabilities.botProjectChats;
   const projectComposer =
     conversationLayout &&
     (personalChat || (!botSelection?.home && !activeProjectIsScratch)) &&
@@ -4359,7 +4378,10 @@ export default function ChatView(props: ChatViewProps) {
                     <div
                       className={
                         dockedDraft
-                          ? "min-h-0 flex-1 overflow-y-auto pt-10 [@media(max-height:34rem)]:pt-2"
+                          ? cn(
+                              "min-h-0 flex-1 overflow-y-auto",
+                              !showWelcome && "pt-10 [@media(max-height:34rem)]:pt-2",
+                            )
                           : "absolute inset-x-0 bottom-full"
                       }
                     >
@@ -4371,7 +4393,14 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
-                        {messengerAgent && activeProject ? (
+                        {showWelcome ? (
+                          <ChatWelcome
+                            thread={routeThreadRef}
+                            bot={homeBot}
+                            directory={botDirectory}
+                            start={startConversation}
+                          />
+                        ) : messengerAgent && activeProject ? (
                           <BotHomeHeading
                             environmentId={environmentId}
                             id={messengerAgent.id}

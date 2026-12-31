@@ -14407,5 +14407,10 @@
   "77b4e6020957541d": "I’m paused. My assignment was “{task}”",
   "7efec74ecc00eca3": "Open the task to check the teammate, branch and permissions.",
   "8e356b2f20c78051": "Start a coding project",
-  "8a7432faf27d731e": "Start a conversation"
+  "8a7432faf27d731e": "Start a conversation",
+  "1fdfd854b10d04b6": "Help me plan my week",
+  "4e2faf0bb6c3b6fd": "Help me research something",
+  "8bd15ad829892149": "Hi, I’m {name}. What can I take off your plate?",
+  "8ded4a95dc013093": "Where should we start?",
+  "b84c62a92f307bd1": "Create a bot or agent"
 }

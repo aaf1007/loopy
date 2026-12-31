@@ -542,6 +542,25 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   [data-timeline-end-gap] {
     height: 5px;
   }
+  .chat-welcome {
+    font-size: var(--chat-size);
+    line-height: 1.37;
+    p,
+    .chat-starters {
+      border-radius: 18px;
+      border-end-start-radius: 6px;
+    }
+    p {
+      padding: 9px 13.5px;
+      letter-spacing: -0.005em;
+    }
+    .chat-starters button {
+      border-radius: 10px;
+      span {
+        border-radius: 7px;
+      }
+    }
+  }
   [data-chat-stamp] {
     font-weight: 460;
     line-height: 20px;
