@@ -3347,6 +3347,114 @@ it("keeps the host account connected while allowing and revoking a single bot", 
   ]);
 });
 
+it("reviews only a current, addressed inbox message in a morning brief", async () => {
+  using _env = installFakeEnvironment([home], {
+    bots: directory(home.id),
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+    botBriefMail: true,
+  });
+  const account = "operator@example.invalid";
+  const key = "support";
+  const version = "google-1";
+  const source = {
+    kind: "mail",
+    key,
+    label: "Gmail",
+    revision: 1,
+    sample: false,
+    account,
+    botIds: [BOT_ID],
+    mail: [{ id: BOT_ID, send: true, saveDraft: false }],
+  } as const;
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.make({
+      version: "empty",
+      unavailable: false,
+      google: { version, unavailable: false },
+      sources: [source],
+    } satisfies BriefAccess),
+  );
+  const envelope = {
+    key,
+    version,
+    operation: "send",
+    to: "sam@example.invalid",
+    subject: "Invite follow-up",
+    from: account,
+  } as const;
+  const at = "2026-03-08T15:00:00.000Z";
+  const entry = {
+    id: "invite",
+    revision: 1,
+    source: key,
+    title: "White screen",
+    excerpt: "Invite expired",
+    at,
+  };
+  const draft = {
+    version: 9,
+    entry: entry.id,
+    entryRevision: 1,
+    source: { key, revision: 1 },
+    title: entry.title,
+    text: "Thanks for the report.",
+    review: false,
+    mail: { state: "review", envelope, botRevision: 1 },
+  } as const;
+  let changed = false;
+  using _apps = answerRpc(WS_METHODS.botsBriefApps, () =>
+    Effect.succeed({
+      observedAt: at,
+      version: "empty",
+      googleVersion: version,
+      entries: [{ ...entry, revision: changed ? 2 : 1 }],
+      decisions: [{ kind: "reply", entry: entry.id, source: key, related: [] }],
+      coverage: [{ key, state: "checked", lastSuccess: at, since: at }],
+      drafts: [{ ...draft, review: changed }],
+    } satisfies BriefAppsResult),
+  );
+  const writes: BriefDraftInput[] = [];
+  using _draft = answerRpc(WS_METHODS.botsBriefDraft, (input: BriefDraftInput) => {
+    writes.push(input);
+    return Effect.succeed({
+      ...draft,
+      mail: { ...draft.mail, state: "confirmed" },
+    } satisfies BriefDraft);
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${home.id}`);
+  await revealHomeTools();
+  const action = (name: string) => page.getByRole("button", { name, exact: true });
+  await action("Brief me").click();
+  await page.getByRole("checkbox", { name: /Gmail Mail/ }).click();
+  await action("Run once").click();
+  await page.getByText(entry.title, { exact: true }).first().click();
+  await expect.element(page.getByText(envelope.to)).toBeVisible();
+  await expect.element(page.getByText("Send this reply?")).toBeVisible();
+  await expect.element(action("Keep")).not.toBeInTheDocument();
+  expect(writes).toHaveLength(0);
+  await action("Send email").click();
+  await expect.element(page.getByText("Email sent.")).toBeVisible();
+  expect(writes).toEqual([
+    {
+      id: BOT_ID,
+      revision: 1,
+      version: 9,
+      entry: entry.id,
+      entryRevision: 1,
+      source: draft.source,
+      change: { type: "confirmMail", envelope, text: draft.text },
+    },
+  ]);
+  changed = true;
+  await action("Refresh").click();
+  await expect.element(page.getByText(/A newer reply arrived/)).toBeInTheDocument();
+  await expect.element(action("Send email")).not.toBeInTheDocument();
+  expect(writes).toHaveLength(1);
+});
+
 it("connects Google only when asked and keeps the chosen project", async () => {
   using _environment = installFakeEnvironment([home, projectWork], {
     bots: directory(home.id),

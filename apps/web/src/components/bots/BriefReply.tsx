@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { useGT } from "gt-react";
 import { formatHostTime, replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
@@ -11,10 +12,11 @@ import type {
   EnvironmentId,
   FixJob,
 } from "@t3tools/contracts";
+import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
-import { InboxReceipt } from "./InboxReply";
+import { InboxReceipt, InboxReply } from "./InboxReply";
 import { GmailReceipt } from "./GmailCard";
 import { Textarea } from "../ui/textarea";
 
@@ -133,7 +135,11 @@ export function BriefReply({
   const version = saved?.version ?? 0;
   const text = edit?.text ?? saved?.text ?? prompt;
   const conflict = !missingEdit && !!edit && edit.version !== version;
-  const incoming = missing || saved?.review || (!!edit && edit.entryRevision !== entry.revision);
+  const incoming =
+    missing ||
+    saved?.review ||
+    (saved && saved.entryRevision !== entry.revision) ||
+    (!!edit && edit.entryRevision !== entry.revision);
   const calendar = access.sources.find(
     (source) =>
       source.kind === "calendar" &&
@@ -164,6 +170,24 @@ export function BriefReply({
   const discarded = dismissed && !saved;
   const needsReview = !!(incoming || invalidated || calendarChanged) && reviewed !== reviewKey;
   const disabled = conflict || needsReview || saving || !text.trim();
+  const allowed = useAtomValue(serverEnvironment.botsBriefDraft.permissionAtom(environmentId));
+  const host = useEnvironment(environmentId);
+  const review =
+    isMail &&
+    saved?.mail?.state === "review" &&
+    !edit &&
+    !incoming &&
+    !saved.checkoutChecked &&
+    !saved.calendarContext &&
+    !invalidated &&
+    !calendarChanged &&
+    source?.kind === "mail" &&
+    !source.sample &&
+    source.revision === saved.source.revision &&
+    allowed &&
+    host?.entry.enabled &&
+    host.connection.phase === "connected" &&
+    host.serverConfig?.environment.capabilities.botBriefMail;
   const save = useAtomCommand(serverEnvironment.botsBriefDraft, { reportFailure: false });
   async function change(type: "keep" | "discard") {
     if (saving || conflict || (type === "keep" && (disabled || missing))) return;
@@ -279,7 +303,23 @@ export function BriefReply({
             )}
           </div>
         )}
-        {isMail && !receipt && !discarded && (
+        {review && (
+          <div data-messenger="work" className="team-calls">
+            <InboxReply
+              environmentId={environmentId}
+              lead={bot}
+              entry={entry}
+              source={source}
+              saved={saved}
+              onChange={(next) => {
+                setDismissed(!next);
+                setStatus(next ? "" : gt("Discarded"));
+                onChange(next);
+              }}
+            />
+          </div>
+        )}
+        {isMail && !receipt && !review && !discarded && (
           <>
             <label className="block text-xs font-medium">
               {gt("Private reply")}
