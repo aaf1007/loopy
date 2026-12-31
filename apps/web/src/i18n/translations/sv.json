@@ -14561,5 +14561,8 @@
   "45ebacb2add2c67e": "Minnesförslag ({count})",
   "d041b4c8f63b06b7": "Utkast · {text}",
   "652f9df22b4feac3": "Bas {base} · Revision {revision}",
-  "de4427f08282e3c8": "Du behöll kontrollen vid olika korrigeringar. {bot} kan komma ihåg den i det här projektet. När du sparar körs ingenting och behörigheterna ändras inte."
+  "de4427f08282e3c8": "Du behöll kontrollen vid olika korrigeringar. {bot} kan komma ihåg den i det här projektet. När du sparar körs ingenting och behörigheterna ändras inte.",
+  "1cd30f636889d2e1": "{runner} rapporterade godkända tester i tre chattar",
+  "53be0717c393b3de": "Chatt {number} · {count} godkända · {date}",
+  "ceae125830553b89": "Den sparade anteckningen vägleder framtida arbete i projektet. Den ger inga nya behörigheter."
 }

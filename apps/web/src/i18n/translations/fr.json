@@ -14554,5 +14554,8 @@
   "45ebacb2add2c67e": "Suggestions de mémorisation ({count})",
   "d041b4c8f63b06b7": "Brouillon · {text}",
   "652f9df22b4feac3": "Base {base} · Révision {revision}",
-  "de4427f08282e3c8": "Vous avez conservé cette vérification lors de plusieurs corrections. {bot} pourra la retrouver dans ce projet. L’enregistrement ne lance rien et ne modifie aucun accès."
+  "de4427f08282e3c8": "Vous avez conservé cette vérification lors de plusieurs corrections. {bot} pourra la retrouver dans ce projet. L’enregistrement ne lance rien et ne modifie aucun accès.",
+  "1cd30f636889d2e1": "{runner} a signalé des tests réussis dans trois discussions",
+  "53be0717c393b3de": "Discussion {number} · {count} réussis · {date}",
+  "ceae125830553b89": "Une fois enregistrée, cette note guidera le travail à venir dans ce projet. Elle n’accorde aucune autorisation supplémentaire."
 }

@@ -14554,5 +14554,8 @@
   "45ebacb2add2c67e": "Vorschläge fürs Gedächtnis ({count})",
   "d041b4c8f63b06b7": "Entwurf · {text}",
   "652f9df22b4feac3": "Basis {base} · Revision {revision}",
-  "de4427f08282e3c8": "Du hast diese Prüfung bei mehreren Korrekturen behalten. {bot} kann sie in diesem Projekt abrufen. Beim Speichern wird nichts ausgeführt und der Zugriff bleibt gleich."
+  "de4427f08282e3c8": "Du hast diese Prüfung bei mehreren Korrekturen behalten. {bot} kann sie in diesem Projekt abrufen. Beim Speichern wird nichts ausgeführt und der Zugriff bleibt gleich.",
+  "1cd30f636889d2e1": "{runner} meldete bestandene Tests in drei Chats",
+  "53be0717c393b3de": "Chat {number} · {count} bestanden · {date}",
+  "ceae125830553b89": "Der gespeicherte Hinweis gilt für künftige Arbeit in diesem Projekt. Er gewährt keine neuen Berechtigungen."
 }

@@ -6075,3 +6075,77 @@ it("keeps a Home team reply private and refuses to overwrite a newer edit from a
   );
   expect(app.router.state.location.pathname).toBe(homePath);
 });
+
+it("links each project procedure to the three source chats and locks scope while editing", async () => {
+  const lead = { ...scout(null), kind: "coding" as const, pending: 1 };
+  using _env = installFakeEnvironment([projectWork], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+    botMemorySearch: true,
+  });
+  const pass = (index: number) => ({
+    threadId: ThreadId.make("practice-" + index),
+    runId: RunId.make("test-" + index),
+    passedAt: "2026-12-31T08:00:00Z",
+    tests: index,
+  });
+  const note = {
+    id: "4eeb06b0-d3c8-4f0f-8b9f-1fdf0b6fe241",
+    version: "76cb1a20-4c91-41be-8248-149838501fc4",
+    text: "Run the affected tests.",
+    status: "suggested" as const,
+    projectId: PROJECT_ID,
+    sourceThreadId: pass(3).threadId,
+    updatedAt: pass(3).passedAt,
+    use: "always" as const,
+    procedure: { runner: "Vitest", evidence: [pass(3), pass(2), pass(1)] } as const,
+  };
+  using _read = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({ ...lead, soul: "QA", grants: [], notes: [note], memoryMode: "ask" as const }),
+  );
+  using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
+  const writes: BotWrite[] = [];
+  using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+    writes.push(input);
+    return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  await act(() =>
+    openBotPanel({
+      environmentId: ENVIRONMENT_ID,
+      botId: lead.id,
+      threadId: projectWork.id,
+      tab: "memory",
+    }),
+  );
+  const panel = page.getByRole("dialog", { name: lead.name });
+  await panel.getByText("Vitest reported passing tests in three chats").click();
+  for (const index of [1, 2, 3]) {
+    await expect
+      .element(
+        panel.getByRole("link", {
+          name: new RegExp("Chat " + (4 - index) + " · " + index + " passed"),
+        }),
+      )
+      .toHaveAttribute("href", `/${ENVIRONMENT_ID}/practice-${index}`);
+  }
+  await panel.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect.element(panel.getByRole("combobox", { name: "Memory scope" })).toBeDisabled();
+  const text = "Check changed views with Vitest.";
+  await panel.getByRole("textbox", { name: "What should this bot remember?" }).fill(text);
+  expect(writes).toHaveLength(0);
+  await panel.getByRole("button", { name: "Remember", exact: true }).click();
+  await vi.waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toMatchObject({
+    type: "memory",
+    change: {
+      version: note.version,
+      projectId: PROJECT_ID,
+      action: "remember",
+      text,
+      use: "always",
+    },
+  });
+  expect(writes[0]).not.toHaveProperty("change.procedure");
+  await act(() => openBotPanel(null));
+});

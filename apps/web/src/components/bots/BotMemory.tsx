@@ -120,7 +120,8 @@ export function BotMemory({
         semantic: gt("Similar meaning"),
         check: gt("Saved check"),
       }[reason];
-    const { text, projectId, version, sourceThreadId } = note;
+    const { text, projectId, version, procedure } = note;
+    const sourceThreadId = procedure ? null : note.sourceThreadId;
     return (
       <li key={version} className="space-y-1.5 border-b py-3 last:border-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -146,7 +147,7 @@ export function BotMemory({
             </span>
           )}
           {note.sourceMessageId && <span>{gt("From your message")}</span>}
-          {pending && !note.sourceMessageId && (
+          {pending && !note.sourceMessageId && !procedure && (
             <span>{gt("Suggested by {name}", { name: document.name })}</span>
           )}
           {sourceThreadId && (note.sourceMessageId || pending) && <span aria-hidden="true">·</span>}
@@ -165,6 +166,41 @@ export function BotMemory({
             ))}
         </div>
         <p className="max-h-48 overflow-y-auto text-sm wrap-anywhere whitespace-pre-wrap">{text}</p>
+        {procedure && (
+          <div className="space-y-1 text-xs text-muted-foreground">
+            <details>
+              <summary className="w-fit cursor-pointer font-medium text-foreground">
+                {gt("{runner} reported passing tests in three chats", { runner: procedure.runner })}
+              </summary>
+              <ul className="space-y-1 py-1">
+                {procedure.evidence.map((pass, index) => (
+                  <li key={pass.runId}>
+                    <Link
+                      to="/$environmentId/$threadId"
+                      params={buildThreadRouteParams(scopeThreadRef(environmentId, pass.threadId))}
+                      onClick={() => openBotPanel(null)}
+                      className="underline underline-offset-2"
+                    >
+                      {gt("Chat {number} · {count} passed · {date}", {
+                        number: index + 1,
+                        count: pass.tests,
+                        date: new Date(pass.passedAt).toLocaleString(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }),
+                      })}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+            {pending && (
+              <p>
+                {gt("Saving guides future work in this project. It grants no new permissions.")}
+              </p>
+            )}
+          </div>
+        )}
         {conflict && (
           <div className="space-y-1 rounded-lg bg-muted px-3 py-2 text-xs">
             <p className="font-medium">{gt("Compare with this saved note")}</p>
@@ -300,6 +336,7 @@ export function BotMemory({
         <div className="flex flex-wrap items-center gap-2">
           {!personalOnly && (
             <Select
+              disabled={!!document.notes.find((note) => note.version === draft.version)?.procedure}
               value={draft.projectId ?? ""}
               onValueChange={(value) => {
                 const project = projects.find((item) => item.id === value);

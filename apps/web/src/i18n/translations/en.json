@@ -14563,5 +14563,8 @@
   "45ebacb2add2c67e": "Memory suggestions ({count})",
   "d041b4c8f63b06b7": "Draft · {text}",
   "652f9df22b4feac3": "Base {base} · Revision {revision}",
-  "de4427f08282e3c8": "You kept this check in separate repairs. {bot} can recall it in this project. Saving it won’t run anything or change access."
+  "de4427f08282e3c8": "You kept this check in separate repairs. {bot} can recall it in this project. Saving it won’t run anything or change access.",
+  "1cd30f636889d2e1": "{runner} reported passing tests in three chats",
+  "53be0717c393b3de": "Chat {number} · {count} passed · {date}",
+  "ceae125830553b89": "Saving guides future work in this project. It grants no new permissions."
 }
