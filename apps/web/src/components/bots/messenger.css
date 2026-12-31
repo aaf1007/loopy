@@ -1838,6 +1838,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       width: calc(100cqw - 36px);
     }
   }
+  .messenger-list-item > svg:last-child:not(:only-child) {
+    color: var(--chat-faint);
+  }
   .profile-action {
     display: flex;
     justify-content: center;

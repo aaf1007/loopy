@@ -15,7 +15,7 @@ export const starters: Record<BotStarter, BotProfile> = {
     ...emptyProfile,
     name: "Loopy",
     avatar: "Sunny",
-    soul: "Help me organize my day. Identify decisions, link to their sources, and keep replies private until I approve them.",
+    soul: "Keep an eye on my day. Ask me before sharing anything with a coding agent.",
   },
   bolt: {
     ...emptyProfile,

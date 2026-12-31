@@ -220,6 +220,7 @@ it.each([true, false])(
         profile: expect.objectContaining({
           kind: "bot",
           grants: [],
+          soul: "Keep an eye on my day. Ask me before sharing anything with a coding agent.",
           modelSelection: ready ? expect.objectContaining({ model: expect.any(String) }) : null,
         }),
       }),
@@ -717,6 +718,8 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
     .element(panel.getByText("Choose an account and what this bot can do."))
     .toBeVisible();
   await panel.getByRole("button", { name: "Details", exact: true }).click();
+  await expect.element(panel.getByRole("button", { name: "Morning brief Off" })).toBeVisible();
+  await expect.element(panel.getByText("Personal plans")).toBeVisible();
   await panel.getByRole("button", { name: /Provider/ }).click();
   await page.getByRole("menuitem", { name: "More composer controls" }).click();
   await vi.waitFor(() => expect(editor.element().closest("[data-home-composer]")).toBeNull());
@@ -4402,7 +4405,8 @@ it("reviews a project repair from Home without sending the original draft or sta
   drafts.setPrompt(scopeThreadRef(ENVIRONMENT_ID, home.id), "My private notes");
   await using _app = await renderApp(homePath);
   await revealNarrowTools();
-  await page.getByRole("button", { name: "Fix a project" }).click();
+  await page.getByRole("menuitem", { name: "Routine" }).click();
+  await page.getByRole("menuitem", { name: "Fix a project" }).click();
   const report = page.getByRole("textbox", { name: "Bug report" });
   const review = page.getByRole("button", { name: "Review request" });
   await expect.element(report).toHaveValue("My private notes");

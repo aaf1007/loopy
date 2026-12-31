@@ -2,6 +2,7 @@ import {
   isCodingAgent,
   type BotDirectory,
   type BotSummary,
+  type EnvironmentId,
   type Teammate,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -30,8 +31,27 @@ import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief } from "./botPanel";
 import { closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
+import { useCanFix } from "./usePrivateFix";
 
 type Section = "details" | "memory" | "apps";
+
+function MorningStatus({ environmentId, botId }: { environmentId: EnvironmentId; botId: string }) {
+  const gt = useGT();
+  const available = useCanFix(environmentId);
+  const morning = useEnvironmentQuery(
+    available
+      ? serverEnvironment.morningReview({ environmentId, input: { kind: "home", id: botId } })
+      : null,
+  );
+  if (!available) return gt("Off");
+  if (morning.error) return gt("Unavailable");
+  if (!morning.isSuccess) return gt("Checking…");
+  const plan = morning.data?.restricted ?? morning.data?.plan;
+  if (plan?.owner.kind !== "home" || plan.owner.id !== botId) return gt("Off");
+  if (plan.state === "paused") return gt("Paused");
+  if (morning.data?.restricted || plan.state === "review") return gt("Needs approval");
+  return plan.state === "active" ? gt("Active") : gt("Off");
+}
 
 export function ChatProfile({
   conversation,
@@ -209,7 +229,7 @@ export function ChatProfile({
               {caps?.botTeams && (
                 <button
                   type="button"
-                  className="messenger-list-item min-h-10 bg-(--chat-tile)"
+                  className="messenger-list-item min-h-9.75 bg-(--chat-tile)"
                   onClick={() => showChatPanel(ref, { kind: "team", leadId: lead.id })}
                 >
                   {members.length > 0 && (
@@ -297,7 +317,12 @@ export function ChatProfile({
                       }}
                     >
                       <AlarmClockIcon size={18} />
-                      <span className="flex-1">{gt("Morning brief")}</span>
+                      <span className="flex flex-1 flex-col gap-0.5">
+                        {gt("Morning brief")}
+                        <span className="text-xs text-(--chat-faint)">
+                          <MorningStatus environmentId={environmentId} botId={lead.id} />
+                        </span>
+                      </span>
                       <ChevronRightIcon size={15} />
                     </button>
                   </div>
