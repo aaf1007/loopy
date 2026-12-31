@@ -1,5 +1,6 @@
 import { useGT } from "gt-react";
 
+import { BotSidebarFilter } from "../bots/BotSidebarFilter";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { canUseTranslucentSidebar } from "../sidebar/useSidebarTranslucency";
 import { Switch } from "../ui/switch";
@@ -51,11 +52,6 @@ export function BotSidebarRow() {
   const { botSidebar } = useScopedSettings();
   const update = useUpdateScopedSettings();
   const gt = useGT();
-  const labels = {
-    grouped: gt("Both groups"),
-    bots: gt("Bots only"),
-    agents: gt("Coding agents only"),
-  };
   return (
     <>
       <SettingsRow
@@ -72,28 +68,10 @@ export function BotSidebarRow() {
         <SettingsRow
           title={gt("Show in sidebar")}
           control={
-            <Select
-              value={botSidebar}
-              onValueChange={(value) => {
-                if (value === "grouped" || value === "bots" || value === "agents")
-                  update({ botSidebar: value });
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-full sm:w-48"
-                aria-label={gt("Show in sidebar")}
-              >
-                <SelectValue>{labels[botSidebar]}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {Object.entries(labels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+            <BotSidebarFilter
+              botSidebar={botSidebar}
+              change={(value) => update({ botSidebar: value })}
+            />
           }
         />
       )}
