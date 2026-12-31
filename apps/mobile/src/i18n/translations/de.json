@@ -6358,5 +6358,12 @@
   "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
   "2b266c2cf8ecb217": "Ergebnis ausgeblendet. Falls der Chat des Agenten archiviert wurde, stelle ihn wieder her, um das Ergebnis zu sehen.",
   "ce9a2b8f52af3d5c": "Ergebnis ausgeblendet. Der Bot- oder Projektzugriff hat sich geändert. Starte bei Bedarf eine neue Anfrage.",
-  "805fe7f0b74a8bb7": "Erneut prüfen"
+  "805fe7f0b74a8bb7": "Erneut prüfen",
+  "56945a03fe6d578f": "E-Mail prüfen",
+  "bd709fe6e1800d86": "Keine Bestätigung. Schau vor einem neuen Versuch in Gmail nach.",
+  "9a9e6ef356242c8a": "E-Mail gesendet.",
+  "b110d8e135f5cdc2": "Entwurf in Gmail gespeichert.",
+  "9afc136a6566c560": "Von",
+  "6b571e8616a566c8": "An",
+  "9e2b80d5721fc87e": "Betreff"
 }

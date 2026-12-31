@@ -612,3 +612,95 @@ it.each([null, ThreadId.make("saved")])(
     }
   },
 );
+
+const mailEnvelope = {
+  from: "my@example.invalid",
+  to: "sam@example.invalid",
+  key: source.key,
+  version: "v1",
+  subject: "Invite help",
+  operation: "send" as const,
+};
+const message = {
+  entry: "x",
+  source: { key: source.key, revision: 1 },
+  entryRevision: 1,
+  version: 4,
+  review: false,
+  title: "Message",
+  text: "Thanks for flagging this.",
+};
+function mailbox(
+  state: "unknown" | "confirmed" | "review",
+  operation: "send" | "saveDraft" = "send",
+) {
+  const view = setup();
+  const gmail = {
+    ...source,
+    sample: false,
+    account: mailEnvelope.from,
+    botIds: [bot.id],
+    mail: [{ id: bot.id, send: true, saveDraft: true }],
+  };
+  view.request.sources = [gmail];
+  view.request.projectIds = [];
+  view.request.access = {
+    sources: [gmail],
+    version: "a",
+    google: { unavailable: false, version: "v1" },
+    unavailable: false,
+  };
+  const saved = {
+    ...message,
+    mail: { state, envelope: { ...mailEnvelope, operation }, botRevision: bot.revision },
+  };
+  const result = { ...brief, googleVersion: "v1", drafts: [saved] };
+  host.botsBriefApps.mockResolvedValue(success(result));
+  view.render();
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  const show = () =>
+    act(() => root.render(<BriefResults brief={view.model} projects={[]} onEdit={view.onEdit} />));
+  const press = (label: string) =>
+    act(async () => {
+      const el = Array.from(node.querySelectorAll("button")).find((b) =>
+        b.textContent?.startsWith(label),
+      );
+      expect(el, label).toBeDefined();
+      el!.click();
+    });
+  return {
+    view,
+    node,
+    show,
+    press,
+    saved,
+    result,
+    [Symbol.dispose]() {
+      act(() => root.unmount());
+      view[Symbol.dispose]();
+    },
+  };
+}
+it.each([
+  ["confirmed", "send", "Email sent."],
+  ["confirmed", "saveDraft", "Draft saved in Gmail."],
+  ["unknown", "send", "No confirmation. Check Gmail before trying again."],
+] as const)("keeps the %s %s receipt out of the private editor", async (state, op, label) => {
+  using screen = mailbox(state, op);
+  const { view, show, press, node } = screen;
+  await act(async () => {
+    await view.model.run();
+  });
+  show();
+  expect(node.textContent).toContain(label);
+  await press("Message");
+  for (const value of [mailEnvelope.from, mailEnvelope.to, mailEnvelope.subject, message.text])
+    expect(node.textContent).toContain(value);
+  expect(node.textContent).not.toContain("Nothing is sent");
+  expect(node.querySelector("textarea")).toBeNull();
+  const policy = replyState(view.model.items[0]!, view.model.context!);
+  for (const type of ["keep", "discard"] as const)
+    expect(policy.change(type, "Unreviewed", policy.reviewKey)).toBeNull();
+  expect(host.botsBriefDraft).not.toHaveBeenCalled();
+});

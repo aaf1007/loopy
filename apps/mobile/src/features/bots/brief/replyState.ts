@@ -92,7 +92,14 @@ export function replyState(item: AppItem, context: ReplyContext) {
     !!saved?.checkoutChecked ||
     (!!proof && !proof.verified) ||
     (!!edit && edit.evidence !== (proof?.key ?? null));
-  const reviewKey = JSON.stringify([version, entryRevision, missing, calendarContext, proof?.key]);
+  const reviewKey = JSON.stringify([
+    version,
+    saved?.mail?.state,
+    entryRevision,
+    missing,
+    calendarContext,
+    proof?.key,
+  ]);
   const needsReview = !!(changed || scheduleChanged || missing || recheck);
 
   function localEdit(text: string): ReplyEdit {
@@ -114,6 +121,7 @@ export function replyState(item: AppItem, context: ReplyContext) {
     text: string,
     reviewed: string | null,
   ): BriefDraftInput | null {
+    if (saved?.mail && saved.mail.state !== "review") return null;
     if (conflict || (type === "discard" && !saved)) return null;
     if (type === "keep" && (missing || !text.trim() || (needsReview && reviewed !== reviewKey)))
       return null;

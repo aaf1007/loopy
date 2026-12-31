@@ -6352,5 +6352,12 @@
   "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
   "2b266c2cf8ecb217": "Resultado oculto. Si se archivó el chat del agente, restáuralo para ver el resultado.",
   "ce9a2b8f52af3d5c": "Resultado oculto. Cambió el acceso al bot o al proyecto. Si hace falta, inicia otra solicitud.",
-  "805fe7f0b74a8bb7": "Volver a comprobar"
+  "805fe7f0b74a8bb7": "Volver a comprobar",
+  "56945a03fe6d578f": "Revisar correo",
+  "bd709fe6e1800d86": "Sin confirmación. Revisa Gmail antes de volver a intentarlo.",
+  "9a9e6ef356242c8a": "Correo enviado.",
+  "b110d8e135f5cdc2": "Borrador guardado en Gmail.",
+  "9afc136a6566c560": "De",
+  "6b571e8616a566c8": "Para",
+  "9e2b80d5721fc87e": "Asunto"
 }

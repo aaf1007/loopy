@@ -6352,5 +6352,12 @@
   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
   "2b266c2cf8ecb217": "Resultado oculto. Se a conversa do agente foi arquivada, restaure-a para ver o resultado.",
   "ce9a2b8f52af3d5c": "Resultado oculto. O acesso ao bot ou ao projeto mudou. Se necessário, inicie outra solicitação.",
-  "805fe7f0b74a8bb7": "Verificar novamente"
+  "805fe7f0b74a8bb7": "Verificar novamente",
+  "56945a03fe6d578f": "Revisar e-mail",
+  "bd709fe6e1800d86": "Sem confirmação. Confira o Gmail antes de tentar novamente.",
+  "9a9e6ef356242c8a": "E-mail enviado.",
+  "b110d8e135f5cdc2": "Rascunho salvo no Gmail.",
+  "9afc136a6566c560": "De",
+  "6b571e8616a566c8": "Para",
+  "9e2b80d5721fc87e": "Assunto"
 }

@@ -6358,5 +6358,12 @@
   "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
   "2b266c2cf8ecb217": "Resultatet är dolt. Om agentens chatt har arkiverats kan du återställa den för att se resultatet.",
   "ce9a2b8f52af3d5c": "Resultatet är dolt. Åtkomsten till boten eller projektet har ändrats. Starta en ny begäran vid behov.",
-  "805fe7f0b74a8bb7": "Kontrollera igen"
+  "805fe7f0b74a8bb7": "Kontrollera igen",
+  "56945a03fe6d578f": "Granska mejl",
+  "bd709fe6e1800d86": "Ingen bekräftelse. Kontrollera Gmail innan du försöker igen.",
+  "9a9e6ef356242c8a": "Mejlet har skickats.",
+  "b110d8e135f5cdc2": "Utkastet har sparats i Gmail.",
+  "9afc136a6566c560": "Från",
+  "6b571e8616a566c8": "Till",
+  "9e2b80d5721fc87e": "Ämne"
 }

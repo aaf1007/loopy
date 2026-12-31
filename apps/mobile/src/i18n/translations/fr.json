@@ -6352,5 +6352,12 @@
   "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
   "2b266c2cf8ecb217": "Résultat masqué. Si la conversation de l’agent a été archivée, restaurez-la pour voir le résultat.",
   "ce9a2b8f52af3d5c": "Résultat masqué. L’accès au bot ou au projet a changé. Au besoin, créez une demande.",
-  "805fe7f0b74a8bb7": "Vérifier à nouveau"
+  "805fe7f0b74a8bb7": "Vérifier à nouveau",
+  "56945a03fe6d578f": "Vérifier l’e-mail",
+  "bd709fe6e1800d86": "Aucune confirmation. Vérifiez Gmail avant de réessayer.",
+  "9a9e6ef356242c8a": "E-mail envoyé.",
+  "b110d8e135f5cdc2": "Brouillon enregistré dans Gmail.",
+  "9afc136a6566c560": "De",
+  "6b571e8616a566c8": "À",
+  "9e2b80d5721fc87e": "Objet"
 }

@@ -28,6 +28,17 @@ export function BriefAppCard(props: Props) {
   const times = appTimes(context);
   const { source, saved, entry, related, edit } = item;
   const [open, setOpen] = useState(!!edit);
+  const mail = saved?.mail;
+  const receipt = mail && mail.state !== "review";
+  const status = mail
+    ? mail.state === "review"
+      ? gt("Review email")
+      : mail.state === "unknown"
+        ? gt("No confirmation. Check Gmail before trying again.")
+        : mail.envelope.operation === "send"
+          ? gt("Email sent.")
+          : gt("Draft saved in Gmail.")
+    : null;
   const title = entry?.title ?? saved?.title ?? gt("Private reply");
   const date = (at: string) => briefDate(at, times);
   const when = (event: NonNullable<AppItem["entry"]>) =>
@@ -49,9 +60,20 @@ export function BriefAppCard(props: Props) {
       >
         <View className="flex-1 gap-1">
           <Text className="font-t3-medium text-base">{title}</Text>
+          {status && (
+            <Text
+              className={
+                mail?.state === "unknown"
+                  ? "text-sm font-t3-medium text-warning-foreground"
+                  : "text-sm font-t3-medium"
+              }
+            >
+              {status}
+            </Text>
+          )}
           <Text className="text-sm text-foreground-muted">
-            {edit ? gt("Unsaved reply") : saved ? gt("Kept reply") : source.label}
-            {" · "}
+            {!status && (edit ? gt("Unsaved reply") : saved ? gt("Kept reply") : source.label)}
+            {!status && " · "}
             {entry ? when(entry) : gt("Message unavailable")}
           </Text>
           {entry?.meeting && (
@@ -90,7 +112,34 @@ export function BriefAppCard(props: Props) {
               {record.entry.excerpt ? <Text>{record.entry.excerpt}</Text> : null}
             </View>
           ))}
-          {source.kind === "mail" && <ReplyEditor {...props} />}
+          {mail && saved && (
+            <View className="gap-2 rounded-2xl bg-subtle p-3">
+              <Text selectable>
+                {gt("From")} · {mail.envelope.from}
+              </Text>
+              <Text selectable>
+                {gt("To")} · {mail.envelope.to}
+              </Text>
+              <Text selectable>
+                {gt("Subject")} · {mail.envelope.subject}
+              </Text>
+              <Text selectable className="text-base">
+                {saved.text}
+              </Text>
+            </View>
+          )}
+          {receipt && edit && (
+            <View className="gap-2">
+              <Text className="font-t3-medium">{gt("Unsaved reply")}</Text>
+              <Text selectable>{edit.text}</Text>
+              <Button
+                label={gt("Use latest")}
+                disabled={props.busy}
+                onPress={() => props.onEdit(item, null)}
+              />
+            </View>
+          )}
+          {source.kind === "mail" && !receipt && <ReplyEditor {...props} />}
         </View>
       )}
     </View>

@@ -6360,5 +6360,12 @@
   "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
   "2b266c2cf8ecb217": "Result hidden. If the worker chat was archived, restore it to see the result.",
   "ce9a2b8f52af3d5c": "Result hidden. Bot or project access changed. Start a new request if needed.",
-  "805fe7f0b74a8bb7": "Check again"
+  "805fe7f0b74a8bb7": "Check again",
+  "56945a03fe6d578f": "Review email",
+  "bd709fe6e1800d86": "No confirmation. Check Gmail before trying again.",
+  "9a9e6ef356242c8a": "Email sent.",
+  "b110d8e135f5cdc2": "Draft saved in Gmail.",
+  "9afc136a6566c560": "From",
+  "6b571e8616a566c8": "To",
+  "9e2b80d5721fc87e": "Subject"
 }
