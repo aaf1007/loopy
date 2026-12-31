@@ -14594,5 +14594,6 @@
   "41a251ee7f56e08f": "Skapa en kodagent",
   "06f1defa53ce3368": "Jag kan hjälpa dig att svara eller be en kodagent att titta på det.",
   "e5fe420a5ae69a33": "{sender} skrev om ”{subject}”.",
-  "1088710ce688af02": "Den här översikten läser Gmail och Kalender via Codex på {host}. Det krävs ditt godkännande för att spara ett utkast i Gmail eller skicka e-post."
+  "1088710ce688af02": "Den här översikten läser Gmail och Kalender via Codex på {host}. Det krävs ditt godkännande för att spara ett utkast i Gmail eller skicka e-post.",
+  "a7ce97fdfdedd28c": "Osparat svar"
 }

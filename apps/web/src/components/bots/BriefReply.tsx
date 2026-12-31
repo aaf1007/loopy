@@ -14,6 +14,7 @@ import type {
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
+import { GmailReceipt } from "./GmailCard";
 import { Textarea } from "../ui/textarea";
 
 type LocalEdit = {
@@ -94,6 +95,7 @@ export function BriefReply({
   onChange: (draft: BriefDraft | null) => void;
 }) {
   const gt = useGT();
+  const receipt = saved?.mail && saved.mail.state !== "review" ? saved.mail : undefined;
   const missing = missingEdit || saved?.missing;
   const source = access.sources.find((s) => s.key === entry.source);
   const others = decision.related.flatMap((ref) =>
@@ -250,7 +252,23 @@ export function BriefReply({
             )}
           </div>
         ))}
-        {isMail && !discarded && (
+        {receipt && saved && (
+          <div data-messenger="work" className="team-calls">
+            <GmailReceipt delivery={receipt} text={saved.text} />
+            {edit && (
+              <div className="space-y-2 text-xs">
+                <strong>{gt("Unsaved reply")}</strong>
+                <blockquote className="border-s-2 border-border ps-2 whitespace-pre-wrap wrap-anywhere">
+                  {edit.text}
+                </blockquote>
+                <Button size="pill" variant="outline" onClick={() => onEdit(null)}>
+                  {gt("Use latest")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {isMail && !receipt && !discarded && (
           <>
             <label className="block text-xs font-medium">
               {gt("Private reply")}
@@ -369,7 +387,7 @@ export function BriefReply({
             {gt("New draft")}
           </Button>
         )}
-        {status && !conflict && !needsReview && (
+        {status && !receipt && !conflict && !needsReview && (
           <p role="status" className="text-xs">
             {status}
           </p>

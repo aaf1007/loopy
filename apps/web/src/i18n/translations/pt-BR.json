@@ -14587,5 +14587,6 @@
   "41a251ee7f56e08f": "Criar um agente de programação",
   "06f1defa53ce3368": "Posso ajudar você a responder ou pedir a um agente de programação que dê uma olhada.",
   "e5fe420a5ae69a33": "{sender} escreveu sobre “{subject}”.",
-  "1088710ce688af02": "Este resumo consulta o Gmail e a Agenda pelo Codex em {host}. Salvar um rascunho no Gmail ou enviar um e-mail requer sua aprovação."
+  "1088710ce688af02": "Este resumo consulta o Gmail e a Agenda pelo Codex em {host}. Salvar um rascunho no Gmail ou enviar um e-mail requer sua aprovação.",
+  "a7ce97fdfdedd28c": "Resposta não salva"
 }

@@ -4,30 +4,10 @@ import { useGT } from "gt-react";
 import { CheckCheckIcon, ChevronDownIcon, CircleAlertIcon, ClockIcon } from "lucide-react";
 import { AppMark } from "./AppMark";
 
-export function GmailCard({
-  delivery,
-  text,
-  account,
-  pending,
-  confirm,
-  edit,
-  discard,
-  check,
-}: {
-  delivery: GmailDelivery;
-  text: string;
-  account: GmailAccount | null;
-  pending: boolean;
-  confirm: () => void;
-  edit: () => void;
-  discard: () => void;
-  check: (() => void) | undefined;
-}) {
+type Content = { delivery: GmailDelivery; text: string };
+function EmailBody({ delivery: { envelope }, text }: Content) {
   const gt = useGT();
-  const { envelope, state } = delivery;
-  const sending = envelope.operation === "send";
-  const valid = canDeliver(account, envelope);
-  const body = (
+  return (
     <div className="team-mail-body">
       <div>
         <span>{gt("From")}</span>
@@ -44,6 +24,13 @@ export function GmailCard({
       <p dir="auto">{text}</p>
     </div>
   );
+}
+
+export function GmailReceipt({ delivery, text, pending = false }: Content & { pending?: boolean }) {
+  const gt = useGT();
+  const { state, envelope } = delivery;
+  const sending = envelope.operation === "send";
+  const body = <EmailBody delivery={delivery} text={text} />;
   if (state === "unknown") {
     const Icon = pending ? ClockIcon : CircleAlertIcon;
     return (
@@ -77,13 +64,40 @@ export function GmailCard({
       </details>
     );
   }
+  return null;
+}
+
+export function GmailCard({
+  delivery,
+  text,
+  account,
+  pending,
+  confirm,
+  edit,
+  discard,
+  check,
+}: {
+  delivery: GmailDelivery;
+  text: string;
+  account: GmailAccount | null;
+  pending: boolean;
+  confirm: () => void;
+  edit: () => void;
+  discard: () => void;
+  check: (() => void) | undefined;
+}) {
+  const gt = useGT();
+  const { envelope, state } = delivery;
+  const sending = envelope.operation === "send";
+  const valid = canDeliver(account, envelope);
+  if (state !== "review") return <GmailReceipt delivery={delivery} text={text} pending={pending} />;
   return (
     <div className="team-mail">
       <div className="flex items-center gap-2.25">
         <AppMark app="gmail" size={19} />
         <strong>{sending ? gt("Send this reply?") : gt("Save this draft in Gmail?")}</strong>
       </div>
-      {body}
+      <EmailBody delivery={delivery} text={text} />
       {!valid && (
         <p className="messenger-note" role="status">
           {gt("Access changed. Check the account and review again.")}

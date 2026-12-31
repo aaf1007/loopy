@@ -131,3 +131,47 @@ it("keeps ordinary replies usable without a checkout", async () => {
   await screen.getByText(entry.title).first().click();
   await expect.element(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
 });
+
+const envelope = {
+  key: source.key,
+  from: "qa@example.invalid",
+  to: "customer@example.invalid",
+  subject: "Order",
+  version: "v1",
+  operation: "send" as const,
+};
+it.each(["unknown", "confirmed"] as const)(
+  "shows a %s Gmail receipt instead of offering to edit a sent reply",
+  async (state) => {
+    const draft = { ...saved, mail: { state, envelope, botRevision: 1 } };
+    await using screen = await render(<Reply draft={draft} />);
+    await screen.getByText(entry.title).first().click();
+    await expect.element(screen.getByText(/Only on this host/)).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("textbox", { name: "Private reply" }))
+      .not.toBeInTheDocument();
+    for (const name of ["Keep", "Discard", "Send email", "Save in Gmail"])
+      await expect
+        .element(screen.getByRole("button", { name, exact: true }))
+        .not.toBeInTheDocument();
+    if (state === "confirmed") await screen.getByText("Email sent.", { exact: true }).click();
+    else await expect.element(screen.getByText(/No confirmation/)).toBeVisible();
+    await expect.element(screen.getByText(envelope.to)).toBeVisible();
+    await expect.element(screen.getByText(text)).toBeVisible();
+  },
+);
+
+it("keeps a local edit available for copying if a receipt arrives during editing", async () => {
+  await using screen = await render(<Reply draft={saved} />);
+  await screen.getByText(entry.title).first().click();
+  await screen.getByRole("textbox", { name: "Private reply" }).fill("My unfinished edit");
+  await screen.rerender(
+    <Reply draft={{ ...saved, mail: { state: "confirmed", envelope, botRevision: 1 } }} />,
+  );
+  await expect.element(screen.getByText("Email sent.")).toBeVisible();
+  await expect.element(screen.getByText("My unfinished edit")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Keep" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Use latest" }).click();
+  await expect.element(screen.getByText("My unfinished edit")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Email sent.")).toBeVisible();
+});
