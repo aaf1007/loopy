@@ -279,6 +279,10 @@
       "types": "./src/botJobs.ts",
       "default": "./src/botJobs.ts"
     },
+    "./bot-memory-review": {
+      "types": "./src/botMemoryReview.ts",
+      "default": "./src/botMemoryReview.ts"
+    },
     "./bot-mascots": {
       "types": "./src/botMascots.ts",
       "default": "./src/botMascots.ts"
