@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { useState } from "react";
 import { useStopTeam } from "./useTeamConversation";
 import { activeTeam, closeChatPanel, showChatPanel, useChatPanel } from "./chatDock";
+import { SharedQuote } from "./SharedReply";
 import { TeamReceipt } from "./TeamReceipt";
 import { TeamRequestDialog } from "./TeamRequestDialog";
 import { useBots } from "./useBots";
@@ -64,6 +65,30 @@ export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamI
         }
       />
 
+      {item.excerpts?.map((excerpt) => {
+        const member = item.plan.members.find((m) => m.id === excerpt.memberId);
+        return (
+          member && (
+            <div className="mt-3.5" key={JSON.stringify([member.id, excerpt.id])}>
+              <SharedQuote
+                environmentId={environmentId}
+                memberId={member.id}
+                name={member.name}
+                edited={excerpt.edited}
+                text={excerpt.text}
+                onOpen={() =>
+                  showChatPanel(thread, {
+                    kind: "team-side",
+                    leadId,
+                    jobId: id,
+                    memberId: member.id,
+                  })
+                }
+              />
+            </div>
+          )
+        );
+      })}
       {again && lead && (
         <TeamRequestDialog
           parent={thread}

@@ -1,4 +1,4 @@
-import type { AssignmentChat, EnvironmentId } from "@t3tools/contracts";
+import type { AssignmentChat, EnvironmentId, TeamQuestionTarget } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -17,7 +17,7 @@ export function SideReview({
   close,
 }: {
   environmentId: EnvironmentId;
-  target: AssignmentChat;
+  target: AssignmentChat | { question: TeamQuestionTarget; leadId: string };
   lead: string;
   name: string;
   destination: string;
@@ -30,17 +30,25 @@ export function SideReview({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const share = useAtomCommand(serverEnvironment.botsSideShare, { reportFailure: false });
+  const shareTeam = useAtomCommand(serverEnvironment.botsTeamAction, { reportFailure: false });
   const approved = text.trim();
   const valid = approved.length > 0 && approved.length <= 2200;
-  const { member } = target.assignment;
+  const memberId = "question" in target ? target.question.memberId : target.assignment.member?.id;
+  const leadId = "question" in target ? target.leadId : target.assignment.lead.id;
   async function submit() {
     if (pending || !valid) return;
     setFailed(false);
     setPending(true);
-    const result = await share({
-      environmentId,
-      input: { target, id: selection.id, text: approved },
-    });
+    const result =
+      "question" in target
+        ? await shareTeam({
+            environmentId,
+            input: { action: "share", target: target.question, id: selection.id, text: approved },
+          })
+        : await share({
+            environmentId,
+            input: { target, id: selection.id, text: approved },
+          });
     if (result._tag === "Success") return close();
     setPending(false);
     setFailed(true);
@@ -63,8 +71,8 @@ export function SideReview({
         >
           <fieldset className="messenger-creation min-w-0" disabled={pending}>
             <div className="flex items-center gap-2.25">
-              {member ? (
-                <BotBadge environmentId={environmentId} id={member.id} size={26} />
+              {memberId ? (
+                <BotBadge environmentId={environmentId} id={memberId} size={26} />
               ) : (
                 <BotAvatar avatar="Sunny" size={26} />
               )}
@@ -72,7 +80,7 @@ export function SideReview({
                 {name}
               </span>
               <ArrowRightIcon size={15} className="shrink-0" />
-              <BotBadge environmentId={environmentId} id={target.assignment.lead.id} size={26} />
+              <BotBadge environmentId={environmentId} id={leadId} size={26} />
               <span className="truncate" dir="auto">
                 {lead}
               </span>

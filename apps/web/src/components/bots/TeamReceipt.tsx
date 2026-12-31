@@ -199,6 +199,7 @@ export function TeamReceipt({
       )}
       {!active &&
         !folded &&
+        (!job.review || expanded === true) &&
         roster.map(
           ({ member, step }) =>
             step?.result && (

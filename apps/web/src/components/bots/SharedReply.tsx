@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OrchestrationV2TurnItem, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, OrchestrationV2TurnItem, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { use } from "react";
@@ -29,7 +29,33 @@ export function SharedReply({
   );
   const member = task?.botAssignment?.member;
   const name = source.name ?? gt("Subagent");
-  const link = canOpen && task?.childThreadId;
+  return (
+    <SharedQuote
+      environmentId={parent.environmentId}
+      memberId={member?.id}
+      name={name}
+      edited={source.edited}
+      text={text}
+      onOpen={canOpen && task?.childThreadId ? () => open(task) : undefined}
+    />
+  );
+}
+export function SharedQuote({
+  environmentId,
+  memberId,
+  name,
+  edited,
+  text,
+  onOpen,
+}: {
+  environmentId: EnvironmentId;
+  memberId: string | undefined;
+  name: string;
+  edited: boolean;
+  text: string;
+  onOpen: (() => void) | undefined;
+}) {
+  const gt = useGT();
   return (
     <div
       data-side-share=""
@@ -37,21 +63,21 @@ export function SharedReply({
     >
       <button
         type="button"
-        disabled={!link}
+        disabled={!onOpen}
         className="mb-1.25 flex max-w-full items-center gap-1.5 text-xs text-muted-foreground enabled:cursor-pointer enabled:hover:text-foreground in-data-bot-chat:text-(--chat-sub) in-data-bot-chat:enabled:hover:text-(--chat-ink)"
-        onClick={() => task && open(task)}
+        onClick={onOpen}
       >
-        {member ? (
-          <BotBadge environmentId={parent.environmentId} id={member.id} size={16} />
+        {memberId ? (
+          <BotBadge environmentId={environmentId} id={memberId} size={16} />
         ) : (
           <BotAvatar avatar="Sunny" size={16} />
         )}
         <span className="truncate">
-          {source.edited
+          {edited
             ? gt("Shared from {name} · edited by you", { name })
             : gt("Shared from {name}", { name })}
         </span>
-        {link && <ChevronRightIcon size={13} className="shrink-0" />}
+        {onOpen && <ChevronRightIcon size={13} className="shrink-0" />}
       </button>
       <p dir="auto" className="whitespace-pre-wrap">
         {text}

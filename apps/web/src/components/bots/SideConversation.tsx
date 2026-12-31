@@ -9,14 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { useGT } from "gt-react";
-import {
-  BookmarkIcon,
-  CheckIcon,
-  CornerUpRightIcon,
-  FlaskConicalIcon,
-  LockKeyholeIcon,
-  PlayIcon,
-} from "lucide-react";
+import { CornerUpRightIcon, FlaskConicalIcon, LockKeyholeIcon, PlayIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { useResumeAssignment } from "./useResumeAssignment";
 import { randomUUID } from "~/lib/utils";
@@ -27,6 +20,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNoteDialog } from "./MemberNoteDialog";
 import { useSideDraft, type Draft } from "./sideDraft";
+import { SideActions } from "./SideActions";
 import { SideLog, SideComposer, useSideScroll } from "./SideControls";
 import { SideReview } from "./SideReview";
 
@@ -200,33 +194,14 @@ export function SideConversation({
                 </div>
               )}
               {excerpt && !readOnly && canShare && (
-                <div className="side-actions">
-                  {message.shared ? (
-                    <span role="status">
-                      <CheckIcon size={13} />
-                      {gt("Shared with {name}", { name: lead })}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!ready}
-                      onClick={() => select({ id: message.id, text: excerpt })}
-                    >
-                      <CornerUpRightIcon size={13} />
-                      {gt("Share with {name}", { name: lead })}
-                    </button>
-                  )}
-                  {member && canSave && (
-                    <button
-                      type="button"
-                      disabled={!ready}
-                      onClick={() => setBookmark(excerpt)}
-                      aria-label={gt("Save a note for {name}", { name: member.name })}
-                    >
-                      <BookmarkIcon size={14} />
-                    </button>
-                  )}
-                </div>
+                <SideActions
+                  lead={lead}
+                  name={member?.name ?? name}
+                  shared={message.shared === true}
+                  disabled={!ready}
+                  share={() => select({ id: message.id, text: excerpt })}
+                  save={member && canSave ? () => setBookmark(excerpt) : undefined}
+                />
               )}
             </Fragment>
           );
