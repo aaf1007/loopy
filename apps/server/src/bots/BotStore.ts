@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ServerConfig } from "../config.ts";
+import { removeEmptyDirectory } from "../vcs/removeEmptyDirectory.ts";
 
 const Id = Schema.String.check(Schema.isUUID());
 const StoredProfile = Schema.Struct({
@@ -103,8 +104,14 @@ export const makeBotStore = Effect.gen(function* () {
         ),
       { concurrency: 4 },
     );
-  const removeNoteFile = (id: string, version: string) =>
-    fs.remove(path.join(directory, id, version, "MEMORY.md"), { force: true });
+  const removeNoteFile = Effect.fn("BotStore.removeNoteFile")(function* (
+    id: string,
+    version: string,
+  ) {
+    const folder = path.join(directory, id, version);
+    yield* fs.remove(path.join(folder, "MEMORY.md"), { force: true });
+    yield* removeEmptyDirectory(folder).pipe(Effect.ignore);
+  });
   const finishDeletion = Effect.fn("BotStore.finishDeletion")(
     function* (id: string, version: string) {
       yield* removeNoteFile(id, version);
