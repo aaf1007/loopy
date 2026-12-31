@@ -2851,6 +2851,42 @@ it.effect(
             });
           });
         yield* send(1);
+        const nodeId = idAllocator.derive.rootNode({ runId: turns[0]!.runId });
+        const share = (ordinal: number, leadId: string, message: string) =>
+          Effect.gen(function* () {
+            yield* eventSink.write({
+              events: [
+                {
+                  id: yield* idAllocator.allocate.event({ threadId, providerSessionId }),
+                  type: "turn-item.updated",
+                  threadId,
+                  nodeId,
+                  occurredAt: now,
+                  payload: {
+                    threadId,
+                    id: TurnItemId.make("side-share:" + ordinal),
+                    nodeId,
+                    ordinal,
+                    runId: null,
+                    providerThreadId: null,
+                    providerTurnId: null,
+                    nativeItemRef: null,
+                    parentItemId: null,
+                    status: "completed",
+                    title: null,
+                    startedAt: now,
+                    completedAt: now,
+                    updatedAt: now,
+                    type: "system_notice",
+                    sideShare: { taskId: nodeId, leadId, edited: true },
+                    message,
+                  },
+                },
+              ],
+            });
+          });
+        yield* share(1, bot.id, "Only the release report");
+        yield* share(2, "1edffe09-1dd5-40e3-9800-310b9d7ae72a", "Other lead only");
         const updated = yield* service.write({
           type: "update",
           ...bot,
@@ -2861,6 +2897,10 @@ it.effect(
         assert.strictEqual(turns[0]!.appContext?.[0]?.key, "existing");
         assert.include(turns[0]!.appContext![1]!.text, profile.soul);
         assert.include(turns[1]!.appContext![1]!.text, "Summarize in bullets.");
+        const shared = turns[1]!.appContext!.map((part) => part.text).join("\n");
+        assert.include(shared, "Only the release report");
+        assert.notInclude(shared, "Other lead only");
+        assert.notInclude(turns[1]!.message.text, "Only the release report");
         assert.notInclude(turns[1]!.appContext![1]!.text, profile.soul);
         yield* service.write({ type: "enable", ...updated, enabled: false });
         assert.include((yield* send(3).pipe(Effect.flip)).message, "disabled");
