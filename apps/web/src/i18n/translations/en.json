@@ -14489,5 +14489,12 @@
   "2694183e8e1534cd": "Check that the Git project is available and there’s no request waiting for approval.",
   "87041ab9ce4b265d": "Open in Code",
   "2b266c2cf8ecb217": "Result hidden. If the worker chat was archived, restore it to see the result.",
-  "ce9a2b8f52af3d5c": "Result hidden. Bot or project access changed. Start a new request if needed."
+  "ce9a2b8f52af3d5c": "Result hidden. Bot or project access changed. Start a new request if needed.",
+  "15fc1303e50f8efc": "Each teammate gets one brief. {name} reviews the results. Your other chats and accounts stay private.",
+  "e5a1b9ea7aa5a524": "Coding agent · {project} · Read only",
+  "245bff0eb576541a": "Bot · Draft only",
+  "50db86d685126429": "Assignment for {name}",
+  "1f50233f82902f63": "What should {name} do?",
+  "317fc8a1d2de5c26": "No file edits, sends or publishing.",
+  "ab3aced2e3d7ae75": "Share & start"
 }

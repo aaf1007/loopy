@@ -14475,5 +14475,12 @@
   "2694183e8e1534cd": "Comprueba que el proyecto de Git esté disponible y que no haya otra solicitud pendiente de aprobación.",
   "87041ab9ce4b265d": "Abrir en Código",
   "2b266c2cf8ecb217": "Resultado oculto. Si se archivó el chat del agente, restáuralo para ver el resultado.",
-  "ce9a2b8f52af3d5c": "Resultado oculto. Cambió el acceso al bot o al proyecto. Si hace falta, inicia otra solicitud."
+  "ce9a2b8f52af3d5c": "Resultado oculto. Cambió el acceso al bot o al proyecto. Si hace falta, inicia otra solicitud.",
+  "15fc1303e50f8efc": "Cada integrante recibe una tarea. {name} revisa los resultados. Tus otros chats y cuentas siguen siendo privados.",
+  "e5a1b9ea7aa5a524": "Agente de programación · {project} · Solo lectura",
+  "245bff0eb576541a": "Bot · Solo borrador",
+  "50db86d685126429": "Tarea para {name}",
+  "1f50233f82902f63": "¿Qué debe hacer {name}?",
+  "317fc8a1d2de5c26": "No se editarán archivos ni se enviará o publicará nada.",
+  "ab3aced2e3d7ae75": "Compartir e iniciar"
 }

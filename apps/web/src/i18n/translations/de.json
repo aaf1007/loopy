@@ -14480,5 +14480,12 @@
   "2694183e8e1534cd": "Prüfe, ob das Git-Projekt verfügbar ist und keine Anfrage auf Freigabe wartet.",
   "87041ab9ce4b265d": "In Code öffnen",
   "2b266c2cf8ecb217": "Ergebnis ausgeblendet. Falls der Chat des Agenten archiviert wurde, stelle ihn wieder her, um das Ergebnis zu sehen.",
-  "ce9a2b8f52af3d5c": "Ergebnis ausgeblendet. Der Bot- oder Projektzugriff hat sich geändert. Starte bei Bedarf eine neue Anfrage."
+  "ce9a2b8f52af3d5c": "Ergebnis ausgeblendet. Der Bot- oder Projektzugriff hat sich geändert. Starte bei Bedarf eine neue Anfrage.",
+  "15fc1303e50f8efc": "Jedes Teammitglied bekommt einen Auftrag. {name} prüft die Ergebnisse. Deine anderen Chats und Konten bleiben privat.",
+  "e5a1b9ea7aa5a524": "Programmieragent · {project} · Nur lesen",
+  "245bff0eb576541a": "Bot · Nur Entwurf",
+  "50db86d685126429": "Auftrag für {name}",
+  "1f50233f82902f63": "Was soll {name} tun?",
+  "317fc8a1d2de5c26": "Keine Dateiänderungen, kein Versand, keine Veröffentlichung.",
+  "ab3aced2e3d7ae75": "Teilen und starten"
 }

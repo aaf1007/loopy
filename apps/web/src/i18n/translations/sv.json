@@ -14487,5 +14487,12 @@
   "2694183e8e1534cd": "Kontrollera att Git-projektet är tillgängligt och att ingen begäran väntar på godkännande.",
   "87041ab9ce4b265d": "Öppna i Kod",
   "2b266c2cf8ecb217": "Resultatet är dolt. Om agentens chatt har arkiverats kan du återställa den för att se resultatet.",
-  "ce9a2b8f52af3d5c": "Resultatet är dolt. Åtkomsten till boten eller projektet har ändrats. Starta en ny begäran vid behov."
+  "ce9a2b8f52af3d5c": "Resultatet är dolt. Åtkomsten till boten eller projektet har ändrats. Starta en ny begäran vid behov.",
+  "15fc1303e50f8efc": "Varje medlem får ett uppdrag. {name} granskar resultaten. Dina andra chattar och konton förblir privata.",
+  "e5a1b9ea7aa5a524": "Kodagent · {project} · Skrivskyddat",
+  "245bff0eb576541a": "Bot · Endast utkast",
+  "50db86d685126429": "Uppdrag för {name}",
+  "1f50233f82902f63": "Vad ska {name} göra?",
+  "317fc8a1d2de5c26": "Inga filändringar, utskick eller publiceringar.",
+  "ab3aced2e3d7ae75": "Dela och starta"
 }

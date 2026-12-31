@@ -1941,3 +1941,43 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+.team-brief {
+  & + & {
+    margin-top: 6px;
+  }
+  .messenger-list-item {
+    gap: 11px;
+    padding: 10px 5px;
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+  .team-target {
+    line-height: 1.35;
+  }
+  .team-choice {
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border: 1px solid var(--chat-line);
+    border-radius: 50%;
+    flex: none;
+  }
+  [aria-pressed="true"] .team-choice {
+    background: var(--chat-primary);
+    color: var(--chat-inverse);
+  }
+  .messenger-field > textarea {
+    margin: 0 0 8px;
+    min-height: 80px;
+    max-height: 135px;
+    font-size: 0.84375rem;
+    line-height: 1.4;
+    @media (max-width: 600px) {
+      min-height: 91px;
+    }
+  }
+}

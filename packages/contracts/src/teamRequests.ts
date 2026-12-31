@@ -5,7 +5,8 @@ import { CheckoutRun } from "./checkout.ts";
 import { ProjectCheck } from "./projectChecks.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
-const MAX_TEAM_BRIEFS = 3;
+export const MAX_TEAM_BRIEFS = 3;
+export const MAX_TEAM_BRIEF_LENGTH = 540;
 const Id = TeamMemberRef.fields.id;
 const Digest = CheckoutRun.fields.revision;
 const File = ProjectCheck.fields.path;
@@ -19,7 +20,7 @@ export function teamLocationKey({ leadId, threadId }: TeamLocation) {
 
 export const TeamBrief = Schema.Struct({
   member: TeamMemberRef,
-  text: TrimmedNonEmptyString.check(Schema.isMaxLength(540)),
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_TEAM_BRIEF_LENGTH)),
   file: Schema.optionalKey(File),
 });
 export type TeamBrief = typeof TeamBrief.Type;

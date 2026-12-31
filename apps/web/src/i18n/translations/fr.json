@@ -14480,5 +14480,12 @@
   "2694183e8e1534cd": "Vérifiez que le projet Git est disponible et qu’aucune demande n’attend votre accord.",
   "87041ab9ce4b265d": "Ouvrir dans Code",
   "2b266c2cf8ecb217": "Résultat masqué. Si la conversation de l’agent a été archivée, restaurez-la pour voir le résultat.",
-  "ce9a2b8f52af3d5c": "Résultat masqué. L’accès au bot ou au projet a changé. Au besoin, créez une demande."
+  "ce9a2b8f52af3d5c": "Résultat masqué. L’accès au bot ou au projet a changé. Au besoin, créez une demande.",
+  "15fc1303e50f8efc": "Chaque membre reçoit une consigne. {name} vérifie les résultats. Vos autres discussions et comptes restent privés.",
+  "e5a1b9ea7aa5a524": "Agent de code · {project} · Lecture seule",
+  "245bff0eb576541a": "Bot · Brouillon uniquement",
+  "50db86d685126429": "Mission de {name}",
+  "1f50233f82902f63": "Que doit faire {name} ?",
+  "317fc8a1d2de5c26": "Aucune modification de fichier, aucun envoi ni publication.",
+  "ab3aced2e3d7ae75": "Partager et lancer"
 }

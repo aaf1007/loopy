@@ -14480,5 +14480,12 @@
   "2694183e8e1534cd": "Verifique se o projeto Git está disponível e se não há pedidos aguardando aprovação.",
   "87041ab9ce4b265d": "Abrir em Código",
   "2b266c2cf8ecb217": "Resultado oculto. Se a conversa do agente foi arquivada, restaure-a para ver o resultado.",
-  "ce9a2b8f52af3d5c": "Resultado oculto. O acesso ao bot ou ao projeto mudou. Se necessário, inicie outra solicitação."
+  "ce9a2b8f52af3d5c": "Resultado oculto. O acesso ao bot ou ao projeto mudou. Se necessário, inicie outra solicitação.",
+  "15fc1303e50f8efc": "Cada integrante recebe uma tarefa. {name} analisa os resultados. Suas outras conversas e contas continuam privadas.",
+  "e5a1b9ea7aa5a524": "Agente de código · {project} · Somente leitura",
+  "245bff0eb576541a": "Bot · Apenas rascunho",
+  "50db86d685126429": "Tarefa para {name}",
+  "1f50233f82902f63": "O que {name} deve fazer?",
+  "317fc8a1d2de5c26": "Nenhuma edição de arquivos, envio ou publicação.",
+  "ab3aced2e3d7ae75": "Compartilhar e iniciar"
 }
