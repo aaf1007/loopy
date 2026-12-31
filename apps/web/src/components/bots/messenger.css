@@ -1165,6 +1165,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       width: 32px;
       height: 32px;
       background: var(--chat-tile);
+      &.panel-back {
+        background: transparent;
+      }
       &:hover {
         background: var(--chat-press);
       }
@@ -1182,6 +1185,17 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   padding-inline: 18px 14px;
   min-height: var(--workspace-topbar-height);
   -webkit-app-region: drag;
+}
+.messenger-panel-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--chat-line);
+  padding: 14px 18px 17px;
+  .messenger-solid {
+    min-height: 38px;
+  }
 }
 .messenger-panel-body {
   flex: 1;

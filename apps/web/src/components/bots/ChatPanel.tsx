@@ -1,9 +1,15 @@
-import { isCodingAgent, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import {
+  isCodingAgent,
+  type EnvironmentId,
+  type ProjectId,
+  type Teammate,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
+import { MemberPanel } from "./MemberPanel";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
@@ -42,6 +48,31 @@ export function ChatPanel({
   }, []);
   const lead = manage && data?.bots.find((item) => item.id === panel.leadId && item.enabled);
   const members = activeTeam(data?.teammates, panel.leadId);
+  const [selectedId, select] = useState<string | null>(null);
+  const selected = lead && members.find((member) => member.id === selectedId);
+  const removed = data?.teammates?.filter(
+    (member) => member.membership.leadId === panel.leadId && !member.enabled,
+  );
+  const chat = (member: Teammate) =>
+    isCodingAgent(member)
+      ? openBotPanel({ environmentId, newChatFor: member.id })
+      : void openHome(member);
+  async function toggle(member: Teammate) {
+    if (
+      await write.save({
+        type: "enable",
+        id: member.id,
+        revision: member.revision,
+        leadId: panel.leadId,
+        enabled: !member.enabled,
+      })
+    )
+      select(null);
+  }
+  function back() {
+    write.reset();
+    select(null);
+  }
   const team = {
     environmentId,
     memberOf: panel.leadId,
@@ -59,10 +90,21 @@ export function ChatPanel({
           return;
         event.preventDefault();
         event.stopPropagation();
-        closeChatPanel();
+        if (selected) back();
+        else closeChatPanel();
       }}
     >
       <div className="messenger-panel-bar">
+        {selected && (
+          <button
+            type="button"
+            className="messenger-icon panel-back"
+            aria-label={gt("Back")}
+            onClick={back}
+          >
+            <ArrowLeftIcon size={17} />
+          </button>
+        )}
         <h2 className="min-w-0 flex-1 truncate" dir="auto">
           {title}
         </h2>
@@ -76,7 +118,18 @@ export function ChatPanel({
           <XIcon size={17} />
         </button>
       </div>
-      <div className="messenger-panel-body">
+      {selected && (
+        <MemberPanel
+          key={selected.id}
+          team={team}
+          member={selected}
+          chat={chat}
+          remove={() => void toggle(selected)}
+          saving={write.saving}
+          error={write.error}
+        />
+      )}
+      <div className="messenger-panel-body" hidden={!!selected}>
         {!lead ? (
           <p role="status">{gt("Bot unavailable")}</p>
         ) : (
@@ -107,7 +160,10 @@ export function ChatPanel({
                   className="messenger-list-item"
                   type="button"
                   aria-label={gt("Manage {name}", { name: member.name })}
-                  onClick={() => openBotPanel({ ...team, botId: member.id })}
+                  onClick={() => {
+                    write.reset();
+                    select(member.id);
+                  }}
                 >
                   <BotAvatar avatar={member} size={30} />
                   <span className="min-w-0 flex-1">
@@ -125,11 +181,7 @@ export function ChatPanel({
                   className="messenger-icon"
                   type="button"
                   aria-label={gt("Open {name} chat", { name: member.name })}
-                  onClick={() =>
-                    isCodingAgent(member)
-                      ? openBotPanel({ environmentId, newChatFor: member.id })
-                      : void openHome(member)
-                  }
+                  onClick={() => chat(member)}
                 >
                   <MessageCircleIcon size={17} />
                 </button>
@@ -139,6 +191,23 @@ export function ChatPanel({
               <PlusIcon size={15} />
               {gt("Add teammate")}
             </button>
+            {removed?.map((member) => (
+              <button
+                key={member.id}
+                className="add-person"
+                type="button"
+                disabled={write.saving}
+                onClick={() => void toggle(member)}
+              >
+                <BotAvatar avatar={member} size={18} />
+                <span className="truncate">{gt("Restore {name}", { name: member.name })}</span>
+              </button>
+            ))}
+            {write.error && (
+              <p className="messenger-note" role="alert">
+                {write.error}
+              </p>
+            )}
             {policy && isCodingAgent(lead) && (
               <div className="mt-2.5 border-t border-(--chat-line) pt-3.25">
                 <MessengerSwitch
@@ -155,11 +224,6 @@ export function ChatPanel({
                     })
                   }
                 />
-                {write.error && (
-                  <p className="messenger-note" role="alert">
-                    {write.error}
-                  </p>
-                )}
               </div>
             )}
           </>

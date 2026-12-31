@@ -14284,5 +14284,10 @@
   "119f85abd1a42c19": "Pruebas",
   "54cda760d1f771d6": "Desarrollo",
   "76548917ae66979a": "Delegación automática",
-  "ef98cb7e0fc40b92": "Usar este equipo o iniciar un subagente temporal."
+  "ef98cb7e0fc40b92": "Usar este equipo o iniciar un subagente temporal.",
+  "020d63727e1f937a": "Restaurar a {name}",
+  "8ee0615709d8c637": "Aún no hay chats.",
+  "c029a2a0cf9106f0": "Sin aplicaciones conectadas",
+  "c8c5a5f07ddd806b": "Quitar del equipo",
+  "02af338d7b3c0808": "Escribir a {name}"
 }

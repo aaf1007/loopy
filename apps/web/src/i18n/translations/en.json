@@ -14298,5 +14298,10 @@
   "119f85abd1a42c19": "Testing",
   "54cda760d1f771d6": "Builds",
   "76548917ae66979a": "Automatic delegation",
-  "ef98cb7e0fc40b92": "Use this team or start a temporary subagent."
+  "ef98cb7e0fc40b92": "Use this team or start a temporary subagent.",
+  "020d63727e1f937a": "Restore {name}",
+  "8ee0615709d8c637": "No chats yet.",
+  "c029a2a0cf9106f0": "No connected apps",
+  "c8c5a5f07ddd806b": "Remove from team",
+  "02af338d7b3c0808": "Message {name}"
 }

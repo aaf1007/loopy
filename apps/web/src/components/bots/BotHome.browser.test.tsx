@@ -361,6 +361,18 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
   });
   await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const reads: unknown[] = [];
+  using _profile = answerRpc(WS_METHODS.botsGet, (input) => {
+    reads.push(input);
+    const document: BotDocument = {
+      ...member,
+      soul: "Check the edges.",
+      memoryMode: "manual",
+      notes: [],
+      grants: [],
+    };
+    return Effect.succeed(document);
+  });
   const toggle = page.getByRole("button", { name: "Team", exact: true });
   const panel = page.getByRole("complementary", { name: "Bolt’s team" });
   await toggle.click();
@@ -375,6 +387,12 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
       { type: "delegation", id: lead.id, revision: lead.revision, automatic: false },
     ]),
   );
+  await panel.getByRole("button", { name: "Manage Scout" }).click();
+  await expect.element(panel.getByText("Check the edges.")).toBeVisible();
+  expect(reads).toEqual([{ id: member.id, leadId: lead.id }]);
+  await expect.element(panel.getByRole("button", { name: "Message Scout" })).toBeVisible();
+  await panel.getByRole("button", { name: "Back" }).click();
+  await expect.element(automatic).toBeVisible();
   await page.viewport(800, 790);
   await expect.element(panel).not.toHaveAttribute("data-overlay");
   await page.viewport(480, 790);

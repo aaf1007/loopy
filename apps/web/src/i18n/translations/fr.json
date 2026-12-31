@@ -14289,5 +14289,10 @@
   "119f85abd1a42c19": "Tests",
   "54cda760d1f771d6": "Développement",
   "76548917ae66979a": "Délégation automatique",
-  "ef98cb7e0fc40b92": "Utiliser cette équipe ou lancer un sous-agent temporaire."
+  "ef98cb7e0fc40b92": "Utiliser cette équipe ou lancer un sous-agent temporaire.",
+  "020d63727e1f937a": "Rétablir {name}",
+  "8ee0615709d8c637": "Aucune discussion pour le moment.",
+  "c029a2a0cf9106f0": "Aucune application connectée",
+  "c8c5a5f07ddd806b": "Retirer de l’équipe",
+  "02af338d7b3c0808": "Écrire à {name}"
 }
