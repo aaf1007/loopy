@@ -3094,6 +3094,20 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
     // An older host rejects "keep".
     await expect.element(button("Keep locally")).not.toBeInTheDocument();
   }
+  for (const [hiddenResult, reason] of [
+    ["worker", /Result hidden.*worker chat/],
+    ["access", /Result hidden.*project access/],
+  ] as const) {
+    await act(async () =>
+      show({ job: { id, createdAt, phase: "restricted", hiddenResult }, status: null }),
+    );
+    await expect.element(page.getByText(reason)).toBeVisible();
+    await expect.element(button("Check again")).toBeVisible();
+    await expect.element(button("Stop")).not.toBeInTheDocument();
+    await expect.element(page.getByText(job.task)).not.toBeInTheDocument();
+    await expect.element(button("Open in Code")).not.toBeInTheDocument();
+  }
+  expect(actions).toEqual([{ action: "approve", id }]);
   await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "running" }));
   await expect.element(page.getByText(/You can still stop this worker/)).toBeVisible();
   await act(async () => show({ job: { id, createdAt, phase: "restricted" }, status: "waiting" }));

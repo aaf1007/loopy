@@ -6355,5 +6355,8 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "2b266c2cf8ecb217": "Resultatet är dolt. Om agentens chatt har arkiverats kan du återställa den för att se resultatet.",
+  "ce9a2b8f52af3d5c": "Resultatet är dolt. Åtkomsten till boten eller projektet har ändrats. Starta en ny begäran vid behov.",
+  "805fe7f0b74a8bb7": "Kontrollera igen"
 }

@@ -194,6 +194,22 @@ it.each([{ connected: false }, { allowed: false }])(
   },
 );
 
+it.each([
+  ["worker", "worker chat"],
+  ["access", "project access"],
+] as const)(
+  "rechecks a hidden %s result without stopping the worker",
+  async (hiddenResult, reason) => {
+    using card = mount(view({ phase: "restricted", id: job.id, createdAt: at, hiddenResult }));
+    expect(card.buttons()).toEqual(["Check again"]);
+    expect(card.text()).toContain(reason);
+    expect(card.text()).not.toContain("private");
+    await card.tap("Check again");
+    expect(handlers.onRefresh).toHaveBeenCalledOnce();
+    expect(calls).toHaveLength(0);
+  },
+);
+
 it.each(["running", "waiting"] as const)(
   "offers only Stop for a restricted %s worker",
   async (status) => {

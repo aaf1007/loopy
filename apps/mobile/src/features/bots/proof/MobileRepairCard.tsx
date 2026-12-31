@@ -94,6 +94,19 @@ function Card(props: MobileRepairCardProps) {
     failure && (failure.action !== "stop" || running) ? (
       <Notice tone="danger" message={failure.message} />
     ) : null;
+  if (job.phase === "restricted" && job.hiddenResult)
+    return (
+      <CardFrame here={false}>
+        <Text textRole="footnote" accessibilityLiveRegion="polite">
+          {job.hiddenResult === "worker"
+            ? gt("Result hidden. If the worker chat was archived, restore it to see the result.")
+            : gt("Result hidden. Bot or project access changed. Start a new request if needed.")}
+        </Text>
+        <Actions>
+          <Button label={gt("Check again")} tone="outline" onPress={onRefresh} />
+        </Actions>
+      </CardFrame>
+    );
   if (job.phase === "restricted")
     return (
       <CardFrame here={false}>

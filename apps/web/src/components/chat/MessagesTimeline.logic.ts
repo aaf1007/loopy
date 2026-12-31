@@ -542,7 +542,14 @@ type Bulletin = Extract<ProjectWatchSnapshot, { kind: "watch" }>;
 
 type MessagesTimelineRowContent =
   | { kind: "daily"; id: string; createdAt: string; thread: ScopedThreadRef; value: Bulletin }
-  | { kind: "repair"; id: string; createdAt: string; thread: ScopedThreadRef; value: RepairItem }
+  | {
+      kind: "repair";
+      id: string;
+      createdAt: string;
+      thread: ScopedThreadRef;
+      value: RepairItem;
+      refresh?: (() => void) | undefined;
+    }
   | {
       kind: "checkout";
       id: string;
@@ -2608,6 +2615,7 @@ export type TimelineCheckouts = {
   thread: ScopedThreadRef;
   results: readonly FixResult[];
   repairs?: readonly RepairItem[];
+  refreshRepairs?: () => void;
   bulletin?: Bulletin | null;
 };
 
@@ -2661,6 +2669,7 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
         createdAt,
         thread,
         value: row.repair,
+        refresh: checkouts.refreshRepairs,
       });
       continue;
     }

@@ -1,3 +1,4 @@
+import { repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
 import type { ApprovalDevice, EnvironmentId, FixLocation, FixOrigin } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -30,6 +31,8 @@ export function refreshApproval(
         ? { kind: "thread", threadId: origin.threadId }
         : { kind: "draft", draftId: origin.draftId };
   if (kind === "repair")
-    appAtomRegistry.refresh(serverEnvironment.repairFeed({ environmentId, input }));
+    appAtomRegistry.refresh(
+      serverEnvironment.repairFeed({ environmentId, input: repairFeedLocation(input) }),
+    );
   else appAtomRegistry.refresh(serverEnvironment.privateFixFeed({ environmentId, input }));
 }

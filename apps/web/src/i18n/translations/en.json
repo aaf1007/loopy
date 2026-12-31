@@ -14487,5 +14487,7 @@
   "71be0d2174d883ff": "Describe the work",
   "cbf773018b39b28b": "Private working copy",
   "2694183e8e1534cd": "Check that the Git project is available and there’s no request waiting for approval.",
-  "87041ab9ce4b265d": "Open in Code"
+  "87041ab9ce4b265d": "Open in Code",
+  "2b266c2cf8ecb217": "Result hidden. If the worker chat was archived, restore it to see the result.",
+  "ce9a2b8f52af3d5c": "Result hidden. Bot or project access changed. Start a new request if needed."
 }

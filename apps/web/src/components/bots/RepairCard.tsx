@@ -13,6 +13,7 @@ import { useGT } from "gt-react";
 import {
   ChevronUpIcon,
   Clock3Icon,
+  LockKeyholeIcon,
   CheckCircle2Icon,
   SquareIcon,
   TriangleAlertIcon,
@@ -79,7 +80,9 @@ export function RepairCard({
   thread,
   item,
   onOpenThread,
+  onRefresh,
 }: {
+  onRefresh?: (() => void) | undefined;
   thread: ScopedThreadRef;
   item: RepairItem;
   onOpenThread: (id: ThreadId) => void;
@@ -125,6 +128,28 @@ export function RepairCard({
       {error}
     </p>
   );
+  if (job.phase === "restricted" && job.hiddenResult)
+    return (
+      <div
+        className={cn(
+          "flex items-center gap-2.5 text-xs leading-relaxed text-muted-foreground",
+          messenger &&
+            "min-h-16 w-[345px] max-w-full rounded-bubble rounded-bl-md bg-(--chat-tile) py-3 ps-3.5 pe-2 text-(--chat-sub)",
+        )}
+      >
+        <LockKeyholeIcon aria-hidden size={15} className="shrink-0" />
+        <span role="status" className="min-w-0 flex-1">
+          {job.hiddenResult === "worker"
+            ? gt("Result hidden. If the worker chat was archived, restore it to see the result.")
+            : gt("Result hidden. Bot or project access changed. Start a new request if needed.")}
+        </span>
+        {onRefresh && (
+          <Button variant="ghost" size="xs" onClick={onRefresh}>
+            {gt("Check again")}
+          </Button>
+        )}
+      </div>
+    );
   if (job.phase === "restricted")
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">

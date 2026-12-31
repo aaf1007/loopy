@@ -1,3 +1,4 @@
+import { repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import {
   acceptsWorkRevision,
@@ -99,7 +100,9 @@ export function useMobileJobFeed({
     morningInput ? serverEnvironment.morningReview({ environmentId, input: morningInput }) : null,
   );
   const repairs = useEnvironmentQuery(
-    repairInput ? serverEnvironment.repairFeed({ environmentId, input: repairInput }) : null,
+    repairInput
+      ? serverEnvironment.repairFeed({ environmentId, input: repairFeedLocation(repairInput) })
+      : null,
   );
   const fixes = useEnvironmentQuery(
     checkoutInput

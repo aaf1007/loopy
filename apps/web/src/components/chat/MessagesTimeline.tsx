@@ -1767,6 +1767,7 @@ function CheckoutRow({
         key={jobActionKey(row.value.job)}
         thread={row.thread}
         item={row.value}
+        onRefresh={row.refresh}
         onOpenThread={onOpenThread}
       />
     );

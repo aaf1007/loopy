@@ -14478,5 +14478,7 @@
   "71be0d2174d883ff": "Descreva a tarefa",
   "cbf773018b39b28b": "Cópia de trabalho privada",
   "2694183e8e1534cd": "Verifique se o projeto Git está disponível e se não há pedidos aguardando aprovação.",
-  "87041ab9ce4b265d": "Abrir em Código"
+  "87041ab9ce4b265d": "Abrir em Código",
+  "2b266c2cf8ecb217": "Resultado oculto. Se a conversa do agente foi arquivada, restaure-a para ver o resultado.",
+  "ce9a2b8f52af3d5c": "Resultado oculto. O acesso ao bot ou ao projeto mudou. Se necessário, inicie outra solicitação."
 }

@@ -6355,5 +6355,8 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "2b266c2cf8ecb217": "Ergebnis ausgeblendet. Falls der Chat des Agenten archiviert wurde, stelle ihn wieder her, um das Ergebnis zu sehen.",
+  "ce9a2b8f52af3d5c": "Ergebnis ausgeblendet. Der Bot- oder Projektzugriff hat sich geändert. Starte bei Bedarf eine neue Anfrage.",
+  "805fe7f0b74a8bb7": "Erneut prüfen"
 }

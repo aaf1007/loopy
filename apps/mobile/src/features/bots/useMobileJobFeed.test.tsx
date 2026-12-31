@@ -143,11 +143,12 @@ it.each([null, saved])(
     registry.set(bot, owner);
     view.render(threadId, home);
     expect(view.text()).toBe("pending proposed");
-    for (const hook of [subscribe, preview])
-      expect(hook).toHaveBeenCalledWith({
-        environmentId: "mac",
-        input: { kind: "home", id: home.id },
-      });
+    const input = { kind: "home", id: home.id };
+    expect(subscribe).toHaveBeenCalledWith({
+      environmentId: "mac",
+      input: { ...input, restrictedHistory: true },
+    });
+    expect(preview).toHaveBeenCalledWith({ environmentId: "mac", input });
     act(() => registry.set(live, "connecting"));
     expect(view.text()).toBe("hidden");
     act(() => registry.set(live, "live"));

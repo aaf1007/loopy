@@ -14478,5 +14478,7 @@
   "71be0d2174d883ff": "Décrivez la tâche",
   "cbf773018b39b28b": "Copie de travail privée",
   "2694183e8e1534cd": "Vérifiez que le projet Git est disponible et qu’aucune demande n’attend votre accord.",
-  "87041ab9ce4b265d": "Ouvrir dans Code"
+  "87041ab9ce4b265d": "Ouvrir dans Code",
+  "2b266c2cf8ecb217": "Résultat masqué. Si la conversation de l’agent a été archivée, restaurez-la pour voir le résultat.",
+  "ce9a2b8f52af3d5c": "Résultat masqué. L’accès au bot ou au projet a changé. Au besoin, créez une demande."
 }

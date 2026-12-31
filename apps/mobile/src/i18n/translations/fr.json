@@ -6349,5 +6349,8 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "2b266c2cf8ecb217": "Résultat masqué. Si la conversation de l’agent a été archivée, restaurez-la pour voir le résultat.",
+  "ce9a2b8f52af3d5c": "Résultat masqué. L’accès au bot ou au projet a changé. Au besoin, créez une demande.",
+  "805fe7f0b74a8bb7": "Vérifier à nouveau"
 }

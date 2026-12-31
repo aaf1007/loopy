@@ -4262,6 +4262,7 @@ export default function ChatView(props: ChatViewProps) {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
                           repairs: repairs.items,
+                          refreshRepairs: repairs.retry,
                           bulletin,
                         }
                       : null

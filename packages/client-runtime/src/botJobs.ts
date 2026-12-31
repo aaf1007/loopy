@@ -7,11 +7,17 @@ import {
   type BotMembership,
   type BriefSourceRef,
   type FixJob,
+  type FixLocation,
+  type RepairLocation,
   type MorningItem,
   type MorningReview,
   type ProjectWatch,
   type RepairItem,
 } from "@t3tools/contracts";
+
+export function repairFeedLocation(location: FixLocation): RepairLocation {
+  return location.kind === "home" ? { ...location, restrictedHistory: true } : location;
+}
 
 export type BotIdentity = BotSummary & { membership?: BotMembership };
 

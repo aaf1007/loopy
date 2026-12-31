@@ -14485,5 +14485,7 @@
   "71be0d2174d883ff": "Beskriv uppgiften",
   "cbf773018b39b28b": "Privat arbetskopia",
   "2694183e8e1534cd": "Kontrollera att Git-projektet är tillgängligt och att ingen begäran väntar på godkännande.",
-  "87041ab9ce4b265d": "Öppna i Kod"
+  "87041ab9ce4b265d": "Öppna i Kod",
+  "2b266c2cf8ecb217": "Resultatet är dolt. Om agentens chatt har arkiverats kan du återställa den för att se resultatet.",
+  "ce9a2b8f52af3d5c": "Resultatet är dolt. Åtkomsten till boten eller projektet har ändrats. Starta en ny begäran vid behov."
 }

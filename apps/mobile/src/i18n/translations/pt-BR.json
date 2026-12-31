@@ -6349,5 +6349,8 @@
   "ad208e3e32c85029": "Ocultar todas",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "2b266c2cf8ecb217": "Resultado oculto. Se a conversa do agente foi arquivada, restaure-a para ver o resultado.",
+  "ce9a2b8f52af3d5c": "Resultado oculto. O acesso ao bot ou ao projeto mudou. Se necessário, inicie outra solicitação.",
+  "805fe7f0b74a8bb7": "Verificar novamente"
 }

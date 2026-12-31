@@ -1,3 +1,4 @@
+import { repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type {
@@ -48,7 +49,9 @@ export function useProjectRepairs({
       ? { kind: "thread", threadId }
       : null;
   const query = useEnvironmentQuery(
-    enabled && allowed && input ? serverEnvironment.repairFeed({ environmentId, input }) : null,
+    enabled && allowed && input
+      ? serverEnvironment.repairFeed({ environmentId, input: repairFeedLocation(input) })
+      : null,
   );
   const ready = !!(allowed && enabled && input && query.isSuccess && !query.error);
   const items = ready ? (query.data ?? []) : [];
