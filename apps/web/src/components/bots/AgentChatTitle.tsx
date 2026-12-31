@@ -161,7 +161,8 @@ export function AgentChatTitle({
   onRename,
   onFresh,
   edit,
-}: ChatProps & { title: string | null; project: string; edit?: ChatEdit }) {
+  onDetails,
+}: ChatProps & { onDetails: () => void; title: string | null; project: string; edit?: ChatEdit }) {
   const gt = useGT();
   const anchor = useRef<HTMLDivElement>(null);
   const draftTitle = useComposerDraftStore((state) =>
@@ -174,9 +175,7 @@ export function AgentChatTitle({
         type="button"
         aria-label={gt("{name} details", { name: agent.name })}
         className="messenger-profile"
-        onClick={() =>
-          openBotPanel({ environmentId: active.environmentId, botId: agent.id, details: true })
-        }
+        onClick={onDetails}
       >
         <BotAvatar avatar={agent} size={22} />
         <span className="truncate">{agent.name}</span>

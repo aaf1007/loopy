@@ -4,7 +4,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
-import { useChatPanel } from "./bots/chatDock";
+import { closeChatPanel, showChatPanel, useChatPanel } from "./bots/chatDock";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
@@ -3919,7 +3919,24 @@ export default function ChatView(props: ChatViewProps) {
   ) : null;
   const messengerHeader =
     messengerShell && !embedded && !headerParentThreadLink && !!(homeIdentity || messengerAgent);
-  const chatPanel = messengerHeader && !backgroundThread ? dock : null;
+  const chatPanel =
+    messengerHeader &&
+    !backgroundThread &&
+    dock?.leadId === (botSelection?.leadId ?? botSelection?.id)
+      ? dock
+      : null;
+  const profileOpen = chatPanel?.kind === "profile";
+  function toggleProfile() {
+    if (!botSelection) return;
+    if (profileOpen) return closeChatPanel();
+    if (botSelection.leadId)
+      return showChatPanel(routeThreadRef, {
+        kind: "team",
+        leadId: botSelection.leadId,
+        memberId: botSelection.id,
+      });
+    showChatPanel(routeThreadRef, { kind: "profile", leadId: botSelection.id });
+  }
   const panelToggleControlProps = {
     showTerminalControl: !botSelection,
     terminalAvailable: activeProject !== null && terminalAccess !== "hidden",
@@ -4048,6 +4065,8 @@ export default function ChatView(props: ChatViewProps) {
                 codingAgent={messengerAgent}
                 {...(messengerHeader && {
                   messenger: {
+                    profileOpen,
+                    toggleProfile,
                     toggle: toggleRightPanelStable,
                     open: rightPanelOpen,
                     activeWorkers:
@@ -4733,12 +4752,13 @@ export default function ChatView(props: ChatViewProps) {
       {!backgroundThread && !embedded && fresh.dialog}
       {chatPanel && (
         <ChatPanel
-          key={`${routeThreadKey}:${chatPanel.kind}:${chatPanel.kind === "team" ? (chatPanel.memberId ?? "") : chatPanel.target.taskId}`}
+          key={`${routeThreadKey}:${chatPanel.kind}:${chatPanel.kind === "side" ? chatPanel.target.taskId : (chatPanel.kind === "team" && chatPanel.memberId) || chatPanel.leadId}`}
           panel={chatPanel}
           overlay={dockOverlay}
           conversation={{
             ref: routeThreadRef,
             title: activeThread.title,
+            draft: !!draftId,
             projectId: messengerAgent ? activeProject?.id : undefined,
             projectName: messengerAgent ? activeProject?.title : undefined,
             agents: serverProjection?.subagents ?? [],

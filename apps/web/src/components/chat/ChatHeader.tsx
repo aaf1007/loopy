@@ -78,7 +78,14 @@ interface ChatHeaderProps {
   showThreadTools?: boolean;
   codingAgent?: BotSummary | null;
   onReview?: () => void;
-  messenger?: { toggle: () => void; open: boolean; activeWorkers: number; onFresh?: () => void };
+  messenger?: {
+    toggleProfile: () => void;
+    profileOpen: boolean;
+    toggle: () => void;
+    open: boolean;
+    activeWorkers: number;
+    onFresh?: () => void;
+  };
   activeProject: EnvironmentProject | null;
   /** The bot whose Home this is: the header names the bot in place of a project and title. */
   homeBot?: Pick<BotSummary, "id" | "name" | "avatar" | "character"> | null | undefined;
@@ -308,17 +315,12 @@ export const ChatHeader = memo(function ChatHeader({
   };
   const person = codingAgent ?? (messenger && homeBot);
   if (messenger && person && !parentThreadLink && (!isRenamingTitle || agentTitle)) {
-    const panelOpen = messenger.open;
+    const panelOpen = codingAgent ? messenger.open : messenger.profileOpen;
     const toggleWorkspace = codingAgent
       ? panelOpen
         ? messenger.toggle
         : (onReview ?? messenger.toggle)
-      : () =>
-          openBotPanel({
-            environmentId: activeThreadEnvironmentId,
-            botId: person.id,
-            details: true,
-          });
+      : messenger.toggleProfile;
     const PanelIcon = panelOpen ? PanelRightCloseIcon : PanelRightIcon;
     return (
       <div
@@ -343,6 +345,7 @@ export const ChatHeader = memo(function ChatHeader({
             active={activeThreadRef}
             title={isServerThread ? activeThreadTitle : null}
             project={activeProject.title}
+            onDetails={messenger.toggleProfile}
             activeWorkers={messenger.activeWorkers}
             {...(messenger.onFresh && { onFresh: messenger.onFresh })}
             {...(canOperateThread && { onRename: startRename })}

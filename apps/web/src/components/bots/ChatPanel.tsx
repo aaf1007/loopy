@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } f
 import { useEffect, useRef, useState } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
+import { ChatProfile } from "./ChatProfile";
 import { SidePanel } from "./SidePanel";
 import { MemberPanel } from "./MemberPanel";
 import { MessengerSwitch } from "./MessengerSwitch";
@@ -97,6 +98,18 @@ export function ChatPanel({
         close={close}
         lead={lead ? lead.name : ""}
         members={manage ? (data?.teammates ?? []) : []}
+      />
+    );
+  if (panel.kind === "profile" && lead && data)
+    return (
+      <ChatProfile
+        conversation={conversation}
+        section={panel.section ?? "details"}
+        overlay={overlay}
+        close={close}
+        lead={lead}
+        members={members}
+        connectors={data.connectors}
       />
     );
   const title = lead ? gt("{name}’s team", { name: lead.name }) : gt("Team");

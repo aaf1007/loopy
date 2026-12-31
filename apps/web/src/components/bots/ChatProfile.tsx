@@ -1,0 +1,296 @@
+import {
+  isCodingAgent,
+  type BotDirectory,
+  type BotSummary,
+  type Teammate,
+} from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import {
+  AlarmClockIcon,
+  ChevronRightIcon,
+  NotebookTextIcon,
+  PencilIcon,
+  PlugIcon,
+  PlusIcon,
+  Settings2Icon,
+  XIcon,
+} from "lucide-react";
+import { type Ref } from "react";
+import { isStrayEscape } from "~/lib/escapeKey";
+import { useEnvironment } from "~/state/environments";
+import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { ChatRow, useAgentChats, useNavigateAgentChat } from "./AgentChats";
+import { BotAvatar } from "./BotAvatar";
+import { BotMemory } from "./BotMemory";
+import { MessengerSwitch } from "./MessengerSwitch";
+import { openBotPanel, openBrief } from "./botPanel";
+import { closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
+import { useBotWrite } from "./useBots";
+
+type Section = "details" | "memory" | "apps";
+
+export function ChatProfile({
+  conversation,
+  section,
+  overlay,
+  close,
+  lead,
+  members,
+  connectors,
+}: {
+  conversation: TeamChat;
+  section: Section;
+  overlay: boolean;
+  close: Ref<HTMLButtonElement>;
+  lead: BotSummary;
+  members: readonly Teammate[];
+  connectors: BotDirectory["connectors"];
+}) {
+  const gt = useGT();
+  const select = (section: Section) =>
+    showChatPanel(conversation.ref, { kind: "profile", leadId: lead.id, section });
+  const { ref, projectId, draft } = conversation;
+  const { environmentId, threadId } = ref;
+  const caps = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const query = useEnvironmentQuery(
+    serverEnvironment.botsGet({ environmentId, input: { id: lead.id } }),
+  );
+  const profile =
+    query.isSuccess &&
+    !query.error &&
+    query.data?.id === lead.id &&
+    !query.data.membership &&
+    query.data.enabled
+      ? query.data
+      : null;
+  const write = useBotWrite(environmentId);
+  const coding = isCodingAgent(lead);
+  const chatsFor = useAgentChats(environmentId);
+  const chats = chatsFor(lead);
+  const navigate = useNavigateAgentChat();
+  const target = {
+    environmentId,
+    botId: lead.id,
+    ...(projectId && { projectId }),
+    ...(!draft && { threadId }),
+  };
+  const edit = () => openBotPanel(target);
+  const memory = gt("Memory", { $context: "saved bot notes" });
+  const tabs = { details: gt("Details"), memory, apps: gt("Apps") };
+  const grants =
+    profile?.grants.flatMap((grant) => {
+      const item = connectors.find((app) => app.id === grant.id && app.revision === grant.revision);
+      return item ? [{ name: item.name, ...grant }] : [];
+    }) ?? [];
+  const count = profile?.notes.filter(
+    (note) => note.status === "active" && (!note.projectId || note.projectId === projectId),
+  ).length;
+  const details = [
+    {
+      icon: Settings2Icon,
+      label: gt("Provider"),
+      value: lead.modelSelection?.model ?? gt("Default model"),
+      click: edit,
+    },
+    { icon: NotebookTextIcon, label: memory, value: count, click: () => select("memory") },
+    {
+      icon: PlugIcon,
+      label: gt("Connected apps"),
+      value: grants.length,
+      click: () => select("apps"),
+    },
+  ];
+  return (
+    <aside
+      data-chat-panel="profile"
+      data-overlay={overlay || undefined}
+      aria-label={gt("{name} details", { name: lead.name })}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || isStrayEscape(event.nativeEvent))
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeChatPanel();
+      }}
+    >
+      <div className="messenger-panel-bar justify-between">
+        <button
+          type="button"
+          className="messenger-icon"
+          onClick={edit}
+          aria-label={gt("Edit profile")}
+        >
+          <PencilIcon size={16} />
+        </button>
+        <button
+          type="button"
+          ref={close}
+          className="messenger-icon"
+          onClick={closeChatPanel}
+          aria-label={gt("Close profile")}
+        >
+          <XIcon size={16} />
+        </button>
+      </div>
+      <div className="profile-body min-h-0 flex-1 overflow-y-auto overscroll-contain ps-4.5 pb-5.75 wrap-anywhere">
+        <div className="flex flex-col items-center gap-1 pt-0.5 pb-4.5 text-center">
+          <BotAvatar avatar={lead} size={55} />
+          <h2 className="mt-2.25" dir="auto">
+            {lead.name}
+          </h2>
+          <div className="messenger-note">{coding ? gt("Coding agent") : gt("Bot")}</div>
+        </div>
+        <div className="messenger-segments">
+          {(["details", "memory", "apps"] as const).map((id) => (
+            <button key={id} type="button" aria-pressed={section === id} onClick={() => select(id)}>
+              {tabs[id]}
+            </button>
+          ))}
+        </div>
+        <div className="mt-5.25 flex flex-col gap-3">
+          {!profile ? (
+            <p role="status" className="messenger-note">
+              {query.error || query.isSuccess ? gt("Bot unavailable") : gt("Loading…")}
+            </p>
+          ) : section === "memory" ? (
+            <BotMemory target={target} document={profile} />
+          ) : section === "apps" ? (
+            <>
+              {grants.map((grant) => (
+                <div className="profile-card" key={grant.id}>
+                  <strong>{grant.name}</strong>
+                  <div className="messenger-note">{grant.tools.join(", ")}</div>
+                </div>
+              ))}
+              {grants.length < profile.grants.length && (
+                <p className="messenger-note">{gt("Review connector access")}</p>
+              )}
+              {!profile.grants.length && (
+                <p className="messenger-note">{gt("No apps connected")}</p>
+              )}
+              <button
+                type="button"
+                className="profile-action"
+                onClick={() => openBotPanel({ ...target, tab: "connectors" })}
+              >
+                <PlugIcon size={14} />
+                {grants.length ? gt("Review connector access") : gt("Connect apps")}
+              </button>
+            </>
+          ) : (
+            <>
+              {caps?.botTeams && (
+                <button
+                  type="button"
+                  className="messenger-list-item min-h-10 bg-(--chat-tile)"
+                  onClick={() => showChatPanel(ref, { kind: "team", leadId: lead.id })}
+                >
+                  {members.length > 0 && (
+                    <span className="flex -space-x-0.5">
+                      {members.slice(0, 3).map((member) => (
+                        <BotAvatar avatar={member} key={member.id} size={20} />
+                      ))}
+                    </span>
+                  )}
+                  <span className="flex-1">
+                    {members.length ? (
+                      <>
+                        {gt("Team")} · {members.length}
+                      </>
+                    ) : (
+                      gt("Create a team")
+                    )}
+                  </span>
+                  <ChevronRightIcon size={15} />
+                </button>
+              )}
+              <p className="text-sm whitespace-pre-wrap text-(--chat-sub)" dir="auto">
+                {profile.soul}
+              </p>
+              <button type="button" className="profile-action" onClick={edit}>
+                <PencilIcon size={14} />
+                {gt("Edit profile")}
+              </button>
+              {coding && caps?.botDelegationPolicy && (
+                <div className="profile-card">
+                  <MessengerSwitch
+                    label={gt("Automatic delegation")}
+                    detail={gt("Start subagents for parallel work or a fresh review.")}
+                    checked={lead.autoDelegate !== false}
+                    disabled={write.saving}
+                    change={(automatic) =>
+                      void write.save({
+                        type: "delegation",
+                        id: lead.id,
+                        revision: lead.revision,
+                        automatic,
+                      })
+                    }
+                  />
+                  {write.error && (
+                    <p role="alert" className="messenger-note">
+                      {write.error}
+                    </p>
+                  )}
+                </div>
+              )}
+              {coding && (
+                <div>
+                  <h3>{gt("Project chats")}</h3>
+                  <div className="profile-card">
+                    {chats.map((chat) => (
+                      <ChatRow
+                        key={chat.ref.threadId}
+                        chat={chat}
+                        active={threadId === chat.ref.threadId}
+                        open={(item) => void navigate(item)}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      className="messenger-list-item"
+                      onClick={() => openBotPanel({ environmentId, newChatFor: lead.id })}
+                    >
+                      <PlusIcon size={15} />
+                      {gt("New chat")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {!coding && caps?.botBrief && (
+                <div>
+                  <h3>{gt("Routines")}</h3>
+                  <div className="profile-card">
+                    <button
+                      type="button"
+                      className="messenger-list-item"
+                      onClick={() => {
+                        closeChatPanel();
+                        openBrief({ environmentId, botId: lead.id });
+                      }}
+                    >
+                      <AlarmClockIcon size={18} />
+                      <span className="flex-1">{gt("Morning brief")}</span>
+                      <ChevronRightIcon size={15} />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="profile-card">
+                {details.map(({ icon: Icon, label, value, click }) => (
+                  <button key={label} type="button" className="messenger-list-item" onClick={click}>
+                    <Icon size={16} />
+                    <span className="flex-1">{label}</span>
+                    <span className="max-w-1/2 truncate text-(--chat-sub)">{value}</span>
+                    <ChevronRightIcon size={14} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

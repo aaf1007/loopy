@@ -1643,3 +1643,90 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-messenger="shell"] [data-chat-panel="profile"] {
+  &:not([data-overlay]) {
+    width: clamp(302px, 25vw, 365px);
+  }
+  .messenger-panel-bar {
+    padding-inline: 20px 16px;
+    .messenger-icon {
+      width: 33px;
+      height: 33px;
+    }
+  }
+  h2 {
+    font-size: 1.1875rem;
+    font-weight: 580;
+    line-height: 1.45;
+  }
+  h3 {
+    margin: 5px 0 8px 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--chat-faint);
+  }
+  .profile-body {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    &:is(:hover, :focus-within) {
+      scrollbar-color: var(--chat-press) transparent;
+    }
+    > * {
+      width: calc(100cqw - 36px);
+    }
+  }
+  .profile-action {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    border-radius: 20px;
+    background: var(--chat-field);
+    cursor: pointer;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    &:hover {
+      background: var(--chat-press);
+    }
+  }
+  .profile-card {
+    background: var(--chat-tile);
+    border-radius: 16px;
+    padding: 6px;
+    font-size: 0.8125rem;
+    .messenger-list-item {
+      min-height: 41px;
+      font-size: inherit;
+    }
+    .messenger-setting {
+      padding: 8px;
+      align-items: center;
+      span > span {
+        font-size: 0.78125rem;
+      }
+    }
+    &:has([data-agent-chat]) button {
+      min-height: 34px;
+      padding: 8px;
+      gap: 8px;
+      border-radius: 10px;
+      font-size: 0.8125rem;
+      line-height: 1.45;
+      color: var(--chat-sub);
+      &:hover {
+        background: var(--chat-hover);
+      }
+      &[aria-current] {
+        background: var(--chat-field);
+        color: var(--chat-ink);
+        font-weight: 400;
+      }
+      [data-chat-status] {
+        width: 6px;
+        height: 6px;
+      }
+    }
+  }
+}

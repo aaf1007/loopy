@@ -14357,5 +14357,14 @@
   "097cda0b4666ca41": "Iniciar sesión nueva",
   "fb2a747a37aebfd9": "La terminal se estaba iniciando. Pulsa Intro para descartar la línea incompleta.",
   "dd872e1fd9bb4a47": "Se descartó la entrada incompleta. Vuelve a escribir el comando.",
-  "cb7bb825dddded5f": "Chats directos"
+  "cb7bb825dddded5f": "Chats directos",
+  "0cfbf4677a02b4fe": "Aplicaciones",
+  "f5a21e1a9e434bf6": "Aplicaciones conectadas",
+  "eedb44d470b1028a": "Editar perfil",
+  "febb9e9641ae6ef1": "Cerrar perfil",
+  "aa953721d80ceb4d": "No hay aplicaciones conectadas",
+  "62a869aa16578f3a": "Crear un equipo",
+  "a2d68d8c1c8a4e20": "Inicia subagentes para trabajar en paralelo o hacer una revisión independiente.",
+  "f9de5b7fbd8ec3ea": "Chats del proyecto",
+  "d2561f7e72055a1f": "Rutinas"
 }

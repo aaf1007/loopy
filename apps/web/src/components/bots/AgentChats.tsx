@@ -162,7 +162,7 @@ export function AgentStatus({
   );
 }
 
-function ChatRow({
+export function ChatRow({
   chat,
   active,
   open,

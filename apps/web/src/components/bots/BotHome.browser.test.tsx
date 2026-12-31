@@ -502,6 +502,41 @@ it.each(["automatic", "manual"] as const)(
   },
 );
 
+it("opens the agent profile beside its project and flags stale connector grants", async () => {
+  const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
+  const id = "eb35fb3a-d29f-47af-ba33-ad198f2e3421";
+  const profile: BotDocument = {
+    ...lead,
+    soul: "Keep exports in sync.",
+    memoryMode: "manual",
+    notes: [],
+    grants: [{ id, revision: 1, tools: ["read_calendar"] }],
+  };
+  using _environment = installFakeEnvironment([projectWork], {
+    bots: { bots: [lead], connectors: [{ id, revision: 2, name: "Calendar", type: "http" }] },
+    botProjectChats: true,
+    botDelegationPolicy: true,
+  });
+  using _read = answerRpc(WS_METHODS.botsGet, () => Effect.succeed(profile));
+  using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  await page.getByRole("button", { name: "Bolt details" }).click();
+  const panel = page.getByRole("complementary", { name: "Bolt details" });
+  await expect.element(panel.getByText(profile.soul)).toBeVisible();
+  await expect.element(panel.getByRole("switch", { name: "Automatic delegation" })).toBeChecked();
+  await expect
+    .element(panel.getByRole("button", { name: /Review the sidebar changes/ }))
+    .toHaveAttribute("aria-current", "page");
+  await panel.getByRole("button", { name: "Apps", exact: true }).click();
+  await expect.element(panel.getByText("Review connector access")).toBeVisible();
+  await expect.element(panel.getByText("read_calendar")).not.toBeInTheDocument();
+  await panel.getByRole("button", { name: "Memory", exact: true }).click();
+  await expect.element(panel.getByText("Saved notes")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(panel).not.toBeInTheDocument();
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+});
+
 it("keeps a private team beside its chat and covers only the narrow layout", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const member = {

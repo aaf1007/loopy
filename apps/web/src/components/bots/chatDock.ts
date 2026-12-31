@@ -24,6 +24,7 @@ export function activeTeam(members: readonly Teammate[] | undefined, leadId: str
 export type TeamChat = {
   ref: ScopedThreadRef;
   title: string;
+  draft: boolean;
   projectId: ProjectId | undefined;
   projectName: string | undefined;
   agents: readonly OrchestrationV2Subagent[];
@@ -72,6 +73,7 @@ export function useOpenAssignment(thread: ScopedThreadRef) {
 }
 
 type ChatPanel =
+  | { kind: "profile"; leadId: string; section?: "details" | "memory" | "apps" }
   | { kind: "team"; leadId: string; memberId?: string }
   | { kind: "side"; leadId: string; target: AssignmentChat };
 const panelAtom = Atom.make<{ thread: ScopedThreadRef; panel: ChatPanel } | null>(null).pipe(
