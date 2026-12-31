@@ -1358,6 +1358,12 @@ export function commandProgramName(command: string, depth = 0): string | null {
   return commandProgramNameInternal(command, depth, "shell", MAX_COMMAND_SEGMENTS);
 }
 
+/** Control operators can mask the runner's exit status. Keep those lines in the full log. */
+export function singleCommandArguments(command: string): string[] | null {
+  const split = splitFirstShellCommand(withoutShellWrapper(command));
+  return split.separator === null ? tokenizeShellCommand(split.firstCommand) : null;
+}
+
 // Escape bytes and other control characters render as invisible gaps; display
 // shows them as Unicode control pictures (ESC becomes ␛) instead. Tab, newline
 // and carriage return lay out as whitespace, so CRLF scripts stay unmarked.

@@ -1,4 +1,5 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { commandsByRun } from "@t3tools/client-runtime/work-log/test-commands";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import type {
   EnvironmentId,
@@ -14,46 +15,6 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Button } from "../ui/button";
 
 type Command = Extract<OrchestrationV2ProjectedTurnItem["item"], { type: "command_execution" }>;
-
-function isTestCommand(command: string) {
-  const line = commandDisplayText(command).trim().slice(0, 4096);
-  const args = line.split(/\s+/);
-  while (/^[a-z_]\w*=/i.test(args[0] ?? "")) args.shift();
-  if (/^(uv run|pnpm exec|python3? -m)$/.test(args.slice(0, 2).join(" "))) args.splice(0, 2);
-  if (args[0] === "npx" || args[0] === "bunx") args.shift();
-  const program = args.shift()?.split(/[/\\]/).at(-1) ?? "";
-  if (/^(vitest|jest|pytest|mocha|rspec|phpunit|ctest|unittest)$/.test(program)) return true;
-  if (program === "node") return args.includes("--test");
-  if (program === "xcodebuild") return args.includes("test");
-  if (
-    !/^(npm|pnpm|bun|yarn|vp|go|cargo|swift|dotnet|mix|deno|flutter|make|gradle|mvn|playwright)$/.test(
-      program,
-    )
-  )
-    return false;
-  const script = args[0] === "run" ? args[1] : args[0];
-  return /^test(?::[\w-]+)?$/.test(script ?? "");
-}
-
-function commandsForReview(
-  items: ThreadStructure["visibleTurnItems"],
-  threadId: ThreadId,
-  runId: RunId | null,
-) {
-  return items.flatMap((row) => {
-    const item = row.item;
-    if (
-      !runId ||
-      row.sourceThreadId !== threadId ||
-      row.visibility !== "local" ||
-      item.threadId !== threadId ||
-      item.runId !== runId ||
-      item.type !== "command_execution"
-    )
-      return [];
-    return [{ row: { ...row, item }, test: isTestCommand(item.input) }];
-  });
-}
 
 function CommandResult({ item }: { item: Command }) {
   const gt = useGT();
@@ -81,7 +42,7 @@ export function ChatChecks({
 }) {
   const gt = useGT();
   const [all, setAll] = useState(false);
-  const commands = commandsForReview(items, threadId, runId);
+  const commands = runId ? (commandsByRun(items, threadId, runId).get(runId)?.commands ?? []) : [];
   const tests = commands.filter((command) => command.test);
   const displayed = all ? commands : tests;
   return (
