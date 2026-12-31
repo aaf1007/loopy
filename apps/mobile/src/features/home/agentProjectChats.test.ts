@@ -1,5 +1,6 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
+import { repeatedProjectTitles } from "../../lib/repeatedProjectTitles";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { agentProjectChats, type AgentHistory } from "./agentProjectChats";
 
@@ -56,6 +57,8 @@ it("keeps distinct projects with the same name and orders chats and drafts toget
   };
   const result = agentProjectChats(history, environmentId, bot.id, "/home");
   expect(result.projects).toEqual([project, second]);
+  expect(repeatedProjectTitles(result.projects)).toEqual(new Set(["Cue"]));
+  expect(repeatedProjectTitles([project, { title: "Snoodle" }])).toEqual(new Set());
   expect(result.chats.map((c) => [c.title, c.project.id])).toEqual([
     ["Undo", second.id],
     ["Filters", second.id],

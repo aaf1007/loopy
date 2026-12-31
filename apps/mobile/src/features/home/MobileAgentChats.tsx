@@ -8,6 +8,9 @@ import { Modal, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { repeatedProjectTitles } from "../../lib/repeatedProjectTitles";
+import { ProjectFavicon } from "../../components/ProjectFavicon";
+import { IconButton } from "../../components/ui/IconButton";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import { SheetCloseButton } from "../../components/ui/SheetHeader";
 import type { PendingNewTask } from "../../state/pending-new-tasks-model";
@@ -62,17 +65,29 @@ export function MobileAgentChats({
       params: { draft: { environmentId, projectId, draftId, title: bot.name } },
     });
   }
-  const rows = choose
+  const repeated = repeatedProjectTitles(projects);
+  const rows: Array<{
+    key: string;
+    title: string;
+    subtitle: string | null;
+    workspaceRoot?: string;
+    open: () => void;
+  }> = choose
     ? projects.map((p) => ({
         key: p.id,
         title: p.title,
-        subtitle: p.workspaceRoot,
+        subtitle: repeated.has(p.title) ? p.workspaceRoot : null,
+        workspaceRoot: p.workspaceRoot,
         open: () => start(p.id),
       }))
     : chats.map(({ key, title, task, thread, project }) => ({
         key,
         title,
-        subtitle: [project.title, task && (task.kind === "draft" ? gt("Draft") : gt("Unsent"))]
+        subtitle: [
+          task && (task.kind === "draft" ? gt("Draft") : gt("Unsent")),
+          project.title,
+          repeated.has(project.title) && project.workspaceRoot,
+        ]
           .filter(Boolean)
           .join(" · "),
         open: () => {
@@ -103,6 +118,14 @@ export function MobileAgentChats({
           <SafeAreaView style={{ flex: 1 }}>
             <View className="w-full max-w-2xl flex-1 self-center gap-3 px-4 py-4">
               <View className="flex-row items-center gap-3">
+                {hasChats && choose && (
+                  <IconButton
+                    icon="chevron.left"
+                    accessibilityLabel={gt("Back")}
+                    fullTouchTarget
+                    onPress={() => setCreating(false)}
+                  />
+                )}
                 <MobileBotAvatar bot={bot} size={38} />
                 <View className="min-w-0 flex-1">
                   <Text accessibilityRole="header" textRole="headline" numberOfLines={2}>
@@ -116,12 +139,12 @@ export function MobileAgentChats({
                 </View>
                 <SheetCloseButton onClose={close} />
               </View>
-              {bot.enabled && hasChats && (
+              {bot.enabled && !choose && (
                 <Button
-                  label={choose ? gt("Back") : gt("New chat")}
-                  icon={choose ? "chevron.left" : "plus"}
+                  label={gt("New chat")}
+                  icon="plus"
                   fullWidth
-                  onPress={() => setCreating(!choose)}
+                  onPress={() => setCreating(true)}
                 />
               )}
               {rows.length ? (
@@ -131,11 +154,24 @@ export function MobileAgentChats({
                   data={rows}
                   className="flex-1"
                   keyExtractor={(item) => item.key}
-                  estimatedItemSize={78}
+                  recycleItems
+                  estimatedItemSize={choose ? 64 : 78}
                   renderItem={({ item }) => (
                     <NavigationRow
                       title={item.title}
                       subtitle={item.subtitle}
+                      subtitleEllipsizeMode="middle"
+                      subtitleNumberOfLines={1}
+                      leading={
+                        item.workspaceRoot ? (
+                          <ProjectFavicon
+                            environmentId={environmentId}
+                            projectTitle={item.title}
+                            workspaceRoot={item.workspaceRoot}
+                            size={23}
+                          />
+                        ) : null
+                      }
                       disabled={choose && !ready}
                       className="mb-2 rounded-2xl"
                       onPress={item.open}

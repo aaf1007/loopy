@@ -1,5 +1,6 @@
 import type { ProjectId } from "@t3tools/contracts";
 import { View } from "react-native";
+import { repeatedProjectTitles } from "../../../lib/repeatedProjectTitles";
 import { SelectionRow } from "../../../components/ui/SelectionRow";
 import { AppText as Text } from "../../../components/ui/AppText";
 
@@ -19,12 +20,7 @@ export function BriefProjects({
   onChange: (ids: readonly ProjectId[]) => void;
 }) {
   if (!projects.length) return null;
-  const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const { title } of projects) {
-    if (seen.has(title)) repeated.add(title);
-    seen.add(title);
-  }
+  const repeated = repeatedProjectTitles(projects);
   return (
     <View className="gap-2">
       <Text className="font-t3-medium">{label}</Text>
