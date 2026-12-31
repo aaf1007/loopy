@@ -3547,7 +3547,6 @@
   "c597daa8faf0359e": "Chatstandard verwenden",
   "3070a60b00ad489a": "Name",
   "559ab11abccfd58a": "Jira Scout",
-  "fc2536bd6051c997": "Avatar",
   "15bbb8525e34a4e6": "Hochladen",
   "5a5af432f3b77aa1": "Wähle eine PNG-, JPEG- oder WebP-Datei bis 5 MB.",
   "aab21749c259ef81": "Seele",
@@ -14249,5 +14248,17 @@
   "e75b75e17ca1e0e7": "Alle stoppen",
   "7cfe78874c964939": "Was wird geteilt?",
   "8798df68c27f238b": "Von dir zugewiesen",
-  "be947d07e41d3b82": "Jeder Unteragent erhält seinen Auftrag, seine eigenen Projektnotizen und eine separate Arbeitskopie. Das Ergebnis erscheint hier."
+  "be947d07e41d3b82": "Jeder Unteragent erhält seinen Auftrag, seine eigenen Projektnotizen und eine separate Arbeitskopie. Das Ergebnis erscheint hier.",
+  "bd4f93102ab4ea92": "Schiefergrau",
+  "cd4b7fae1b7644ff": "Mandarine",
+  "f0e07c8818028d2b": "Violett",
+  "f170a50a7e5e2c9a": "Kleegrün",
+  "dba0310bcb0e2131": "Blau",
+  "47354ccb5748686d": "Himmelblau",
+  "27dec19c81bf4610": "Koralle",
+  "f156a203627a79d3": "Honiggelb",
+  "720b6a82502c2595": "Beere",
+  "a758649202959c20": "Iris",
+  "bb0c0f0bf5d58e6e": "Figur",
+  "277f9201ab7601a2": "Farbe der Figur"
 }

@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  BOT_OTTERS,
   supportsBotConnectors,
   type BotProfile,
   type EnvironmentId,
@@ -12,7 +11,6 @@ import { useGT } from "gt-react";
 import { UploadIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
-import { cn } from "~/lib/utils";
 import { getCustomModelOptionsByInstance } from "~/modelSelection";
 import { providerInstanceEntriesFor, type ProviderInstanceEntry } from "~/providerInstances";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
@@ -22,9 +20,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Textarea } from "../ui/textarea";
-import { BotAvatar } from "./BotAvatar";
+import { CharacterPicker } from "./CharacterPicker";
 
 async function readAvatar(file: File): Promise<string | null> {
   if (!["image/webp", "image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024)
@@ -173,33 +170,15 @@ export function BotProfileFields({
           placeholder={gt("Jira Scout")}
         />
       </div>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">{gt("Avatar")}</legend>
+      <div className="space-y-2">
+        <CharacterPicker
+          profile={profile}
+          change={(appearance) => {
+            change(appearance);
+            setUploadError(false);
+          }}
+        />
         <div className="flex flex-wrap items-center gap-2">
-          {BOT_OTTERS.map((avatar) => (
-            <Tooltip key={avatar}>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label={avatar}
-                    aria-pressed={profile.avatar === avatar}
-                    className={cn(
-                      "inline-flex cursor-pointer rounded-full p-0.5 ring-inset outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                      profile.avatar === avatar && "ring-2 ring-primary",
-                    )}
-                    onClick={() => {
-                      change({ avatar });
-                      setUploadError(false);
-                    }}
-                  />
-                }
-              >
-                <BotAvatar avatar={avatar} size={38} />
-              </TooltipTrigger>
-              <TooltipPopup>{avatar}</TooltipPopup>
-            </Tooltip>
-          ))}
           <input
             ref={input}
             type="file"
@@ -221,7 +200,7 @@ export function BotProfileFields({
             {gt("Choose a PNG, JPEG or WebP up to 5 MB.")}
           </p>
         )}
-      </fieldset>
+      </div>
       <BotModelPicker
         environmentId={environmentId}
         projectId={projectId}

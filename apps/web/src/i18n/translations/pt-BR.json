@@ -3546,7 +3546,6 @@
   "c597daa8faf0359e": "Usar padrão do chat",
   "3070a60b00ad489a": "Nome",
   "559ab11abccfd58a": "Jira Scout",
-  "fc2536bd6051c997": "Avatar",
   "15bbb8525e34a4e6": "Enviar",
   "5a5af432f3b77aa1": "Escolha um arquivo PNG, JPEG ou WebP de até 5 MB.",
   "aab21749c259ef81": "Alma",
@@ -14249,5 +14248,17 @@
   "e75b75e17ca1e0e7": "Parar todos",
   "7cfe78874c964939": "O que é compartilhado?",
   "8798df68c27f238b": "Atribuído por você",
-  "be947d07e41d3b82": "Cada subagente recebe sua tarefa, suas próprias notas do projeto e uma cópia de trabalho separada. O resultado aparece aqui."
+  "be947d07e41d3b82": "Cada subagente recebe sua tarefa, suas próprias notas do projeto e uma cópia de trabalho separada. O resultado aparece aqui.",
+  "bd4f93102ab4ea92": "Ardósia",
+  "cd4b7fae1b7644ff": "Tangerina",
+  "f0e07c8818028d2b": "Violeta",
+  "f170a50a7e5e2c9a": "Verde-trevo",
+  "dba0310bcb0e2131": "Azul",
+  "47354ccb5748686d": "Azul-céu",
+  "27dec19c81bf4610": "Coral",
+  "f156a203627a79d3": "Mel",
+  "720b6a82502c2595": "Framboesa",
+  "a758649202959c20": "Íris",
+  "bb0c0f0bf5d58e6e": "Personagem",
+  "277f9201ab7601a2": "Cor do personagem"
 }

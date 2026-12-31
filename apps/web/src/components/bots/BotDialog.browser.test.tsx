@@ -196,17 +196,31 @@ it("keeps an uploaded picture and only replaces it when a pixel mascot is select
     profile: { avatar: picture, name: newName },
   });
   const shapes = new Set<string>();
-  for (const name of ["Sunny", "Bolt", "Scout", "Pip", "Clover", "Echo"]) {
+  for (const name of [
+    "Sunny",
+    "Bolt",
+    "Scout",
+    "Clover",
+    "Pip",
+    "Echo",
+    "Comet",
+    "Bean",
+    "Dot",
+    "Nova",
+    "Bloom",
+    "Chip",
+  ]) {
     const option = form.getByRole("button", { name, exact: true });
     const face = option.element().querySelector('svg[viewBox="0 0 16 16"] path');
     expect(face).not.toBeNull();
     shapes.add(face!.getAttribute("d")!);
   }
-  expect(shapes.size).toBe(6);
+  expect(shapes.size).toBe(12);
+  await form.getByRole("button", { name: "Coral", exact: true }).click();
   await form.getByRole("button", { name: "Bolt", exact: true }).click();
   await save("Save changes");
   expect(state.save.mock.lastCall![0]).toMatchObject({
-    profile: { avatar: "Bolt", name: newName },
+    profile: { avatar: "Bolt", character: { face: "Bolt", color: "#f55d69" }, name: newName },
   });
 });
 

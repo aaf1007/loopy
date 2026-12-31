@@ -3546,7 +3546,6 @@
   "c597daa8faf0359e": "Utiliser le modèle par défaut de la discussion",
   "3070a60b00ad489a": "Nom",
   "559ab11abccfd58a": "Jira Scout",
-  "fc2536bd6051c997": "Avatar",
   "15bbb8525e34a4e6": "Importer",
   "5a5af432f3b77aa1": "Choisissez un fichier PNG, JPEG ou WebP de 5 Mo maximum.",
   "aab21749c259ef81": "Âme",
@@ -14249,5 +14248,17 @@
   "e75b75e17ca1e0e7": "Tout arrêter",
   "7cfe78874c964939": "Qu’est-ce qui est partagé ?",
   "8798df68c27f238b": "Attribué par vous",
-  "be947d07e41d3b82": "Chaque sous-agent reçoit sa tâche, ses propres notes de projet et une copie de travail distincte. Le résultat s’affiche ici."
+  "be947d07e41d3b82": "Chaque sous-agent reçoit sa tâche, ses propres notes de projet et une copie de travail distincte. Le résultat s’affiche ici.",
+  "bd4f93102ab4ea92": "Ardoise",
+  "cd4b7fae1b7644ff": "Mandarine",
+  "f0e07c8818028d2b": "Violet",
+  "f170a50a7e5e2c9a": "Vert trèfle",
+  "dba0310bcb0e2131": "Bleu",
+  "47354ccb5748686d": "Bleu ciel",
+  "27dec19c81bf4610": "Corail",
+  "f156a203627a79d3": "Miel",
+  "720b6a82502c2595": "Framboise",
+  "a758649202959c20": "Iris",
+  "bb0c0f0bf5d58e6e": "Personnage",
+  "277f9201ab7601a2": "Couleur du personnage"
 }
