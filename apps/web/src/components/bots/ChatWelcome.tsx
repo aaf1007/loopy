@@ -1,27 +1,90 @@
-import type { BotDirectory, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotDirectory, BotSummary, BriefSource, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { PlugIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { ChatBrief, type Preview } from "./ChatBrief";
+import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 import { AppMark } from "./AppMark";
 import { openBotPanel, showAppCatalog, startCodingProject } from "./botPanel";
 
-export function ChatWelcome({
+type Props = {
+  thread: ScopedThreadRef;
+  bot: BotSummary;
+  directory: BotDirectory;
+  start: (text: string) => void;
+};
+
+export function ChatWelcome(props: Props) {
+  const { thread, bot } = props;
+  const { access } = useBriefAccess(thread.environmentId, "quick");
+  const grant = access?.google;
+  const version = grant && !grant.unavailable ? grant.version : undefined;
+  return (
+    <Welcome
+      {...props}
+      key={JSON.stringify([thread.environmentId, thread.threadId, bot.id, bot.revision, version])}
+      version={version}
+      sources={version ? googleSourcesFor(access, bot.id) : []}
+    />
+  );
+}
+
+function Welcome({
   thread,
   bot,
   directory,
   start,
-}: {
-  thread: ScopedThreadRef;
-  bot: { id: string; name: string };
-  directory: BotDirectory;
-  start: (text: string) => void;
+  version,
+  sources,
+}: Props & {
+  version: string | undefined;
+  sources: readonly BriefSource[];
 }) {
   const gt = useGT();
   const { environmentId } = thread;
+  const [preview, show] = useState<Preview | null>(null);
+  const read = useAtomCommand(serverEnvironment.botsBriefApps, { reportFailure: false });
+  const inbox = sources.find((item) => item.kind === "mail");
+  const calendar = sources.find((item) => item.kind === "calendar");
+  async function check(source: BriefSource) {
+    if (!version || preview?.pending) return;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const request = { source, zone, pending: true, result: null };
+    show(request);
+    const { key, revision } = source;
+    const reply = await read({
+      environmentId,
+      input: {
+        id: bot.id,
+        revision: bot.revision,
+        sources: [{ key, revision }],
+        timeZone: zone,
+        previewGoogleVersion: version,
+      },
+    });
+    const result =
+      reply._tag === "Success" && reply.value.googleVersion === version ? reply.value : null;
+    show((current) => (current === request ? { ...request, pending: false, result } : current));
+  }
+  if (preview)
+    return (
+      <ChatBrief
+        preview={preview}
+        back={() => show(null)}
+        refresh={() => void check(preview.source)}
+      />
+    );
   const plan = gt("Help me plan my week");
   const research = gt("Help me research something");
   const choices = [
+    ...(inbox ? [{ label: gt("Summarize my inbox"), choose: () => void check(inbox) }] : []),
+    ...(calendar
+      ? [{ label: gt("What’s on my calendar?"), choose: () => void check(calendar) }]
+      : []),
     { label: plan, choose: () => start(plan) },
-    { label: research, choose: () => start(research) },
+    ...(!inbox ? [{ label: research, choose: () => start(research) }] : []),
     {
       label: gt("Start a coding project"),
       choose: () => startCodingProject(environmentId, directory),
@@ -59,8 +122,8 @@ export function ChatWelcome({
       </div>
       <div className="chat-welcome-actions flex flex-wrap items-center gap-2.25 *:flex *:min-h-7.25 *:cursor-pointer *:items-center *:gap-1.75 *:rounded-full *:bg-(--chat-field) *:px-2.75 *:py-1.25 *:text-xs *:hover:bg-(--chat-press)">
         <button type="button" onClick={showAppCatalog}>
-          <AppMark app="gmail" size={15} />
-          {gt("Connect apps")}
+          {inbox ? <PlugIcon size={15} /> : <AppMark app="gmail" size={15} />}
+          {inbox ? gt("Manage apps") : gt("Connect apps")}
         </button>
         <button type="button" onClick={() => openBotPanel({ environmentId })}>
           <PlusIcon size={14} />

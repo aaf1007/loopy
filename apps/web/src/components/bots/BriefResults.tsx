@@ -16,6 +16,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
+import { useBriefCoverageLabels } from "./useBriefAccess";
 import { Button } from "../ui/button";
 import { BriefReply, HiddenReplyNotice, type useReplyEdits } from "./BriefReply";
 
@@ -118,6 +119,7 @@ export function BriefResults({
 }) {
   const gt = useGT();
   const labels = useBriefReasonLabels();
+  const coverageLabels = useBriefCoverageLabels();
   // An older host never checked the zone typed for a project brief, so it may not be a real one.
   const timeZone = apps || result?.hostOffsetsMs ? zone : undefined;
   const workTimes = { timeZone, hostOffsetsMs: result?.hostOffsetsMs };
@@ -179,14 +181,6 @@ export function BriefResults({
   }
   const edited = new Set(rows.filter((row) => "entry" in row && edits.has(row.entry)));
   const compact = rows.filter((row, index) => index < 3 || edited.has(row));
-  const coverageLabels = {
-    checked: gt("Checked"),
-    offline: gt("Offline"),
-    limited: gt("Rate limited"),
-    incomplete: gt("Some records could not be read"),
-    denied: gt("Access denied"),
-    truncated: gt("Partial · 50 record limit"),
-  };
   const partial =
     failed ||
     apps?.coverage.some((record) => record.state !== "checked") ||

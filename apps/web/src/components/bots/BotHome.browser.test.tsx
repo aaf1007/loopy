@@ -2465,6 +2465,101 @@ it("opens Home from an empty scratch draft and still recovers a missing draft li
   expect(app.router.state.location.pathname).not.toBe(blank);
 });
 
+it("previews only the granted starter, forgets it on revocation and preserves the composer", async () => {
+  using _env = installFakeEnvironment([], {
+    bots: directory(null),
+    botProjectChats: true,
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+    botQuickBrief: true,
+  });
+  const store = useComposerDraftStore.getState();
+  using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(store, true) };
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  const id = DraftId.make("personal-inbox");
+  store.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, SCRATCH_PROJECT_ID), id, {
+    threadId: ThreadId.make("personal-inbox-draft"),
+    bot: { id: BOT_ID, home: true },
+  });
+  store.setPrompt(id, "My own message");
+  const grant = (version: string, mail: boolean): BriefAccess => ({
+    version: "empty",
+    unavailable: false,
+    google: { version, unavailable: false },
+    sources: (["mail", "calendar"] as const).map((kind) => ({
+      key: kind,
+      kind,
+      revision: 1,
+      label: kind,
+      sample: false,
+      account: "maya@example.invalid",
+      botIds: kind === "calendar" || mail ? [BOT_ID] : [],
+    })),
+  });
+  let update = (_: BriefAccess) => {};
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.callback<BriefAccess>((queue) =>
+      Effect.sync(() => {
+        update = (value) => void Queue.offerUnsafe(queue, value);
+        update(grant("one", true));
+      }),
+    ),
+  );
+  const reads: BriefAppsInput[] = [];
+  using _apps = answerRpc(WS_METHODS.botsBriefApps, (input: BriefAppsInput) => {
+    reads.push(input);
+    const key = input.sources[0]!.key;
+    const now = "2026-03-08T15:00:00.000Z";
+    return Effect.succeed({
+      observedAt: now,
+      version: "empty",
+      googleVersion: input.previewGoogleVersion!,
+      entries: [
+        {
+          source: key,
+          id: "thread",
+          revision: 1,
+          title: key === "mail" ? "Inbox only" : "Gym",
+          at: now,
+          excerpt: "Sam <sam@example.invalid>\nDo not send to an agent.",
+        },
+      ],
+      drafts: [],
+      decisions: [],
+      coverage: [{ key, state: "checked", lastSuccess: now, since: now }],
+    } satisfies BriefAppsResult);
+  });
+  await using app = await renderApp(`/draft/${id}`);
+  const button = (name: string) => page.getByRole("button", { name: new RegExp(name) });
+  await expect.element(button("Summarize my inbox")).toBeVisible();
+  await expect.element(button("Help me research something")).not.toBeInTheDocument();
+  expect(reads).toEqual([]);
+  await button("Summarize my inbox").click();
+  await expect.element(page.getByText("Inbox only", { exact: true })).toBeVisible();
+  expect(reads).toMatchObject([
+    { id: BOT_ID, previewGoogleVersion: "one", sources: [{ key: "mail", revision: 1 }] },
+  ]);
+  await act(() => update(grant("two", false)));
+  await expect.element(page.getByText("Inbox only", { exact: true })).not.toBeInTheDocument();
+  await expect.element(button("Summarize my inbox")).not.toBeInTheDocument();
+  await expect.element(button("Help me research something")).toBeVisible();
+  await button("What’s on my calendar").click();
+  await expect.element(page.getByText("Gym", { exact: true })).toBeVisible();
+  expect(reads.at(-1)).toMatchObject({
+    id: BOT_ID,
+    previewGoogleVersion: "two",
+    sources: [{ key: "calendar", revision: 1 }],
+  });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect.element(button("What’s on my calendar")).toBeVisible();
+  expect(reads).toHaveLength(2);
+  expect(dispatchedCommands()).toHaveLength(0);
+  expect(app.router.state.location.pathname).toBe(`/draft/${id}`);
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("My own message");
+});
+
 it.each(["typed", "attached"])(
   "keeps %s private material unsent when using a starter",
   async (kind) => {

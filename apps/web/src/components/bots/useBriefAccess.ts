@@ -1,4 +1,5 @@
 import type { BriefAccess, BriefSource, EnvironmentId } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
@@ -6,7 +7,7 @@ import { useEnvironmentQuery } from "~/state/query";
 
 export function useBriefAccess(
   environmentId: EnvironmentId,
-  view: "brief" | "profile" | "mail" | null,
+  view: "brief" | "profile" | "mail" | "quick" | null,
 ) {
   const host = useEnvironment(environmentId);
   const canRead = useAtomValue(serverEnvironment.botsBrief.permissionAtom(environmentId));
@@ -28,7 +29,9 @@ export function useBriefAccess(
     canUseApps &&
     (view === "brief" ||
       (scoped &&
-        (view === "profile" || (view === "mail" && google && caps?.botReviewedMail === true))));
+        (view === "profile" ||
+          (view === "quick" && google && caps?.botQuickBrief === true) ||
+          (view === "mail" && google && caps?.botReviewedMail === true))));
   const sourceState = useEnvironmentQuery(
     subscribe ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
   );
@@ -56,4 +59,16 @@ export function hasMailPermission(source: BriefSource, botId: string) {
 
 export function googleSourcesFor(access: BriefAccess | null, id: string) {
   return access?.sources.filter((source) => !source.sample && source.botIds?.includes(id)) ?? [];
+}
+
+export function useBriefCoverageLabels() {
+  const gt = useGT();
+  return {
+    checked: gt("Checked"),
+    offline: gt("Offline"),
+    limited: gt("Rate limited"),
+    incomplete: gt("Some records could not be read"),
+    denied: gt("Access denied"),
+    truncated: gt("Partial · 50 record limit"),
+  };
 }
