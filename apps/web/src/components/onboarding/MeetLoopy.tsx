@@ -178,7 +178,7 @@ export function MeetLoopy({
               ) : (
                 <button
                   type="button"
-                  className="mt-2 min-h-[34px] cursor-pointer rounded-full px-3.5 text-caption text-(--chat-sub) hover:bg-(--chat-hover)"
+                  className="mt-2 min-h-[34px] cursor-pointer rounded-full px-3.5 text-caption font-medium text-(--chat-sub) hover:bg-(--chat-hover)"
                   disabled={opening}
                   onClick={() => void start("later")}
                 >

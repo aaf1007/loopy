@@ -503,6 +503,10 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   --chat-pane-gutter: clamp(16px, 2.05cqw, 28px);
   --chat-limit: min(77%, 580px);
   --chat-size: var(--text-chat);
+  .messages-timeline-scroll {
+    scrollbar-color: var(--chat-line) transparent;
+    scrollbar-width: thin;
+  }
   [data-chat-stamp] {
     font-weight: 460;
     line-height: 20px;
@@ -737,7 +741,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
     [data-slot="menu-trigger"] {
       color: var(--chat-ink);
-      font-weight: 540;
+      font-weight: 600;
     }
     kbd {
       color: var(--chat-faint);
@@ -800,7 +804,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       line-height: 1.35;
       color: var(--chat-ink);
       .team-work-name {
-        font-weight: 570;
+        font-weight: 650;
         letter-spacing: -0.005em;
       }
     }
