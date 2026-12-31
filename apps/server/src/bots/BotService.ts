@@ -41,6 +41,7 @@ import {
   type NoteChange,
 } from "./BotMemory.ts";
 import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
+import * as TeamQuotes from "./TeamQuotes.ts";
 import { makeLearnedNotes } from "./LearnedNotes.ts";
 
 type BotThread = Pick<
@@ -741,6 +742,7 @@ const make = Effect.gen(function* () {
     requireAssignment,
     requireCodingLead,
     teamRoster,
+    teamQuotes: yield* TeamQuotes.make(store.homes, teamRoster),
     prepareTurn,
     tools,
     call,

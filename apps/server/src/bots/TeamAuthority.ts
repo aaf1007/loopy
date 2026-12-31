@@ -13,6 +13,8 @@ import { denied } from "./checkout/FixAuthority.ts";
 import { conflict } from "./checkout/FixStore.ts";
 
 const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+export const teamWorkspace = (root: string | undefined, worktree: string | null) =>
+  encode([root, worktree]).pipe(Effect.map(hash));
 const isBotError = Schema.is(BotError);
 const guard = (cause: unknown) => (isBotError(cause) ? cause : denied());
 
@@ -36,7 +38,7 @@ export function make({
     const roster = yield* bots.teamRoster(request, thread);
     const current = request.projectId ? yield* project(request.projectId) : null;
     const worktree = thread?.worktreePath ?? null;
-    const workspace = hash(yield* encode([current?.workspaceRoot, worktree]));
+    const workspace = yield* teamWorkspace(current?.workspaceRoot, worktree);
     return { roster, current, worktree, workspace, busy: !!thread?.activeRunId };
   }, Effect.mapError(guard));
 
