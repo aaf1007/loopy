@@ -17,6 +17,9 @@ import {
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
 import {
+  ChevronDownIcon,
+  GitBranchIcon,
+  XIcon,
   Plus,
   Square,
   SquareSplitHorizontal,
@@ -48,6 +51,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
@@ -69,6 +73,7 @@ import {
   isTerminalSplitShortcut,
   isTerminalSplitVerticalShortcut,
   isTerminalToggleShortcut,
+  shortcutLabelForCommand,
   isThreadNavigationShortcut,
   terminalDeleteShortcutData,
   terminalNavigationShortcutData,
@@ -355,11 +360,13 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
     drawerStyles.color,
     normalizeComputedColor(bodyStyles.color, fallbackForeground),
   );
-  const terminalBackground = readThemeColor(
-    themeStyles,
-    "--terminal-background",
-    readThemeColor(rootThemeStyles, "--terminal-background", background),
-  );
+  const terminalBackground = drawerSurface.hasAttribute("data-chat-drawer")
+    ? background
+    : readThemeColor(
+        themeStyles,
+        "--terminal-background",
+        readThemeColor(rootThemeStyles, "--terminal-background", background),
+      );
   const terminalForeground = readThemeColor(
     themeStyles,
     "--terminal-foreground",
@@ -1224,7 +1231,13 @@ function TerminalSessionViewport({
   );
 }
 
+export interface TerminalChat {
+  branch: string | null;
+  hide: () => void;
+}
+
 interface ThreadTerminalDrawerProps {
+  chat?: TerminalChat | null;
   mode?: "drawer" | "panel";
   threadRef: ScopedThreadRef;
   threadId: ThreadId;
@@ -1232,7 +1245,7 @@ interface ThreadTerminalDrawerProps {
   worktreePath?: string | null;
   runtimeEnv?: Record<string, string>;
   visible?: boolean;
-  height: number;
+  height: number | null;
   /** Space the chat column keeps for the composer overlay; only read in drawer mode. */
   composerHeight?: number;
   terminalIds: string[];
@@ -1489,6 +1502,7 @@ function TerminalSidebarGroup({
 
 export default function ThreadTerminalDrawer({
   mode = "drawer",
+  chat,
   threadRef,
   threadId,
   cwd,
@@ -1529,7 +1543,10 @@ export default function ThreadTerminalDrawer({
   const drawerRef = useRef<HTMLElement | null>(null);
   const [drawerLayout, setDrawerLayout] = useState(() => readDrawerLayout(null));
   const maxDrawerHeight = resolveTerminalDrawerMaxHeight({ ...drawerLayout, composerHeight });
-  const drawerHeight = clampDrawerHeight(height, maxDrawerHeight);
+  const initialHeight = chat
+    ? Math.min(336, drawerLayout.viewportHeight * 0.3)
+    : DEFAULT_THREAD_TERMINAL_HEIGHT;
+  const drawerHeight = clampDrawerHeight(height ?? initialHeight, maxDrawerHeight);
   // A drag only writes the drawer's style; the store hears the height once, at
   // pointerup. The custom property outranks the rendered height while it is set.
   const resizeStateRef = useRef<{
@@ -1805,7 +1822,24 @@ export default function ThreadTerminalDrawer({
 
   const resizeHandle = isPanel ? null : (
     <div
-      className="absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize touch-none any-pointer-coarse:h-4"
+      role="separator"
+      tabIndex={0}
+      aria-label={gt("Terminal")}
+      aria-orientation="horizontal"
+      aria-valuemin={Math.min(MIN_DRAWER_HEIGHT, maxDrawerHeight)}
+      aria-valuemax={maxDrawerHeight}
+      aria-valuenow={drawerHeight}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next = clampDrawerHeight(
+          drawerHeight + (event.key === "ArrowUp" ? 16 : -16),
+          maxDrawerHeight,
+        );
+        if (next !== drawerHeight) onHeightChange(next);
+      }}
+      className="absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize touch-none focus-visible:bg-ring/40 any-pointer-coarse:h-4"
       onPointerDown={handleResizePointerDown}
       onPointerMove={handleResizePointerMove}
       onPointerUp={handleResizePointerEnd}
@@ -1814,12 +1848,74 @@ export default function ThreadTerminalDrawer({
     />
   );
 
+  const chatHeader = chat && (
+    <div className="chat-terminal-header">
+      <Menu>
+        <MenuTrigger>
+          <TerminalSquare size={16} />
+          {gt("Terminal")}
+          <ChevronDownIcon size={13} />
+        </MenuTrigger>
+        <MenuPopup align="start">
+          <MenuItem onClick={onNewTerminalAction} disabled={!canOperateTerminal}>
+            <Plus />
+            {newTerminalActionLabel}
+          </MenuItem>
+          {normalizedTerminalIds.length > 0 && (
+            <>
+              <MenuItem
+                disabled={!canOperateTerminal || hasReachedSplitLimit}
+                onClick={onSplitTerminalAction}
+              >
+                <SquareSplitHorizontal />
+                {splitTerminalActionLabel}
+              </MenuItem>
+              <MenuItem
+                disabled={!canOperateTerminal || hasReachedSplitLimit}
+                onClick={onSplitTerminalVerticalAction}
+              >
+                <SquareSplitVertical />
+                {splitTerminalVerticalActionLabel}
+              </MenuItem>
+              <MenuItem
+                disabled={!canOperateTerminal}
+                onClick={() => confirmCloseTerminal(resolvedActiveTerminalId)}
+              >
+                <Trash2 />
+                {closeTerminalActionLabel}
+              </MenuItem>
+            </>
+          )}
+        </MenuPopup>
+      </Menu>
+      {chat.branch && (
+        <span className="flex min-w-0 items-center gap-1.5 text-xs">
+          <GitBranchIcon className="shrink-0" size={13} />
+          <span className="truncate" dir="auto">
+            {chat.branch}
+          </span>
+        </span>
+      )}
+      <button
+        type="button"
+        className="ms-auto"
+        onClick={chat.hide}
+        aria-label={gt("Close")}
+        aria-description={gt("Toggle terminal drawer")}
+      >
+        <kbd>{shortcutLabelForCommand(keybindings, "terminal.toggle")}</kbd>
+        <XIcon size={16} />
+      </button>
+    </div>
+  );
+
   if (normalizedTerminalIds.length === 0) {
     return (
       <aside
         ref={drawerRef}
         {...(!isPanel && visible ? terminalArea : {})}
         data-thread-terminal-drawer
+        data-chat-drawer={!!chat || undefined}
         data-terminal-owner={isPanel ? "right-panel" : "drawer"}
         className={cn(
           "relative flex min-w-0 flex-col overflow-hidden bg-background",
@@ -1828,6 +1924,7 @@ export default function ThreadTerminalDrawer({
         style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
       >
         {resizeHandle}
+        {chatHeader}
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm text-muted-foreground">
           <p>
             <T>No terminal sessions for this thread yet.</T>
@@ -1850,6 +1947,7 @@ export default function ThreadTerminalDrawer({
       ref={drawerRef}
       {...(!isPanel && visible ? terminalArea : {})}
       data-thread-terminal-drawer
+      data-chat-drawer={!!chat || undefined}
       data-terminal-owner={isPanel ? "right-panel" : "drawer"}
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden bg-background",
@@ -1858,8 +1956,9 @@ export default function ThreadTerminalDrawer({
       style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
     >
       {resizeHandle}
+      {chatHeader}
 
-      {!hasTerminalSidebar && (
+      {!chat && !hasTerminalSidebar && (
         <div className="pointer-events-none absolute right-2 top-2 z-20">
           <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
             <TerminalActionButton
@@ -1909,7 +2008,7 @@ export default function ThreadTerminalDrawer({
         </div>
       )}
 
-      <div className="min-h-0 w-full flex-1">
+      <div className={cn("min-h-0 w-full flex-1", chat && !hasTerminalSidebar && "px-5 pb-2")}>
         <div
           className={cn(
             "flex h-full min-h-0 bg-(--terminal-background)",

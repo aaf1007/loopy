@@ -18,6 +18,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 
@@ -218,6 +219,8 @@ function Drawer(props: {
   cwd?: string;
   onCloseTerminal: (terminalId: string, threadRef?: ScopedThreadRef) => void;
   keybindings?: ResolvedKeybindingsConfig;
+  hide?: () => void;
+  resize?: (height: number) => void;
 }) {
   return (
     <ThreadTerminalDrawer
@@ -225,6 +228,7 @@ function Drawer(props: {
       threadId={props.threadRef.threadId}
       cwd={props.cwd ?? "/repo"}
       height={240}
+      chat={props.hide ? { branch: "fix/export", hide: props.hide } : null}
       terminalIds={["term-1"]}
       activeTerminalId="term-1"
       terminalGroups={[{ id: "group-1", terminalIds: ["term-1"] }]}
@@ -234,7 +238,7 @@ function Drawer(props: {
       onNewTerminal={() => {}}
       onActiveTerminalChange={() => {}}
       onCloseTerminal={props.onCloseTerminal}
-      onHeightChange={() => {}}
+      onHeightChange={props.resize ?? (() => {})}
       onAddTerminalContext={() => {}}
       keybindings={props.keybindings ?? []}
     />
@@ -269,6 +273,26 @@ function setup(originalStatus: "starting" | "exited" = "exited") {
   useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState());
   return { original, other };
 }
+
+it("reveals the coding branch and hides a resized chat terminal without ending its shell", async () => {
+  const { other } = setup();
+  const hide = vi.fn();
+  const close = vi.fn();
+  const resize = vi.fn();
+  await using _screen = await render(
+    <Drawer threadRef={other} onCloseTerminal={close} hide={hide} resize={resize} />,
+  );
+  await expect.element(page.getByText("fix/export")).toBeVisible();
+  (page.getByRole("separator", { name: "Terminal" }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowUp}");
+  expect(resize).toHaveBeenCalledWith(256);
+  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: "New Terminal" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  expect(hide).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+});
 
 it("drops input until the shell runs instead of failing a write for every key", async () => {
   const { original } = setup("starting");

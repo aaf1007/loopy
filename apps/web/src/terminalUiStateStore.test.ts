@@ -28,6 +28,21 @@ describe("terminalUiStateStore actions", () => {
     });
   });
 
+  it("keeps the automatic height until a person resizes this chat", () => {
+    const store = useTerminalUiStateStore.getState();
+    store.ensureTerminal(THREAD_REF, "one", { open: true });
+    expect(layout().terminalHeight).toBeNull();
+    store.setTerminalHeight(THREAD_REF, 280);
+    store.ensureTerminal(THREAD_REF, "two", { open: true });
+    expect(layout().terminalHeight).toBe(280);
+    expect(
+      selectThreadTerminalUiState(
+        useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
+        OTHER_THREAD_REF,
+      ).terminalHeight,
+    ).toBeNull();
+  });
+
   it("caps splits at four terminals per group", () => {
     const store = useTerminalUiStateStore.getState();
     store.splitTerminal(THREAD_REF, "terminal-2");

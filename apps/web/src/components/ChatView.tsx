@@ -4639,6 +4639,14 @@ export default function ChatView(props: ChatViewProps) {
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
             activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}
+            chat={
+              messengerHeader && messengerAgent && offerChatTerminal
+                ? {
+                    branch: checkoutBranch,
+                    hide: toggleTerminalVisibilityStable,
+                  }
+                : null
+            }
             composerHeight={composerReservedHeight}
             launchContext={activeTerminalLaunchContext ?? null}
             splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}

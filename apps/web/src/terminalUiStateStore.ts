@@ -4,7 +4,6 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { resolveStorage } from "./lib/storage";
 import {
-  DEFAULT_THREAD_TERMINAL_HEIGHT,
   DEFAULT_THREAD_TERMINAL_ID,
   MAX_TERMINALS_PER_GROUP,
   type ThreadTerminalGroup,
@@ -12,7 +11,7 @@ import {
 
 interface ThreadTerminalUiState {
   terminalOpen: boolean;
-  terminalHeight: number;
+  terminalHeight: number | null;
   terminalIds: string[];
   activeTerminalId: string;
   terminalGroups: ThreadTerminalGroup[];
@@ -174,7 +173,7 @@ function threadTerminalUiStateEqual(
 
 const DEFAULT_THREAD_TERMINAL_UI_STATE: ThreadTerminalUiState = Object.freeze({
   terminalOpen: false,
-  terminalHeight: DEFAULT_THREAD_TERMINAL_HEIGHT,
+  terminalHeight: null,
   terminalIds: [],
   activeTerminalId: "",
   terminalGroups: [],
@@ -210,9 +209,11 @@ function normalizeThreadTerminalUiState(state: ThreadTerminalUiState): ThreadTer
   const normalized: ThreadTerminalUiState = {
     terminalOpen: state.terminalOpen,
     terminalHeight:
-      Number.isFinite(state.terminalHeight) && state.terminalHeight > 0
+      state.terminalHeight !== null &&
+      Number.isFinite(state.terminalHeight) &&
+      state.terminalHeight > 0
         ? state.terminalHeight
-        : DEFAULT_THREAD_TERMINAL_HEIGHT,
+        : null,
     terminalIds: nextTerminalIds,
     activeTerminalId,
     terminalGroups,

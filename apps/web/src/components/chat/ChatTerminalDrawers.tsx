@@ -20,7 +20,10 @@ import {
   type PersistentTerminalLaunchContext,
 } from "../PersistentThreadTerminals";
 
+import type { TerminalChat } from "../ThreadTerminalDrawer";
+
 interface ChatTerminalDrawersProps {
+  readonly chat: TerminalChat | null;
   readonly activeThreadKey: string | null;
   readonly activeTerminalOpen: boolean;
   readonly composerHeight: number;
@@ -94,6 +97,7 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
       threadRef={mountedThreadRef}
       threadId={mountedThreadRef.threadId}
       active={mountedThreadKey === activeThreadKey}
+      chat={mountedThreadKey === activeThreadKey ? props.chat : null}
       composerHeight={mountedThreadKey === activeThreadKey ? props.composerHeight : 0}
       launchContext={mountedThreadKey === activeThreadKey ? props.launchContext : null}
       splitShortcutLabel={props.splitShortcutLabel}
