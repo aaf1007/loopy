@@ -14392,5 +14392,7 @@
   "cee4770862445570": "Inclure cette commande dans les futures discussions avec {name} sur {project}. Son exécution nécessite les autorisations habituelles.",
   "fe613c10177a345e": "Enregistré · Annuler",
   "c19f3062792ed171": "Enregistrer pour {project}",
-  "46625f4b45149898": "Comparer les images"
+  "46625f4b45149898": "Comparer les images",
+  "4840344bf48dfa53": "Aucune modification pour le moment",
+  "b528259ec5fdd44f": "Les modifications apparaîtront ici quand {name} modifiera des fichiers dans cette discussion."
 }

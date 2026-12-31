@@ -14387,5 +14387,7 @@
   "cee4770862445570": "Incluir este comando en futuros chats de {project} con {name}. Para ejecutarlo se necesitan los permisos habituales.",
   "fe613c10177a345e": "Guardado · Deshacer",
   "c19f3062792ed171": "Guardar para {project}",
-  "46625f4b45149898": "Comparar fotogramas"
+  "46625f4b45149898": "Comparar fotogramas",
+  "4840344bf48dfa53": "Aún no hay cambios",
+  "b528259ec5fdd44f": "Los cambios aparecerán aquí cuando {name} edite archivos en este chat."
 }

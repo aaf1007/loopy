@@ -95,6 +95,7 @@ export function ChatPanel({
   if (panel.kind === "workspace")
     return workspace ? (
       <ChatWorkspace
+        key={panel.runId ?? "latest"}
         data={workspace}
         conversation={conversation}
         selected={panel.runId}

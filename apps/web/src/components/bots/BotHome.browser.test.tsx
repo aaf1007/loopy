@@ -610,10 +610,19 @@ it("opens the compact project workspace from a coding chat and restores the head
     .toBeVisible();
   const changes = panel.getByRole("button", { name: "Changes", exact: true });
   await expect.element(changes).toHaveAttribute("aria-pressed", "true");
+  await expect.element(panel.getByRole("heading", { name: "No changes yet" })).toBeVisible();
+  await expect.element(panel.getByText(/when Bolt edits files/)).toBeVisible();
+  await expect.element(panel.getByRole("button", { name: "Open diff" })).toBeVisible();
+  await expect
+    .element(panel.getByRole("button", { name: "Compare frames" }))
+    .not.toBeInTheDocument();
   const tests = panel.getByRole("button", { name: "Tests", exact: true });
   await tests.click();
   await expect.element(changes).toHaveAttribute("aria-pressed", "false");
   await expect.element(tests).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(panel.getByRole("heading", { name: "No completed check yet" }))
+    .toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(panel).not.toBeInTheDocument();
   await expect.element(opener).toBeVisible();

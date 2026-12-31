@@ -120,7 +120,7 @@ export function ChatComparison({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex min-h-8.5 cursor-pointer items-center justify-center gap-2 rounded-full bg-(--chat-hover) px-2 py-1.5 font-semibold hover:bg-(--chat-press)"
+          className="flex min-h-8.5 cursor-pointer items-center justify-center gap-2 rounded-full bg-(--chat-hover) px-2 py-1.5 font-bold hover:bg-(--chat-press)"
         >
           <ImageIcon size={16} />
           {gt("Compare frames")}

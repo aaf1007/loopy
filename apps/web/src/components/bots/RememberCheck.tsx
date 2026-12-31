@@ -74,7 +74,7 @@ export function RememberCheck({
   const elsewhere = note && note.sourceThreadId !== sourceThreadId;
   return (
     <div className="mt-2 flex flex-col gap-2.75 border-t border-(--chat-line) pt-4.5">
-      <h3 className="text-sm font-semibold">{gt("Remember this check?")}</h3>
+      <h3 className="text-sm font-bold">{gt("Remember this check?")}</h3>
       <p className="text-xs leading-normal text-(--chat-sub)">
         {gt(
           "Include this command in future {project} chats with {name}. Running it still needs the usual permissions.",
@@ -83,7 +83,7 @@ export function RememberCheck({
       </p>
       <button
         type="button"
-        className="flex min-h-8.5 cursor-pointer items-center justify-center gap-2 rounded-full bg-(--chat-hover) px-2 py-1.5 font-semibold hover:bg-(--chat-press) disabled:cursor-default"
+        className="flex min-h-8.5 cursor-pointer items-center justify-center gap-2 rounded-full bg-(--chat-hover) px-2 py-1.5 font-bold hover:bg-(--chat-press) disabled:cursor-default"
         disabled={write.saving || !!elsewhere || bot.revision !== agent.revision}
         onClick={() =>
           void write.save({

@@ -5,6 +5,7 @@ import { useGT } from "gt-react";
 import { CheckIcon, CircleCheckBigIcon, FlaskConicalIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { useFetchedTurnItem } from "../chat/V2ItemInspector";
+import { WorkspaceEmpty } from "./WorkspaceEmpty";
 import { ChatChecks } from "./ChatChecks";
 import { RememberCheck, type CheckDestination } from "./RememberCheck";
 import { TestSummary } from "./ChatResult";
@@ -68,11 +69,9 @@ export function WorkspaceTests({
   if (!last || !summary)
     return (
       <>
-        <div className="mx-auto my-9 flex max-w-60 flex-col items-center gap-2 text-center text-(--chat-sub)">
-          <FlaskConicalIcon size={23} />
-          <strong className="text-sm text-(--chat-ink)">{gt("No completed check yet")}</strong>
-          <p>{gt("Test results will appear here when this chat runs a check.")}</p>
-        </div>
+        <WorkspaceEmpty icon={<FlaskConicalIcon size={23} />} title={gt("No completed check yet")}>
+          {gt("Test results will appear here when this chat runs a check.")}
+        </WorkspaceEmpty>
         {review?.commands.length ? <ChatChecks {...props} /> : null}
       </>
     );
@@ -91,7 +90,7 @@ export function WorkspaceTests({
         onClick={() => setDetails(!details)}
         className="cursor-pointer rounded-xl bg-(--chat-green)/8 px-3.25 py-3 text-start hover:bg-(--chat-green)/12"
       >
-        <span className="flex items-center gap-2 text-sm font-semibold text-(--chat-green)">
+        <span className="flex items-center gap-2 text-sm font-bold text-(--chat-green)">
           <CircleCheckBigIcon size={18} />
           {gt("{count, plural, one {# test passed} other {# tests passed}}", {
             count: summary.count,

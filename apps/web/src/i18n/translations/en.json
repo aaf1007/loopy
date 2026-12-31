@@ -14401,5 +14401,7 @@
   "cee4770862445570": "Include this command in future {project} chats with {name}. Running it still needs the usual permissions.",
   "fe613c10177a345e": "Saved · Undo",
   "c19f3062792ed171": "Save for {project}",
-  "46625f4b45149898": "Compare frames"
+  "46625f4b45149898": "Compare frames",
+  "4840344bf48dfa53": "No changes yet",
+  "b528259ec5fdd44f": "Changes will appear here when {name} edits files in this chat."
 }

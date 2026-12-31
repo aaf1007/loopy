@@ -4,7 +4,7 @@ import { commandsByRun, summarizeChecks } from "@t3tools/client-runtime/work-log
 import type { BotIdentity } from "@t3tools/client-runtime/bot-jobs";
 import type { RunId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { GitBranchIcon, MonitorIcon, TerminalSquareIcon, XIcon } from "lucide-react";
+import { FileDiffIcon, GitBranchIcon, MonitorIcon, TerminalSquareIcon, XIcon } from "lucide-react";
 import { useState, type Ref } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useFilesystemReadAccess } from "~/state/filesystem";
@@ -15,6 +15,7 @@ import { useCheckpointDiff } from "~/state/queries";
 import type { TurnDiffSummary } from "../../types";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BotAvatar } from "./BotAvatar";
+import { WorkspaceEmpty } from "./WorkspaceEmpty";
 import { WorkspaceTests } from "./WorkspaceTests";
 import { TestSummary } from "./ChatResult";
 import { closeChatPanel, type TeamChat } from "./chatDock";
@@ -55,7 +56,8 @@ export function ChatWorkspace({
   } = conversation;
   const { runs, summaries, items, agent, terminal, branch, host } = data;
   const [tests, setTests] = useState(false);
-  const { canReadFiles } = useFilesystemReadAccess(environmentId, useMessages());
+  const access = useFilesystemReadAccess(environmentId, useMessages());
+  const { canReadFiles } = access;
   const run = runs.findLast(
     (item) => item.threadId === threadId && (!selected || selected === item.id),
   );
@@ -170,7 +172,13 @@ export function ChatWorkspace({
               runId={run?.id ?? null}
               selected={!!selected}
             />
-          ) : totals?.count && canReadFiles ? (
+          ) : !canReadFiles ? (
+            <p role="status" className="px-3 py-5 text-center text-(--chat-sub)">
+              {access.isPending
+                ? gt("Checking file access...")
+                : (access.error ?? gt("This connection cannot read local diffs."))}
+            </p>
+          ) : totals?.count ? (
             <>
               <div className="flex flex-wrap items-center gap-2 px-0.75">
                 <button
@@ -228,14 +236,29 @@ export function ChatWorkspace({
               )}
             </>
           ) : (
-            <>
-              {totals?.count === 0 && (
-                <span className="text-(--chat-sub)">{gt("No net changes in this selection.")}</span>
-              )}
-              <button type="button" onClick={open} className="messenger-solid">
-                {gt("Open diff")}
-              </button>
-            </>
+            <WorkspaceEmpty
+              icon={
+                <Tooltip>
+                  <TooltipTrigger
+                    aria-label={gt("Open diff")}
+                    onClick={open}
+                    className="cursor-pointer"
+                  >
+                    <FileDiffIcon size={23} />
+                  </TooltipTrigger>
+                  <TooltipPopup>{gt("Open diff")}</TooltipPopup>
+                </Tooltip>
+              }
+              title={turn && !ready ? gt("The changes could not be read.") : gt("No changes yet")}
+            >
+              {turn && !ready
+                ? gt("Diff file contents are unavailable for this selection.")
+                : selected
+                  ? gt("No net changes in this selection.")
+                  : gt("Changes will appear here when {name} edits files in this chat.", {
+                      name: agent.name,
+                    })}
+            </WorkspaceEmpty>
           )}
         </div>
         <div className="mt-5.5 flex items-center gap-1.75 text-xs text-(--chat-sub)">
