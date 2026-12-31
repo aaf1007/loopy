@@ -668,6 +668,9 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await page.getByRole("menuitem", { name: "Side chats", exact: true }).click();
   const list = page.getByRole("dialog", { name: "Side chats" });
   await expect.element(list.getByRole("button", { name: /Write a regression test/ })).toBeVisible();
+  await expect
+    .element(list.getByRole("button", { name: /Write a regression test.*Checking the renderer/ }))
+    .toBeVisible();
   await expect.element(list.getByText(/Other lead/)).not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   await expect.element(list).not.toBeInTheDocument();
@@ -722,6 +725,16 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await expect.element(side.getByRole("log")).not.toHaveTextContent("Act as");
   await expect.element(side.getByText("render · Write a regression test")).toBeVisible();
   const input = side.getByRole("textbox", { name: "Side message to Scout" });
+  const hint = side.getByRole("button", { name: "Check another edge case" });
+  const questionHint = side.getByRole("button", { name: "What have you found?" });
+  await expect.element(hint).toBeVisible();
+  await expect.element(questionHint).toBeVisible();
+  await input.fill("Scout only");
+  await expect.element(hint).not.toBeInTheDocument();
+  await expect.element(questionHint).not.toBeInTheDocument();
+  await input.fill("");
+  await expect.element(hint).toBeVisible();
+  await expect.element(questionHint).toBeVisible();
   await input.fill("Scout only");
   await side.getByRole("button", { name: "Side chats", exact: true }).click();
   const directory = page.getByRole("dialog", { name: "Side chats" });

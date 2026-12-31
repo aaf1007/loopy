@@ -440,19 +440,31 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     border-radius: 4px 24px 24px 4px;
     color: var(--chat-sub);
     font-weight: 450;
+    &:hover,
+    &[aria-expanded="true"] {
+      color: var(--chat-ink);
+    }
     .truncate {
       max-width: 275px;
     }
   }
 }
-@container messenger-title (width < 580px) {
+@container messenger (width <= 575px) {
   .messenger-team {
-    padding-inline: 4px;
+    padding-inline: 5px;
     gap: 5px;
+    font-size: 0.75rem;
     > span:first-child > :nth-child(3) {
       display: none;
     }
   }
+}
+@container messenger (width < 382px) {
+  .messenger-team .truncate {
+    display: none;
+  }
+}
+@container messenger-title (width < 580px) {
   .messenger-header-end {
     gap: 0;
   }
@@ -473,7 +485,6 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       max-width: 100%;
     }
   }
-  .messenger-team .truncate,
   .messenger-project {
     display: none;
   }

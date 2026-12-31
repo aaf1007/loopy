@@ -73,7 +73,15 @@ function AssignmentOption({
   const gt = useGT();
   const [draft] = useSideDraft(parent.environmentId, target);
   const status = useAssignmentStatus();
-  const detail = draft?.text.trim() ? gt("Draft") : status(task.status);
+  const update =
+    task.status === "running" && task.progress
+      ? assignmentText(task.progress).replace(/\s+/gu, " ").trim()
+      : "";
+  const progress =
+    update && update !== task.title && update !== assignmentText(task.prompt)
+      ? update.slice(0, 160)
+      : null;
+  const detail = draft?.text.trim() ? gt("Draft") : progress || status(task.status);
   return (
     <button
       type="button"
@@ -216,7 +224,7 @@ export function SideDirectory({
                 close();
                 showChatPanel(parent, { kind: "team", leadId: lead.id });
               }}
-              className="flex min-h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-(--chat-field) px-3.5 py-1.75 text-caption font-medium hover:bg-(--chat-press)"
+              className="flex min-h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-(--chat-field) px-3.5 py-1.75 text-caption font-semibold hover:bg-(--chat-press)"
             >
               <span className="flex -space-x-0.5">
                 {members.slice(0, 3).map((member) => (
