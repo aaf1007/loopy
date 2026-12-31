@@ -5485,13 +5485,30 @@ it("marks only the coding chat with active teammates", async () => {
 
 it("keeps a Home team reply private and refuses to overwrite a newer edit from another device", async () => {
   const lead = { ...scout(home.id), kind: "bot" as const, name: "Loopy" };
-  using _env = installFakeEnvironment([home], {
-    bots: { bots: [lead], teammates: [], connectors: [] },
+  const agents = [
+    {
+      ...scout(null),
+      id: "7f61d9ae-f81d-4d76-989a-3446c8e44e9d",
+      name: "Bolt",
+      kind: "coding" as const,
+    },
+  ];
+  const teammates = [testScout, testEcho].map(({ id, name, kind, role }) => ({
+    ...scout(null),
+    id,
+    name,
+    kind,
+    membership: { leadId: lead.id, role },
+  }));
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: { bots: [lead, ...agents], teammates, connectors: [] },
     botProjectChats: true,
     botTeams: true,
     botTeamRequests: true,
     botTeamReplies: true,
+    projectRepairs: true,
   });
+  using _repairs = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
   let show = (_: TeamItem) => {};
   const done = {
     ...teamJob,
@@ -5518,6 +5535,17 @@ it("keeps a Home team reply private and refuses to overwrite a newer edit from a
   });
   await using app = await renderApp(homePath);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Ask the team").click();
+  await expect.element(page.getByRole("dialog").getByText("Echo", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await button("Ask a coding agent").click();
+  const handoff = page.getByRole("dialog", { name: "Ask a coding agent" });
+  await expect
+    .element(handoff.getByRole("textbox", { name: "Task", exact: true }))
+    .toHaveValue("Check expired invites");
+  expect(handoff.element().textContent).not.toContain("Thanks for the report.");
+  await userEvent.keyboard("{Escape}");
+  expect(actions).toHaveLength(0);
   await button("Draft a reply").click();
   const base = { action: "reply", id: teamJob.request.id, fingerprint: teamJob.plan.fingerprint };
   await vi.waitFor(() =>

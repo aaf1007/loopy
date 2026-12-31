@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStopTeam } from "./useTeamConversation";
 import { activeTeam, closeChatPanel, showChatPanel, useChatPanel } from "./chatDock";
 import { SharedQuote } from "./SharedReply";
-import { TeamReplyDraft } from "./TeamReplyDraft";
+import { TeamFollowUps } from "./TeamFollowUps";
 import { TeamReceipt } from "./TeamReceipt";
 import { TeamRequestDialog } from "./TeamRequestDialog";
 import { useBots } from "./useBots";
@@ -99,12 +99,18 @@ export function TeamRow({
         );
       })}
       {lead &&
+        data &&
         item.request.threadId === null &&
         (latest || item.replyDraft) &&
         (item.phase === "completed" || item.phase === "partial") && (
-          <div className="team-calls" data-messenger="work">
-            <TeamReplyDraft environmentId={environmentId} job={item} />
-          </div>
+          <TeamFollowUps
+            environmentId={environmentId}
+            job={item}
+            directory={data}
+            latest={latest}
+            lead={lead}
+            ask={() => setAgain({})}
+          />
         )}
       {again && lead && (
         <TeamRequestDialog

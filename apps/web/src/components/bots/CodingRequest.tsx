@@ -1,4 +1,4 @@
-import type { BotSummary, EnvironmentId, ModelSelection } from "@t3tools/contracts";
+import type { BotSummary, EnvironmentId, ModelSelection, ProjectId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -16,19 +16,21 @@ export function CodingRequest({
   environmentId,
   lead,
   agents,
+  initial,
   close,
 }: {
   environmentId: EnvironmentId;
   lead: BotSummary;
   agents: readonly BotSummary[];
+  initial?: { projectId: ProjectId | null; task: string };
   close: () => void;
 }) {
   const gt = useGT();
   const [workerId, setWorkerId] = useState(agents[0]?.id);
   const worker = agents.find((agent) => agent.id === workerId);
-  const target = useAgentProject(environmentId);
+  const target = useAgentProject(environmentId, initial?.projectId);
   const projectId = target.selected?.id ?? null;
-  const [task, setTask] = useState("");
+  const [task, setTask] = useState(initial?.task ?? "");
   const { submit, pending, error } = useRepairAction(environmentId);
   const { models, available } = useRepairModels(environmentId, projectId);
   const settings = useEnvironmentSettings(environmentId);
