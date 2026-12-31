@@ -327,6 +327,17 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     overflow: auto;
   }
 }
+[data-messenger="dialog"][data-assistant-settings]:not(:has([data-memory-editor])) {
+  max-width: 520px;
+  [data-slot="dialog-header"] [data-slot="dialog-title"] {
+    padding: 0;
+    line-height: 1.4;
+  }
+  .messenger-segments button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
 .messenger-field {
   display: block;
   font-size: 0.8125rem;

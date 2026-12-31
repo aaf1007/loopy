@@ -1507,8 +1507,9 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
       tab: "memory",
     }),
   );
-  const dialog = page.getByRole("dialog", { name: lead.name });
+  const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Add note" }).click();
+  await expect.element(page.getByRole("dialog", { name: "Add memory" })).toBeVisible();
   const editor = dialog.getByRole("textbox", { name: "What should this bot remember?" });
   const rule = dialog.getByRole("switch", { name: "Always include this note" });
   const save = dialog.getByRole("button", { name: "Remember", exact: true });
@@ -6118,7 +6119,7 @@ it("links each project procedure to the three source chats and locks scope while
       tab: "memory",
     }),
   );
-  const panel = page.getByRole("dialog", { name: lead.name });
+  const panel = page.getByRole("dialog");
   await panel.getByText("Vitest reported passing tests in three chats").click();
   for (const index of [1, 2, 3]) {
     await expect
@@ -6130,6 +6131,7 @@ it("links each project procedure to the three source chats and locks scope while
       .toHaveAttribute("href", `/${ENVIRONMENT_ID}/practice-${index}`);
   }
   await panel.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect.element(page.getByRole("dialog", { name: "Edit memory" })).toBeVisible();
   await expect.element(panel.getByRole("combobox", { name: "Memory scope" })).toBeDisabled();
   const text = "Check changed views with Vitest.";
   await panel.getByRole("textbox", { name: "What should this bot remember?" }).fill(text);

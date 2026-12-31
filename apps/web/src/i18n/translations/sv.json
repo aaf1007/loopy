@@ -14564,5 +14564,6 @@
   "de4427f08282e3c8": "Du behöll kontrollen vid olika korrigeringar. {bot} kan komma ihåg den i det här projektet. När du sparar körs ingenting och behörigheterna ändras inte.",
   "1cd30f636889d2e1": "{runner} rapporterade godkända tester i tre chattar",
   "53be0717c393b3de": "Chatt {number} · {count} godkända · {date}",
-  "ceae125830553b89": "Den sparade anteckningen vägleder framtida arbete i projektet. Den ger inga nya behörigheter."
+  "ceae125830553b89": "Den sparade anteckningen vägleder framtida arbete i projektet. Den ger inga nya behörigheter.",
+  "b9e4cc9f654f85fd": "Redigera minne"
 }

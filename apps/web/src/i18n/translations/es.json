@@ -14552,5 +14552,6 @@
   "de4427f08282e3c8": "Guardaste esta comprobación en reparaciones distintas. {bot} puede recordarla en este proyecto. Guardarla no ejecutará nada ni cambiará los permisos.",
   "1cd30f636889d2e1": "{runner} informó de pruebas superadas en tres chats",
   "53be0717c393b3de": "Chat {number} · {count} superadas · {date}",
-  "ceae125830553b89": "Al guardar, se usará como guía para futuras tareas de este proyecto. No se conceden permisos nuevos."
+  "ceae125830553b89": "Al guardar, se usará como guía para futuras tareas de este proyecto. No se conceden permisos nuevos.",
+  "b9e4cc9f654f85fd": "Editar recuerdo"
 }

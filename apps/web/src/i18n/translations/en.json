@@ -14566,5 +14566,6 @@
   "de4427f08282e3c8": "You kept this check in separate repairs. {bot} can recall it in this project. Saving it won’t run anything or change access.",
   "1cd30f636889d2e1": "{runner} reported passing tests in three chats",
   "53be0717c393b3de": "Chat {number} · {count} passed · {date}",
-  "ceae125830553b89": "Saving guides future work in this project. It grants no new permissions."
+  "ceae125830553b89": "Saving guides future work in this project. It grants no new permissions.",
+  "b9e4cc9f654f85fd": "Edit memory"
 }

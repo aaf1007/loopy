@@ -98,6 +98,7 @@ export default function BotDialog({ target: requested, close }: Props) {
     return (
       <CreateAssistant environmentId={environmentId} close={close} agent={target.createAgent} />
     );
+  const settings = !!botId && !target.details && !target.docked && !target.teamFor;
   return (
     <Dialog
       open
@@ -106,8 +107,9 @@ export default function BotDialog({ target: requested, close }: Props) {
       }}
     >
       <DialogPopup
-        variant={target.docked ? "messenger" : "conversation"}
-        className={target.details || target.docked ? undefined : "max-w-xl"}
+        variant={target.docked || settings ? "messenger" : "conversation"}
+        data-assistant-settings={settings || undefined}
+        className={target.details || target.docked || settings ? undefined : "max-w-xl"}
       >
         {target.teamFor && lead && directory.manage ? (
           <BotTeam target={target} lead={lead} members={directory.data?.teammates ?? []} />
@@ -457,6 +459,18 @@ function BotEditor({
       />
     );
   }
+  const memory = tab === "memory" && document && (
+    <BotMemory target={target} document={document} editor={{ draft: note, setDraft: setNote }} />
+  );
+  if (note && memory)
+    return (
+      <>
+        <DialogTitle>{note.version ? gt("Edit memory") : gt("Add memory")}</DialogTitle>
+        <div className="messenger-dialog-body" data-memory-editor="">
+          {memory}
+        </div>
+      </>
+    );
   const host = environment?.label ?? environmentId;
   return (
     <>
@@ -484,22 +498,32 @@ function BotEditor({
           </div>
         </div>
         {!connector && !note && (
-          <div className="mt-2 overflow-x-auto">
-            <ToggleGroup
-              aria-label={gt("Bot settings")}
-              value={[tab]}
-              onValueChange={([next]) => {
-                if (next === "memory" || next === "profile" || next === "connectors") setTab(next);
-              }}
+          <div className="messenger-segments mt-2" role="group" aria-label={gt("Bot settings")}>
+            <button
+              type="button"
+              aria-pressed={tab === "profile"}
+              onClick={() => setTab("profile")}
             >
-              <ToggleGroupItem value="profile">{gt("Profile")}</ToggleGroupItem>
-              {!lead && <ToggleGroupItem value="connectors">{gt("Connectors")}</ToggleGroupItem>}
-              {document && (
-                <ToggleGroupItem value="memory">
-                  {gt("Memory", { $context: "saved bot notes" })}
-                </ToggleGroupItem>
-              )}
-            </ToggleGroup>
+              {gt("Profile")}
+            </button>
+            {!lead && (
+              <button
+                type="button"
+                aria-pressed={tab === "connectors"}
+                onClick={() => setTab("connectors")}
+              >
+                {gt("Connectors")}
+              </button>
+            )}
+            {document && (
+              <button
+                type="button"
+                aria-pressed={tab === "memory"}
+                onClick={() => setTab("memory")}
+              >
+                {gt("Memory", { $context: "saved bot notes" })}
+              </button>
+            )}
           </div>
         )}
       </DialogHeader>
@@ -646,13 +670,7 @@ function BotEditor({
             edit={setConnector}
           />
         )}
-        {tab === "memory" && document && (
-          <BotMemory
-            target={target}
-            document={document}
-            editor={{ draft: note, setDraft: setNote }}
-          />
-        )}
+        {memory}
         {stale && (
           <p role="alert" className="text-sm text-warning-foreground">
             {gt("Someone changed this profile. Reload to use the latest version.")}
