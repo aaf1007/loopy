@@ -745,6 +745,42 @@ it("previews the same edited handoff from either menu without sending the draft"
   await expect.element(editor).toHaveTextContent("Keep this draft");
 });
 
+it("keeps the branch notice short and opens the full host explanation", async () => {
+  const message =
+    "Could not rename the worktree branch, so it stays loopy/389a2829. Text generation failed.";
+  const notice = {
+    ...assistantItem(projectWork.id, projectWork.runs[0]!.id, "branch", 3, ""),
+    type: "system_notice" as const,
+    title: "Branch not renamed",
+    message,
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...projectWork, items: [...projectWork.items, notice] }],
+    {
+      bots: { bots: [{ ...scout(null), kind: "coding" }], connectors: [] },
+      botProjectChats: true,
+    },
+  );
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  await page.viewport(390, 844);
+  const warning = page.getByRole("button", { name: notice.title });
+  await expect.element(warning).toHaveAttribute("aria-expanded", "false");
+  const row = warning.element().closest('[data-v2-item-type="system_notice"]')!;
+  const icon = row.querySelector("svg")!.getBoundingClientRect();
+  const label = document.createRange();
+  label.selectNodeContents(row.querySelector("p span")!.lastChild!);
+  const caption = label.getBoundingClientRect();
+  expect(Math.abs((icon.top + icon.bottom - caption.top - caption.bottom) / 2)).toBeLessThan(4);
+  await expect.element(page.getByText(message).last()).not.toBeVisible();
+  await warning.click();
+  await expect.element(page.getByText(message).last()).toBeVisible();
+  await warning.click();
+  await expect.element(page.getByText(message).last()).not.toBeVisible();
+  await page.viewport(1360, 880);
+  await expect.element(warning).not.toBeInTheDocument();
+  await expect.element(page.getByText(message)).toBeVisible();
+});
+
 it.each(["automatic", "manual"] as const)(
   "keeps the %s handoff readable in the original chat",
   async (method) => {

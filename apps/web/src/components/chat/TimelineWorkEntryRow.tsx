@@ -322,10 +322,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const [expanded, setExpanded] = useState(
     () => groupView?.state.expandedEntries.has(workEntry.id) ?? false,
   );
-  const noticeMessage =
-    workEntry.structuredPayload?.type === "system_notice"
-      ? workEntry.structuredPayload.message
-      : null;
+  const notice =
+    workEntry.structuredPayload?.type === "system_notice" ? workEntry.structuredPayload : null;
+  const noticeMessage = notice?.message ?? null;
   const labelRef = useRef<HTMLSpanElement>(null);
   const [noticeCutOff, setNoticeCutOff] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether a notice fits its row
@@ -549,7 +548,15 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         ? "text-secondary-label"
         : "text-foreground/80";
   const threadLabel = isReasoning ? null : threadReadLabel(previewText, workEntry, threadTarget, m);
-  const accessiblePreview = [threadLabel?.text ?? previewText, answerPreview]
+  const noticeTitle =
+    noticeCutOff &&
+    notice &&
+    !notice.mcpSignIn &&
+    notice.title &&
+    notice.title.length < notice.message.length
+      ? notice.title
+      : null;
+  const accessiblePreview = [threadLabel?.text ?? noticeTitle ?? previewText, answerPreview]
     .filter(Boolean)
     .join(": ");
   const accessibleDisplayText = showFailedIndicator
@@ -595,14 +602,25 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         <div className="min-w-0 flex-1 overflow-hidden">
           <p className="flex min-w-0 w-full items-baseline gap-1.5 text-sm leading-relaxed">
             <span
-              ref={labelRef}
               className={cn(
                 answerPreview || mcpSignIn ? "min-w-0" : "min-w-0 flex-1",
                 "truncate",
+                noticeTitle && "relative",
                 headingClass,
               )}
             >
-              {isReasoning && !expanded ? (
+              {notice ? (
+                <>
+                  <span
+                    ref={labelRef}
+                    className={cn("block truncate", noticeTitle && "invisible absolute inset-0")}
+                    aria-hidden={noticeTitle ? true : undefined}
+                  >
+                    {previewText}
+                  </span>
+                  {noticeTitle}
+                </>
+              ) : isReasoning && !expanded ? (
                 <ChatMarkdown
                   inline
                   text={(workEntry.detail ?? previewText).slice(
