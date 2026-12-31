@@ -177,6 +177,44 @@ it.effect(
     }).pipe(Effect.provide(layer)),
 );
 
+it.effect("keeps read access stable across unrelated changes and replaces it on regrant", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { service, connect } = yield* setup(host);
+    const { sources } = yield* connect;
+    const gmail = sources.find((s) => s.kind === "mail")!;
+    const calendar = sources.find((s) => s.kind === "calendar")!;
+    const identity = (source: BriefAccess["sources"][number]) =>
+      source.readGrants?.find((g) => g.id === bot.id)?.version;
+    const first = identity(gmail);
+    assert.isString(first);
+    const other = { ...bot, id: "12fd1903-abab-4360-84a5-abf91f14fed3" };
+    yield* service.manage({
+      action: "connect",
+      keys: [gmail.key],
+      grant: { ...other, version: (yield* service.access).version },
+    });
+    const after = yield* service.access;
+    assert.strictEqual(identity(after.sources.find((s) => s.key === gmail.key)!), first);
+    yield* service.manage({
+      action: "revoke",
+      key: gmail.key,
+      grant: { ...bot, version: after.version },
+    });
+    yield* service.manage({
+      action: "connect",
+      keys: [gmail.key],
+      grant: { ...bot, version: (yield* service.access).version },
+    });
+    const restarted = yield* GoogleBrief.makeWith(host.open);
+    const next = (yield* restarted.access).sources;
+    const restored = identity(next.find((s) => s.key === gmail.key)!);
+    assert.isString(restored);
+    assert.notStrictEqual(restored, first);
+    assert.strictEqual(identity(next.find((s) => s.key === calendar.key)!), identity(calendar));
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("rechecks a per-bot revocation before requesting another page", () =>
   Effect.gen(function* () {
     const host = googleHost();

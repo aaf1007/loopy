@@ -15,11 +15,9 @@ const selection = {
     Schema.Struct({
       ...BriefSourceRef.fields,
       kind: BriefSource.fields.kind,
+      grant: Schema.optionalKey(version),
     }),
   ).check(Schema.isMaxLength(2)),
-  googleVersion: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  ),
 };
 
 export const WeekdayChange = Schema.Union([

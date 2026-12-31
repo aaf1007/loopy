@@ -45,6 +45,10 @@ export const BriefSource = Schema.Struct({
   sample: Schema.Boolean,
   /** A connected host account starts with no access for bots, including on upgrade. */
   botIds: Schema.optionalKey(Schema.Array(BotGet.fields.id)),
+  /** A fresh ID on regrant keeps a revoked routine from silently coming back. */
+  readGrants: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ...BotGet.fields, version: BotGet.fields.id })),
+  ),
   mail: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...BotGet.fields, ...GmailPermissions.fields })),
   ),

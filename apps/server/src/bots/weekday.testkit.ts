@@ -7,7 +7,6 @@ export const plan: WeekdayPlan = {
   hour: 8,
   projectIds: [],
   sources: [{ kind: "mail", key: "mail-1", revision: 1 }],
-  googleVersion: "one",
   state: "active",
   nextAt: "2026-12-31T16:00:00.000Z",
   version: "5c9f2b7d-912e-42f0-b535-601ea764e30c",

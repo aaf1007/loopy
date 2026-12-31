@@ -147,11 +147,14 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
       const source = sources.find((item) => item.key === input.key);
       if (!source?.botIds?.includes(input.grant.id)) return yield* changed();
       const botIds = source.botIds.filter((id) => id !== input.grant.id);
+      const readGrants = source.readGrants?.filter(({ id }) => id !== input.grant.id);
       const mail = source.mail?.filter(({ id }) => id !== input.grant.id);
       yield* save(
         (items) =>
           items.map((item) =>
-            item.key === source.key ? { ...item, botIds, ...(mail && { mail }) } : item,
+            item.key === source.key
+              ? { ...item, botIds, ...(mail && { mail }), ...(readGrants && { readGrants }) }
+              : item,
           ),
         version,
       );
@@ -163,11 +166,18 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
     const permissions = input.grant?.mail;
     if (permissions && (input.keys.length !== 1 || selected[0] !== "mail")) return yield* changed();
     const accounts = yield* check(selected);
+    const readVersion = grant ? yield* random.uuidV4() : undefined;
     const chosen = accounts.flatMap(({ kind, found }): BriefSource[] => {
       if (!found || !input.keys.includes(found.key)) return [];
       const existing = sources.find((source) => source.key === found.key);
       const ids = existing?.botIds ?? [];
-      const botIds = grant && !ids.includes(grant.id) ? [...ids, grant.id] : ids;
+      const added =
+        grant && readVersion && !ids.includes(grant.id)
+          ? { id: grant.id, version: readVersion }
+          : null;
+      const botIds = added ? [...ids, added.id] : ids;
+      const reads = existing?.readGrants ?? [];
+      const readGrants = added ? [...reads, added] : reads;
       let mail = existing?.mail;
       if (grant && permissions) {
         const { saveDraft, send } = permissions;
@@ -184,6 +194,7 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
           label: labels[kind],
           sample: false,
           botIds,
+          ...(readGrants.length && { readGrants }),
           ...(mail?.length && { mail }),
         },
       ];
