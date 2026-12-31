@@ -314,6 +314,12 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     overflow: auto;
   }
 }
+.messenger-field {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
 .messenger-list-item {
   display: flex;
   width: 100%;

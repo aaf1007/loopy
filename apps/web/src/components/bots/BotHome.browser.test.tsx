@@ -345,7 +345,9 @@ it("opens independent project drafts for one coding agent without starting work"
   const dialog = page.getByRole("dialog");
   for (const shared of [false, true]) {
     await page.getByRole("button", { name: "New chat with Bolt" }).click();
-    await dialog.getByRole("combobox", { name: "Target project" }).click();
+    const picker = dialog.getByRole("combobox", { name: "Target project" });
+    await expect.element(picker).toHaveTextContent("render");
+    await picker.click();
     await page.getByRole("option", { name: "render", exact: true }).click();
     const apps = dialog.getByRole("checkbox", { name: "Use connected apps" });
     await expect.element(apps).not.toBeChecked();

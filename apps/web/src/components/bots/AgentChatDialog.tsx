@@ -1,11 +1,7 @@
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isCodingAgent, type EnvironmentId, type ModelSelection } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { openCommandPalette } from "~/commandPaletteBus";
-import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useEnvironment } from "~/state/environments";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -23,7 +19,7 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { useAgentChats, useNavigateAgentChat, type AgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { BotModelPicker } from "./BotProfileFields";
-import { TargetProject, useTargetProject } from "./ProjectFields";
+import { AgentProject, useAgentProject } from "./AgentProject";
 import { useBots } from "./useBots";
 
 function PreviousChat({ chat, close }: { chat: AgentChat; close: () => void }) {
@@ -87,8 +83,7 @@ export default function AgentChatDialog({
   const host = useEnvironment(environmentId);
   const { data, issue } = useBots(environmentId);
   const agent = chatIdentity(data, agentId);
-  const target = useTargetProject(environmentId, null);
-  const create = useNewThreadHandler();
+  const target = useAgentProject(environmentId);
   const [shared, setShared] = useState(false);
   const [apps, setApps] = useState(false);
   const [model, setModel] = useState<ModelSelection | null | undefined>();
@@ -104,19 +99,12 @@ export default function AgentChatDialog({
     if (!available || !agent || opening || !target.selected) return;
     setOpening(true);
     setFailed(false);
-    const opened = await create(scopeProjectRef(environmentId, target.selected.id), {
-      bot: {
-        id: agent.id,
-        home: false,
-        ...(agent.membership && { leadId: agent.membership.leadId }),
-        ...(!allowApps && { connectorAccess: "none" }),
-      },
-      botModel: selection,
-      branch: shared ? null : "HEAD",
-      envMode: shared ? "local" : "worktree",
-      startFromOrigin: false,
-      worktreePath: null,
-    }).catch(() => null);
+    const opened = await target.open({
+      projectId: target.selected.id,
+      agent: { ...agent, modelSelection: selection },
+      shared,
+      allowApps,
+    });
     setOpening(false);
     if (opened) close();
     else setFailed(true);
@@ -128,7 +116,7 @@ export default function AgentChatDialog({
         if (!open && !opening) close();
       }}
     >
-      <DialogPopup variant="conversation" className="max-w-md">
+      <DialogPopup variant="messenger">
         <DialogHeader>
           <div className="flex min-w-0 items-center gap-3">
             {agent && <BotAvatar avatar={agent} size={40} />}
@@ -150,20 +138,7 @@ export default function AgentChatDialog({
               {agent.membership && (
                 <PreviousChats environmentId={environmentId} id={agentId} close={close} />
               )}
-              {target.projects.length ? (
-                <TargetProject {...target} />
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    close();
-                    openCommandPalette({ open: "add-project" });
-                  }}
-                >
-                  <PlusIcon />
-                  {gt("Add project")}
-                </Button>
-              )}
+              <AgentProject target={target} />
               <ToggleGroup
                 aria-label={gt("Worktree")}
                 value={[shared ? "local" : "worktree"]}

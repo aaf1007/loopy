@@ -20,7 +20,7 @@ export function useTargetProject(environmentId: EnvironmentId, projectId: Projec
 
   const [choice, setProject] = useState<ProjectId | null>(null);
   const selected = projects.find((p) => p.id === (projectId ?? choice));
-  return { projects, projectId, selected, setProject };
+  return { projects, projectId, selected, setProject, hasChoice: choice !== null };
 }
 
 export function TargetProject({
@@ -28,21 +28,35 @@ export function TargetProject({
   projectId,
   selected,
   setProject,
-}: ReturnType<typeof useTargetProject>) {
+  messenger,
+}: ReturnType<typeof useTargetProject> & { messenger?: boolean }) {
   const gt = useGT();
+  const duplicates = new Set<string>();
+  const names = new Set<string>();
+  for (const project of projects) {
+    if (names.has(project.title)) duplicates.add(project.title);
+    names.add(project.title);
+  }
+  const label = (project: (typeof projects)[number]) =>
+    duplicates.has(project.title) ? project.title + " · " + project.workspaceRoot : project.title;
   return (
     <Select
       value={selected?.id ?? ""}
       disabled={!!projectId}
       onValueChange={(id) => setProject(projects.find((p) => p.id === id)?.id ?? null)}
     >
-      <SelectTrigger size="sm" className="min-w-0 w-full" aria-label={gt("Target project")}>
-        <SelectValue>{selected?.title ?? gt("Choose a project")}</SelectValue>
+      <SelectTrigger
+        variant={messenger ? "messenger" : "default"}
+        size={messenger ? "lg" : "sm"}
+        className="min-w-0 w-full"
+        aria-label={gt("Target project")}
+      >
+        <SelectValue>{selected ? label(selected) : gt("Choose a project")}</SelectValue>
       </SelectTrigger>
       <SelectPopup alignItemWithTrigger={false}>
         {projects.map((p) => (
           <SelectItem key={p.id} value={p.id}>
-            {p.title}
+            {label(p)}
           </SelectItem>
         ))}
       </SelectPopup>
