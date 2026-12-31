@@ -25,6 +25,7 @@ export function TeamRequestDialog({
   projectId,
   projectName,
   draft,
+  revisit,
   close,
 }: {
   parent: ScopedThreadRef;
@@ -34,13 +35,16 @@ export function TeamRequestDialog({
   projectId: ProjectId | null;
   projectName: string | undefined;
   draft: boolean;
+  revisit?: Pick<TeamRequest, "briefs" | "projectId">;
   close: () => void;
 }) {
   const gt = useGT();
   const { environmentId, threadId } = parent;
-  const target = useAgentProject(environmentId);
+  const target = useAgentProject(environmentId, home ? revisit?.projectId : null);
   const [proposal, setProposal] = useState<Omit<TeamRequest, "model"> | null>(null);
-  const [paths, setPaths] = useState<Record<string, string>>({});
+  const [paths, setPaths] = useState<Record<string, string>>(() =>
+    Object.fromEntries((revisit?.briefs ?? []).map((b) => [b.member.id, b.file ?? ""])),
+  );
   const [model, setModel] = useState<TeamRequest["model"] | null>(null);
   const [checked, setChecked] = useState<{ request: TeamRequest; preview: TeamPreview } | null>(
     null,
@@ -112,6 +116,7 @@ export function TeamRequestDialog({
           <div hidden={!!proposal}>
             <TeamBriefEditor
               lead={lead.name}
+              {...(revisit && { initial: revisit.briefs })}
               members={members}
               close={close}
               projectPicker={home && <AgentProject target={target} />}
@@ -131,7 +136,6 @@ export function TeamRequestDialog({
                   briefs,
                 });
                 setModel(null);
-                setPaths({});
               }}
             />
           </div>

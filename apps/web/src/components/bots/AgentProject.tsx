@@ -6,8 +6,8 @@ import { openCommandPalette } from "~/commandPaletteBus";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { TargetProject, useTargetProject } from "./ProjectFields";
 
-export function useAgentProject(environmentId: EnvironmentId) {
-  const target = useTargetProject(environmentId, null);
+export function useAgentProject(environmentId: EnvironmentId, initialChoice?: ProjectId | null) {
+  const target = useTargetProject(environmentId, null, initialChoice);
   const create = useNewThreadHandler();
   async function open({
     projectId,

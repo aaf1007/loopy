@@ -61,3 +61,26 @@ it("keeps briefs separate, omits deselected drafts and caps the number of worker
     true,
   );
 });
+
+it("reopens just the stopped member’s brief at the current revision for a new review", async () => {
+  const review = vi.fn();
+  const previous = { member: { id: "scout", revision: 1 }, text: "Check invitations" };
+  await using screen = await render(
+    <TeamBriefEditor
+      lead="Loopy"
+      members={members}
+      projectName="Snoodle"
+      initial={[previous]}
+      close={vi.fn()}
+      review={review}
+    />,
+  );
+  expect(screen.container.querySelectorAll("textarea")).toHaveLength(1);
+  expect((brief("Scout").element() as HTMLTextAreaElement).value).toBe(previous.text);
+  expect(review).not.toHaveBeenCalled();
+  await start.click();
+  expect(review).toHaveBeenCalledWith(
+    [{ member: { id: "scout", revision: 2 }, text: previous.text }],
+    true,
+  );
+});

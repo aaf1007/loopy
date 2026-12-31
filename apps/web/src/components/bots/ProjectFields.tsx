@@ -9,7 +9,11 @@ import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "../ui/select";
 
-export function useTargetProject(environmentId: EnvironmentId, projectId: ProjectId | null) {
+export function useTargetProject(
+  environmentId: EnvironmentId,
+  projectId: ProjectId | null,
+  initialChoice: ProjectId | null = null,
+) {
   const host = useEnvironment(environmentId);
   const projects = useProjects().filter(
     (p) =>
@@ -18,7 +22,7 @@ export function useTargetProject(environmentId: EnvironmentId, projectId: Projec
       !isScratchProject(p, host?.serverConfig?.scratchWorkspaceRoot),
   );
 
-  const [choice, setProject] = useState<ProjectId | null>(null);
+  const [choice, setProject] = useState<ProjectId | null>(initialChoice);
   const selected = projects.find((p) => p.id === (projectId ?? choice));
   return { projects, projectId, selected, setProject, hasChoice: choice !== null };
 }

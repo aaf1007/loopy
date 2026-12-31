@@ -22,6 +22,7 @@ export function TeamBriefEditor({
   lead,
   members,
   projectPicker,
+  initial,
   projectName,
   close,
   review,
@@ -29,13 +30,22 @@ export function TeamBriefEditor({
   lead: string;
   members: readonly Teammate[];
   projectPicker?: ReactNode;
+  initial?: readonly TeamBrief[];
   projectName: string | undefined;
   close: () => void;
   review: (briefs: readonly TeamBrief[], needsProject: boolean) => void;
 }) {
   const gt = useGT();
-  const [selected, setSelected] = useState(() => initialSelection(members));
-  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState(() =>
+    initial
+      ? new Set(
+          initial.filter((b) => members.some((m) => m.id === b.member.id)).map((b) => b.member.id),
+        )
+      : initialSelection(members),
+  );
+  const [texts, setTexts] = useState<Record<string, string>>(() =>
+    Object.fromEntries((initial ?? []).map((brief) => [brief.member.id, brief.text])),
+  );
   const chosen = members.filter(({ id }) => selected.has(id));
   const needsProject = chosen.some(({ kind }) => kind === "coding");
   const briefs = chosen.map(({ id, revision }) => ({
