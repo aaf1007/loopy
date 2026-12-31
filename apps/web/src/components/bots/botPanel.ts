@@ -57,6 +57,11 @@ export function showProjects(open: boolean) {
   appAtomRegistry.set(showProjectsAtom, open);
 }
 
+export const messengerSettingsAtom = Atom.make(false).pipe(Atom.withLabel("messenger-settings"));
+export function showMessengerSettings(open: boolean) {
+  appAtomRegistry.set(messengerSettingsAtom, open);
+}
+
 export const chatListAtom = Atom.make<"activity" | "search" | null>(null).pipe(
   Atom.withLabel("messenger-list"),
 );

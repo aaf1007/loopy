@@ -13,9 +13,10 @@ import { useLocation, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useQuietThreadShell, useServerConfigs } from "../state/entities";
+import { MessengerSettings } from "./bots/MessengerSettings";
 import { ChatDirectory } from "./bots/ChatDirectory";
 import { useChatPanel } from "./bots/chatDock";
-import { showProjectsAtom } from "./bots/botPanel";
+import { showProjectsAtom, showMessengerSettings } from "./bots/botPanel";
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -278,6 +279,7 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
     registerWorkspaceFocusCommands(router),
     registerPullRequestsEscapeCommand(router),
     registerMenuAction("open-settings", () => {
+      if (shellElement.closest('[data-messenger="shell"]')) return showMessengerSettings(true);
       if (!/^\/settings(\/|$)/.test(router.state.location.pathname))
         void router.navigate({ to: "/settings" });
     }),
@@ -424,10 +426,12 @@ export function AppSidebarLayout({
         ? scopeThreadRef(draft.environmentId, draft.threadId)
         : null,
   );
+  const botChat = shell?.bot ? shell : draft;
+  const bot = botChat?.bot;
   const messenger =
     showSidebar &&
     !projects &&
-    !!(shell?.bot ?? draft?.bot) &&
+    !!bot &&
     [...configs.values()].some((config) => config.environment.capabilities.botProjectChats);
   const windowBar = showSidebar && shownTarget !== null && !messenger;
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
@@ -520,6 +524,9 @@ export function AppSidebarLayout({
         ) : null}
         {children}
         <ChatDirectory />
+        {messenger && bot && botChat && (
+          <MessengerSettings environmentId={botChat.environmentId} botId={bot.leadId ?? bot.id} />
+        )}
         <BackgroundThreadAnnouncer />
         <SidebarControl showSidebar={showSidebar} windowBar={windowBar} />
         {isElectron ? <HistorySwipeNavigation /> : null}

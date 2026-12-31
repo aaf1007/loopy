@@ -324,6 +324,51 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   }
 });
 
+it("keeps the current chat and draft visible while changing groups in messenger settings", async () => {
+  const lead = scout(home.id);
+  const bolt = {
+    ...scout(null),
+    id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
+    kind: "coding" as const,
+    name: "Bolt",
+  };
+  using _environment = installFakeEnvironment([home, projectWork], {
+    bots: { bots: [lead, bolt], connectors: [] },
+    botProjectChats: true,
+  });
+  const drafts = useComposerDraftStore.getState();
+  using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  const ref = scopeThreadRef(ENVIRONMENT_ID, home.id);
+  drafts.setPrompt(ref, "Keep this draft");
+  await using app = await renderApp(homePath);
+  const sidebar = page.getByTestId("sidebar-bots");
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const grouping = dialog.getByRole("switch", { name: "Separate bots and coding agents" });
+  const filter = dialog.getByRole("combobox", { name: "Show in sidebar" });
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Keep this draft");
+  await expect.element(sidebar.getByText("Jira Scout", { exact: true })).toBeVisible();
+  await settings.click();
+  await expect.element(grouping).toHaveAttribute("aria-checked", "false");
+  await expect.element(filter).not.toBeInTheDocument();
+  await expect.element(dialog.getByRole("button", { name: "Apps for Jira Scout" })).toBeVisible();
+  await grouping.click();
+  await filter.click();
+  await page.getByRole("option", { name: "Coding agents only" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect.element(sidebar.getByText("Bolt", { exact: true })).toBeVisible();
+  await expect.element(sidebar.getByText("Jira Scout", { exact: true })).not.toBeInTheDocument();
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Keep this draft");
+  await settings.click();
+  await expect.element(filter).toHaveTextContent("Coding agents only");
+  await grouping.click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(sidebar.getByText("Jira Scout", { exact: true })).toBeVisible();
+  expect(app.router.state.location.pathname).toBe(homePath);
+  expect(drafts.getComposerDraft(ref)?.prompt).toBe("Keep this draft");
+});
+
 it("changes bot grouping in Appearance and keeps a hidden chat open", async () => {
   const bolt = {
     ...scout(null),

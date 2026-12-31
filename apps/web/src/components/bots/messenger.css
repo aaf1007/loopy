@@ -18,6 +18,10 @@
     --chat-line: color-mix(in srgb, var(--chat-ink) 10%, transparent);
     --chat-hover: color-mix(in srgb, var(--chat-ink) 8%, transparent);
     --chat-soft: color-mix(in srgb, var(--chat-ink) 5%, transparent);
+    --chat-shade: 0 14px 60px #0005, 0 2px 8px #0002;
+    @variant light {
+      --chat-shade: 0 12px 44px #00000016, 0 1px 5px #00000008;
+    }
     background: var(--chat-wall);
     color: var(--chat-ink);
     font-size: 0.875rem;
@@ -293,7 +297,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 }
 
 .messenger-backdrop {
-  background-color: light-dark(#18181845, #0009);
+  background-color: light-dark(#14141842, #0009);
   backdrop-filter: blur(3px);
 }
 
@@ -303,9 +307,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   background: var(--chat-elev);
   border-color: var(--chat-soft);
   color: var(--chat-ink);
-  box-shadow:
-    0 14px 60px #0005,
-    0 2px 8px #0002;
+  box-shadow: var(--chat-shade);
   overflow: hidden;
   [data-slot="dialog-title"] {
     padding: 15px 52px 12px 23px;
@@ -1243,9 +1245,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   border: 1px solid var(--chat-line);
   background: var(--chat-field);
   backdrop-filter: none;
-  box-shadow:
-    0 14px 60px #0005,
-    0 2px 8px #0002;
+  box-shadow: var(--chat-shade);
   > div {
     padding: 7px;
   }
@@ -1806,6 +1806,18 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
 }
 
+[data-messenger="dialog"][data-chat-settings] {
+  h3 {
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    margin-top: 4px;
+  }
+  --setting-padding: 10px;
+  .messenger-field {
+    --chat-field: var(--chat-press);
+  }
+}
 [data-messenger="shell"] [data-chat-panel="profile"] {
   &:not([data-overlay]) {
     width: clamp(302px, 25vw, 365px);
@@ -1838,9 +1850,6 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       width: calc(100cqw - 36px);
     }
   }
-  .messenger-list-item > svg:last-child:not(:only-child) {
-    color: var(--chat-faint);
-  }
   .profile-action {
     display: flex;
     justify-content: center;
@@ -1856,6 +1865,12 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       background: var(--chat-press);
     }
   }
+}
+[data-messenger="dialog"][data-chat-settings],
+[data-messenger="shell"] [data-chat-panel="profile"] {
+  .messenger-list-item > svg:last-child:not(:only-child) {
+    color: var(--chat-faint);
+  }
   .profile-card {
     background: var(--chat-tile);
     border-radius: 16px;
@@ -1866,7 +1881,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       font-size: inherit;
     }
     .messenger-setting {
-      padding: 8px;
+      padding: var(--setting-padding, 8px);
       gap: 15px;
       align-items: center;
       span > span {

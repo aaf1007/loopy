@@ -9,12 +9,12 @@ import { resolveSidebarRowActivity } from "../Sidebar.logic";
 import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
 import { useSidebar } from "../ui/sidebar";
 import { AppMark } from "./AppMark";
-import { openChatList } from "./botPanel";
+import { openChatList, showMessengerSettings } from "./botPanel";
 
 export function MessengerFooter({ openProjects }: { openProjects: () => void }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile, messenger } = useSidebar();
   const hidden = useHiddenThreadKeys();
   const threads = useQuietThreadShells().filter(
     (t) =>
@@ -96,7 +96,8 @@ export function MessengerFooter({ openProjects }: { openProjects: () => void }) 
           aria-label={gt("Settings")}
           onClick={() => {
             close();
-            void navigate({ to: "/settings" });
+            if (messenger) showMessengerSettings(true);
+            else void navigate({ to: "/settings" });
           }}
         >
           <SettingsIcon size={18} strokeWidth={1.65} />

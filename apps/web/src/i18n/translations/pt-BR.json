@@ -14422,5 +14422,15 @@
   "7def9094734b4e95": "Salvo para {name}",
   "3629f888c3173979": "Memória removida",
   "902890ab306f0338": "Ver",
-  "da395e0d0098218d": "Rotina"
+  "da395e0d0098218d": "Rotina",
+  "56f0e287ba1daf3f": "Todas as configurações",
+  "46f311d0b2261108": "Agrupe as conversas por tipo.",
+  "117f072241dd65d8": "Não foi possível salvar esta configuração.",
+  "ba6020d780aff05b": "Você ainda pode pesquisar em todos os chats. A conversa atual fica aberta ao mudar de visualização.",
+  "48accbd0f7a2a7db": "Apps para {name}",
+  "94fc98e4c4e45030": "Provedor do modelo",
+  "b92fc9bd5163a579": "{shortcut} para o terminal em chats de programação",
+  "5052dfc15d9bc36e": "{shortcut} para pesquisar",
+  "f8822350bcd5da06": "⌘, para configurações",
+  "847891c2f589cb20": "Esc para fechar"
 }
