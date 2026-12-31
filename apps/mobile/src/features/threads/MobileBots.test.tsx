@@ -15,7 +15,10 @@ vi.mock("react-native", () => ({
   Pressable: ({ children }: Children) => <button type="button">{children}</button>,
   View: ({ children }: Children) => <div>{children}</div>,
 }));
-vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
+vi.mock("react-native-svg", () => ({
+  default: ({ children }: Children) => <svg>{children}</svg>,
+  Path: ({ fill, d }: { fill?: string; d: string }) => <path fill={fill} d={d} />,
+}));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
@@ -66,6 +69,13 @@ it.each([
   if (warning) expect(markup).toContain(warning);
   else expect(markup).toBe("");
   expect(markup).not.toContain("data-menu");
+});
+
+it("uses the same custom character as the desktop chat", () => {
+  const query = loaded({ avatar: "Sunny", character: { face: "Comet", color: "#f55d69" } });
+  const markup = render({ home: false, query });
+  expect(markup).toContain('fill="#f55d69"');
+  expect(markup).not.toContain('fill="#99a9bf"');
 });
 
 it("keeps the picker for a bot outside its Home", () => {

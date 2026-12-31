@@ -46,6 +46,7 @@ function profileOf(document: BotDocument | null): BotProfile {
     enabled,
     memoryMode,
     grants,
+    ...(document.character && { character: document.character }),
     ...(document.kind && { kind: document.kind }),
     ...(document.autoDelegate !== undefined && { autoDelegate: document.autoDelegate }),
   };
@@ -95,7 +96,7 @@ export default function BotDialog({ target: requested, close }: Props) {
                   <span className="block truncate pe-6 text-base">{summary.name}</span>
                 </DialogTitle>
                 <div className="flex min-w-0 items-center gap-3">
-                  <BotAvatar avatar={summary.avatar} size={40} />
+                  <BotAvatar avatar={summary} size={40} />
                   <div className="min-w-0">
                     <span className="block truncate text-sm font-medium">
                       {summary.starter === "loopy"
@@ -196,7 +197,7 @@ export default function BotDialog({ target: requested, close }: Props) {
                       openBrief({ environmentId, botId: bot.id });
                     }}
                   >
-                    <BotAvatar avatar={bot.avatar} size={20} />
+                    <BotAvatar avatar={bot} size={20} />
                     {bot.name}
                   </Button>
                 ))}
@@ -278,7 +279,7 @@ function BotEditor({
       : ([
           {
             name: "Scout",
-            avatar: "Scout",
+            appearance: { avatar: "Scout" },
             kind: "coding",
             role: gt("Tests"),
             soul: gt(
@@ -287,7 +288,7 @@ function BotEditor({
           },
           {
             name: "Patch",
-            avatar: "Clover",
+            appearance: { avatar: "Sunny", character: { face: "Comet", color: "#f55d69" } },
             kind: "coding",
             role: gt("Implementation"),
             soul: gt(
@@ -296,7 +297,7 @@ function BotEditor({
           },
           {
             name: "Echo",
-            avatar: "Echo",
+            appearance: { avatar: "Echo" },
             kind: "bot",
             role: gt("Writing"),
             soul: gt(
@@ -337,10 +338,11 @@ function BotEditor({
     !write.saving;
   function change(patch: Partial<BotProfile>) {
     write.reset();
-    setEdits((prior) => ({
-      base: prior?.base ?? saved,
-      profile: { ...(prior?.profile ?? saved), ...patch },
-    }));
+    setEdits((prior) => {
+      const updated = { ...(prior?.profile ?? saved), ...patch };
+      if (patch.avatar && !patch.character) delete updated.character;
+      return { base: prior?.base ?? saved, profile: updated };
+    });
   }
   async function submit() {
     if (!canSave) return;
@@ -389,7 +391,7 @@ function BotEditor({
     <>
       <DialogHeader>
         <div className="flex min-w-0 items-center gap-3 pe-6">
-          <BotAvatar avatar={profile.avatar} size={44} />
+          <BotAvatar avatar={profile} size={44} />
           <div className="min-w-0 flex-1">
             <DialogTitle>
               <span className="block truncate">
@@ -509,7 +511,7 @@ function BotEditor({
           <div className="mb-3 space-y-2">
             {!!teammates.length && (
               <div className="mb-4 flex flex-wrap gap-2">
-                {teammates.map(({ name, avatar, kind, role, soul }) => (
+                {teammates.map(({ name, appearance, kind, role, soul }) => (
                   <Button
                     key={name}
                     size="sm"
@@ -517,10 +519,10 @@ function BotEditor({
                     onClick={() => {
                       setChoice(kind);
                       setRoleEdit({ initial: originalRole, value: role });
-                      change({ name, avatar, soul });
+                      change({ name, ...appearance, soul });
                     }}
                   >
-                    <BotAvatar avatar={avatar} size={18} />
+                    <BotAvatar avatar={appearance} size={18} />
                     {name} · {role}
                   </Button>
                 ))}

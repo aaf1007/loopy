@@ -1,11 +1,12 @@
 import { mascotLayers, type Mascot } from "@t3tools/client-runtime/bot-mascots";
+import type { BotCharacter } from "@t3tools/contracts";
 
 export function PixelMascot({
   avatar,
   size,
   label,
 }: {
-  avatar: Mascot;
+  avatar: Mascot | BotCharacter;
   size: number;
   label?: string | undefined;
 }) {

@@ -131,7 +131,7 @@ export default function AgentChatDialog({
       <DialogPopup variant="conversation" className="max-w-md">
         <DialogHeader>
           <div className="flex min-w-0 items-center gap-3">
-            {agent && <BotAvatar avatar={agent.avatar} size={40} />}
+            {agent && <BotAvatar avatar={agent} size={40} />}
             <div className="min-w-0">
               <DialogTitle>{gt("New chat")}</DialogTitle>
               <DialogDescription>

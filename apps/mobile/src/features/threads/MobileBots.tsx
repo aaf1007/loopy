@@ -1,7 +1,6 @@
-import { mascotLayers } from "@t3tools/client-runtime/bot-mascots";
+import { botCharacter, mascotLayers } from "@t3tools/client-runtime/bot-mascots";
 import {
   AuthOrchestrationOperateScope,
-  BOT_OTTERS,
   supportsBotConnectors,
   type BotSelection,
   type BotSummary,
@@ -65,7 +64,7 @@ export function MobileBotHomeHero({ bot }: { readonly bot: BotSummary }) {
 }
 
 export function MobileBotAvatar({ bot, size }: { bot: BotSummary; size: number }) {
-  const mascot = BOT_OTTERS.find((name) => name === bot.avatar);
+  const mascot = botCharacter(bot);
   return (
     <View
       accessible

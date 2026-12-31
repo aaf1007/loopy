@@ -387,7 +387,7 @@ it("lists only this lead's team and removes a specific identity reversibly", asy
 
 it.each([
   ["Scout", "coding", "Scout"],
-  ["Patch", "coding", "Clover"],
+  ["Patch", "coding", "Sunny"],
   ["Echo", "bot", "Echo"],
 ] as const)("starts a fresh profile from %s", async (name, kind, avatar) => {
   await setup(null);
@@ -403,6 +403,14 @@ it.each([
   expect(state.save.mock.lastCall![0]).toMatchObject({
     type: "addTeammate",
     role: expect.any(String),
-    profile: { name, avatar, kind, grants: [], memoryMode: "manual", modelSelection: null },
+    profile: {
+      name,
+      avatar,
+      ...(name === "Patch" && { character: { face: "Comet", color: "#f55d69" } }),
+      kind,
+      grants: [],
+      memoryMode: "manual",
+      modelSelection: null,
+    },
   });
 });

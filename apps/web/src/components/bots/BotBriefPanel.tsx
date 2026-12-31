@@ -224,7 +224,7 @@ function Brief({
     >
       <div className="rounded-2xl border border-border/60 bg-muted/60 px-4 py-3 text-sm">
         <div className="flex items-center gap-2">
-          <BotAvatar avatar={bot.avatar} size={26} />
+          <BotAvatar avatar={bot} size={26} />
           <h2 className="font-medium">{gt("Morning brief")}</h2>
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{host}</span>
           {canPlan && (

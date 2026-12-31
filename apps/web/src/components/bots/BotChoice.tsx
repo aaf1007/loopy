@@ -41,7 +41,7 @@ export function BotHomeHeading({
     <div className="mx-auto flex max-w-full flex-col items-center gap-2">
       {bot && (
         <div className="inline-flex [@media(max-height:34rem)]:hidden">
-          <BotAvatar avatar={bot.avatar} size={52} />
+          <BotAvatar avatar={bot} size={52} />
         </div>
       )}
       <h1 className="max-w-full truncate text-center text-lg font-semibold tracking-tight">
@@ -172,7 +172,7 @@ export function BotChoice({
               />
             }
           >
-            {bot ? <BotAvatar avatar={bot.avatar} size={18} /> : <CodeXmlIcon />}
+            {bot ? <BotAvatar avatar={bot} size={18} /> : <CodeXmlIcon />}
             <span className="ms-0.5 truncate">
               {bot?.name ?? (selection ? gt("Bot") : gt("No bot"))}
             </span>
@@ -306,7 +306,7 @@ function BotItem({
         if (!issue) selectDraftBot(draftId, bot, target.environmentId);
       }}
     >
-      <BotAvatar avatar={bot.avatar} size={19} />
+      <BotAvatar avatar={bot} size={19} />
       <span className="min-w-0">
         <span className="block truncate">{bot.name}</span>
         <span className="block text-xs text-muted-foreground">

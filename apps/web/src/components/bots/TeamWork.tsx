@@ -59,7 +59,7 @@ export function TeamWork({
     );
     return {
       agent,
-      avatar: face?.avatar ?? "Scout",
+      avatar: face ?? "Sunny",
       name: member?.name ?? gt("Subagent"),
       child: canOpen ? agent.childThreadId : null,
       task: agent.title || agent.prompt,

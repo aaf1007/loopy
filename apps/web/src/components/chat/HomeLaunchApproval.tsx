@@ -26,7 +26,7 @@ export function HomeLaunchApproval({ prompt, children }: { prompt: string; child
         </span>
         {bot ? (
           <span className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background px-2 py-1 font-medium text-foreground shadow-xs">
-            <BotAvatar avatar={bot.avatar} size={20} />
+            <BotAvatar avatar={bot} size={20} />
             <bdi>{bot.name}</bdi>
           </span>
         ) : null}

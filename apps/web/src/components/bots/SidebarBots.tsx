@@ -366,7 +366,7 @@ function SidebarBot({
           className="flex min-h-[3.375rem] min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl ps-2.5 pe-1 text-left text-sm text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
           onClick={() => (canOpen ? void launch() : openBotPanel(target))}
         >
-          <BotAvatar avatar={bot.avatar} size={32} />
+          <BotAvatar avatar={bot} size={32} />
           <span className="messenger-preview flex min-w-0 flex-1 flex-col gap-0.5 py-1">
             <span className="truncate font-medium">{bot.name}</span>
             {canOpen && (
@@ -526,7 +526,7 @@ function useCollapsedAttention({
         .map((bot) => {
           const ref = bot.homeThreadId && scopeThreadRef(environmentId, bot.homeThreadId);
           return {
-            avatar: bot.avatar,
+            bot,
             checkout: homeJob(bot, showCheckouts),
             thread: ref && get(environmentThreadShells.quietThreadShellAtom(ref)),
           };
@@ -545,7 +545,7 @@ function useCollapsedAttention({
           activity.dot === "failed" ||
           attentionFor(checkout?.status)
         );
-      })?.avatar,
+      })?.bot,
   );
 }
 

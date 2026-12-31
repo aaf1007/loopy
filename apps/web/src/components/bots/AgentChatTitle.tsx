@@ -73,7 +73,7 @@ export function AgentChatTitle({
           openBotPanel({ environmentId: active.environmentId, botId: agent.id, details: true })
         }
       >
-        <BotAvatar avatar={agent.avatar} size={22} />
+        <BotAvatar avatar={agent} size={22} />
         <span className="truncate">{agent.name}</span>
         <ChevronRightIcon className="size-3 shrink-0 text-(--chat-faint)" />
       </button>

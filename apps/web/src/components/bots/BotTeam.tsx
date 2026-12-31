@@ -36,7 +36,7 @@ export function TeamButton({
         {faces?.length ? (
           <span className="flex -space-x-0.5">
             {faces.map((member) => (
-              <BotAvatar key={member.id} avatar={member.avatar} size={16} />
+              <BotAvatar key={member.id} avatar={member} size={16} />
             ))}
           </span>
         ) : (
@@ -60,7 +60,7 @@ export function TeamButton({
               key={member.id}
               className="flex size-5 items-center justify-center rounded-full bg-background ring-1 ring-background"
             >
-              <BotAvatar avatar={member.avatar} size={16} />
+              <BotAvatar avatar={member} size={16} />
             </span>
           ))}
         </span>
@@ -98,7 +98,7 @@ export function BotTeam({
       <DialogHeader>
         <DialogTitle>
           <span className="flex items-center gap-2 pe-6">
-            <BotAvatar avatar={lead.avatar} size={26} />
+            <BotAvatar avatar={lead} size={26} />
             <span className="truncate">
               {lead.name} · {gt("Team")}
             </span>
@@ -120,7 +120,7 @@ export function BotTeam({
                   className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-1.5 text-start hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
                   onClick={() => openBotPanel({ ...team, botId: member.id })}
                 >
-                  <BotAvatar avatar={member.avatar} size={32} />
+                  <BotAvatar avatar={member} size={32} />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{member.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">

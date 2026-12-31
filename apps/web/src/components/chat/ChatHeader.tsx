@@ -80,7 +80,7 @@ interface ChatHeaderProps {
   messenger?: { toggle: () => void; open: boolean };
   activeProject: EnvironmentProject | null;
   /** The bot whose Home this is: the header names the bot in place of a project and title. */
-  homeBot?: Pick<BotSummary, "id" | "name" | "avatar"> | null | undefined;
+  homeBot?: Pick<BotSummary, "id" | "name" | "avatar" | "character"> | null | undefined;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
@@ -340,7 +340,7 @@ export const ChatHeader = memo(function ChatHeader({
             aria-label={gt("{name} details", { name: person.name })}
             onClick={toggleWorkspace}
           >
-            <BotAvatar avatar={person.avatar} size={22} />
+            <BotAvatar avatar={person} size={22} />
             <span className="truncate" dir={textDirection(person.name)}>
               {person.name}
             </span>
@@ -680,7 +680,7 @@ function BotHomeTitle({
   bot,
   environmentId,
 }: {
-  bot: Pick<BotSummary, "id" | "name" | "avatar">;
+  bot: Pick<BotSummary, "id" | "name" | "avatar" | "character">;
   environmentId: EnvironmentId;
 }) {
   const gt = useGT();
@@ -692,7 +692,7 @@ function BotHomeTitle({
         className="inline-flex min-w-0 items-center gap-2 rounded-full px-0.5 py-1.5 pe-1 enabled:cursor-pointer enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         onClick={() => openBotPanel({ environmentId, botId: bot.id, details: true })}
       >
-        <BotAvatar avatar={bot.avatar} size={23} />
+        <BotAvatar avatar={bot} size={23} />
         <WorkspaceBreadcrumbText dir={textDirection(bot.name)}>{bot.name}</WorkspaceBreadcrumbText>
       </button>
       <TeamButton environmentId={environmentId} leadId={bot.id} />

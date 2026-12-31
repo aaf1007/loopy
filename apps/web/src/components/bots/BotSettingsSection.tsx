@@ -48,7 +48,7 @@ function HostBotSettings({ environmentId, host }: { environmentId: EnvironmentId
       </div>
       {data?.bots.map((bot) => (
         <div key={bot.id} className="flex items-center gap-2 text-sm">
-          <BotAvatar avatar={bot.avatar} size={22} />
+          <BotAvatar avatar={bot} size={22} />
           <span className="min-w-0 flex-1 truncate">{bot.name}</span>
           {!bot.enabled && <span className="text-xs text-muted-foreground">{gt("Disabled")}</span>}
           {manage && (

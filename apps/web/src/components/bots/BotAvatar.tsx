@@ -1,5 +1,6 @@
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
-import { BOT_OTTERS, type BotAvatar as Avatar, type EnvironmentId } from "@t3tools/contracts";
+import { botCharacter, type Appearance } from "@t3tools/client-runtime/bot-mascots";
+import type { BotAvatar as Avatar, EnvironmentId } from "@t3tools/contracts";
 import { PixelMascot } from "./PixelMascot";
 import { useBots } from "./useBots";
 
@@ -8,11 +9,12 @@ export function BotAvatar({
   size = 20,
   label,
 }: {
-  avatar: Avatar;
+  avatar: Avatar | Appearance;
   size?: number;
   label?: string;
 }) {
-  const mascot = BOT_OTTERS.find((name) => name === avatar);
+  const appearance = typeof avatar === "string" ? { avatar } : avatar;
+  const mascot = botCharacter(appearance);
   if (mascot) return <PixelMascot avatar={mascot} label={label} size={size} />;
   return (
     <img
@@ -20,7 +22,7 @@ export function BotAvatar({
       className="inline-block shrink-0 rounded-full object-cover"
       width={size}
       height={size}
-      src={avatar}
+      src={appearance.avatar}
     />
   );
 }
@@ -36,5 +38,5 @@ export function BotBadge({
 }) {
   const { data } = useBots(environmentId);
   const bot = chatIdentity(data, id);
-  return bot ? <BotAvatar avatar={bot.avatar} label={bot.name} size={size} /> : null;
+  return bot ? <BotAvatar avatar={bot} label={bot.name} size={size} /> : null;
 }

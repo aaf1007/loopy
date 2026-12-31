@@ -117,7 +117,7 @@ export function MeetLoopy({
           className="m-auto flex w-full max-w-[376px] flex-col items-center text-center"
           data-testid="meet-loopy"
         >
-          <BotAvatar avatar={existing?.avatar ?? starters.loopy.avatar} size={choosing ? 52 : 66} />
+          <BotAvatar avatar={existing ?? starters.loopy} size={choosing ? 52 : 66} />
           <h1 className="messenger-welcome-title text-balance">{title}</h1>
           <p className="mt-2.5 mb-[27px] text-chat/normal text-pretty text-(--chat-sub)">
             {choosing
