@@ -14318,5 +14318,8 @@
   "2c6910603af64291": "ex. Echo",
   "a31da0ce820c3152": "O que este membro da equipe deve fazer?",
   "e092b355d28ff9d9": "Digite um nome, uma função e instruções.",
-  "22649b611da0fcb0": "Este nome já está em uso na equipe."
+  "22649b611da0fcb0": "Este nome já está em uso na equipe.",
+  "66bd71ec80872b2b": "Conversa lateral com {name}",
+  "d09ec9b4ea29b280": "Subagente temporário",
+  "75389632f7e99450": "Cópia de trabalho separada"
 }

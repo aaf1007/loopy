@@ -436,6 +436,7 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     botProjectChats: true,
     botTeams: true,
     botDelegationPolicy: true,
+    botSideChats: true,
   });
   const writes: BotWrite[] = [];
   using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
@@ -472,6 +473,14 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await panel.getByRole("button", { name: "Manage Scout" }).click();
   await expect.element(panel.getByText("Check the edges.")).toBeVisible();
   expect(reads).toEqual([{ id: member.id, leadId: lead.id }]);
+  await panel.getByText("Write a regression test").click();
+  const side = page.getByRole("complementary", { name: "Side chat with Scout" });
+  await expect.element(side.getByRole("log")).toHaveTextContent("Reproduce the problem");
+  await expect.element(side.getByText("render · Write a regression test")).toBeVisible();
+  await side.getByRole("button", { name: "Side chats", exact: true }).click();
+  await expect.element(page.getByRole("menuitem", { name: /Other lead/ })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: /Write a regression test/ }).click();
+  await side.getByRole("button", { name: "Memory" }).click();
   await expect.element(panel.getByText("Write a regression test")).toBeVisible();
   await expect.element(panel.getByText("render · Review the sidebar changes")).toBeVisible();
   await expect.element(panel.getByText(/^Other (Scout|lead) work$/)).not.toBeInTheDocument();

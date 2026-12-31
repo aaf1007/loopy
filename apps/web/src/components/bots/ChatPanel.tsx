@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } f
 import { useEffect, useRef, useState } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
+import { SidePanel } from "./SidePanel";
 import { MemberPanel } from "./MemberPanel";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { BotAvatar } from "./BotAvatar";
@@ -13,7 +14,7 @@ import {
   activeTeam,
   closeChatPanel,
   memberWork,
-  openAssignment,
+  useOpenAssignment,
   type TeamChat,
   type useChatPanel,
 } from "./chatDock";
@@ -34,6 +35,7 @@ export function ChatPanel({
     projectId,
   } = conversation;
   const { data, manage } = useBots(environmentId);
+  const openAssignment = useOpenAssignment(conversation.ref);
   const openHome = useOpenBotHome(environmentId);
   const policy =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botDelegationPolicy;
@@ -53,7 +55,9 @@ export function ChatPanel({
   }, []);
   const lead = manage && data?.bots.find((item) => item.id === panel.leadId && item.enabled);
   const members = activeTeam(data?.teammates, panel.leadId);
-  const [selectedId, select] = useState<string | null>(null);
+  const [selectedId, select] = useState<string | null>(
+    panel.kind === "team" ? (panel.memberId ?? null) : null,
+  );
   const selected = lead && members.find((member) => member.id === selectedId);
   const removed = data?.teammates?.filter(
     (member) => member.membership.leadId === panel.leadId && !member.enabled,
@@ -84,6 +88,17 @@ export function ChatPanel({
     docked: true,
     ...(projectId && { projectId }),
   };
+  if (panel.kind === "side")
+    return (
+      <SidePanel
+        target={panel.target}
+        conversation={conversation}
+        overlay={overlay}
+        close={close}
+        lead={lead ? lead.name : ""}
+        members={manage ? (data?.teammates ?? []) : []}
+      />
+    );
   const title = lead ? gt("{name}’s team", { name: lead.name }) : gt("Team");
   return (
     <aside
@@ -192,7 +207,7 @@ export function ChatPanel({
                     const active = memberWork(conversation, member).find((task) =>
                       isActiveSubagentStatus(task.status),
                     );
-                    if (active) openAssignment(conversation, active.childThreadId);
+                    if (active) openAssignment(active);
                     else chat(member);
                   }}
                 >

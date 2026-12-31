@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { use, useState } from "react";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useChatPanel, useOpenAssignment, closeChatPanel } from "./chatDock";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -65,9 +65,9 @@ export function TeamWork({
       task: agent.title || agent.prompt,
     };
   });
-  function chat(child: ThreadId | null) {
-    if (child) useRightPanelStore.getState().openThread(parentRef, child);
-  }
+  const panel = useChatPanel(parentRef);
+  const selected = panel?.kind === "side" ? panel.target.taskId : null;
+  const chat = useOpenAssignment(parentRef);
   async function stop(tasks: readonly OrchestrationV2Subagent[]) {
     if (!canStop || pending) return;
     setPending(true);
@@ -114,7 +114,7 @@ export function TeamWork({
             className="team-work-fold"
             onClick={() =>
               participants.length === 1 && participants[0]?.child
-                ? chat(participants[0].child)
+                ? chat(participants[0].agent)
                 : setExpanded(true)
             }
           >
@@ -183,7 +183,8 @@ export function TeamWork({
               <button
                 type="button"
                 className="team-work-chat"
-                onClick={() => chat(child)}
+                aria-pressed={selected === agent.id}
+                onClick={() => (selected === agent.id ? closeChatPanel() : chat(agent))}
                 aria-label={`${gt("Open side chat")} · ${name} · ${task}`}
               >
                 <MessageCircleIcon size={15} />

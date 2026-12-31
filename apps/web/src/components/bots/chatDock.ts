@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
+  AssignmentChat,
   OrchestrationV2Subagent,
   ProjectId,
   ScopedThreadRef,
@@ -9,6 +10,9 @@ import type {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import { useMessengerShell } from "../ui/sidebar";
+import { useEnvironment } from "~/state/environments";
+import { serverEnvironment } from "~/state/server";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 export function activeTeam(members: readonly Teammate[] | undefined, leadId: string) {
@@ -39,11 +43,43 @@ export function memberWork(chat: TeamChat, member: Teammate) {
     .reverse();
 }
 
-export function openAssignment(chat: TeamChat, child: ThreadId) {
-  useRightPanelStore.getState().openThread(chat.ref, child);
+export function useOpenAssignment(thread: ScopedThreadRef) {
+  const { environmentId } = thread;
+  const host = useEnvironment(environmentId);
+  const messenger = useMessengerShell();
+  const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
+  return (task: OrchestrationV2Subagent) => {
+    const { childThreadId, runId, botAssignment: assignment } = task;
+    if (!childThreadId || task.threadId !== thread.threadId) return;
+    if (
+      !messenger ||
+      !allowed ||
+      !host?.serverConfig?.environment.capabilities.botSideChats ||
+      !runId ||
+      !assignment ||
+      task.origin !== "app_owned" ||
+      task.remoteChild
+    ) {
+      useRightPanelStore.getState().openThread(thread, childThreadId);
+      return;
+    }
+    showChatPanel(thread, {
+      kind: "side",
+      leadId: assignment.lead.id,
+      target: {
+        threadId: thread.threadId,
+        childThreadId,
+        taskId: task.id,
+        runId,
+        assignment,
+      },
+    });
+  };
 }
 
-type ChatPanel = { kind: "team"; leadId: string };
+type ChatPanel =
+  | { kind: "team"; leadId: string; memberId?: string }
+  | { kind: "side"; leadId: string; target: AssignmentChat };
 const panelAtom = Atom.make<{ thread: ScopedThreadRef; panel: ChatPanel } | null>(null).pipe(
   Atom.withLabel("messenger-panel"),
 );

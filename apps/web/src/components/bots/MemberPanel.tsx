@@ -10,7 +10,7 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAgentChats, useNavigateAgentChat } from "./AgentChats";
-import { memberWork, openAssignment, type TeamChat } from "./chatDock";
+import { memberWork, useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNotes } from "./MemberNotes";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel, type BotPanel } from "./botPanel";
@@ -36,6 +36,7 @@ export function MemberPanel({
 }) {
   const gt = useGT();
   const { environmentId } = team;
+  const openAssignment = useOpenAssignment(conversation.ref);
   const query = useEnvironmentQuery(
     serverEnvironment.botsGet({
       environmentId,
@@ -57,7 +58,7 @@ export function MemberPanel({
       key: task.id,
       title: task.title || task.prompt,
       detail: [conversation.projectName, conversation.title].filter(Boolean).join(" · "),
-      select: () => openAssignment(conversation, task.childThreadId),
+      select: () => openAssignment(task),
     })),
     ...chats.map((chat) => ({
       key: chat.ref.threadId,

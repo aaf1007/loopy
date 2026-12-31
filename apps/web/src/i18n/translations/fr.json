@@ -14318,5 +14318,8 @@
   "2c6910603af64291": "p. ex. Echo",
   "a31da0ce820c3152": "Que doit faire ce membre de l’équipe ?",
   "e092b355d28ff9d9": "Indiquez un nom, un rôle et des instructions.",
-  "22649b611da0fcb0": "Ce nom est déjà utilisé dans l’équipe."
+  "22649b611da0fcb0": "Ce nom est déjà utilisé dans l’équipe.",
+  "66bd71ec80872b2b": "Discussion parallèle avec {name}",
+  "d09ec9b4ea29b280": "Sous-agent temporaire",
+  "75389632f7e99450": "Copie de travail distincte"
 }

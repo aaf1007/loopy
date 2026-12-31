@@ -14325,5 +14325,8 @@
   "2c6910603af64291": "t.ex. Echo",
   "a31da0ce820c3152": "Vad ska den här teammedlemmen göra?",
   "e092b355d28ff9d9": "Ange namn, roll och instruktioner.",
-  "22649b611da0fcb0": "Namnet används redan i teamet."
+  "22649b611da0fcb0": "Namnet används redan i teamet.",
+  "66bd71ec80872b2b": "Sidokonversation med {name}",
+  "d09ec9b4ea29b280": "Tillfällig underagent",
+  "75389632f7e99450": "Separat arbetskopia"
 }

@@ -1313,3 +1313,111 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-messenger="shell"] [data-chat-panel="side"] {
+  --side-gap: clamp(14px, 5cqw, 20px);
+  background: color-mix(in srgb, var(--chat-wall) 92%, var(--chat-tile));
+  .side-header {
+    gap: 6px;
+    padding-inline: 11px 14px;
+    border-bottom: 1px solid var(--chat-line);
+  }
+  .side-person,
+  .side-task {
+    display: flex;
+    align-items: center;
+    text-align: start;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    &:is(:hover, [aria-expanded="true"]) {
+      background: var(--chat-hover);
+    }
+  }
+  .side-person {
+    max-width: calc(100% - 75px);
+    margin-inline-end: auto;
+    border-radius: 15px;
+    padding: 5px 9px;
+    gap: 10px;
+    strong {
+      font-size: 0.9375rem;
+      font-weight: 590;
+      letter-spacing: -0.18px;
+    }
+    strong svg {
+      color: var(--chat-sub);
+    }
+    strong + span {
+      color: var(--chat-faint);
+      font-size: 0.71875rem;
+      line-height: 1.4;
+      font-weight: 450;
+    }
+  }
+  .side-task {
+    margin: 13px var(--side-gap) 0;
+    flex: none;
+    padding: 11px 13px;
+    border: 1px solid var(--chat-line);
+    border-radius: 14px;
+    gap: 9px;
+    font-size: 0.84375rem;
+    font-weight: 530;
+    line-height: 1.35;
+    svg {
+      color: var(--chat-faint);
+    }
+  }
+  .side-state {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.71875rem;
+    font-weight: 410;
+    color: var(--chat-sub);
+    span {
+      width: 6px;
+      height: 6px;
+      border-radius: 100%;
+      background: var(--chat-faint);
+      flex: none;
+    }
+    span[data-working] {
+      background: light-dark(#278052, #7ad89f);
+    }
+  }
+  .side-log {
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-anchor: none;
+    min-height: 0;
+    flex: 1;
+    padding: 20px var(--side-gap) 12px;
+    scrollbar-width: thin;
+    &:focus-visible {
+      outline: 1px solid var(--chat-line);
+      outline-offset: -2px;
+    }
+    @media (height < 690px) {
+      padding-top: 14px;
+    }
+  }
+  .side-bubble {
+    width: fit-content;
+    background: var(--chat-tile);
+    white-space: pre-wrap;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+    border-radius: 18px 18px 18px 6px;
+    letter-spacing: -0.075px;
+    font-size: 0.875rem;
+    line-height: 1.43;
+    padding: 9px 13px;
+    max-width: 94%;
+  }
+}
+[data-team-work].team-work .team-work-chat[aria-pressed="true"] {
+  color: var(--chat-focus);
+  background: color-mix(in srgb, var(--chat-focus) 10%, transparent);
+}

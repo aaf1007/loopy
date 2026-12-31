@@ -4695,7 +4695,7 @@ export default function ChatView(props: ChatViewProps) {
 
       {chatPanel && (
         <ChatPanel
-          key={routeThreadKey}
+          key={`${routeThreadKey}:${chatPanel.kind}:${chatPanel.kind === "team" ? (chatPanel.memberId ?? "") : chatPanel.target.taskId}`}
           panel={chatPanel}
           overlay={dockOverlay}
           conversation={{
