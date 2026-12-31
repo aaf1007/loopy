@@ -340,6 +340,7 @@ it("shows the host's wall times on a phone with older clock rules", async () => 
   });
   expect(text).toContain(`Checked at ${time} · 0 working`);
   expect(text).toContain(`${wall("2026-12-29")} · ${timeZone}`);
+  expect(text).not.toContain(" · Checked");
   expect(text).toContain(wall("2026-12-29") + " · All day");
   expect(text?.split(wall("2026-12-29T00:58:00Z", "short"))).toHaveLength(4);
   act(() => node.querySelectorAll("button")[1]!.click());
@@ -484,6 +485,10 @@ it.each([false, true])("recovers a saved reply after sleep (%s)", async (suspend
   expect(container.textContent).not.toContain("Select a source or project to run the brief.");
   expect(host.botsBriefApps).not.toHaveBeenCalled();
   await click("Run once");
+  expect(container.textContent).toContain("Original");
+  expect(container.textContent?.indexOf("Message")).toBeLessThan(
+    container.textContent!.indexOf("Refresh"),
+  );
   await click("Message");
   const editor = () => container.querySelector("textarea");
   act(() => {
@@ -511,6 +516,7 @@ it.each([false, true])("recovers a saved reply after sleep (%s)", async (suspend
   await click("Refresh");
   expect(editor()).toBeNull();
   expect(container.textContent).not.toContain("Original");
+  expect(container.textContent).toContain("Access denied");
   await click("Refresh");
   expect(editor()?.value).toBe("edited privately");
   const saved = {
@@ -659,7 +665,15 @@ function mailbox(
     ...message,
     mail: { state, envelope: { ...mailEnvelope, operation }, botRevision: bot.revision },
   };
-  const result = { ...brief, googleVersion: "v1", drafts: [saved] };
+  const result = {
+    ...brief,
+    googleVersion: "v1",
+    drafts: [saved],
+    entries: brief.entries.map((entry) => ({
+      ...entry,
+      excerpt: "Sam Rivera\nI opened an invite but it went blank.",
+    })),
+  };
   host.botsBriefApps.mockResolvedValue(success(result));
   view.render();
   const node = document.createElement("div");
@@ -699,7 +713,11 @@ it.each([
   });
   show();
   expect(node.textContent).toContain(label);
-  await press("Message");
+  const preview = node.querySelector("button")?.textContent;
+  expect(preview).toContain("Message");
+  expect(preview).toContain("I opened an invite but it went blank.");
+  expect(preview).not.toContain(message.text);
+  await press("Sam Rivera");
   for (const value of [mailEnvelope.from, mailEnvelope.to, mailEnvelope.subject, message.text])
     expect(node.textContent).toContain(value);
   expect(node.textContent).not.toContain("Nothing is sent");
@@ -724,7 +742,7 @@ it.each([
       await view.model.run();
     });
     show();
-    await press("Message");
+    await press("Sam Rivera");
     expect(node.textContent?.split(message.text)).toHaveLength(2);
     expect(node.querySelector("textarea")).toBeNull();
     expect(host.botsBriefDraft).not.toHaveBeenCalled();
@@ -764,7 +782,7 @@ it("rechecks an approval after a second device acts on it", async () => {
     await view.model.run();
   });
   show();
-  await press("Message");
+  await press("Sam Rivera");
   host.botsBriefApps.mockResolvedValueOnce(
     success({ ...result, drafts: [{ ...saved, mail: { ...saved.mail, state: "unknown" } }] }),
   );
@@ -782,7 +800,7 @@ it("preserves edit and decline when a host cannot approve mail", async () => {
     await view.model.run();
   });
   show();
-  await press("Message");
+  await press("Sam Rivera");
   expect(node.textContent).not.toContain("Send email");
   await press("Edit");
   expect(view.onEdit).toHaveBeenCalledWith(
@@ -812,7 +830,7 @@ it.each(["confirmed", "unknown"] as const)(
       await view.model.run();
     });
     show();
-    await press("Message");
+    await press("Sam Rivera");
     await press("Dismiss");
     await press("Cancel");
     expect(host.botsBriefDraft).not.toHaveBeenCalled();

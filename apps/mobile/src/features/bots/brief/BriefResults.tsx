@@ -85,14 +85,13 @@ export function BriefResults({
         )}
         {apps?.coverage.map((record) => {
           const source = context?.sources.find((item) => item.key === record.key);
-          if (!source) return null;
+          if (!source || record.state === "checked") return null;
           return (
             <Text key={record.key} className="text-sm">
               {source.label} · {source.account} · {coverage[record.state]}
-              {record.state !== "checked" &&
-                (record.lastSuccess
-                  ? gt(" · Last checked {time}", { time: appDate(record.lastSuccess) })
-                  : gt(" · No successful read"))}
+              {record.lastSuccess
+                ? gt(" · Last checked {time}", { time: appDate(record.lastSuccess) })
+                : gt(" · No successful read")}
             </Text>
           );
         })}

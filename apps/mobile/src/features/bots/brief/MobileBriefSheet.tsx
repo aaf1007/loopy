@@ -311,9 +311,10 @@ function Panel(
           )}
         </>
       )}
+      {hasResult && <BriefResults brief={brief} projects={projects} onEdit={props.onEdit} />}
       <View className="flex-row flex-wrap gap-2">
         <Button
-          tone="contrast"
+          tone={hasResult ? "secondary" : "contrast"}
           label={hasResult ? gt("Refresh") : gt("Run once")}
           disabled={!selected}
           loading={busy}
@@ -321,7 +322,8 @@ function Panel(
         />
         {selected && (
           <Button
-            tone="outline"
+            tone={hasResult ? "text" : "outline"}
+            size={hasResult ? "inline" : "default"}
             label={hasResult ? gt("Change sources") : gt("Clear selection")}
             disabled={busy}
             onPress={() => {
@@ -331,7 +333,6 @@ function Panel(
           />
         )}
       </View>
-      {hasResult && <BriefResults brief={brief} projects={projects} onEdit={props.onEdit} />}
     </>
   );
 }

@@ -40,6 +40,9 @@ export function BriefAppCard(props: Props) {
             ? gt("Email sent.")
             : gt("Draft saved in Gmail.")
       : null;
+  const fromMail = source.kind === "mail" && !source.sample;
+  const [sender, ...lines] = fromMail && entry ? entry.excerpt.split("\n") : [];
+  const preview = fromMail ? lines.join(" ") : entry?.excerpt;
   const title = entry?.title ?? saved?.title ?? gt("Private reply");
   const date = (at: string) => briefDate(at, times);
   const when = (event: NonNullable<AppItem["entry"]>) =>
@@ -63,7 +66,25 @@ export function BriefAppCard(props: Props) {
         onPress={() => setOpen(!open)}
       >
         <View className="flex-1 gap-1">
+          {entry && !source.sample && (
+            <View className="flex-row items-center gap-1.5">
+              <SymbolView
+                name={fromMail ? "envelope.badge" : "calendar.badge.clock"}
+                accessibilityLabel={source.label}
+                size={15}
+                tintColorClassName="accent-icon-muted"
+              />
+              <Text className="flex-1 text-sm text-foreground-muted">
+                {sender || source.account} · {when(entry)}
+              </Text>
+            </View>
+          )}
           <Text className="font-t3-medium text-base">{title}</Text>
+          {!open && !!preview && (
+            <Text numberOfLines={2} className="text-sm text-foreground-muted">
+              {preview}
+            </Text>
+          )}
           {status && (
             <Text
               className={
@@ -75,11 +96,16 @@ export function BriefAppCard(props: Props) {
               {status}
             </Text>
           )}
-          <Text className="text-sm text-foreground-muted">
-            {!status && (edit ? gt("Unsaved reply") : saved ? gt("Kept reply") : source.label)}
-            {!status && " · "}
-            {entry ? when(entry) : gt("Message unavailable")}
-          </Text>
+          {!status && (edit || saved) && (
+            <Text className="text-sm font-t3-medium">
+              {edit ? gt("Unsaved reply") : gt("Kept reply")}
+            </Text>
+          )}
+          {(!entry || source.sample) && (
+            <Text className="text-sm text-foreground-muted">
+              {source.label} · {entry ? when(entry) : gt("Message unavailable")}
+            </Text>
+          )}
           {entry?.meeting && (
             <Text>{gt("Requested for {time}", { time: date(entry.meeting.start) })}</Text>
           )}
@@ -94,6 +120,7 @@ export function BriefAppCard(props: Props) {
         </View>
         <SymbolView
           name={open ? "chevron.down" : "chevron.right"}
+          aria-hidden
           size={15}
           tintColorClassName="accent-icon-muted"
         />
@@ -103,7 +130,7 @@ export function BriefAppCard(props: Props) {
           <Text className="text-sm text-foreground-muted">
             {source.label} · {source.account}
           </Text>
-          {entry?.excerpt ? <Text>{entry.excerpt}</Text> : null}
+          {preview ? <Text>{preview}</Text> : null}
           {related.map((record) => (
             <View
               key={record.source.key + ":" + record.entry.id}
