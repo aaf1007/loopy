@@ -87,6 +87,7 @@ export * from "./scheduledTask.ts";
 export * from "./milestones.ts";
 export * from "./bots.ts";
 export * from "./botBrief.ts";
+export * from "./weekdayBrief.ts";
 export * from "./briefApps.ts";
 export * from "./studio.ts";
 export * from "./studioAutomation.ts";
