@@ -1,4 +1,3 @@
-import * as NodeUtil from "node:util";
 import type {
   CheckpointId,
   MessageId,
@@ -23,6 +22,7 @@ import {
   omitToolOutputImageData,
   toolOutputImages,
 } from "@t3tools/shared/toolOutput";
+import { passingTestReport } from "./TestReport.ts";
 
 // A checkpoint over vendored or generated trees can list 15k+ files; the card needs a prefix.
 const MAX_WIRE_CHECKPOINT_FILES = 200;
@@ -156,30 +156,6 @@ function capCheckpointItemFiles(item: OrchestrationV2TurnItem): OrchestrationV2T
   return item.type === "checkpoint" ? capCheckpointFiles(item) : item;
 }
 
-// Only retain complete runner summaries. A zero exit alone tells us nothing about case counts.
-function passingTestCount(output: string) {
-  const tail = output.slice(-2048);
-  if (!tail.includes("pass")) return undefined;
-  const lines = NodeUtil.stripVTControlCharacters(tail).trimEnd().split(/\r?\n/);
-  const report = lines.slice(-8).join("\n");
-  const node = report.match(
-    /^(?:#|ℹ) tests ([1-9]\d{0,7})\n(?:#|ℹ) suites \d+\n(?:#|ℹ) pass \1\n(?:#|ℹ) fail 0\n(?:#|ℹ) cancelled 0\n(?:#|ℹ) skipped 0\n(?:#|ℹ) todo 0\n(?:#|ℹ) duration_ms \d+(?:\.\d+)?$/,
-  );
-  if (node) return Number(node[1]);
-  const vitest = lines
-    .slice(-3)
-    .join("\n")
-    .match(
-      /^\s*Tests\s+([1-9]\d{0,7}) passed \(\1\)\n\s*Start at\s+\d\d:\d\d:\d\d\n\s*Duration\s+\d+(?:\.\d+)?m?s\b[^\n]*$/,
-    );
-  if (vitest) return Number(vitest[1]);
-  const pytest = lines
-    .at(-1)
-    ?.trim()
-    .match(/^(?:=+ )?([1-9]\d{0,7}) passed in \d+(?:\.\d+)?s(?: =+)?$/);
-  return pytest ? Number(pytest[1]) : undefined;
-}
-
 export function projectTurnItemForWire(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   switch (item.type) {
     case "checkpoint":
@@ -195,7 +171,7 @@ export function projectTurnItemForWire(item: OrchestrationV2TurnItem): Orchestra
       const failed = commandIndicatesFailure(item);
       const passed =
         item.status === "completed" && item.exitCode === 0 && !item.outputIndicatesFailure && output
-          ? passingTestCount(output)
+          ? passingTestReport(output)?.tests
           : undefined;
       return {
         ...projected,
