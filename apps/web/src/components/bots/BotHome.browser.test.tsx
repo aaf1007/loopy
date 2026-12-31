@@ -1554,6 +1554,10 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
   await expect
     .element(dialog.getByRole("switch", { name: "Local memory search" }))
     .not.toBeInTheDocument();
+  const toggleLabel = rule.element().firstElementChild!;
+  expect(toggleLabel.getBoundingClientRect().left).toBeCloseTo(
+    editor.element().getBoundingClientRect().left,
+  );
   await dialog.getByText("Aliases and expiration").click();
   const aliases = dialog.getByRole("textbox", { name: "Search aliases" });
   await editor.fill("Always use short sentences.");

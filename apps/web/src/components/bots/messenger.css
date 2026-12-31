@@ -1508,6 +1508,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
 }
 
+[data-memory-editor] .messenger-setting {
+  padding-inline: 0;
+}
 .messenger-setting {
   display: flex;
   width: 100%;
