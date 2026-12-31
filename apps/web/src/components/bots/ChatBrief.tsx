@@ -96,7 +96,22 @@ export function ChatBrief({
     if (pending) return gt("Checking…");
     if (state !== "checked") return labels[state ?? "incomplete"];
     if (!entry) return gt("No new items in the selected sources.");
-    return mail ? gt("Your inbox in the last 24 hours") : gt("Today’s calendar");
+    if (!mail) return gt("Today’s calendar");
+    const sender = author?.replace(/\s*<[^<>]+>$/, "").trim();
+    if (
+      entries.length === 1 &&
+      sender &&
+      entry.title !== author &&
+      entry.title !== "…" &&
+      sender.length + entry.title.length <= 80 &&
+      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(sender + entry.title)
+    ) {
+      return gt("{sender} wrote about “{subject}”.", {
+        sender: `\u2068${sender}\u2069`,
+        subject: `\u2068${entry.title}\u2069`,
+      });
+    }
+    return gt("Your inbox in the last 24 hours");
   };
   return (
     <section

@@ -2579,6 +2579,9 @@ it("previews only the granted starter, forgets it on revocation and preserves th
   expect(reads).toEqual([]);
   await button("Summarize my inbox").click();
   await expect.element(page.getByText("Inbox only", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("region", { name: "maya@example.invalid" }).getByRole("status"))
+    .toHaveTextContent("\u2068Sam\u2069 wrote about “\u2068Inbox only\u2069”.");
   expect(reads).toMatchObject([
     { id: BOT_ID, previewGoogleVersion: "one", sources: [{ key: "mail", revision: 1 }] },
   ]);
