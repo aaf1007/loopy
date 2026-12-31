@@ -180,7 +180,7 @@ it.effect(
 it.effect("keeps read access stable across unrelated changes and replaces it on regrant", () =>
   Effect.gen(function* () {
     const host = googleHost();
-    const { service, connect } = yield* setup(host);
+    const { service, connect, apps } = yield* setup(host);
     const { sources } = yield* connect;
     const gmail = sources.find((s) => s.kind === "mail")!;
     const calendar = sources.find((s) => s.kind === "calendar")!;
@@ -211,6 +211,19 @@ it.effect("keeps read access stable across unrelated changes and replaces it on 
     const restored = identity(next.find((s) => s.key === gmail.key)!);
     assert.isString(restored);
     assert.notStrictEqual(restored, first);
+    const open = (readGrant: string | null) =>
+      apps.read({
+        ...bot,
+        sources: [{ key: gmail.key, revision: gmail.revision, readGrant }],
+        timeZone: "UTC",
+      });
+    const before = host.calls.length;
+    for (const grant of [first!, null]) {
+      assert.strictEqual((yield* Effect.flip(open(grant))).code, "denied");
+    }
+    assert.strictEqual(host.calls.length, before);
+    yield* open(restored!);
+    assert.isAbove(host.calls.length, before);
     assert.strictEqual(identity(next.find((s) => s.key === calendar.key)!), identity(calendar));
   }).pipe(Effect.provide(layer)),
 );

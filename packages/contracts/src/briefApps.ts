@@ -92,7 +92,13 @@ export type BriefGoogleAccount = typeof BriefGoogleAccount.Type;
 export const BriefAppsInput = Schema.Struct({
   ...scope,
   timeZone: label,
-  sources: Schema.Array(BriefSourceRef).check(Schema.isMaxLength(2)),
+  sources: Schema.Array(
+    Schema.Struct({
+      ...BriefSourceRef.fields,
+      /** A saved selection must match the original read grant. Null pins an older unversioned grant. */
+      readGrant: Schema.optionalKey(Schema.NullOr(BotGet.fields.id)),
+    }),
+  ).check(Schema.isMaxLength(2)),
   /** One Google source for a chat preview, without advancing the next incremental brief. */
   previewGoogleVersion: Schema.optionalKey(label),
   selectedText: Schema.optionalKey(message),

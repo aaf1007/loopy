@@ -185,6 +185,10 @@ export const make = Effect.fn("BriefApps.make")(function* (
     for (const ref of input.sources) {
       const source = sourceFor(access, ref, input.id);
       if (!source) return yield* denied();
+      if (ref.readGrant !== undefined) {
+        const grant = source.readGrants?.find((g) => g.id === input.id);
+        if (source.sample || (grant?.version ?? null) !== ref.readGrant) return yield* denied();
+      }
       if (selected.some((item) => item.kind === source.kind || item.sample !== source.sample))
         return yield* invalid();
       selected.push(source);
