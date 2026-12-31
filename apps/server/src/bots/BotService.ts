@@ -615,7 +615,8 @@ const make = Effect.gen(function* () {
     if (thread.botAssignment && !acceptsWorkRevision(profile, thread.bot.revision))
       return yield* conflict();
     return {
-      profile: thread.bot.connectorAccess === "none" ? { ...profile, grants: [] } : profile,
+      profile,
+      threadGrants: thread.bot.connectorAccess === "none" ? [] : profile.grants,
       projectId: thread.bot.projectId,
     };
   });
@@ -644,9 +645,9 @@ const make = Effect.gen(function* () {
         yield* checkAssignment(input.thread);
         return "Work only on this assignment. You have no team or connected apps. Return a concise result and verification evidence to the lead.";
       }
-      const { profile, projectId } = yield* forThread(input.thread);
+      const { profile, projectId, threadGrants } = yield* forThread(input.thread);
       const hasBotTools = supportsBotConnectors(input.driver);
-      if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
+      if (threadGrants.length > 0 && !hasBotTools) return yield* unsupported();
       const soul = yield* store.readSoul(profile);
       const now = DateTime.toEpochMillis(yield* DateTime.now);
       const candidates = memoryCandidates(
@@ -694,7 +695,7 @@ const make = Effect.gen(function* () {
         verify,
       );
       return botContext({
-        profile: { ...profile, soul },
+        profile: { ...profile, grants: threadGrants, soul },
         team,
         member: profile.membership && {
           role: profile.membership.role,
@@ -710,10 +711,10 @@ const make = Effect.gen(function* () {
   );
 
   const tools = Effect.fn("BotService.tools")(function* (thread: BotThread) {
-    const { profile } = yield* forThread(thread);
+    const { threadGrants } = yield* forThread(thread);
     const connectors = yield* store.connectors();
     const allowed = [];
-    for (const grant of profile.grants) {
+    for (const grant of threadGrants) {
       if (!connectors.some((entry) => entry.id === grant.id && entry.revision === grant.revision))
         continue;
       const connector = yield* store.connector(grant.id);
@@ -732,7 +733,7 @@ const make = Effect.gen(function* () {
       args: Record<string, unknown>;
     },
   ) {
-    const { profile } = yield* forThread(thread);
+    const { threadGrants } = yield* forThread(thread);
     const summary = (yield* store.connectors()).find((entry) => entry.name === input.connector);
     const permitted = (grants: readonly BotGrant[]) =>
       grants.some(
@@ -741,13 +742,13 @@ const make = Effect.gen(function* () {
           grant.revision === summary.revision &&
           grant.tools.includes(input.tool),
       );
-    if (!summary || !permitted(profile.grants)) return yield* denied();
+    if (!summary || !permitted(threadGrants)) return yield* denied();
     const connector = yield* store.connector(summary.id);
     if (connector.revision !== summary.revision) return yield* denied();
     const checkGrant = Effect.gen(function* () {
       const current = yield* forThread(thread);
       if (
-        !permitted(current.profile.grants) ||
+        !permitted(current.threadGrants) ||
         (yield* store.connector(summary.id)).revision !== summary.revision
       ) {
         return yield* denied();

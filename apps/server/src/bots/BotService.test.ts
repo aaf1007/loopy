@@ -512,7 +512,18 @@ it.live("checks connector and profile revisions for every call in open conversat
       });
       assert.notInclude(context, "bot_call_tool");
     }
-    const revoked = yield* bots.write({ ...saved, type: "update", profile: base });
+    yield* bots.suggest(isolated, { text: "Check the ticket prefix.", scope: "project" });
+    const updated = yield* bots.get(saved.id);
+    assert.deepEqual(updated.grants, profile.grants);
+    assert.isEmpty(yield* bots.tools(isolated));
+    assert.strictEqual((yield* bots.call(isolated, input).pipe(Effect.flip)).code, "denied");
+    assert.include(yield* bots.call(chat, input), "APP-42");
+    const revoked = yield* bots.write({
+      id: saved.id,
+      revision: updated.revision,
+      type: "update",
+      profile: base,
+    });
     assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
     const enabled = yield* bots.write({ ...revoked, type: "update", profile });
     const refreshed = yield* bots.write({ ...connect, previous: server });
