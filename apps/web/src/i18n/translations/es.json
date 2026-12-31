@@ -14482,5 +14482,7 @@
   "50db86d685126429": "Tarea para {name}",
   "1f50233f82902f63": "¿Qué debe hacer {name}?",
   "317fc8a1d2de5c26": "No se editarán archivos ni se enviará o publicará nada.",
-  "ab3aced2e3d7ae75": "Compartir e iniciar"
+  "ab3aced2e3d7ae75": "Compartir e iniciar",
+  "ebf7bdfb4283d935": "Para trabajar sin herramientas, el equipo necesita Claude Agent o un generador de texto. Configúralo en Ajustes → Proveedores.",
+  "193f3bc0050293c0": "Hasta {count} llamadas al modelo. {name} revisará las tareas y las respuestas. Sin herramientas, ediciones ni envíos."
 }

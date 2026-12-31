@@ -14494,5 +14494,7 @@
   "50db86d685126429": "Uppdrag för {name}",
   "1f50233f82902f63": "Vad ska {name} göra?",
   "317fc8a1d2de5c26": "Inga filändringar, utskick eller publiceringar.",
-  "ab3aced2e3d7ae75": "Dela och starta"
+  "ab3aced2e3d7ae75": "Dela och starta",
+  "ebf7bdfb4283d935": "Teamet behöver Claude Agent eller en textgenerator för att arbeta utan verktyg. Konfigurera den i Inställningar → Leverantörer.",
+  "193f3bc0050293c0": "Högst {count} modellanrop. {name} granskar uppdragen och svaren. Inga verktyg, filändringar eller utskick."
 }

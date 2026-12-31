@@ -14487,5 +14487,7 @@
   "50db86d685126429": "Mission de {name}",
   "1f50233f82902f63": "Que doit faire {name} ?",
   "317fc8a1d2de5c26": "Aucune modification de fichier, aucun envoi ni publication.",
-  "ab3aced2e3d7ae75": "Partager et lancer"
+  "ab3aced2e3d7ae75": "Partager et lancer",
+  "ebf7bdfb4283d935": "Pour travailler sans outils, l’équipe a besoin de Claude Agent ou d’un générateur de texte. Configurez-le dans Paramètres → Fournisseurs.",
+  "193f3bc0050293c0": "Jusqu’à {count} appels au modèle. {name} examine les consignes et les réponses. Aucun outil, aucune modification ni aucun envoi."
 }

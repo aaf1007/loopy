@@ -14496,5 +14496,7 @@
   "50db86d685126429": "Assignment for {name}",
   "1f50233f82902f63": "What should {name} do?",
   "317fc8a1d2de5c26": "No file edits, sends or publishing.",
-  "ab3aced2e3d7ae75": "Share & start"
+  "ab3aced2e3d7ae75": "Share & start",
+  "ebf7bdfb4283d935": "To work without tools, the team needs Claude Agent or a text generator. Set one up in Settings → Providers.",
+  "193f3bc0050293c0": "Up to {count} model calls. {name} gets the briefs and replies for review. No tools, file edits or sends."
 }

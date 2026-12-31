@@ -14487,5 +14487,7 @@
   "50db86d685126429": "Auftrag für {name}",
   "1f50233f82902f63": "Was soll {name} tun?",
   "317fc8a1d2de5c26": "Keine Dateiänderungen, kein Versand, keine Veröffentlichung.",
-  "ab3aced2e3d7ae75": "Teilen und starten"
+  "ab3aced2e3d7ae75": "Teilen und starten",
+  "ebf7bdfb4283d935": "Für die Arbeit ohne Werkzeuge braucht das Team Claude Agent oder einen Textgenerator. Richte ihn unter Einstellungen → Anbieter ein.",
+  "193f3bc0050293c0": "Bis zu {count} Modellaufrufe. {name} prüft die Aufträge und Antworten. Keine Werkzeuge, Dateiänderungen oder Nachrichten."
 }
