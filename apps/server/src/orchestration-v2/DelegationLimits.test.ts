@@ -745,6 +745,25 @@ const sideFixture = () =>
     };
   });
 
+it.effect("keeps interrupted private work paused until the user resumes that run", () =>
+  Effect.gen(function* () {
+    const { target, before, threadId, childThreadId, snapshot, chats, input } =
+      yield* sideFixture();
+    yield* endRun(threadId, "completed");
+    yield* endRun(childThreadId, "interrupted");
+    yield* awaitEnded(threadId, childThreadId);
+    const [parent] = yield* snapshot();
+    const task = parent!.subagents[0]!;
+    assert.equal(task.status, "interrupted");
+    assert.equal(task.botPause?.runId, before[1]!.runs[0]!.id);
+    assert.isNull(parent!.runs[0]!.delegatedCompletion?.delivery ?? null);
+    yield* chats.post(target, input);
+    const [after, child] = yield* snapshot();
+    assert.equal(after!.subagents[0]!.botPause?.runId, task.botPause?.runId);
+    assert.lengthOf(child!.runs, 1);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
 const finishAssignment = Effect.fnUntraced(function* () {
   const side = yield* sideFixture();
   const { threadId, childThreadId, before } = side;

@@ -2250,7 +2250,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         if (team.length) {
           if (
             isLiveRun(parentRun) ||
-            team.some((task) => !isTerminalDelegatedTaskStatus(task.status))
+            team.some((task) => task.botPause || !isTerminalDelegatedTaskStatus(task.status))
           )
             return;
         } else if (trigger === "lead-ended") return;
@@ -10889,6 +10889,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       status: run.status === "queued" ? (run.queueHeld === true ? "idle" : "pending") : "running",
       progress: undefined,
       cancelledRunId: undefined,
+      botPause: undefined,
       // The person rated the work before this request.
       feedback: undefined,
       result: null,
@@ -16179,9 +16180,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const parentTurnItem = parentTask.turnItems.find(
         (candidate) => candidate.type === "subagent" && candidate.subagentId === task.id,
       );
+      const pause =
+        task.botAssignment?.automatic &&
+        task.botAssignment.member &&
+        !cancelled &&
+        (terminalStatus === "interrupted" || terminalStatus === "cancelled") &&
+        (task.completionDelivery === undefined || task.completionDelivery.state === "pending") &&
+        parentRun &&
+        (parentRun.delegatedCompletion?.disposition ?? "open") === "open";
       const updatedTask: OrchestrationV2Subagent = {
         ...task,
         providerThreadId: childRun.providerThreadId,
+        ...(pause && {
+          botPause: {
+            runId: childRun.id,
+            worktreePath: childControls.thread.worktreePath,
+            branch: childControls.thread.branch,
+            runtimeMode: childControls.thread.runtimeMode,
+            interactionMode: childControls.thread.interactionMode,
+          },
+          completionDelivery: { state: "disposed" as const, observedByRunId: null },
+        }),
         status: terminalStatus,
         result: result.text,
         completedAt: now,

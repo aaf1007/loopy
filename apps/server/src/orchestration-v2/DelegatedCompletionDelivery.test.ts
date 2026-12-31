@@ -2201,6 +2201,28 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         });
         yield* blocked;
         yield* sink.write({
+          commandId: reconcileCommandId("await-team-pause"),
+          events: [
+            {
+              ...stamp,
+              id: EventId.make("team:paused"),
+              type: "subagent.updated",
+              payload: {
+                ...sibling,
+                status: "interrupted",
+                botPause: {
+                  runId: RunId.make("child:paused"),
+                  worktreePath: "/work/scout",
+                  branch: "check",
+                  runtimeMode: "approval-required",
+                  interactionMode: "default",
+                },
+              },
+            },
+          ],
+        });
+        yield* blocked;
+        yield* sink.write({
           commandId: reconcileCommandId("await-team-stop"),
           events: [
             {

@@ -1097,6 +1097,16 @@ export const OrchestrationV2Subagent = Schema.Struct({
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
   cancelledRunId: Schema.optional(RunId),
+  /** The checkout and permissions the user stopped. A resume must match them. */
+  botPause: Schema.optional(
+    Schema.Struct({
+      runId: RunId,
+      worktreePath: OrchestrationV2AppThread.fields.worktreePath,
+      branch: OrchestrationV2AppThread.fields.branch,
+      runtimeMode: RuntimeMode,
+      interactionMode: ProviderInteractionMode,
+    }),
+  ),
   status: Schema.Literals([
     "idle",
     "pending",
