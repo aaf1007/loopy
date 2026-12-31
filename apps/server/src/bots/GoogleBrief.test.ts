@@ -1,6 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import type { BriefAccess, BriefAppsInput } from "@t3tools/contracts";
+import {
+  BotError,
+  type BriefAccess,
+  type BriefAppsInput,
+  type GmailMessage,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -463,5 +468,107 @@ it.effect(
       yield* writable.manage({ action: "connect", keys: [replacement!.found!.key] });
       assert.isUndefined((yield* current)?.mail);
       assert.deepEqual((yield* current)?.botIds, []);
+    }).pipe(Effect.provide(layer)),
+);
+
+const delivery = Effect.fn("test.delivery")(function* () {
+  const host = googleHost();
+  const available = { saveDraft: true, send: true };
+  const calls: GmailMessage[] = [];
+  const state = { switchAfter: false };
+  const service = yield* GoogleBrief.makeWith(
+    host.open.pipe(
+      Effect.map((read) =>
+        Object.assign(read, {
+          mail: {
+            available,
+            perform: (input: GmailMessage) =>
+              Effect.sync(() => {
+                calls.push(input);
+                if (state.switchAfter) host.profile = omar;
+                return "confirmed" as const;
+              }),
+          },
+        }),
+      ),
+    ),
+  );
+  const [account] = yield* service.manage({ action: "check", kind: "mail" });
+  const key = account!.found!.key;
+  yield* service.manage({
+    action: "connect",
+    keys: [key],
+    grant: { ...bot, version: "none", mail: { saveDraft: true, send: false } },
+  });
+  const envelope = {
+    key,
+    version: (yield* service.access).version,
+    from: maya.email,
+    to: omar.email,
+    subject: "Cue update",
+    operation: "saveDraft" as const,
+  };
+  const request = { bot, envelope, text: "A new version is ready." };
+  let claimed = false;
+  const claim = Effect.gen(function* () {
+    if (claimed) return yield* new BotError({ code: "conflict", message: "Already confirmed" });
+    claimed = true;
+  });
+  return { request, claim, calls, state, host, available, service };
+});
+it.effect("rechecks the same account, operation, bot and grant before claiming a delivery", () =>
+  Effect.gen(function* () {
+    const { request, claim, calls, host, service, available } = yield* delivery();
+    const { envelope } = request;
+    const submit = service.dispatch(request, claim);
+    const opened = host.opened;
+    for (const change of [
+      { key: "other" },
+      { from: omar.email },
+      { operation: "send" as const },
+      { version: "none" },
+    ])
+      yield* Effect.flip(
+        service.dispatch({ ...request, envelope: { ...envelope, ...change } }, claim),
+      );
+    yield* Effect.flip(
+      service.dispatch({ ...request, bot: { ...bot, id: "someone-else" } }, claim),
+    );
+    assert.strictEqual(host.opened, opened);
+    host.profile = omar;
+    yield* Effect.flip(submit);
+    host.profile = maya;
+    available.saveDraft = false;
+    yield* Effect.flip(submit);
+    available.saveDraft = true;
+    assert.isEmpty(calls);
+    assert.strictEqual(yield* submit, "confirmed");
+    yield* Effect.flip(submit);
+    const { key: _key, version: _version, ...message } = envelope;
+    assert.deepEqual(calls, [{ ...message, text: request.text }]);
+  }).pipe(Effect.provide(layer)),
+);
+it.effect("honors revocation during profile lookup and never claims or dispatches", () =>
+  Effect.gen(function* () {
+    const { request, host, service, calls } = yield* delivery();
+    const { key, version } = request.envelope;
+    host.onProfile = service
+      .manage({ action: "revoke", key, grant: { ...bot, version } })
+      .pipe(Effect.asVoid, Effect.orDie);
+    const claim = Effect.die("unexpected claim");
+    yield* Effect.flip(service.dispatch(request, claim));
+    assert.isEmpty(calls);
+  }).pipe(Effect.provide(layer)),
+);
+it.effect(
+  "loses confirmation without resending when the active account changes during a call",
+  () =>
+    Effect.gen(function* () {
+      const { request, claim, calls, state, service, host } = yield* delivery();
+      state.switchAfter = true;
+      assert.strictEqual(yield* service.dispatch(request, claim), "unknown");
+      host.profile = maya;
+      yield* Effect.flip(service.dispatch(request, claim));
+      assert.lengthOf(calls, 1);
     }).pipe(Effect.provide(layer)),
 );

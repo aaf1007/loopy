@@ -1,6 +1,9 @@
 import {
   BotError,
   BriefSource,
+  GmailMessage,
+  type GmailReview,
+  type TeamMemberRef,
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type BriefGoogleAccount,
@@ -25,6 +28,8 @@ import { openSession, type BriefReadIssue, type BriefReader } from "./BriefReade
 import { BotService } from "./BotService.ts";
 import * as GoogleReader from "./GoogleReader.ts";
 
+type Delivery = { bot: TeamMemberRef; envelope: GmailReview; text: string };
+const isMessage = Schema.is(GmailMessage);
 const STORE = "brief-google-sources";
 const labels = { mail: "Gmail", calendar: "Google Calendar" } as const;
 const kinds = ["mail", "calendar"] as const;
@@ -194,7 +199,64 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
     );
     return accounts;
   });
-  return { access, changes: SubscriptionRef.changes(state), session, manage };
+  const authorizeMail = Effect.fn("GoogleBrief.authorizeMail")(function* ({
+    bot,
+    envelope,
+    text,
+  }: Delivery) {
+    const { version, key, ...message } = envelope;
+    const current = yield* access;
+    const source = current.sources.find(
+      (source) => source.kind === "mail" && !source.sample && source.key === key,
+    );
+    const grant = source?.mail?.find((grant) => grant.id === bot.id);
+    if (
+      current.unavailable ||
+      version !== current.version ||
+      !grant?.[message.operation] ||
+      source?.account !== message.from ||
+      !source.botIds?.includes(bot.id) ||
+      !isMessage({ ...message, text })
+    )
+      return yield* changed();
+    yield* bots.requireRevision(bot, "work");
+    return { ...message, text };
+  });
+  const dispatch = Effect.fn("GoogleBrief.dispatch")(function* (
+    input: Delivery,
+    claim: Effect.Effect<unknown, BotError>,
+  ): Effect.fn.Return<"confirmed" | "unknown", BotError, Scope.Scope> {
+    const message = yield* authorizeMail(input);
+    const connection = yield* open.pipe(Effect.mapError(changed));
+    const writer = connection.mail;
+    if (!writer?.available[message.operation]) return yield* changed();
+    const { identify } = yield* GoogleReader.makeSession(Effect.succeed(connection), () =>
+      Effect.fail("denied"),
+    ).pipe(Effect.provideService(Digest.Digest, digest));
+    const checkAccount = identify("mail").pipe(
+      Effect.mapError(changed),
+      Effect.filterOrFail(
+        (account) => account.key === input.envelope.key && account.account === message.from,
+        changed,
+      ),
+    );
+    yield* checkAccount;
+    // The durable claim consumes this approval even if the connection dies before we get a receipt.
+    yield* authorizeMail(input).pipe(Effect.andThen(claim), writes.withPermits(1));
+    const result = yield* writer.perform(message);
+    if (result !== "confirmed") return "unknown";
+    return yield* checkAccount.pipe(
+      Effect.match({ onSuccess: () => "confirmed" as const, onFailure: () => "unknown" as const }),
+    );
+  }, Effect.scoped);
+  return {
+    access,
+    changes: SubscriptionRef.changes(state),
+    session,
+    manage,
+    authorizeMail,
+    dispatch,
+  };
 });
 
 export const make = Effect.gen(function* () {

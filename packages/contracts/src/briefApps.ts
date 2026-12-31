@@ -22,6 +22,8 @@ export const GmailEnvelope = Schema.Struct({
   subject: label.check(Schema.isTrimmed(), Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u)),
   operation: Schema.Literals(["saveDraft", "send"]),
 });
+export const GmailReview = Schema.Struct({ ...GmailEnvelope.fields, key, version: label });
+export type GmailReview = typeof GmailReview.Type;
 export const GmailMessage = Schema.Struct({
   ...GmailEnvelope.fields,
   text: message.check(
