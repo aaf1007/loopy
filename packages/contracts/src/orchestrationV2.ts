@@ -66,6 +66,7 @@ import {
 import {
   BotAssignment,
   BotBinding,
+  BotHandoff,
   BotSelection,
   TeamMemberRef,
   AssignmentChat,
@@ -887,6 +888,12 @@ export const OrchestrationV2Run = Schema.Struct({
   workspacePreparation: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
   /** Starts a new provider conversation; earlier runs stay visible but never reach the provider. */
   freshContext: Schema.optional(Schema.Boolean),
+  botSession: Schema.optionalKey(
+    Schema.Struct({
+      leadId: BotBinding.fields.id,
+      handoffId: Schema.optionalKey(TurnItemId),
+    }),
+  ),
   /** The JSON Schema of the result this run was asked to return as data. */
   outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   /**
@@ -2114,6 +2121,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("system_notice"),
     sideShare: Schema.optionalKey(SideShare),
+    botHandoff: Schema.optionalKey(BotHandoff),
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
@@ -3022,6 +3030,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("system_notice"),
     sideShare: Schema.optionalKey(SideShare),
+    botHandoff: Schema.optionalKey(BotHandoff),
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),

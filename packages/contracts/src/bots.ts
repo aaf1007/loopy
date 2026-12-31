@@ -54,6 +54,32 @@ export const BotAssignment = Schema.Struct({
 });
 export type BotAssignment = typeof BotAssignment.Type;
 
+const HandoffText = TrimmedNonEmptyString.check(Schema.isMaxLength(920));
+export const BotHandoff = Schema.Struct({
+  sourceRunId: RunId,
+  leadId: Id,
+  projectId: ProjectId,
+  method: Schema.Literals(["automatic", "manual"]),
+  branch: Schema.optionalKey(HandoffText),
+  goal: HandoffText,
+  request: Schema.optionalKey(HandoffText),
+  shared: Schema.optionalKey(HandoffText),
+  result: Schema.optionalKey(HandoffText),
+  next: Schema.Literals(["check", "review", "wait", "paused"]),
+  files: Schema.Array(HandoffText).check(Schema.isMaxLength(8)),
+  checkpoint: Schema.optionalKey(HandoffText),
+  jobs: Schema.Array(
+    Schema.Struct({
+      id: NodeId,
+      name: Schema.optionalKey(Label),
+      title: HandoffText,
+      state: Schema.Literals(["working", "finished", "stopped"]),
+      revision: BotAssignment.fields.sourceRevision,
+    }),
+  ).check(Schema.isMaxLength(8)),
+});
+export type BotHandoff = typeof BotHandoff.Type;
+
 export const AssignmentChat = Schema.Struct({
   threadId: ThreadId,
   taskId: NodeId,
