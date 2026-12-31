@@ -212,6 +212,8 @@ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { codingLead, planCodingSession } from "./CodingSession.ts";
+import { completedAssignment } from "../bots/AssignmentCheck.ts";
+import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { BotService } from "../bots/BotService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
@@ -757,6 +759,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.stop":
     case "provider.switch":
       return command.threadId;
+    case "bot.check.request":
     case "delegated_task.request":
     case "delegated_task.remote.request":
     case "delegated_task.remote.complete":
@@ -10411,6 +10414,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command: Extract<OrchestrationV2Command, { readonly type: "delegated_task.request" }>,
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
       effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+      followUp?: { readonly instruction: string },
     ) {
       const parentProjection = yield* projectionStore
         .getRunProviderRecords(command.parentThreadId, command.parentRunId, command.parentNodeId)
@@ -10424,7 +10428,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       if (
         parentRun === undefined ||
-        !(isActiveRun(parentRun) || (yield* backgroundSubagentOutlivesRun(parentRun)))
+        !(
+          isActiveRun(parentRun) ||
+          (followUp && parentRun.status === "completed") ||
+          (yield* backgroundSubagentOutlivesRun(parentRun))
+        )
       ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -10679,7 +10687,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: childThreadId,
         senderThreadId: command.parentThreadId,
         messageId: childMessageId,
-        text: command.task,
+        text: followUp?.instruction ?? command.task,
         attachments: [],
         modelSelection: command.modelSelection,
         dispatchMode:
@@ -17036,6 +17044,65 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.merge_back":
         yield* dispatchThreadMergeBack(command, events);
         break;
+      case "bot.check.request": {
+        const { target, check, text } = command.request;
+        const member = target.assignment.member;
+        const finished = yield* completedAssignment(projectionStore, target).pipe(
+          mapDispatchError(command),
+        );
+        if (
+          Option.isNone(bots) ||
+          !member ||
+          target.threadId !== command.parentThreadId ||
+          !finished?.owner.rootNodeId ||
+          finished.owner.id !== check.runId ||
+          finished.checkpoint.id !== check.checkpointId ||
+          !Equal.equals(command.modelSelection, finished.childRun.modelSelection) ||
+          sideMessageIntent(text, member.name) !== "guide"
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "This assignment is no longer available for a follow-up.",
+          });
+        }
+        yield* bots.value.requireAssignment(finished.child).pipe(mapDispatchError(command));
+        yield* dispatchDelegatedTaskRequest(
+          {
+            type: "delegated_task.request",
+            commandId: command.commandId,
+            parentThreadId: target.threadId,
+            parentRunId: finished.owner.id,
+            parentNodeId: finished.owner.rootNodeId,
+            createdBy: "user",
+            creationSource: "web",
+            task: "Verify one additional case on the completed change.",
+            title: "Follow-up check",
+            teammate: { id: member.id, revision: member.revision },
+            role: "test",
+            modelSelection: finished.childRun.modelSelection,
+            runtimeMode: "approval-required",
+            interactionMode: finished.child.interactionMode,
+            workspaceStrategy: {
+              type: "worktree",
+              baseRef: check.revision,
+              startFromOrigin: false,
+            },
+            completionWake: "always",
+          },
+          events,
+          effects,
+          {
+            instruction: [
+              "On the completed change, verify only the requested case in this isolated checkout.",
+              "Keep the files unchanged. Do not delegate, access other projects or accounts, publish, or send anything.",
+              "Report only the result, its evidence, or a blocker. Keep the request private.",
+              text,
+            ].join("\n"),
+          },
+        );
+        break;
+      }
       case "delegated_task.request":
         yield* dispatchDelegatedTaskRequest(command, events, effects);
         break;

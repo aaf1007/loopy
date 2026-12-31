@@ -16,7 +16,7 @@ const latest = {
 
 type Records = Pick<ProjectionStoreV2Shape, "getThreadRecords">;
 
-const completedAssignment = Effect.fn("AssignmentCheck.completedAssignment")(function* (
+export const completedAssignment = Effect.fn("AssignmentCheck.completedAssignment")(function* (
   store: Records,
   target: AssignmentChat,
 ) {
@@ -65,6 +65,7 @@ const completedAssignment = Effect.fn("AssignmentCheck.completedAssignment")(fun
     task.childThreadId !== childThreadId ||
     task.cancelledRunId ||
     !task.result ||
+    !task.modelSelection ||
     !task.botAssignment ||
     !same(task.botAssignment, assignment) ||
     subagents.some((item) => ["idle", "pending", "running", "waiting"].includes(item.status))

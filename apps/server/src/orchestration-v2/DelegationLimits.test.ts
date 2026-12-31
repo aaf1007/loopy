@@ -20,6 +20,7 @@ import {
   MessageId,
   type BotBinding,
   type BotProfile,
+  type FollowUpCheck,
   type TeamMemberRef,
   type OrchestrationV2Command,
   type OrchestrationV2DelegatedFrom,
@@ -823,6 +824,72 @@ it.effect("pins the finished lead checkout until either chat moves on", () =>
     yield* send(threadId, "another task");
     assert.isNull(yield* AssignmentCheck.current(store, git, target));
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
+it.effect(
+  "starts one isolated check with the same teammate and keeps the instruction off the lead",
+  () =>
+    Effect.gen(function* () {
+      const { target, input, threadId, check, snapshot } = yield* finishAssignment();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const before = yield* snapshot();
+      const request: FollowUpCheck = {
+        target,
+        id: input.id,
+        check,
+        text: "Test both tracks hidden",
+      };
+      const command = {
+        type: "bot.check.request" as const,
+        commandId: CommandId.make("check"),
+        parentThreadId: threadId,
+        modelSelection,
+        request,
+      };
+      for (const [index, changed] of [
+        { request: { ...request, text: "What did you find?" } },
+        { request: { ...request, text: "Check credentials" } },
+        { request: { ...request, check: { ...check, checkpointId: CheckpointId.make("old") } } },
+        { modelSelection: { ...modelSelection, model: "other" } },
+      ].entries()) {
+        assert.isTrue(
+          yield* Effect.isFailure(
+            engine.dispatch({ ...command, ...changed, commandId: CommandId.make(`bad:${index}`) }),
+          ),
+        );
+      }
+      assert.deepEqual(yield* snapshot(), before);
+      yield* engine.dispatch(command);
+      assert.isTrue((yield* engine.dispatch(command)).replayed);
+      assert.isTrue(
+        yield* Effect.isFailure(
+          engine.dispatch({ ...command, commandId: CommandId.make("second") }),
+        ),
+      );
+      const [parent, first] = yield* snapshot();
+      assert.deepEqual(first, before[1]);
+      assert.equal(parent!.subagents.length, 2);
+      assert.deepEqual(
+        parent!.subagents.find((task) => task.id === target.taskId),
+        before[0]!.subagents[0],
+      );
+      assert.isFalse(JSON.stringify(parent).includes(request.text));
+      const task = parent!.subagents.find((task) => task.id !== target.taskId)!;
+      assert.equal(task.role, "test");
+      assert.equal(task.status, "running");
+      assert.equal(task.completionWake, "always");
+      const child = yield* engine.getThreadProjection(task.childThreadId!);
+      assert.equal(child.thread.runtimeMode, "approval-required");
+      assert.deepEqual(child.thread.botAssignment?.member, target.assignment.member);
+      assert.equal(child.thread.botAssignment?.sourceRevision, check.revision);
+      assert.equal(child.thread.bot?.connectorAccess, "none");
+      assert.deepEqual(child.runs[0]?.workspacePreparation, {
+        type: "worktree",
+        baseRef: check.revision,
+        startFromOrigin: false,
+      });
+      assert.include(child.messages[0]!.text, request.text);
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
 it.effect("keeps questions private to the assignment through retries and teammate removal", () =>

@@ -70,6 +70,7 @@ import {
   BotSelection,
   TeamMemberRef,
   AssignmentChat,
+  FollowUpCheck,
   ShareSideMessage,
 } from "./bots.ts";
 import {
@@ -4176,6 +4177,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
     secretStatus: OrchestrationV2SecretRequestStatus,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("bot.check.request"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    modelSelection: ModelSelection,
+    request: FollowUpCheck,
   }),
   Schema.Struct({
     type: Schema.Literal("bot.side-share.record"),

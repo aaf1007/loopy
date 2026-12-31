@@ -838,6 +838,7 @@ const layerBase: Layer.Layer<
           // Bot settings can change after binding, while the workspace is being prepared.
           if (
             input.commandType === "thread.create" ||
+            input.commandType === "bot.check.request" ||
             input.commandType === "delegated_task.request"
           ) {
             const created = input.events.find((event) => event.type === "thread.created")?.payload;

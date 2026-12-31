@@ -137,6 +137,14 @@ export const SideInput = Schema.Struct({
   turn: Schema.optionalKey(SideTurn),
 });
 export type SideInput = typeof SideInput.Type;
+export const FollowUpCheck = Schema.Struct({
+  target: AssignmentChat,
+  id: Id,
+  text: SideInput.fields.text,
+  check: AssignmentCheck,
+});
+export type FollowUpCheck = typeof FollowUpCheck.Type;
+
 export const SideReply = Schema.Union([
   Schema.Struct({
     type: Schema.Literals(["answer", "progress"]),
