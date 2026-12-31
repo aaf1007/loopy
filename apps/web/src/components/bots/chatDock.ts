@@ -26,6 +26,7 @@ export function activeTeam(members: readonly Teammate[] | undefined, leadId: str
 }
 
 export type TeamChat = {
+  teamRequest?: { ask: (() => void) | undefined };
   recordNote?: (version: string) => void;
   ref: ScopedThreadRef;
   title: string;

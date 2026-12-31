@@ -13,6 +13,7 @@ import {
 import { useGT } from "gt-react";
 import {
   UsersIcon,
+  MessagesSquareIcon,
   CornerUpRightIcon,
   CodeXmlIcon,
   PlugIcon,
@@ -45,6 +46,7 @@ export interface ProjectComposerContext {
   branch: string | null;
   botId: string | undefined;
   offerFix: boolean;
+  askTeam?: () => void;
   continueFresh?: () => void;
   review?: () => void;
   hasAssignments?: boolean;
@@ -124,6 +126,12 @@ export function ProjectComposerTools({
           {...(messenger && bot && { variant: "messenger" as const })}
           {...(person && { "data-chat-options": true, sideOffset: 16, alignOffset: -7.5 })}
         >
+          {project.askTeam && (
+            <MenuItem onClick={project.askTeam}>
+              <MessagesSquareIcon />
+              {gt("Ask the team")}
+            </MenuItem>
+          )}
           {onAttach && (
             <MenuItem onClick={onAttach}>
               {person ? <ImageIcon /> : <PaperclipIcon />}

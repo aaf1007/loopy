@@ -14494,5 +14494,8 @@
   "fdfe1aebdd86c7c2": "Wähle ein verfügbares Modell, das ohne Werkzeuge arbeiten kann.",
   "a386988cfc99b971": "Das Team von {name} fragen",
   "bb3a48989c448c25": "Aus Auftrag vorschlagen",
-  "5ae5cd7c3a4c6548": "Prüfe die Vorschau. Erst nach deiner Zustimmung erhält das Modell die Inhalte."
+  "5ae5cd7c3a4c6548": "Prüfe die Vorschau. Erst nach deiner Zustimmung erhält das Modell die Inhalte.",
+  "04fbf2918bcedb32": "Prüfe, was im Projekt geteilt wird, bevor ein Programmieragent beginnt.",
+  "3cf80363eacec0a4": "Team fragen",
+  "382ab15070df1b59": "Beende oder stoppe diese Aufgabe, bevor du eine neue startest."
 }

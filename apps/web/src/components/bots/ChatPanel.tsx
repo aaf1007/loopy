@@ -1,7 +1,14 @@
 import { isCodingAgent, type Teammate } from "@t3tools/contracts";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { useGT } from "gt-react";
-import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  MessageCircleIcon,
+  MessagesSquareIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useEnvironment } from "~/state/environments";
 import { ChatWorkspace, type Workspace } from "./ChatWorkspace";
@@ -256,6 +263,11 @@ export function ChatPanel({
                 {write.error}
               </p>
             )}
+            {!isCodingAgent(lead) && conversation.teamRequest && (
+              <p className="messenger-note mt-3">
+                {gt("Review what goes into a project before a coding agent starts.")}
+              </p>
+            )}
             {policy && isCodingAgent(lead) && (
               <div className="mt-2.5 border-t border-(--chat-line) pt-3.25">
                 <MessengerSwitch
@@ -277,6 +289,24 @@ export function ChatPanel({
           </>
         )}
       </div>
+      {!selected && lead && conversation.teamRequest && (
+        <div className="messenger-panel-footer">
+          <button
+            type="button"
+            className="messenger-solid"
+            disabled={!conversation.teamRequest.ask}
+            onClick={conversation.teamRequest.ask}
+          >
+            <MessagesSquareIcon size={16} />
+            {gt("Ask the team")}
+          </button>
+          {!conversation.teamRequest.ask && (
+            <p className="messenger-note text-center">
+              {gt("Finish or stop this task to start another.")}
+            </p>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

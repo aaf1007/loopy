@@ -5207,3 +5207,82 @@ it("shows a daily cue on collapsed Bots without opening a feed or hiding worker 
   await expect.element(bots.getByRole("img", { name: "Needs you" })).not.toBeInTheDocument();
   expect(opened).toBe(0);
 });
+
+it.each(["bot", "coding"] as const)(
+  "asks only the private team of the active %s without copying the chat draft",
+  async (kind) => {
+    const drafts = useComposerDraftStore.getState();
+    using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+    const personal = kind === "bot";
+    const lead = { ...scout(personal ? home.id : null), kind, name: personal ? "Loopy" : "Bolt" };
+    const member = {
+      ...scout(null),
+      kind: "coding" as const,
+      id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
+      name: "Scout",
+      membership: { leadId: lead.id, role: "Testing" },
+    };
+    const echo = {
+      ...member,
+      id: "ba062440-ac81-4dfe-a23c-d0a691c60cf7",
+      kind: "bot" as const,
+      name: "Echo",
+    };
+    using _environment = installFakeEnvironment([home, projectWork], {
+      bots: {
+        bots: [lead],
+        connectors: [],
+        teammates: [
+          member,
+          echo,
+          {
+            ...echo,
+            name: "Other",
+            id: "d84d35ce-5d01-4413-8030-ec40dd576f22",
+            membership: { leadId: member.id, role: "Writing" },
+          },
+        ],
+      },
+      botProjectChats: true,
+      botTeams: true,
+      botTeamRequests: true,
+    });
+    const reads: unknown[] = [];
+    using _feed = answerRpc(WS_METHODS.botsTeamFeed, (input) => {
+      reads.push(input);
+      return Stream.make([]);
+    });
+    const path = personal ? homePath : `/${ENVIRONMENT_ID}/${projectWork.id}`;
+    await using app = await renderApp(path);
+    const editor = page.getByTestId("composer-editor");
+    await editor.click();
+    await userEvent.keyboard("This stays here");
+    await vi.waitFor(() =>
+      expect(reads).toContainEqual({ leadId: lead.id, threadId: personal ? null : projectWork.id }),
+    );
+    if (personal) {
+      await revealHomeTools();
+      await page.getByRole("menuitem", { name: "Ask the team" }).click();
+    } else {
+      await page.getByRole("button", { name: "Team", exact: true }).click();
+      await page.getByRole("button", { name: "Ask the team" }).click();
+    }
+    const dialog = page.getByRole("dialog", { name: `Ask ${lead.name}’s team` });
+    await expect
+      .element(dialog.getByRole("textbox", { name: "Assignment for Scout" }))
+      .toBeVisible();
+    await expect
+      .element(dialog.getByRole("textbox", { name: "Assignment for Echo" }))
+      .toBeVisible();
+    expect([...dialog.element().querySelectorAll("textarea")].map((input) => input.value)).toEqual([
+      "",
+      "",
+    ]);
+    expect(dialog.element().textContent).not.toContain("Other");
+    expect(dialog.element().querySelector("[role=combobox]") !== null).toBe(personal);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(editor.element().textContent).toContain("This stays here");
+    expect(app.router.state.location.pathname).toBe(path);
+  },
+);

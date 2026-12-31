@@ -14489,5 +14489,8 @@
   "fdfe1aebdd86c7c2": "Elige un modelo disponible que funcione sin herramientas.",
   "a386988cfc99b971": "Preguntar al equipo de {name}",
   "bb3a48989c448c25": "Sugerir según la tarea",
-  "5ae5cd7c3a4c6548": "Revisa lo que se compartirá. El modelo no recibirá nada hasta que lo apruebes."
+  "5ae5cd7c3a4c6548": "Revisa lo que se compartirá. El modelo no recibirá nada hasta que lo apruebes.",
+  "04fbf2918bcedb32": "Revisa lo que se comparte en un proyecto antes de que empiece el agente de programación.",
+  "3cf80363eacec0a4": "Preguntar al equipo",
+  "382ab15070df1b59": "Finaliza o detén esta tarea para empezar otra."
 }

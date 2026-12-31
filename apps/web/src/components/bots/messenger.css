@@ -1374,6 +1374,14 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   padding: 14px 18px 17px;
   .messenger-solid {
     min-height: 38px;
+    &:disabled {
+      background: var(--chat-tile);
+      color: var(--chat-sub);
+      opacity: 0.82;
+    }
+  }
+  .messenger-note {
+    font-size: 0.71875rem;
   }
 }
 .messenger-panel-body {

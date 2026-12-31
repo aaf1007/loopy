@@ -12,6 +12,7 @@ import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
 import { WatchPanel } from "./bots/WatchPanel";
 import { useProjectWatch } from "./bots/useProjectWatch";
+import { useTeamConversation } from "./bots/useTeamConversation";
 import { useProjectRepairs } from "./bots/useProjectRepairs";
 import { Button } from "./ui/button";
 import { requestFix, usePrivateFix } from "./bots/usePrivateFix";
@@ -1840,6 +1841,24 @@ export default function ChatView(props: ChatViewProps) {
   const fixOrigin =
     repairs.origin ??
     privateFix.results.find(({ job }) => job.threadId === activeThreadId)?.job.origin;
+  const team = useTeamConversation({
+    parent: routeThreadRef,
+    lead:
+      messengerShell &&
+      manageBots &&
+      !embedded &&
+      !hiddenThread &&
+      !botSelection?.leadId &&
+      !fixOrigin
+        ? (homeBot ?? messengerAgent)
+        : null,
+    home: !!botSelection?.home,
+    draft: !!draftId,
+    projectId: homeBot ? null : (activeProject?.id ?? null),
+    projectName: homeBot ? undefined : activeProject?.title,
+    teammates: botDirectory?.teammates,
+    busy: isWorking || !!activeRuntime?.activeRunId,
+  });
   const detailsInPopover = !embedded && (inbox || !!botSelection || !!fixOrigin || isLead);
   const conversationLayout =
     detailsInPopover ||
@@ -4523,6 +4542,7 @@ export default function ChatView(props: ChatViewProps) {
                                             ? null
                                             : checkoutBranch,
                                         personal: personalChat,
+                                        ...(team.ask && { askTeam: team.ask }),
                                         botId: botSelection?.id,
                                         ...(messengerAgent &&
                                           offerReview && { review: openLatestReview }),
@@ -4861,6 +4881,7 @@ export default function ChatView(props: ChatViewProps) {
         )}
       </div>
 
+      {!backgroundThread && team.dialog}
       {!backgroundThread && !embedded && fresh.dialog}
       {chatPanel && (
         <ChatPanel
@@ -4889,6 +4910,7 @@ export default function ChatView(props: ChatViewProps) {
             })}
           conversation={{
             recordNote: memory.record,
+            ...(team.button && { teamRequest: team.button }),
             ref: routeThreadRef,
             title: activeThread.title,
             draft: !!draftId,

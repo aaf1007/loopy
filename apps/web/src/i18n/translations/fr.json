@@ -14494,5 +14494,8 @@
   "fdfe1aebdd86c7c2": "Choisissez un modèle disponible capable de travailler sans outils.",
   "a386988cfc99b971": "Demander à l’équipe de {name}",
   "bb3a48989c448c25": "Suggérer selon la consigne",
-  "5ae5cd7c3a4c6548": "Vérifiez le contenu à partager. Le modèle ne recevra rien sans votre accord."
+  "5ae5cd7c3a4c6548": "Vérifiez le contenu à partager. Le modèle ne recevra rien sans votre accord.",
+  "04fbf2918bcedb32": "Vérifiez les éléments partagés dans le projet avant le démarrage de l’agent de code.",
+  "3cf80363eacec0a4": "Demander à l’équipe",
+  "382ab15070df1b59": "Terminez ou arrêtez cette tâche pour en lancer une autre."
 }
