@@ -1467,6 +1467,10 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       color: light-dark(#157946, #73d8a1);
     }
   }
+  .side-actions button:has(> svg:only-child) {
+    color: var(--chat-faint);
+    padding: 6px;
+  }
   .side-actions + .side-mine,
   .side-bubble + .side-bubble,
   .side-receipt + .side-mine {

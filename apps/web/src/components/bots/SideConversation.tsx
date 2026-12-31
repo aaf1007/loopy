@@ -4,6 +4,7 @@ import {
   sideExcerpt,
   SideTurn,
   type SideExchange,
+  type Teammate,
   type EnvironmentId,
   type AssignmentChat,
   type SideInput,
@@ -12,6 +13,7 @@ import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import {
+  BookmarkIcon,
   CheckIcon,
   CornerUpRightIcon,
   ArrowUpIcon,
@@ -25,6 +27,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import { MemberNoteDialog } from "./MemberNoteDialog";
 import { SideReview } from "./SideReview";
 
 const extraCheck = "Check another edge case";
@@ -74,6 +77,7 @@ function Exchange({ message }: { message: SideExchange }) {
 
 export function SideConversation({
   target,
+  member,
   environmentId,
   lead,
   name,
@@ -82,6 +86,7 @@ export function SideConversation({
   opening,
 }: {
   target: AssignmentChat;
+  member: Teammate | undefined;
   environmentId: EnvironmentId;
   lead: string;
   name: string;
@@ -91,6 +96,7 @@ export function SideConversation({
 }) {
   const gt = useGT();
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
+  const canSave = useAtomValue(serverEnvironment.botsWrite.permissionAtom(environmentId));
   const canShare = useAtomValue(serverEnvironment.botsSideShare.permissionAtom(environmentId));
   const feed = useEnvironmentQuery(
     allowed ? serverEnvironment.botsSideFeed({ environmentId, input: target }) : null,
@@ -99,6 +105,7 @@ export function SideConversation({
   const key = `loopy:side-draft:${JSON.stringify([environmentId, assignmentChatKey(target)])}`;
   const [draft, save] = useLocalStorage(key, null, Draft);
   const [selection, select] = useState<{ id: string; text: string } | null>(null);
+  const [bookmark, setBookmark] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [failed, setFailed] = useState(false);
   const follow = useRef(true);
@@ -182,6 +189,16 @@ export function SideConversation({
                       {gt("Share with {name}", { name: lead })}
                     </button>
                   )}
+                  {member && canSave && (
+                    <button
+                      type="button"
+                      disabled={!ready}
+                      onClick={() => setBookmark(excerpt)}
+                      aria-label={gt("Save a note for {name}", { name: member.name })}
+                    >
+                      <BookmarkIcon size={14} />
+                    </button>
+                  )}
                 </div>
               )}
             </Fragment>
@@ -195,6 +212,16 @@ export function SideConversation({
           }}
         />
       </div>
+      {member && bookmark && !readOnly && canSave && (
+        <MemberNoteDialog
+          environmentId={environmentId}
+          lead={lead}
+          member={member}
+          projectId={target.assignment.projectId}
+          initial={bookmark}
+          close={() => setBookmark(null)}
+        />
+      )}
       {selection && !readOnly && canShare && (
         <SideReview
           environmentId={environmentId}

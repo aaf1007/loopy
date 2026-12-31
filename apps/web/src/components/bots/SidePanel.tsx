@@ -1,7 +1,6 @@
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
-import { summarizeSubagentStatuses } from "@t3tools/client-runtime/state/subagent-display";
-import type { AssignmentChat, Teammate } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import type { AssignmentChat, Teammate, OrchestrationV2TurnItemStatus } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -37,7 +36,6 @@ export function SidePanel({
   close: Ref<HTMLButtonElement>;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const { assignment } = target;
   const { ref, projectName, agents } = conversation;
   const open = useOpenAssignment(ref);
@@ -64,10 +62,25 @@ export function SidePanel({
   );
   const active = current && isActiveSubagentStatus(current.status);
   const label = gt("Side chat with {name}", { name });
-  const status =
-    current?.status === "running"
-      ? gt("Working")
-      : current && summarizeSubagentStatuses([current.status], m);
+  const status = (value: OrchestrationV2TurnItemStatus) => {
+    switch (value) {
+      case "pending":
+        return gt("Pending");
+      case "running":
+        return gt("Working");
+      case "waiting":
+        return gt("Waiting");
+      case "completed":
+        return gt("Finished");
+      case "cancelled":
+      case "interrupted":
+        return gt("Stopped");
+      case "failed":
+        return gt("Failed");
+      case "idle":
+        return gt("Idle");
+    }
+  };
   const available = lead && current;
   return (
     <aside
@@ -120,7 +133,7 @@ export function SidePanel({
                       {person?.name ?? gt("Subagent")} · {task.title || assignmentText(task.prompt)}
                     </span>
                     <span className="messenger-menu-detail">
-                      {summarizeSubagentStatuses([task.status], m)} · {projectName}
+                      {status(task.status)} · {projectName}
                     </span>
                   </span>
                   {selected && <CheckIcon />}
@@ -169,7 +182,7 @@ export function SidePanel({
               </span>
               <span className="side-state">
                 <span data-working={active || current.status === "completed" || undefined} />
-                {status} · {gt("Separate working copy")}
+                {status(current.status)} · {gt("Separate working copy")}
               </span>
             </span>
             <ChevronRightIcon size={15} />
@@ -177,6 +190,7 @@ export function SidePanel({
           <SideConversation
             environmentId={ref.environmentId}
             target={target}
+            member={member?.enabled ? member : undefined}
             lead={lead}
             name={name}
             label={label}

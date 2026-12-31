@@ -578,7 +578,33 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await approve.click();
   await expect.element(preview).not.toBeInTheDocument();
   expect(shared).toEqual([{ target, id: question.id, text: "Try all hidden tracks." }]);
+  const bookmark = side.getByRole("button", { name: "Save a note for Scout" });
+  await bookmark.click();
+  const memory = page.getByRole("dialog", { name: "Save a note" });
+  await expect.element(memory.getByRole("textbox")).toHaveValue(reply.reply.text);
+  await expect
+    .element(memory.getByText("Only Bolt’s Scout in render can use this note."))
+    .toBeVisible();
+  await memory.getByRole("button", { name: "Cancel" }).click();
+  expect(writes).toHaveLength(1);
   transcript([{ ...reply, shared: true }]);
+  await bookmark.click();
+  await memory.getByRole("textbox").fill("  Try transparent frames.  ");
+  await memory.getByRole("button", { name: "Save note" }).click();
+  await expect.element(memory).not.toBeInTheDocument();
+  expect(writes.at(-1)).toEqual({
+    type: "memory",
+    id: member.id,
+    leadId: lead.id,
+    revision: member.revision,
+    change: {
+      action: "remember",
+      projectId: PROJECT_ID,
+      sourceThreadId: null,
+      text: "Try transparent frames.",
+    },
+  });
+  expect(shared).toHaveLength(1);
   await expect.element(side.getByText("Shared with Bolt")).toBeVisible();
   await expect.element(share).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Close side chat" }).click();
@@ -598,7 +624,7 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await notes.getByRole("textbox").fill("  ");
   await notes.getByRole("button", { name: "Save note" }).click();
   await expect.element(notes.getByRole("alert")).toHaveTextContent("Add a note first.");
-  expect(writes).toHaveLength(1);
+  expect(writes).toHaveLength(2);
   await notes.getByRole("textbox").fill("  Same frame  ");
   await notes.getByRole("button", { name: "Save note" }).click();
   await expect.element(notes).not.toBeInTheDocument();
