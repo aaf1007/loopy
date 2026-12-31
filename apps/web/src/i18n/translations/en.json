@@ -14578,5 +14578,12 @@
   "9e2b80d5721fc87e": "Subject",
   "8c3df496d952745d": "Access changed. Check the account and review again.",
   "20085f3509631df2": "You can review once more before sending.",
-  "d85a8e194c0ac5b1": "You can review once more before saving to Gmail."
+  "d85a8e194c0ac5b1": "You can review once more before saving to Gmail.",
+  "9a9e6ef356242c8a": "Email sent.",
+  "b110d8e135f5cdc2": "Draft saved in Gmail.",
+  "bd709fe6e1800d86": "No confirmation. Check Gmail before trying again.",
+  "38c9cec236d18f09": "Send this reply?",
+  "c1e698cc9a9bd609": "Save this draft in Gmail?",
+  "b3f0432da309a2e0": "Don’t send",
+  "58270a6662cbceff": "Check access"
 }

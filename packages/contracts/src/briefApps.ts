@@ -24,6 +24,11 @@ export const GmailEnvelope = Schema.Struct({
 });
 export const GmailReview = Schema.Struct({ ...GmailEnvelope.fields, key, version: label });
 export type GmailReview = typeof GmailReview.Type;
+export const GmailDelivery = Schema.Struct({
+  envelope: GmailReview,
+  state: Schema.Literals(["review", "unknown", "confirmed"]),
+});
+export type GmailDelivery = typeof GmailDelivery.Type;
 export const GmailMessage = Schema.Struct({
   ...GmailEnvelope.fields,
   text: message.check(

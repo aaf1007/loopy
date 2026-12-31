@@ -14,7 +14,7 @@ import {
   TeamWorkPhase,
   ShareSideMessage,
 } from "./bots.ts";
-import { GmailMessage, GmailReview } from "./briefApps.ts";
+import { GmailDelivery, GmailMessage, GmailReview } from "./briefApps.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ProjectCheck } from "./projectChecks.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
@@ -124,12 +124,7 @@ export const TeamJob = Schema.Struct({
       revision: PositiveInt,
       text: Reply,
       discarded: Schema.Boolean,
-      mail: Schema.optionalKey(
-        Schema.Struct({
-          envelope: GmailReview,
-          state: Schema.Literals(["review", "unknown", "confirmed"]),
-        }),
-      ),
+      mail: Schema.optionalKey(GmailDelivery),
     }),
   ),
   excerpts: Schema.optionalKey(Schema.Array(Excerpt).check(Schema.isMaxLength(MAX_TEAM_EXCERPTS))),
