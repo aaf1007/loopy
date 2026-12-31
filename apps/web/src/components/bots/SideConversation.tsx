@@ -13,12 +13,11 @@ import {
   BookmarkIcon,
   CheckIcon,
   CornerUpRightIcon,
-  ArrowUpIcon,
   FlaskConicalIcon,
   LockKeyholeIcon,
   PlayIcon,
 } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useState } from "react";
 import { useResumeAssignment } from "./useResumeAssignment";
 import { randomUUID } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
@@ -28,6 +27,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNoteDialog } from "./MemberNoteDialog";
 import { useSideDraft, type Draft } from "./sideDraft";
+import { SideLog, SideComposer, useSideScroll } from "./SideControls";
 import { SideReview } from "./SideReview";
 
 const extraCheck = "Check another edge case";
@@ -107,7 +107,7 @@ export function SideConversation({
   const [bookmark, setBookmark] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const follow = useRef(true);
+  const scroll = useSideScroll();
   const messages = feed.data?.messages ?? [];
   const access = feed.data?.access;
   const sent = messages.some((message) => message.id === draft?.id);
@@ -133,7 +133,7 @@ export function SideConversation({
     };
     setPosting(true);
     setFailed(false);
-    follow.current = true;
+    scroll.resume();
     const result =
       action === "guide" && value.check && canCheck
         ? await startCheck({
@@ -165,15 +165,10 @@ export function SideConversation({
   const question = check ? gt("What did you leave untested?") : gt("What have you found?");
   return (
     <>
-      <div
-        className="side-log"
-        role="log"
-        aria-label={label}
-        tabIndex={0}
-        onScroll={(event) => {
-          const node = event.currentTarget;
-          follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 28;
-        }}
+      <SideLog
+        scroll={scroll}
+        label={label}
+        latest={latest ? `${latest.id}:${latest.reply?.type}` : opening}
       >
         <div className="side-bubble" dir="auto">
           {pausedRunId && !messages.length
@@ -236,14 +231,7 @@ export function SideConversation({
             </Fragment>
           );
         })}
-        <div
-          key={latest ? `${latest.id}:${latest.reply?.type}` : opening}
-          ref={(end) => {
-            const node = end?.parentElement;
-            if (node && follow.current) node.scrollTop = node.scrollHeight;
-          }}
-        />
-      </div>
+      </SideLog>
       {member && bookmark && !readOnly && canSave && (
         <MemberNoteDialog
           environmentId={environmentId}
@@ -313,31 +301,14 @@ export function SideConversation({
               {failed ? gt("Could not send message.") : gt("Bot unavailable")}
             </p>
           )}
-          <div className="side-input">
-            <textarea
-              rows={1}
-              maxLength={1600}
-              value={text}
-              placeholder={gt("Message {name}…", { name })}
-              aria-label={gt("Side message to {name}", { name })}
-              onChange={(event) => edit(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey)
-                  return;
-                event.stopPropagation();
-                event.preventDefault();
-                if (text.trim()) void send(draft);
-              }}
-            />
-            <button
-              type="button"
-              disabled={!text.trim() || !ready}
-              aria-label={gt("Send message")}
-              onClick={() => void send(draft)}
-            >
-              <ArrowUpIcon size={18} />
-            </button>
-          </div>
+          <SideComposer
+            name={name}
+            text={text}
+            maxLength={1600}
+            edit={edit}
+            ready={ready}
+            send={() => void send(draft)}
+          />
         </div>
       )}
     </>
