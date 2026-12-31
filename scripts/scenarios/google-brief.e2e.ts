@@ -40,7 +40,7 @@ const fixture = Effect.gen(function* () {
 });
 
 test(
-  "Home reads the selected Google fixtures, saves a reply here and removes it from view on disconnect",
+  "Home reads the selected Google fixtures, saves a reply here and hides it when access is revoked",
   WEB,
   async ({ t3, app, browser, screen }) => {
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
@@ -75,8 +75,8 @@ test(
       await t3.open(notes);
       await button("Open Loopy Mail Home").click();
       await button("Chat tools").click();
-      await button("Brief me").click();
-      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await screen.getByRole("menuitem", "Brief me", { exact: true }).click();
       await box(/Delivery/).click();
       expect(await runPromise(data.reads)).toEqual([]);
       await button("Check Google access").click();
@@ -84,8 +84,8 @@ test(
       await box(/Primary Google Calendar.*alex@example.invalid/).click();
       await expect(button("Run once")).toBeDisabled();
       await app.screenshot("select");
-      await button("Connect selected").click();
-      await button("Disconnect Gmail").waitFor();
+      await button("Allow for Loopy Mail").click();
+      await button("Remove Gmail for Loopy Mail").waitFor();
       await expect(box(/Delivery/)).toBeChecked();
       await expect(button("Run once")).toBeEnabled();
       await app.screenshot("connected");
@@ -158,7 +158,7 @@ test(
         await button("Check Google access").click();
         await box(gmail).click();
         await box(events).click();
-        await button("Connect selected").click();
+        await button("Allow for Loopy Mail").click();
         await expect(button("Run once")).toBeEnabled();
         await button("Run once").click();
         await screen.getByText("Receipt question", { exact: true }).first().click();
@@ -181,8 +181,8 @@ test(
       await button("Confirm").click();
       await expect(button("Close brief")).toHaveCount(0);
       await button("Chat tools").click();
-      await button("Brief me").click();
-      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await screen.getByRole("menuitem", "Brief me", { exact: true }).click();
       await mailbox.click();
       await button("Run once").click();
       await screen.getByText("Receipt question", { exact: true }).first().click();
@@ -190,12 +190,12 @@ test(
       await expect(hidden).toHaveCount(0);
       await app.screenshot("kept-after-discard");
       await button("Change sources").click();
-      await button("Disconnect Gmail").click();
-      await expect(button("Disconnect Gmail")).toHaveCount(0);
+      await button("Remove Gmail for Loopy Mail").click();
+      await expect(button("Remove Gmail for Loopy Mail")).toHaveCount(0);
       await expect(reply).toHaveCount(0);
       await expect(screen.getByText("Receipt question", { exact: true })).toHaveCount(0);
-      await button("Disconnect Google Calendar").click();
-      await expect(button("Disconnect Google Calendar")).toHaveCount(0);
+      await button("Remove Google Calendar for Loopy Mail").click();
+      await expect(button("Remove Google Calendar for Loopy Mail")).toHaveCount(0);
       expect(new Set(await runPromise(data.reads))).toEqual(
         new Set([...profiles, "gmail.search_emails", "google_calendar.search_events"]),
       );

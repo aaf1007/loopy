@@ -45,6 +45,7 @@ const session = (url: string) => {
           type: "create",
           profile: {
             name,
+            kind: model === "home" ? "bot" : "coding",
             avatar: "Scout",
             modelSelection: { instanceId: ProviderInstanceId.make("devReplay"), model },
             soul: "Review the cart.",
@@ -84,14 +85,16 @@ test(
       await button("Atlas details").waitFor();
       await editor.fill("Keep this private draft");
       await expect(editor).toContainText("Keep this private draft");
-      await button("Fix a project").click();
+      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await screen.getByRole("menuitem", "Fix a project", { exact: true }).click();
       await expect(screen.getByRole("textbox", "Bug report")).toHaveValue(
         "Keep this private draft",
       );
       await screen.getByRole("textbox", "Bug report").fill(task);
       await screen.getByRole("combobox", "Target project").click();
       await screen.getByRole("option", "Shop", { exact: true }).click();
-      await screen.getByRole("combobox", "Coding bot").click();
+      await screen.getByRole("combobox", "Coding agent").click();
       await screen.getByRole("option", "Cart QA").click();
       await browser
         .locator('input[accept="image/png,image/jpeg,image/webp"]')
@@ -157,11 +160,14 @@ test(
       await app.screenshot("result");
       await browser.setViewport({ width: 390, height: 844 });
       await expect(button("Chat tools")).toHaveAttribute("aria-expanded", "false");
-      await expect(button("Fix a project")).toBeHidden();
+      const fix = screen.getByRole("menuitem", "Fix a project", { exact: true });
+      await expect(fix).toBeHidden();
       await app.screenshot("result-narrow");
       await button("Chat tools").click();
-      await expect(button("Fix a project")).toBeVisible();
-      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await expect(fix).toBeVisible();
+      await fix.press("Escape");
+      await screen.getByRole("menuitem", "Routine", { exact: true }).press("Escape");
       await button("Dismiss").click();
       await expect(card).toHaveCount(0);
     } finally {
@@ -227,7 +233,7 @@ test(
       await browser.setViewport({ width: 1360, height: 900 });
       await tools("Fix a project");
       await screen.getByRole("textbox", "Bug report").fill(task);
-      await screen.getByRole("combobox", "Coding bot").click();
+      await screen.getByRole("combobox", "Coding agent").click();
       await screen.getByRole("option", "Receipt QA").click();
       await button("Review request").click();
       await button("Approve once").click();

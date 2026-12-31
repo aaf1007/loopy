@@ -21,16 +21,10 @@ test(
         await button("Refresh").click();
         await expect(button("Refresh")).toBeEnabled();
       };
-      await screen
-        .getByRole("button", /^(Start|New bot)$/)
-        .first()
-        .waitFor();
-      if (await button("Start").isVisible()) {
-        await button("Start").click();
-        await button("Skip tour").click();
-      }
       await t3.createBotHome("Moss");
-      await button("Brief me").click();
+      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await screen.getByRole("menuitem", "Brief me", { exact: true }).click();
       await expect(button("Show example")).toBeVisible();
       await screen.getByRole("checkbox", /Customer support/).click();
       await screen.getByRole("checkbox", /Team calendar/).click();

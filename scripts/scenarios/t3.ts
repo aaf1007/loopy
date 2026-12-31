@@ -350,9 +350,17 @@ export const test = base.extend<{ t3: T3 }>({
         ),
       createBotHome: async (name) => {
         const button = (label: string) => screen.getByRole("button", label, { exact: true });
-        await button("New bot").click();
-        await browser.locator("#bot-name").fill(name);
-        await browser.locator("#bot-soul").fill("Help review my projects. Keep replies private.");
+        await screen
+          .getByRole("button", /^(Get started|New bot or agent)$/)
+          .first()
+          .waitFor();
+        if (await button("Get started").isVisible()) await button("Get started").click();
+        await button("New bot or agent").click();
+        const dialog = screen.getByRole("dialog");
+        await dialog.getByRole("textbox", "Name", { exact: true }).fill(name);
+        await dialog
+          .getByRole("textbox", /Instructions/)
+          .fill("Help review my projects. Keep replies private.");
         await button("Create bot").click();
         await button(`${name} details`).waitFor();
       },
