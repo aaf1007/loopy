@@ -141,6 +141,8 @@ function existingThreadIdsForCommand(
     case "delegated_task.remote.stop":
     case "delegated_task.review.record":
       return [command.parentThreadId];
+    case "bot.assignment.resume":
+      return [command.threadId, command.request.target.childThreadId];
     case "bot.side-share.record":
       return [command.target.threadId];
     case "thread.created.record":
@@ -811,6 +813,7 @@ const make = Effect.gen(function* () {
                 }),
               ),
             );
+      case "bot.assignment.resume":
       case "message.dispatch":
         return orchestrator.getThreadRecords(command.threadId, []).pipe(
           Effect.flatMap((projection) =>

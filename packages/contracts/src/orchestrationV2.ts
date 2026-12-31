@@ -71,6 +71,7 @@ import {
   TeamMemberRef,
   AssignmentChat,
   FollowUpCheck,
+  ResumeAssignment,
   ShareSideMessage,
 } from "./bots.ts";
 import {
@@ -4187,6 +4188,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
     secretStatus: OrchestrationV2SecretRequestStatus,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("bot.assignment.resume"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    modelSelection: ModelSelection,
+    request: ResumeAssignment,
   }),
   Schema.Struct({
     type: Schema.Literal("bot.check.request"),

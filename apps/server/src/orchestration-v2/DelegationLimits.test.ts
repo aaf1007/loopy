@@ -217,12 +217,16 @@ const tasksOf = Effect.fnUntraced(function* (parentThreadId: ThreadId) {
 });
 
 /** Waits for the parent to hear that the child's task ended. */
-const awaitEnded = Effect.fnUntraced(function* (parentThreadId: ThreadId, childThreadId: ThreadId) {
+const awaitEnded = Effect.fnUntraced(function* (
+  parentThreadId: ThreadId,
+  childThreadId: ThreadId,
+  afterSequence = 0,
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   yield* orchestrator
     .streamStoredEventsFrom({
       threadId: parentThreadId,
-      afterSequence: 0,
+      afterSequence,
       eventType: "subagent.updated",
     })
     .pipe(
@@ -791,6 +795,72 @@ it.effect("only resumes the matching assignment in the original project and chec
       worktreePath: "/test/unrelated",
     });
     assert.isNull(yield* resume);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
+it.effect.each([true, false])("resumes the original worker once with checkout ready %s", (ready) =>
+  Effect.gen(function* () {
+    const { target, before, threadId, childThreadId, snapshot } = yield* sideFixture();
+    const engine = yield* Orchestrator.OrchestratorV2;
+    const original = before[1]!.runs[0]!;
+    if (ready) {
+      yield* engine.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("choose-branch"),
+        threadId: childThreadId,
+        branch: "loopy/check",
+        worktreePath: "/test/check",
+      });
+      yield* engine.dispatch({
+        type: "prepared-run.release",
+        commandId: CommandId.make("release"),
+        threadId: childThreadId,
+        runId: original.id,
+      });
+    }
+    yield* endRun(threadId, "completed");
+    yield* endRun(childThreadId, ready ? "interrupted" : "cancelled");
+    yield* awaitEnded(threadId, childThreadId);
+    const command = {
+      type: "bot.assignment.resume" as const,
+      commandId: CommandId.make("resume"),
+      threadId,
+      modelSelection,
+      request: { target, pausedRunId: original.id },
+    };
+    const results = yield* Effect.all([engine.dispatch(command), engine.dispatch(command)], {
+      concurrency: 2,
+    });
+    assert.lengthOf(
+      results.filter((result) => result.replayed),
+      1,
+    );
+    assert.isTrue(
+      yield* Effect.isFailure(
+        engine.dispatch({ ...command, commandId: CommandId.make("duplicate") }),
+      ),
+    );
+    const [parent, child] = yield* snapshot();
+    assert.lengthOf(child!.runs, 2);
+    const run = child!.runs[1]!;
+    assert.equal(run.status, ready ? "starting" : "preparing");
+    assert.equal(run.delegatedTaskId, target.taskId);
+    if (ready) {
+      assert.equal(run.manualContinuationOfRunId, original.id);
+      assert.equal(child!.thread.worktreePath, "/test/check");
+    } else assert.deepEqual(run.workspacePreparation, original.workspacePreparation);
+    assert.lengthOf(parent!.subagents, 1);
+    const task = parent!.subagents[0]!;
+    assert.equal(task.id, target.taskId);
+    assert.equal(task.status, "running");
+    assert.isUndefined(task.botPause);
+    assert.isNull(task.result);
+    assert.equal(parent!.turnItems.find((item) => item.type === "subagent")?.status, "running");
+    yield* endRun(childThreadId, "completed");
+    yield* awaitEnded(threadId, childThreadId, results[0].sequence);
+    const [finished] = yield* snapshot();
+    assert.equal(finished!.subagents[0]!.status, "completed");
+    assert.deepEqual(finished!.runs[0]!.delegatedCompletion?.delivery?.taskIds, [target.taskId]);
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 

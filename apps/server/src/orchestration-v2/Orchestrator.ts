@@ -212,7 +212,7 @@ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { codingLead, planCodingSession } from "./CodingSession.ts";
-import { completedAssignment } from "../bots/AssignmentCheck.ts";
+import { completedAssignment, pausedAssignment } from "../bots/AssignmentCheck.ts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { BotService } from "../bots/BotService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
@@ -773,6 +773,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
       return command.parentThreadId;
     case "bot.side-share.record":
       return command.target.threadId;
+    case "bot.assignment.resume":
     case "secret_request.record":
     case "link_request.record":
     case "bot.home-launch.request":
@@ -15069,7 +15070,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const writeAppOwnedTask = Effect.fn("Orchestrator.writeAppOwnedTask")(function* (input: {
     readonly command: Extract<
       OrchestrationV2ServerCommand,
-      { readonly type: "run.interrupt" | "thread.stop" | "subagent.stop" }
+      { readonly type: "run.interrupt" | "thread.stop" | "subagent.stop" | "bot.assignment.resume" }
     >;
     readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
     readonly task: OrchestrationV2Subagent;
@@ -15102,7 +15103,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         nodeId: task.id,
         occurredAt: now,
-        payload: { ...item, status: task.status, completedAt: task.completedAt, updatedAt: now },
+        payload: {
+          ...item,
+          status: task.status,
+          ...(command.type === "bot.assignment.resume" && { result: null }),
+          completedAt: task.completedAt,
+          updatedAt: now,
+        },
       });
     }
   });
@@ -17063,6 +17070,91 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.merge_back":
         yield* dispatchThreadMergeBack(command, events);
         break;
+      case "bot.assignment.resume": {
+        const { commandId, threadId, request, modelSelection } = command;
+        const stopped = yield* pausedAssignment(projectionStore, request).pipe(
+          mapDispatchError(command),
+        );
+        const unavailable = () =>
+          new OrchestratorDispatchError({
+            commandId,
+            commandType: command.type,
+            cause: "This assignment can no longer be resumed in its original checkout.",
+          });
+        if (
+          Option.isNone(bots) ||
+          !stopped ||
+          threadId !== request.target.threadId ||
+          !Equal.equals(stopped.childRun.modelSelection, modelSelection)
+        )
+          return yield* unavailable();
+        const { parent, task, child, childRun } = stopped;
+        yield* bots.value.requireAssignment(child).pipe(mapDispatchError(command));
+        yield* admitDelegatedTask({ commandId, parentThreadId: threadId, childKey: child.id });
+
+        const preparation = !child.worktreePath && childRun.workspacePreparation;
+        const resume = !preparation && childRun.status === "interrupted";
+        // A stop before checkout creation never delivered the original brief.
+        const original = resume
+          ? null
+          : (yield* projectionStore
+              .getThreadRecords(child.id, ["messages"], {
+                messageIds: [childRun.userMessageId],
+              })
+              .pipe(mapDispatchError(command))).messages[0];
+        if (!resume && (!original?.text || original.attachments.length))
+          return yield* unavailable();
+        cancelUnsettledEffects = yield* dispatchMessage(
+          {
+            type: "message.dispatch",
+            commandId,
+            threadId: child.id,
+            messageId: MessageId.make(`resume-assignment:${childRun.id}`),
+            createdBy: "user",
+            creationSource: "web",
+            modelSelection,
+            text: original?.text ?? "",
+            attachments: [],
+            ...(resume && { manualContinuationOfRunId: childRun.id }),
+            dispatchMode: preparation
+              ? { type: "defer_start", workspaceStrategy: preparation }
+              : { type: "start_immediately" },
+          },
+          events,
+          effects,
+        );
+        const created = (yield* Ref.get(events)).find((event) => event.type === "run.created");
+        if (!created || created.threadId !== child.id) return yield* unavailable();
+        const now = created.occurredAt;
+        yield* emit(
+          events,
+          command,
+        )({
+          type: "run.updated",
+          threadId: child.id,
+          runId: created.payload.id,
+          occurredAt: now,
+          payload: { ...created.payload, delegatedTaskId: task.id },
+        });
+        yield* writeAppOwnedTask({
+          command,
+          events,
+          task: {
+            ...task,
+            status: "running",
+            result: null,
+            completedAt: null,
+            updatedAt: now,
+            botPause: undefined,
+            progress: undefined,
+            completionDelivery: { state: "pending", observedByRunId: null },
+          },
+          nodes: parent.nodes,
+          turnItems: parent.turnItems,
+          now,
+        });
+        break;
+      }
       case "bot.check.request": {
         const { target, check, text } = command.request;
         const member = target.assignment.member;
@@ -17534,6 +17626,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.sourcePoint.type === "latest_stable"
     ) {
       yield* awaitLatestRunCapture(command.sourceThreadId);
+    }
+    if (command.type === "bot.assignment.resume") {
+      const child = command.request.target.childThreadId;
+      return yield* messageIntake.withLock(
+        child,
+        withSubagentParentLock(
+          child,
+          threadDispatch.withLock(child, dispatchWithReceiptEffect(command)),
+        ),
+      );
     }
     const dispatch = threadDispatch.withLock(
       commandThreadId(command),
