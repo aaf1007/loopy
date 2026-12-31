@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { BotAssignmentMember, BotKind, TeamMemberRef } from "./bots.ts";
+import { BotAssignmentMember, BotKind, TeamMemberRef, TeamWorkPhase } from "./bots.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ProjectCheck } from "./projectChecks.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
@@ -83,15 +83,7 @@ export const TeamJob = Schema.Struct({
   createdAt: IsoDateTime,
   request: TeamRequest,
   plan: TeamPlan,
-  phase: Schema.Literals([
-    "running",
-    "reviewing",
-    "completed",
-    "partial",
-    "failed",
-    "stopped",
-    "interrupted",
-  ]),
+  phase: TeamWorkPhase,
   steps: Schema.Array(TeamStep),
   review: Schema.NullOr(Reply),
 });

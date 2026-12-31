@@ -1,6 +1,11 @@
 import {
   teamJobActive,
   type TeamRequest,
+  type TeamJob,
+  type BotDirectory,
+  type AuthEnvironmentScope,
+  clientRpcRequiredScopes,
+  WS_METHODS,
   type TeamItem,
   type BotError,
   type TeamLocation,
@@ -53,6 +58,65 @@ export function feedFor(
     );
 }
 
+export function directoryFor(
+  latest: Stream.Stream<ReadonlyArray<TeamJob>, BotError>,
+  access: Pick<ReturnType<typeof TeamAuthority.make>, "visible">,
+  changes: Stream.Stream<void, BotError>,
+) {
+  return (
+    source: Stream.Stream<BotDirectory, BotError>,
+    scopes: readonly AuthEnvironmentScope[],
+  ) => {
+    if (
+      !clientRpcRequiredScopes(WS_METHODS.botsTeamFeed, {}).every((scope) => scopes.includes(scope))
+    )
+      return source;
+    const statuses = latest.pipe(
+      Stream.switchMap((jobs) =>
+        !jobs.length
+          ? Stream.succeed([])
+          : Stream.merge(Stream.succeed(undefined), changes).pipe(
+              Stream.mapEffect(() =>
+                Effect.forEach(
+                  jobs,
+                  (job) =>
+                    access.visible(job).pipe(
+                      Effect.match({
+                        onSuccess: () => ({
+                          leadId: job.request.lead.id,
+                          row: {
+                            threadId: job.request.threadId,
+                            count: job.steps.length,
+                            phase: job.phase,
+                            createdAt: job.createdAt,
+                          },
+                        }),
+                        onFailure: () => null,
+                      }),
+                    ),
+                  { concurrency: 2 },
+                ),
+              ),
+            ),
+      ),
+      Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+      Stream.catch(() => Stream.succeed([])),
+    );
+    return Stream.zipLatestWith(source, statuses, (data, results) => {
+      if (!results.length) return data;
+      return {
+        ...data,
+        bots: data.bots.map((bot) => {
+          const teamProgress = results.flatMap((result) =>
+            result?.leadId === bot.id ? [result.row] : [],
+          );
+          return bot.enabled && teamProgress.length ? { ...bot, teamProgress } : bot;
+        }),
+      };
+    });
+  };
+}
+
 export const make = Effect.fn("TeamRequests.make")(function* (
   projects: Pick<Effect.Success<typeof RepairAuthority.make>, "project" | "changes">,
 ) {
@@ -72,6 +136,7 @@ export const make = Effect.fn("TeamRequests.make")(function* (
     preview: (request: TeamRequest) =>
       authority.prepare(request).pipe(Effect.map(({ preview }) => preview)),
     action: runner.action,
+    directory: directoryFor(history.overview, authority, projects.changes),
     feed: feedFor(history, authority, projects.changes),
   };
 });

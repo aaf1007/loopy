@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { ProviderInstanceId, ThreadId, type TeamJob } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as History from "./TeamHistory.ts";
 
@@ -81,6 +82,9 @@ it.effect("recovers the completed response after restart without repeating unfin
     assert.strictEqual(original.phase, "interrupted");
     assert.strictEqual(original.steps[0]?.phase, "stopped");
     assert.deepEqual((yield* restarted.get(request.id)).steps, [completed]);
-    assert.isTrue(yield* restarted.reserve({ ...job, request: { ...job.request, id: id(6) } }));
+    const newest = { ...job, request: { ...job.request, id: id(6) } };
+    assert.isTrue(yield* restarted.reserve(newest));
+    const snapshots = yield* restarted.overview.pipe(Stream.take(1), Stream.runCollect);
+    assert.deepEqual(snapshots, [[newest]]);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

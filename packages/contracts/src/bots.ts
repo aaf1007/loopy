@@ -377,7 +377,27 @@ export const DailyCheckStatus = Schema.Struct({
 });
 export type DailyCheckStatus = typeof DailyCheckStatus.Type;
 
+export const TeamWorkPhase = Schema.Literals([
+  "running",
+  "reviewing",
+  "completed",
+  "partial",
+  "failed",
+  "stopped",
+  "interrupted",
+]);
+
 export const BotSummary = Schema.Struct({
+  teamProgress: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        threadId: Schema.NullOr(ThreadId),
+        phase: TeamWorkPhase,
+        count: PositiveInt,
+        createdAt: IsoDateTime,
+      }),
+    ),
+  ),
   ...botBehavior,
   workRevision: Schema.optionalKey(PositiveInt),
   dailyCheck: Schema.optionalKey(DailyCheckStatus),

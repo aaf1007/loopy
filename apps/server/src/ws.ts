@@ -2485,8 +2485,9 @@ export const layerWsRpc = (
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
           providerSessionManager.subscribePromptSuggestion(input.threadId),
         [WS_METHODS.botsSubscribe]: () => {
-          const scoped =
-            repairs?.directory(bots.subscribe, currentSession.scopes) ?? bots.subscribe;
+          const withTeams =
+            teams?.directory(bots.subscribe, currentSession.scopes) ?? bots.subscribe;
+          const scoped = repairs?.directory(withTeams, currentSession.scopes) ?? withTeams;
           return privateFixes.directory(
             watches?.bots(scoped, currentSession.scopes) ?? scoped,
             currentSession.scopes,

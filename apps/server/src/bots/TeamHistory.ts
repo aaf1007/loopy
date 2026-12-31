@@ -26,6 +26,7 @@ const keyOf = ({ lead, threadId }: TeamRequest) => teamLocationKey({ leadId: lea
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const updates = yield* Reactivity.make;
+  const directoryKey = "team-progress";
   const locks = yield* KeyedLock.make<string>();
   const get = Effect.fn("TeamHistory.get")(function* (id: string) {
     const [row] = yield* sql<{ payload: string }>`SELECT payload FROM team_requests WHERE id=${id}`;
@@ -52,7 +53,7 @@ export const make = Effect.gen(function* () {
         return yield* conflict();
       return false;
     }
-    yield* sql.afterCommit(updates.invalidate([location]));
+    yield* sql.afterCommit(updates.invalidate([location, directoryKey]));
     return true;
   }, Effect.mapError(storage));
 
@@ -68,10 +69,18 @@ export const make = Effect.gen(function* () {
           yield* sql`UPDATE team_requests SET active=${Number(teamJobActive(next))},payload=${yield* encode(next)}
       WHERE id=${id} AND active=1 RETURNING id`;
         if (!changed.length) return yield* conflict();
-        yield* sql.afterCommit(updates.invalidate([keyOf(current.request)]));
+        yield* sql.afterCommit(updates.invalidate([keyOf(current.request), directoryKey]));
         return next;
       }).pipe(Effect.mapError(storage)),
     );
+  const overview = Effect.gen(function* () {
+    const rows = yield* sql<{
+      payload: string;
+    }>`SELECT payload FROM team_requests WHERE active=1 OR sequence IN
+      (SELECT MAX(sequence) FROM team_requests WHERE thread_id IS NULL GROUP BY location)
+      ORDER BY sequence DESC`;
+    return yield* Effect.forEach(rows, (row) => decode(row.payload));
+  }).pipe(Effect.mapError(storage));
   const recover = Effect.gen(function* () {
     const rows = yield* sql<{ id: string }>`SELECT id FROM team_requests WHERE active=1`;
     for (const { id } of rows) {
@@ -92,6 +101,7 @@ export const make = Effect.gen(function* () {
     update,
     recent,
     recover,
+    overview: updates.stream([directoryKey], overview),
     observe: (location: TeamLocation) =>
       updates.stream([teamLocationKey(location)], recent(location)),
   };
