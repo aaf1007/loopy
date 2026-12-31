@@ -624,56 +624,81 @@ const make = Effect.gen(function* () {
     if (thread.bot) yield* forThread(thread);
     else yield* checkAssignment(thread);
   });
-  const prepareTurn = Effect.fn("BotService.prepareTurn")(function* (input: {
-    readonly thread: BotThread;
-    readonly runId: RunId;
-    readonly query: string;
-    readonly driver: string | undefined;
-  }) {
-    if (input.thread.botAssignment && !input.thread.bot) {
-      yield* checkAssignment(input.thread);
-      return "Work only on this assignment. You have no team or connected apps. Return a concise result and verification evidence to the lead.";
-    }
-    const { profile, projectId } = yield* forThread(input.thread);
-    const hasBotTools = supportsBotConnectors(input.driver);
-    if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
-    const soul = yield* store.readSoul(profile);
-    const now = DateTime.toEpochMillis(yield* DateTime.now);
-    const candidates = memoryCandidates(eligibleNotes(profile.notes, projectId, now), input.query);
-    const semantic = profile.localSearch ? yield* search.offline : undefined;
-    const notes = recallNotes(
-      yield* store.readNotes(profile.id, candidates),
-      input.query,
-      projectId && !profile.membership ? yield* learned.recall(profile.id, projectId) : [],
-      semantic,
-    );
-    yield* store.recordTurn(input.thread.id, {
-      id: profile.id,
-      revision: profile.revision,
-      runId: input.runId,
-      versions: notes.map((note) => note.version),
-      matches: notes.map(({ version, reason }) => ({ version, reason })),
-      search: semantic ? "local" : profile.localSearch ? "offline" : "text",
-    });
-    const team =
-      projectId && isCodingAgent(profile) && !profile.membership
-        ? profile.autoDelegate === false || !input.driver || input.thread.lineage.sideChat
-          ? "solo"
-          : yield* store.codingTeam(profile.id)
-        : undefined;
-    return botContext({
-      profile: { ...profile, soul },
-      team,
-      member: profile.membership && {
-        role: profile.membership.role,
-        sourceRevision: input.thread.botAssignment?.sourceRevision,
-      },
-      revision: profile.revision,
-      notes,
-      hasBotTools,
-      home: input.thread.bot?.home === true,
-    });
-  });
+  const prepareTurn = Effect.fn("BotService.prepareTurn")(
+    function* (input: {
+      readonly thread: BotThread;
+      readonly runId: RunId;
+      readonly query: string;
+      readonly driver: string | undefined;
+    }) {
+      if (input.thread.botAssignment && !input.thread.bot) {
+        yield* checkAssignment(input.thread);
+        return "Work only on this assignment. You have no team or connected apps. Return a concise result and verification evidence to the lead.";
+      }
+      const { profile, projectId } = yield* forThread(input.thread);
+      const hasBotTools = supportsBotConnectors(input.driver);
+      if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
+      const soul = yield* store.readSoul(profile);
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      const candidates = memoryCandidates(
+        eligibleNotes(profile.notes, projectId, now),
+        input.query,
+      );
+      const semantic = profile.localSearch ? yield* search.offline : undefined;
+      const currentChecks =
+        projectId && !profile.membership
+          ? learned.eligible(profile.id, projectId)
+          : Effect.succeed([]);
+      const checks = yield* currentChecks;
+      const notes = recallNotes(
+        yield* store.readNotes(profile.id, candidates),
+        input.query,
+        yield* learned.texts(profile.id, checks),
+        semantic,
+      );
+      const team =
+        projectId && isCodingAgent(profile) && !profile.membership
+          ? profile.autoDelegate === false || !input.driver || input.thread.lineage.sideChat
+            ? "solo"
+            : yield* store.codingTeam(profile.id)
+          : undefined;
+      // Keep disk reads and model setup outside the short transaction that commits this receipt.
+      const verify = Effect.gen(function* () {
+        const current = yield* forThread(input.thread);
+        if (current.profile.revision !== profile.revision) return false;
+        const at = DateTime.toEpochMillis(yield* DateTime.now);
+        if (notes.some((note) => note.expiresAt && Date.parse(note.expiresAt) <= at)) return false;
+        if (!checks.length) return true;
+        const latest = yield* currentChecks;
+        return checks.every((check) => latest.some((item) => item.version === check.version));
+      });
+      yield* store.recordTurn(
+        input.thread.id,
+        {
+          id: profile.id,
+          revision: profile.revision,
+          runId: input.runId,
+          versions: notes.map((note) => note.version),
+          matches: notes.map(({ version, reason }) => ({ version, reason })),
+          search: semantic ? "local" : profile.localSearch ? "offline" : "text",
+        },
+        verify,
+      );
+      return botContext({
+        profile: { ...profile, soul },
+        team,
+        member: profile.membership && {
+          role: profile.membership.role,
+          sourceRevision: input.thread.botAssignment?.sourceRevision,
+        },
+        revision: profile.revision,
+        notes,
+        hasBotTools,
+        home: input.thread.bot?.home === true,
+      });
+    },
+    Effect.retry({ times: 1, while: (error: BotError) => error.code === "conflict" }),
+  );
 
   const tools = Effect.fn("BotService.tools")(function* (thread: BotThread) {
     const { profile } = yield* forThread(thread);

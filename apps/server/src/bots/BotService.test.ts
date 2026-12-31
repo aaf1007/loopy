@@ -12,7 +12,9 @@ import {
   type BotWriteResult,
 } from "@t3tools/contracts";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
@@ -24,6 +26,7 @@ import * as Statement from "effect/sql/Statement";
 import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Bots from "./BotService.ts";
+import { learnedBots, savedCheck, shop } from "./learned.testkit.ts";
 import { jiraConnection, testCredential, testResolver } from "./fixture.ts";
 
 const projectId = ProjectId.make("loopy");
@@ -981,4 +984,90 @@ it.live("binds mixed briefs to a single lead and checks the coding conversation"
       assert.strictEqual(yield* fails(bots.teamRoster(request, parent)), "conflict");
     }).pipe(Effect.provide(botLayer(root)));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live.each(["forget", "disable", "withdraw check"])(
+  "refreshes the turn when a second device chooses %s during a note read",
+  (action) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const reading = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
+      yield* Effect.gen(function* () {
+        const { bots, id, revision } = yield* learnedBots;
+        const text = "Keep private shipping instructions.";
+        const chat = thread({ id, revision, home: false, projectId: shop }, "racing");
+        const check = action === "withdraw check";
+        const saved = check
+          ? yield* bots.changeLearned(
+              { id, revision: 0 },
+              {
+                action: "accept",
+                verify: Effect.void,
+                access: (yield* bots.learnedAccess(id, shop))!.access,
+                ref: savedCheck,
+              },
+              text,
+            )
+          : yield* bots.write({
+              id,
+              revision,
+              type: "memory",
+              change: { action: "remember", text, sourceThreadId: null, projectId: shop },
+            });
+        const preparation = yield* bots
+          .prepareTurn({
+            thread: chat,
+            runId: RunId.make("in-flight"),
+            query: "shipping",
+            driver: "codex",
+          })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(reading);
+        if (check) {
+          const { notes } = yield* bots.readLearned(id);
+          yield* bots.changeLearned(
+            { id, revision: 1 },
+            { action: "forget", version: notes[0]!.version },
+          );
+        } else if (action === "disable") {
+          yield* bots.write({ id, revision: revision + 1, type: "enable", enabled: false });
+        } else {
+          if (typeof saved === "number" || !saved.noteVersion)
+            return assert.fail("Missing saved note");
+          yield* bots.write({
+            id,
+            revision: revision + 1,
+            type: "memory",
+            change: { action: "forget", version: saved.noteVersion },
+          });
+        }
+        yield* Deferred.succeed(resume, undefined);
+        if (action === "disable") {
+          assert.equal((yield* Effect.flip(Fiber.join(preparation))).code, "disabled");
+          assert.isNull(yield* bots.lastTurn(chat.id));
+          return;
+        }
+        assert.notInclude(yield* Fiber.join(preparation), text);
+        assert.deepEqual((yield* bots.lastTurn(chat.id))?.versions, []);
+      }).pipe(
+        Effect.provide(botLayer(root)),
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: (path, encoding) =>
+            fs
+              .readFileString(path, encoding)
+              .pipe(
+                Effect.tap(() =>
+                  path.endsWith("MEMORY.md")
+                    ? Deferred.succeed(reading, undefined).pipe(
+                        Effect.andThen(Deferred.await(resume)),
+                      )
+                    : Effect.void,
+                ),
+              ),
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

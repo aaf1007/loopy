@@ -185,13 +185,15 @@ export const makeBotStore = Effect.gen(function* () {
     yield* notify;
     return { id, revision };
   }, Effect.mapError(storageError));
-  const recordTurn = Effect.fn("BotStore.recordTurn")(function* (
-    threadId: ThreadId,
-    info: BotTurnInfo,
-  ) {
-    const value = yield* encodeTurn(info);
-    yield* sql`INSERT OR REPLACE INTO bot_turns (thread_id, run_id, info_json) VALUES (${threadId}, ${info.runId}, ${value})`;
-  }, Effect.mapError(storageError));
+  const recordTurn = Effect.fn("BotStore.recordTurn")(
+    function* (threadId: ThreadId, info: BotTurnInfo, verify: Effect.Effect<boolean, BotError>) {
+      if (!(yield* verify)) return yield* conflict();
+      const value = yield* encodeTurn(info);
+      yield* sql`INSERT OR REPLACE INTO bot_turns (thread_id, run_id, info_json) VALUES (${threadId}, ${info.runId}, ${value})`;
+    },
+    sql.withTransaction,
+    Effect.mapError(storageError),
+  );
   const isPrivateWorker = Effect.fn("BotStore.isPrivateWorker")(function* (threadId: ThreadId) {
     const rows = yield* sql`SELECT 1 FROM project_repairs WHERE worker_id=${threadId}
       UNION ALL SELECT 1 FROM private_fixes WHERE worker_id=${threadId} LIMIT 1`;

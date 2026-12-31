@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { ProjectId, type BotProfile } from "@t3tools/contracts";
+import { ProjectId, type BotProfile, type LearnedCheckRef } from "@t3tools/contracts";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,6 +22,17 @@ const profile: BotProfile = {
   grants: [],
 };
 export const text = "Run the saved cart check after an edit.";
+
+export const savedCheck: LearnedCheckRef = {
+  key: "a".repeat(64),
+  kind: "file",
+  test: "b".repeat(64),
+  projectId: shop,
+  jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a01",
+  baseSha: "c".repeat(40),
+  revision: "d".repeat(64),
+  passedAt: "2026-12-28T07:00:00.000Z",
+};
 
 export const learnedLayer = Bots.layer.pipe(
   Layer.provideMerge(Sqlite.layerMemory),

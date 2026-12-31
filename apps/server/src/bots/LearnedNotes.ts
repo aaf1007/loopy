@@ -3,7 +3,6 @@ import {
   IsoDateTime,
   LearnedCheckRef,
   type BotGrant,
-  type BotNote,
   type FixProposal,
   type ProjectCheck,
   type ProjectId,
@@ -276,15 +275,15 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
     );
 
   /** Approved checks for this exact bot and project, while their conditions still hold. */
-  const recall = Effect.fn("LearnedNotes.recall")(function* (
+  const eligible = Effect.fn("LearnedNotes.eligible")(function* (
     botId: string,
     projectId: ProjectId,
-  ): Effect.fn.Return<readonly BotNote[], BotError> {
+  ): Effect.fn.Return<readonly LearnedNote[], BotError> {
     const { notes } = yield* read(botId);
     const active = notes.filter((note) => note.status === "active" && note.projectId === projectId);
     if (!active.length) return [];
     const now = yield* access(botId, projectId);
-    return yield* texts(botId, active.filter((note) => isCurrent(note, now?.access)).slice(0, 4));
+    return active.filter((note) => isCurrent(note, now?.access)).slice(0, 4);
   });
   return {
     read,
@@ -292,7 +291,7 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
     conditions,
     change,
     texts,
-    recall,
+    eligible,
     changes: (botId: string) => updates.stream(["checks:" + botId], Effect.void),
   };
 });

@@ -1,25 +1,16 @@
 import { assert, it } from "@effect/vitest";
-import {
-  RunId,
-  ThreadId,
-  type LearnedCheckRef,
-  type ProjectId,
-  type ProjectScript,
-} from "@t3tools/contracts";
+import { RunId, ThreadId, type ProjectId, type ProjectScript } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { jiraConnection } from "./fixture.ts";
-import { learnedBots, learnedLayer as layer, shop, text, twin } from "./learned.testkit.ts";
+import {
+  savedCheck as ref,
+  learnedBots,
+  learnedLayer as layer,
+  shop,
+  text,
+  twin,
+} from "./learned.testkit.ts";
 
-const ref: LearnedCheckRef = {
-  key: "a".repeat(64),
-  kind: "file",
-  test: "b".repeat(64),
-  projectId: shop,
-  jobId: "0b2a4104-14e9-481a-8fb3-18b7de070a01",
-  baseSha: "c".repeat(40),
-  revision: "d".repeat(64),
-  passedAt: "2026-12-28T07:00:00.000Z",
-};
 const setup = Effect.gen(function* () {
   const host = yield* learnedBots;
   const { bots, id } = host;
