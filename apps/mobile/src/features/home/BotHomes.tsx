@@ -34,15 +34,13 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { MobileBotAvatar, useMobileBots } from "../threads/MobileBots";
 import { resolveThreadListV2Status } from "../threads/threadListV2";
 
-import { MobileAgentChats, type MobileAgentHistory } from "./MobileAgentChats";
+import { MobileAgentChats } from "./MobileAgentChats";
 
 export function BotHomes({
-  history,
   environmentId,
   label,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly history: MobileAgentHistory;
   readonly label?: string | undefined;
 }) {
   const gt = useGT();
@@ -118,7 +116,6 @@ export function BotHomes({
           bot={active}
           host={label}
           scratchRoot={host?.serverConfig?.scratchWorkspaceRoot}
-          history={history}
           close={() => setSelected(null)}
         />
       )}

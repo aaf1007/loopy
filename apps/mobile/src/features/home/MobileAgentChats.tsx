@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { LegendList } from "@legendapp/list/react-native";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { BotSummary, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { BotSummary, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Modal, View } from "react-native";
@@ -13,7 +12,11 @@ import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { IconButton } from "../../components/ui/IconButton";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import { SheetCloseButton } from "../../components/ui/SheetHeader";
-import type { PendingNewTask } from "../../state/pending-new-tasks-model";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { useProjects } from "../../state/entities";
+import { steadyNavigationThreadShellsAtom } from "../../state/threads";
+import { useLaunchingThreads, usePendingNewTasks } from "../../state/use-pending-new-tasks";
+import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import {
   composerDraftsLoadedAtom,
   createNewTaskDraft,
@@ -21,26 +24,21 @@ import {
 } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { MobileBotAvatar } from "../threads/MobileBots";
-import { agentProjectChats, type AgentHistory } from "./agentProjectChats";
-
-export type MobileAgentHistory = AgentHistory & {
-  onSelectThread: (thread: EnvironmentThreadShell) => void;
-  onSelectPendingTask: (task: PendingNewTask) => void;
-};
+import { agentProjectChats } from "./agentProjectChats";
 
 export function MobileAgentChats({
   environmentId,
   bot,
   host,
   scratchRoot,
-  history,
+  current,
   close,
 }: {
   environmentId: EnvironmentId;
   bot: BotSummary;
   host: string | undefined;
   scratchRoot: string | undefined;
-  history: MobileAgentHistory;
+  current?: ThreadId;
   close: () => void;
 }) {
   const gt = useGT();
@@ -48,7 +46,19 @@ export function MobileAgentChats({
   const ready = useAtomValue(composerDraftsLoadedAtom);
   const opening = useRef(false);
   const [creating, setCreating] = useState(false);
-  const { chats, projects } = agentProjectChats(history, environmentId, bot.id, scratchRoot);
+  const { openPendingTask } = usePendingTaskListActions((params) =>
+    selectDetail({ name: "Thread", params }),
+  );
+  const { chats, projects } = agentProjectChats(
+    {
+      projects: useProjects(),
+      threads: useLaunchingThreads(useAtomValue(steadyNavigationThreadShellsAtom)),
+      pendingTasks: usePendingNewTasks(),
+    },
+    environmentId,
+    bot.id,
+    scratchRoot,
+  );
   const hasChats = chats.length > 0 || !!bot.homeThreadId;
   const choose = bot.enabled && (creating || !hasChats);
   function start(projectId: ProjectId) {
@@ -71,6 +81,7 @@ export function MobileAgentChats({
     title: string;
     subtitle: string | null;
     workspaceRoot?: string;
+    selected?: boolean;
     open: () => void;
   }> = choose
     ? projects.map((p) => ({
@@ -83,6 +94,7 @@ export function MobileAgentChats({
     : chats.map(({ key, title, task, thread, project }) => ({
         key,
         title,
+        selected: !!current && thread?.id === current,
         subtitle: [
           task && (task.kind === "draft" ? gt("Draft") : gt("Unsent")),
           project.title,
@@ -92,8 +104,9 @@ export function MobileAgentChats({
           .join(" · "),
         open: () => {
           close();
-          if (task) history.onSelectPendingTask(task);
-          else history.onSelectThread(thread);
+          if (task) openPendingTask(task);
+          else if (thread.id !== current)
+            selectDetail({ name: "Thread", params: { environmentId, threadId: thread.id } });
         },
       }));
   const home = bot.homeThreadId;
@@ -173,6 +186,16 @@ export function MobileAgentChats({
                         ) : null
                       }
                       disabled={choose && !ready}
+                      accessibilityState={{ selected: !!item.selected, disabled: choose && !ready }}
+                      trailing={
+                        item.selected ? (
+                          <SymbolView
+                            name="checkmark"
+                            size={16}
+                            tintColorClassName="accent-foreground"
+                          />
+                        ) : undefined
+                      }
                       className="mb-2 rounded-2xl"
                       onPress={item.open}
                     />
