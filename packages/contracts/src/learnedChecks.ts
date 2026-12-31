@@ -46,7 +46,13 @@ const View = {
   check: Schema.NullOr(ProjectCheck),
 };
 export const LearnedCheck = Schema.Union([
-  Schema.Struct({ ...View, status: Schema.Literal("suggested") }),
+  Schema.Struct({
+    ...View,
+    status: Schema.Literal("suggested"),
+    priorPass: Schema.optionalKey(
+      Schema.Struct({ jobId: Id, baseSha, revision: Digest, passedAt: IsoDateTime }),
+    ),
+  }),
   Schema.Struct({ ...View, status: Schema.Literal("declined"), version: Id }),
   Schema.Struct({
     ...View,

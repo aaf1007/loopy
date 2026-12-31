@@ -54,14 +54,26 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       const kept = [...(yield* fixes.kept(id)), ...(yield* repairs.kept(id))].sort((a, b) =>
         b.passedAt.localeCompare(a.passedAt),
       );
-      const offered = new Set<string>();
-      const found = [];
+      const eligible = [];
       for (const { conditions, ...ref } of kept) {
         const project = yield* access(ref.projectId);
-        if (project?.access !== conditions || offered.has(ref.key)) continue;
-        if (!suggests(saved.notes, ref.key, project.access)) continue;
-        offered.add(ref.key);
-        found.push({ ref, access: project.access, title: project.title, setup: project.setup });
+        if (project?.access !== conditions || !suggests(saved.notes, ref.key, project.access))
+          continue;
+        eligible.push({ ref, access: project.access, title: project.title, setup: project.setup });
+      }
+      const found = [];
+      for (const group of Map.groupBy(eligible, (offer) => offer.ref.key).values()) {
+        const newest = group[0]!;
+        const earlier = group.find(({ ref }) => ref.jobId !== newest.ref.jobId)?.ref;
+        found.push({
+          ...newest,
+          priorPass: earlier && {
+            jobId: earlier.jobId,
+            baseSha: earlier.baseSha,
+            revision: earlier.revision,
+            passedAt: earlier.passedAt,
+          },
+        });
       }
       return found;
     });
@@ -79,9 +91,10 @@ export const make = Effect.fn("LearnedChecks.make")(function* ({
       )).map((note) => [note.version, note.text]),
     );
     const rows: LearnedCheck[] = [];
-    for (const { ref, title, setup } of yield* offers)
+    for (const { ref, title, setup, priorPass } of yield* offers)
       rows.push({
         ...ref,
+        ...(priorPass && { priorPass }),
         setup,
         projectTitle: title,
         check: yield* source(ref),

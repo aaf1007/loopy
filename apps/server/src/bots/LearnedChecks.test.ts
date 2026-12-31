@@ -203,6 +203,59 @@ it.effect("offers only a kept file that still matches, and stores nothing before
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect(
+  "shows two separately kept passes once, without combining owners or reviving a decline",
+  () =>
+    Effect.gen(function* () {
+      const { repair, checkAndKeep, state, read, other, decide, rows, launched } = yield* setup;
+      const first = yield* repair(jobs[0]!);
+      yield* checkAndKeep(first.id);
+      yield* checkAndKeep(first.id);
+      const [single] = (yield* read()).checks;
+      assert.ok(single?.status === "suggested" && !single.priorPass);
+
+      const next = yield* repair(jobs[1]!);
+      state.checkedAt = later;
+      yield* checkAndKeep(next.id);
+      const { checks } = yield* read();
+      assert.lengthOf(checks, 1);
+      const [offer] = checks;
+      assert.ok(offer?.status === "suggested");
+      assert.strictEqual(offer.jobId, next.id);
+      assert.deepEqual(offer.priorPass, {
+        jobId: first.id,
+        revision: single.revision,
+        baseSha: first.baseSha,
+        passedAt: checkedAt,
+      });
+      assert.deepEqual(yield* rows(other), []);
+      assert.strictEqual((yield* decide(single, "accept").pipe(Effect.flip)).code, "conflict");
+      yield* decide(offer, "decline");
+      yield* checkAndKeep(first.id);
+      assert.deepEqual(yield* rows(), ["declined"]);
+      assert.deepEqual(launched, []);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("does not combine passing repairs from different project setups", () =>
+  Effect.gen(function* () {
+    const { repair, checkAndKeep, state, read, sql } = yield* setup;
+    yield* checkAndKeep((yield* repair(jobs[0]!)).id);
+    const scripts = [
+      { id: "lint", name: "Lint", command: "make lint", icon: "test", runOnWorktreeCreate: false },
+    ];
+    yield* sql`UPDATE projection_projects SET scripts_json=${JSON.stringify(scripts)} WHERE project_id=${shop}`;
+    state.checkedAt = later;
+    yield* checkAndKeep((yield* repair(jobs[1]!)).id);
+    const { checks } = yield* read();
+    assert.lengthOf(checks, 1);
+    const [offer] = checks;
+    assert.ok(offer?.status === "suggested");
+    assert.strictEqual(offer.jobId, jobs[1]);
+    assert.isUndefined(offer.priorPass);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("saves the approved words without the report, and never offers a repeat", () =>
   Effect.gen(function* () {
     const {
