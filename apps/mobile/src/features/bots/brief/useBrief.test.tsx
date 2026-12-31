@@ -95,7 +95,9 @@ vi.mock("../../../state/presentation", () => ({
     presentation: {
       entry: { enabled: true, target: { label: "host" } },
       connection: { phase: useAtomValue(connection) },
-      serverConfig: { environment: { capabilities: { botBrief: true, briefApps: true } } },
+      serverConfig: {
+        environment: { capabilities: { botBrief: true, briefApps: true, botAppAccess: true } },
+      },
     },
   }),
 }));
@@ -121,7 +123,17 @@ const source = {
 const access = Atom.make(
   Stream.concat(
     Stream.make({
-      sources: [source],
+      sources: [
+        source,
+        {
+          ...source,
+          key: "personal",
+          label: "Private Gmail",
+          account: "other@example.invalid",
+          sample: false,
+          botIds: ["someone-else"],
+        },
+      ],
       version: "a",
       unavailable: false,
     }),
@@ -461,6 +473,8 @@ it.each([false, true])("recovers a saved reply after sleep (%s)", async (suspend
     );
   });
   expect(container.textContent).toContain("Select a source or project to run the brief.");
+  expect(container.textContent).not.toContain("Private Gmail");
+  expect(container.textContent).not.toContain("other@example.invalid");
   await click("Test");
   expect(container.textContent).not.toContain("Select a source or project to run the brief.");
   expect(host.botsBriefApps).not.toHaveBeenCalled();

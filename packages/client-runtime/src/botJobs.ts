@@ -179,6 +179,17 @@ export function replyTimeContext(
   return JSON.stringify([fallback, ...context, offsets]);
 }
 
+export function briefSourcesFor(
+  access: BriefAccess | null,
+  { botId, scoped }: { botId: string; scoped: boolean },
+) {
+  return (
+    access?.sources.filter(
+      (source) => source.sample || (source.botIds ? source.botIds.includes(botId) : !scoped),
+    ) ?? []
+  );
+}
+
 export type GmailAccount = Pick<GmailReview, "from" | "key" | "version"> & GmailPermissions;
 
 export function gmailFor(access: BriefAccess | null, botId: string): GmailAccount | null {

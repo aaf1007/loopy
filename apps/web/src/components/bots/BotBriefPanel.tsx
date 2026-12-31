@@ -1,3 +1,4 @@
+import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   type BriefAccess,
@@ -122,10 +123,7 @@ function Brief({
   const [googleKeys, setGoogleKeys] = useState<readonly string[]>([]);
   const [googleBusy, setGoogleBusy] = useState(false);
   const pendingGoogle = googleKeys.length > 0;
-  const permitted =
-    access?.sources.filter(
-      (source) => !scoped || source.sample || source.botIds?.includes(bot.id),
-    ) ?? [];
+  const permitted = briefSourcesFor(access, { botId: bot.id, scoped });
   const sources = permitted.filter((source) => sourceKeys.includes(source.key));
   const [selectedTextId, setSelectedTextId] = useState<string>();
   const [manual, setManual] = useState(false);

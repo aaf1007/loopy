@@ -1,3 +1,4 @@
+import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
 import type { BriefAccess, BriefSource, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -59,7 +60,7 @@ export function hasMailPermission(source: BriefSource, botId: string) {
 }
 
 export function googleSourcesFor(access: BriefAccess | null, id: string) {
-  return access?.sources.filter((source) => !source.sample && source.botIds?.includes(id)) ?? [];
+  return briefSourcesFor(access, { botId: id, scoped: true }).filter((source) => !source.sample);
 }
 
 export function useBriefCoverageLabels() {

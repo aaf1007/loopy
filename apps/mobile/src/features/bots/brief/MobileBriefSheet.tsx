@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { BotSummary, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
@@ -62,7 +63,16 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
   const accounts = useEnvironmentQuery(
     canUseApps ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
   );
-  const access = canUseApps && accounts.isSuccess ? accounts.data : null;
+  const access =
+    canUseApps && accounts.isSuccess && !accounts.error && accounts.data
+      ? {
+          ...accounts.data,
+          sources: briefSourcesFor(accounts.data, {
+            botId: bot.id,
+            scoped: capabilities.botAppAccess === true,
+          }),
+        }
+      : null;
   const projects = useProjects().filter(
     (project) =>
       project.environmentId === environmentId &&

@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   attentionFor,
   botGroups,
+  briefSourcesFor,
   gmailFor,
   canDeliver,
   chatIdentity,
@@ -214,3 +215,32 @@ it("never rebinds a Gmail review to another account, grant or bot", () => {
     expect(gmailFor({ ...access, sources: [{ ...source, ...change }] }, "loopy")).toBeNull();
   }
 });
+
+it.each([
+  ["loopy", true, ["mine", "sample"]],
+  ["scout", true, ["sample"]],
+  ["scout", false, ["legacy", "sample"]],
+] as const)(
+  "shows only %s's authorized brief sources with per-bot access %s",
+  (botId, scoped, expected) => {
+    const source = {
+      kind: "mail" as const,
+      key: "legacy",
+      account: "example@example.invalid",
+      sample: false,
+      revision: 1,
+      label: "Mail",
+    };
+    const access = {
+      sources: [
+        source,
+        { ...source, key: "mine", botIds: ["loopy"] },
+        { ...source, key: "unclaimed", botIds: [] },
+        { ...source, key: "sample", sample: true },
+      ],
+      unavailable: false,
+      version: "one",
+    };
+    expect(briefSourcesFor(access, { botId, scoped }).map((item) => item.key)).toEqual(expected);
+  },
+);
