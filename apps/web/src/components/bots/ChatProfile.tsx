@@ -16,6 +16,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { type Ref } from "react";
+import { useComposerHandleContext } from "~/composerHandleContext";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
@@ -48,6 +49,7 @@ export function ChatProfile({
   connectors: BotDirectory["connectors"];
 }) {
   const gt = useGT();
+  const composer = useComposerHandleContext();
   const select = (section: Section) =>
     showChatPanel(conversation.ref, { kind: "profile", leadId: lead.id, section });
   const { ref, projectId, draft } = conversation;
@@ -287,6 +289,18 @@ export function ChatProfile({
                   </button>
                 ))}
               </div>
+              {composer && (
+                <button
+                  className="profile-action"
+                  type="button"
+                  onClick={() => {
+                    closeChatPanel();
+                    composer.current?.showControls();
+                  }}
+                >
+                  {gt("More composer controls")}
+                </button>
+              )}
             </>
           )}
         </div>

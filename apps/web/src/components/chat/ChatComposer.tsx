@@ -340,6 +340,7 @@ export interface ChatComposerHandle {
   openModelPicker: () => void;
   stepReasoningEffort: (direction: 1 | -1) => void;
   toggleModelPicker: () => void;
+  showControls: () => void;
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
   isCaretAtStart: () => boolean;
@@ -3397,6 +3398,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           });
         }
       },
+      showControls: () => {
+        if (chatKey) setExpandedChat(chatKey);
+      },
       toggleModelPicker: () => {
         if (isComposerModelPickerOpen) {
           setIsComposerModelPickerOpen(false);
@@ -3665,7 +3669,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerAttachButton =
     projectComposer && activeThreadId && !isComposerCollapsedMobile && !activePendingProgress ? (
       <ProjectComposerTools
+        key={chatKey ?? activeThreadId}
         project={projectComposer}
+        terminal={
+          props.onToggleChatTerminal
+            ? {
+                open: terminalOpen,
+                label: shortcutLabelForCommand(keybindings, "terminal.toggle"),
+                toggle: props.onToggleChatTerminal,
+              }
+            : null
+        }
         controls={
           chatKey && canFoldChat
             ? {

@@ -1084,6 +1084,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 
 [data-messenger="menu"] {
   width: 324px;
+  &[data-chat-options] {
+    width: 246px;
+  }
   border-radius: 18px;
   color: var(--chat-ink);
   border: 1px solid var(--chat-line);

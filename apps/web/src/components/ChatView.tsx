@@ -4,7 +4,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
-import { closeChatPanel, showChatPanel, useChatPanel } from "./bots/chatDock";
+import { assignmentTarget, closeChatPanel, showChatPanel, useChatPanel } from "./bots/chatDock";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
@@ -4424,6 +4424,18 @@ export default function ChatView(props: ChatViewProps) {
                                         contextStrip: composerContextStrip,
                                         branch: showComposerContextStrip ? null : checkoutBranch,
                                         botId: botSelection?.id,
+                                        ...(messengerAgent &&
+                                          offerReview && { review: addDiffSurfaceStable }),
+                                        ...(messengerAgent &&
+                                          serverProjection?.subagents.some((agent) => {
+                                            const target = assignmentTarget(agent);
+                                            return (
+                                              target &&
+                                              target.threadId === activeThreadId &&
+                                              target.assignment.lead.id === messengerAgent.id &&
+                                              target.assignment.projectId === activeProject?.id
+                                            );
+                                          }) && { hasAssignments: true }),
                                         ...(canContinueFresh && { continueFresh: openFresh }),
                                         offerFix:
                                           !!projectTools &&

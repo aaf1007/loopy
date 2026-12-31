@@ -19,7 +19,14 @@ import {
 } from "lucide-react";
 import { use, useState } from "react";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
-import { useChatPanel, useOpenAssignment, closeChatPanel } from "./chatDock";
+import { SideDirectory } from "./SideDirectory";
+import {
+  assignmentTarget,
+  useSideAccess,
+  useChatPanel,
+  useOpenAssignment,
+  closeChatPanel,
+} from "./chatDock";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -39,7 +46,9 @@ export function TeamWork({
   const gt = useGT();
   const m = useMessages();
   const { environmentId } = parentRef;
-  const { data } = useBots(environmentId, true);
+  const { data, manage } = useBots(environmentId, true);
+  const sideAccess = useSideAccess(environmentId);
+  const [listing, setListing] = useState(false);
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn);
   const canStop = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOpen = use(SideThreadsOpenContext);
@@ -86,6 +95,8 @@ export function TeamWork({
 
   const following = agents.some((agent) => agent.id === selected);
   if (done && !(expanded ?? following)) {
+    const canList =
+      canOpen && manage && sideAccess && agents.every((agent) => !!assignmentTarget(agent));
     return (
       <div
         data-team-work="finished"
@@ -116,12 +127,21 @@ export function TeamWork({
             onClick={() =>
               participants.length === 1 && participants[0]?.child
                 ? chat(participants[0].agent)
-                : setExpanded(true)
+                : canList
+                  ? setListing(true)
+                  : setExpanded(true)
             }
           >
             <MessagesSquareIcon size={14} />
             {participants.length === 1 ? gt("Side chat") : gt("Side chats")}
           </button>
+        )}
+        {listing && canList && (
+          <SideDirectory
+            parent={parentRef}
+            group={agents.map((agent) => agent.id)}
+            close={() => setListing(false)}
+          />
         )}
       </div>
     );

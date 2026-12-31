@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   AssignmentChat,
+  EnvironmentId,
   OrchestrationV2Subagent,
   ProjectId,
   ScopedThreadRef,
@@ -51,20 +52,19 @@ export function assignmentTarget(task: OrchestrationV2Subagent): AssignmentChat 
   return { threadId, taskId: task.id, childThreadId, runId, assignment };
 }
 
-export function useOpenAssignment(thread: ScopedThreadRef) {
-  const { environmentId } = thread;
+export function useSideAccess(environmentId: EnvironmentId) {
   const host = useEnvironment(environmentId);
   const messenger = useMessengerShell();
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
+  return messenger && allowed && !!host?.serverConfig?.environment.capabilities.botSideChats;
+}
+
+export function useOpenAssignment(thread: ScopedThreadRef) {
+  const access = useSideAccess(thread.environmentId);
   return (task: OrchestrationV2Subagent) => {
     if (!task.childThreadId || task.threadId !== thread.threadId) return;
     const target = assignmentTarget(task);
-    if (
-      !messenger ||
-      !allowed ||
-      !host?.serverConfig?.environment.capabilities.botSideChats ||
-      !target
-    ) {
+    if (!access || !target) {
       useRightPanelStore.getState().openThread(thread, task.childThreadId);
       return;
     }

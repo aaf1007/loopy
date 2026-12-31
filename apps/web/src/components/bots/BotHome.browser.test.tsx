@@ -534,6 +534,19 @@ it("opens the agent profile beside its project and flags stale connector grants"
   await expect.element(panel.getByText("Saved notes")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(panel).not.toBeInTheDocument();
+  await chatTools().click();
+  await expect.element(page.getByRole("menuitem", { name: "Side chats" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("menuitem", { name: "New project chat" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Memory", exact: true }).click();
+  await expect.element(panel.getByRole("heading", { name: "Saved notes" })).toBeVisible();
+  await panel.getByRole("button", { name: "Close profile" }).click();
+  await chatTools().click();
+  await page.getByRole("menuitem", { name: "Profile & model" }).click();
+  await panel.getByRole("button", { name: "More composer controls" }).click();
+  await expect.element(panel).not.toBeInTheDocument();
+  await chatTools().click();
+  await page.getByRole("menuitemcheckbox", { name: "More composer controls" }).click();
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
 
@@ -637,6 +650,13 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     };
     return Effect.succeed(document);
   });
+  await chatTools().click();
+  await page.getByRole("menuitem", { name: "Side chats", exact: true }).click();
+  const list = page.getByRole("dialog", { name: "Side chats" });
+  await expect.element(list.getByRole("button", { name: /Write a regression test/ })).toBeVisible();
+  await expect.element(list.getByText(/Other lead/)).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(list).not.toBeInTheDocument();
   const toggle = page.getByRole("button", { name: "Team", exact: true });
   const panel = page.getByRole("complementary", { name: "Bolt’s team" });
   await toggle.click();
@@ -922,6 +942,12 @@ it("opens independent project drafts for one coding agent without starting work"
   const terminal = page.getByRole("button", { name: "Toggle terminal drawer" });
   await terminal.click();
   const waiting = page.getByText(/The terminal will open/);
+  await expect.element(waiting).toBeVisible();
+  await chatTools().click();
+  await page.getByRole("menuitem", { name: /^Hide terminal/ }).click();
+  await expect.element(waiting).not.toBeInTheDocument();
+  await chatTools().click();
+  await page.getByRole("menuitem", { name: /^Terminal/ }).click();
   await expect.element(waiting).toBeVisible();
   expect(document.querySelector("[data-terminal-owner=drawer]")).toBeNull();
   const switcher = page.getByRole("button", { name: /Switch chats · render/ });
