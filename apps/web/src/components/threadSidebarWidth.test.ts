@@ -26,11 +26,11 @@ describe("thread sidebar width", () => {
     [648, 214],
     [800, 214],
     [900, 226],
-    [1160, 260],
+    [1160, 259.84],
     [1550, 296],
   ])("fits a messenger rail beside a %ipx workspace", (viewport, expected) => {
     const { preferred, minimum, maximum } = messengerRailWidth(viewport);
-    expect(clampThreadSidebarWidth(preferred, minimum, maximum)).toBe(expected);
+    expect(clampThreadSidebarWidth(preferred, minimum, maximum)).toBeCloseTo(expected, 4);
   });
 
   it("restores the stored width when the viewport widens after a narrow startup", () => {

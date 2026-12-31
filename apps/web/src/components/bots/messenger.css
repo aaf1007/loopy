@@ -122,6 +122,11 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   --sidebar-content-inset: 0px;
   --sidebar-foreground: var(--chat-ink);
   --sidebar-muted-foreground: var(--chat-faint);
+  --contrast-sidebar-muted-foreground: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--chat-faint) var(--appearance-contrast-base), var(--chat-nav)),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
   --sidebar-row-hover: var(--chat-hover);
   --sidebar-row-active: var(--chat-tile);
   color: var(--chat-ink);
@@ -376,6 +381,18 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 }
 .messenger-header-end {
   justify-content: flex-end;
+  .messenger-icon[aria-pressed="true"] {
+    background: var(--chat-tile);
+    color: var(--chat-sub);
+    &:hover {
+      background: var(--chat-press);
+    }
+  }
+  @container messenger (width <= 647px) {
+    .messenger-icon {
+      width: 30px;
+    }
+  }
   .messenger-more {
     opacity: 0;
   }
@@ -401,6 +418,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
 }
 .messenger-team {
+  gap: 7px;
   min-height: 32px;
   padding: 4px 8px;
   font-size: 0.78125rem;
@@ -560,6 +578,16 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     p {
       padding: 9px 13.5px;
       letter-spacing: -0.005em;
+    }
+    .chat-starters strong {
+      font-weight: 590;
+    }
+    .chat-welcome-actions button {
+      .lucide {
+        stroke-width: 1.8;
+      }
+      line-height: 1.25;
+      font-weight: 510;
     }
     .chat-starters button {
       border-radius: 10px;
@@ -852,7 +880,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       }
     }
     [data-chat-primary="send"] svg[width="14"] path {
-      stroke-width: 1.15;
+      stroke-width: 1.1;
     }
     [data-chat-primary="send"] svg[width="14"],
     [data-chat-primary="stop"] svg {
@@ -1150,7 +1178,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     min-height: 31px;
     font-size: 0.8125rem;
     line-height: 1.3;
-    font-weight: 500;
+    font-weight: 480;
     padding: 6px 9px;
     color: var(--chat-sub);
     cursor: pointer;
@@ -1884,13 +1912,35 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   h2 {
     font-size: 1.1875rem;
     font-weight: 580;
-    line-height: 1.45;
+    line-height: 1.4;
   }
   h3 {
     margin: 5px 0 8px 6px;
     font-size: 0.75rem;
-    font-weight: 750;
+    font-weight: 540;
     color: var(--chat-faint);
+  }
+  .profile-empty-title {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    font-weight: 590;
+    letter-spacing: -0.15px;
+    color: var(--chat-ink);
+  }
+  .profile-card .text-xs {
+    line-height: 1.35;
+  }
+  .profile-instructions {
+    line-height: 1.45;
+  }
+  .lucide {
+    stroke-width: 1.8;
+  }
+  .profile-team {
+    gap: 9px;
+    padding: 10px 13px;
+    border-radius: 14px;
   }
   .profile-body {
     scrollbar-width: thin;
@@ -1915,8 +1965,10 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     border-radius: 20px;
     background: var(--chat-field);
     cursor: pointer;
+    padding: 7px 14px;
     font-size: 0.8125rem;
-    font-weight: 600;
+    line-height: 1.25;
+    font-weight: 510;
     &:hover {
       background: var(--chat-press);
     }

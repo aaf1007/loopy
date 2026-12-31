@@ -8,7 +8,7 @@ export function messengerRailWidth(viewportWidth: number) {
   const minimum = compact ? 198 : 214;
   return {
     minimum,
-    preferred: compact ? 214 : Math.round(Math.min(296, Math.max(226, viewportWidth * 0.224))),
+    preferred: compact ? 214 : Math.min(296, Math.max(226, viewportWidth * 0.224)),
     maximum: Math.max(minimum, viewportWidth - 420),
   };
 }

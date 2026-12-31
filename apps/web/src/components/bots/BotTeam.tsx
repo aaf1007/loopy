@@ -59,7 +59,7 @@ export function TeamButton({
             ))}
           </span>
         ) : (
-          <UsersRoundIcon size={17} strokeWidth={1.65} />
+          <UsersRoundIcon size={17} strokeWidth={1.8} />
         )}
         <span className="truncate">{gt("Team")}</span>
       </button>

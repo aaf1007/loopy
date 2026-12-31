@@ -412,7 +412,7 @@ export const ChatHeader = memo(function ChatHeader({
             aria-pressed={panelOpen}
             onClick={toggleWorkspace}
           >
-            <PanelIcon size={18} strokeWidth={1.65} />
+            <PanelIcon size={19} strokeWidth={1.8} />
           </button>
         </div>
       </div>

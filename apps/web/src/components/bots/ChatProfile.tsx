@@ -273,7 +273,7 @@ export function ChatProfile({
               {caps?.botTeams && (
                 <button
                   type="button"
-                  className="messenger-list-item min-h-9.75 bg-(--chat-tile)"
+                  className="messenger-list-item profile-team bg-(--chat-tile)"
                   onClick={() => showChatPanel(ref, { kind: "team", leadId: lead.id })}
                 >
                   {members.length > 0 && (
@@ -295,7 +295,10 @@ export function ChatProfile({
                   <ChevronRightIcon size={15} />
                 </button>
               )}
-              <p className="text-sm whitespace-pre-wrap text-(--chat-sub)" dir="auto">
+              <p
+                className="profile-instructions text-sm whitespace-pre-wrap text-(--chat-sub)"
+                dir="auto"
+              >
                 {profile.soul}
               </p>
               <button type="button" className="profile-action" onClick={edit}>
