@@ -14383,5 +14383,9 @@
   "11b37da4b0a4dc43": "Dölj terminal",
   "d262fe70c57e3ab4": "Profil och modell",
   "621e91705ae1e354": "{count} godkända",
-  "5d79f99ae8b9c9a7": "Tester ej verifierade"
+  "5d79f99ae8b9c9a7": "Tester ej verifierade",
+  "ac0f2c6106edc44d": "Uppföljningen startade i en separat arbetskopia.",
+  "23978c79a2500f02": "Vad återstår att testa?",
+  "00257c1773f10aa9": "Öppna uppföljningen",
+  "d182e4a5d900b825": "Följ upp · Testa gränsfall"
 }

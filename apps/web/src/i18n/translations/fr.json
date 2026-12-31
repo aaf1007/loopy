@@ -14376,5 +14376,9 @@
   "11b37da4b0a4dc43": "Masquer le terminal",
   "d262fe70c57e3ab4": "Profil et modèle",
   "621e91705ae1e354": "{count} réussis",
-  "5d79f99ae8b9c9a7": "Tests non vérifiés"
+  "5d79f99ae8b9c9a7": "Tests non vérifiés",
+  "ac0f2c6106edc44d": "La vérification a démarré dans une copie de travail distincte.",
+  "23978c79a2500f02": "Que reste-t-il à tester ?",
+  "00257c1773f10aa9": "Ouvrir le suivi",
+  "d182e4a5d900b825": "Suivi · Tester un cas limite"
 }

@@ -3,7 +3,6 @@ import {
   sideExcerpt,
   type SideExchange,
   type Teammate,
-  type EnvironmentId,
   type AssignmentChat,
   type SideInput,
 } from "@t3tools/contracts";
@@ -23,6 +22,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import { useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNoteDialog } from "./MemberNoteDialog";
 import { useSideDraft, type Draft } from "./sideDraft";
 import { SideReview } from "./SideReview";
@@ -34,7 +34,9 @@ function Exchange({ message }: { message: SideExchange }) {
   const status = !reply
     ? gt("Pending")
     : reply.type === "sent"
-      ? gt("Check sent to this assignment.")
+      ? message.check
+        ? gt("Follow-up started in a separate working copy.")
+        : gt("Check sent to this assignment.")
       : reply.type === "review" || (reply.type === "unavailable" && message.action === "guide")
         ? gt("No work changed. Share this request with the lead to review it.")
         : reply.type === "interrupted"
@@ -66,7 +68,7 @@ function Exchange({ message }: { message: SideExchange }) {
 export function SideConversation({
   target,
   member,
-  environmentId,
+  conversation,
   lead,
   name,
   label,
@@ -75,7 +77,7 @@ export function SideConversation({
 }: {
   target: AssignmentChat;
   member: Teammate | undefined;
-  environmentId: EnvironmentId;
+  conversation: TeamChat;
   lead: string;
   name: string;
   label: string;
@@ -83,6 +85,10 @@ export function SideConversation({
   opening: string;
 }) {
   const gt = useGT();
+  const { environmentId } = conversation.ref;
+  const open = useOpenAssignment(conversation.ref);
+  const canCheck = useAtomValue(serverEnvironment.botsSideCheck.permissionAtom(environmentId));
+  const startCheck = useAtomCommand(serverEnvironment.botsSideCheck, { reportFailure: false });
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
   const canSave = useAtomValue(serverEnvironment.botsWrite.permissionAtom(environmentId));
   const canShare = useAtomValue(serverEnvironment.botsSideShare.permissionAtom(environmentId));
@@ -103,11 +109,11 @@ export function SideConversation({
   const readOnly = !allowed || access?.mode === "archived";
   const ready = !!access && !readOnly && !feed.error && !posting;
   const turn = access?.turn ?? null;
+  const check = canCheck && !turn ? access?.check : undefined;
   function edit(value: string) {
     setFailed(false);
-    save(
-      value ? { id: randomUUID(), text: value, turn: draft && !sent ? draft.turn : turn } : null,
-    );
+    const pin = draft && !sent ? draft : { turn, ...(check && { check }) };
+    save(value ? { ...pin, id: randomUUID(), text: value } : null);
   }
   async function send(value: Draft) {
     if (!ready || !value?.text.trim()) return;
@@ -122,7 +128,13 @@ export function SideConversation({
     setPosting(true);
     setFailed(false);
     follow.current = true;
-    const result = await post({ environmentId, input: { target, input } });
+    const result =
+      action === "guide" && value.check && canCheck
+        ? await startCheck({
+            environmentId,
+            input: { target, id: value.id, text, check: value.check },
+          })
+        : await post({ environmentId, input: { target, input } });
     setPosting(false);
     if (result._tag === "Success") save((current) => (current?.id === value.id ? null : current));
     else setFailed(true);
@@ -136,7 +148,14 @@ export function SideConversation({
         message.turn?.runId === turn.runId &&
         message.turn?.providerTurnId === turn.providerTurnId,
     );
-  const question = gt("What have you found?");
+  const offerFollowUp =
+    check &&
+    !messages.some(
+      (message) =>
+        message.check?.runId === check.runId &&
+        (!message.reply || message.reply.type === "sent" || message.reply.type === "interrupted"),
+    );
+  const question = check ? gt("What did you leave untested?") : gt("What have you found?");
   return (
     <>
       <div
@@ -154,9 +173,28 @@ export function SideConversation({
         </div>
         {messages.map((message) => {
           const excerpt = sideExcerpt(message);
+          const followUpId =
+            message.reply?.type === "sent" && message.check && message.reply.taskId;
+          const followUp =
+            followUpId &&
+            conversation.agents.find(
+              (task) =>
+                task.id === followUpId &&
+                task.botAssignment?.lead.id === target.assignment.lead.id &&
+                task.botAssignment.member?.id === target.assignment.member?.id &&
+                task.botAssignment.projectId === target.assignment.projectId,
+            );
           return (
             <Fragment key={message.id}>
               <Exchange message={message} />
+              {followUp && (
+                <div className="side-actions">
+                  <button type="button" onClick={() => open(followUp)}>
+                    <CornerUpRightIcon size={13} />
+                    {gt("Open follow-up")}
+                  </button>
+                </div>
+              )}
               {excerpt && !readOnly && canShare && (
                 <div className="side-actions">
                   {message.shared ? (
@@ -222,16 +260,18 @@ export function SideConversation({
         <p className="messenger-note p-4">{gt("Archived")}</p>
       ) : (
         <div className="side-footer">
-          {ready && (!messages.length || offerCheck) && !text && (
+          {ready && (!messages.length || offerCheck || offerFollowUp) && !text && (
             <div className="side-hints">
-              {offerCheck && (
+              {(offerCheck || offerFollowUp) && (
                 <button
                   type="button"
                   className="side-check"
-                  onClick={() => void send({ id: randomUUID(), text: extraCheck, turn })}
+                  onClick={() =>
+                    void send({ id: randomUUID(), text: extraCheck, turn, ...(check && { check }) })
+                  }
                 >
                   <FlaskConicalIcon size={14} />
-                  {gt("Check another edge case")}
+                  {offerFollowUp ? gt("Follow-up · Test edge case") : gt("Check another edge case")}
                 </button>
               )}
               {!messages.length && (

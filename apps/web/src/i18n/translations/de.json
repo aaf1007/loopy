@@ -14376,5 +14376,9 @@
   "11b37da4b0a4dc43": "Terminal ausblenden",
   "d262fe70c57e3ab4": "Profil und Modell",
   "621e91705ae1e354": "{count} bestanden",
-  "5d79f99ae8b9c9a7": "Tests ungeprüft"
+  "5d79f99ae8b9c9a7": "Tests ungeprüft",
+  "ac0f2c6106edc44d": "Die Folgeprüfung läuft in einer separaten Arbeitskopie.",
+  "23978c79a2500f02": "Was hast du noch nicht getestet?",
+  "00257c1773f10aa9": "Folgeprüfung öffnen",
+  "d182e4a5d900b825": "Folgeprüfung · Grenzfall testen"
 }

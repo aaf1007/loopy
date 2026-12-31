@@ -14376,5 +14376,9 @@
   "11b37da4b0a4dc43": "Ocultar terminal",
   "d262fe70c57e3ab4": "Perfil e modelo",
   "621e91705ae1e354": "{count} passaram",
-  "5d79f99ae8b9c9a7": "Testes não verificados"
+  "5d79f99ae8b9c9a7": "Testes não verificados",
+  "ac0f2c6106edc44d": "Verificação adicional iniciada em uma cópia de trabalho separada.",
+  "23978c79a2500f02": "O que faltou testar?",
+  "00257c1773f10aa9": "Abrir verificação adicional",
+  "d182e4a5d900b825": "Continuar · Testar caso limite"
 }

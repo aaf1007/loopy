@@ -132,7 +132,8 @@ export function SidePanel({
             <ChevronRightIcon size={15} />
           </button>
           <SideConversation
-            environmentId={ref.environmentId}
+            key={JSON.stringify([ref.environmentId, assignmentChatKey(target)])}
+            conversation={conversation}
             target={target}
             member={member?.enabled ? member : undefined}
             lead={lead}

@@ -1,5 +1,6 @@
 import {
   assignmentChatKey,
+  AssignmentCheck,
   SideTurn,
   type AssignmentChat,
   type EnvironmentId,
@@ -12,6 +13,7 @@ const Draft = Schema.NullOr(
     id: Schema.String.check(Schema.isUUID()),
     text: Schema.String.check(Schema.isMaxLength(1600)),
     turn: Schema.NullOr(SideTurn),
+    check: Schema.optionalKey(AssignmentCheck),
   }),
 );
 export type Draft = typeof Draft.Type;

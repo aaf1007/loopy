@@ -14371,5 +14371,9 @@
   "11b37da4b0a4dc43": "Ocultar terminal",
   "d262fe70c57e3ab4": "Perfil y modelo",
   "621e91705ae1e354": "{count} superadas",
-  "5d79f99ae8b9c9a7": "Pruebas sin verificar"
+  "5d79f99ae8b9c9a7": "Pruebas sin verificar",
+  "ac0f2c6106edc44d": "La comprobación adicional se inició en una copia de trabajo independiente.",
+  "23978c79a2500f02": "¿Qué te faltó probar?",
+  "00257c1773f10aa9": "Abrir comprobación adicional",
+  "d182e4a5d900b825": "Seguimiento · Probar caso límite"
 }

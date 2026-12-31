@@ -14385,5 +14385,9 @@
   "11b37da4b0a4dc43": "Hide terminal",
   "d262fe70c57e3ab4": "Profile & model",
   "621e91705ae1e354": "{count} passed",
-  "5d79f99ae8b9c9a7": "Tests unverified"
+  "5d79f99ae8b9c9a7": "Tests unverified",
+  "ac0f2c6106edc44d": "Follow-up started in a separate working copy.",
+  "23978c79a2500f02": "What did you leave untested?",
+  "00257c1773f10aa9": "Open follow-up",
+  "d182e4a5d900b825": "Follow-up · Test edge case"
 }

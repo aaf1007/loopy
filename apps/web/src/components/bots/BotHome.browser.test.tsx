@@ -10,6 +10,8 @@ import {
   ProviderTurnId,
   type AssignmentChat,
   type BotSessionRequest,
+  CheckpointId,
+  type FollowUpCheck,
   type SideInput,
   type SideSnapshot,
   type ShareSideMessage,
@@ -729,12 +731,22 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
       reply: { type: "sent" as const },
     });
   });
-  let transcript = (_: SideSnapshot["messages"]) => {};
+  const followUps: FollowUpCheck[] = [];
+  using _follow = answerRpc(WS_METHODS.botsSideCheck, (request: FollowUpCheck) => {
+    followUps.push(request);
+    return Effect.succeed({
+      ...request,
+      action: "guide" as const,
+      sentAt: "2026-03-17T19:18:12Z",
+      reply: { type: "sent" as const },
+    });
+  });
+  let transcript = (_: SideSnapshot["messages"], _access?: SideSnapshot["access"]) => {};
   using _side = answerRpc(WS_METHODS.botsSideFeed, () =>
     Stream.callback<SideSnapshot>((queue) =>
       Effect.sync(() => {
-        transcript = (messages) =>
-          void Queue.offerUnsafe(queue, { messages, access: { mode: "answer", turn } });
+        transcript = (messages, access) =>
+          void Queue.offerUnsafe(queue, { messages, access: access ?? { mode: "answer", turn } });
         transcript([]);
       }),
     ),
@@ -878,6 +890,37 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   expect(shared).toHaveLength(1);
   await expect.element(side.getByText("Shared with Bolt")).toBeVisible();
   await expect.element(share).not.toBeInTheDocument();
+  const check = {
+    runId: target.runId,
+    checkpointId: CheckpointId.make("finished"),
+    revision: "c".repeat(40),
+  };
+  const done = { mode: "answer" as const, turn: null, check };
+  const follow = side.getByRole("button", { name: "Follow-up · Test edge case" });
+  await input.fill("Check the final frame");
+  transcript([], done);
+  await expect.element(side.getByText("Shared with Bolt")).not.toBeInTheDocument();
+  await side.getByRole("button", { name: "Send message" }).click();
+  await vi.waitFor(() => expect(posts.at(-1)?.input.turn).toEqual(turn));
+  await expect.element(follow).toBeVisible();
+  expect(followUps).toHaveLength(0);
+  await follow.click();
+  await vi.waitFor(() =>
+    expect(followUps).toEqual([
+      { target, id: expect.any(String), text: "Check another edge case", check },
+    ]),
+  );
+  const sent = {
+    ...followUps[0]!,
+    sentAt: reply.sentAt,
+    action: "guide" as const,
+    reply: { type: "sent" as const },
+  };
+  transcript([sent], done);
+  await expect
+    .element(side.getByText("Follow-up started in a separate working copy."))
+    .toBeVisible();
+  await expect.element(follow).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Close side chat" }).click();
   await expect.element(page.getByText("Only the chosen answer")).toBeVisible();
   await page.getByRole("button", { name: /Shared from Scout · edited by you/ }).click();
