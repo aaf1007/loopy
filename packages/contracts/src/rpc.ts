@@ -47,6 +47,7 @@ import {
   BotWrite,
   BotWriteResult,
 } from "./bots.ts";
+import { TeamAction, TeamItem, TeamLocation, TeamPreview, TeamRequest } from "./teamRequests.ts";
 import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
@@ -779,6 +780,9 @@ export const WS_METHODS = {
   botsTestConnector: "bots.testConnector",
   botsWrite: "bots.write",
   botsLastTurn: "bots.lastTurn",
+  botsTeamFeed: "bots.teamFeed",
+  botsTeamPreview: "bots.teamPreview",
+  botsTeamAction: "bots.teamAction",
   botsSideFeed: "bots.sideFeed",
   botsSideCheck: "bots.sideCheck",
   botsResumeAssignment: "bots.resumeAssignment",
@@ -2747,6 +2751,22 @@ const WsBotsWriteRpc = Rpc.make(WS_METHODS.botsWrite, {
   success: BotWriteResult,
   error: BotRpcError,
 });
+const WsBotsTeamFeedRpc = Rpc.make(WS_METHODS.botsTeamFeed, {
+  payload: TeamLocation,
+  success: Schema.Array(TeamItem),
+  stream: true,
+  error: BotRpcError,
+});
+const WsBotsTeamPreviewRpc = Rpc.make(WS_METHODS.botsTeamPreview, {
+  payload: TeamRequest,
+  success: TeamPreview,
+  error: BotRpcError,
+});
+const WsBotsTeamActionRpc = Rpc.make(WS_METHODS.botsTeamAction, {
+  payload: TeamAction,
+  success: Schema.Struct({ id: TeamRequest.fields.id }),
+  error: BotRpcError,
+});
 const WsBotsSideFeedRpc = Rpc.make(WS_METHODS.botsSideFeed, {
   payload: AssignmentChat,
   success: SideSnapshot,
@@ -3090,6 +3110,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsTestConnectorRpc,
   WsBotsWriteRpc,
   WsBotsLastTurnRpc,
+  WsBotsTeamFeedRpc,
+  WsBotsTeamPreviewRpc,
+  WsBotsTeamActionRpc,
   WsBotsSideFeedRpc,
   WsBotsSidePostRpc,
   WsBotsSideCheckRpc,

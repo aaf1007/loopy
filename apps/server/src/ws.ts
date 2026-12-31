@@ -153,6 +153,7 @@ import * as GoogleBrief from "./bots/GoogleBrief.ts";
 import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
 import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
+import * as TeamRequests from "./bots/TeamRequests.ts";
 import * as SideHistory from "./bots/SideHistory.ts";
 import * as LiveAssignment from "./bots/LiveAssignment.ts";
 import * as AssignmentCheck from "./bots/AssignmentCheck.ts";
@@ -1507,6 +1508,7 @@ export const layerWsRpc = (
   watches?: Effect.Success<ReturnType<typeof ProjectWatches.make>>,
   learned?: Effect.Success<ReturnType<typeof LearnedChecks.make>>,
   sideChats?: ReturnType<typeof AssignmentChats.make>,
+  teams?: Effect.Success<ReturnType<typeof TeamRequests.make>>,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2513,6 +2515,9 @@ export const layerWsRpc = (
         [WS_METHODS.botsGetConnector]: ({ id }) => bots.getConnector(id),
         [WS_METHODS.botsTestConnector]: (input) => bots.testConnector(input),
         [WS_METHODS.botsWrite]: (input) => bots.write(input),
+        [WS_METHODS.botsTeamFeed]: teams?.feed ?? (() => Stream.fail(watchUnavailable())),
+        [WS_METHODS.botsTeamPreview]: teams?.preview ?? (() => Effect.fail(watchUnavailable())),
+        [WS_METHODS.botsTeamAction]: teams?.action ?? (() => Effect.fail(watchUnavailable())),
         [WS_METHODS.botsSideFeed]: (target) =>
           sideChats?.observe(target) ?? Stream.fail(sideUnavailable()),
         [WS_METHODS.botsResumeAssignment]: (request) =>
@@ -3951,6 +3956,7 @@ export const layer = Layer.unwrap(
     const studioUpdates = yield* Reactivity.make;
     const checks = yield* ProjectChecks.make;
     const authority = yield* RepairAuthority.make;
+    const teams = yield* TeamRequests.make(authority);
     const sideHistory = yield* SideHistory.make;
     yield* sideHistory.recover.pipe(Effect.orDie);
     const sideChats = AssignmentChats.make({
@@ -4060,6 +4066,7 @@ export const layer = Layer.unwrap(
               watches,
               learned,
               sideChats,
+              teams,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

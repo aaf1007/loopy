@@ -75,6 +75,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.morningReview
   | typeof WS_METHODS.watchProject
   | typeof WS_METHODS.repairFeed
+  | typeof WS_METHODS.botsTeamFeed
   | typeof WS_METHODS.botsSideFeed
   | typeof WS_METHODS.learnedCheckFeed
   | typeof WS_METHODS.privateFixFeed

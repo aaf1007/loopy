@@ -2093,6 +2093,19 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:write",
       tag: WS_METHODS.botsWrite,
     }),
+    botsTeamFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:teamFeed",
+      tag: WS_METHODS.botsTeamFeed,
+      idleTtlMs: 0,
+    }),
+    botsTeamPreview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:teamPreview",
+      tag: WS_METHODS.botsTeamPreview,
+    }),
+    botsTeamAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:teamAction",
+      tag: WS_METHODS.botsTeamAction,
+    }),
     botsSideFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:bots:sideFeed",
       tag: WS_METHODS.botsSideFeed,
