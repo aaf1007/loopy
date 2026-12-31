@@ -26,10 +26,12 @@ import { NoteOptions, noteAliases, noteLimits, type NoteDraft } from "./NoteOpti
 export function BotMemory({
   target,
   document,
+  editor,
   conversation,
 }: {
   target: BotPanel;
   document: BotDocument;
+  editor?: { draft: NoteDraft | null; setDraft: (value: NoteDraft | null) => void };
   conversation?: TeamChat;
 }) {
   const gt = useGT();
@@ -45,7 +47,8 @@ export function BotMemory({
   const last = useEnvironmentQuery(
     threadId ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } }) : null,
   );
-  const [draft, setDraft] = useState<NoteDraft | null>(null);
+  const [quickNote, setQuickNote] = useState<NoteDraft | null>(null);
+  const { draft, setDraft } = editor ?? { draft: quickNote, setDraft: setQuickNote };
   const [removed, setRemoved] = useState<string | null>(null);
   const { save, saving, error } = useBotWrite(environmentId);
   async function apply(change: BotMemoryChange) {
@@ -220,13 +223,80 @@ export function BotMemory({
         )}
       </>
     );
+  if (draft)
+    return (
+      <div className="space-y-2">
+        <Label htmlFor="bot-note">{gt("What should this bot remember?")}</Label>
+        <Textarea
+          id="bot-note"
+          rows={3}
+          maxLength={12_000}
+          value={draft.text}
+          onChange={(event) => setDraft({ ...draft, text: event.target.value })}
+        />
+        {supported && limits && <NoteOptions draft={draft} change={setDraft} limits={limits} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {!personalOnly && (
+            <Select
+              value={draft.projectId ?? ""}
+              onValueChange={(value) => {
+                const project = projects.find((item) => item.id === value);
+                if (project || value === "") setDraft({ ...draft, projectId: project?.id ?? null });
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="min-w-0 max-w-full flex-1"
+                aria-label={gt("Memory scope")}
+              >
+                <SelectValue>
+                  {projectOnly && !draft.projectId
+                    ? gt("Choose a project")
+                    : projectName(draft.projectId)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup alignItemWithTrigger={false}>
+                {!projectOnly && <SelectItem value="">{projectName(null)}</SelectItem>}
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.title}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          )}
+          <Button size="sm" variant="ghost-muted" disabled={saving} onClick={() => setDraft(null)}>
+            {gt("Cancel")}
+          </Button>
+          <Button
+            size="sm"
+            disabled={
+              saving ||
+              !draft.text.trim() ||
+              (projectOnly && !draft.projectId) ||
+              limits?.invalidExpiry ||
+              limits?.invalidAliases ||
+              (draft.use === "always" && (limits?.full || limits?.long))
+            }
+            onClick={() => remember(draft)}
+          >
+            {gt("Remember")}
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive-foreground">
+            {error}
+          </p>
+        )}
+      </div>
+    );
   return (
     <>
       <MemorySearch
         environmentId={environmentId}
         profile={document}
         fallback={turn?.search === "offline"}
-        disabled={!!draft || saving}
+        disabled={saving}
       />
       {turn && turn.revision !== document.revision && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -235,86 +305,17 @@ export function BotMemory({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{gt("Saved notes")}</h3>
-        {!draft && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={saving}
-            onClick={() =>
-              setDraft({ text: "", projectId: personalOnly ? null : (target.projectId ?? null) })
-            }
-          >
-            {gt("Add note")}
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={saving}
+          onClick={() =>
+            setDraft({ text: "", projectId: personalOnly ? null : (target.projectId ?? null) })
+          }
+        >
+          {gt("Add note")}
+        </Button>
       </div>
-      {draft && (
-        <div className="space-y-2">
-          <Label htmlFor="bot-note">{gt("What should this bot remember?")}</Label>
-          <Textarea
-            id="bot-note"
-            rows={3}
-            maxLength={12_000}
-            value={draft.text}
-            onChange={(event) => setDraft({ ...draft, text: event.target.value })}
-          />
-          {supported && limits && <NoteOptions draft={draft} change={setDraft} limits={limits} />}
-          <div className="flex flex-wrap items-center gap-2">
-            {!personalOnly && (
-              <Select
-                value={draft.projectId ?? ""}
-                onValueChange={(value) => {
-                  const project = projects.find((item) => item.id === value);
-                  if (project || value === "")
-                    setDraft({ ...draft, projectId: project?.id ?? null });
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="min-w-0 max-w-full flex-1"
-                  aria-label={gt("Memory scope")}
-                >
-                  <SelectValue>
-                    {projectOnly && !draft.projectId
-                      ? gt("Choose a project")
-                      : projectName(draft.projectId)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup alignItemWithTrigger={false}>
-                  {!projectOnly && <SelectItem value="">{projectName(null)}</SelectItem>}
-                  {projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id}>
-                      {project.title}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            )}
-            <Button
-              size="sm"
-              variant="ghost-muted"
-              disabled={saving}
-              onClick={() => setDraft(null)}
-            >
-              {gt("Cancel")}
-            </Button>
-            <Button
-              size="sm"
-              disabled={
-                saving ||
-                !draft.text.trim() ||
-                (projectOnly && !draft.projectId) ||
-                limits?.invalidExpiry ||
-                limits?.invalidAliases ||
-                (draft.use === "always" && (limits?.full || limits?.long))
-              }
-              onClick={() => remember(draft)}
-            >
-              {gt("Remember")}
-            </Button>
-          </div>
-        </div>
-      )}
       {error && (
         <p role="alert" className="text-sm text-destructive-foreground">
           {error}

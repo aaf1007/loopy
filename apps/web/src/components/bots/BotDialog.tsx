@@ -31,6 +31,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { BotAvatar } from "./BotAvatar";
 import { BotConnectors, type ConnectorEditorTarget } from "./BotConnectors";
 import { BotMemory } from "./BotMemory";
+import type { NoteDraft } from "./NoteOptions";
 import { BotProfileFields } from "./BotProfileFields";
 import { openBotPanel, openBrief, type BotPanel, type BotTab } from "./botPanel";
 import { selectDraftBot, useBots, useBotWrite, useOpenBotHome } from "./useBots";
@@ -285,6 +286,7 @@ function BotEditor({
   const { environmentId, draftId } = target;
   const environment = useEnvironment(environmentId);
   const [tab, setTab] = useState<BotTab>(target.tab ?? "profile");
+  const [note, setNote] = useState<NoteDraft | null>(null);
   const [edits, setEdits] = useState<{ base: BotProfile; profile: BotProfile } | null>(null);
   const [connector, setConnector] = useState<ConnectorEditorTarget | null>(
     target.newServer && target.tab === "connectors"
@@ -481,7 +483,7 @@ function BotEditor({
             </DialogDescription>
           </div>
         </div>
-        {!connector && (
+        {!connector && !note && (
           <div className="mt-2 overflow-x-auto">
             <ToggleGroup
               aria-label={gt("Bot settings")}
@@ -501,7 +503,7 @@ function BotEditor({
           </div>
         )}
       </DialogHeader>
-      <DialogPanel key={tab}>
+      <DialogPanel key={note ? "note" : tab}>
         {tab === "profile" && !document && supportsRoles && (
           <div className="mb-4 space-y-2">
             <ToggleGroup
@@ -644,7 +646,13 @@ function BotEditor({
             edit={setConnector}
           />
         )}
-        {tab === "memory" && document && <BotMemory target={target} document={document} />}
+        {tab === "memory" && document && (
+          <BotMemory
+            target={target}
+            document={document}
+            editor={{ draft: note, setDraft: setNote }}
+          />
+        )}
         {stale && (
           <p role="alert" className="text-sm text-warning-foreground">
             {gt("Someone changed this profile. Reload to use the latest version.")}
@@ -667,7 +675,7 @@ function BotEditor({
           </p>
         )}
       </DialogPanel>
-      {!connector && (
+      {!connector && !note && (
         <DialogFooter variant="bare">
           <Button
             size="pill"

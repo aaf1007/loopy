@@ -1271,6 +1271,10 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
   const editor = dialog.getByRole("textbox", { name: "What should this bot remember?" });
   const rule = dialog.getByRole("switch", { name: "Always include this note" });
   const save = dialog.getByRole("button", { name: "Remember", exact: true });
+  await expect.element(dialog.getByRole("button", { name: "Done" })).not.toBeInTheDocument();
+  await expect
+    .element(dialog.getByRole("switch", { name: "Local memory search" }))
+    .not.toBeInTheDocument();
   const aliases = dialog.getByRole("textbox", { name: "Search aliases" });
   await editor.fill("Always use short sentences.");
   const expiry = dialog.getByLabelText("Expires at (local time, optional)");
@@ -1308,6 +1312,12 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
       },
     ]),
   );
+  await expect.element(dialog.getByRole("button", { name: "Done" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Add note" }).click();
+  await editor.fill("This line will not be saved.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(dialog.getByRole("button", { name: "Add note" })).toBeVisible();
+  expect(writes).toHaveLength(1);
   await act(() => openBotPanel(null));
 });
 
