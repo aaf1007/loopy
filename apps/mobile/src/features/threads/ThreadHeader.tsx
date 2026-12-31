@@ -75,6 +75,7 @@ export function ThreadHeader(props: {
       ? `${props.bot.name} · ${props.title}`
       : props.title;
   const nameUnderBar = useConversationBarOverhang() > 0;
+  const showName = nameUnderBar && !(props.draft && props.bot?.kind === "coding");
   const [switching, setSwitching] = useState<string | null>(null);
   const context = props.projectChat;
   const chatKey = JSON.stringify([props.thread.environmentId, props.thread.id, props.bot?.id]);
@@ -124,7 +125,7 @@ export function ThreadHeader(props: {
         menus={menus}
         hideBottomBorder
       />
-      {nameUnderBar ? (
+      {showName ? (
         <ConversationName
           picker={picker}
           provider={provider}
