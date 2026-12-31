@@ -17,7 +17,7 @@ function ChatItem({ chat, current }: { chat: AgentChat; current: boolean }) {
   return (
     <MenuItem onClick={() => void open(chat)} aria-current={current ? "page" : undefined}>
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{chat.thread?.title || prompt || gt("New chat")}</span>
+        <span className="block truncate">{chat.title || prompt || gt("New chat")}</span>
         <span className="block truncate text-xs text-muted-foreground">{chat.project}</span>
       </span>
       {current && <CheckIcon />}
@@ -62,7 +62,10 @@ export function AgentChatTitle({
   project,
 }: ChatProps & { title: string | null; project: string }) {
   const gt = useGT();
-  const label = title || gt("New chat");
+  const draftTitle = useComposerDraftStore((state) =>
+    title === null ? state.getDraftSessionByRef(active)?.chatName : undefined,
+  );
+  const label = title || draftTitle || gt("New chat");
   return (
     <div data-agent-title className="messenger-chat-pill">
       <button

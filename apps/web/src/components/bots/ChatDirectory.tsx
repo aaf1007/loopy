@@ -50,7 +50,7 @@ function HostChats({
             }),
           )
         : null;
-      const title = chat.home ? bot.name : thread?.title || prompt || gt("New chat");
+      const title = chat.home ? bot.name : chat.title || prompt || gt("New chat");
       const haystack = [bot.name, title, thread?.title, chat.project, thread?.branch, prompt]
         .join(" ")
         .toLocaleLowerCase();

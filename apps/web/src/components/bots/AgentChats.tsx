@@ -1,5 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { BotSummary, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotSummary, EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { MessageCircleIcon, PencilLineIcon, PlusIcon } from "lucide-react";
@@ -20,6 +20,8 @@ import { openBotPanel } from "./botPanel";
 export type AgentChat = {
   ref: ScopedThreadRef;
   project: string;
+  projectId: ProjectId;
+  title: string | undefined;
   home?: boolean;
   at: string;
 } & ({ draftId: DraftId; thread?: never } | { thread: SidebarThreadSummary; draftId?: never });
@@ -59,6 +61,8 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
     if (project === undefined) continue;
     add(thread.bot.id, {
       thread,
+      title: thread.title,
+      projectId: thread.projectId,
       home: !!thread.bot.home,
       ref: scopeThreadRef(environmentId, thread.id),
       project,
@@ -77,6 +81,8 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
     if (project === undefined) continue;
     add(draft.bot.id, {
       draftId: DraftId.make(id),
+      title: draft.chatName,
+      projectId: draft.projectId,
       home: !!draft.bot.home,
       ref: scopeThreadRef(environmentId, draft.threadId),
       project,
@@ -161,7 +167,7 @@ function ChatRow({
   const prompt = useComposerDraftStore((state) =>
     chat.draftId ? state.getComposerDraft(chat.draftId)?.prompt.trim().slice(0, 80) : null,
   );
-  const title = chat.thread?.title || prompt || gt("New chat");
+  const title = chat.title || prompt || gt("New chat");
   return (
     <button
       type="button"

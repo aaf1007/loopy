@@ -14272,5 +14272,10 @@
   "942137b54c98970f": "Em que o bot deve ajudar?",
   "29c52571a4e2c16d": "Criar agente",
   "d226ec7eb6c63131": "Escolher projeto",
-  "0566ea197edee94d": "Ações da mensagem"
+  "0566ea197edee94d": "Ações da mensagem",
+  "9aa6280b825aaa45": "{count, plural, one {Mais {count} conversa em {project}} other {Mais {count} conversas em {project}}}",
+  "995f97673ad1fef6": "Nome da conversa",
+  "11361ceedd436a46": "Dê um nome à tarefa",
+  "306614bf42a0836b": "Esta conversa terá histórico e cópia de trabalho próprios. O trabalho começa quando você envia uma mensagem.",
+  "e0b5c8fbd9c4304b": "Criar conversa"
 }

@@ -349,13 +349,18 @@ it("opens independent project drafts for one coding agent without starting work"
     await expect.element(picker).toHaveTextContent("render");
     await picker.click();
     await page.getByRole("option", { name: "render", exact: true }).click();
+    await expect
+      .element(dialog.getByText(shared ? "2 other chats in render" : "1 other chat in render"))
+      .toBeVisible();
+    if (!shared) await dialog.getByPlaceholder("Name this task").fill("  Caption export  ");
+    await dialog.getByRole("button", { name: /own history and working copy/ }).click();
     const apps = dialog.getByRole("checkbox", { name: "Use connected apps" });
     await expect.element(apps).not.toBeChecked();
     if (shared) {
       await dialog.getByText("Shared checkout").click();
       await apps.click();
     }
-    await dialog.getByRole("button", { name: "New chat", exact: true }).click();
+    await dialog.getByRole("button", { name: "Create chat", exact: true }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     const store = useComposerDraftStore.getState();
     const id = DraftId.make(app.router.state.location.pathname.split("/").at(-1)!);
@@ -365,6 +370,7 @@ it("opens independent project drafts for one coding agent without starting work"
       envMode: shared ? "local" : "worktree",
       bot: { id: bot.id, home: false },
     });
+    expect(store.getDraftSession(id)?.chatName).toBe(shared ? undefined : "Caption export");
     expect(store.getDraftSession(id)?.bot?.connectorAccess).toBe(shared ? undefined : "none");
     await act(() => store.setPrompt(id, shared ? "Second" : "First"));
   }
@@ -378,13 +384,13 @@ it("opens independent project drafts for one coding agent without starting work"
   expect(document.querySelector("[data-thread-window-bar]")).toBeNull();
   await expect.element(list.getByText("3 chats", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Activity", exact: true }).click();
-  await expect.element(dialog.getByText("First", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("Caption export", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText("Second", { exact: true })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await list.getByRole("button", { name: "Search chats" }).click();
   await dialog.getByRole("searchbox").fill("render First");
   await expect.element(dialog.getByText("Second", { exact: true })).not.toBeInTheDocument();
-  await dialog.getByText("First", { exact: true }).click();
+  await dialog.getByText("Caption export", { exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
   const surface = () =>
@@ -400,6 +406,9 @@ it("opens independent project drafts for one coding agent without starting work"
   await vi.waitFor(() => expect(surface()).not.toBeNull());
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
+  await expect
+    .element(page.getByRole("button", { name: /Switch chats · render · Caption export/ }))
+    .toBeVisible();
   const terminal = page.getByRole("button", { name: "Toggle terminal drawer" });
   await terminal.click();
   const waiting = page.getByText(/The terminal will open/);
@@ -410,7 +419,7 @@ it("opens independent project drafts for one coding agent without starting work"
   await page.getByRole("menuitem", { name: /Second/ }).click();
   await expect.element(waiting).not.toBeInTheDocument();
   await expect.element(terminal).toHaveAttribute("aria-pressed", "false");
-  await list.getByText("First", { exact: true }).click();
+  await list.getByText("Caption export", { exact: true }).click();
   await expect.element(waiting).toBeVisible();
   await terminal.click();
   await expect.element(waiting).not.toBeInTheDocument();

@@ -14272,5 +14272,10 @@
   "942137b54c98970f": "Wobei soll dir dein Bot helfen?",
   "29c52571a4e2c16d": "Agent erstellen",
   "d226ec7eb6c63131": "Projekt auswählen",
-  "0566ea197edee94d": "Nachrichtenaktionen"
+  "0566ea197edee94d": "Nachrichtenaktionen",
+  "9aa6280b825aaa45": "{count, plural, one {{count} weiterer Chat in {project}} other {{count} weitere Chats in {project}}}",
+  "995f97673ad1fef6": "Chatname",
+  "11361ceedd436a46": "Aufgabe benennen",
+  "306614bf42a0836b": "Dieser Chat hat einen eigenen Verlauf und eine eigene Arbeitskopie. Die Arbeit beginnt mit deiner ersten Nachricht.",
+  "e0b5c8fbd9c4304b": "Chat erstellen"
 }

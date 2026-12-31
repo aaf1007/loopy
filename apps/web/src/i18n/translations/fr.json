@@ -14272,5 +14272,10 @@
   "942137b54c98970f": "Comment votre bot doit-il vous aider ?",
   "29c52571a4e2c16d": "Créer l’agent",
   "d226ec7eb6c63131": "Choisir le projet",
-  "0566ea197edee94d": "Actions du message"
+  "0566ea197edee94d": "Actions du message",
+  "9aa6280b825aaa45": "{count, plural, one {{count} autre discussion dans {project}} other {{count} autres discussions dans {project}}}",
+  "995f97673ad1fef6": "Nom de la discussion",
+  "11361ceedd436a46": "Nommer cette tâche",
+  "306614bf42a0836b": "Cette discussion aura son propre historique et sa copie de travail. Le travail commencera à l’envoi d’un message.",
+  "e0b5c8fbd9c4304b": "Créer la discussion"
 }

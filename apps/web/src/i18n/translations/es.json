@@ -14267,5 +14267,10 @@
   "942137b54c98970f": "¿En qué te ayudará tu bot?",
   "29c52571a4e2c16d": "Crear agente",
   "d226ec7eb6c63131": "Elegir proyecto",
-  "0566ea197edee94d": "Acciones del mensaje"
+  "0566ea197edee94d": "Acciones del mensaje",
+  "9aa6280b825aaa45": "{count, plural, one {{count} chat más en {project}} other {{count} chats más en {project}}}",
+  "995f97673ad1fef6": "Nombre del chat",
+  "11361ceedd436a46": "Ponle nombre a esta tarea",
+  "306614bf42a0836b": "Este chat tendrá su propio historial y copia de trabajo. El trabajo empezará cuando envíes un mensaje.",
+  "e0b5c8fbd9c4304b": "Crear chat"
 }

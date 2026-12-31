@@ -14279,5 +14279,10 @@
   "942137b54c98970f": "Vad ska boten hjälpa dig med?",
   "29c52571a4e2c16d": "Skapa agent",
   "d226ec7eb6c63131": "Välj projekt",
-  "0566ea197edee94d": "Meddelandeåtgärder"
+  "0566ea197edee94d": "Meddelandeåtgärder",
+  "9aa6280b825aaa45": "{count, plural, one {{count} annan chatt i {project}} other {{count} andra chattar i {project}}}",
+  "995f97673ad1fef6": "Chattnamn",
+  "11361ceedd436a46": "Namnge uppgiften",
+  "306614bf42a0836b": "Chatten får en egen historik och arbetskopia. Arbetet börjar när du skickar ett meddelande.",
+  "e0b5c8fbd9c4304b": "Skapa chatt"
 }
