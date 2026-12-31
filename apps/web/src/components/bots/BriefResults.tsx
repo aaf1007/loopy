@@ -266,7 +266,7 @@ export function BriefResults({
             : gt("Nothing needs your attention in the selected projects.")}
         </p>
       )}
-      <div className="space-y-1.5">
+      <div className="space-y-1.5" data-brief-rows={inline ? "" : undefined}>
         {(all ? rows : compact).map((row) => {
           if ("project" in row) {
             const item = row.project;

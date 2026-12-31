@@ -642,6 +642,22 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     flex-direction: row;
     align-items: center;
   }
+  [data-brief-back] {
+    display: none;
+  }
+  @media (height <= 620px) {
+    [data-brief-rows]:has(> [data-brief-entry][open]) {
+      > [data-brief-entry]:not([open]) {
+        display: none;
+      }
+      > [data-brief-entry][open] {
+        margin-bottom: 0;
+        [data-brief-back] {
+          display: inline;
+        }
+      }
+    }
+  }
   [data-weekday-results] > div > .team-calls {
     margin-block-end: 9px;
   }

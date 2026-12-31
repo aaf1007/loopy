@@ -7061,8 +7061,19 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
           at: weekdayPlan.nextAt,
           excerpt: "Sam Rivera\nCould you take a look?",
         },
+        {
+          id: "second",
+          revision: 1,
+          source: access.ref.key,
+          title: "Another request",
+          at: weekdayPlan.nextAt,
+          excerpt: "Lee\nWhen is the next build?",
+        },
       ],
-      decisions: [{ kind: "reply", entry: "link", source: access.ref.key, related: [] }],
+      decisions: [
+        { kind: "reply", entry: "link", source: access.ref.key, related: [] },
+        { kind: "reply", entry: "second", source: access.ref.key, related: [] },
+      ],
       drafts: [],
     } satisfies BriefAppsResult),
   );
@@ -7097,6 +7108,17 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
   await excerpt.click();
   expect(entry.open).toBe(true);
   expect(entry.textContent?.match(/Could you take a look/g)).toHaveLength(1);
+  const second = page.getByText("Another request", { exact: true }).first();
+  await expect.element(second).toBeVisible();
+  await page.viewport(760, 500);
+  await expect.element(second).not.toBeVisible();
+  const back = page.elementLocator(entry).getByText("Back", { exact: true });
+  await expect.element(back).toBeVisible();
+  await back.click();
+  expect(entry.open).toBe(false);
+  await expect.element(second).toBeVisible();
+  await excerpt.click();
+  expect(entry.open).toBe(true);
   expect(read).toHaveBeenCalledExactlyOnceWith({
     id: BOT_ID,
     revision: 1,

@@ -284,11 +284,10 @@ export function BriefReply({
               </>
             }
             expand={
-              <ChevronDownIcon
-                aria-hidden
-                size={14}
-                className="ms-auto shrink-0 group-open:rotate-180"
-              />
+              <span className="ms-auto inline-flex shrink-0 items-center gap-1">
+                <span data-brief-back>{gt("Back")}</span>
+                <ChevronDownIcon aria-hidden size={14} className="group-open:rotate-180" />
+              </span>
             }
           />
         </summary>
