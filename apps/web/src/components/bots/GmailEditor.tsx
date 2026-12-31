@@ -103,7 +103,7 @@ export function GmailEditor({
               <button
                 type="button"
                 disabled={pending}
-                className="flex cursor-pointer items-center gap-2.25 text-start text-caption wrap-anywhere"
+                className="flex cursor-pointer items-center gap-2.25 text-start text-sm wrap-anywhere"
                 onClick={() => showDetails(true)}
               >
                 <AppMark app="gmail" size={18} />

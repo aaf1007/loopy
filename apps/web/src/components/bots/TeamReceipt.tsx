@@ -194,6 +194,9 @@ export function TeamReceipt({
       )}
       {job.review && (
         <div data-chat-reply="">
+          {job.replyDraft?.mail && job.replyDraft.mail.state !== "review" && (
+            <p className="messenger-note mb-1">{gt("Team summary before approval")}</p>
+          )}
           <p className="chat-markdown whitespace-pre-wrap">{job.review}</p>
         </div>
       )}

@@ -1236,6 +1236,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
   > textarea {
+    font-weight: 420;
     min-height: 59px;
     max-height: 215px;
     resize: vertical;
@@ -2104,6 +2105,10 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   margin-block: 11px 13px;
   color: var(--chat-ink);
   overflow-wrap: anywhere;
+  &:has(> .team-mail, > details) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .team-pill {
     display: inline-flex;
     justify-content: center;

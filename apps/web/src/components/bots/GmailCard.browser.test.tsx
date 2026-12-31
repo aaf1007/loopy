@@ -37,6 +37,8 @@ it.each(["send", "saveDraft"] as const)(
     const unknown = { envelope, state: "unknown" as const };
     await screen.rerender(<GmailCard {...props} delivery={unknown} />);
     await expect.element(screen.getByText(/No confirmation/)).toBeVisible();
+    await expect.element(screen.getByText(envelope.to)).toBeVisible();
+    await expect.element(screen.getByText(props.text)).toBeVisible();
     await expect.element(submit).not.toBeInTheDocument();
     await screen.rerender(<GmailCard {...props} delivery={{ envelope, state: "confirmed" }} />);
     await expect.element(submit).not.toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { canDeliver, type GmailAccount } from "@t3tools/client-runtime/bot-jobs";
 import type { GmailDelivery } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CheckCheckIcon, CircleAlertIcon, ClockIcon } from "lucide-react";
+import { CheckCheckIcon, ChevronDownIcon, CircleAlertIcon, ClockIcon } from "lucide-react";
 import { AppMark } from "./AppMark";
 
 export function GmailCard({
@@ -44,22 +44,34 @@ export function GmailCard({
       <p dir="auto">{text}</p>
     </div>
   );
-  if (state !== "review") {
-    const confirmed = state === "confirmed";
-    const Icon = confirmed ? CheckCheckIcon : pending ? ClockIcon : CircleAlertIcon;
+  if (state === "unknown") {
+    const Icon = pending ? ClockIcon : CircleAlertIcon;
     return (
-      <details className="max-w-full">
-        <summary className="team-discarded cursor-pointer" aria-live="polite">
-          <Icon size={15} />
-          {confirmed
-            ? sending
-              ? gt("Email sent.")
-              : gt("Draft saved in Gmail.")
-            : pending
+      <div className="team-mail">
+        <div className="flex items-center gap-2.25" role="status">
+          <Icon className="shrink-0" size={17} />
+          <strong>
+            {pending
               ? sending
                 ? gt("Sending…")
                 : gt("Saving…")
               : gt("No confirmation. Check Gmail before trying again.")}
+          </strong>
+        </div>
+        {body}
+      </div>
+    );
+  }
+  if (state === "confirmed") {
+    return (
+      <details className="group max-w-full">
+        <summary
+          className="flex cursor-pointer items-center gap-1.75 text-caption font-medium"
+          aria-live="polite"
+        >
+          <CheckCheckIcon size={15} className="text-(--chat-green)" />
+          {sending ? gt("Email sent.") : gt("Draft saved in Gmail.")}
+          <ChevronDownIcon className="text-(--chat-sub) group-open:rotate-180" size={13} />
         </summary>
         <div className="mt-2 w-115 max-w-full">{body}</div>
       </details>
