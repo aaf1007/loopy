@@ -14492,5 +14492,12 @@
   "5ae5cd7c3a4c6548": "Revisa lo que se compartirá. El modelo no recibirá nada hasta que lo apruebes.",
   "04fbf2918bcedb32": "Revisa lo que se comparte en un proyecto antes de que empiece el agente de programación.",
   "3cf80363eacec0a4": "Preguntar al equipo",
-  "382ab15070df1b59": "Finaliza o detén esta tarea para empezar otra."
+  "382ab15070df1b59": "Finaliza o detén esta tarea para empezar otra.",
+  "b13879137a67218f": "{count, plural, one {{count} integrante} other {{count} integrantes}}",
+  "a300eb2ca565bde6": "Revisando resultados",
+  "57736167481c09ac": "Resultados parciales",
+  "3b08c94d42839d05": "Pide a {names} que se ocupen de esto.",
+  "8abc6f9de989bd5e": "Solo pasaré a {names} las tareas que revisaste y traeré los resultados aquí.",
+  "b2cedcb3aa6b0511": "{count, plural, one {{count} integrante terminó} other {{count} integrantes terminaron}}",
+  "1dfb561514a042ec": "Detener revisión"
 }

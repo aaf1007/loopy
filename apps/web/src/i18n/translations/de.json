@@ -14497,5 +14497,12 @@
   "5ae5cd7c3a4c6548": "Prüfe die Vorschau. Erst nach deiner Zustimmung erhält das Modell die Inhalte.",
   "04fbf2918bcedb32": "Prüfe, was im Projekt geteilt wird, bevor ein Programmieragent beginnt.",
   "3cf80363eacec0a4": "Team fragen",
-  "382ab15070df1b59": "Beende oder stoppe diese Aufgabe, bevor du eine neue startest."
+  "382ab15070df1b59": "Beende oder stoppe diese Aufgabe, bevor du eine neue startest.",
+  "b13879137a67218f": "{count, plural, one {{count} Teammitglied} other {{count} Teammitglieder}}",
+  "a300eb2ca565bde6": "Ergebnisse werden geprüft",
+  "57736167481c09ac": "Teilergebnisse",
+  "3b08c94d42839d05": "Bitte {names}, sich darum zu kümmern.",
+  "8abc6f9de989bd5e": "Ich gebe {names} nur die von dir geprüften Aufträge und zeige die Ergebnisse hier.",
+  "b2cedcb3aa6b0511": "{count, plural, one {{count} Teammitglied ist fertig} other {{count} Teammitglieder sind fertig}}",
+  "1dfb561514a042ec": "Prüfung stoppen"
 }

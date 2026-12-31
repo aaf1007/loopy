@@ -14506,5 +14506,12 @@
   "5ae5cd7c3a4c6548": "Preview what will be shared. The model won’t receive anything until you approve.",
   "04fbf2918bcedb32": "Review what goes into a project before a coding agent starts.",
   "3cf80363eacec0a4": "Ask the team",
-  "382ab15070df1b59": "Finish or stop this task to start another."
+  "382ab15070df1b59": "Finish or stop this task to start another.",
+  "b13879137a67218f": "{count, plural, one {{count} teammate} other {{count} teammates}}",
+  "a300eb2ca565bde6": "Checking results",
+  "57736167481c09ac": "Partial results",
+  "3b08c94d42839d05": "Ask {names} to work on this.",
+  "8abc6f9de989bd5e": "I’ll give {names} just the briefs you reviewed, then bring the results here.",
+  "b2cedcb3aa6b0511": "{count, plural, one {{count} teammate finished} other {{count} teammates finished}}",
+  "1dfb561514a042ec": "Stop check"
 }

@@ -14504,5 +14504,12 @@
   "5ae5cd7c3a4c6548": "Förhandsgranska det som ska delas. Modellen får inget förrän du godkänner.",
   "04fbf2918bcedb32": "Granska vad som delas med projektet innan kodagenten börjar.",
   "3cf80363eacec0a4": "Fråga teamet",
-  "382ab15070df1b59": "Slutför eller stoppa uppgiften innan du startar en annan."
+  "382ab15070df1b59": "Slutför eller stoppa uppgiften innan du startar en annan.",
+  "b13879137a67218f": "{count, plural, one {{count} teammedlem} other {{count} teammedlemmar}}",
+  "a300eb2ca565bde6": "Granskar resultat",
+  "57736167481c09ac": "Delresultat",
+  "3b08c94d42839d05": "Be {names} ta hand om det här.",
+  "8abc6f9de989bd5e": "Jag ger {names} bara de uppdrag du granskat och visar resultaten här.",
+  "b2cedcb3aa6b0511": "{count, plural, one {{count} teammedlem är klar} other {{count} teammedlemmar är klara}}",
+  "1dfb561514a042ec": "Stoppa granskning"
 }

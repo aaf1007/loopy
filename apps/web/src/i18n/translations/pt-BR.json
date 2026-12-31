@@ -14497,5 +14497,12 @@
   "5ae5cd7c3a4c6548": "Confira o que será compartilhado. O modelo só receberá os dados após sua aprovação.",
   "04fbf2918bcedb32": "Revise o que vai para o projeto antes de o agente de código começar.",
   "3cf80363eacec0a4": "Perguntar à equipe",
-  "382ab15070df1b59": "Conclua ou pare esta tarefa para iniciar outra."
+  "382ab15070df1b59": "Conclua ou pare esta tarefa para iniciar outra.",
+  "b13879137a67218f": "{count, plural, one {{count} integrante} other {{count} integrantes}}",
+  "a300eb2ca565bde6": "Verificando resultados",
+  "57736167481c09ac": "Resultados parciais",
+  "3b08c94d42839d05": "Peça a {names} para cuidar disso.",
+  "8abc6f9de989bd5e": "Vou passar a {names} só as tarefas que você revisou e trazer os resultados para cá.",
+  "b2cedcb3aa6b0511": "{count, plural, one {{count} integrante concluiu} other {{count} integrantes concluíram}}",
+  "1dfb561514a042ec": "Parar verificação"
 }
