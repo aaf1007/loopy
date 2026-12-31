@@ -30,6 +30,7 @@ export type MemoryAction = "remember" | "forget" | "restore";
 export type TeamChat = {
   teamItems?: readonly TeamItem[];
   teamRequest?: { ask: (() => void) | undefined };
+  removedNote?: string | null;
   recordNote?: (version: string, action: MemoryAction) => void;
   ref: ScopedThreadRef;
   title: string;

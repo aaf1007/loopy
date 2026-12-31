@@ -49,7 +49,6 @@ export function BotMemory({
   );
   const [quickNote, setQuickNote] = useState<NoteDraft | null>(null);
   const { draft, setDraft } = editor ?? { draft: quickNote, setDraft: setQuickNote };
-  const [removed, setRemoved] = useState<string | null>(null);
   const { save, saving, error } = useBotWrite(environmentId);
   async function apply(change: BotMemoryChange) {
     const result = await save({
@@ -64,7 +63,6 @@ export function BotMemory({
       conversation?.recordNote?.(result.noteVersion, "remember");
     else if (change.action === "forget" || change.action === "restore")
       conversation?.recordNote?.(change.version, change.action);
-    setRemoved(change.action === "forget" ? change.version : null);
     setDraft(null);
   }
   const projectName = (id: ProjectId | null) =>
@@ -203,7 +201,6 @@ export function BotMemory({
           now={now}
           profile={document}
           saving={saving}
-          removed={removed}
           add={() => setDraft({ text: "", projectId: conversation.projectId ?? null })}
           review={() => openBotPanel({ ...target, tab: "memory" })}
           change={(change) => void apply(change)}

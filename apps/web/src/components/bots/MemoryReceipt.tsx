@@ -52,6 +52,7 @@ export function useMemoryReceipt(
   };
   return {
     record,
+    removedNote: note?.status === "archived" ? note.version : null,
     receipt:
       profile && note && name ? (
         <>

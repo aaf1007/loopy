@@ -1114,9 +1114,13 @@ it.each(["project", "personal", "all chats"])(
     const writes: BotWrite[] = [];
     const noteVersion = "fe0111ac-83fb-4fdf-aaf5-3754d9efdf2a";
     const updated = Promise.withResolvers<BotDirectory>();
+    const removed = Promise.withResolvers<BotDirectory>();
+    const restored = Promise.withResolvers<BotDirectory>();
     using _directory = answerRpc(WS_METHODS.botsSubscribe, () =>
       Stream.succeed({ bots: [lead], connectors: [] } satisfies BotDirectory).pipe(
         Stream.concat(Stream.fromEffect(Effect.promise(() => updated.promise))),
+        Stream.concat(Stream.fromEffect(Effect.promise(() => removed.promise))),
+        Stream.concat(Stream.fromEffect(Effect.promise(() => restored.promise))),
         Stream.concat(Stream.never),
       ),
     );
@@ -1132,7 +1136,7 @@ it.each(["project", "personal", "all chats"])(
                 id: noteVersion,
                 version: noteVersion,
                 projectId: scope === "project" ? PROJECT_ID : null,
-                status: "active" as const,
+                status: writes.length === 2 ? ("archived" as const) : ("active" as const),
                 sourceThreadId: thread.id,
                 text: "Check captions first.",
                 updatedAt: "2026-12-30T11:00:00Z",
@@ -1145,7 +1149,7 @@ it.each(["project", "personal", "all chats"])(
     using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
     using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
       writes.push(input);
-      return Effect.succeed({ id: lead.id, revision: lead.revision + 1, noteVersion });
+      return Effect.succeed({ id: lead.id, revision: lead.revision + writes.length, noteVersion });
     });
     await using _app = await renderApp(`/${ENVIRONMENT_ID}/${thread.id}`);
     await chatTools().click();
@@ -1182,6 +1186,31 @@ it.each(["project", "personal", "all chats"])(
         },
       },
     ]);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await vi.waitFor(() =>
+      expect(writes[1]).toMatchObject({
+        revision: 2,
+        change: { action: "forget", version: noteVersion },
+      }),
+    );
+    await act(() => removed.resolve({ bots: [{ ...lead, revision: 3 }], connectors: [] }));
+    const undo = page.getByRole("button", { name: "Undo removal", exact: true });
+    await expect.element(undo).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
+    if (personal)
+      await expect
+        .element(page.getByRole("button", { name: "Saved notes" }))
+        .not.toBeInTheDocument();
+    await undo.click();
+    await vi.waitFor(() =>
+      expect(writes[2]).toMatchObject({
+        revision: 3,
+        change: { action: "restore", version: noteVersion },
+      }),
+    );
+    await act(() => restored.resolve({ bots: [{ ...lead, revision: 4 }], connectors: [] }));
+    await expect.element(undo).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   },
 );
 

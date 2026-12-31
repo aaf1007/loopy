@@ -10,7 +10,6 @@ export function ProfileMemory({
   now,
   profile,
   saving,
-  removed,
   add,
   review,
   change,
@@ -19,7 +18,6 @@ export function ProfileMemory({
   now: number;
   profile: BotDocument;
   saving: boolean;
-  removed: string | null;
   add: () => void;
   review: () => void;
   change: (change: BotMemoryChange) => void;
@@ -30,7 +28,7 @@ export function ProfileMemory({
   const notes = profile.notes.filter((note) => !note.projectId || note.projectId === projectId);
   const active = notes.filter((note) => note.status === "active");
   const pending = notes.some((note) => note.status === "suggested");
-  const lastRemoval = receiptNote(profile.notes, removed, projectId);
+  const lastRemoval = receiptNote(profile.notes, conversation.removedNote ?? null, projectId);
   const undo = lastRemoval?.status === "archived" ? lastRemoval : null;
   return (
     <>
@@ -54,7 +52,7 @@ export function ProfileMemory({
             {active
               .filter((note) => note.projectId === scope)
               .map((note) => (
-                <div className="flex items-start gap-2 p-2.25" key={note.version}>
+                <div className="flex items-start gap-1 px-2.25 py-2" key={note.version}>
                   <button
                     type="button"
                     className="min-w-0 flex-1 cursor-pointer text-start"
@@ -66,7 +64,7 @@ export function ProfileMemory({
                     >
                       {note.text}
                     </span>
-                    <span className="mt-1 block text-xs text-(--chat-sub)">
+                    <span className="mt-1.5 block text-xs text-(--chat-sub)">
                       {note.expiresAt && Date.parse(note.expiresAt) <= now
                         ? gt("Expired")
                         : note.use === "always"
@@ -76,7 +74,7 @@ export function ProfileMemory({
                   </button>
                   <button
                     type="button"
-                    className="messenger-icon"
+                    className="messenger-icon memory-remove"
                     disabled={saving}
                     aria-label={gt("Remove note")}
                     onClick={() => change({ action: "forget", version: note.version })}
@@ -98,7 +96,7 @@ export function ProfileMemory({
       {undo && (
         <button
           type="button"
-          className="profile-action"
+          className="flex items-center justify-center gap-1.75 text-caption text-(--chat-sub) enabled:cursor-pointer enabled:hover:text-(--chat-ink)"
           disabled={saving}
           onClick={() => change({ action: "restore", version: undo.version })}
         >

@@ -4917,6 +4917,7 @@ export default function ChatView(props: ChatViewProps) {
               },
             })}
           conversation={{
+            removedNote: memory.removedNote,
             recordNote: memory.record,
             teamItems: team.items,
             ...(team.button && { teamRequest: team.button }),
