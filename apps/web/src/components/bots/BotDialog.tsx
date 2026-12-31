@@ -322,7 +322,7 @@ function BotEditor({
           },
         ] as const);
   function done() {
-    if (lead)
+    if (lead && !target.docked)
       openBotPanel({
         environmentId,
         teamFor: lead.id,

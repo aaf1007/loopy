@@ -14291,5 +14291,9 @@
   "a6d5c017219b660f": "Rename chat",
   "5cc34d69151829fc": "{count, plural, one {{count} subagent working} other {{count} subagents working}}",
   "198bc797ded08065": "Chats with {name}",
-  "b04d9d446bf1a009": "Continue fresh"
+  "b04d9d446bf1a009": "Continue fresh",
+  "ef62c2d0687209e8": "{name}’s team",
+  "a882288fa121f633": "Lead",
+  "f15b04c19bc55659": "These teammates work only for {name}. Each has private memory and chats.",
+  "da9a6504317439bc": "Teammates"
 }

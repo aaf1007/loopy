@@ -14282,5 +14282,9 @@
   "a6d5c017219b660f": "Chat umbenennen",
   "5cc34d69151829fc": "{count, plural, one {{count} Unteragent arbeitet} other {{count} Unteragenten arbeiten}}",
   "198bc797ded08065": "Chats mit {name}",
-  "b04d9d446bf1a009": "In neuer Sitzung fortfahren"
+  "b04d9d446bf1a009": "In neuer Sitzung fortfahren",
+  "ef62c2d0687209e8": "Team von {name}",
+  "a882288fa121f633": "Leitung",
+  "f15b04c19bc55659": "Diese Teammitglieder arbeiten nur für {name}. Jedes hat einen eigenen privaten Speicher und eigene Chats.",
+  "da9a6504317439bc": "Teammitglieder"
 }

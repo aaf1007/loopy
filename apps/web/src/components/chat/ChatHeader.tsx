@@ -332,6 +332,7 @@ export const ChatHeader = memo(function ChatHeader({
           <TeamButton
             environmentId={activeThreadEnvironmentId}
             leadId={person.id}
+            thread={activeThreadRef}
             {...(codingAgent && activeProject && { projectId: activeProject.id })}
             labeled
           />

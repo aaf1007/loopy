@@ -14282,5 +14282,9 @@
   "a6d5c017219b660f": "Renommer la discussion",
   "5cc34d69151829fc": "{count, plural, one {{count} sous-agent actif} other {{count} sous-agents actifs}}",
   "198bc797ded08065": "Discussions avec {name}",
-  "b04d9d446bf1a009": "Continuer dans une nouvelle session"
+  "b04d9d446bf1a009": "Continuer dans une nouvelle session",
+  "ef62c2d0687209e8": "Équipe de {name}",
+  "a882288fa121f633": "Responsable",
+  "f15b04c19bc55659": "Ces membres travaillent uniquement pour {name}. Chacun a sa mémoire et ses discussions privées.",
+  "da9a6504317439bc": "Membres"
 }

@@ -1125,3 +1125,122 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     margin-top: 2px;
   }
 }
+
+[data-messenger="shell"] {
+  &:has([data-chat-panel][data-overlay]) [data-sidebar-control] {
+    display: none;
+  }
+  .messenger-team[aria-pressed="true"] {
+    background: var(--chat-tile);
+  }
+  [data-chat-panel] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: clamp(330px, 29vw, 416px);
+    border-inline-start: 1px solid var(--chat-line);
+    background: var(--chat-wall);
+    color: var(--chat-ink);
+    container: chat-panel / inline-size;
+    @media (width < 1050px) {
+      width: clamp(301px, 44vw, 390px);
+    }
+    &[data-overlay] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      z-index: 35;
+      border: 0;
+      .messenger-panel-bar {
+        padding-left: max(18px, var(--workspace-controls-left));
+      }
+    }
+    h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .messenger-icon {
+      width: 32px;
+      height: 32px;
+      background: var(--chat-tile);
+      &:hover {
+        background: var(--chat-press);
+      }
+    }
+    svg {
+      flex: none;
+      stroke-width: 1.65;
+    }
+  }
+}
+.messenger-panel-bar {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding-inline: 18px 14px;
+  min-height: var(--workspace-topbar-height);
+  -webkit-app-region: drag;
+}
+.messenger-panel-body {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--chat-line) transparent;
+  padding: 0 18px 23px;
+  .team-owner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 10px 0 12px;
+  }
+  h3 {
+    border-top: 1px solid var(--chat-line);
+    margin: 16px 0 1px;
+    padding: 14px 0 6px;
+    font-weight: 650;
+    letter-spacing: -0.15px;
+    span {
+      margin-inline-start: 2px;
+      color: var(--chat-faint);
+      font-weight: 450;
+      font-size: 0.75rem;
+    }
+  }
+  .team-person {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 -5px 1px -8px;
+    .messenger-list-item {
+      min-width: 0;
+      padding: 10px 8px;
+      > svg:last-child {
+        color: var(--chat-faint);
+      }
+    }
+    .messenger-menu-detail {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.75rem;
+      color: var(--chat-faint);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+  }
+  .add-person {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 11px 3px;
+    cursor: pointer;
+    color: var(--chat-sub);
+    font-size: 0.8125rem;
+    &:hover {
+      color: var(--chat-ink);
+    }
+  }
+}

@@ -121,6 +121,7 @@ const makeServerConfig = (
     issues?: boolean;
     bots?: boolean;
     botProjectChats?: boolean;
+    botTeams?: boolean;
     threadLeads?: boolean;
     botBrief?: boolean;
     briefApps?: boolean;
@@ -139,6 +140,7 @@ const makeServerConfig = (
         issues: capabilities.issues ?? false,
         bots: capabilities.bots ?? false,
         botProjectChats: capabilities.botProjectChats ?? false,
+        botTeams: capabilities.botTeams ?? false,
         threadLeads: capabilities.threadLeads ?? false,
         botBrief: capabilities.botBrief ?? false,
         briefApps: capabilities.briefApps ?? false,
@@ -674,6 +676,7 @@ export function installFakeEnvironment(
     /** Serves these bots, and the No project folder their Homes live in. */
     readonly bots?: BotDirectory;
     readonly botProjectChats?: boolean;
+    readonly botTeams?: boolean;
     readonly botBrief?: boolean;
     readonly briefApps?: boolean;
     readonly briefGoogle?: boolean;
@@ -705,6 +708,7 @@ export function installFakeEnvironment(
       issues: fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       bots: bots !== undefined,
       botProjectChats: options?.botProjectChats === true,
+      botTeams: options?.botTeams === true,
       threadLeads: options?.leads !== undefined,
       botBrief: options?.botBrief === true,
       briefApps: options?.briefApps === true,

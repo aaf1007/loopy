@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
@@ -13,6 +14,7 @@ import { useLocation, useRouter, type AnyRouter } from "@tanstack/react-router";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useQuietThreadShell, useServerConfigs } from "../state/entities";
 import { ChatDirectory } from "./bots/ChatDirectory";
+import { useChatPanel } from "./bots/chatDock";
 import { showProjectsAtom } from "./bots/botPanel";
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -410,15 +412,22 @@ export function AppSidebarLayout({
   const projects = useAtomValue(showProjectsAtom);
   const configs = useServerConfigs();
   const shell = useQuietThreadShell(shownTarget?.kind === "server" ? shownTarget.threadRef : null);
-  const draftBot = useComposerDraftStore((store) =>
+  const draft = useComposerDraftStore((store) =>
     shownTarget?.kind === "draft"
-      ? store.getDraftSession(shownTarget.draftId)?.bot
-      : shownTarget && store.getDraftSessionByRef(shownTarget.threadRef)?.bot,
+      ? store.getDraftSession(shownTarget.draftId)
+      : shownTarget && store.getDraftSessionByRef(shownTarget.threadRef),
+  );
+  const panel = useChatPanel(
+    shownTarget?.kind === "server"
+      ? shownTarget.threadRef
+      : draft
+        ? scopeThreadRef(draft.environmentId, draft.threadId)
+        : null,
   );
   const messenger =
     showSidebar &&
     !projects &&
-    !!(shell?.bot ?? draftBot) &&
+    !!(shell?.bot ?? draft?.bot) &&
     [...configs.values()].some((config) => config.environment.capabilities.botProjectChats);
   const windowBar = showSidebar && shownTarget !== null && !messenger;
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
@@ -470,6 +479,7 @@ export function AppSidebarLayout({
         )}
         hasWindowBar={windowBar}
         messenger={messenger}
+        messengerDocked={!!panel}
         data-messenger={messenger ? "shell" : undefined}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"

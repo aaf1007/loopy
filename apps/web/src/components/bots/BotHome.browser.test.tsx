@@ -329,6 +329,52 @@ it("changes bot grouping in Appearance and keeps a hidden chat open", async () =
   }
 });
 
+it("keeps a private team beside its chat and covers only the narrow layout", async () => {
+  const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
+  const member = {
+    ...lead,
+    name: "Scout",
+    id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
+    membership: { leadId: lead.id, role: "Testing" },
+  };
+  using _environment = installFakeEnvironment([projectWork], {
+    bots: {
+      bots: [lead],
+      connectors: [],
+      teammates: [
+        member,
+        {
+          ...member,
+          name: "Other",
+          id: "ba062440-ac81-4dfe-a23c-d0a691c60cf7",
+          membership: { leadId: member.id, role: "Review" },
+        },
+      ],
+    },
+    botProjectChats: true,
+    botTeams: true,
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const toggle = page.getByRole("button", { name: "Team", exact: true });
+  const panel = page.getByRole("complementary", { name: "Bolt’s team" });
+  await toggle.click();
+  await expect.element(panel.getByRole("button", { name: "Manage Scout" })).toBeVisible();
+  await expect.element(panel.getByText("Other")).not.toBeInTheDocument();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  await page.viewport(800, 790);
+  await expect.element(panel).not.toHaveAttribute("data-overlay");
+  await page.viewport(480, 790);
+  await expect.element(panel).toHaveAttribute("data-overlay", "true");
+  await expect
+    .element(page.getByRole("button", { name: "Toggle main sidebar" }))
+    .not.toBeInTheDocument();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(toggle).toBeVisible();
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  expect(dispatchedCommands().filter((command) => command.type !== "thread.visit")).toEqual([]);
+});
+
 it("opens independent project drafts for one coding agent without starting work", async () => {
   const initial = useComposerDraftStore.getState();
   using _store = { [Symbol.dispose]: () => useComposerDraftStore.setState(initial, true) };

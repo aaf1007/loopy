@@ -30,6 +30,7 @@ export type BotPanel = {
   newChatFor?: string;
   teamFor?: string;
   memberOf?: string;
+  docked?: boolean;
   projectId?: ProjectId;
   threadId?: ThreadId;
   draftId?: DraftId;

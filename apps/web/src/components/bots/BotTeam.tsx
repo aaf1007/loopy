@@ -1,10 +1,17 @@
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
-import type { BotSummary, EnvironmentId, ProjectId, Teammate } from "@t3tools/contracts";
+import type {
+  BotSummary,
+  EnvironmentId,
+  ProjectId,
+  ScopedThreadRef,
+  Teammate,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { MessageCircleIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 import { useEnvironment } from "~/state/environments";
 import { Button } from "../ui/button";
 import { DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
+import { activeTeam, useChatPanel, showChatPanel, closeChatPanel } from "./chatDock";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel, type BotPanel } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
@@ -12,27 +19,39 @@ import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 export function TeamButton({
   environmentId,
   leadId: identityId,
+  thread,
   labeled = false,
   projectId,
 }: {
   environmentId: EnvironmentId;
   leadId: string;
+  thread?: ScopedThreadRef;
   labeled?: boolean;
   projectId?: ProjectId;
 }) {
   const gt = useGT();
+  const dock = useChatPanel(thread ?? null);
   const teams = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botTeams;
   const { data, manage } = useBots(environmentId, teams === true);
   const leadId = chatIdentity(data, identityId)?.membership?.leadId ?? identityId;
   if (!teams || !manage || !data?.bots.some((bot) => bot.id === leadId && bot.enabled)) return null;
-  const faces = data.teammates
-    ?.filter((member) => member.membership.leadId === leadId && member.enabled)
-    .slice(0, 3);
+  const faces = activeTeam(data.teammates, leadId).slice(0, 3);
+  const selected = dock?.kind === "team" && dock.leadId === leadId;
   const open = () =>
-    openBotPanel({ environmentId, teamFor: leadId, ...(projectId && { projectId }) });
+    thread
+      ? selected
+        ? closeChatPanel()
+        : showChatPanel(thread, { kind: "team", leadId })
+      : openBotPanel({ environmentId, teamFor: leadId, ...(projectId && { projectId }) });
   if (labeled)
     return (
-      <button type="button" className="messenger-team" aria-label={gt("Team")} onClick={open}>
+      <button
+        type="button"
+        className="messenger-team"
+        aria-pressed={selected}
+        aria-label={gt("Team")}
+        onClick={open}
+      >
         {faces?.length ? (
           <span className="flex -space-x-0.5">
             {faces.map((member) => (

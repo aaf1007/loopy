@@ -192,6 +192,7 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
 function SidebarProvider({
   hasWindowBar = false,
   messenger = false,
+  messengerDocked = false,
   defaultOpen = true,
   storageKey,
   className,
@@ -201,10 +202,15 @@ function SidebarProvider({
 }: React.ComponentProps<"div"> & {
   hasWindowBar?: boolean;
   messenger?: boolean;
+  messengerDocked?: boolean;
   defaultOpen?: boolean;
   storageKey?: string;
 }) {
-  const query = messenger ? MESSENGER_MOBILE_QUERY : SIDEBAR_MOBILE_QUERY;
+  const query = !messenger
+    ? SIDEBAR_MOBILE_QUERY
+    : messengerDocked
+      ? "(max-width: 1049px)"
+      : MESSENGER_MOBILE_QUERY;
   const isMobile = useMediaQuery(query);
   const [store] = React.useState(() => createSidebarOpenStore(defaultOpen, storageKey));
   const { open, openMobile } = React.useSyncExternalStore(

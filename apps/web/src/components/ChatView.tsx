@@ -3,6 +3,8 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
+import { ChatPanel } from "./bots/ChatPanel";
+import { useChatPanel } from "./bots/chatDock";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
@@ -784,6 +786,8 @@ export default function ChatView(props: ChatViewProps) {
   }, [isWorkspaceFileDragActive]);
   const tiled = use(TiledThreadContext);
   const messengerShell = useMessengerShell();
+  const dock = useChatPanel(routeThreadRef);
+  const dockOverlay = useMediaQuery("(max-width: 647px)") || tiled;
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);
   const prefersPlanSidebarSheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY) || tiled;
@@ -3878,6 +3882,7 @@ export default function ChatView(props: ChatViewProps) {
   ) : null;
   const messengerHeader =
     messengerShell && !embedded && !headerParentThreadLink && !!(homeIdentity || messengerAgent);
+  const chatPanel = messengerHeader && !backgroundThread ? dock : null;
   const panelToggleControlProps = {
     showTerminalControl: !botSelection,
     terminalAvailable: activeProject !== null && terminalAccess !== "hidden",
@@ -3942,7 +3947,7 @@ export default function ChatView(props: ChatViewProps) {
         data-conversation-layout={conversationLayout ? "" : undefined}
         data-bot-home={botSelection?.home ? "" : undefined}
         data-bot-chat={botSelection?.home || messengerAgent ? "" : undefined}
-        inert={rightPanelMaximized}
+        inert={rightPanelMaximized || (!!chatPanel && dockOverlay)}
         onMouseUp={preventMiddleClickPasteOutsideEditable}
       >
         {embedded ? null : (
@@ -4688,6 +4693,15 @@ export default function ChatView(props: ChatViewProps) {
         )}
       </div>
 
+      {chatPanel && (
+        <ChatPanel
+          key={routeThreadKey}
+          panel={chatPanel}
+          overlay={dockOverlay}
+          environmentId={environmentId}
+          projectId={messengerAgent ? activeProject?.id : undefined}
+        />
+      )}
       {rightPanelPresent && activeThreadRef && !embedded ? (
         <ChatRightPanel
           sheet={shouldUsePlanSidebarSheet}

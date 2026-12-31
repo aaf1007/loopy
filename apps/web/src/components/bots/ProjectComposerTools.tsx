@@ -1,3 +1,6 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { useMessengerShell } from "../ui/sidebar";
+import { showChatPanel } from "./chatDock";
 import { useEnvironment } from "~/state/environments";
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
@@ -39,6 +42,7 @@ export function ProjectComposerTools({
   const { data, manage } = useBots(environmentId, !!project.botId);
   const bot = manage && chatIdentity(data, project.botId);
   const teams = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botTeams;
+  const messenger = useMessengerShell();
   const attach = gt("Attach files");
   if (!bot && !project.offerFix && !controls) {
     if (!onAttach) return null;
@@ -99,11 +103,16 @@ export function ProjectComposerTools({
           teams && (
             <MenuItem
               onClick={() =>
-                openBotPanel({
-                  environmentId,
-                  teamFor: bot.membership?.leadId ?? bot.id,
-                  ...(projectId && { projectId }),
-                })
+                messenger
+                  ? showChatPanel(scopeThreadRef(environmentId, threadId), {
+                      kind: "team",
+                      leadId: bot.membership?.leadId ?? bot.id,
+                    })
+                  : openBotPanel({
+                      environmentId,
+                      teamFor: bot.membership?.leadId ?? bot.id,
+                      ...(projectId && { projectId }),
+                    })
               }
             >
               <UsersRoundIcon />

@@ -14289,5 +14289,9 @@
   "a6d5c017219b660f": "Byt namn på chatt",
   "5cc34d69151829fc": "{count, plural, one {{count} underagent arbetar} other {{count} underagenter arbetar}}",
   "198bc797ded08065": "Chattar med {name}",
-  "b04d9d446bf1a009": "Fortsätt i en ny session"
+  "b04d9d446bf1a009": "Fortsätt i en ny session",
+  "ef62c2d0687209e8": "Teamet för {name}",
+  "a882288fa121f633": "Ledare",
+  "f15b04c19bc55659": "Teammedlemmarna arbetar bara för {name}. Var och en har ett eget privat minne och egna chattar.",
+  "da9a6504317439bc": "Teammedlemmar"
 }

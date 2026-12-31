@@ -14282,5 +14282,9 @@
   "a6d5c017219b660f": "Renomear conversa",
   "5cc34d69151829fc": "{count, plural, one {{count} subagente trabalhando} other {{count} subagentes trabalhando}}",
   "198bc797ded08065": "Conversas com {name}",
-  "b04d9d446bf1a009": "Continuar em nova sessão"
+  "b04d9d446bf1a009": "Continuar em nova sessão",
+  "ef62c2d0687209e8": "Equipe de {name}",
+  "a882288fa121f633": "Líder",
+  "f15b04c19bc55659": "Estes membros trabalham apenas para {name}. Cada um tem memória e conversas privadas.",
+  "da9a6504317439bc": "Membros"
 }
