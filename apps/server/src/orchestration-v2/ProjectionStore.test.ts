@@ -4098,6 +4098,53 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
+  it.effect(
+    "counts session occupancy after compaction without returning private or sibling events",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const sql = yield* SqlClient.SqlClient;
+        const threadId = ThreadId.make("lead");
+        const providerThreadId = ProviderThreadId.make("current");
+        const run = RunId.make("current-run");
+        const timestamp = "2026-07-16T00:00:00.000Z";
+        const message = encodeUnknownJsonString({ text: "日本語", attachments: [{}, {}] });
+        const tool = encodeUnknownJsonString({ output: "x".repeat(120000) });
+        const rows = [
+          [run, providerThreadId, "command_execution", tool],
+          [run, providerThreadId, "compaction", "{}"],
+          [run, null, "user_message", message],
+          [run, "sibling", "command_execution", tool],
+          ["earlier", providerThreadId, "command_execution", tool],
+          [run, providerThreadId, "system_notice", tool],
+          [run, providerThreadId, "command_execution", tool],
+        ] as const;
+        for (const [index, [runId, provider, type, body]] of rows.entries()) {
+          yield* sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, run_id, provider_thread_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES (
+            ${String(index)}, ${threadId}, ${runId}, ${provider}, ${index}, ${type}, 'completed', ${timestamp}, ${body}
+          )
+        `;
+        }
+        const input = { threadId, providerThreadId, runIds: [run] };
+        assert.deepEqual(yield* store.getSessionFootprint(input), {
+          bytes: Buffer.byteLength(message) + Buffer.byteLength(tool),
+          attachments: 2,
+          compactedAt: timestamp,
+        });
+        assert.deepEqual(
+          yield* store.getSessionFootprint({ ...input, threadId: ThreadId.make("other") }),
+          {
+            bytes: 0,
+            attachments: 0,
+            compactedAt: null,
+          },
+        );
+      }),
+  );
+
   it.effect("reads a fixed SQL turn-item window for long histories and repeated clients", () =>
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;

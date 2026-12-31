@@ -578,6 +578,14 @@ export interface ProjectionStoreV2Shape {
     options: ProjectionTimelinePageOptions,
   ) => Effect.Effect<ProjectionTimelinePage, ProjectionStoreV2Error>;
   readonly getMessageCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
+  readonly getSessionFootprint: (input: {
+    threadId: ThreadId;
+    providerThreadId: ProviderThreadId;
+    runIds: ReadonlyArray<RunId>;
+  }) => Effect.Effect<
+    { bytes: number; attachments: number; compactedAt: string | null },
+    ProjectionStoreV2Error
+  >;
   /** Bytes of tool output a transcript export is sure to hold, or 0 when it can fit in `limit`. */
   readonly getTranscriptByteFloor: (
     threadId: ThreadId,
@@ -6807,6 +6815,36 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         Effect.map((rows) => rows[0]?.count ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
+    // Keep long tool results in SQLite. Their encoded size includes framing overhead, which
+    // gives a conservative estimate for providers that do not report context usage.
+    const getSessionFootprint: ProjectionStoreV2Shape["getSessionFootprint"] = ({
+      threadId,
+      providerThreadId,
+      runIds,
+    }) =>
+      sql<{ bytes: number; attachments: number; compactedAt: string | null }>`
+      WITH session_runs AS (SELECT value FROM json_each(${encodeIdList(runIds)})),
+      boundary AS (
+        SELECT ordinal, updated_at FROM orchestration_v2_projection_turn_items
+        WHERE thread_id = ${threadId} AND run_id IN session_runs
+          AND (provider_thread_id IS NULL OR provider_thread_id = ${providerThreadId})
+          AND type = 'compaction' AND status = 'completed'
+        ORDER BY ordinal DESC LIMIT 1
+      )
+      SELECT COALESCE(SUM(octet_length(payload_json)), 0) AS bytes,
+        COALESCE(SUM(CASE WHEN type = 'user_message'
+          THEN json_array_length(payload_json, '$.attachments') ELSE 0 END), 0) AS attachments,
+        (SELECT updated_at FROM boundary) AS "compactedAt"
+      FROM orchestration_v2_projection_turn_items
+      WHERE thread_id = ${threadId} AND run_id IN session_runs
+        AND (provider_thread_id IS NULL OR provider_thread_id = ${providerThreadId})
+        AND ordinal > COALESCE((SELECT ordinal FROM boundary), -1)
+        AND type IN ('user_message', 'assistant_message', 'reasoning', 'command_execution',
+          'dynamic_tool', 'file_change', 'file_search', 'web_search', 'proposed_plan', 'subagent')
+    `.pipe(
+        Effect.map((rows) => rows[0]!),
+        Effect.mapError(controlReadError(threadId)),
+      );
     // Tool output reaches the export unchanged, so the bytes of its text, also inside a structured
     // result, are a floor for the export. Other stored bytes are not: decoding drops fields. A
     // rolled back run is the only way the export hides a tool row, and rows a fork inherits only
@@ -10043,6 +10081,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       getRunCardRecords: readOnReader(getRunCardRecords),
       isNodeStored: readOnReader(isNodeStored),
       getMessageCount: readOnReader(getMessageCount),
+      getSessionFootprint: readOnReader(getSessionFootprint),
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),
       getLiveDelegatedTasks: readOnReader(getLiveDelegatedTasks),
