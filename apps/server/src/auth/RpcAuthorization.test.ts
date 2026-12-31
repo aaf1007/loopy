@@ -1087,10 +1087,14 @@ it.effect.each([
 );
 
 it.effect(
-  "limits side transcripts and questions to operators who manage bots and can read threads",
+  "limits side transcripts, questions and sharing to operators who manage bots and can read threads",
   () =>
     Effect.gen(function* () {
-      const methods = [WS_METHODS.botsSidePost, WS_METHODS.botsSideFeed] as const;
+      const methods = [
+        WS_METHODS.botsSidePost,
+        WS_METHODS.botsSideFeed,
+        WS_METHODS.botsSideShare,
+      ] as const;
       const group = WsRpcGroup.omit(
         ...[...WsRpcGroup.requests.keys()].filter(
           (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof methods)[number]> =>
@@ -1115,7 +1119,8 @@ it.effect(
         text: "What did you find?",
       };
       const row = { ...input, sentAt: "2026-12-31T00:00:00.000Z", reply: null };
-      const handlers = Layer.merge(
+      const handlers = Layer.mergeAll(
+        group.toLayerHandler(WS_METHODS.botsSideShare, () => Effect.void),
         group.toLayerHandler(WS_METHODS.botsSidePost, () => Effect.succeed(row)),
         group.toLayerHandler(WS_METHODS.botsSideFeed, () =>
           Stream.succeed({ messages: [row], access: { mode: "progress" as const, turn: null } }),
@@ -1133,12 +1138,19 @@ it.effect(
         );
         const feed = client[WS_METHODS.botsSideFeed](target).pipe(Stream.runCollect);
         const post = client[WS_METHODS.botsSidePost]({ target, input });
+        const share = client[WS_METHODS.botsSideShare]({
+          target,
+          id: input.id,
+          text: "Send this.",
+        });
         if (missing === null) {
+          yield* share;
           expect(yield* post).toEqual(row);
           expect(yield* feed).toEqual([
             { messages: [row], access: { mode: "progress", turn: null } },
           ]);
         } else {
+          expect(yield* share.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
           expect(yield* post.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
           expect(yield* feed.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
         }

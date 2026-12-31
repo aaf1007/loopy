@@ -26,6 +26,7 @@ import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLe
 import {
   AssignmentChat,
   SideInput,
+  ShareSideMessage,
   SideExchange,
   SideSnapshot,
   BotConnector,
@@ -775,6 +776,7 @@ export const WS_METHODS = {
   botsLastTurn: "bots.lastTurn",
   botsSideFeed: "bots.sideFeed",
   botsSidePost: "bots.sidePost",
+  botsSideShare: "bots.sideShare",
   studioList: "studio.list",
   studioGet: "studio.get",
   studioAsk: "studio.ask",
@@ -2748,6 +2750,11 @@ const WsBotsSidePostRpc = Rpc.make(WS_METHODS.botsSidePost, {
   success: SideExchange,
   error: BotRpcError,
 });
+const WsBotsSideShareRpc = Rpc.make(WS_METHODS.botsSideShare, {
+  payload: ShareSideMessage,
+  success: Schema.Void,
+  error: BotRpcError,
+});
 const WsBotsLastTurnRpc = Rpc.make(WS_METHODS.botsLastTurn, {
   payload: BotTurnQuery,
   success: Schema.NullOr(BotTurnInfo),
@@ -3062,6 +3069,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsLastTurnRpc,
   WsBotsSideFeedRpc,
   WsBotsSidePostRpc,
+  WsBotsSideShareRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
   WsStudioAskRpc,
