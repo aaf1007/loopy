@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   ThreadId,
+  RunId,
   BotError,
   WS_METHODS,
   type CheckoutRun,
@@ -328,6 +329,46 @@ it("changes bot grouping in Appearance and keeps a hidden chat open", async () =
     );
   }
 });
+
+it.each([
+  { workRevision: 1, expected: false },
+  { workRevision: 2, expected: true },
+])(
+  "ties the composer update notice to changed instructions or authority (work revision $workRevision)",
+  async ({ workRevision, expected }) => {
+    const lead = {
+      ...scout(null),
+      kind: "coding" as const,
+      name: "Bolt",
+      revision: 2,
+      workRevision,
+      autoDelegate: false,
+    };
+    using _environment = installFakeEnvironment([projectWork], {
+      bots: { bots: [lead], connectors: [] },
+      botProjectChats: true,
+    });
+    const read = vi.fn(() =>
+      Effect.succeed({
+        id: lead.id,
+        runId: RunId.make("previous-turn"),
+        revision: 1,
+        versions: [],
+      }),
+    );
+    using _turn = answerRpc(WS_METHODS.botsLastTurn, read);
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+    await expect
+      .element(page.getByRole("button", { name: "Toggle terminal drawer" }))
+      .toBeVisible();
+    const notice = page.getByText("Updated for the next turn");
+    if (expected) await expect.element(notice).toBeVisible();
+    else {
+      expect(read).not.toHaveBeenCalled();
+      await expect.element(notice).not.toBeInTheDocument();
+    }
+  },
+);
 
 it("keeps a private team beside its chat and covers only the narrow layout", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };

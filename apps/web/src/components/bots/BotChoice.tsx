@@ -97,7 +97,9 @@ export function BotChoice({
       (item) => item.enabled && item.kind !== "bot" && (item.kind !== "coding" || projectId),
     ) ?? [];
   const bot = chatIdentity(data, selection?.id);
-  const changed = bot && initialRevision !== undefined && initialRevision < bot.revision;
+  const workRevision = bot?.workRevision ?? bot?.revision;
+  const changed =
+    workRevision !== undefined && initialRevision !== undefined && initialRevision < workRevision;
   const { data: turn } = useEnvironmentQuery(
     manage && changed && !busy
       ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } })
@@ -263,7 +265,7 @@ export function BotChoice({
       {!warning && bot && bot.toolCount > 0 && selection?.connectorAccess === "none" && (
         <span>{gt("Connected apps are off for this task.")}</span>
       )}
-      {!warning && bot && turn?.id === bot.id && turn.revision < bot.revision && (
+      {!warning && changed && bot && turn?.id === bot.id && turn.revision < workRevision && (
         <span role="status">{gt("Updated for the next turn")}</span>
       )}
       {bot && manage && ((!hasHomeHeader && !inComposer) || bot.pending > 0) && (
