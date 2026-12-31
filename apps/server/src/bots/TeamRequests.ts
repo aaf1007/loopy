@@ -1,6 +1,7 @@
 import {
   teamJobActive,
   type TeamRequest,
+  type TeamAction,
   type TeamJob,
   type BotDirectory,
   type AuthEnvironmentScope,
@@ -133,16 +134,18 @@ export const make = Effect.fn("TeamRequests.make")(function* (
   });
   const answers = TeamAnswers.make(yield* TextGeneration);
   const runner = yield* TeamRunner.make({ authority, history, answers });
+  const questions = yield* TeamQuestions.make({
+    history,
+    answers,
+    authority,
+    changes: projects.changes,
+  });
   return {
     preview: (request: TeamRequest) =>
       authority.prepare(request).pipe(Effect.map(({ preview }) => preview)),
-    action: runner.action,
-    questions: yield* TeamQuestions.make({
-      history,
-      answers,
-      authority,
-      changes: projects.changes,
-    }),
+    action: (input: TeamAction) =>
+      input.action === "share" ? questions.share(input) : runner.action(input),
+    questions,
     directory: directoryFor(history.overview, authority, projects.changes),
     feed: feedFor(history, authority, projects.changes),
   };

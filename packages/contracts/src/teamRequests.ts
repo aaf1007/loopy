@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { BotAssignmentMember, BotKind, TeamMemberRef, TeamWorkPhase } from "./bots.ts";
+import {
+  BotAssignmentMember,
+  BotKind,
+  TeamMemberRef,
+  TeamWorkPhase,
+  ShareSideMessage,
+} from "./bots.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ProjectCheck } from "./projectChecks.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
@@ -79,6 +85,14 @@ export const TeamStep = Schema.Struct({
 });
 export type TeamStep = typeof TeamStep.Type;
 
+const Excerpt = Schema.Struct({
+  id: Id,
+  memberId: Id,
+  text: ShareSideMessage.fields.text,
+  edited: Schema.Boolean,
+  sharedAt: IsoDateTime,
+});
+export const MAX_TEAM_EXCERPTS = 8;
 export const TeamJob = Schema.Struct({
   createdAt: IsoDateTime,
   request: TeamRequest,
@@ -86,6 +100,7 @@ export const TeamJob = Schema.Struct({
   phase: TeamWorkPhase,
   steps: Schema.Array(TeamStep),
   review: Schema.NullOr(Reply),
+  excerpts: Schema.optionalKey(Schema.Array(Excerpt).check(Schema.isMaxLength(MAX_TEAM_EXCERPTS))),
 });
 export type TeamJob = typeof TeamJob.Type;
 export const teamJobActive = ({ phase }: Pick<TeamJob, "phase">) =>
@@ -101,12 +116,6 @@ export const TeamItem = Schema.Union([
   }),
 ]);
 export type TeamItem = typeof TeamItem.Type;
-export const TeamAction = Schema.Union([
-  Schema.Struct({ action: Schema.Literal("start"), request: TeamRequest, fingerprint: Digest }),
-  Schema.Struct({ action: Schema.Literal("stop"), id: Id, memberId: Schema.optionalKey(Id) }),
-]);
-export type TeamAction = typeof TeamAction.Type;
-
 export const MAX_TEAM_QUESTION_LENGTH = 1500;
 export const TeamQuestionTarget = Schema.Struct({
   jobId: Id,
@@ -128,3 +137,15 @@ export const TeamExchange = Schema.Struct({
   answer: Schema.NullOr(Reply),
 });
 export type TeamExchange = typeof TeamExchange.Type;
+
+export const TeamAction = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("share"),
+    target: TeamQuestionTarget,
+    id: Id,
+    text: ShareSideMessage.fields.text,
+  }),
+  Schema.Struct({ action: Schema.Literal("start"), request: TeamRequest, fingerprint: Digest }),
+  Schema.Struct({ action: Schema.Literal("stop"), id: Id, memberId: Schema.optionalKey(Id) }),
+]);
+export type TeamAction = typeof TeamAction.Type;

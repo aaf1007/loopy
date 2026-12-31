@@ -1,4 +1,5 @@
-import type { BotError, TeamQuestion, TeamQuestionTarget } from "@t3tools/contracts";
+import type { BotError, TeamQuestion, TeamQuestionTarget, TeamAction } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -14,7 +15,7 @@ export const make = Effect.fn("TeamQuestions.make")(function* ({
   answers,
   changes,
 }: {
-  history: Pick<Effect.Success<typeof TeamHistory.make>, "get">;
+  history: Pick<Effect.Success<typeof TeamHistory.make>, "get" | "share">;
   authority: ReturnType<typeof TeamAuthority.make>;
   answers: Pick<ReturnType<typeof TeamAnswers.make>, "question">;
   changes: Stream.Stream<void, BotError>;
@@ -69,5 +70,23 @@ export const make = Effect.fn("TeamQuestions.make")(function* ({
     );
     return { id: input.id };
   });
-  return { feed, ask };
+  const share = Effect.fn("TeamQuestions.share")(function* ({
+    target,
+    id,
+    text,
+  }: Extract<TeamAction, { action: "share" }>) {
+    const job = yield* resolve(target);
+    const selected = (yield* chats.recent(target)).find((message) => message.id === id);
+    if (!selected?.answer || selected.status !== "answered") return yield* conflict();
+    yield* authority.visible(job);
+    yield* history.share(job, {
+      id,
+      memberId: target.memberId,
+      text,
+      edited: text !== selected.answer,
+      sharedAt: DateTime.formatIso(yield* DateTime.now),
+    });
+    return { id };
+  });
+  return { feed, ask, share };
 });

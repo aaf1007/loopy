@@ -1,5 +1,6 @@
 import {
   BotError,
+  MAX_TEAM_EXCERPTS,
   TeamJob,
   TeamRequest,
   teamLocationKey,
@@ -57,22 +58,33 @@ export const make = Effect.gen(function* () {
     return true;
   }, Effect.mapError(storage));
 
-  const update = (id: string, reduce: (current: TeamJob) => TeamJob) =>
+  const revise = (id: string, reduce: (current: TeamJob) => TeamJob | null) =>
     locks.withLock(
       id,
       Effect.gen(function* () {
         const current = yield* get(id);
-        if (!teamJobActive(current)) return current;
         const next = reduce(current);
+        if (!next) return yield* conflict();
         if (next === current) return current;
         const changed =
           yield* sql`UPDATE team_requests SET active=${Number(teamJobActive(next))},payload=${yield* encode(next)}
-      WHERE id=${id} AND active=1 RETURNING id`;
+      WHERE id=${id} AND active=${Number(teamJobActive(current))} RETURNING id`;
         if (!changed.length) return yield* conflict();
         yield* sql.afterCommit(updates.invalidate([keyOf(current.request), directoryKey]));
         return next;
       }).pipe(Effect.mapError(storage)),
     );
+  const update = (id: string, reduce: (current: TeamJob) => TeamJob) =>
+    revise(id, (current) => (teamJobActive(current) ? reduce(current) : current));
+  const share = (job: TeamJob, excerpt: NonNullable<TeamJob["excerpts"]>[number]) =>
+    revise(job.request.id, (current) => {
+      if (current.plan.fingerprint !== job.plan.fingerprint) return null;
+      const items = current.excerpts ?? [];
+      const other = items.find((row) => row.id === excerpt.id && row.memberId === excerpt.memberId);
+      if (other) return other.text === excerpt.text ? current : null;
+      if (items.length >= MAX_TEAM_EXCERPTS) return null;
+      return { ...current, excerpts: [...items, excerpt] };
+    });
   const overview = Effect.gen(function* () {
     const rows = yield* sql<{
       payload: string;
@@ -99,6 +111,7 @@ export const make = Effect.gen(function* () {
     get,
     reserve,
     update,
+    share,
     recent,
     recover,
     overview: updates.stream([directoryKey], overview),

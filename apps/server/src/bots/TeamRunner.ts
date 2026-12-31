@@ -143,5 +143,8 @@ export const make = Effect.fn("TeamRunner.make")(function* ({
         if (!memberId || memberId === key) yield* Deferred.succeed(signal, undefined);
     return { id };
   }, Effect.uninterruptible);
-  return { action: (input: TeamAction) => (input.action === "start" ? start(input) : stop(input)) };
+  return {
+    action: (input: Exclude<TeamAction, { action: "share" }>) =>
+      input.action === "start" ? start(input) : stop(input),
+  };
 });

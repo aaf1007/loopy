@@ -124,3 +124,45 @@ it.effect("rejects changed work, drops replies after revocation and clears a liv
     assert.lengthOf(prompts, 1);
   }).pipe(Effect.scoped, Effect.provide(Sqlite.layerMemory)),
 );
+
+it.effect("shares only an approved answer once, after completion, without reopening the job", () =>
+  Effect.gen(function* () {
+    const { history, ask, share, control, prompts, finished } = yield* setup;
+    const choice = {
+      action: "share" as const,
+      id: input.id,
+      target: input.target,
+      text: "Edited snippet",
+    };
+    assert.isTrue(yield* Effect.isFailure(share(choice)));
+    yield* ask(input);
+    yield* finished;
+    const completed = yield* history.update(input.target.jobId, (job) => ({
+      ...job,
+      phase: "completed",
+    }));
+    assert.isTrue(
+      yield* Effect.isFailure(
+        share({ ...choice, target: { ...choice.target, memberId: teamJob.steps[1]!.memberId } }),
+      ),
+    );
+    control.visible = false;
+    assert.isTrue(yield* Effect.isFailure(share(choice)));
+    control.visible = true;
+    yield* Effect.all([share(choice), share(choice)], { concurrency: 2 });
+    assert.isTrue(yield* Effect.isFailure(share({ ...choice, text: "Replacement" })));
+    const { excerpts, ...rest } = yield* history.get(input.target.jobId);
+    assert.deepEqual(rest, completed);
+    assert.isDefined(excerpts?.[0]);
+    assert.deepEqual(excerpts, [
+      {
+        id: input.id,
+        memberId: input.target.memberId,
+        edited: true,
+        text: choice.text,
+        sharedAt: excerpts[0].sharedAt,
+      },
+    ]);
+    assert.lengthOf(prompts, 1);
+  }).pipe(Effect.scoped, Effect.provide(Sqlite.layerMemory)),
+);
