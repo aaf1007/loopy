@@ -762,6 +762,14 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
 }
 
+[data-side-share] {
+  font-size: 0.84375rem;
+  line-height: 1.46;
+  > button {
+    line-height: inherit;
+  }
+}
+
 [data-team-work] {
   color: var(--chat-sub);
   button {

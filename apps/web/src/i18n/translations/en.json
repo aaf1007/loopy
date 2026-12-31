@@ -14346,5 +14346,7 @@
   "00b2dc793b0fa247": "Share with {name}",
   "ee25ee2babbb31dd": "Only this message goes to {chat}. Sharing it won’t restart work or change the assignment.",
   "65a896b402c595aa": "Could not share message.",
-  "0d2ba311874f9150": "Share message"
+  "0d2ba311874f9150": "Share message",
+  "c207b6cc6f4544a7": "Shared from {name} · edited by you",
+  "5c81f6df6b37e4f4": "Shared from {name}"
 }

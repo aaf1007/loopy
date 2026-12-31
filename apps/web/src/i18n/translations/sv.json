@@ -14344,5 +14344,7 @@
   "00b2dc793b0fa247": "Dela med {name}",
   "ee25ee2babbb31dd": "Bara det här meddelandet går till {chat}. Att dela det startar inte om arbetet eller ändrar uppdraget.",
   "65a896b402c595aa": "Det gick inte att dela meddelandet.",
-  "0d2ba311874f9150": "Dela meddelande"
+  "0d2ba311874f9150": "Dela meddelande",
+  "c207b6cc6f4544a7": "Delat från {name} · redigerat av dig",
+  "5c81f6df6b37e4f4": "Delat från {name}"
 }

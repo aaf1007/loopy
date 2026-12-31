@@ -14337,5 +14337,7 @@
   "00b2dc793b0fa247": "Compartilhar com {name}",
   "ee25ee2babbb31dd": "Só esta mensagem vai para {chat}. O compartilhamento não reinicia o trabalho nem altera a tarefa.",
   "65a896b402c595aa": "Não foi possível compartilhar a mensagem.",
-  "0d2ba311874f9150": "Compartilhar mensagem"
+  "0d2ba311874f9150": "Compartilhar mensagem",
+  "c207b6cc6f4544a7": "De {name} · editada por você",
+  "5c81f6df6b37e4f4": "De {name}"
 }

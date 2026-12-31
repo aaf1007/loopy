@@ -424,25 +424,35 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     assignment("Other lead work", member.id, member.id),
     assignment("Other Scout work", lead.id, lead.id),
   ];
-  using _environment = installFakeEnvironment([{ ...projectWork, subagents }], {
-    bots: {
-      bots: [lead],
-      connectors: [],
-      teammates: [
-        member,
-        {
-          ...member,
-          name: "Other",
-          id: "ba062440-ac81-4dfe-a23c-d0a691c60cf7",
-          membership: { leadId: member.id, role: "Review" },
-        },
-      ],
+  const note = {
+    ...assistantItem(projectWork.id, projectWork.runs[0]!.id, "shared", 3, ""),
+    type: "system_notice" as const,
+    level: "info" as const,
+    message: "Only the chosen answer",
+    sideShare: { leadId: lead.id, taskId: subagents[0]!.id, name: "Scout", edited: true },
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...projectWork, subagents, items: [...projectWork.items, note] }],
+    {
+      bots: {
+        bots: [lead],
+        connectors: [],
+        teammates: [
+          member,
+          {
+            ...member,
+            name: "Other",
+            id: "ba062440-ac81-4dfe-a23c-d0a691c60cf7",
+            membership: { leadId: member.id, role: "Review" },
+          },
+        ],
+      },
+      botProjectChats: true,
+      botTeams: true,
+      botDelegationPolicy: true,
+      botSideChats: true,
     },
-    botProjectChats: true,
-    botTeams: true,
-    botDelegationPolicy: true,
-    botSideChats: true,
-  });
+  );
   const writes: BotWrite[] = [];
   using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
     writes.push(input);
@@ -571,6 +581,10 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   transcript([{ ...reply, shared: true }]);
   await expect.element(side.getByText("Shared with Bolt")).toBeVisible();
   await expect.element(share).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Close side chat" }).click();
+  await expect.element(page.getByText("Only the chosen answer")).toBeVisible();
+  await page.getByRole("button", { name: /Shared from Scout · edited by you/ }).click();
+  await expect.element(side.getByText("render · Write a regression test")).toBeVisible();
   await side.getByRole("button", { name: "Memory" }).click();
   await expect.element(panel.getByText("Write a regression test")).toBeVisible();
   await expect.element(panel.getByText("render · Review the sidebar changes")).toBeVisible();
