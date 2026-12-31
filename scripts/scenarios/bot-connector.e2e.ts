@@ -25,10 +25,9 @@ test(
       );
     await browser.setViewport({ width: 1260, height: 840 });
     await t3.open(started);
-    await button("New bot").click();
-    await browser.locator("#bot-name").fill("Ticket reader");
-    await browser.locator("#bot-soul").fill("Find blockers and list ticket IDs.");
-    await button("Connectors").click();
+    await t3.createBotHome("Ticket reader");
+    await button("Options for Ticket reader").click();
+    await screen.getByRole("menuitem", "Connectors").click();
     await button("Add MCP server").click();
     await browser.locator("#bot-server-name").fill("Sample Jira");
     await browser.locator("#bot-command").fill(await runPromise(HostProcess.ExecutablePath));
@@ -46,7 +45,7 @@ test(
     await tool("search").click();
     await tool("read").click();
     await app.screenshot("grant");
-    await button("Create bot").click();
+    await button("Save changes").click();
     await expect(
       screen.getByText("Choose Codex or Claude Code to use this bot’s tools."),
     ).toBeVisible();
@@ -61,7 +60,7 @@ test(
       }).pipe(Effect.scoped),
     );
     expect(await inspect()).toEqual(["search", "read"]);
-    await button("Bot settings").click();
+    await button("Options for Ticket reader").click();
     await screen.getByRole("menuitem", "Connectors").click();
     await screen.getByRole("button", /Sample Jira/).click();
     await expect(tool("read")).toHaveAttribute("aria-checked", "true");
