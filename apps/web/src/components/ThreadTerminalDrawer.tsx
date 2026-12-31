@@ -2053,7 +2053,9 @@ export default function ThreadTerminalDrawer({
         </div>
       )}
 
-      <div className={cn("min-h-0 w-full flex-1", chat && !hasTerminalSidebar && "px-5 pb-2")}>
+      <div
+        className={cn("min-h-0 w-full flex-1", chat && !hasTerminalSidebar && "chat-terminal-body")}
+      >
         <div
           className={cn(
             "flex h-full min-h-0 bg-(--terminal-background)",

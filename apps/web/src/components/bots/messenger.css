@@ -427,7 +427,6 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     height: 36px;
   }
   .messenger-profile {
-    font-weight: 560;
     flex-shrink: 0;
     max-width: 46%;
     padding-inline: 10px 4px;
@@ -753,9 +752,15 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     border-radius: 50%;
   }
   [data-chat-drawer] {
+    --chat-terminal-inset: clamp(14px, 3.3cqw, 24px);
     --terminal-background: var(--chat-nav);
     background: var(--chat-nav);
     border-color: var(--chat-line);
+  }
+  .chat-terminal-body {
+    /* Ghostty adds 4px of its own around the grid. */
+    padding-inline: calc(var(--chat-terminal-inset) - 4px);
+    padding-bottom: 6px;
   }
   .chat-terminal-header {
     display: flex;
@@ -763,7 +768,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     gap: 12px;
     height: 42px;
     flex: none;
-    padding-inline: calc(clamp(14px, 3.3cqw, 24px) - 6px);
+    padding-inline: calc(var(--chat-terminal-inset) - 6px);
     color: var(--chat-faint);
     font-size: 0.78125rem;
     button {
