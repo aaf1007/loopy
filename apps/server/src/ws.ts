@@ -2489,8 +2489,9 @@ export const layerWsRpc = (
           const withTeams =
             teams?.directory(bots.subscribe, currentSession.scopes) ?? bots.subscribe;
           const scoped = repairs?.directory(withTeams, currentSession.scopes) ?? withTeams;
+          const watched = watches?.bots(scoped, currentSession.scopes) ?? scoped;
           return privateFixes.directory(
-            watches?.bots(scoped, currentSession.scopes) ?? scoped,
+            weekday?.directory(watched, currentSession.scopes) ?? watched,
             currentSession.scopes,
           );
         },

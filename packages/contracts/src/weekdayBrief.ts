@@ -43,6 +43,7 @@ export const WeekdayPlan = Schema.Struct({
   ...selection,
   state: Schema.Literals(["active", "paused", "blocked"]),
   nextAt: IsoDateTime,
+  blockedAt: Schema.optionalKey(IsoDateTime),
 });
 export type WeekdayPlan = typeof WeekdayPlan.Type;
 

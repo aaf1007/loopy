@@ -1,6 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import type { WeekdayBrief, WeekdayChange } from "@t3tools/contracts";
+import {
+  clientRpcRequiredScopes,
+  WS_METHODS,
+  type BotSummary,
+  type WeekdayBrief,
+  type WeekdayChange,
+} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,7 +70,7 @@ const setup = Effect.fn("test.weekday")(function* (seed?: WeekdayBrief, offset =
         }),
     },
   });
-  const { feed, change } = yield* start;
+  const { feed, change, directory } = yield* start;
   const snapshot = (predicate: (brief: WeekdayBrief | null) => boolean = () => true) =>
     feed({ id }).pipe(
       Stream.filter((view) => predicate(view.brief)),
@@ -74,7 +80,7 @@ const setup = Effect.fn("test.weekday")(function* (seed?: WeekdayBrief, offset =
     );
   const wait = (predicate: (brief: WeekdayBrief) => boolean) =>
     snapshot((b) => !!b && predicate(b)).pipe(Effect.map((b) => b!));
-  return { state, snapshot, wait, start, change, entered, stopped, changed };
+  return { state, snapshot, wait, start, change, entered, stopped, changed, directory };
 });
 
 it.effect(
@@ -239,4 +245,69 @@ it.effect("after a short sleep two host instances can only claim the same brief 
     assert.strictEqual((yield* db.get(id))?.receipt?.state, "ready");
     assert.strictEqual(s.state.reads, 1);
   }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect(
+  "shares just the weekday status with authorized lists and clears it after dismissal",
+  () =>
+    Effect.gen(function* () {
+      const s = yield* setup();
+      const scopes = clientRpcRequiredScopes(WS_METHODS.botsWeekday, {});
+      const bot: BotSummary = {
+        id,
+        revision,
+        enabled: true,
+        name: "Loopy",
+        avatar: "Sunny",
+        needsReview: false,
+        toolCount: 0,
+        homeThreadId: null,
+        modelSelection: null,
+        pending: 0,
+      };
+      const current = (rights = scopes, patch: Partial<BotSummary> = {}) =>
+        s
+          .directory(
+            Stream.succeed({ bots: [{ ...bot, ...patch }], connectors: [] }).pipe(
+              Stream.concat(Stream.never),
+            ),
+            rights,
+          )
+          .pipe(
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+            Effect.map((data) => data.bots[0]?.weekday),
+          );
+      yield* s.change(save);
+      assert.isUndefined(yield* current());
+      yield* TestClock.setTime(due);
+      const report = yield* s.wait((b) => b.receipt?.state === "ready");
+      const expected = { status: "briefReady", updatedAt: nextAt };
+      assert.deepEqual(yield* current(), expected);
+      for (const scope of scopes)
+        assert.isUndefined(yield* current(scopes.filter((item) => item !== scope)));
+      for (const patch of [
+        { id: "other" },
+        { enabled: false },
+        { kind: "coding" },
+        { revision: revision + 1 },
+      ] as const)
+        assert.isUndefined(yield* current(scopes, patch));
+      assert.deepEqual(
+        yield* current(scopes, { revision: revision + 1, workRevision: revision }),
+        expected,
+      );
+      yield* s.change({ action: "dismiss", id, version: report.plan.version, dueAt: nextAt });
+      assert.isUndefined(yield* current());
+      s.state.allowed = false;
+      yield* Queue.offer(s.changed, undefined);
+      const blocked = yield* s.wait((b) => b.plan.blockedAt !== undefined);
+      assert.deepEqual(yield* current(), {
+        status: "briefBlocked",
+        updatedAt: blocked.plan.blockedAt,
+      });
+      yield* s.change({ action: "remove", id, version: blocked.plan.version });
+      assert.isUndefined(yield* current());
+      assert.strictEqual(s.state.reads, 1);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
 );

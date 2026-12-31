@@ -431,6 +431,12 @@ export const BotSummary = Schema.Struct({
   ...botBehavior,
   workRevision: Schema.optionalKey(PositiveInt),
   dailyCheck: Schema.optionalKey(DailyCheckStatus),
+  weekday: Schema.optionalKey(
+    Schema.Struct({
+      status: Schema.Literals(["briefReady", "briefReading", "briefReview", "briefBlocked"]),
+      updatedAt: IsoDateTime,
+    }),
+  ),
   repair: Schema.optionalKey(
     Schema.Struct({
       status: Schema.Literals([

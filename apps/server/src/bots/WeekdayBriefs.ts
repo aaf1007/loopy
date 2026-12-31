@@ -1,5 +1,12 @@
 import {
   BotError,
+  acceptsWorkRevision,
+  clientRpcRequiredScopes,
+  isCodingAgent,
+  WS_METHODS,
+  type AuthEnvironmentScope,
+  type BotDirectory,
+  type BotSummary,
   type WeekdayChange,
   type WeekdayPlan,
   type WeekdayReceipt,
@@ -42,7 +49,12 @@ export const make = Effect.fn("WeekdayBriefs.make")(function* ({
   });
   const block = Effect.fn("WeekdayBriefs.block")(function* (row: Store.Stored) {
     yield* store.save(row, {
-      plan: { ...row.plan, state: "blocked", version: yield* random.uuidV4() },
+      plan: {
+        ...row.plan,
+        state: "blocked",
+        blockedAt: DateTime.formatIso(yield* DateTime.now),
+        version: yield* random.uuidV4(),
+      },
       receipt: null,
     });
   });
@@ -197,5 +209,54 @@ export const make = Effect.fn("WeekdayBriefs.make")(function* ({
     Effect.forever,
     Effect.forkScoped,
   );
-  return { feed, change };
+  type Notice = { revision: number; weekday: NonNullable<BotSummary["weekday"]> };
+  const notices = yield* store.plans.pipe(
+    Stream.map((rows) => {
+      const current = new Map<string, Notice>();
+      for (const { plan, receipt } of rows) {
+        const { id, revision } = plan;
+        if (plan.state === "blocked" && plan.blockedAt) {
+          current.set(id, {
+            revision,
+            weekday: { status: "briefBlocked", updatedAt: plan.blockedAt },
+          });
+          continue;
+        }
+        if (plan.state !== "active" || !receipt) continue;
+        const status =
+          receipt.state === "ready"
+            ? "briefReady"
+            : receipt.state === "running"
+              ? "briefReading"
+              : "briefReview";
+        current.set(id, { revision, weekday: { status, updatedAt: receipt.updatedAt } });
+      }
+      return current;
+    }),
+    Stream.catch(() => Stream.make(new Map<string, Notice>())),
+    Stream.share({ capacity: 1, replay: 1, strategy: "sliding" }),
+  );
+  const directory = (
+    source: Stream.Stream<BotDirectory, BotError>,
+    scopes: readonly AuthEnvironmentScope[],
+  ) => {
+    const required = clientRpcRequiredScopes(WS_METHODS.botsWeekday, {});
+    if (!required.every((right) => scopes.includes(right))) return source;
+    return Stream.zipLatestWith(source, notices, (data, current) => {
+      if (!current.size) return data;
+      return {
+        ...data,
+        bots: data.bots.map((bot) => {
+          const value = current.get(bot.id);
+          return bot.enabled &&
+            !isCodingAgent(bot) &&
+            value &&
+            acceptsWorkRevision(bot, value.revision)
+            ? { ...bot, weekday: value.weekday }
+            : bot;
+        }),
+      };
+    });
+  };
+  return { feed, change, directory };
 });
