@@ -32,6 +32,7 @@ vi.mock("../../state/use-composer-drafts", () => ({ newTaskComposerDraftsAtom: {
 vi.mock("../home/BotHomes", () => ({ useOpenMobileHome: () => test.home }));
 vi.mock("../threads/MobileBots", () => ({ useMobileBots: test.directory }));
 vi.mock("../threads/useOpenLinkedThread", () => ({ useOpenLinkedThread: () => test.open }));
+vi.mock("./brief/MobileRoutine", () => ({ MobileRoutine: () => "Routine" }));
 vi.mock("./brief/MobileWeekdayPost", () => ({
   MobileWeekdayPost: ({ onReview }: { onReview: () => void }) => (
     <button onClick={onReview}>Review sources</button>

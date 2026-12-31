@@ -6375,5 +6375,11 @@
   "0aa3d267b58bb65e": "Préparation interrompue. Aucun nouvel essai automatique.",
   "4f86ef01ddc4eb29": "Le créneau de cette vérification est passé.",
   "a60087220b28cfe5": "Impossible de lire les sources sélectionnées.",
-  "68d178231d79441b": "Vérifier les sources"
+  "68d178231d79441b": "Vérifier les sources",
+  "da395e0d0098218d": "Routine",
+  "cb20c68e6e02963f": "Du lundi au vendredi matin",
+  "5014086cc31595cc": "Lecture seule · Aucun appel au modèle · {zone}",
+  "c0554b7fe1c99cf0": "Prochaine exécution",
+  "2c291721a16e936d": "Activer",
+  "7e7f8a9fe7bd0026": "Supprimer ce résumé du matin et sa dernière mise à jour ?"
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MobileBriefSheet } from "./brief/MobileBriefSheet";
+import { MobileRoutine } from "./brief/MobileRoutine";
 import { MobileWeekdayPost } from "./brief/MobileWeekdayPost";
 import { DailyControl, DailyReport } from "./MobileDailyCheck";
 import { MorningControl } from "./MobileMorningPlan";
@@ -209,8 +210,17 @@ export function useMobileJobPosts({
   return {
     lead,
     daily:
-      feed.daily || feed.morning ? (
+      feed.daily || feed.morning || weekday ? (
         <>
+          {weekday && (
+            <MobileRoutine
+              key={JSON.stringify([environmentId, weekday.bot.id, threadId])}
+              environmentId={environmentId}
+              host={feed.label}
+              snapshot={weekday}
+              onRefresh={feed.refreshWeekday}
+            />
+          )}
           {feed.daily ? (
             <DailyControl
               key={feed.daily.kind === "watch" ? feed.daily.plan.id : feed.daily.id}

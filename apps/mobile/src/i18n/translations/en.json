@@ -6383,5 +6383,11 @@
   "0aa3d267b58bb65e": "Preparation was interrupted. No automatic retry.",
   "4f86ef01ddc4eb29": "This check missed its time window.",
   "a60087220b28cfe5": "Could not read the selected sources.",
-  "68d178231d79441b": "Review sources"
+  "68d178231d79441b": "Review sources",
+  "da395e0d0098218d": "Routine",
+  "cb20c68e6e02963f": "Weekday mornings",
+  "5014086cc31595cc": "Read only · No model calls · {zone}",
+  "c0554b7fe1c99cf0": "Next run",
+  "2c291721a16e936d": "Enable",
+  "7e7f8a9fe7bd0026": "Remove this morning brief and its latest update?"
 }

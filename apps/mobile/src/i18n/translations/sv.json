@@ -6381,5 +6381,11 @@
   "0aa3d267b58bb65e": "Förberedelsen avbröts. Inget automatiskt nytt försök görs.",
   "4f86ef01ddc4eb29": "Tidsfönstret för kontrollen har passerat.",
   "a60087220b28cfe5": "Det gick inte att läsa de valda källorna.",
-  "68d178231d79441b": "Granska källor"
+  "68d178231d79441b": "Granska källor",
+  "da395e0d0098218d": "Rutin",
+  "cb20c68e6e02963f": "Vardagsmorgnar",
+  "5014086cc31595cc": "Endast läsning · Inga modellanrop · {zone}",
+  "c0554b7fe1c99cf0": "Nästa körning",
+  "2c291721a16e936d": "Aktivera",
+  "7e7f8a9fe7bd0026": "Ta bort den här morgonöversikten och dess senaste uppdatering?"
 }

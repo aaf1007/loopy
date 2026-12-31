@@ -6375,5 +6375,11 @@
   "0aa3d267b58bb65e": "La preparación se interrumpió. No se volverá a intentar automáticamente.",
   "4f86ef01ddc4eb29": "Pasó el plazo para esta comprobación.",
   "a60087220b28cfe5": "No se pudieron leer las fuentes seleccionadas.",
-  "68d178231d79441b": "Revisar fuentes"
+  "68d178231d79441b": "Revisar fuentes",
+  "da395e0d0098218d": "Rutina",
+  "cb20c68e6e02963f": "De lunes a viernes por la mañana",
+  "5014086cc31595cc": "Solo lectura · Sin llamadas al modelo · {zone}",
+  "c0554b7fe1c99cf0": "Próxima ejecución",
+  "2c291721a16e936d": "Activar",
+  "7e7f8a9fe7bd0026": "¿Eliminar este resumen matutino y su última actualización?"
 }
