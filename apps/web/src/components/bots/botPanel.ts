@@ -8,6 +8,7 @@ export type AgentCommands = {
   threadKey: string;
   agent?: { id: string; name: string };
   toggleTerminal?: () => void;
+  continueFresh?: () => void;
   review?: () => void;
 };
 export const agentCommandsAtom = Atom.make<AgentCommands | null>(null).pipe(

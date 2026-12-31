@@ -1499,7 +1499,7 @@ function OpenCommandPaletteDialog(props: {
       previewPanelThreadRef &&
       chatCommands?.threadKey === scopedThreadKey(previewPanelThreadRef)
     ) {
-      const { agent, review, toggleTerminal } = chatCommands;
+      const { agent, review, toggleTerminal, continueFresh } = chatCommands;
       if (agent)
         actionItems.push({
           kind: "action",
@@ -1512,6 +1512,15 @@ function OpenCommandPaletteDialog(props: {
               environmentId: previewPanelThreadRef.environmentId,
               newChatFor: agent.id,
             }),
+        });
+      if (continueFresh)
+        actionItems.push({
+          kind: "action",
+          value: "action:agent-continue-fresh",
+          title: gt("Continue fresh"),
+          searchTerms: ["handoff", "context", "new session"],
+          icon: <RotateCcwIcon className={ITEM_ICON_CLASS} />,
+          run: async () => continueFresh(),
         });
       if (toggleTerminal)
         actionItems.push({

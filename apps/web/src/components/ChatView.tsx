@@ -15,6 +15,7 @@ import { Button } from "./ui/button";
 import { requestFix, usePrivateFix } from "./bots/usePrivateFix";
 import { BotBriefPanel } from "./bots/BotBriefPanel";
 import { useBots } from "./bots/useBots";
+import { useContinueFresh } from "./bots/ContinueFresh";
 import { offerAgentCommands, showProjectsAtom } from "./bots/botPanel";
 import { StudioThreadChoice } from "./studio/StudioThreadChoice";
 import { SharedCheckoutNotice } from "./chat/SharedCheckoutNotice";
@@ -2871,6 +2872,39 @@ export default function ChatView(props: ChatViewProps) {
   };
   const toggleKeepFullHistoryStable = useStableCallback(toggleKeepFullHistory);
   const armFreshSessionStable = useStableCallback(() => armFreshSession(routeThreadKey));
+  const fresh = useContinueFresh(routeThreadRef);
+  const supportsHandoffs = serverConfig?.environment.capabilities.botSessions === true;
+  const canContinueFresh =
+    freshSessionCommandAvailable &&
+    canOperateThread &&
+    messengerAgent?.enabled &&
+    !messengerAgent.membership &&
+    !freshSessionPending &&
+    (supportsHandoffs ? fresh.canEdit : true);
+  const openFresh = useStableCallback(() => {
+    if (!canContinueFresh || !messengerAgent || !activeProject || !serverProjection) return;
+    if (!supportsHandoffs) return armFreshSessionStable();
+    if (serverLatestRun?.status !== "completed") {
+      toastManager.add({
+        type: "info",
+        title: gt("Continue fresh is available after {name} finishes a reply.", {
+          name: messengerAgent.name,
+        }),
+      });
+      return;
+    }
+    void fresh.preview({
+      name: messengerAgent.name,
+      project: activeProject.title,
+      input: {
+        threadId,
+        sourceRunId: serverLatestRun.runId,
+        leadId: messengerAgent.id,
+        projectId: activeProject.id,
+        branch: serverProjection.thread.branch,
+      },
+    });
+  });
   const handleRestoreThreadBranch = () => {
     if (!canWriteSourceControl) return;
     if (gitStatusQuery.data?.hasWorkingTreeChanges) {
@@ -3056,6 +3090,7 @@ export default function ChatView(props: ChatViewProps) {
       threadKey: activeThreadKey,
       ...(codingAgent.enabled && { agent: { id: codingAgent.id, name: codingAgent.name } }),
       ...(offerChatTerminal && { toggleTerminal: toggleTerminalVisibilityStable }),
+      ...(canContinueFresh && { continueFresh: openFresh }),
       ...(offerReview && { review: addDiffSurfaceStable }),
     });
   }, [
@@ -3065,6 +3100,8 @@ export default function ChatView(props: ChatViewProps) {
     backgroundThread,
     offerChatTerminal,
     toggleTerminalVisibilityStable,
+    canContinueFresh,
+    openFresh,
     offerReview,
     addDiffSurfaceStable,
   ]);
@@ -4019,8 +4056,7 @@ export default function ChatView(props: ChatViewProps) {
                           agent.threadId === activeThread.id &&
                           isActiveSubagentStatus(agent.status),
                       ).length ?? 0,
-                    ...(freshSessionCommandAvailable &&
-                      canOperateThread && { onFresh: armFreshSessionStable }),
+                    ...(canContinueFresh && { onFresh: openFresh }),
                   },
                 })}
                 {...(offerReview && { onReview: addDiffSurfaceStable })}
@@ -4369,6 +4405,7 @@ export default function ChatView(props: ChatViewProps) {
                                         contextStrip: composerContextStrip,
                                         branch: showComposerContextStrip ? null : checkoutBranch,
                                         botId: botSelection?.id,
+                                        ...(canContinueFresh && { continueFresh: openFresh }),
                                         offerFix:
                                           !!projectTools &&
                                           offerFix &&
@@ -4693,6 +4730,7 @@ export default function ChatView(props: ChatViewProps) {
         )}
       </div>
 
+      {!backgroundThread && !embedded && fresh.dialog}
       {chatPanel && (
         <ChatPanel
           key={`${routeThreadKey}:${chatPanel.kind}:${chatPanel.kind === "team" ? (chatPanel.memberId ?? "") : chatPanel.target.taskId}`}

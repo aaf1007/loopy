@@ -14362,5 +14362,11 @@
   "04e11eaa262fffa2": "Paused · {task}",
   "3ecd61da62498632": "Was working on “{task}”",
   "37f9ff436def6989": "Result",
-  "145ac96c90bd04d3": "Drafts and unshared side messages stayed private."
+  "145ac96c90bd04d3": "Drafts and unshared side messages stayed private.",
+  "3f9a7605ce2af5af": "Continue fresh is available after {name} finishes a reply.",
+  "78e1ce5586d43fdc": "{name} already has a fresh session.",
+  "eb047e93876e6b37": "{name} continues automatically when context runs low. You can start fresh now with the handoff below. Your chat, working copy and running tasks stay in place.",
+  "edc4d73ff2ebb867": "Handoff to {name}",
+  "187819c0f6ba1cde": "Couldn’t start a fresh session. Check the chat and try again.",
+  "097cda0b4666ca41": "Start fresh session"
 }

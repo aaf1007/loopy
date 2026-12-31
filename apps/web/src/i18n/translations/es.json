@@ -14348,5 +14348,11 @@
   "04e11eaa262fffa2": "En pausa · {task}",
   "3ecd61da62498632": "Estaba trabajando en «{task}»",
   "37f9ff436def6989": "Resultado",
-  "145ac96c90bd04d3": "Los borradores y los mensajes secundarios sin compartir se mantuvieron privados."
+  "145ac96c90bd04d3": "Los borradores y los mensajes secundarios sin compartir se mantuvieron privados.",
+  "3f9a7605ce2af5af": "Puedes empezar una sesión nueva cuando {name} termine de responder.",
+  "78e1ce5586d43fdc": "{name} ya tiene una sesión nueva.",
+  "eb047e93876e6b37": "{name} continúa automáticamente cuando queda poco contexto. Puedes iniciar una sesión nueva con el resumen de abajo. El chat, la copia de trabajo y las tareas en curso se conservan.",
+  "edc4d73ff2ebb867": "Resumen para {name}",
+  "187819c0f6ba1cde": "No se pudo iniciar una sesión nueva. Revisa el chat e inténtalo de nuevo.",
+  "097cda0b4666ca41": "Iniciar sesión nueva"
 }

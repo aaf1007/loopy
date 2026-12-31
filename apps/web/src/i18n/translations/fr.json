@@ -14353,5 +14353,11 @@
   "04e11eaa262fffa2": "En pause · {task}",
   "3ecd61da62498632": "Travaillait sur « {task} »",
   "37f9ff436def6989": "Résultat",
-  "145ac96c90bd04d3": "Les brouillons et les messages annexes non partagés sont restés privés."
+  "145ac96c90bd04d3": "Les brouillons et les messages annexes non partagés sont restés privés.",
+  "3f9a7605ce2af5af": "Vous pourrez repartir sur une nouvelle session après la réponse de {name}.",
+  "78e1ce5586d43fdc": "{name} a déjà une nouvelle session.",
+  "eb047e93876e6b37": "Quand le contexte manque, {name} continue automatiquement dans une nouvelle session. Vous pouvez la démarrer dès maintenant avec le résumé ci-dessous. La discussion, la copie de travail et les tâches en cours sont conservées.",
+  "edc4d73ff2ebb867": "Résumé pour {name}",
+  "187819c0f6ba1cde": "Impossible de démarrer une nouvelle session. Vérifiez la discussion et réessayez.",
+  "097cda0b4666ca41": "Démarrer une nouvelle session"
 }

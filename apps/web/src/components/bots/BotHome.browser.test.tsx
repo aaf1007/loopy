@@ -9,6 +9,7 @@ import {
   RunId,
   ProviderTurnId,
   type AssignmentChat,
+  type BotSessionRequest,
   type SideInput,
   type SideSnapshot,
   type ShareSideMessage,
@@ -378,6 +379,74 @@ it.each([
     }
   },
 );
+
+it("previews the same edited handoff from either menu without sending the draft", async () => {
+  const sessionChat = { ...threadWithHistory("reviewed-handoff", 1), bot: projectWork.bot! };
+  using _environment = installFakeEnvironment([sessionChat], {
+    bots: { bots: [{ ...scout(null), kind: "coding" }], connectors: [] },
+    botProjectChats: true,
+    botSessions: true,
+  });
+  const requests: BotSessionRequest[] = [];
+  using _fresh = answerRpc(WS_METHODS.botsSession, (input: BotSessionRequest) => {
+    requests.push(input);
+    if (input.text && requests.length === 3)
+      return Effect.fail(new BotError({ code: "storage", message: "Try again" }));
+    return Effect.succeed({
+      recorded: !!input.text,
+      brief: {
+        sourceRunId: input.sourceRunId,
+        leadId: BOT_ID,
+        projectId: PROJECT_ID,
+        goal: input.text ?? "Caption timing.",
+        request: "Check both frames.",
+        method: "manual",
+        next: "wait",
+        files: [],
+        jobs: [],
+      },
+    });
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${sessionChat.id}`);
+  const editor = page.getByTestId("composer-editor");
+  await editor.click();
+  await userEvent.keyboard("Keep this draft");
+  const fresh = page.getByRole("menuitem", { name: "Continue fresh" });
+  await chatTools().click();
+  await fresh.click();
+  const dialog = page.getByRole("dialog", { name: "Continue fresh" });
+  const field = dialog.getByRole("textbox", { name: "Handoff to Jira Scout" });
+  await expect.element(field).toHaveValue("Caption timing.\nCheck both frames.");
+  await expect.element(field).toHaveFocus();
+  await field.fill("Unsent");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(requests).toHaveLength(1);
+  const original = {
+    threadId: sessionChat.id,
+    leadId: BOT_ID,
+    sourceRunId: sessionChat.runs[0]!.id,
+    projectId: PROJECT_ID,
+  };
+  expect(requests[0]).toMatchObject(original);
+  expect(requests[0]?.text).toBeUndefined();
+  await page.getByRole("button", { name: /Switch chats · render/ }).click();
+  await fresh.click();
+  await expect.element(field).toHaveValue("Caption timing.\nCheck both frames.");
+  const start = dialog.getByRole("button", { name: "Start fresh session" });
+  for (const invalid of ["  ", "a".repeat(921)]) {
+    await field.fill(invalid);
+    await expect.element(start).toBeDisabled();
+  }
+  await field.fill("  Use the same frame.  ");
+  await start.click();
+  await expect.element(dialog.getByRole("alert")).toBeVisible();
+  await expect.element(field).toHaveValue("  Use the same frame.  ");
+  await start.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(requests[3]).toMatchObject({ ...original, text: "Use the same frame." });
+  await expect.element(editor).toHaveTextContent("Keep this draft");
+});
 
 it.each(["automatic", "manual"] as const)(
   "keeps the %s handoff readable in the original chat",

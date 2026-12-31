@@ -14353,5 +14353,11 @@
   "04e11eaa262fffa2": "Em pausa · {task}",
   "3ecd61da62498632": "Estava trabalhando em “{task}”",
   "37f9ff436def6989": "Resultado",
-  "145ac96c90bd04d3": "Rascunhos e mensagens paralelas não compartilhadas permaneceram privados."
+  "145ac96c90bd04d3": "Rascunhos e mensagens paralelas não compartilhadas permaneceram privados.",
+  "3f9a7605ce2af5af": "Você pode iniciar uma nova sessão quando {name} terminar de responder.",
+  "78e1ce5586d43fdc": "{name} já tem uma nova sessão.",
+  "eb047e93876e6b37": "Quando resta pouco contexto, {name} continua automaticamente em outra sessão. Você pode começar agora com o resumo abaixo. A conversa, a cópia de trabalho e as tarefas em andamento são mantidas.",
+  "edc4d73ff2ebb867": "Resumo para {name}",
+  "187819c0f6ba1cde": "Não foi possível iniciar uma nova sessão. Confira a conversa e tente de novo.",
+  "097cda0b4666ca41": "Iniciar nova sessão"
 }

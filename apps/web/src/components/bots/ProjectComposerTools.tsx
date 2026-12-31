@@ -5,7 +5,14 @@ import { useEnvironment } from "~/state/environments";
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { UsersRoundIcon, BrainIcon, FlaskConicalIcon, PaperclipIcon, PlusIcon } from "lucide-react";
+import {
+  UsersRoundIcon,
+  BrainIcon,
+  FlaskConicalIcon,
+  PaperclipIcon,
+  PlusIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -19,6 +26,7 @@ export interface ProjectComposerContext {
   branch: string | null;
   botId: string | undefined;
   offerFix: boolean;
+  continueFresh?: () => void;
 }
 
 export function ProjectComposerTools({
@@ -72,7 +80,11 @@ export function ProjectComposerTools({
       >
         <PlusIcon />
       </MenuTrigger>
-      <MenuPopup side="top" align="start">
+      <MenuPopup
+        side="top"
+        align="start"
+        {...(messenger && bot && { variant: "messenger" as const })}
+      >
         {onAttach && (
           <MenuItem onClick={onAttach}>
             <PaperclipIcon />
@@ -119,6 +131,12 @@ export function ProjectComposerTools({
               {gt("Team")}
             </MenuItem>
           )}
+        {bot && project.continueFresh && (
+          <MenuItem onClick={project.continueFresh}>
+            <RotateCcwIcon />
+            {gt("Continue fresh")}
+          </MenuItem>
+        )}
         {controls && (
           <MenuCheckboxItem checked={controls.expanded} onCheckedChange={controls.toggle}>
             {gt("More composer controls")}
