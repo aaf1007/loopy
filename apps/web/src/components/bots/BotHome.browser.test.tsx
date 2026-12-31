@@ -1041,12 +1041,21 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
   );
   await using app = await renderApp(homePath);
   const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  const outline = () =>
+    getComputedStyle(editor.element().closest("[data-slot=composer-shell]")!).getPropertyValue(
+      "--chat-composer-outline",
+    );
+  await act(() => (editor.element() as HTMLElement).focus());
+  const rest = outline();
   await editor.click();
+  await vi.waitFor(() => expect(outline()).not.toBe(rest));
   await userEvent.keyboard("Keep this private");
   expect(editor.element().closest("[data-home-composer]")).not.toBeNull();
   await expect.element(page.getByRole("button", { name: "Brief me" })).not.toBeInTheDocument();
   await chatTools().click();
   const routine = page.getByRole("menuitem", { name: "Routine" });
+  await vi.waitFor(() => expect(outline()).toBe(rest));
   await expect.element(page.getByRole("menuitem", { name: "Brief me" })).not.toBeInTheDocument();
   await userEvent.keyboard("{End}{ArrowUp}");
   await expect.element(routine).toHaveFocus();

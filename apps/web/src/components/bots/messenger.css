@@ -771,7 +771,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     --glass-opacity: 100%;
     --chat-composer-highlight: transparent;
     --chat-composer-outline: color-mix(in srgb, var(--chat-ink) 3%, transparent);
-    &:focus-within {
+    &:has([data-chat-editing] .composer-tiptap:focus) {
       --chat-composer-outline: color-mix(in srgb, var(--chat-ink) 14%, transparent);
     }
     &,

@@ -1119,6 +1119,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
   const [expandedChat, setExpandedChat] = useState<string | null>(null);
+  // Opening a chat puts the caret in the editor before the user interacts with it.
+  const [editingChat, setEditingChat] = useState<string | null>(null);
   const recipient = homeBotName ?? props.agentName;
   const chatKey = recipient ? JSON.stringify([environmentId, activeThreadId, draftId]) : null;
   const homePlaceholder = recipient ? gt("Message {name}…", { name: recipient }) : null;
@@ -3745,6 +3747,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           activeElement instanceof Element &&
           activeElement.closest('[data-testid="composer-editor"]')
         ) {
+          if (
+            compactPrompt &&
+            event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)
+          )
+            setEditingChat(chatKey);
           onTypingGuardFocus();
         }
         if (composerControlsCollapsed && isInsideRestingComposerControlScope(activeElement)) {
@@ -3764,6 +3772,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           event.target instanceof Element &&
           event.target.closest('[data-testid="composer-editor"]')
         ) {
+          if (editingChat) setEditingChat(null);
           onTypingGuardBlur();
         }
         scheduleComposerCollapseCheck();
@@ -3840,6 +3849,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
             data-home-composer={compactPrompt || undefined}
+            data-chat-editing={
+              (compactPrompt && (editingChat === chatKey || !!prompt)) || undefined
+            }
+            onPointerDownCapture={compactPrompt ? () => setEditingChat(chatKey) : undefined}
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
