@@ -295,6 +295,7 @@ export function createWorkspaceFocusController(doc: Document) {
     if (!(lost instanceof HTMLElement) || event.relatedTarget) return;
     const areaName = workspaceArea(lost)?.dataset.workspaceArea;
     const recoveryArea = areaName === "conversation" ? "composer" : areaName;
+    const dialog = lost.closest<HTMLElement>('[role="dialog"],[role="alertdialog"],dialog[open]');
     const label = lost.getAttribute("aria-label");
     requestAnimationFrame(() => {
       if (
@@ -305,7 +306,8 @@ export function createWorkspaceFocusController(doc: Document) {
         (isWorkspaceElementVisible(lost) && !lost.matches(":disabled"))
       )
         return;
-      const remounted = Array.from(doc.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
+      const surface = dialog && isWorkspaceElementVisible(dialog) ? dialog : doc;
+      const remounted = Array.from(surface.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
         (element) =>
           element.tagName === lost.tagName &&
           ((lost.id && element.id === lost.id) ||
@@ -314,6 +316,7 @@ export function createWorkspaceFocusController(doc: Document) {
           !element.matches(":disabled"),
       );
       if (remounted) remounted.focus({ preventScroll: true });
+      else if (surface === dialog) dialog.focus({ preventScroll: true });
       else if (!recoveryArea || !focus(recoveryArea)) focus("content");
     });
   };

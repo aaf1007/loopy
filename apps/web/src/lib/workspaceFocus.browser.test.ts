@@ -296,6 +296,27 @@ describe("workspace area focus", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(expected));
   });
 
+  it.each(["removed", "disabled", "replaced"])(
+    "keeps focus in an open dialog when its submit button is %s",
+    async (change) => {
+      using fixture = setup();
+      const outside = fixture.area("composer", 2);
+      outside.button.setAttribute("aria-label", "Check access");
+      const dialog = fixture.append(
+        '<div role="dialog" tabindex="-1">App access<button aria-label="Check access">Check</button></div>',
+      );
+      const submit = dialog.querySelector("button")!;
+      submit.focus();
+      const next = submit.cloneNode(true) as HTMLButtonElement;
+      if (change === "disabled") submit.disabled = true;
+      else if (change === "replaced") submit.replaceWith(next);
+      else submit.remove();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(change === "replaced" ? next : dialog),
+      );
+    },
+  );
+
   it("falls back to the main content when the whole area disappears", async () => {
     using fixture = setup();
     const composer = fixture.area("composer", 2);
