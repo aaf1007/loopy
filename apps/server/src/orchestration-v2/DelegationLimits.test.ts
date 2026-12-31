@@ -832,6 +832,8 @@ it.effect(
       );
       assert.lengthOf(notes, 1);
       assert.deepInclude(notes[0]!, {
+        runId: target.runId,
+        level: "info",
         message: share.text,
         sideShare: { leadId: lead.id, taskId: target.taskId, edited: true, name: "Scout" },
       });

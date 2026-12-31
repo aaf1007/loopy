@@ -2867,7 +2867,7 @@ it.effect(
                     id: TurnItemId.make("side-share:" + ordinal),
                     nodeId,
                     ordinal,
-                    runId: null,
+                    runId: turns[0]!.runId,
                     providerThreadId: null,
                     providerTurnId: null,
                     nativeItemRef: null,

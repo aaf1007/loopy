@@ -2578,7 +2578,7 @@ export const layerWithOptions = (
             .getThreadRecords(input.threadId, ["turnItems", "runs"], {
               runIds: [previous],
               turnItemTypes: ["system_notice"],
-              turnItemRunIds: [null],
+              turnItemRunIds: [previous],
             })
             .pipe(Effect.mapError(() => failure("Could not load shared messages.")));
           const since = runs.find(

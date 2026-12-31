@@ -11631,8 +11631,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
   ) {
     const { threadId, taskId, runId, assignment, childThreadId } = command.target;
-    const { thread, subagents } = yield* projectionStore
-      .getThreadRecords(threadId, ["subagents"], { subagentIds: [taskId] })
+    const { thread, subagents, runs } = yield* projectionStore
+      .getThreadRecords(threadId, ["subagents", "runs"], {
+        subagentIds: [taskId],
+        runStatuses: [],
+        includeLatestExecutedRun: true,
+      })
       .pipe(mapDispatchError(command));
     const task = subagents.find((candidate) => candidate.id === taskId);
     if (
@@ -11653,6 +11657,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const now = yield* DateTime.now;
     const member = task.botAssignment.member;
+    const anchor = latestExecutedRun(runs)?.id ?? runId;
     // A note in the lead's timeline must never queue a new run or steer a running one.
     yield* emit(
       events,
@@ -11660,13 +11665,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )({
       type: "turn-item.updated",
       threadId,
+      runId: anchor,
       nodeId: taskId,
       occurredAt: now,
       payload: {
         id: command.itemId,
         threadId,
         nodeId: taskId,
-        runId: null,
+        runId: anchor,
         providerThreadId: null,
         providerTurnId: null,
         nativeItemRef: null,
@@ -11680,6 +11686,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         completedAt: now,
         updatedAt: now,
         type: "system_notice",
+        level: "info",
         message: command.text,
         sideShare: {
           leadId: assignment.lead.id,
