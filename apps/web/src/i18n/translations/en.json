@@ -14486,5 +14486,6 @@
   "9f52ea3133da8ea4": "Task",
   "71be0d2174d883ff": "Describe the work",
   "cbf773018b39b28b": "Private working copy",
-  "2694183e8e1534cd": "Check that the Git project is available and there’s no request waiting for approval."
+  "2694183e8e1534cd": "Check that the Git project is available and there’s no request waiting for approval.",
+  "87041ab9ce4b265d": "Open in Code"
 }

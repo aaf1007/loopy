@@ -28,7 +28,7 @@ const useWorkerOrigins = create<ReadonlyMap<string, ScopedThreadRef>>(() => new 
 
 // The virtualizer can still be recycling rows above the viewport on a quick
 // handoff. Anchor the return to the actual card the user just opened.
-function rememberHandoff(home: ScopedThreadRef, trigger: HTMLElement) {
+export function rememberHandoff(home: ScopedThreadRef, trigger: HTMLElement) {
   const row = trigger.closest<HTMLElement>("[data-timeline-row-id]");
   const rowId = row?.dataset.timelineRowId;
   const viewport = row?.closest<HTMLElement>(".messages-timeline-scroll");

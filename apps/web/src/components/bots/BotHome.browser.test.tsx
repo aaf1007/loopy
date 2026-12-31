@@ -2979,6 +2979,7 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   const { origin, worker, bots, fix } = checkoutConversation();
   using _environment = installFakeEnvironment([origin, worker, projectWork], {
     bots: bots("approval"),
+    botProjectChats: true,
     projectRepairs: true,
   });
   const id = fix.job.jobId;
@@ -3054,6 +3055,21 @@ it("keeps approvals, worker blockers and a redacted Stop on the same project rep
   ).toBeTruthy();
   await act(async () => receipt.resolve());
   await expect.element(headline).toHaveClass("text-warning-foreground");
+  await act(async () =>
+    show({
+      job: { ...job, phase: "launched", threadId: worker.id, runId: worker.runs[0]!.id },
+      status: "completed",
+    }),
+  );
+  const repair = page.getByRole("region", { name: "Project repair" });
+  await expect.element(repair.getByRole("status")).toHaveTextContent("Run complete");
+  await expect.element(button("Dismiss")).not.toBeInTheDocument();
+  const details = repair.getByRole("button", { name: "Details" });
+  await details.click();
+  await expect.element(button("Dismiss")).toBeVisible();
+  await details.click();
+  await expect.element(button("Dismiss")).not.toBeInTheDocument();
+  expect(actions).toEqual([{ action: "approve", id }]);
   for (const passed of [false, true]) {
     await act(async () =>
       show({

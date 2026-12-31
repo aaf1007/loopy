@@ -10,8 +10,14 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CheckCircle2Icon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import {
+  ChevronUpIcon,
+  Clock3Icon,
+  CheckCircle2Icon,
+  SquareIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { useId, useState } from "react";
 import { useAssetUrlState } from "~/assets/assetUrls";
 import { useDiffPanelStore } from "~/diffPanelStore";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
@@ -19,7 +25,8 @@ import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useEnvironment } from "~/state/environments";
 import { leadDirectoryAtom } from "~/state/threadLeads";
-import { BotWorkerActions } from "../chat/BotWorkerNavigation";
+import { useMessengerShell } from "../ui/sidebar";
+import { BotWorkerActions, rememberHandoff } from "../chat/BotWorkerNavigation";
 import { Button } from "../ui/button";
 import { BotBadge } from "./BotAvatar";
 import { WorkerProvider } from "./WorkerProvider";
@@ -80,6 +87,9 @@ export function RepairCard({
   const gt = useGT();
   const { job, status } = item;
   const { environmentId, threadId } = thread;
+  const messenger = useMessengerShell();
+  const summaryId = useId();
+  const [details, setDetails] = useState(false);
   const host = useEnvironment(environmentId);
   const { submit, pending, error } = useRepairAction(environmentId);
   const canKeep = useCanLearn(environmentId);
@@ -138,7 +148,74 @@ export function RepairCard({
   const canCheck = check && status === "completed";
   const outcome = canCheck ? observation : undefined;
   const warning = attentionFor(repairJobStatus(item, { expired }) ?? undefined);
+  const brief =
+    messenger &&
+    !check &&
+    !job.screenshot &&
+    job.origin.kind === "home" &&
+    job.phase === "launched" &&
+    !here &&
+    worker &&
+    job.worker &&
+    (status === "completed" || (running && status !== "waiting"));
   const learner = job.worker?.id ?? (job.origin.kind === "home" ? job.origin.id : null);
+  if (brief && !details && !issue) {
+    return (
+      <section
+        aria-label={gt("Project repair")}
+        className="flex w-[345px] max-w-full items-center rounded-bubble rounded-bl-md bg-(--chat-tile) pe-2"
+      >
+        <button
+          type="button"
+          aria-label={gt("Open in Code")}
+          aria-describedby={summaryId}
+          className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[inherit] py-2.5 ps-3.5 pe-1 text-start hover:bg-(--chat-hover)"
+          onClick={(event) => {
+            rememberHandoff(thread, event.currentTarget);
+            onOpenThread(worker);
+          }}
+        >
+          <BotBadge environmentId={environmentId} id={job.worker.id} size={27} />
+          <span id={summaryId} className="min-w-0 flex-1">
+            <span className="block truncate text-sm">
+              {job.workerName} · {job.projectTitle}
+            </span>
+            <span className="mt-0.75 flex gap-1 text-xs text-(--chat-faint)">
+              <span className="truncate">{job.task}</span>
+              <span aria-hidden>·</span>
+              <span role="status" className="shrink-0">
+                <Status item={item} expired={false} />
+              </span>
+            </span>
+          </span>
+        </button>
+        {running && (
+          <button
+            type="button"
+            className="messenger-icon"
+            aria-label={gt("Stop")}
+            disabled={busy}
+            onClick={() => void action("stop")}
+          >
+            <SquareIcon size={13} />
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={gt("Details")}
+          aria-expanded={false}
+          className="messenger-icon"
+          onClick={() => setDetails(true)}
+        >
+          {running ? (
+            <Clock3Icon size={16} />
+          ) : (
+            <CheckCircle2Icon size={16} className="text-(--chat-green)" />
+          )}
+        </button>
+      </section>
+    );
+  }
   return (
     <section
       aria-label={gt("Project repair")}
@@ -154,6 +231,17 @@ export function RepairCard({
         <span className="text-foreground/80">
           · {job.workerName ? job.projectTitle : gt("No bot")}
         </span>
+        {brief && (
+          <button
+            type="button"
+            aria-label={gt("Details")}
+            aria-expanded
+            className="messenger-icon ms-auto"
+            onClick={() => setDetails(false)}
+          >
+            <ChevronUpIcon size={16} />
+          </button>
+        )}
       </div>
       <div
         role="status"
