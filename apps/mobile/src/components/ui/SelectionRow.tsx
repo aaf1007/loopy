@@ -19,6 +19,7 @@ export function SelectionRow(props: {
   readonly isFirst?: boolean;
   readonly isLast?: boolean;
   readonly subtitle?: string;
+  readonly wrapSubtitle?: boolean;
   readonly title: string;
 }) {
   const role = props.role ?? "radio";
@@ -37,6 +38,7 @@ export function SelectionRow(props: {
         className="bg-grouped-card"
         title={props.title}
         subtitle={props.subtitle}
+        {...(props.wrapSubtitle && { subtitleNumberOfLines: 0 })}
         leading={
           props.icon ? (
             <SymbolView name={props.icon} size={24} tintColorClassName="accent-icon-muted" />
@@ -83,7 +85,10 @@ export function SelectionRow(props: {
             {props.title}
           </Text>
           {props.subtitle ? (
-            <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+            <Text
+              className="text-xs text-foreground-muted"
+              numberOfLines={props.wrapSubtitle ? 0 : 1}
+            >
               {props.subtitle}
             </Text>
           ) : null}

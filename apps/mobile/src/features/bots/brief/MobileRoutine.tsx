@@ -26,6 +26,7 @@ import { SheetCloseButton } from "../../../components/ui/SheetHeader";
 import { useEnvironmentServerConfig, useProjects } from "../../../state/entities";
 import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
+import { BriefProjects } from "./BriefProjects";
 import { Actions } from "../proof/CardParts";
 import { useHostAction } from "../proof/useHostAction";
 
@@ -214,6 +215,7 @@ function Editor({ environmentId, snapshot, close, onRefresh }: Props & { close: 
                 role="checkbox"
                 title={ref.kind === "mail" ? gt("Mail") : gt("Calendar")}
                 subtitle={account}
+                wrapSubtitle
                 selected={selected}
                 disabled={disabled}
                 onPress={() => {
@@ -225,31 +227,13 @@ function Editor({ environmentId, snapshot, close, onRefresh }: Props & { close: 
           })}
         </View>
       )}
-      {!!projects.length && (
-        <View className="gap-2">
-          <Text className="font-t3-medium">{gt("Project activity")}</Text>
-          <View className="overflow-hidden rounded-2xl">
-            {projects.map((p) => {
-              const selected = projectIds.includes(p.id);
-              return (
-                <SelectionRow
-                  key={p.id}
-                  role="checkbox"
-                  title={p.title}
-                  subtitle={p.workspaceRoot}
-                  selected={selected}
-                  disabled={disabled || (!selected && projectIds.length >= 12)}
-                  onPress={() =>
-                    setProjects(
-                      selected ? projectIds.filter((id) => id !== p.id) : [...projectIds, p.id],
-                    )
-                  }
-                />
-              );
-            })}
-          </View>
-        </View>
-      )}
+      <BriefProjects
+        label={gt("Project activity")}
+        projects={projects}
+        projectIds={projectIds}
+        disabled={disabled}
+        onChange={setProjects}
+      />
       {failed || changed ? (
         <Text accessibilityRole="alert">
           {gt("This request changed or is no longer available. Review the current result.")}

@@ -5,7 +5,6 @@ import {
   acceptsWorkRevision,
   type BotSummary,
   type EnvironmentId,
-  type ProjectId,
   type ThreadId,
   type WeekdayPlan,
 } from "@t3tools/contracts";
@@ -25,6 +24,7 @@ import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
 import { useRetryEnvironment } from "../../connection/useRetryEnvironment";
 import { MobileBotAvatar, useMobileBots } from "../../threads/MobileBots";
+import { BriefProjects, type BriefProject } from "./BriefProjects";
 import { BriefResults } from "./BriefResults";
 import {
   currentSources,
@@ -233,7 +233,7 @@ function HomeBrief({ environmentId, bot, weekday, onClose, onOpenThread }: Props
 
 function Panel(
   props: BriefRequest & {
-    projects: readonly { id: ProjectId; title: string }[];
+    projects: readonly BriefProject[];
     select: (next: Selection) => void;
     sourceError: boolean;
     loading: boolean;
@@ -281,6 +281,7 @@ function Panel(
                       key={source.key}
                       role="checkbox"
                       title={source.label}
+                      wrapSubtitle
                       subtitle={[kind, source.account, source.sample && gt("Test data")]
                         .filter(Boolean)
                         .join(" · ")}
@@ -293,33 +294,13 @@ function Panel(
               </View>
             </View>
           )}
-          {!!projects.length && (
-            <View className="gap-2">
-              <Text className="font-t3-medium">{gt("Projects")}</Text>
-              <View className="overflow-hidden rounded-2xl">
-                {projects.map(({ id, title }) => {
-                  const checked = projectIds.includes(id);
-                  return (
-                    <SelectionRow
-                      key={id}
-                      role="checkbox"
-                      title={title}
-                      selected={checked}
-                      disabled={busy || (!checked && projectIds.length >= 12)}
-                      onPress={() =>
-                        select({
-                          sources,
-                          projectIds: checked
-                            ? projectIds.filter((p) => p !== id)
-                            : [...projectIds, id],
-                        })
-                      }
-                    />
-                  );
-                })}
-              </View>
-            </View>
-          )}
+          <BriefProjects
+            label={gt("Projects")}
+            projects={projects}
+            projectIds={projectIds}
+            disabled={busy}
+            onChange={(ids) => select({ sources, projectIds: ids })}
+          />
           {!selected && !props.loading && (!!access?.sources.length || !!projects.length) && (
             <Text className="text-sm text-foreground-muted">
               {gt("Select a source or project to run the brief.")}
