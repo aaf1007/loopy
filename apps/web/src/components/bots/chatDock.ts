@@ -43,37 +43,31 @@ export function memberWork(chat: TeamChat, member: Teammate) {
     .reverse();
 }
 
+export function assignmentTarget(task: OrchestrationV2Subagent): AssignmentChat | undefined {
+  const { threadId, childThreadId, runId, botAssignment: assignment } = task;
+  if (!childThreadId || !runId || !assignment || task.origin !== "app_owned" || task.remoteChild)
+    return;
+  return { threadId, taskId: task.id, childThreadId, runId, assignment };
+}
+
 export function useOpenAssignment(thread: ScopedThreadRef) {
   const { environmentId } = thread;
   const host = useEnvironment(environmentId);
   const messenger = useMessengerShell();
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
   return (task: OrchestrationV2Subagent) => {
-    const { childThreadId, runId, botAssignment: assignment } = task;
-    if (!childThreadId || task.threadId !== thread.threadId) return;
+    if (!task.childThreadId || task.threadId !== thread.threadId) return;
+    const target = assignmentTarget(task);
     if (
       !messenger ||
       !allowed ||
       !host?.serverConfig?.environment.capabilities.botSideChats ||
-      !runId ||
-      !assignment ||
-      task.origin !== "app_owned" ||
-      task.remoteChild
+      !target
     ) {
-      useRightPanelStore.getState().openThread(thread, childThreadId);
+      useRightPanelStore.getState().openThread(thread, task.childThreadId);
       return;
     }
-    showChatPanel(thread, {
-      kind: "side",
-      leadId: assignment.lead.id,
-      target: {
-        threadId: thread.threadId,
-        childThreadId,
-        taskId: task.id,
-        runId,
-        assignment,
-      },
-    });
+    showChatPanel(thread, { kind: "side", leadId: target.assignment.lead.id, target });
   };
 }
 

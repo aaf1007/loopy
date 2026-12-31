@@ -1,8 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  assignmentChatKey,
   sideExcerpt,
-  SideTurn,
   type SideExchange,
   type Teammate,
   type EnvironmentId,
@@ -10,7 +8,6 @@ import {
   type SideInput,
 } from "@t3tools/contracts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
-import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import {
   BookmarkIcon,
@@ -21,25 +18,16 @@ import {
   LockKeyholeIcon,
 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { randomUUID } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { MemberNoteDialog } from "./MemberNoteDialog";
+import { useSideDraft, type Draft } from "./sideDraft";
 import { SideReview } from "./SideReview";
 
 const extraCheck = "Check another edge case";
-const Draft = Schema.NullOr(
-  Schema.Struct({
-    id: Schema.String.check(Schema.isUUID()),
-    text: Schema.String.check(Schema.isMaxLength(1600)),
-    turn: Schema.NullOr(SideTurn),
-  }),
-);
-type Draft = typeof Draft.Type;
-
 function Exchange({ message }: { message: SideExchange }) {
   const gt = useGT();
   const { reply } = message;
@@ -102,8 +90,7 @@ export function SideConversation({
     allowed ? serverEnvironment.botsSideFeed({ environmentId, input: target }) : null,
   );
   const post = useAtomCommand(serverEnvironment.botsSidePost, { reportFailure: false });
-  const key = `loopy:side-draft:${JSON.stringify([environmentId, assignmentChatKey(target)])}`;
-  const [draft, save] = useLocalStorage(key, null, Draft);
+  const [draft, save] = useSideDraft(environmentId, target);
   const [selection, select] = useState<{ id: string; text: string } | null>(null);
   const [bookmark, setBookmark] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
