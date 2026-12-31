@@ -2064,6 +2064,15 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:privateFixTry",
       tag: WS_METHODS.privateFixTry,
     }),
+    botsWeekday: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:weekday",
+      tag: WS_METHODS.botsWeekday,
+      idleTtlMs: 0,
+    }),
+    botsWeekdayChange: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:weekdayChange",
+      tag: WS_METHODS.botsWeekdayChange,
+    }),
     botsBriefAccess: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       idleTtlMs: 0,
       label: "environment-data:bots:briefAccess",

@@ -250,6 +250,7 @@ export const make = Effect.gen(function* () {
       botReviewedMail: true,
       botQuickBrief: true,
       botBriefMail: true,
+      botWeekdayBrief: true,
       botMemorySearch: true,
       botMemoryReplace: true,
       botMemoryDelete: true,

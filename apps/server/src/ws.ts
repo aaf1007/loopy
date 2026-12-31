@@ -144,6 +144,8 @@ import * as StudioAgent from "./project/StudioAgent.ts";
 import * as BriefApps from "./bots/BriefApps.ts";
 import * as BriefReader from "./bots/BriefReader.ts";
 import * as ProjectWatches from "./bots/ProjectWatches.ts";
+import * as WeekdayBriefs from "./bots/WeekdayBriefs.ts";
+import * as WeekdaySources from "./bots/WeekdaySources.ts";
 import * as LearnedChecks from "./bots/LearnedChecks.ts";
 import * as ProjectRepairs from "./bots/ProjectRepairs.ts";
 import * as ProjectChecks from "./bots/ProjectChecks.ts";
@@ -1509,6 +1511,7 @@ export const layerWsRpc = (
   learned?: Effect.Success<ReturnType<typeof LearnedChecks.make>>,
   sideChats?: ReturnType<typeof AssignmentChats.make>,
   teams?: Effect.Success<ReturnType<typeof TeamRequests.make>>,
+  weekday?: Effect.Success<ReturnType<typeof WeekdayBriefs.make>>,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2505,6 +2508,8 @@ export const layerWsRpc = (
         [WS_METHODS.privateFixFeed]: privateFixes.feed,
         [WS_METHODS.privateFixWork]: privateFixes.work,
         [WS_METHODS.privateFixTry]: privateFixes.preview,
+        [WS_METHODS.botsWeekday]: weekday?.feed ?? (() => Stream.fail(watchUnavailable())),
+        [WS_METHODS.botsWeekdayChange]: weekday?.change ?? (() => Effect.fail(watchUnavailable())),
         [WS_METHODS.botsBriefAccess]: () => briefApps.changes,
         [WS_METHODS.botsBriefApps]: (input) => briefApps.read(input),
         [WS_METHODS.botsBriefDraft]: (input) => briefApps.writeDraft(input),
@@ -3978,7 +3983,12 @@ export const layer = Layer.unwrap(
       settings: yield* ServerSettings.ServerSettingsService,
       generation: yield* TextGeneration,
     });
-    const watches = yield* ProjectWatches.make({ checks, authority, brief: yield* BotBrief.make });
+    const brief = yield* BotBrief.make;
+    const watches = yield* ProjectWatches.make({ checks, authority, brief });
+    const weekday = yield* WeekdayBriefs.make({
+      sources: yield* WeekdaySources.make({ google: googleBrief, authority, brief }),
+      changes: Stream.merge(authority.changes, googleBrief.changes),
+    });
     const repairs = yield* ProjectRepairs.make({
       checks,
       authority,
@@ -4071,6 +4081,7 @@ export const layer = Layer.unwrap(
               learned,
               sideChats,
               teams,
+              weekday,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

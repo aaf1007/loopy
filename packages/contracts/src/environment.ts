@@ -112,6 +112,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   botReviewedMail: Schema.optionalKey(Schema.Boolean),
   botQuickBrief: Schema.optionalKey(Schema.Boolean),
   botBriefMail: Schema.optionalKey(Schema.Boolean),
+  botWeekdayBrief: Schema.optionalKey(Schema.Boolean),
   botMemorySearch: Schema.optionalKey(Schema.Boolean),
   botMemoryReplace: Schema.optionalKey(Schema.Boolean),
   botMemoryDelete: Schema.optionalKey(Schema.Boolean),

@@ -105,6 +105,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.privateFixFeed]: AuthProvidersManageScope,
   [WS_METHODS.privateFixWork]: AuthProvidersManageScope,
   [WS_METHODS.privateFixTry]: AuthProvidersManageScope,
+  [WS_METHODS.botsWeekday]: AuthProvidersManageScope,
+  [WS_METHODS.botsWeekdayChange]: AuthProvidersManageScope,
   [WS_METHODS.botsBriefAccess]: AuthProvidersManageScope,
   [WS_METHODS.botsBriefApps]: AuthProvidersManageScope,
   [WS_METHODS.botsBriefDraft]: AuthProvidersManageScope,
@@ -217,6 +219,8 @@ export function clientRpcRequiredScopes(
     method === WS_METHODS.botsSidePost ||
     method === WS_METHODS.botsSideShare ||
     method === WS_METHODS.botsSession ||
+    method === WS_METHODS.botsWeekday ||
+    method === WS_METHODS.botsWeekdayChange ||
     method === WS_METHODS.botsBriefAccess ||
     method === WS_METHODS.botsBriefApps ||
     method === WS_METHODS.botsBriefDraft ||

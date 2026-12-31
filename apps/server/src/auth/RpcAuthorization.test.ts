@@ -1417,3 +1417,45 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
     }
   }),
 );
+
+it.effect("requires bot management and thread read and operate access for weekday briefs", () =>
+  Effect.gen(function* () {
+    const methods = [WS_METHODS.botsWeekday, WS_METHODS.botsWeekdayChange] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof methods)[number]> =>
+          !(methods as readonly string[]).includes(tag),
+      ),
+    );
+    const view = { timeZone: "UTC", brief: null };
+    const handlers = Layer.merge(
+      group.toLayerHandler(WS_METHODS.botsWeekday, () => Stream.succeed(view)),
+      group.toLayerHandler(WS_METHODS.botsWeekdayChange, () => Effect.void),
+    );
+    const required = [
+      AuthProvidersManageScope,
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+    ];
+    for (const missing of [...required, null]) {
+      const scopes = required.filter((value) => value !== missing);
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+      );
+      const id = "a5ecf05b-b19c-4202-9dd6-22b577d504fc";
+      const read = client[WS_METHODS.botsWeekday]({ id }).pipe(Stream.runCollect);
+      const write = client[WS_METHODS.botsWeekdayChange]({
+        id,
+        action: "pause",
+        version: "65d052d0-5f02-4558-a81c-f992e11d4a3e",
+      });
+      if (missing === null) {
+        yield* write;
+        expect(yield* read).toEqual([view]);
+      } else {
+        expect(yield* read.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
+        expect(yield* write.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
+      }
+    }
+  }),
+);

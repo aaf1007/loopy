@@ -7,6 +7,7 @@ import {
   BriefDraftInput,
   BriefDraft,
 } from "./briefApps.ts";
+import { WeekdayChange, WeekdaySnapshot } from "./weekdayBrief.ts";
 import { MorningDecision, MorningSnapshot } from "./morningReviews.ts";
 import {
   FixLocation,
@@ -779,6 +780,8 @@ export const WS_METHODS = {
   privateFixWork: "bots.privateFixWork",
   privateFixAction: "bots.privateFixAction",
   privateFixTry: "bots.privateFixTry",
+  botsWeekday: "bots.weekday",
+  botsWeekdayChange: "bots.weekdayChange",
   botsBriefAccess: "bots.briefAccess",
   botsBriefApps: "bots.briefApps",
   botsBriefDraft: "bots.briefDraft",
@@ -2716,6 +2719,17 @@ const WsPrivateFixTryRpc = Rpc.make(WS_METHODS.privateFixTry, {
   success: FixPreview,
   error: BotRpcError,
 });
+const WsBotsWeekdayRpc = Rpc.make(WS_METHODS.botsWeekday, {
+  payload: BotGet,
+  success: WeekdaySnapshot,
+  stream: true,
+  error: BotRpcError,
+});
+const WsBotsWeekdayChangeRpc = Rpc.make(WS_METHODS.botsWeekdayChange, {
+  payload: WeekdayChange,
+  success: Schema.Void,
+  error: BotRpcError,
+});
 const WsBotsBriefAccessRpc = Rpc.make(WS_METHODS.botsBriefAccess, {
   payload: Schema.Struct({}),
   success: BriefAccess,
@@ -3122,6 +3136,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPrivateFixWorkRpc,
   WsPrivateFixActionRpc,
   WsPrivateFixTryRpc,
+  WsBotsWeekdayRpc,
+  WsBotsWeekdayChangeRpc,
   WsBotsBriefAccessRpc,
   WsBotsBriefAppsRpc,
   WsBotsBriefDraftRpc,

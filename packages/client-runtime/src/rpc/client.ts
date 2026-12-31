@@ -81,6 +81,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.learnedCheckFeed
   | typeof WS_METHODS.privateFixFeed
   | typeof WS_METHODS.privateFixWork
+  | typeof WS_METHODS.botsWeekday
   | typeof WS_METHODS.botsBriefAccess
   | typeof WS_METHODS.botsSubscribe
   | typeof WS_METHODS.studioPreferences

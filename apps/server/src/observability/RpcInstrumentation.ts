@@ -128,6 +128,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.privateFixWork]: "bots",
   [WS_METHODS.privateFixAction]: "bots",
   [WS_METHODS.privateFixTry]: "bots",
+  [WS_METHODS.botsWeekday]: "bots",
+  [WS_METHODS.botsWeekdayChange]: "bots",
   [WS_METHODS.botsBriefAccess]: "bots",
   [WS_METHODS.botsBriefApps]: "bots",
   [WS_METHODS.botsBriefDraft]: "bots",

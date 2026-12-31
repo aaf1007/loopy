@@ -130,6 +130,7 @@ const makeServerConfig = (
     botReviewedMail?: boolean;
     botQuickBrief?: boolean;
     botBriefMail?: boolean;
+    botWeekdayBrief?: boolean;
     botMemorySearch?: boolean;
     botMemoryReplace?: boolean;
     botMemoryDelete?: boolean;
@@ -164,6 +165,7 @@ const makeServerConfig = (
         botReviewedMail: capabilities.botReviewedMail ?? false,
         botQuickBrief: capabilities.botQuickBrief ?? false,
         botBriefMail: capabilities.botBriefMail ?? false,
+        botWeekdayBrief: capabilities.botWeekdayBrief ?? false,
         botMemorySearch: capabilities.botMemorySearch ?? false,
         botMemoryReplace: capabilities.botMemoryReplace ?? false,
         botMemoryDelete: capabilities.botMemoryDelete ?? false,
@@ -716,6 +718,7 @@ export function installFakeEnvironment(
     readonly botReviewedMail?: boolean;
     readonly botQuickBrief?: boolean;
     readonly botBriefMail?: boolean;
+    readonly botWeekdayBrief?: boolean;
     readonly botMemorySearch?: boolean;
     readonly botMemoryReplace?: boolean;
     readonly botMemoryDelete?: boolean;
@@ -763,6 +766,7 @@ export function installFakeEnvironment(
       botReviewedMail: options?.botReviewedMail === true,
       botQuickBrief: options?.botQuickBrief === true,
       botBriefMail: options?.botBriefMail === true,
+      botWeekdayBrief: options?.botWeekdayBrief === true,
       botMemorySearch: options?.botMemorySearch === true,
       botMemoryReplace: options?.botMemoryReplace === true,
       botMemoryDelete: options?.botMemoryDelete === true,
