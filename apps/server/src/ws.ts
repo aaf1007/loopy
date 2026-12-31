@@ -1568,9 +1568,7 @@ export const layerWsRpc = (
       const botBrief = yield* BotBrief.make;
       const privateFixes = fixes ?? PrivateFixes.unavailableService;
       const briefReader = yield* BriefReader.reader;
-      const briefApps = yield* BriefApps.make(
-        google ? GoogleBrief.withGoogle(briefReader, google) : briefReader,
-      );
+      const briefApps = yield* BriefApps.make(briefReader, google);
       const studioLibrary = yield* StudioLibrary.StudioLibrary;
       const updates = studioUpdates ?? (yield* Reactivity.make);
       const studioRuns = yield* StudioRuns.StudioRuns;

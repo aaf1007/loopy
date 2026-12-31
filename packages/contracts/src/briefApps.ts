@@ -129,7 +129,10 @@ export const BriefDraftRef = Schema.Struct({
 });
 const checkoutChecked = Schema.optionalKey(Schema.Literal(true));
 const calendarContext = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(512)));
+export const BriefMail = Schema.Struct({ ...GmailDelivery.fields, botRevision: PositiveInt });
+export type BriefMail = typeof BriefMail.Type;
 export const BriefDraft = Schema.Struct({
+  mail: Schema.optionalKey(BriefMail),
   calendarContext,
   checkoutChecked,
   ...BriefDraftRef.fields,
@@ -151,6 +154,11 @@ export const BriefDraftInput = Schema.Struct({
       checkoutChecked,
     }),
     Schema.Struct({ type: Schema.Literal("discard") }),
+    Schema.Struct({
+      type: Schema.Literal("reviewMail"),
+      text: GmailMessage.fields.text,
+      envelope: GmailReview,
+    }),
   ]),
 });
 export type BriefDraftInput = typeof BriefDraftInput.Type;

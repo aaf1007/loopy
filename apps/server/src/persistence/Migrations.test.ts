@@ -29,6 +29,22 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
+  it.effect("keeps old private replies unaddressed when adding Gmail review", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 134 });
+      yield* sql`INSERT INTO bot_private_drafts
+        (bot_id,source,source_revision,entry,entry_revision,title,body,updated_at)
+        VALUES ('bot','mail-1',1,'entry-1',7,'Rehearsal','Sounds good','2026-03-08T15:00:00.000Z')`;
+      yield* runMigrations();
+      assert.deepEqual(
+        yield* sql`SELECT version,entry_revision,body,mail_review FROM bot_private_drafts`,
+        [{ version: 1, entry_revision: 7, body: "Sounds good", mail_review: null }],
+      );
+      assert.deepEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

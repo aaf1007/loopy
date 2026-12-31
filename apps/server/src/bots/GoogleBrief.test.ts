@@ -623,3 +623,80 @@ it.effect(
       assert.lengthOf(calls, 1);
     }).pipe(Effect.provide(layer)),
 );
+
+const inboxDraft = Effect.fn("test.inboxDraft")(function* () {
+  yield* clock;
+  const setup = yield* delivery();
+  const { service, request } = setup;
+  const open = BriefApps.make(makeReader(Effect.succeed(null)), service);
+  const apps = yield* open;
+  const ref = {
+    ...bot,
+    source: { key: request.envelope.key, revision: 1 },
+    entry: "t1",
+    entryRevision: Date.parse(now),
+  };
+  const change = { type: "reviewMail" as const, text: request.text, envelope: request.envelope };
+  const proposal = { ...ref, change, version: 0 };
+  const read = {
+    ...bot,
+    sources: [ref.source],
+    timeZone: "UTC",
+    previewGoogleVersion: request.envelope.version,
+  };
+  return { ...setup, apps, open, proposal, read };
+});
+it.effect(
+  "keeps a reviewed inbox reply private and invalidates a stale review on edit or discard",
+  () =>
+    Effect.gen(function* () {
+      const { apps, proposal, open, read, calls } = yield* inboxDraft();
+      const { envelope, text } = proposal.change;
+      const saved = yield* apps.writeDraft(proposal);
+      assert.deepEqual(saved?.mail, { envelope, state: "review", botRevision: bot.revision });
+      const other = yield* open;
+      assert.deepEqual((yield* other.read(read)).drafts, [saved!]);
+      yield* Effect.flip(other.writeDraft(proposal));
+      const revised = yield* other.writeDraft({
+        ...proposal,
+        version: saved!.version,
+        change: { type: "keep", text: "An updated reply." },
+      });
+      assert.isUndefined(revised!.mail);
+      yield* Effect.flip(apps.writeDraft({ ...proposal, version: saved!.version }));
+      const next = yield* apps.writeDraft({
+        ...proposal,
+        version: revised!.version,
+        change: { ...proposal.change, text: text + " Thanks." },
+      });
+      assert.isAbove(next!.version, revised!.version);
+      yield* other.writeDraft({ ...proposal, version: next!.version, change: { type: "discard" } });
+      assert.deepEqual((yield* apps.read(read)).drafts, []);
+      assert.deepEqual(calls, []);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "rejects a mail review without the exact source, grant, account, message and enabled action",
+  () =>
+    Effect.gen(function* () {
+      const { apps, proposal, read, host, calls } = yield* inboxDraft();
+      const { envelope } = proposal.change;
+      for (const change of [
+        { source: { key: "manual", revision: 1 } },
+        { entry: "another" },
+        { entryRevision: 1 },
+        ...[
+          { key: "another" },
+          { from: omar.email },
+          { version: "outdated" },
+          { operation: "send" as const },
+        ].map((item) => ({ change: { ...proposal.change, envelope: { ...envelope, ...item } } })),
+      ])
+        yield* Effect.flip(apps.writeDraft({ ...proposal, ...change }));
+      host.mail = [{ emails: [] }];
+      yield* Effect.flip(apps.writeDraft(proposal));
+      assert.deepEqual((yield* apps.read(read)).drafts, []);
+      assert.deepEqual(calls, []);
+    }).pipe(Effect.provide(layer)),
+);

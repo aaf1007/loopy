@@ -1,5 +1,6 @@
 import {
   BotError,
+  BriefMail,
   type BriefAccess,
   type BriefSource,
   type BriefEntry,
@@ -16,6 +17,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 import * as Bots from "./BotService.ts";
+import * as GoogleBrief from "./GoogleBrief.ts";
 import { conflict } from "./BotStore.ts";
 import {
   newest,
@@ -28,6 +30,9 @@ import {
 import { decisionsForDay, withBriefTimes } from "./briefDecisions.ts";
 
 const isBotError = Schema.is(BotError);
+const mailRecord = Schema.fromJsonString(BriefMail);
+const encodeMail = Schema.encodeEffect(mailRecord);
+const decodeMail = Schema.decodeEffect(mailRecord);
 const storageError = (error: unknown) =>
   isBotError(error)
     ? error
@@ -63,6 +68,7 @@ type StoredDraft = {
   body: string;
   calendar_context: string | null;
   checkout_checked: number;
+  mail_review: string | null;
 };
 export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
   reader: Pick<BriefReader, "current">,
@@ -74,7 +80,7 @@ export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows =
-    yield* sql<StoredDraft>`SELECT entry,entry_revision,version,title,body,calendar_context,checkout_checked FROM bot_private_drafts
+    yield* sql<StoredDraft>`SELECT entry,entry_revision,version,title,body,calendar_context,checkout_checked,mail_review FROM bot_private_drafts
       WHERE bot_id=${bot} AND source=${ref.key} AND source_revision=${ref.revision} ORDER BY updated_at DESC LIMIT 50`;
   const drafts: BriefDraft[] = [];
   const context: BriefEntry[] = [];
@@ -112,6 +118,7 @@ export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
       title: row.title,
       version: row.version,
       text: row.body,
+      ...(row.mail_review !== null ? { mail: yield* decodeMail(row.mail_review) } : {}),
       ...(row.checkout_checked ? { checkoutChecked: true as const } : {}),
       ...(row.calendar_context ? { calendarContext: row.calendar_context } : {}),
       review: live && current?.revision !== row.entry_revision,
@@ -121,7 +128,11 @@ export const draftsFor = Effect.fn("BriefApps.draftsFor")(function* (
   return { drafts, context, issue: null };
 });
 
-export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) {
+export const make = Effect.fn("BriefApps.make")(function* (
+  base: BriefReader,
+  google?: GoogleBrief.Service,
+) {
+  const reader = google ? GoogleBrief.withGoogle(base, google) : base;
   const bots = yield* Bots.BotService;
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
@@ -282,11 +293,18 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const access = yield* reader.access;
     const ref = input.source;
     const isManual = ref.key === "manual" && ref.revision === 1;
+    const { change } = input;
     let title = input.entry;
+    let mail: BriefMail | undefined;
     if (!isManual) {
       const source = sourceFor(access, ref, input.id);
       if (!source || source.kind !== "mail") return yield* denied();
-      if (input.change.type === "keep") {
+      if (change.type === "reviewMail") {
+        if (!google || source.sample || source.key !== change.envelope.key) return yield* denied();
+        yield* google.authorizeMail({ bot: input, envelope: change.envelope, text: change.text });
+        mail = { envelope: change.envelope, state: "review", botRevision: input.revision };
+      }
+      if (change.type !== "discard") {
         const session = yield* openSession(reader, recheck(input, access));
         const [current] = yield* session
           .current(source, [{ entry: input.entry, revision: input.entryRevision }])
@@ -295,30 +313,34 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
         if (current.revision !== input.entryRevision) return yield* conflict();
         title = current.title;
       }
-    } else if (input.change.type === "keep") {
-      title = input.change.text.trim().slice(0, 80);
+    } else if (change.type === "reviewMail") {
+      return yield* denied();
+    } else if (change.type === "keep") {
+      title = change.text.trim().slice(0, 80);
     }
+    const encoded = mail ? yield* encodeMail(mail) : null;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     return yield* sql.withTransaction(
       Effect.gen(function* () {
         // Replacing the row gives recreations a fresh version, even after another device discarded it.
-        if (input.version || input.change.type === "discard") {
+        if (input.version || change.type === "discard") {
           const deleted = yield* sql`DELETE FROM bot_private_drafts
             WHERE bot_id=${input.id} AND source=${ref.key} AND source_revision=${ref.revision}
             AND entry=${input.entry} AND version=${input.version} RETURNING version`;
           if (!deleted.length) return yield* conflict();
         }
-        if (input.change.type === "discard") {
+        if (change.type === "discard") {
           yield* recheck(input, access);
           return null;
         }
-        const text = input.change.text;
-        const context = isManual ? null : (input.change.calendarContext ?? null);
-        const checked = !isManual && input.change.checkoutChecked;
+        const text = change.text;
+        const context =
+          !isManual && change.type === "keep" ? (change.calendarContext ?? null) : null;
+        const checked = !isManual && change.type === "keep" && change.checkoutChecked;
         if (!text.trim()) return yield* invalid();
         const [created] = yield* sql<{ version: number }>`INSERT INTO bot_private_drafts
-          (bot_id,source,source_revision,entry,entry_revision,title,body,calendar_context,checkout_checked,updated_at)
-          VALUES(${input.id},${ref.key},${ref.revision},${input.entry},${input.entryRevision},${title},${text},${context},${checked ? 1 : 0},${updatedAt})
+          (bot_id,source,source_revision,entry,entry_revision,title,body,calendar_context,checkout_checked,updated_at,mail_review)
+          VALUES(${input.id},${ref.key},${ref.revision},${input.entry},${input.entryRevision},${title},${text},${context},${checked ? 1 : 0},${updatedAt},${encoded})
           ON CONFLICT DO NOTHING RETURNING version`;
         if (!created) return yield* conflict();
         yield* recheck(input, access);
@@ -329,6 +351,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
           version: created.version,
           text,
           review: false,
+          ...(mail && { mail }),
           ...(context ? { calendarContext: context } : {}),
           ...(checked ? { checkoutChecked: true as const } : {}),
           title,
