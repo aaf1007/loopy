@@ -148,6 +148,26 @@ describe("notificationTurnItem", () => {
     task("c", "Update docs", "running"),
   ];
 
+  it.each([
+    { status: "interrupted", outcome: "cancelled", words: "was stopped" },
+    { status: "cancelled", outcome: "cancelled", words: "was stopped" },
+    { status: "failed", outcome: "failed", words: "failed" },
+  ] as const)(
+    "credits the finished task when its sibling is $status",
+    ({ status, outcome, words }) => {
+      const item = notificationTurnItem(userMessage, delivery(["a", "b"]), [
+        task("a", "Fix captions", status),
+        task("b", "Check the export", "completed"),
+      ]);
+      assert.deepInclude(item, {
+        type: "notification",
+        outcome,
+        summary: `Subagent "Fix captions" ${words} and subagent "Check the export" finished`,
+        source: { kind: "delegated_task", taskIds: [NodeId.make("a"), NodeId.make("b")] },
+      });
+    },
+  );
+
   it("opens the child thread of a single delegated task", () => {
     const item = notificationTurnItem(userMessage, delivery(["a"]), tasks);
     assert.deepInclude(item, {

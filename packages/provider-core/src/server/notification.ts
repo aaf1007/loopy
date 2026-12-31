@@ -214,6 +214,13 @@ function delegatedCompletionNotification(
       summary: `Delegated task${label === undefined ? "" : ` "${label}"`} ${verb}`,
     };
   }
+  if (only && reports.some((report) => report.outcome !== only.outcome)) {
+    return {
+      source: { kind: "delegated_task", taskIds },
+      outcome,
+      summary: reportsSummary([only, ...reports.slice(1)]),
+    };
+  }
   const labels = reports.flatMap((report) => reportLabel(report.label) ?? []);
   const count =
     delegatedByRun > taskIds.length
