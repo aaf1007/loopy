@@ -2106,6 +2106,15 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:teamAction",
       tag: WS_METHODS.botsTeamAction,
     }),
+    botsTeamQuestions: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:teamQuestions",
+      tag: WS_METHODS.botsTeamQuestions,
+      idleTtlMs: 0,
+    }),
+    botsTeamQuestion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:teamQuestion",
+      tag: WS_METHODS.botsTeamQuestion,
+    }),
     botsSideFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:bots:sideFeed",
       tag: WS_METHODS.botsSideFeed,

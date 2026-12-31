@@ -114,6 +114,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsTeamFeed]: AuthProvidersManageScope,
   [WS_METHODS.botsTeamPreview]: AuthProvidersManageScope,
   [WS_METHODS.botsTeamAction]: AuthProvidersManageScope,
+  [WS_METHODS.botsTeamQuestions]: AuthProvidersManageScope,
+  [WS_METHODS.botsTeamQuestion]: AuthProvidersManageScope,
   [WS_METHODS.botsSideFeed]: AuthProvidersManageScope,
   [WS_METHODS.botsSideCheck]: AuthProvidersManageScope,
   [WS_METHODS.botsResumeAssignment]: AuthProvidersManageScope,
@@ -167,6 +169,8 @@ export function clientRpcRequiredScopes(
     method === WS_METHODS.watchProjectAction ||
     method === WS_METHODS.botsTeamFeed ||
     method === WS_METHODS.botsTeamPreview ||
+    method === WS_METHODS.botsTeamQuestions ||
+    method === WS_METHODS.botsTeamQuestion ||
     method === WS_METHODS.botsTeamAction
   ) {
     return [

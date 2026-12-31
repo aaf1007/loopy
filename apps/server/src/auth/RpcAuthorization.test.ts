@@ -1285,6 +1285,8 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
     const tested = [
       WS_METHODS.botsTeamFeed,
       WS_METHODS.botsTeamAction,
+      WS_METHODS.botsTeamQuestions,
+      WS_METHODS.botsTeamQuestion,
       WS_METHODS.botsTeamPreview,
       WS_METHODS.watchProject,
       WS_METHODS.watchProjectAction,
@@ -1316,8 +1318,17 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
     ];
     const ref = { jobId: "0957ac5c-1661-4d49-88b9-3c82976ef1fc", revision: 1 };
     const owner = { kind: "home" as const, id: ref.jobId };
+    const target = {
+      jobId: teamJob.request.id,
+      memberId: teamJob.steps[0]!.memberId,
+      fingerprint: teamPreview.plan.fingerprint,
+    };
     const handlers = Layer.mergeAll(
       group.toLayerHandler(WS_METHODS.botsTeamFeed, () => Stream.succeed([teamJob])),
+      group.toLayerHandler(WS_METHODS.botsTeamQuestions, () => Stream.succeed([])),
+      group.toLayerHandler(WS_METHODS.botsTeamQuestion, (input) =>
+        Effect.succeed({ id: input.id }),
+      ),
       group.toLayerHandler(WS_METHODS.botsTeamAction, () =>
         Effect.succeed({ id: teamJob.request.id }),
       ),
@@ -1356,6 +1367,13 @@ it.effect("rejects any missing host scope before opening a private worker, plan 
         client[WS_METHODS.botsTeamFeed]({ leadId: teamJob.request.lead.id, threadId: null }).pipe(
           Stream.runDrain,
         ),
+        client[WS_METHODS.botsTeamQuestions](target).pipe(Stream.runDrain),
+        client[WS_METHODS.botsTeamQuestion]({
+          target,
+          id: teamJob.request.id,
+          includeResult: false,
+          text: "Why?",
+        }).pipe(Effect.asVoid),
         client[WS_METHODS.botsTeamPreview](teamJob.request).pipe(Effect.asVoid),
         client[WS_METHODS.botsTeamAction]({
           action: "start",

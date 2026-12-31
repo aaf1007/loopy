@@ -2518,6 +2518,10 @@ export const layerWsRpc = (
         [WS_METHODS.botsWrite]: (input) => bots.write(input),
         [WS_METHODS.botsTeamFeed]: teams?.feed ?? (() => Stream.fail(watchUnavailable())),
         [WS_METHODS.botsTeamPreview]: teams?.preview ?? (() => Effect.fail(watchUnavailable())),
+        [WS_METHODS.botsTeamQuestions]:
+          teams?.questions.feed ?? (() => Stream.fail(watchUnavailable())),
+        [WS_METHODS.botsTeamQuestion]:
+          teams?.questions.ask ?? (() => Effect.fail(watchUnavailable())),
         [WS_METHODS.botsTeamAction]: teams?.action ?? (() => Effect.fail(watchUnavailable())),
         [WS_METHODS.botsSideFeed]: (target) =>
           sideChats?.observe(target) ?? Stream.fail(sideUnavailable()),

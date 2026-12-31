@@ -141,6 +141,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsTeamFeed]: "bots",
   [WS_METHODS.botsTeamPreview]: "bots",
   [WS_METHODS.botsTeamAction]: "bots",
+  [WS_METHODS.botsTeamQuestion]: "bots",
+  [WS_METHODS.botsTeamQuestions]: "bots",
   [WS_METHODS.botsSideFeed]: "bots",
   [WS_METHODS.botsSideCheck]: "bots",
   [WS_METHODS.botsResumeAssignment]: "bots",
