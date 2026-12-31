@@ -269,7 +269,7 @@ export const BotSummary = Schema.Struct({
   homeThreadId: Schema.NullOr(ThreadId),
 });
 export type BotSummary = typeof BotSummary.Type;
-// Older profiles have no work revision. Only consecutive memory edits may share authority.
+// Memory, presentation and future delegation preferences can change without invalidating work.
 export function acceptsWorkRevision(
   current: { revision: number; workRevision?: number },
   revision: number,
@@ -324,6 +324,11 @@ export const BotWrite = Schema.Union([
     ...teamScope,
     role: Schema.optionalKey(Label),
     profile: BotProfile,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("delegation"),
+    ...Revision,
+    automatic: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("enable"),

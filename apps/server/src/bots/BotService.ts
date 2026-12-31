@@ -1,3 +1,4 @@
+import * as NodeUtil from "node:util";
 import {
   acceptsWorkRevision,
   BotError,
@@ -242,6 +243,15 @@ const make = Effect.gen(function* () {
         : yield* random.uuidV4();
     if (previous?.soulVersion !== soulVersion)
       yield* store.writeText(id, soulVersion, "SOUL.md", soul);
+    const sameAuthority =
+      previous &&
+      previous.soulVersion === soulVersion &&
+      previous.enabled === profile.enabled &&
+      previous.kind === (profile.kind ?? previous.kind) &&
+      previous.memoryMode === profile.memoryMode &&
+      NodeUtil.isDeepStrictEqual(previous.modelSelection, profile.modelSelection) &&
+      NodeUtil.isDeepStrictEqual(previous.grants, profile.grants) &&
+      NodeUtil.isDeepStrictEqual(previous.membership, membership);
     return yield* store.saveProfile({
       ...(previous?.character && previous.avatar === profile.avatar
         ? { character: previous.character }
@@ -251,7 +261,9 @@ const make = Effect.gen(function* () {
       ...settings,
       id,
       revision: (previous?.revision ?? 0) + 1,
-      workRevision: (previous?.revision ?? 0) + 1,
+      workRevision: sameAuthority
+        ? (previous.workRevision ?? previous.revision)
+        : (previous?.revision ?? 0) + 1,
       ...(starter ? { starter } : {}),
       ...(membership ? { membership } : {}),
       soulVersion,
@@ -297,8 +309,23 @@ const make = Effect.gen(function* () {
       });
     }
     if (input.type === "disconnect") return yield* store.disconnect(input);
-    const profile = yield* scopedProfile(input.id, input.leadId);
+    const profile = yield* scopedProfile(
+      input.id,
+      input.type === "delegation" ? undefined : input.leadId,
+    );
     if (profile.revision !== input.revision) return yield* conflict();
+    if (input.type === "delegation") {
+      yield* requireEnabled(profile);
+      if (!isCodingAgent(profile)) return yield* denied();
+      if ((profile.autoDelegate !== false) === input.automatic)
+        return { id: profile.id, revision: profile.revision };
+      return yield* store.saveProfile({
+        ...profile,
+        autoDelegate: input.automatic,
+        revision: profile.revision + 1,
+        workRevision: profile.workRevision ?? profile.revision,
+      });
+    }
     if (input.type === "enable")
       return yield* store.saveProfile({
         ...profile,

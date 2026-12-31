@@ -471,6 +471,57 @@ it.live("keeps project roles through restarts, old editors and same-name creatio
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live(
+  "changes future delegation without invalidating existing work or widening permissions",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const profile = { ...base, kind: "coding" as const };
+        const lead = yield* bots.write({ type: "create", profile });
+        const member = yield* bots.write({
+          type: "addTeammate",
+          lead,
+          role: "Testing",
+          profile: { ...profile, memoryMode: "manual" },
+        });
+        const parent = thread({ ...lead, home: false, projectId }, "parent");
+        const assign = (automatic: boolean) =>
+          bots.assign({ parent, teammate: member, sourceRevision: "7".repeat(40), automatic });
+        const first = yield* assign(true);
+        assert.isDefined(first);
+        const change = (ref: BotWriteResult, automatic: boolean) =>
+          bots.write({ ...ref, type: "delegation", automatic });
+        assert.strictEqual((yield* Effect.flip(change(member, true))).code, "denied");
+        const off = yield* change(lead, false);
+        yield* bots.requireRevision(first!.botAssignment.lead, "work");
+        assert.strictEqual((yield* Effect.flip(change(lead, true))).code, "conflict");
+        assert.strictEqual((yield* Effect.flip(assign(true))).code, "invalid");
+        assert.isFalse((yield* assign(false))?.botAssignment.automatic);
+        const on = yield* change(off, true);
+        assert.isTrue((yield* assign(true))?.botAssignment.automatic);
+        const renamed = yield* bots.write({
+          ...on,
+          type: "update",
+          profile: { ...profile, name: "New name", autoDelegate: false },
+        });
+        yield* bots.requireRevision(lead, "work");
+        yield* bots.write({
+          ...renamed,
+          type: "update",
+          profile: { ...profile, soul: "Different rules." },
+        });
+        assert.strictEqual(
+          (yield* Effect.flip(bots.requireRevision(lead, "work"))).code,
+          "conflict",
+        );
+        const personal = yield* bots.write({ type: "create", profile: { ...base, kind: "bot" } });
+        assert.strictEqual((yield* Effect.flip(change(personal, true))).code, "denied");
+      }).pipe(Effect.provide(botLayer(root)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live("creates each starter once per host while leaving custom profiles independent", () =>
   Effect.gen(function* () {
     const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
