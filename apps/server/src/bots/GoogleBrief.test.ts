@@ -395,3 +395,68 @@ it.effect("a pending connect cannot undo a disconnect from a second client", () 
     assert.deepEqual((yield* service.access).sources, [calendar!]);
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect(
+  "keeps Gmail draft and send consent independent through revocation and account changes",
+  () =>
+    Effect.gen(function* () {
+      const host = googleHost();
+      const { service, connect } = yield* setup(host);
+      const original = yield* connect;
+      const key = original.sources.find((s) => s.kind === "mail")!.key;
+      const permissions = { saveDraft: true, send: false };
+      const denied = yield* Effect.flip(
+        service.manage({
+          action: "connect",
+          keys: [key],
+          grant: { ...bot, version: original.google!.version, mail: permissions },
+        }),
+      );
+      assert.strictEqual(denied.code, "conflict");
+      const writable = yield* GoogleBrief.makeWith(
+        host.open.pipe(
+          Effect.map((read) =>
+            Object.assign(read, { mail: { available: { saveDraft: true, send: true } } }),
+          ),
+        ),
+      );
+      const current = Effect.map(writable.access, (state) =>
+        state.sources.find((source) => source.kind === "mail"),
+      );
+      const mail = yield* writable.manage({ action: "check", kind: "mail" });
+      assert.deepEqual(mail[0]!.found?.mail, { saveDraft: true, send: true });
+      const other = { ...bot, id: "12fd1903-abab-4360-84a5-abf91f14fed3" };
+      const grant = Effect.fn("test.grant")(function* (
+        id: string,
+        mail: { saveDraft: boolean; send: boolean },
+      ) {
+        yield* writable.manage({
+          action: "connect",
+          keys: [key],
+          grant: { id, revision: 1, version: (yield* writable.access).version, mail },
+        });
+      });
+      yield* grant(bot.id, permissions);
+      yield* grant(other.id, { saveDraft: false, send: true });
+      assert.deepEqual((yield* current)?.mail, [
+        { id: bot.id, ...permissions },
+        { id: other.id, saveDraft: false, send: true },
+      ]);
+      yield* writable.manage({
+        action: "revoke",
+        key,
+        grant: { ...bot, version: (yield* writable.access).version },
+      });
+      assert.deepEqual((yield* current)?.mail, [{ id: other.id, saveDraft: false, send: true }]);
+      const persisted = yield* GoogleBrief.makeWith(host.open);
+      assert.deepEqual(
+        (yield* persisted.access).sources.find((s) => s.key === key)?.mail,
+        (yield* current)?.mail,
+      );
+      host.profile = omar;
+      const [replacement] = yield* writable.manage({ action: "check", kind: "mail" });
+      yield* writable.manage({ action: "connect", keys: [replacement!.found!.key] });
+      assert.isUndefined((yield* current)?.mail);
+      assert.deepEqual((yield* current)?.botIds, []);
+    }).pipe(Effect.provide(layer)),
+);

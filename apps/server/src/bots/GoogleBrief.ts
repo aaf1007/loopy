@@ -6,7 +6,7 @@ import {
   type BriefGoogleAccount,
   type BriefGoogleInput,
 } from "@t3tools/contracts";
-import type { GoogleAppReader } from "@t3tools/provider-core/server/driver";
+import type { GoogleAppConnection } from "@t3tools/provider-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -49,7 +49,7 @@ export const unsupported: Service["manage"] = () =>
   );
 
 export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
-  open: Effect.Effect<GoogleAppReader, BriefReadIssue, Scope.Scope>,
+  open: Effect.Effect<GoogleAppConnection, BriefReadIssue, Scope.Scope>,
 ) {
   const bots = yield* BotService;
   const store = yield* ServerSecretStore.ServerSecretStore;
@@ -91,9 +91,9 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
     return yield* Effect.forEach(selected, (kind) =>
       identify(kind).pipe(
         Effect.match({
-          onSuccess: ({ key, account }): BriefGoogleAccount => ({
+          onSuccess: ({ key, account, available: mail }): BriefGoogleAccount => ({
             kind,
-            found: { key, account },
+            found: { key, account, ...(mail && { mail }) },
             issue: null,
           }),
           onFailure: (issue): BriefGoogleAccount => ({
@@ -142,8 +142,12 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
       const source = sources.find((item) => item.key === input.key);
       if (!source?.botIds?.includes(input.grant.id)) return yield* changed();
       const botIds = source.botIds.filter((id) => id !== input.grant.id);
+      const mail = source.mail?.filter(({ id }) => id !== input.grant.id);
       yield* save(
-        (items) => items.map((item) => (item.key === source.key ? { ...item, botIds } : item)),
+        (items) =>
+          items.map((item) =>
+            item.key === source.key ? { ...item, botIds, ...(mail && { mail }) } : item,
+          ),
         version,
       );
       return [];
@@ -151,13 +155,33 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
     const selected = kinds.filter((kind) =>
       input.keys.some((key) => key.startsWith(GoogleReader.profilePrefix(kind))),
     );
+    const permissions = input.grant?.mail;
+    if (permissions && (input.keys.length !== 1 || selected[0] !== "mail")) return yield* changed();
     const accounts = yield* check(selected);
     const chosen = accounts.flatMap(({ kind, found }): BriefSource[] => {
       if (!found || !input.keys.includes(found.key)) return [];
       const existing = sources.find((source) => source.key === found.key);
       const ids = existing?.botIds ?? [];
       const botIds = grant && !ids.includes(grant.id) ? [...ids, grant.id] : ids;
-      return [{ ...found, kind, revision: 1, label: labels[kind], sample: false, botIds }];
+      let mail = existing?.mail;
+      if (grant && permissions) {
+        const { saveDraft, send } = permissions;
+        if ((saveDraft && !found.mail?.saveDraft) || (send && !found.mail?.send)) return [];
+        mail = (mail ?? []).filter(({ id }) => id !== grant.id);
+        if (saveDraft || send) mail = [...mail, { id: grant.id, saveDraft, send }];
+      }
+      return [
+        {
+          key: found.key,
+          account: found.account,
+          kind,
+          revision: 1,
+          label: labels[kind],
+          sample: false,
+          botIds,
+          ...(mail?.length && { mail }),
+        },
+      ];
     });
     if (chosen.length !== new Set(input.keys).size) return yield* changed();
     if (grant) yield* bots.requireRevision(grant);

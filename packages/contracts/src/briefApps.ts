@@ -8,6 +8,8 @@ const scope = { ...BotGet.fields, revision: PositiveInt };
 const message = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000));
 export const BriefSourceRef = Schema.Struct({ key, revision: PositiveInt });
 export type BriefSourceRef = typeof BriefSourceRef.Type;
+export const GmailPermissions = Schema.Struct({ saveDraft: Schema.Boolean, send: Schema.Boolean });
+export type GmailPermissions = typeof GmailPermissions.Type;
 export const BriefSource = Schema.Struct({
   ...BriefSourceRef.fields,
   kind: Schema.Literals(["mail", "calendar"]),
@@ -16,6 +18,9 @@ export const BriefSource = Schema.Struct({
   sample: Schema.Boolean,
   /** A connected host account starts with no access for bots, including on upgrade. */
   botIds: Schema.optionalKey(Schema.Array(BotGet.fields.id)),
+  mail: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ...BotGet.fields, ...GmailPermissions.fields })),
+  ),
 });
 export type BriefSource = typeof BriefSource.Type;
 
@@ -36,7 +41,9 @@ export const BriefGoogleInput = Schema.Union([
   /** Keys come from a check, so a different account cannot be connected by mistake. */
   Schema.Struct({
     action: Schema.Literal("connect"),
-    grant: Schema.optionalKey(BotAccess),
+    grant: Schema.optionalKey(
+      Schema.Struct({ ...BotAccess.fields, mail: Schema.optionalKey(GmailPermissions) }),
+    ),
     keys: Schema.Array(key).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
   }),
   Schema.Struct({ action: Schema.Literal("revoke"), key, grant: BotAccess }),
@@ -45,7 +52,9 @@ export const BriefGoogleInput = Schema.Union([
 export type BriefGoogleInput = typeof BriefGoogleInput.Type;
 export const BriefGoogleAccount = Schema.Struct({
   kind: BriefSource.fields.kind,
-  found: Schema.NullOr(Schema.Struct({ key, account: label })),
+  found: Schema.NullOr(
+    Schema.Struct({ key, account: label, mail: Schema.optionalKey(GmailPermissions) }),
+  ),
   issue: Schema.NullOr(Schema.Literals(["offline", "limited", "denied"])),
 });
 export type BriefGoogleAccount = typeof BriefGoogleAccount.Type;

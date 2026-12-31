@@ -1,5 +1,5 @@
 import { BriefEntry, type BriefSource, type BriefSourceRef } from "@t3tools/contracts";
-import type { GoogleAppReader } from "@t3tools/provider-core/server/driver";
+import type { GoogleAppConnection, GoogleAppReader } from "@t3tools/provider-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -113,7 +113,7 @@ function eventTimes(
 }
 
 export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
-  open: Effect.Effect<GoogleAppReader, BriefReadIssue, Scope.Scope>,
+  open: Effect.Effect<GoogleAppConnection, BriefReadIssue, Scope.Scope>,
   find: (ref: BriefSourceRef) => Effect.Effect<BriefSource, BriefReadIssue>,
 ) {
   const digest = yield* Digest.Digest;
@@ -137,7 +137,12 @@ export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
     const { id, email } = profile.value;
     // The key carries the account, so replies and checkpoints can never pass to another one.
     const key = profilePrefix(kind) + (yield* hash([kind, id, email.toLowerCase()].join("\n")));
-    return { kind, key, account: email };
+    return {
+      kind,
+      key,
+      account: email,
+      ...(kind === "mail" && read.mail && { available: read.mail.available }),
+    };
   });
   const verified = Effect.fn("GoogleReader.verified")(function* <A>(
     ref: BriefSourceRef,

@@ -1,5 +1,6 @@
 // Context tags are runtime singletons; drivers need multiple instances.
 import type {
+  GmailPermissions,
   ProviderConsumeResetCreditOutcome,
   AcpRegistryListSessionsResult,
   AcpRegistryListProvidersResult,
@@ -49,6 +50,10 @@ export type GoogleAppReader = (
   input: { readonly [key: string]: Schema.Json },
 ) => Effect.Effect<unknown, GoogleAppIssue>;
 
+export type GoogleAppConnection = GoogleAppReader & {
+  readonly mail?: { readonly available: GmailPermissions };
+};
+
 export interface ProviderInstance {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
@@ -75,7 +80,7 @@ export interface ProviderInstance {
   /** Reads Google apps this account already connected, outside any conversation or turn. */
   readonly openGoogleApps?: (
     cwd: string,
-  ) => Effect.Effect<GoogleAppReader, GoogleAppIssue, Scope.Scope>;
+  ) => Effect.Effect<GoogleAppConnection, GoogleAppIssue, Scope.Scope>;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   readonly auth?: ProviderAuthController;
