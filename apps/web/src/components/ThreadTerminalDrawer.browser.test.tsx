@@ -294,6 +294,38 @@ it("reveals the coding branch and hides a resized chat terminal without ending i
   expect(close).not.toHaveBeenCalled();
 });
 
+it.each(["\r", "\u0003", "\u001b"])(
+  "rejects a command fragment after attach until the user clears the line with %j",
+  async (end) => {
+    const { original } = setup("starting");
+    await using _screen = await render(
+      <Drawer threadRef={original} hide={() => {}} onCloseTerminal={() => {}} />,
+    );
+    await act(async () => {
+      fixture.pendingSurfaces.shift()?.();
+    });
+    await act(() => {
+      fixture.typeIntoSurface?.("echo ");
+    });
+    await expect
+      .element(page.getByText("Terminal was starting. Press Enter to discard the partial line."))
+      .toBeVisible();
+    await act(() => fixture.setSession(original, "running", 2));
+    await act(() => {
+      fixture.typeIntoSurface?.("pwd");
+      fixture.typeIntoSurface?.(end);
+    });
+    expect(fixture.writes).toEqual([]);
+    const retry = page.getByText("Incomplete input discarded. Retype the command.");
+    await expect.element(retry).toBeVisible();
+    await act(() => {
+      fixture.typeIntoSurface?.("whoami\r");
+    });
+    await expect.element(retry).not.toBeInTheDocument();
+    expect(fixture.writes).toEqual([{ threadId: original.threadId, data: "whoami\r" }]);
+  },
+);
+
 it("drops input until the shell runs instead of failing a write for every key", async () => {
   const { original } = setup("starting");
   fixture.setSession(original, "closed", 0);

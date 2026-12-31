@@ -14354,5 +14354,7 @@
   "eb047e93876e6b37": "{name} continúa automáticamente cuando queda poco contexto. Puedes iniciar una sesión nueva con el resumen de abajo. El chat, la copia de trabajo y las tareas en curso se conservan.",
   "edc4d73ff2ebb867": "Resumen para {name}",
   "187819c0f6ba1cde": "No se pudo iniciar una sesión nueva. Revisa el chat e inténtalo de nuevo.",
-  "097cda0b4666ca41": "Iniciar sesión nueva"
+  "097cda0b4666ca41": "Iniciar sesión nueva",
+  "fb2a747a37aebfd9": "La terminal se estaba iniciando. Pulsa Intro para descartar la línea incompleta.",
+  "dd872e1fd9bb4a47": "Se descartó la entrada incompleta. Vuelve a escribir el comando."
 }

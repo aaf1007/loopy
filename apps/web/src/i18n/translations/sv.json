@@ -14366,5 +14366,7 @@
   "eb047e93876e6b37": "När kontexten börjar ta slut fortsätter {name} automatiskt i en ny session. Du kan börja nu med sammanfattningen nedan. Chatten, arbetskopian och pågående uppgifter finns kvar.",
   "edc4d73ff2ebb867": "Överlämning till {name}",
   "187819c0f6ba1cde": "Det gick inte att starta en ny session. Kontrollera chatten och försök igen.",
-  "097cda0b4666ca41": "Starta ny session"
+  "097cda0b4666ca41": "Starta ny session",
+  "fb2a747a37aebfd9": "Terminalen höll på att starta. Tryck på Retur för att ta bort den ofullständiga raden.",
+  "dd872e1fd9bb4a47": "Ofullständig inmatning togs bort. Skriv kommandot igen."
 }

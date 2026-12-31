@@ -530,6 +530,28 @@ function TerminalSessionViewport({
   const containerRef = useRef<HTMLDivElement>(null);
   const autoFocusedRef = useRef(false);
   const terminalRef = useRef<GhosttyTerminalSurface | null>(null);
+  const lostInput = useRef<"incomplete" | "discarded" | null>(null);
+  const [inputNotice, setInputNotice] = useState<typeof lostInput.current>(null);
+  function markInput(notice: typeof inputNotice) {
+    if (lostInput.current === notice) return;
+    lostInput.current = notice;
+    setInputNotice(notice);
+  }
+  // If the shell missed the start of a command, its suffix could be a different command.
+  // Never buffer or replay the missing text into a new process.
+  const discardEarlyInput = useEffectEvent((data: string, session: TerminalSessionState) => {
+    const opening = session.version === 0 || session.status === "starting";
+    if (lostInput.current === "incomplete") {
+      if (["\r", "\n", "\x03", "\x0c", "\x15", "\x1b"].includes(data)) markInput("discarded");
+      return true;
+    }
+    if (!opening) {
+      markInput(null);
+      return false;
+    }
+    if (data.length && data[0]! >= " ") markInput("incomplete");
+    return true;
+  });
   const visibleRef = useRef(visible);
   const environmentId = threadRef.environmentId;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
@@ -661,6 +683,8 @@ function TerminalSessionViewport({
   const synchronizedStatusRef = useRef<TerminalSessionState["status"]>("closed");
   const synchronizeTerminalStatus = useEffectEvent(
     (terminal: GhosttyTerminalSurface, status: TerminalSessionState["status"], version: number) => {
+      const busy = String(version === 0 || status === "starting");
+      if (terminal.input.ariaBusy !== busy) terminal.input.ariaBusy = busy;
       const synchronized = synchronizedStatusRef.current;
       if (version > 0 && status === "running") {
         hasHandledExitRef.current = false;
@@ -738,7 +762,9 @@ function TerminalSessionViewport({
       const terminalOptions = withLiveVisibility(visibleRef, {
         theme: terminalThemeFromApp(mount),
         font: terminalFontOptions(setupFont.family, setupFont.size),
-        onData: (data) => handleData(data),
+        onData: (data) => {
+          if (terminalRef.current) handleData(data);
+        },
         onBinary: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "binary"),
         onReply: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "reply"),
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
@@ -973,10 +999,10 @@ function TerminalSessionViewport({
         fallbackError: string,
         kind?: "binary" | "reply",
       ) => {
-        // The server rejects input until the shell runs, and each rejection would print an error.
-        // Input belongs to the shell and surface it was typed into; a restart the client has seen drops what is left.
         const session = readTerminalSession();
-        const generation = writableSessionGeneration(session, hasTerminalWriteAccess());
+        const allowed = hasTerminalWriteAccess();
+        const generation = writableSessionGeneration(session, allowed);
+        if (!kind && allowed && discardEarlyInput(data, session)) return;
         const lifecycleVersion = session.lifecycleVersion;
         if (generation === null) return;
         const writeInput = terminalInputWriter(
@@ -1223,11 +1249,30 @@ function TerminalSessionViewport({
     };
   };
   return (
-    <div
-      ref={attachContainer}
-      tabIndex={-1}
-      className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-    />
+    <div className="relative h-full w-full">
+      <div
+        ref={attachContainer}
+        tabIndex={-1}
+        className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
+        onKeyDownCapture={(event) => {
+          if (terminalRef.current || !canOperateTerminal || event.metaKey || event.ctrlKey) return;
+          if (event.key.length === 1) markInput("incomplete");
+          else if (event.key === "Enter" && lostInput.current) markInput("discarded");
+        }}
+      />
+      {inputNotice && (
+        <div
+          role="status"
+          className="pointer-events-none absolute end-1 bottom-1 z-10 rounded-lg border bg-popover px-3 py-1.5 text-popover-foreground text-xs shadow-sm"
+        >
+          {inputNotice === "incomplete" ? (
+            <T>Terminal was starting. Press Enter to discard the partial line.</T>
+          ) : (
+            <T>Incomplete input discarded. Retype the command.</T>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
