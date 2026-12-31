@@ -106,3 +106,25 @@ export const TeamAction = Schema.Union([
   Schema.Struct({ action: Schema.Literal("stop"), id: Id, memberId: Schema.optionalKey(Id) }),
 ]);
 export type TeamAction = typeof TeamAction.Type;
+
+const MAX_TEAM_QUESTION_LENGTH = 1500;
+export const TeamQuestionTarget = Schema.Struct({
+  jobId: Id,
+  memberId: Id,
+  fingerprint: Digest,
+});
+export type TeamQuestionTarget = typeof TeamQuestionTarget.Type;
+const message = {
+  id: Id,
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_TEAM_QUESTION_LENGTH)),
+  includeResult: Schema.Boolean,
+};
+export const TeamQuestion = Schema.Struct({ ...message, target: TeamQuestionTarget });
+export type TeamQuestion = typeof TeamQuestion.Type;
+export const TeamExchange = Schema.Struct({
+  ...message,
+  sentAt: IsoDateTime,
+  status: Schema.Literals(["asking", "answered", "failed", "interrupted"]),
+  answer: Schema.NullOr(Reply),
+});
+export type TeamExchange = typeof TeamExchange.Type;
