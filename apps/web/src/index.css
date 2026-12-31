@@ -3,6 +3,7 @@
 @import "tailwindcss";
 @import "./components/onboarding/onboarding.css";
 @import "./components/bots/messenger.css";
+@import "./components/bots/workspace.css";
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));

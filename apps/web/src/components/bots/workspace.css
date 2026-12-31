@@ -1,0 +1,45 @@
+.workspace-file {
+  border-radius: 13px;
+  summary {
+    font-size: 0.78125rem;
+  }
+}
+
+.workspace-patch {
+  background: var(--chat-nav);
+  font:
+    0.71875rem/1.65 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  > div {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 2px 6px 2px 2px;
+    min-height: 23px;
+  }
+  [data-change="add"] {
+    color: var(--chat-green);
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  [data-change="delete"] {
+    color: var(--chat-red);
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  span {
+    min-width: 13px;
+    font-size: 0.65625rem;
+    color: var(--chat-faint);
+    text-align: right;
+    user-select: none;
+  }
+  code {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
