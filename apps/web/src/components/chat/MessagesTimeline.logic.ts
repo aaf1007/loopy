@@ -60,6 +60,7 @@ import {
   type MessageId,
   type FixResult,
   type RepairItem,
+  type TeamItem,
   type ProjectWatchSnapshot,
   type ScopedThreadRef,
   type OrchestrationV2IdleCompaction,
@@ -541,6 +542,7 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
 type Bulletin = Extract<ProjectWatchSnapshot, { kind: "watch" }>;
 
 type MessagesTimelineRowContent =
+  | { kind: "team"; id: string; createdAt: string; thread: ScopedThreadRef; value: TeamItem }
   | { kind: "daily"; id: string; createdAt: string; thread: ScopedThreadRef; value: Bulletin }
   | {
       kind: "repair";
@@ -1385,6 +1387,7 @@ function attachTrailingToolGroupsToAssistant(
       }
       if (
         candidate.kind === "checkout" ||
+        candidate.kind === "team" ||
         candidate.kind === "repair" ||
         candidate.kind === "daily" ||
         (candidate.kind === "event" &&
@@ -2614,6 +2617,7 @@ function attachCreatedThreadSummaries(
 export type TimelineCheckouts = {
   thread: ScopedThreadRef;
   results: readonly FixResult[];
+  team?: readonly TeamItem[];
   repairs?: readonly RepairItem[];
   refreshRepairs?: () => void;
   bulletin?: Bulletin | null;
@@ -2624,13 +2628,17 @@ export type TimelineCheckouts = {
 function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheckouts | null) {
   if (
     !checkouts ||
-    (!checkouts.results.length && !checkouts.repairs?.length && !checkouts.bulletin?.report)
+    (!checkouts.results.length &&
+      !checkouts.team?.length &&
+      !checkouts.repairs?.length &&
+      !checkouts.bulletin?.report)
   )
     return rows;
-  const { thread, results, repairs = [], bulletin } = checkouts;
+  const { thread, results, repairs = [], team = [], bulletin } = checkouts;
   const ordered = [
     ...results.map((value) => ({ value, createdAt: value.job.createdAt ?? value.job.updatedAt })),
     ...(bulletin?.report ? [{ bulletin, createdAt: bulletin.report.deliveredAt }] : []),
+    ...team.map((item) => ({ team: item, createdAt: item.createdAt })),
     ...repairs.map((repair) => ({ repair, createdAt: repair.job.createdAt })),
   ]
     .reverse()
@@ -2638,7 +2646,8 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
   const combined = rows.slice();
   for (const row of ordered) {
     const { createdAt } = row;
-    const job = "bulletin" in row ? null : "repair" in row ? row.repair.job : row.value.job;
+    const job =
+      "bulletin" in row || "team" in row ? null : "repair" in row ? row.repair.job : row.value.job;
     const runId =
       job && job.phase !== "restricted" && job.threadId === thread.threadId ? job.runId : null;
     const requested = Date.parse(createdAt);
@@ -2652,6 +2661,12 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
         (lastInRun >= 0 ? index > lastInRun : Date.parse(item.createdAt) > requested),
     );
     const position = next < 0 ? combined.length : next;
+    if ("team" in row) {
+      const value = row.team;
+      const jobId = value.phase === "restricted" ? value.id : value.request.id;
+      combined.splice(position, 0, { kind: "team", id: "team:" + jobId, thread, createdAt, value });
+      continue;
+    }
     if ("bulletin" in row) {
       combined.splice(position, 0, {
         kind: "daily",
@@ -2981,6 +2996,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       );
     }
     case "daily":
+    case "team":
     case "repair": {
       const other = b as typeof a;
       return (

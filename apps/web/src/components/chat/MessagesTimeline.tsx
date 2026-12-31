@@ -25,6 +25,7 @@ import {
   ThreadId,
   fixRunning,
   repairRunActive,
+  teamJobActive,
 } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
@@ -103,6 +104,7 @@ import { type ThreadFindMatch } from "@t3tools/client-runtime/state/thread-find"
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { WatchReport } from "../bots/WatchReport";
+import { TeamRow } from "../bots/TeamRow";
 import { RepairCard } from "../bots/RepairCard";
 import { FixCard } from "../bots/FixCard";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
@@ -937,6 +939,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
     // Measure the decision before a jump to the end. A short estimate can hide its controls under the composer.
+    ...(checkouts?.team?.flatMap((item) =>
+      item.phase === "restricted"
+        ? item.active
+          ? ["team:" + item.id]
+          : []
+        : teamJobActive(item)
+          ? ["team:" + item.request.id]
+          : [],
+    ) ?? []),
     ...(checkouts?.repairs?.flatMap(({ job, status }) =>
       job.phase === "pending" || job.phase === "starting" || repairRunActive(status)
         ? ["repair:" + job.id]
@@ -1747,9 +1758,10 @@ function getItemType(item: MessagesTimelineRow) {
 function CheckoutRow({
   row,
 }: {
-  row: Extract<TimelineRow, { kind: "checkout" | "repair" | "daily" }>;
+  row: Extract<TimelineRow, { kind: "checkout" | "repair" | "daily" | "team" }>;
 }) {
   const { onOpenThread } = use(TimelineRowCtx);
+  if (row.kind === "team") return <TeamRow key={row.id} thread={row.thread} item={row.value} />;
   if (row.kind === "daily")
     return (
       row.value.report && (
@@ -1820,6 +1832,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                 : "pb-4",
         (row.kind === "message" || row.kind === "assistant-meta") && "in-data-bot-chat:pb-0",
         (row.kind === "checkout" ||
+          row.kind === "team" ||
           row.kind === "repair" ||
           row.kind === "daily" ||
           (row.kind === "event" && row.resourceSummary)) &&
@@ -1862,7 +1875,10 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
         </WorkLogBlock>
       ) : null}
-      {row.kind === "checkout" || row.kind === "repair" || row.kind === "daily" ? (
+      {row.kind === "checkout" ||
+      row.kind === "team" ||
+      row.kind === "repair" ||
+      row.kind === "daily" ? (
         <CheckoutRow row={row} />
       ) : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}

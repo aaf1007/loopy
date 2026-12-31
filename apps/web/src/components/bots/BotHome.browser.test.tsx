@@ -33,6 +33,8 @@ import {
   type ProjectWatch,
   type ProjectWatchAction,
   type ProjectWatchSnapshot,
+  type TeamAction,
+  type TeamItem,
   type RepairItem,
   type FixTry,
   type MorningSnapshot,
@@ -89,6 +91,7 @@ import {
   type FakeDriver,
   type FakeThread,
 } from "../../../test/fakeEnvironment";
+import { teamJob, scout as testScout, echo as testEcho } from "../../../test/teamJob";
 import { act, render } from "../../../test/render";
 
 // The socket is the only fake layer; see test/appScenarios.renders.tsx.
@@ -5286,3 +5289,64 @@ it.each(["bot", "coding"] as const)(
     expect(app.router.state.location.pathname).toBe(path);
   },
 );
+
+it("keeps mixed work in its conversation and hides the open side panel result as access changes", async () => {
+  const lead = { ...scout(home.id), kind: "bot" as const, name: "Loopy" };
+  const teammates = [testScout, testEcho].map(({ id, kind, name, role }) => ({
+    ...scout(null),
+    id,
+    kind,
+    name,
+    membership: { leadId: lead.id, role },
+  }));
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: { bots: [lead], teammates, connectors: [] },
+    botProjectChats: true,
+    botTeams: true,
+    botTeamRequests: true,
+  });
+  let show = (_: TeamItem) => {};
+  using _feed = answerRpc(WS_METHODS.botsTeamFeed, () =>
+    Stream.callback<readonly TeamItem[]>((queue) =>
+      Effect.sync(() => {
+        show = (next) => void Queue.offerUnsafe(queue, [next]);
+        show(teamJob);
+      }),
+    ),
+  );
+  const actions: TeamAction[] = [];
+  const id = teamJob.request.id;
+  using _submit = answerRpc(WS_METHODS.botsTeamAction, (input: TeamAction) => {
+    actions.push(input);
+    return Effect.succeed({ id });
+  });
+  await using app = await renderApp(homePath);
+  const open = page.getByRole("button", { name: /Open side chat · Scout/ });
+  await expect.element(open).toBeVisible();
+  await page.getByRole("button", { name: /Stop · Echo/ }).click();
+  await vi.waitFor(() => expect(actions).toEqual([{ action: "stop", id, memberId: testEcho.id }]));
+  await open.click();
+  const panel = page.getByRole("complementary", { name: "Side chat with Scout" });
+  await expect.element(panel.getByText("Check expired invites").last()).toBeVisible();
+  await act(() =>
+    show({
+      ...teamJob,
+      phase: "completed",
+      review: "The invite path was checked.",
+      steps: teamJob.steps.map((step) => ({
+        ...step,
+        phase: "completed",
+        result: step.memberId === testScout.id ? "Private result" : "Other result",
+      })),
+    }),
+  );
+  await expect.element(panel.getByText("Private result")).toBeVisible();
+  expect(panel.element().textContent).not.toContain("Other result");
+  await act(() => show({ phase: "restricted", id, active: true, createdAt: teamJob.createdAt }));
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(page.getByText("Private result")).not.toBeInTheDocument();
+  await expect.element(page.getByText("The invite path was checked.")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Stop all" }).click();
+  await vi.waitFor(() => expect(actions.at(-1)).toEqual({ action: "stop", id }));
+  expect(app.router.state.location.pathname).toBe(homePath);
+});

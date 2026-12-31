@@ -1866,6 +1866,7 @@ export default function ChatView(props: ChatViewProps) {
   const isDraftHeroState =
     !privateFix.visible &&
     !hasRepairs &&
+    !team.items.length &&
     !watchOpen &&
     !bulletin &&
     !briefOpen &&
@@ -4276,11 +4277,15 @@ export default function ChatView(props: ChatViewProps) {
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
                   checkouts={
-                    privateFix.results.length > 0 || repairs.items.length > 0 || bulletin
+                    privateFix.results.length > 0 ||
+                    repairs.items.length > 0 ||
+                    team.items.length > 0 ||
+                    bulletin
                       ? {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
                           repairs: repairs.items,
+                          team: team.items,
                           refreshRepairs: repairs.retry,
                           bulletin,
                         }
@@ -4356,6 +4361,7 @@ export default function ChatView(props: ChatViewProps) {
                     !!briefOpen ||
                     privateFix.visible ||
                     hasRepairs ||
+                    team.items.length > 0 ||
                     watchOpen ||
                     !!bulletin ||
                     threadDetailLoading
@@ -4910,6 +4916,7 @@ export default function ChatView(props: ChatViewProps) {
             })}
           conversation={{
             recordNote: memory.record,
+            teamItems: team.items,
             ...(team.button && { teamRequest: team.button }),
             ref: routeThreadRef,
             title: activeThread.title,

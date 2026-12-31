@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useEnvironment } from "~/state/environments";
 import { ChatWorkspace, type Workspace } from "./ChatWorkspace";
 import { ChatProfile } from "./ChatProfile";
+import { TeamSidePanel } from "./TeamSidePanel";
 import { SidePanel } from "./SidePanel";
 import { MemberPanel } from "./MemberPanel";
 import { MessengerSwitch } from "./MessengerSwitch";
@@ -110,6 +111,17 @@ export function ChatPanel({
         close={close}
       />
     ) : null;
+  if (panel.kind === "team-side")
+    return (
+      <TeamSidePanel
+        key={JSON.stringify([panel.jobId, panel.memberId])}
+        panel={panel}
+        conversation={conversation}
+        members={lead ? members : []}
+        overlay={overlay}
+        close={close}
+      />
+    );
   if (panel.kind === "side")
     return (
       <SidePanel

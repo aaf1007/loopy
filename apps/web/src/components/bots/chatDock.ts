@@ -8,6 +8,7 @@ import type {
   RunId,
   ScopedThreadRef,
   Teammate,
+  TeamItem,
   ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -26,6 +27,7 @@ export function activeTeam(members: readonly Teammate[] | undefined, leadId: str
 }
 
 export type TeamChat = {
+  teamItems?: readonly TeamItem[];
   teamRequest?: { ask: (() => void) | undefined };
   recordNote?: (version: string) => void;
   ref: ScopedThreadRef;
@@ -78,6 +80,7 @@ export function useOpenAssignment(thread: ScopedThreadRef) {
 }
 
 type ChatPanel =
+  | { kind: "team-side"; leadId: string; jobId: string; memberId: string }
   | { kind: "workspace"; leadId: string; runId?: RunId }
   | { kind: "profile"; leadId: string; section?: "details" | "memory" | "apps" }
   | { kind: "team"; leadId: string; memberId?: string }
