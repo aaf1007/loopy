@@ -14540,5 +14540,11 @@
   "ab8176c4303a3518": "Läuft am {date} ab",
   "e2c63cc9f5bfa2be": "Ablaufzeit (Ortszeit, optional)",
   "e315a8b8e4778766": "Wähle einen Zeitpunkt in der Zukunft oder lösche das Datum.",
-  "c7271e3b222d5b51": "Erinnerung wiederhergestellt"
+  "c7271e3b222d5b51": "Erinnerung wiederhergestellt",
+  "b6584d7de5d3782c": "Aus deiner Nachricht",
+  "c7e88c29fd13cb26": "Von {name} vorgeschlagen",
+  "1a555271bc054fdd": "Mit dieser gespeicherten Notiz vergleichen",
+  "a5e3ee0315383b77": "Beim Ersetzen bleiben die Einstellungen erhalten. Du kannst die vorherige Version wiederherstellen.",
+  "2231812264559e86": "Gespeicherte Notiz ersetzen",
+  "2d95b380fe1609e6": "Beide behalten"
 }

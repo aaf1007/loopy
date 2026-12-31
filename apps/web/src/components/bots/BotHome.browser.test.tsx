@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   ThreadId,
+  MessageId,
   RunId,
   ProviderTurnId,
   type AssignmentChat,
@@ -1289,6 +1290,92 @@ it.each([false, true])(
         { type: "memorySearch", id: lead.id, revision: lead.revision, enabled: !enabled },
       ]),
     );
+    await act(() => openBotPanel(null));
+  },
+);
+
+it.each(["Replace saved note", "Keep both", "Dismiss", "legacy host"])(
+  "reviews a conflicting request without changing it first (%s)",
+  async (action) => {
+    const lead = { ...scout(home.id), kind: "bot" as const, pending: 1 };
+    using _env = installFakeEnvironment([home], {
+      bots: { bots: [lead], connectors: [] },
+      botProjectChats: true,
+      botMemoryReplace: action !== "legacy host",
+    });
+    const saved = {
+      id: "c3520027-daeb-46b7-a66c-e04dfe8ee432",
+      version: "938df8c4-179f-4623-bc0d-2016170e9eb5",
+      text: "The ticket prefix is APP.",
+      status: "active" as const,
+      projectId: null,
+      sourceThreadId: null,
+      updatedAt: "2026-12-31T00:00:00Z",
+    };
+    const request = {
+      ...saved,
+      id: "4eeb06b0-d3c8-4f0f-8b9f-1fdf0b6fe241",
+      version: "76cb1a20-4c91-41be-8248-149838501fc4",
+      text: "Ticket prefix: CUE",
+      status: "suggested" as const,
+      sourceThreadId: home.id,
+      sourceMessageId: MessageId.make("my-request"),
+    };
+    using _read = answerRpc(WS_METHODS.botsGet, () =>
+      Effect.succeed({
+        ...lead,
+        soul: "Review launches.",
+        grants: [],
+        notes: [request, saved],
+        memoryMode: "ask" as const,
+      }),
+    );
+    using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
+    const writes: BotWrite[] = [];
+    using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+      writes.push(input);
+      return Effect.succeed({ id: lead.id, revision: 2 });
+    });
+    await using _app = await renderApp(homePath);
+    await act(() =>
+      openBotPanel({
+        environmentId: ENVIRONMENT_ID,
+        botId: lead.id,
+        threadId: home.id,
+        tab: "memory",
+      }),
+    );
+    const panel = page.getByRole("dialog", { name: lead.name });
+    await expect.element(panel.getByText("From your message")).toBeVisible();
+    await expect.element(panel.getByText(request.text)).toBeVisible();
+    const replace = panel.getByRole("button", { name: "Replace saved note" });
+    expect(writes).toHaveLength(0);
+    if (action === "legacy host") {
+      await expect.element(replace).not.toBeInTheDocument();
+    } else {
+      await expect.element(panel.getByText("Compare with this saved note")).toBeVisible();
+      await panel.getByRole("button", { name: action, exact: true }).click();
+      await vi.waitFor(() =>
+        expect(writes).toEqual([
+          {
+            type: "memory",
+            id: lead.id,
+            revision: lead.revision,
+            change:
+              action === "Dismiss"
+                ? { action: "dismiss", version: request.version }
+                : {
+                    action: "remember",
+                    version: request.version,
+                    projectId: null,
+                    text: request.text,
+                    sourceThreadId: home.id,
+                    ...(action === "Replace saved note" && { replaceVersion: saved.version }),
+                  },
+          },
+        ]),
+      );
+    }
     await act(() => openBotPanel(null));
   },
 );

@@ -14540,5 +14540,11 @@
   "ab8176c4303a3518": "Expire le {date}",
   "e2c63cc9f5bfa2be": "Expire le (heure locale, facultatif)",
   "e315a8b8e4778766": "Choisissez une date et une heure à venir ou effacez la date.",
-  "c7271e3b222d5b51": "Souvenir restauré"
+  "c7271e3b222d5b51": "Souvenir restauré",
+  "b6584d7de5d3782c": "Tiré de votre message",
+  "c7e88c29fd13cb26": "Proposé par {name}",
+  "1a555271bc054fdd": "Comparez avec cette note enregistrée",
+  "a5e3ee0315383b77": "Le remplacement conserve les réglages. Vous pouvez restaurer la version précédente.",
+  "2231812264559e86": "Remplacer la note enregistrée",
+  "2d95b380fe1609e6": "Conserver les deux"
 }

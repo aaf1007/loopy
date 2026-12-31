@@ -265,9 +265,20 @@ before choosing **Remember**.
 
 A different bot has its own notes. Loopy keeps each conversation’s history in its thread. Ask for the current ticket status again instead of saving it as a fact.
 
-With **Suggest memories** on, Scout can propose notes for review in Codex or Claude Code.
+With **Suggest memories** on, try “Remember that the ticket prefix is APP.” In a direct
+chat, Loopy recognizes short English requests starting with “Remember that”, “Remember:”
+or “I prefer” across providers. It quotes the fact for review and links to the source chat.
+Codex and Claude Code can also propose notes. **From your message** distinguishes a
+direct request from a suggestion by the bot. Use **Add note** if a request is skipped.
+
 Read the text and scope before choosing **Remember**. You can also edit or dismiss the
-suggestion. Turn off suggestions to keep notes entirely manual.
+suggestion. When a suggestion appears to change a saved fact, compare the two. Choose
+**Keep both** or **Replace saved note**. Replacing keeps the original rule settings,
+aliases and expiry. To undo it, restore the earlier version. Loopy can miss conflicts,
+so check the other saved notes if a fact has changed.
+
+Turn off suggestions to keep notes entirely manual. Leave passwords and other credentials
+out of messages and notes.
 
 Open a saved note to see **Included last turn** and why Loopy selected it. The label shows
 what Loopy added to the context. It can’t tell you which facts influenced the answer.

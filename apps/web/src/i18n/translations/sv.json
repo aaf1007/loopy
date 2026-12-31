@@ -14547,5 +14547,11 @@
   "ab8176c4303a3518": "Upphör {date}",
   "e2c63cc9f5bfa2be": "Upphör (lokal tid, valfritt)",
   "e315a8b8e4778766": "Välj en tid i framtiden eller rensa datumet.",
-  "c7271e3b222d5b51": "Minne återställt"
+  "c7271e3b222d5b51": "Minne återställt",
+  "b6584d7de5d3782c": "Från ditt meddelande",
+  "c7e88c29fd13cb26": "Förslag från {name}",
+  "1a555271bc054fdd": "Jämför med den här sparade anteckningen",
+  "a5e3ee0315383b77": "Inställningarna behålls vid ersättning. Du kan återställa föregående version.",
+  "2231812264559e86": "Ersätt sparad anteckning",
+  "2d95b380fe1609e6": "Behåll båda"
 }

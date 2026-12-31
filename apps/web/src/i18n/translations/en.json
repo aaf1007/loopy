@@ -14549,5 +14549,11 @@
   "ab8176c4303a3518": "Expires {date}",
   "e2c63cc9f5bfa2be": "Expires at (local time, optional)",
   "e315a8b8e4778766": "Choose a future time or clear the date.",
-  "c7271e3b222d5b51": "Memory restored"
+  "c7271e3b222d5b51": "Memory restored",
+  "b6584d7de5d3782c": "From your message",
+  "c7e88c29fd13cb26": "Suggested by {name}",
+  "1a555271bc054fdd": "Compare with this saved note",
+  "a5e3ee0315383b77": "Replacing keeps its settings. You can restore the previous version.",
+  "2231812264559e86": "Replace saved note",
+  "2d95b380fe1609e6": "Keep both"
 }

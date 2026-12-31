@@ -1,3 +1,4 @@
+import { possibleConflict } from "@t3tools/client-runtime/bot-memory-review";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { BotDocument, BotMemoryChange, BotNote, ProjectId } from "@t3tools/contracts";
@@ -69,10 +70,11 @@ export function BotMemory({
     id === null
       ? gt("All chats with this bot")
       : (projects.find((item) => item.id === id)?.title ?? gt("Unavailable project"));
-  const remember = ({ aliasText, expiry, ...note }: NoteDraft) =>
+  const remember = ({ aliasText, expiry, ...note }: NoteDraft, replaceVersion?: string) =>
     void apply({
       action: "remember",
       ...note,
+      ...(replaceVersion && { replaceVersion }),
       ...(expiry && limits && { expiresAt: limits.expiresAt }),
       ...(aliasText !== undefined && { aliases: noteAliases(aliasText) }),
       text: note.text.trim(),
@@ -86,6 +88,8 @@ export function BotMemory({
   const turn = last.data?.id === document.id ? last.data : null;
   function row(note: BotNote) {
     const pending = note.status === "suggested";
+    const conflict = pending ? possibleConflict(note, active, now) : undefined;
+    const canReplace = config?.environment.capabilities.botMemoryReplace && conflict;
     const included = turn?.versions.includes(note.version);
     const reason = turn?.matches?.find((match) => match.version === note.version)?.reason;
     const detail =
@@ -122,6 +126,10 @@ export function BotMemory({
               {[gt("Included last turn"), detail].filter(Boolean).join(" · ")}
             </span>
           )}
+          {note.sourceMessageId && <span>{gt("From your message")}</span>}
+          {pending && !note.sourceMessageId && (
+            <span>{gt("Suggested by {name}", { name: document.name })}</span>
+          )}
           {sourceThreadId &&
             (sourceThreadId === threadId ? (
               gt("This chat")
@@ -137,6 +145,19 @@ export function BotMemory({
             ))}
         </div>
         <p className="max-h-48 overflow-y-auto text-sm wrap-anywhere whitespace-pre-wrap">{text}</p>
+        {conflict && (
+          <div className="space-y-1 rounded-lg bg-muted px-3 py-2 text-xs">
+            <p className="font-medium">{gt("Compare with this saved note")}</p>
+            <p className="max-h-36 overflow-auto wrap-anywhere whitespace-pre-wrap" dir="auto">
+              {conflict.text}
+            </p>
+            {canReplace && (
+              <p className="text-muted-foreground">
+                {gt("Replacing keeps its settings. You can restore the previous version.")}
+              </p>
+            )}
+          </div>
+        )}
         {note.status === "archived" ? (
           <Button
             size="xs"
@@ -148,13 +169,23 @@ export function BotMemory({
           </Button>
         ) : (
           <div className="flex flex-wrap gap-1">
+            {canReplace && (
+              <Button
+                size="xs"
+                disabled={saving}
+                onClick={() => remember({ text, projectId, version }, canReplace.version)}
+              >
+                {gt("Replace saved note")}
+              </Button>
+            )}
             {pending && (
               <Button
                 size="xs"
-                disabled={saving || !!draft}
+                variant={conflict ? "outline" : "default"}
+                disabled={saving}
                 onClick={() => remember({ text, projectId, version })}
               >
-                {gt("Remember")}
+                {conflict ? gt("Keep both") : gt("Remember")}
               </Button>
             )}
             <Button
