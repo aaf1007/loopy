@@ -97,12 +97,26 @@ export const SideReply = Schema.Union([
   }),
 ]);
 export type SideReply = typeof SideReply.Type;
+export const ShareSideMessage = Schema.Struct({
+  target: AssignmentChat,
+  id: Id,
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(2200)),
+});
+export type ShareSideMessage = typeof ShareSideMessage.Type;
+
 export const SideExchange = Schema.Struct({
+  shared: Schema.optionalKey(Schema.Literal(true)),
   ...SideInput.fields,
   sentAt: IsoDateTime,
   reply: Schema.NullOr(SideReply),
 });
 export type SideExchange = typeof SideExchange.Type;
+
+export function sideExcerpt({ reply, text }: SideExchange) {
+  if (!reply) return null;
+  if ("text" in reply) return reply.text;
+  return reply.type === "review" || reply.type === "unavailable" ? text : null;
+}
 
 export const SideAccess = Schema.Struct({
   mode: Schema.Literals(["answer", "progress", "archived"]),

@@ -63,7 +63,14 @@ import {
   OrchestrationGetTurnDiffInput,
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
-import { BotAssignment, BotBinding, BotSelection, TeamMemberRef } from "./bots.ts";
+import {
+  BotAssignment,
+  BotBinding,
+  BotSelection,
+  TeamMemberRef,
+  AssignmentChat,
+  ShareSideMessage,
+} from "./bots.ts";
 import {
   DelegatedTaskModelSource,
   DelegatedTaskReserveCheck,
@@ -1961,6 +1968,13 @@ const OrchestrationV2FeedbackRequestFields = {
   feedbackStatus: AgentFeedbackRequestStatus,
 } as const;
 
+const SideShare = Schema.Struct({
+  leadId: BotBinding.fields.id,
+  taskId: NodeId,
+  edited: Schema.Boolean,
+  name: Schema.optionalKey(TrimmedNonEmptyString),
+});
+
 export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2099,6 +2113,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("system_notice"),
+    sideShare: Schema.optionalKey(SideShare),
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
@@ -3006,6 +3021,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("system_notice"),
+    sideShare: Schema.optionalKey(SideShare),
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
@@ -4147,6 +4163,14 @@ const OrchestrationV2InternalCommand = Schema.Union([
     delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
     secretStatus: OrchestrationV2SecretRequestStatus,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("bot.side-share.record"),
+    commandId: CommandId,
+    target: AssignmentChat,
+    itemId: TurnItemId,
+    text: ShareSideMessage.fields.text,
+    edited: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("bot.home-launch.request"),

@@ -140,6 +140,8 @@ function existingThreadIdsForCommand(
     case "delegated_task.remote.stop":
     case "delegated_task.review.record":
       return [command.parentThreadId];
+    case "bot.side-share.record":
+      return [command.target.threadId];
     case "thread.created.record":
       return command.parentThreadId === command.targetThreadId
         ? [command.parentThreadId]

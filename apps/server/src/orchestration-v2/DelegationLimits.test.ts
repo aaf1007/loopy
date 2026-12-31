@@ -670,7 +670,7 @@ it.effect(
   },
 );
 
-it.effect("keeps questions private to the assignment through retries and teammate removal", () =>
+const sideFixture = () =>
   Effect.gen(function* () {
     const bots = yield* Bots.BotService;
     const engine = yield* Orchestrator.OrchestratorV2;
@@ -724,6 +724,25 @@ it.effect("keeps questions private to the assignment through retries and teammat
       action: "ask" as const,
       text: "What happened?",
     };
+    return {
+      chats,
+      bots,
+      history,
+      target,
+      lead,
+      scout,
+      before,
+      snapshot,
+      input,
+      threadId,
+      childThreadId,
+    };
+  });
+
+it.effect("keeps questions private to the assignment through retries and teammate removal", () =>
+  Effect.gen(function* () {
+    const { chats, bots, target, lead, scout, before, snapshot, input, threadId, childThreadId } =
+      yield* sideFixture();
     const initial = yield* chats.observe(target).pipe(Stream.take(1), Stream.runCollect);
     assert.deepEqual(Array.from(initial), [
       { messages: [], access: { mode: "progress", turn: null } },
@@ -766,4 +785,68 @@ it.effect("keeps questions private to the assignment through retries and teammat
     ]);
     assert.deepEqual(yield* snapshot(), before);
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
+it.effect(
+  "records only the edited excerpt in the lead timeline without sending or starting work",
+  () =>
+    Effect.gen(function* () {
+      const { chats, bots, history, target, lead, scout, before, snapshot, input, childThreadId } =
+        yield* sideFixture();
+      const share = { target, id: input.id, text: "The export should have no captions." };
+      assert.equal((yield* Effect.flip(chats.share(share))).code, "denied");
+      yield* history.reserve(target, input);
+      assert.equal((yield* Effect.flip(chats.share(share))).code, "denied");
+      yield* history.finish(target, input.id, { type: "answer", text: "My private findings" });
+      yield* chats.post(target, {
+        ...input,
+        id: "087e9551-697c-47d2-ad83-a7a79fac8e5b",
+        text: "Another private question?",
+      });
+      assert.equal(
+        (yield* Effect.flip(
+          chats.share({ ...share, target: { ...target, threadId: childThreadId } }),
+        )).code,
+        "denied",
+      );
+      const feed = yield* chats.observe(target).pipe(
+        Stream.tap((data) => (data.messages[0]?.shared ? Effect.void : chats.share(share))),
+        Stream.take(2),
+        Stream.runCollect,
+      );
+      assert.deepEqual(
+        Array.from(feed, (v) => v.messages.map((m) => m.shared)),
+        [
+          [undefined, undefined],
+          [true, undefined],
+        ],
+      );
+      yield* chats.share(share);
+      assert.equal(
+        (yield* Effect.flip(chats.share({ ...share, text: "Conflicting edit" }))).code,
+        "conflict",
+      );
+      const [leadAfter, workerAfter] = yield* snapshot();
+      const notes = leadAfter!.turnItems.filter(
+        (item) => item.type === "system_notice" && item.sideShare,
+      );
+      assert.lengthOf(notes, 1);
+      assert.deepInclude(notes[0]!, {
+        message: share.text,
+        sideShare: { leadId: lead.id, taskId: target.taskId, edited: true, name: "Scout" },
+      });
+      for (const text of [
+        input.text,
+        "My private findings",
+        "Another private question?",
+        "Conflicting edit",
+      ])
+        assert.notInclude(JSON.stringify(leadAfter), text);
+      assert.deepEqual(leadAfter!.messages, before[0]!.messages);
+      assert.deepEqual(leadAfter!.runs, before[0]!.runs);
+      assert.deepEqual(leadAfter!.subagents, before[0]!.subagents);
+      assert.deepEqual(workerAfter, before[1]);
+      yield* bots.write({ ...scout, type: "enable", enabled: false, leadId: lead.id });
+      assert.equal((yield* Effect.flip(chats.share(share))).code, "disabled");
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );

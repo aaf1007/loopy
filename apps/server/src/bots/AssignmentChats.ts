@@ -1,4 +1,9 @@
 import {
+  CommandId,
+  TurnItemId,
+  type ShareSideMessage,
+  type SideExchange,
+  sideExcerpt,
   resolveProjectProviderInstanceEnabled,
   BotAssignment,
   BotError,
@@ -20,6 +25,8 @@ import { answer, recipient } from "./SideAnswer.ts";
 import type * as LiveAssignment from "./LiveAssignment.ts";
 import type * as SideHistory from "./SideHistory.ts";
 
+const shareId = (target: AssignmentChat, id: string) =>
+  TurnItemId.make("side-share:" + JSON.stringify([target.threadId, target.taskId, id]));
 const same = Schema.toEquivalence(BotAssignment);
 const denied = () => new BotError({ code: "denied", message: "This assignment is unavailable." });
 
@@ -32,7 +39,10 @@ export function make({
   live,
 }: {
   live?: Effect.Success<typeof LiveAssignment.make>;
-  engine: Pick<OrchestratorV2Shape, "getThreadRecords" | "streamDomainEvents">;
+  engine: Pick<
+    OrchestratorV2Shape,
+    "getThreadRecords" | "streamDomainEvents" | "dispatch" | "getTurnItem"
+  >;
   bots: Pick<BotService["Service"], "requireAssignment" | "profileChanges">;
   history: Effect.Success<typeof SideHistory.make>;
   settings: Pick<ServerSettingsService["Service"], "getSettings" | "streamChanges">;
@@ -134,6 +144,54 @@ export function make({
     );
   });
 
+  const share = Effect.fn("AssignmentChats.share")(function* ({
+    target,
+    id,
+    text,
+  }: ShareSideMessage) {
+    yield* verify(target);
+    const selection = (yield* history.recent(target)).find((message) => message.id === id);
+    const original = selection && sideExcerpt(selection);
+    if (!original) return yield* denied();
+    const itemId = shareId(target, id);
+    yield* engine
+      .dispatch({
+        type: "bot.side-share.record",
+        commandId: CommandId.make("record:" + itemId),
+        itemId,
+        target,
+        text,
+        edited: original !== text,
+      })
+      .pipe(Effect.mapError(denied));
+    const receipt = yield* engine
+      .getTurnItem({ threadId: target.threadId, itemId })
+      .pipe(Effect.mapError(denied));
+    if (
+      receipt?.type !== "system_notice" ||
+      receipt.sideShare?.taskId !== target.taskId ||
+      receipt.message !== text
+    )
+      return yield* new BotError({
+        code: "conflict",
+        message: "This message has already been shared.",
+      });
+  });
+
+  const receipts = Effect.fn("AssignmentChats.receipts")(function* (target: AssignmentChat) {
+    const { turnItems } = yield* engine
+      .getThreadRecords(target.threadId, ["turnItems"], {
+        turnItemTypes: ["system_notice"],
+        turnItemNodeIds: [target.taskId],
+      })
+      .pipe(Effect.mapError(denied));
+    return new Set(
+      turnItems
+        .filter((item) => item.type === "system_notice" && item.sideShare?.taskId === target.taskId)
+        .map((item) => item.id),
+    );
+  });
+
   const access = Effect.fn("AssignmentChats.access")(function* (
     target: AssignmentChat,
   ): Effect.fn.Return<SideAccess, BotError> {
@@ -178,10 +236,26 @@ export function make({
       Stream.mapEffect(() => access(target)),
       Stream.changesWith(sameAccess),
     );
-    return Stream.zipLatestWith(updates, history.observe(target), (access, messages) => ({
-      access,
-      messages,
-    }));
+    const shares = engine.streamDomainEvents.pipe(
+      Stream.filter(
+        (event) =>
+          event.threadId === target.threadId &&
+          event.type === "turn-item.updated" &&
+          event.payload.type === "system_notice" &&
+          event.payload.sideShare?.taskId === target.taskId,
+      ),
+      Stream.mapError(denied),
+      Stream.merge(Stream.succeed(null)),
+      Stream.mapEffect(() => receipts(target)),
+    );
+    const transcript = Stream.zipLatestWith(history.observe(target), shares, (messages, shared) =>
+      !shared.size
+        ? messages
+        : messages.map((message): SideExchange =>
+            shared.has(shareId(target, message.id)) ? { ...message, shared: true } : message,
+          ),
+    );
+    return Stream.zipLatestWith(updates, transcript, (access, messages) => ({ access, messages }));
   };
-  return { post, observe };
+  return { post, observe, share };
 }

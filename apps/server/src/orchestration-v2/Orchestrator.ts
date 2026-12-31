@@ -761,6 +761,8 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "delegated_task.feedback.set":
     case "thread.created.record":
       return command.parentThreadId;
+    case "bot.side-share.record":
+      return command.target.threadId;
     case "secret_request.record":
     case "link_request.record":
     case "bot.home-launch.request":
@@ -11624,6 +11626,71 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const shareSideMessage = Effect.fn("orchestrationV2.dispatch.shareSideMessage")(function* (
+    command: Extract<OrchestrationV2InternalCommand, { type: "bot.side-share.record" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const { threadId, taskId, runId, assignment, childThreadId } = command.target;
+    const { thread, subagents } = yield* projectionStore
+      .getThreadRecords(threadId, ["subagents"], { subagentIds: [taskId] })
+      .pipe(mapDispatchError(command));
+    const task = subagents.find((candidate) => candidate.id === taskId);
+    if (
+      thread.deletedAt ||
+      thread.archivedAt ||
+      thread.bot?.id !== assignment.lead.id ||
+      thread.projectId !== assignment.projectId ||
+      task?.origin !== "app_owned" ||
+      task.runId !== runId ||
+      task.childThreadId !== childThreadId ||
+      task.botAssignment?.sourceRevision !== assignment.sourceRevision
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "This side chat no longer belongs to the current assignment.",
+      });
+    }
+    const now = yield* DateTime.now;
+    const member = task.botAssignment.member;
+    // A note in the lead's timeline must never queue a new run or steer a running one.
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "turn-item.updated",
+      threadId,
+      nodeId: taskId,
+      occurredAt: now,
+      payload: {
+        id: command.itemId,
+        threadId,
+        nodeId: taskId,
+        runId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: yield* projectionStore
+          .getNextTurnItemOrdinal(threadId)
+          .pipe(mapDispatchError(command)),
+        status: "completed",
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+        type: "system_notice",
+        message: command.text,
+        sideShare: {
+          leadId: assignment.lead.id,
+          taskId,
+          edited: command.edited,
+          ...(member ? { name: member.name } : {}),
+        },
+      },
+    });
+  });
+
   const dispatchHomeLaunchRequest = Effect.fn("orchestrationV2.dispatch.homeLaunchRequest")(
     function* (
       command: Extract<OrchestrationV2InternalCommand, { type: "bot.home-launch.request" }>,
@@ -16883,6 +16950,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "secret_request.record":
         yield* dispatchSecretRequestRecord(command, events);
+        break;
+      case "bot.side-share.record":
+        yield* shareSideMessage(command, events);
         break;
       case "bot.home-launch.request":
         yield* dispatchHomeLaunchRequest(command, events);
