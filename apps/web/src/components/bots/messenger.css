@@ -588,6 +588,17 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   [data-timeline-end-gap] {
     height: 5px;
   }
+  @media (height <= 560px) {
+    [data-brief-preview="mail"] {
+      [data-chat-stamp] {
+        padding-block: 8px 12px;
+      }
+      [data-brief-subjects],
+      [data-brief-offer] {
+        display: none;
+      }
+    }
+  }
   [data-brief-entry] {
     line-height: 1.48;
     strong {

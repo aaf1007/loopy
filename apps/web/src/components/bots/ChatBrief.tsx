@@ -25,6 +25,10 @@ export type Preview = {
   result: BriefAppsResult | null;
 };
 
+function revealReply(node: HTMLDivElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
 export function ChatBrief({
   actions,
   environmentId,
@@ -83,6 +87,7 @@ export function ChatBrief({
   return (
     <section
       className="flex flex-col items-start text-(--chat-ink) wrap-anywhere"
+      data-brief-preview={source.kind}
       aria-label={source.account}
     >
       <div data-chat-stamp className="sticky top-0 z-1 w-full bg-(--chat-wall) text-xs">
@@ -138,7 +143,7 @@ export function ChatBrief({
       <div data-chat-reply="" role="status">
         <span className="chat-markdown">{status()}</span>
         {entries.length > 1 && (
-          <ul className="mt-1 list-inside list-disc chat-markdown">
+          <ul data-brief-subjects="" className="mt-1 list-inside list-disc chat-markdown">
             {entries.slice(0, 3).map((item) => (
               <li key={item.id}>
                 {!mail && !item.allDay && time(item.at) + " · "}
@@ -199,13 +204,13 @@ export function ChatBrief({
       {mail && entry && (
         <>
           {reply && caps.botProjectChats && (
-            <div data-chat-reply="" className="mt-1.25">
+            <div data-chat-reply="" data-brief-offer="" className="mt-1.25">
               <span className="chat-markdown">
                 {gt("I can help with a reply or ask a coding agent to take a look.")}
               </span>
             </div>
           )}
-          <div data-messenger="work" className="team-calls max-w-full">
+          <div data-messenger="work" className="team-calls w-full">
             {(!saved || !reply) && actions}
             {reply && (
               <InboxReply
@@ -220,6 +225,13 @@ export function ChatBrief({
             )}
             {saved && reply && actions}
           </div>
+          {saved && (
+            <div
+              key={`${entry.id}:${saved.version}:${saved.mail?.state ?? "draft"}`}
+              ref={revealReply}
+              aria-hidden="true"
+            />
+          )}
         </>
       )}
     </section>
