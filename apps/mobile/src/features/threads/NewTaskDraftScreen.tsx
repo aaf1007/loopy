@@ -923,8 +923,8 @@ export function NewTaskDraftScreen(props: {
       {shareUnavailableNotice}
     </View>
   ) : (
-    <View className="items-center gap-6 px-6" testID="new-task-hero">
-      <View className="w-full items-center gap-1.5">
+    <View className="items-center gap-3 px-6" testID="new-task-hero">
+      <View className="w-full items-center">
         <Text className="text-center text-2xl font-t3-medium tracking-tight text-foreground">
           {headingFirstLine}
         </Text>
@@ -938,10 +938,10 @@ export function NewTaskDraftScreen(props: {
             accessibilityRole="button"
             disabled={isComposerInteractionLocked}
             onPress={chooseProject}
-            className="min-w-0 max-w-[250px] border-b border-foreground-muted active:opacity-65"
+            className="min-h-[44px] min-w-[44px] max-w-[250px] shrink items-center justify-center active:opacity-65 android:min-h-[48px]"
           >
             <Text
-              className="text-2xl font-t3-medium tracking-tight text-foreground"
+              className="border-b border-foreground-muted text-2xl font-t3-medium tracking-tight text-foreground"
               numberOfLines={1}
             >
               {selectedProjectLabel ?? selectedProject.title}
