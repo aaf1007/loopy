@@ -919,6 +919,15 @@ it("opens the compact project workspace from a coding chat and restores the head
     .toBeVisible();
   const changes = panel.getByRole("button", { name: "Changes", exact: true });
   await expect.element(changes).toHaveAttribute("aria-pressed", "true");
+  await page.viewport(760, 500);
+  await expect.element(panel).toHaveAttribute("data-overlay", "true");
+  const rail = document.querySelector<HTMLElement>("[data-app-sidebar]")!;
+  expect(rail.inert).toBe(true);
+  expect(rail.getBoundingClientRect().width).toBeGreaterThan(190);
+  expect(panel.element().getBoundingClientRect().width).toBe(488);
+  await page.viewport(1050, 780);
+  await expect.element(panel).not.toHaveAttribute("data-overlay");
+  expect(rail.inert).toBe(false);
   await expect.element(panel.getByRole("heading", { name: "No changes yet" })).toBeVisible();
   await expect.element(panel.getByText(/when Bolt edits files/)).toBeVisible();
   await expect.element(panel.getByRole("button", { name: "Open diff" })).toBeVisible();
@@ -6858,6 +6867,16 @@ it("tracks weekday mornings on the selected bot as the host pauses or blocks a b
   }
   await act(() => feed.publish(null));
   await status("Off");
+  await page.viewport(760, 500);
+  await expect.element(panel).toHaveAttribute("data-overlay", "true");
+  const rail = document.querySelector<HTMLElement>("[data-app-sidebar]")!;
+  expect(rail.inert).toBe(true);
+  expect(panel.element().getBoundingClientRect().width).toBe(405);
+  const shade = document.elementFromPoint(55, 160)!;
+  expect(shade).toHaveClass("messenger-inspector-shade");
+  await userEvent.click(shade, { position: { x: 55, y: 160 } });
+  await expect.element(panel).not.toBeInTheDocument();
+  expect(rail.inert).toBe(false);
   expect(isThreadSubscribed(projectWork.id)).toBe(false);
 });
 

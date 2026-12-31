@@ -13,6 +13,7 @@ import type {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import type { KeyboardEvent } from "react";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useMessengerShell } from "../ui/sidebar";
@@ -90,6 +91,14 @@ type ChatPanel =
 const panelAtom = Atom.make<{ thread: ScopedThreadRef; panel: ChatPanel } | null>(null).pipe(
   Atom.withLabel("messenger-panel"),
 );
+
+export function isChatInspector(panel: ChatPanel | null) {
+  return panel?.kind === "profile" || panel?.kind === "workspace";
+}
+
+export function useInspectorOverlay(panel: ChatPanel | null) {
+  return useMediaQuery("(min-width: 648px) and (max-width: 1049px)") && isChatInspector(panel);
+}
 
 export function useChatPanel(thread: ScopedThreadRef | null) {
   const panel = useAtomValue(panelAtom);

@@ -1394,6 +1394,26 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   &:has([data-chat-panel][data-overlay]) [data-sidebar-control] {
     display: none;
   }
+  .messenger-inspector-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 34;
+    background: light-dark(#14141842, #0009);
+    -webkit-app-region: no-drag;
+    & + [data-chat-panel][data-overlay] {
+      position: fixed;
+      inset-inline-start: auto;
+      width: min(94vw, 405px);
+      border-inline-start: 1px solid var(--chat-line);
+      box-shadow: var(--chat-shade);
+      &[data-chat-panel="workspace"] {
+        width: min(94vw, 488px);
+      }
+      .messenger-panel-bar {
+        padding-inline-start: 20px;
+      }
+    }
+  }
   .messenger-team[aria-pressed="true"] {
     background: var(--chat-tile);
   }

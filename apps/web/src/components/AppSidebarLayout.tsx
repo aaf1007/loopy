@@ -15,7 +15,8 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { useQuietThreadShell, useServerConfigs } from "../state/entities";
 import { MessengerSettings } from "./bots/MessengerSettings";
 import { ChatDirectory } from "./bots/ChatDirectory";
-import { useChatPanel } from "./bots/chatDock";
+import { isChatInspector, useChatPanel, useInspectorOverlay } from "./bots/chatDock";
+import { useSplitViews } from "./chat/splitViews";
 import { showProjectsAtom, showMessengerSettings } from "./bots/botPanel";
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -426,6 +427,8 @@ export function AppSidebarLayout({
         ? scopeThreadRef(draft.environmentId, draft.threadId)
         : null,
   );
+  const tiled = useSplitViews((state) => state.current !== null);
+  const covered = useInspectorOverlay(panel) && !tiled;
   const botChat = shell?.bot ? shell : draft;
   const bot = botChat?.bot;
   const messenger =
@@ -483,7 +486,7 @@ export function AppSidebarLayout({
         )}
         hasWindowBar={windowBar}
         messenger={messenger}
-        messengerDocked={!!panel}
+        messengerDocked={!!panel && !isChatInspector(panel)}
         data-messenger={messenger ? "shell" : undefined}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"
@@ -497,6 +500,7 @@ export function AppSidebarLayout({
               side="left"
               collapsible="offcanvas"
               data-app-sidebar=""
+              inert={messenger && covered && panel?.leadId === (bot?.leadId ?? bot?.id)}
               data-thread-sidebar={windowBar || undefined}
               className={
                 windowBar

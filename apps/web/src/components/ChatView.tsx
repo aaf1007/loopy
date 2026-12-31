@@ -6,7 +6,13 @@ import { useMemoryReceipt } from "./bots/MemoryReceipt";
 import { ChatWelcome } from "./bots/ChatWelcome";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
-import { assignmentTarget, closeChatPanel, showChatPanel, useChatPanel } from "./bots/chatDock";
+import {
+  assignmentTarget,
+  closeChatPanel,
+  showChatPanel,
+  useChatPanel,
+  useInspectorOverlay,
+} from "./bots/chatDock";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
@@ -793,7 +799,8 @@ export default function ChatView(props: ChatViewProps) {
   const tiled = use(TiledThreadContext);
   const messengerShell = useMessengerShell();
   const dock = useChatPanel(routeThreadRef);
-  const dockOverlay = useMediaQuery("(max-width: 647px)") || tiled;
+  const inspectorOverlay = useInspectorOverlay(dock) && !tiled;
+  const dockOverlay = useMediaQuery("(max-width: 647px)") || inspectorOverlay || tiled;
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);
   const prefersPlanSidebarSheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY) || tiled;
@@ -4898,6 +4905,9 @@ export default function ChatView(props: ChatViewProps) {
 
       {!backgroundThread && team.dialog}
       {!backgroundThread && !embedded && fresh.dialog}
+      {chatPanel && inspectorOverlay && (
+        <div role="presentation" className="messenger-inspector-shade" onClick={closeChatPanel} />
+      )}
       {chatPanel && (
         <ChatPanel
           key={`${routeThreadKey}:${chatPanel.kind}:${chatPanel.kind === "side" ? chatPanel.target.taskId : (chatPanel.kind === "team" && chatPanel.memberId) || chatPanel.leadId}`}
