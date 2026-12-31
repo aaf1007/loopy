@@ -108,11 +108,12 @@ export function ProfileMemory({
         <PlusIcon size={16} />
         {gt("Add memory")}
       </button>
-      {(projectId || notes.some((note) => note.status === "archived" && note !== undo)) && (
-        <button type="button" onClick={review} className="profile-action">
-          {gt("Saved notes")}
-        </button>
-      )}
+      {!pending &&
+        (projectId || notes.some((note) => note.status === "archived" && note !== undo)) && (
+          <button type="button" onClick={review} className="profile-action">
+            {gt("Saved notes")}
+          </button>
+        )}
     </>
   );
 }

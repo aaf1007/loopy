@@ -108,7 +108,7 @@ export default function BotDialog({ target: requested, close }: Props) {
     >
       <DialogPopup
         variant={target.docked || settings ? "messenger" : "conversation"}
-        data-assistant-settings={settings || undefined}
+        data-assistant-settings={(settings && target.tab !== "memory") || undefined}
         className={target.details || target.docked || settings ? undefined : "max-w-xl"}
       >
         {target.teamFor && lead && directory.manage ? (
@@ -469,6 +469,31 @@ function BotEditor({
         <div className="messenger-dialog-body" data-memory-editor="">
           {memory}
         </div>
+      </>
+    );
+  if (target.tab === "memory" && memory)
+    return (
+      <>
+        <DialogTitle>
+          <span className="block truncate">
+            {gt("Memory", { $context: "saved bot notes" })} · {lead && lead.name + " · "}
+            {document.name}
+          </span>
+        </DialogTitle>
+        <div className="messenger-dialog-body space-y-4">{memory}</div>
+        <DialogFooter variant="bare">
+          <button
+            type="button"
+            className={
+              document.notes.some((note) => note.status === "suggested")
+                ? "messenger-muted"
+                : "messenger-solid"
+            }
+            onClick={done}
+          >
+            {gt("Done")}
+          </button>
+        </DialogFooter>
       </>
     );
   const host = environment?.label ?? environmentId;

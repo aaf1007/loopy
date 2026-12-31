@@ -1291,7 +1291,7 @@ it.each([false, true])(
         threadId: home.id,
       }),
     );
-    const dialog = page.getByRole("dialog", { name: lead.name });
+    const dialog = page.getByRole("dialog", { name: "Memory · " + lead.name });
     if (!enabled) await dialog.getByText("Memory settings").click();
     const toggle = dialog.getByRole("switch", { name: "Local memory search" });
     await expect.element(toggle).toBeVisible();
@@ -1360,7 +1360,7 @@ it.each([true, false])(
         tab: "memory",
       }),
     );
-    const panel = page.getByRole("dialog", { name: lead.name });
+    const panel = page.getByRole("dialog", { name: "Memory · " + lead.name });
     await panel.getByText("Forgotten notes and earlier versions (1)").click();
     const remove = panel.getByRole("button", { name: "Delete", exact: true });
     await expect.element(panel.getByRole("button", { name: "Restore" })).toBeVisible();
@@ -1442,7 +1442,7 @@ it.each(["Replace saved note", "Keep both", "Dismiss", "legacy host"])(
         tab: "memory",
       }),
     );
-    const panel = page.getByRole("dialog", { name: lead.name });
+    const panel = page.getByRole("dialog", { name: "Memory · " + lead.name });
     await expect.element(panel.getByText("From your message")).toBeVisible();
     await expect.element(panel.getByText(request.text)).toBeVisible();
     const replace = panel.getByRole("button", { name: "Replace saved note" });
@@ -6122,6 +6122,10 @@ it("links each project procedure to the three source chats and locks scope while
     }),
   );
   const panel = page.getByRole("dialog");
+  await expect.element(page.getByRole("dialog", { name: "Memory · Jira Scout" })).toBeVisible();
+  await expect.element(panel.getByRole("group", { name: "Bot settings" })).not.toBeInTheDocument();
+  await expect.element(panel.getByRole("heading", { name: "Saved notes" })).not.toBeInTheDocument();
+  await expect.element(panel.getByRole("button", { name: "Add note" })).toBeVisible();
   await panel.getByText("Vitest reported passing tests in three chats").click();
   for (const index of [1, 2, 3]) {
     await expect

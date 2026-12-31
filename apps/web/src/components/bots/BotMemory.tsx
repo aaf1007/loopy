@@ -150,7 +150,7 @@ export function BotMemory({
             </span>
           )}
           {included && (
-            <span className="text-primary">
+            <span className="text-(--chat-focus)">
               {[gt("Included last turn"), detail].filter(Boolean).join(" · ")}
             </span>
           )}
@@ -180,14 +180,14 @@ export function BotMemory({
               <summary className="w-fit cursor-pointer font-medium text-foreground">
                 {gt("{runner} reported passing tests in three chats", { runner: procedure.runner })}
               </summary>
-              <ul className="space-y-1 py-1">
+              <ul className="space-y-1 py-2">
                 {procedure.evidence.map((pass, index) => (
                   <li key={pass.runId}>
                     <Link
                       to="/$environmentId/$threadId"
                       params={buildThreadRouteParams(scopeThreadRef(environmentId, pass.threadId))}
                       onClick={() => openBotPanel(null)}
-                      className="underline underline-offset-2"
+                      className="block py-1.5 underline underline-offset-2 hover:text-foreground"
                     >
                       {gt("Chat {number} · {count} passed · {date}", {
                         number: index + 1,
@@ -244,26 +244,26 @@ export function BotMemory({
             )}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-1 pt-1">
             {canReplace && (
-              <Button
-                size="sm-pill"
-                variant="inverse"
+              <button
+                type="button"
+                className="messenger-solid"
                 disabled={saving}
                 onClick={() => remember({ text, projectId, version }, canReplace.version)}
               >
                 {gt("Replace saved note")}
-              </Button>
+              </button>
             )}
             {pending && (
-              <Button
-                size="sm-pill"
-                variant={conflict ? "outline" : "inverse"}
+              <button
+                type="button"
+                className={conflict ? "messenger-muted" : "messenger-solid"}
                 disabled={saving}
                 onClick={() => remember({ text, projectId, version })}
               >
                 {conflict ? gt("Keep both") : gt("Remember")}
-              </Button>
+              </button>
             )}
             <Button
               size="xs"
@@ -440,17 +440,19 @@ export function BotMemory({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{gt("Saved notes")}</h3>
-        <Button
-          variant="outline"
-          size="sm"
+        {(!!active.length || !suggested.length) && (
+          <h3 className="text-sm font-medium">{gt("Saved notes")}</h3>
+        )}
+        <button
+          type="button"
+          className="messenger-muted"
           disabled={saving}
           onClick={() =>
             setDraft({ text: "", projectId: personalOnly ? null : (target.projectId ?? null) })
           }
         >
           {gt("Add note")}
-        </Button>
+        </button>
       </div>
       {active.length ? (
         <ul>{active.map(row)}</ul>

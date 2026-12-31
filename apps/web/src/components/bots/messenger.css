@@ -52,6 +52,7 @@
     letter-spacing: -0.025em;
   }
   .messenger-icon,
+  .messenger-muted,
   .messenger-solid {
     display: inline-flex;
     flex: none;
@@ -79,6 +80,7 @@
       background: var(--chat-hover);
     }
   }
+  .messenger-muted,
   .messenger-solid {
     background: var(--chat-primary);
     color: var(--chat-inverse);
@@ -89,6 +91,14 @@
     font-weight: 530;
     &:hover:not(:disabled) {
       opacity: 0.88;
+    }
+  }
+  .messenger-muted {
+    background: var(--chat-field);
+    color: var(--chat-ink);
+    &:hover:not(:disabled) {
+      background: var(--chat-press);
+      opacity: 1;
     }
   }
 }
