@@ -6268,3 +6268,147 @@ it("checks Gmail capabilities and changes only the selected bot’s draft and se
   });
   expect(app.router.state.location.pathname).toBe(homePath);
 });
+
+it("reviews a team email in chat and requires new consent after a grant change", async () => {
+  const lead: BotSummary = {
+    ...scout(home.id),
+    kind: "bot",
+    name: "Loopy",
+    teamProgress: [
+      {
+        phase: "completed",
+        reviewDraft: true,
+        count: 2,
+        threadId: null,
+        createdAt: teamJob.createdAt,
+      },
+    ],
+  };
+  const teammates = [testScout, testEcho].map(({ id, name, kind, role }) => ({
+    ...scout(null),
+    id,
+    name,
+    kind,
+    membership: { leadId: lead.id, role },
+  }));
+  using _env = installFakeEnvironment([home], {
+    bots: { bots: [lead], teammates, connectors: [] },
+    botProjectChats: true,
+    botTeams: true,
+    botTeamRequests: true,
+    botTeamReplies: true,
+    botReviewedMail: true,
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+  });
+  const envelope = {
+    from: "ant@example.test",
+    to: "sam@example.test",
+    subject: "Invite",
+    key: "mail-one",
+    version: "one",
+    operation: "send" as const,
+  };
+  const text = "Thanks for the heads-up, Sam.";
+  const saved = {
+    ...teamJob,
+    phase: "completed" as const,
+    review: "Ready.",
+    replyDraft: { revision: 1, text, discarded: false },
+  };
+  let update = (_: TeamItem) => {};
+  using _feed = answerRpc(WS_METHODS.botsTeamFeed, () =>
+    Stream.callback<readonly TeamItem[]>((queue) =>
+      Effect.sync(() => {
+        update = (value) => void Queue.offerUnsafe(queue, [value]);
+        update(saved);
+      }),
+    ),
+  );
+  let grant = (_: string) => {};
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.callback<BriefAccess>((queue) =>
+      Effect.sync(() => {
+        grant = (version) =>
+          void Queue.offerUnsafe(queue, {
+            version: "samples",
+            unavailable: false,
+            google: { version, unavailable: false },
+            sources: [
+              {
+                key: envelope.key,
+                account: envelope.from,
+                label: "Gmail",
+                kind: "mail",
+                revision: 1,
+                sample: false,
+                botIds: [lead.id],
+                mail: [{ id: lead.id, saveDraft: false, send: true }],
+              },
+            ],
+          });
+        grant("one");
+      }),
+    ),
+  );
+  const actions: TeamAction[] = [];
+  using _actions = answerRpc(WS_METHODS.botsTeamAction, (input: TeamAction) => {
+    actions.push(input);
+    return Effect.succeed({ id: teamJob.request.id });
+  });
+  await using app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Review email").click();
+  const dialog = page.getByRole("dialog", { name: "Review email" });
+  await dialog.getByRole("textbox", { name: "To", exact: true }).fill(envelope.to);
+  await dialog.getByRole("textbox", { name: "Subject" }).fill(envelope.subject);
+  await dialog.getByRole("button", { name: "Review email" }).click();
+  const target = {
+    action: "mail",
+    id: teamJob.request.id,
+    fingerprint: teamJob.plan.fingerprint,
+    text,
+  };
+  await vi.waitFor(() =>
+    expect(actions).toEqual([{ ...target, envelope, command: "review", revision: 1 }]),
+  );
+  const review = (version: string, revision: number) => ({
+    ...saved,
+    replyDraft: {
+      ...saved.replyDraft,
+      revision,
+      mail: { state: "review" as const, envelope: { ...envelope, version } },
+    },
+  });
+  await act(() => update(review("one", 2)));
+  await expect.element(page.getByText("Send this reply?")).toBeVisible();
+  await act(() => grant("two"));
+  await expect.element(button("Send email")).not.toBeInTheDocument();
+  await button("Check access").click();
+  await expect
+    .element(dialog.getByRole("textbox", { name: "To", exact: true }))
+    .toHaveValue(envelope.to);
+  await dialog.getByRole("button", { name: "Review email" }).click();
+  await vi.waitFor(() =>
+    expect(actions.at(-1)).toEqual({
+      ...target,
+      command: "review",
+      envelope: { ...envelope, version: "two" },
+      revision: 2,
+    }),
+  );
+  await act(() => update(review("two", 3)));
+  await button("Send email").click();
+  await vi.waitFor(() =>
+    expect(actions.at(-1)).toEqual({
+      ...target,
+      command: "confirm",
+      envelope: { ...envelope, version: "two" },
+      revision: 3,
+    }),
+  );
+  expect(actions).toHaveLength(3);
+  expect(app.router.state.location.pathname).toBe(homePath);
+});

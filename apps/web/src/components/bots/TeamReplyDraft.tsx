@@ -1,24 +1,49 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, TeamAction, TeamJob } from "@t3tools/contracts";
+import { canDeliver, gmailFor } from "@t3tools/client-runtime/bot-jobs";
+import type {
+  EnvironmentId,
+  BotSummary,
+  GmailReview,
+  TeamAction,
+  TeamJob,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { MailIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { AppMark } from "./AppMark";
+import { GmailEditor } from "./GmailEditor";
+import { GmailCard } from "./GmailCard";
+import { GoogleAccess } from "./GoogleAccess";
+import { useBriefAccess } from "./useBriefAccess";
 
 type Change = Extract<TeamAction, { action: "reply" }>["change"];
 export function TeamReplyDraft({
   environmentId,
   job,
+  lead,
 }: {
+  lead: BotSummary;
   environmentId: EnvironmentId;
   job: TeamJob;
 }) {
   const gt = useGT();
-  const host = useEnvironment(environmentId);
+  const draft = job.replyDraft;
+  const mail = draft?.mail;
+  const { host, access, sourceError, google, canUseApps } = useBriefAccess(
+    environmentId,
+    draft && !draft.discarded && (!mail || mail.state === "review") ? "mail" : null,
+  );
+  const account = gmailFor(access, job.request.lead.id);
+  const [checking, setChecking] = useState(false);
+  const [compose, setCompose] = useState<{
+    envelope: GmailReview;
+    text: string;
+    revision: number;
+    editing: boolean;
+  } | null>(null);
   const allowed = useAtomValue(serverEnvironment.botsTeamAction.permissionAtom(environmentId));
   const submit = useAtomCommand(serverEnvironment.botsTeamAction, { reportFailure: false });
   const [pending, setPending] = useState(false);
@@ -27,30 +52,54 @@ export function TeamReplyDraft({
   const [edit, setEdit] = useState<{ text: string; revision: number } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   if (!allowed || !host?.serverConfig?.environment.capabilities.botTeamReplies) return null;
-  const draft = job.replyDraft;
   const revision = draft?.revision ?? 0;
-  const stale = edit && edit.revision !== revision;
+  const editor = edit ?? compose;
+  const stale = editor && editor.revision !== revision;
   const error =
     failed || stale
       ? gt("This request changed or is no longer available. Review the current result.")
       : null;
-  async function apply(change: Change) {
+  const target = { id: job.request.id, fingerprint: job.plan.fingerprint, revision };
+  async function act(input: TeamAction) {
     if (pending || stale) return;
     setPending(true);
     setFailed(false);
-    const reply = await submit({
-      environmentId,
-      input: {
-        action: "reply",
-        id: job.request.id,
-        fingerprint: job.plan.fingerprint,
-        revision,
-        change,
-      },
-    });
+    const reply = await submit({ environmentId, input });
     setPending(false);
-    if (reply._tag === "Success") setEdit(null);
-    else setFailed(true);
+    if (reply._tag !== "Success") return setFailed(true);
+    setEdit(null);
+    setCompose(null);
+  }
+  const apply = (change: Change) => act({ ...target, action: "reply", change });
+  const previous = mail?.envelope;
+  const renew =
+    account &&
+    previous &&
+    account.key === previous.key &&
+    account.from === previous.from &&
+    account[previous.operation];
+  function address() {
+    if (!draft) return;
+    setFailed(false);
+    if (!account || (previous && !renew)) {
+      setEdit({ text: draft.text, revision });
+      return;
+    }
+    const { from, key, version } = account;
+    const envelope: GmailReview = {
+      from,
+      key,
+      version,
+      to: previous?.to ?? "",
+      subject: previous?.subject ?? "",
+      operation: previous?.operation ?? (account.saveDraft ? "saveDraft" : "send"),
+    };
+    setCompose({
+      envelope,
+      text: draft.text,
+      revision,
+      editing: !!previous && canDeliver(account, previous),
+    });
   }
   function start() {
     const writer = job.plan.members.find((member) => member.kind === "bot");
@@ -82,6 +131,26 @@ export function TeamReplyDraft({
             {gt("Restore draft")}
           </button>
         </div>
+      ) : mail ? (
+        <GmailCard
+          delivery={mail}
+          text={draft.text}
+          account={account}
+          pending={pending}
+          edit={address}
+          discard={() => void apply({ type: "discard" })}
+          check={renew ? address : google && canUseApps ? () => setChecking(true) : undefined}
+          confirm={() => {
+            if (canDeliver(account, mail.envelope))
+              void act({
+                ...target,
+                action: "mail",
+                command: "confirm",
+                envelope: mail.envelope,
+                text: draft.text,
+              });
+          }}
+        />
       ) : (
         <div className="team-mail">
           <div className="flex items-center gap-2.25">
@@ -124,7 +193,7 @@ export function TeamReplyDraft({
             </button>
             <button
               type="button"
-              className="messenger-solid"
+              className={account ? "team-pill" : "messenger-solid"}
               disabled={pending}
               onClick={() => void copy()}
             >
@@ -134,10 +203,45 @@ export function TeamReplyDraft({
                   ? gt("Could not copy")
                   : gt("Copy")}
             </button>
+            {account && (
+              <button
+                type="button"
+                className="messenger-solid"
+                disabled={pending}
+                onClick={address}
+              >
+                {gt("Review email")}
+              </button>
+            )}
           </div>
         </div>
       )}
-      {error && !edit && (
+      {checking && google && canUseApps && (
+        <Dialog open onOpenChange={setChecking}>
+          <GoogleAccess
+            key={lead.revision}
+            bot={lead}
+            host={host.label}
+            environmentId={environmentId}
+            kind="mail"
+            access={access}
+            failed={sourceError}
+            back={() => setChecking(false)}
+          />
+        </Dialog>
+      )}
+      {compose && (
+        <GmailEditor
+          initial={compose}
+          editing={compose.editing}
+          account={account}
+          pending={pending}
+          error={error}
+          close={() => setCompose(null)}
+          review={(value) => void act({ ...target, action: "mail", command: "review", ...value })}
+        />
+      )}
+      {error && !editor && (
         <p role="alert" className="messenger-note">
           {error}
         </p>

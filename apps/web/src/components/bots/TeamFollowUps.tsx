@@ -68,7 +68,7 @@ export function TeamFollowUps({
         </button>
       )}
       {!job.replyDraft && handoff}
-      <TeamReplyDraft environmentId={environmentId} job={job} />
+      <TeamReplyDraft environmentId={environmentId} job={job} lead={lead} />
       {job.replyDraft && handoff}
       {request && showHandoff && agents.length > 0 && (
         <CodingRequest
