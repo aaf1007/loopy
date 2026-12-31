@@ -19,7 +19,11 @@ import {
   PullRequestMergeMethod,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
-import { SidebarThreadSortOrder, ToolCallVisibility } from "@t3tools/contracts/settings";
+import {
+  BotSidebar,
+  SidebarThreadSortOrder,
+  ToolCallVisibility,
+} from "@t3tools/contracts/settings";
 import { ThreadSwipePreferences } from "../features/threads/threadSwipePreferences";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -184,6 +188,7 @@ export interface Preferences {
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
+  readonly botSidebar?: BotSidebar;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly threadSwipes?: ThreadSwipePreferences;
   readonly groupThreadsByProject?: boolean;
@@ -244,6 +249,7 @@ export class MobilePreferencesStore extends Context.Service<
   }
 >()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
+const isBotSidebar = Schema.is(BotSidebar);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isSidebarThreadSortOrder = Schema.is(SidebarThreadSortOrder);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
@@ -288,6 +294,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     microphones?: ReadonlyArray<MicrophoneEntry>;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
+    botSidebar?: BotSidebar;
     toolCallVisibility?: ToolCallVisibility;
     threadSwipes?: ThreadSwipePreferences;
     groupThreadsByProject?: boolean;
@@ -448,6 +455,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     parsed.projectGroupingMode === "separate"
   ) {
     preferences.projectGroupingMode = parsed.projectGroupingMode;
+  }
+  if (isBotSidebar(parsed.botSidebar)) {
+    preferences.botSidebar = parsed.botSidebar;
   }
   if (isToolCallVisibility(parsed.toolCallVisibility)) {
     preferences.toolCallVisibility = parsed.toolCallVisibility;
