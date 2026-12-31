@@ -36,11 +36,24 @@ test(
     const composer = browser.locator('[data-testid="composer-editor"]');
     await browser.setViewport({ width: 1320, height: 888 });
     await t3.open("/");
-    await button("New bot").click();
-    await screen.getByRole("group", "Starter bots").getByRole("button", "Bolt").click();
-    await button("Create bot").click();
+    await screen
+      .getByRole("button", /^(Get started|New bot or agent)$/)
+      .first()
+      .waitFor();
+    if (await button("Get started").isVisible()) await button("Get started").click();
+    await button("New bot or agent").click();
+    await button("Coding agent").click();
+    await screen.getByRole("dialog").getByRole("textbox", "Name", { exact: true }).fill("Bolt");
+    await button("Choose project").click();
+    await screen.getByRole("combobox", "Target project").click();
+    await screen.getByRole("option", "Shop", { exact: true }).click();
+    await button("Create agent").click();
     await screen.getByRole("textbox", "Message Bolt").waitFor();
-    await button("New thread in Shop").click();
+    await button("Projects").click();
+    await screen
+      .getByRole("navigation", "Threads", { exact: true })
+      .getByRole("button", "New thread in Shop", { exact: true })
+      .click();
     await button("Choose bot").click();
     await screen.getByRole("menuitem", /Bolt/).click();
     await button("Chat tools").click();
