@@ -52,7 +52,7 @@ import {
   type AgentChat,
 } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
-import { openBotPanel, openChatList } from "./botPanel";
+import { openBotPanel, openChatList, startCodingProject } from "./botPanel";
 import { useBots, useBotWrite, useOpenBotHome } from "./useBots";
 
 type SidebarBotProps = {
@@ -249,6 +249,21 @@ function HostBots({
                 {gt("Try a morning brief")}
               </span>
             </span>
+          </button>
+        )}
+      {expanded &&
+        supportsRoles &&
+        manage &&
+        data &&
+        !groups.length &&
+        (display === "agents" || (display === "bots" && data.bots.length > 0)) && (
+          <button
+            type="button"
+            className="flex w-full cursor-pointer items-center gap-2 rounded-xl p-2 text-left text-caption text-(--chat-sub) hover:bg-(--chat-hover)"
+            onClick={display === "agents" ? () => startCodingProject(environmentId, data) : create}
+          >
+            <PlusIcon size={16} strokeWidth={1.65} />
+            {display === "agents" ? gt("Add a coding agent") : gt("Add a bot")}
           </button>
         )}
       {expanded &&

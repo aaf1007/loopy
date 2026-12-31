@@ -369,6 +369,35 @@ it("keeps the current chat and draft visible while changing groups in messenger 
   expect(drafts.getComposerDraft(ref)?.prompt).toBe("Keep this draft");
 });
 
+it.each(["agents", "bots"] as const)(
+  "offers creation when the %s list is empty",
+  async (botSidebar) => {
+    const agents = botSidebar === "agents";
+    const thread = agents ? home : projectWork;
+    const existing = agents
+      ? scout(home.id)
+      : { ...scout(null), kind: "coding" as const, name: "Bolt" };
+    using _environment = installFakeEnvironment([thread], {
+      bots: { bots: [existing], connectors: [] },
+      botProjectChats: true,
+    });
+    const path = `/${ENVIRONMENT_ID}/${thread.id}`;
+    await using app = await renderApp(path, { botSidebar });
+    const row = page
+      .getByTestId("sidebar-bots")
+      .getByRole("button", { name: agents ? "Add a coding agent" : "Add a bot" });
+    await row.click();
+    await expect
+      .element(
+        page.getByRole("dialog", { name: agents ? "Create coding agent" : "Create", exact: true }),
+      )
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(row).toBeVisible();
+    expect(app.router.state.location.pathname).toBe(path);
+  },
+);
+
 it("changes bot grouping in Appearance and keeps a hidden chat open", async () => {
   const bolt = {
     ...scout(null),
