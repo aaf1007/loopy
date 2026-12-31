@@ -24,6 +24,7 @@ import { serverEnvironment } from "~/state/server";
 import { ChatRow, useAgentChats, useNavigateAgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { BotMemory } from "./BotMemory";
+import { ProfileEmpty } from "./ProfileEmpty";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief } from "./botPanel";
 import { closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
@@ -159,6 +160,12 @@ export function ChatProfile({
             <BotMemory target={target} document={profile} />
           ) : section === "apps" ? (
             <>
+              <p className="messenger-note">
+                {gt(
+                  "Only these apps are available to {name}. Review exactly what each one can do.",
+                  { name: lead.name },
+                )}
+              </p>
               {grants.map((grant) => (
                 <div className="profile-card" key={grant.id}>
                   <strong>{grant.name}</strong>
@@ -169,15 +176,23 @@ export function ChatProfile({
                 <p className="messenger-note">{gt("Review connector access")}</p>
               )}
               {!profile.grants.length && (
-                <p className="messenger-note">{gt("No apps connected")}</p>
+                <ProfileEmpty
+                  icon={PlugIcon}
+                  title={gt("No apps connected")}
+                  description={
+                    coding
+                      ? gt("Choose an account and what this agent can do.")
+                      : gt("Choose an account and what this bot can do.")
+                  }
+                />
               )}
               <button
                 type="button"
                 className="profile-action"
                 onClick={() => openBotPanel({ ...target, tab: "connectors" })}
               >
-                <PlugIcon size={14} />
-                {grants.length ? gt("Review connector access") : gt("Connect apps")}
+                <PlusIcon size={16} />
+                {profile.grants.length ? gt("Review connector access") : gt("Connect apps")}
               </button>
             </>
           ) : (

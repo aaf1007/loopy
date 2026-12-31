@@ -14403,5 +14403,8 @@
   "4e2faf0bb6c3b6fd": "Hilf mir bei der Recherche",
   "8bd15ad829892149": "Hallo, ich bin {name}. Was kann ich dir abnehmen?",
   "8ded4a95dc013093": "Womit fangen wir an?",
-  "b84c62a92f307bd1": "Bot oder Agent erstellen"
+  "b84c62a92f307bd1": "Bot oder Agent erstellen",
+  "fbae7459dcde0930": "Nur diese Apps sind für {name} verfügbar. Prüfe die Berechtigungen jeder App.",
+  "f3331faf5b547cfc": "Wähle ein Konto und die Rechte des Agenten.",
+  "a04fcb07f37bf138": "Wähle ein Konto und die Rechte des Bots."
 }

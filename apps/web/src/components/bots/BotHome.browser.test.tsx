@@ -702,6 +702,9 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
   await page.getByRole("menuitem", { name: "Connect apps" }).click();
   const panel = page.getByRole("complementary", { name: "Jira Scout details" });
   await expect.element(panel.getByText("No apps connected")).toBeVisible();
+  await expect
+    .element(panel.getByText("Choose an account and what this bot can do."))
+    .toBeVisible();
   await panel.getByRole("button", { name: "Details", exact: true }).click();
   await panel.getByRole("button", { name: "More composer controls" }).click();
   await vi.waitFor(() => expect(editor.element().closest("[data-home-composer]")).toBeNull());
@@ -738,8 +741,14 @@ it("opens the agent profile beside its project and flags stale connector grants"
     .element(panel.getByRole("button", { name: /Review the sidebar changes/ }))
     .toHaveAttribute("aria-current", "page");
   await panel.getByRole("button", { name: "Apps", exact: true }).click();
-  await expect.element(panel.getByText("Review connector access")).toBeVisible();
+  await expect
+    .element(panel.getByRole("paragraph").filter({ hasText: "Review connector access" }))
+    .toBeVisible();
   await expect.element(panel.getByText("read_calendar")).not.toBeInTheDocument();
+  await expect.element(panel.getByText("No apps connected")).not.toBeInTheDocument();
+  await expect
+    .element(panel.getByRole("button", { name: "Review connector access" }))
+    .toBeVisible();
   await panel.getByRole("button", { name: "Memory", exact: true }).click();
   await expect.element(panel.getByText("Saved notes")).toBeVisible();
   await userEvent.keyboard("{Escape}");

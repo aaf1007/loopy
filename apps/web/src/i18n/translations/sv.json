@@ -14410,5 +14410,8 @@
   "4e2faf0bb6c3b6fd": "Hjälp mig att undersöka något",
   "8bd15ad829892149": "Hej, jag är {name}. Vad kan jag hjälpa till med?",
   "8ded4a95dc013093": "Var ska vi börja?",
-  "b84c62a92f307bd1": "Skapa en bot eller agent"
+  "b84c62a92f307bd1": "Skapa en bot eller agent",
+  "fbae7459dcde0930": "Bara de här apparna är tillgängliga för {name}. Granska vad varje app får göra.",
+  "f3331faf5b547cfc": "Välj ett konto och vad agenten får göra.",
+  "a04fcb07f37bf138": "Välj ett konto och vad boten får göra."
 }

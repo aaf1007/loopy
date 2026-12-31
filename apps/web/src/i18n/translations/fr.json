@@ -14403,5 +14403,8 @@
   "4e2faf0bb6c3b6fd": "Aide-moi à faire une recherche",
   "8bd15ad829892149": "Bonjour, c’est {name}. Comment puis-je t’aider ?",
   "8ded4a95dc013093": "Par quoi commencer ?",
-  "b84c62a92f307bd1": "Créer un bot ou un agent"
+  "b84c62a92f307bd1": "Créer un bot ou un agent",
+  "fbae7459dcde0930": "{name} a accès uniquement à ces applications. Vérifiez les actions autorisées pour chacune.",
+  "f3331faf5b547cfc": "Choisissez un compte et les droits de cet agent.",
+  "a04fcb07f37bf138": "Choisissez un compte et les droits de ce bot."
 }

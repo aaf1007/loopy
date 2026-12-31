@@ -14403,5 +14403,8 @@
   "4e2faf0bb6c3b6fd": "Ajude a pesquisar um assunto",
   "8bd15ad829892149": "Olá, sou {name}. O que posso fazer por você?",
   "8ded4a95dc013093": "Por onde começamos?",
-  "b84c62a92f307bd1": "Criar um bot ou agente"
+  "b84c62a92f307bd1": "Criar um bot ou agente",
+  "fbae7459dcde0930": "Somente estes apps estão disponíveis para {name}. Confira o que cada um pode fazer.",
+  "f3331faf5b547cfc": "Escolha uma conta e o que este agente pode fazer.",
+  "a04fcb07f37bf138": "Escolha uma conta e o que este bot pode fazer."
 }

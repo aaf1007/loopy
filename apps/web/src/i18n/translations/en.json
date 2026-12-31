@@ -14412,5 +14412,8 @@
   "4e2faf0bb6c3b6fd": "Help me research something",
   "8bd15ad829892149": "Hi, I’m {name}. What can I take off your plate?",
   "8ded4a95dc013093": "Where should we start?",
-  "b84c62a92f307bd1": "Create a bot or agent"
+  "b84c62a92f307bd1": "Create a bot or agent",
+  "fbae7459dcde0930": "Only these apps are available to {name}. Review exactly what each one can do.",
+  "f3331faf5b547cfc": "Choose an account and what this agent can do.",
+  "a04fcb07f37bf138": "Choose an account and what this bot can do."
 }
