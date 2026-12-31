@@ -489,7 +489,7 @@ export const BotMemoryChange = Schema.Union([
     sourceThreadId: Schema.NullOr(ThreadId),
   }),
   Schema.Struct({
-    action: Schema.Literals(["forget", "restore", "dismiss"]),
+    action: Schema.Literals(["forget", "restore", "dismiss", "delete"]),
     version: Id,
   }),
 ]);

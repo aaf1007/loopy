@@ -100,10 +100,36 @@ export const makeBotStore = Effect.gen(function* () {
         ),
       { concurrency: 4 },
     );
-  const discardSuggestion = (id: string, version: string) =>
-    fs
-      .remove(path.join(directory, id, version), { recursive: true, force: true })
-      .pipe(Effect.ignore);
+  const removeNoteFile = (id: string, version: string) =>
+    fs.remove(path.join(directory, id, version, "MEMORY.md"), { force: true });
+  const finishDeletion = Effect.fn("BotStore.finishDeletion")(
+    function* (id: string, version: string) {
+      yield* removeNoteFile(id, version);
+      yield* sql`DELETE FROM bot_memory_deletions WHERE bot_id=${id} AND version=${version}`;
+    },
+    Effect.mapError(
+      () =>
+        new BotError({
+          code: "storage",
+          message:
+            "The note is out of memory. Loopy will retry deleting its file when the host restarts.",
+        }),
+    ),
+  );
+  // A quit between the database commit and unlink must never make a bot unreadable.
+  const resumeDeletions = Effect.gen(function* () {
+    const rows = yield* sql<{
+      bot_id: string;
+      version: string;
+    }>`SELECT bot_id, version FROM bot_memory_deletions`;
+    const validId = Schema.is(Id);
+    for (const { bot_id, version } of rows) {
+      if (validId(bot_id) && validId(version))
+        yield* finishDeletion(bot_id, version).pipe(
+          Effect.catch((error) => Effect.logWarning(error.message)),
+        );
+    }
+  });
 
   const profile = Effect.fn("BotStore.profile")(function* (id: string) {
     const [row] = yield* sql<{
@@ -152,6 +178,20 @@ export const makeBotStore = Effect.gen(function* () {
     if (rows.length === 0) return yield* conflict();
     yield* sql.afterCommit(notify);
     return { id: next.id, revision: next.revision };
+  }, Effect.mapError(storageError));
+  const deleteNote = Effect.fn("BotStore.deleteNote")(function* (
+    next: StoredProfile,
+    version: string,
+  ) {
+    const saved = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const result = yield* saveProfile(next);
+        yield* sql`INSERT INTO bot_memory_deletions (bot_id, version) VALUES (${next.id}, ${version})`;
+        return result;
+      }),
+    );
+    yield* finishDeletion(next.id, version);
+    return saved;
   }, Effect.mapError(storageError));
   const connector = Effect.fn("BotStore.connector")(function* (id: string) {
     const [row] = yield* sql<{
@@ -217,7 +257,10 @@ export const makeBotStore = Effect.gen(function* () {
     writeText,
     readSoul,
     readNotes,
-    discardSuggestion,
+    discardSuggestion: (id: string, version: string) =>
+      removeNoteFile(id, version).pipe(Effect.ignore),
+    resumeDeletions,
+    deleteNote,
     saveProfile,
     connector,
     connectors,

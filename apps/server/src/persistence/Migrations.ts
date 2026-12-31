@@ -126,6 +126,7 @@ import Migration0130 from "./Migrations/130_AssignmentChats.ts";
 import Migration0131 from "./Migrations/131_TeamRequests.ts";
 import Migration0132 from "./Migrations/132_TeamQuestions.ts";
 import Migration0133 from "./Migrations/133_DiscardHomeTeams.ts";
+import Migration0134 from "./Migrations/134_BotMemoryDeletions.ts";
 import Migration0126 from "./Migrations/126_LeadWorkers.ts";
 import Migration0125 from "./Migrations/125_DraftCheckoutContext.ts";
 import Migration0124 from "./Migrations/124_MorningReviews.ts";
@@ -277,6 +278,7 @@ const migrationEntries = [
   [131, "TeamRequests", Migration0131],
   [132, "TeamQuestions", Migration0132],
   [133, "DiscardHomeTeams", Migration0133],
+  [134, "BotMemoryDeletions", Migration0134],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

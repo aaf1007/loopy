@@ -1146,3 +1146,87 @@ it.live(
       }).pipe(Effect.provide(botLayer(root)));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live(
+  "deletes only the confirmed archived teammate version and finishes interrupted file removal",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const path = yield* Path.Path;
+      const saved = yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const { stateDir } = yield* ServerConfig;
+        const lead = yield* bots.write({ type: "create", profile: base });
+        const scout = yield* bots.write({
+          type: "addTeammate",
+          lead,
+          role: "Test",
+          profile: { ...base, kind: "coding", memoryMode: "manual" },
+        });
+        const remember = (bot: BotWriteResult, text: string) =>
+          bots.write({
+            ...bot,
+            leadId: lead.id,
+            type: "memory",
+            change: {
+              action: "remember",
+              sourceThreadId: null,
+              projectId,
+              text,
+              ...(bot.noteVersion && { version: bot.noteVersion }),
+            },
+          });
+        const first = yield* remember(scout, "Old note");
+        const version = first.noteVersion!;
+        const remove = (bot: BotWriteResult, leadId = lead.id) =>
+          bots.write({
+            ...bot,
+            leadId,
+            type: "memory",
+            change: { action: "delete", version },
+          });
+        assert.strictEqual((yield* Effect.flip(remove(first))).code, "conflict");
+        const second = yield* remember(first, "Current note");
+        assert.strictEqual((yield* Effect.flip(remove(second, scout.id))).code, "denied");
+        assert.strictEqual((yield* Effect.flip(remove(first))).code, "conflict");
+        const folder = path.join(stateDir, "bots", scout.id, version);
+        const file = path.join(folder, "MEMORY.md");
+        const sibling = path.join(folder, "local.txt");
+        yield* fs.writeFileString(sibling, "Keep me");
+        assert.strictEqual(yield* fs.readFileString(file), "Old note");
+        const removed = yield* remove(second);
+        assert.isFalse(yield* fs.exists(file));
+        assert.strictEqual(yield* fs.readFileString(sibling), "Keep me");
+        assert.strictEqual((yield* Effect.flip(remove(removed))).code, "conflict");
+        assert.strictEqual(
+          (yield* Effect.flip(
+            bots.write({
+              ...removed,
+              leadId: lead.id,
+              type: "memory",
+              change: { action: "restore", version },
+            }),
+          )).code,
+          "conflict",
+        );
+        const sql = yield* SqlClient.SqlClient;
+        assert.isEmpty(yield* sql`SELECT * FROM bot_memory_deletions`);
+        // Crash just after the profile and cleanup record commit, before unlink.
+        yield* fs.writeFileString(file, "Old note");
+        yield* sql`INSERT INTO bot_memory_deletions (bot_id, version) VALUES (${scout.id}, ${version})`;
+        return { lead, scout, file };
+      }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
+      yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const document = yield* bots.get(saved.scout.id, saved.lead.id);
+        assert.deepEqual(
+          document.notes.map((note) => note.text),
+          ["Current note"],
+        );
+        assert.isFalse(yield* fs.exists(saved.file));
+        const sql = yield* SqlClient.SqlClient;
+        assert.isEmpty(yield* sql`SELECT * FROM bot_memory_deletions`);
+      }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);

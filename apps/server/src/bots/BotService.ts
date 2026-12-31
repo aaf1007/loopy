@@ -76,6 +76,9 @@ const requireEnabled = (profile: StoredProfile) =>
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* makeBotStore;
+  yield* store.resumeDeletions.pipe(
+    Effect.catch(() => Effect.logWarning("Could not resume memory file cleanup.")),
+  );
   const learned = yield* makeLearnedNotes(store);
   const search = yield* MemoryModel.make(store.directory).pipe(
     Effect.provide(FetchHttpClient.layer),
@@ -206,13 +209,15 @@ const make = Effect.gen(function* () {
     if (next instanceof Error) return yield* next;
     if (next.write)
       yield* store.writeText(profile.id, next.write.version, "MEMORY.md", next.write.text);
+    const updated = {
+      ...profile,
+      notes: next.notes,
+      revision: profile.revision + 1,
+      workRevision: profile.workRevision ?? profile.revision,
+    };
+    if (change.action === "delete") return yield* store.deleteNote(updated, change.version);
     const result = yield* store
-      .saveProfile({
-        ...profile,
-        notes: next.notes,
-        revision: profile.revision + 1,
-        workRevision: profile.workRevision ?? profile.revision,
-      })
+      .saveProfile(updated)
       .pipe(
         Effect.tapError((error) =>
           error.code === "conflict" && next.write

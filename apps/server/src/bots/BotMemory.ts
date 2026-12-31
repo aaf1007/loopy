@@ -67,8 +67,8 @@ export function applyNoteChange(input: {
       message: "This note has changed. Open Memory again to see the latest version.",
     });
   if ("version" in change && change.version && !current) return stale();
-  if (change.action === "dismiss") {
-    if (current?.status !== "suggested") return stale();
+  if (change.action === "dismiss" || change.action === "delete") {
+    if (current?.status !== (change.action === "delete" ? "archived" : "suggested")) return stale();
     return { notes: notes.filter((note) => note !== current) };
   }
   if (change.action === "forget") {
