@@ -12,6 +12,13 @@ const Draft = Schema.Struct({ kind: Schema.Literal("draft"), draftId: DraftId })
 
 export const FixLocation = Schema.Union([Home, Thread, Draft]);
 export type FixLocation = typeof FixLocation.Type;
+// Older clients treat every restricted item as an active worker and show Stop.
+export const RepairLocation = Schema.Union([
+  Schema.Struct({ ...Home.fields, restrictedHistory: Schema.optionalKey(Schema.Boolean) }),
+  Thread,
+  Draft,
+]);
+export type RepairLocation = typeof RepairLocation.Type;
 export const FixOrigin = Schema.Union([
   Schema.Struct({ ...Home.fields, revision: PositiveInt }),
   Schema.Struct({ ...Thread.fields, leadRevision: Schema.NullOr(PositiveInt) }),

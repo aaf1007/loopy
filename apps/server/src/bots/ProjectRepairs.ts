@@ -10,7 +10,7 @@ import {
   repairJobStatus,
   repairRunActive,
   ThreadId,
-  type FixLocation,
+  type RepairLocation,
   type ProjectRepair,
   type RepairAction,
   type RepairItem,
@@ -326,6 +326,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
 
   const view = Effect.fn("ProjectRepairs.view")(function* (
     job: ProjectRepair,
+    historyFor: string | undefined,
   ): Effect.fn.Return<RepairItem | null> {
     const restricted = { phase: "restricted" as const, id: job.id, createdAt: job.createdAt };
     const lookup =
@@ -336,7 +337,19 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     const run = lookup?.success;
     const status = run?.status ?? null;
     if (run?.restricted || (yield* Effect.isFailure(authority.visible(job)))) {
-      if (!repairRunActive(status) && (run || job.phase !== "starting")) return null;
+      if (!repairRunActive(status) && (run || job.phase !== "starting")) {
+        if (
+          run &&
+          job.phase === "launched" &&
+          job.origin.kind === "home" &&
+          job.origin.id === historyFor
+        )
+          return {
+            job: { ...restricted, hiddenResult: run.restricted ? "worker" : "access" },
+            status: null,
+          };
+        return null;
+      }
       return { job: restricted, status };
     }
     const {
@@ -347,7 +360,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     } = job;
     return { job: visible, status };
   });
-  const observe = (records: readonly ProjectRepair[]) => {
+  const observe = (records: readonly ProjectRepair[], historyFor?: string) => {
     if (!records.length) return Stream.make([] as RepairItem[]);
     return Stream.merge(
       Stream.make(undefined),
@@ -355,19 +368,28 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     ).pipe(
       Stream.switchMap(() =>
         Stream.fromEffectSchedule(
-          Effect.forEach(records, view, { concurrency: 2 }),
+          Effect.forEach(records, (job) => view(job, historyFor), { concurrency: 2 }),
           readBackoff,
         ).pipe(
           Stream.takeUntil(
             (rows) =>
-              !rows.some((item) => item?.job.phase === "restricted" && item.status === null),
+              !rows.some(
+                (item) =>
+                  item?.job.phase === "restricted" &&
+                  !item.job.hiddenResult &&
+                  item.status === null,
+              ),
           ),
         ),
       ),
       Stream.map((rows) => rows.filter((item) => item !== null)),
     );
   };
-  const feed = (location: FixLocation) => jobs.observe(location).pipe(Stream.switchMap(observe));
+  const feed = (location: RepairLocation) => {
+    const historyFor =
+      location.kind === "home" && location.restrictedHistory ? location.id : undefined;
+    return jobs.observe(location).pipe(Stream.switchMap((jobs) => observe(jobs, historyFor)));
+  };
 
   const directory = (
     source: Stream.Stream<BotDirectory, BotError>,
@@ -376,7 +398,7 @@ export const make = Effect.fn("ProjectRepairs.make")(function* ({
     const required = clientRpcRequiredScopes(WS_METHODS.repairFeed, {});
     if (!required.every((scope) => scopes.includes(scope))) return source;
     const statuses = jobs.homes.pipe(
-      Stream.switchMap(observe),
+      Stream.switchMap((records) => observe(records)),
       Stream.switchMap((rows) => {
         const times = rows
           .flatMap(({ job }) => (job.phase === "pending" ? [Date.parse(job.expiresAt)] : []))

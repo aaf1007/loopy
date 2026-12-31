@@ -403,7 +403,29 @@ it.effect.each(["permission", "archive", "offline"])(
       assert.strictEqual(state.stops, 1);
       state.status = "completed";
       assert.deepEqual(yield* rows, []);
+      const owner = request.origin;
+      assert.ok(owner.kind === "home");
+      const history = api
+        .feed({ kind: "home", id: owner.id, restrictedHistory: true })
+        .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      assert.deepEqual(yield* history, [
+        {
+          job: {
+            phase: "restricted",
+            id,
+            createdAt: before!.job.createdAt,
+            hiddenResult: state.restricted ? "worker" : "access",
+          },
+          status: null,
+        },
+      ]);
       assert.isTrue(yield* Effect.isFailure(api.action({ action: "check", id })));
+      state.restricted = false;
+      state.permission = true;
+      const [restored] = yield* history;
+      assert.ok(restored?.job.phase === "launched");
+      assert.strictEqual(restored.job.runId, runId);
+      assert.strictEqual(state.attempts, 1);
     }).pipe(Effect.provide(layer)),
 );
 

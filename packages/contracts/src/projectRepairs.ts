@@ -56,6 +56,7 @@ export const RepairItem = Schema.Struct({
     Schema.Struct(publicFields),
     Schema.Struct({
       phase: Schema.Literal("restricted"),
+      hiddenResult: Schema.optionalKey(Schema.Literals(["worker", "access"])),
       id: ProjectRepair.fields.id,
       createdAt: IsoDateTime,
     }),

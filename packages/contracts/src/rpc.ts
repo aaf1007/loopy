@@ -10,6 +10,7 @@ import {
 import { MorningDecision, MorningSnapshot } from "./morningReviews.ts";
 import {
   FixLocation,
+  RepairLocation,
   FixAction,
   FixPreview,
   FixTry,
@@ -2657,7 +2658,7 @@ const WsWatchProjectActionRpc = Rpc.make(WS_METHODS.watchProjectAction, {
   error: BotRpcError,
 });
 const WsRepairFeedRpc = Rpc.make(WS_METHODS.repairFeed, {
-  payload: FixLocation,
+  payload: RepairLocation,
   success: Schema.Array(RepairItem),
   stream: true,
   error: BotRpcError,
