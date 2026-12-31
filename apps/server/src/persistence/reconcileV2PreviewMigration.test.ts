@@ -109,6 +109,7 @@ describe("V2 preview upgrade", () => {
         [127, "ProjectRepairs"],
         [128, "ProjectWatches"],
         [129, "LearnedChecks"],
+        [130, "AssignmentChats"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -261,6 +262,7 @@ describe("V2 preview upgrade", () => {
         [127, "ProjectRepairs"],
         [128, "ProjectWatches"],
         [129, "LearnedChecks"],
+        [130, "AssignmentChats"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

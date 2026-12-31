@@ -122,6 +122,7 @@ import Migration0111 from "./Migrations/111_SupersededRunAttemptIndex.ts";
 import Migration0127 from "./Migrations/127_ProjectRepairs.ts";
 import Migration0128 from "./Migrations/128_ProjectWatches.ts";
 import Migration0129 from "./Migrations/129_LearnedChecks.ts";
+import Migration0130 from "./Migrations/130_AssignmentChats.ts";
 import Migration0126 from "./Migrations/126_LeadWorkers.ts";
 import Migration0125 from "./Migrations/125_DraftCheckoutContext.ts";
 import Migration0124 from "./Migrations/124_MorningReviews.ts";
@@ -269,6 +270,7 @@ const migrationEntries = [
   [127, "ProjectRepairs", Migration0127],
   [128, "ProjectWatches", Migration0128],
   [129, "LearnedChecks", Migration0129],
+  [130, "AssignmentChats", Migration0130],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

@@ -153,6 +153,7 @@ import * as GoogleBrief from "./bots/GoogleBrief.ts";
 import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
 import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
+import * as SideHistory from "./bots/SideHistory.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
 import * as StudioRuns from "./project/StudioRuns.ts";
 import * as StudioAutomations from "./project/StudioAutomations.ts";
@@ -3929,6 +3930,8 @@ export const layer = Layer.unwrap(
     const studioUpdates = yield* Reactivity.make;
     const checks = yield* ProjectChecks.make;
     const authority = yield* RepairAuthority.make;
+    const sideHistory = yield* SideHistory.make;
+    yield* sideHistory.recover.pipe(Effect.orDie);
     const watches = yield* ProjectWatches.make({ checks, authority, brief: yield* BotBrief.make });
     const repairs = yield* ProjectRepairs.make({
       checks,

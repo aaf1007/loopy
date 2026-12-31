@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import {
   IsoDateTime,
+  NodeId,
   PositiveInt,
   ProjectId,
   RunId,
@@ -51,6 +52,52 @@ export const BotAssignment = Schema.Struct({
   member: Schema.optionalKey(BotAssignmentMember),
 });
 export type BotAssignment = typeof BotAssignment.Type;
+
+export const AssignmentChat = Schema.Struct({
+  threadId: ThreadId,
+  taskId: NodeId,
+  childThreadId: ThreadId,
+  runId: RunId,
+  assignment: BotAssignment,
+});
+export type AssignmentChat = typeof AssignmentChat.Type;
+
+export const assignmentChatKey = (target: AssignmentChat) =>
+  JSON.stringify([
+    target.threadId,
+    target.taskId,
+    target.childThreadId,
+    target.runId,
+    target.assignment.lead.id,
+    target.assignment.lead.revision,
+    target.assignment.member?.id,
+    target.assignment.member?.revision,
+    target.assignment.projectId,
+    target.assignment.sourceRevision,
+  ]);
+
+export const SideInput = Schema.Struct({
+  id: Id,
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(1600)),
+  action: Schema.Literals(["ask", "guide"]),
+});
+export type SideInput = typeof SideInput.Type;
+export const SideReply = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literals(["answer", "progress"]),
+    text: TrimmedNonEmptyString.check(Schema.isMaxLength(4000)),
+  }),
+  Schema.Struct({
+    type: Schema.Literals(["sent", "queued", "unavailable", "interrupted", "failed"]),
+  }),
+]);
+export type SideReply = typeof SideReply.Type;
+export const SideExchange = Schema.Struct({
+  ...SideInput.fields,
+  sentAt: IsoDateTime,
+  reply: Schema.NullOr(SideReply),
+});
+export type SideExchange = typeof SideExchange.Type;
 
 export const BOT_OTTERS = ["Sunny", "Scout", "Pip", "Clover", "Bolt", "Echo"] as const;
 export const BOT_FACES = [
