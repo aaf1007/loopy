@@ -333,6 +333,50 @@ describe("orchestration V2 wire projection", () => {
     expect(projected).toMatchObject({ exitCode: 0, outputOmitted: true });
   });
 
+  const summary =
+    "ℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 19.2";
+  const command = {
+    ...base,
+    type: "command_execution" as const,
+    input: "node --test",
+    exitCode: 0,
+    output: summary,
+  };
+  it.each([
+    ["node --test", summary],
+    ["node --test", summary.replaceAll("ℹ", "#").replaceAll("\n", "\r\n")],
+    [
+      "vp test run",
+      "Tests  \u001b[32m2 passed\u001b[0m (2)\n  Start at  19:20:00\n  Duration  1.12s (tests 98ms)\n",
+    ],
+    ["pytest", "============= 2 passed in 0.02s ============="],
+  ])("keeps the reported passing count without exposing command output for %s", (input, output) => {
+    const projected = projectTurnItemForWire({ ...command, input, output });
+    expect(projected).not.toHaveProperty("output");
+    expect(projected).toMatchObject({ reportedPassingTests: 2, outputOmitted: true });
+    expect(projectTurnItemForWire(projected)).toEqual(projected);
+    expect(decodeTurnItemJson(encodeTurnItemJson(projected))).toMatchObject({
+      reportedPassingTests: 2,
+    });
+  });
+  it("does not infer counts from partial, unsuccessful or contradictory checks", () => {
+    for (const fields of [
+      { status: "running" as const },
+      { status: "failed" as const },
+      { exitCode: 1 },
+      { exitCode: undefined },
+      { outputIndicatesFailure: true },
+      { output: summary.replace("tests 2", "tests 3") },
+      { output: summary.replace("fail 0", "fail 1") },
+      { output: summary.replace("todo 0", "todo 1") },
+      { output: "2 passed" },
+      { output: "3 passed | 2 skipped (5)" },
+    ])
+      expect(projectTurnItemForWire({ ...command, ...fields })).not.toHaveProperty(
+        "reportedPassingTests",
+      );
+  });
+
   it("omits inline file bodies but preserves file identity and change counts", () => {
     const item = {
       ...base,
