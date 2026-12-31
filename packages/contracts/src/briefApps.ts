@@ -89,6 +89,8 @@ export const BriefAppsInput = Schema.Struct({
   ...scope,
   timeZone: label,
   sources: Schema.Array(BriefSourceRef).check(Schema.isMaxLength(2)),
+  /** One Google source for a chat preview, without advancing the next incremental brief. */
+  previewGoogleVersion: Schema.optionalKey(label),
   selectedText: Schema.optionalKey(message),
   selectedTextId: Schema.optionalKey(Schema.String.check(Schema.isUUID())),
   editing: Schema.optionalKey(Schema.Array(key).check(Schema.isMaxLength(100))),

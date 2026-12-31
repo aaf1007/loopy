@@ -145,15 +145,14 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
   });
   const readSource = Effect.fn("BriefApps.readSource")(function* (
     session: BriefSession,
-    bot: string,
+    input: BriefAppsInput,
     source: BriefSource,
-    observedAt: string,
-    start: string,
-    end: string,
+    window: { observedAt: string; start: string; end: string },
     authorize: Effect.Effect<void, BotError>,
-    timeZone: string,
   ) {
-    const previous = yield* checkpoint(bot, source);
+    const { observedAt, start, end } = window;
+    const { timeZone, previewGoogleVersion } = input;
+    const previous = previewGoogleVersion ? null : yield* checkpoint(input.id, source);
     const since =
       source.kind === "calendar"
         ? start
@@ -179,6 +178,16 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
         return yield* invalid();
       selected.push(source);
     }
+    const { previewGoogleVersion } = input;
+    if (
+      previewGoogleVersion &&
+      (access.google?.unavailable ||
+        access.google?.version !== previewGoogleVersion ||
+        selected.length !== 1 ||
+        selected[0]?.sample ||
+        input.editing)
+    )
+      return yield* denied();
     if (input.selectedTextId && !input.selectedText) return yield* invalid();
     if (input.selectedText && (!input.selectedText.trim() || selected.length))
       return yield* invalid();
@@ -192,7 +201,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const authorize = recheck(input, access);
     const session = yield* openSession(reader, authorize);
     const readings = yield* Effect.forEach(selected, (source) =>
-      readSource(session, input.id, source, observedAt, start, end, authorize, input.timeZone),
+      readSource(session, input, source, { observedAt, start, end }, authorize),
     );
     const messages = readings.find((item) => item.source.kind === "mail");
     const agenda = readings.find((item) => item.source.kind === "calendar");
@@ -213,11 +222,13 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const saved = !selected.length
       ? yield* draftsFor(reader, input.id, manual)
       : readable
-        ? // The checkpoint only covers new mail. Refresh the source of an open edit without receiving its text.
-          yield* draftsFor(session, input.id, messages.source, {
-            authorize,
-            editing: input.editing ?? [],
-          })
+        ? yield* draftsFor(
+            session,
+            input.id,
+            messages.source,
+            // A chat preview covers the current window. An incremental brief must also refresh older edits.
+            previewGoogleVersion ? { known: mail } : { authorize, editing: input.editing ?? [] },
+          )
         : { drafts: [], context: [], issue: null };
     if (messages && saved.issue) {
       messages.coverage = {
@@ -249,6 +260,10 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
       drafts: saved.drafts,
       entries,
     };
+    if (previewGoogleVersion) {
+      yield* recheck(input, access);
+      return withBriefTimes(result, input.timeZone);
+    }
     yield* sql.withTransaction(
       Effect.gen(function* () {
         for (const { coverage, source } of readings)

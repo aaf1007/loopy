@@ -9,6 +9,8 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Bots from "./BotService.ts";
@@ -58,6 +60,55 @@ const setup = Effect.fn("test.setup")(function* (host: ReturnType<typeof googleH
   });
   return { service, reader, connect, input, apps: yield* BriefApps.make(reader) };
 });
+
+it.effect.each(["mail", "calendar"] as const)(
+  "previews only the chosen %s without consuming the morning brief",
+  (kind) =>
+    Effect.gen(function* () {
+      const host = googleHost();
+      host.events = [{ events: [event("check-in", now, "2026-03-08T16:00:00Z")] }];
+      const { apps, service, connect, input } = yield* setup(host);
+      const access = yield* connect;
+      const source = access.sources.find((item) => item.kind === kind)!;
+      const request = {
+        ...input(access),
+        sources: [{ key: source.key, revision: source.revision }],
+        previewGoogleVersion: access.google!.version,
+      };
+      const sql = yield* SqlClient.SqlClient;
+      const from = host.calls.length;
+      const before = yield* apps.read(request);
+      assert.lengthOf(before.entries, 1);
+      assert.isTrue(before.entries.every((entry) => entry.source === source.key));
+      assert.deepEqual(yield* sql`SELECT * FROM bot_brief_checks`, []);
+      const { previewGoogleVersion, ...normal } = request;
+      yield* apps.read(normal);
+      const saved = yield* sql`SELECT * FROM bot_brief_checks`;
+      assert.lengthOf(saved, 1);
+      yield* TestClock.setTime(Date.parse(now) + 60000);
+      const again = yield* apps.read(request);
+      assert.lengthOf(again.entries, 1);
+      assert.strictEqual(
+        again.coverage[0]!.since,
+        kind === "mail" ? "2026-03-07T15:01:00.000Z" : "2026-03-08T08:00:00.000Z",
+      );
+      assert.deepEqual(yield* sql`SELECT * FROM bot_brief_checks`, saved);
+      assert.isTrue(
+        host.calls
+          .slice(from)
+          .every(([name]) => name.startsWith(kind === "mail" ? "gmail." : "google_calendar.")),
+      );
+      yield* service.manage({
+        action: "revoke",
+        key: source.key,
+        grant: { ...bot, version: previewGoogleVersion },
+      });
+      yield* connect;
+      const count = host.calls.length;
+      assert.strictEqual((yield* Effect.flip(apps.read(request))).code, "denied");
+      assert.strictEqual(host.calls.length, count);
+    }).pipe(Effect.provide(layer)),
+);
 
 it.effect("does not turn host sign-in into permission for every bot", () =>
   Effect.gen(function* () {
