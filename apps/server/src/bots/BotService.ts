@@ -22,6 +22,7 @@ import {
   type MessageId,
   type OrchestrationV2AppThread,
   type ProjectId,
+  type ThreadId,
   type RunId,
 } from "@t3tools/contracts";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
@@ -198,6 +199,7 @@ const make = Effect.gen(function* () {
   const saveMemory = Effect.fn("BotService.saveMemory")(function* (
     profile: StoredProfile,
     change: NoteChange,
+    activityThreadId?: ThreadId,
   ) {
     const now = DateTime.formatIso(yield* DateTime.now);
     const next = applyNoteChange({
@@ -216,8 +218,23 @@ const make = Effect.gen(function* () {
       workRevision: profile.workRevision ?? profile.revision,
     };
     if (change.action === "delete") return yield* store.deleteNote(updated, change.version);
+    const event =
+      activityThreadId &&
+      !profile.membership &&
+      change.action !== "dismiss" &&
+      change.action !== "suggest"
+        ? {
+            threadId: activityThreadId,
+            action: change.action,
+            createdAt: now,
+            projectId:
+              change.action === "remember"
+                ? change.projectId
+                : profile.notes.find((note) => note.version === change.version)!.projectId,
+          }
+        : undefined;
     const result = yield* store
-      .saveProfile(updated)
+      .saveMemory(updated, event)
       .pipe(
         Effect.tapError((error) =>
           error.code === "conflict" && next.write
@@ -404,7 +421,7 @@ const make = Effect.gen(function* () {
       if (input.change.sourceThreadId || (profile.kind === "coding") !== !!input.change.projectId)
         return yield* invalid("Save an explicit note in this teammate's own scope.");
     }
-    return yield* saveMemory(profile, input.change);
+    return yield* saveMemory(profile, input.change, input.activityThreadId);
   });
 
   const bind = Effect.fn("BotService.bind")(function* (input: {
@@ -695,6 +712,7 @@ const make = Effect.gen(function* () {
           id: profile.id,
           revision: profile.revision,
           runId: input.runId,
+          projectId,
           versions: notes.map((note) => note.version),
           matches: notes.map(({ version, reason }) => ({ version, reason })),
           search: semantic ? "local" : profile.localSearch ? "offline" : "text",

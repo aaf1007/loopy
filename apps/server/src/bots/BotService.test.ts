@@ -1230,3 +1230,91 @@ it.live(
       }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.live("keeps a content-free memory change beside the right chat turn after restart", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const saved = yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const created = yield* bots.write({ type: "create", profile: base });
+      const unrelated = yield* bots.write({ type: "create", profile: { ...base, name: "Other" } });
+      const cue = thread({ ...created, home: false, projectId }, "cue");
+      const shop = thread({ ...created, home: false, projectId: otherId }, "shop");
+      const prepare = (chat: typeof cue, run: string) =>
+        bots.prepareTurn({
+          thread: chat,
+          runId: RunId.make(run),
+          driver: "codex",
+          query: "Which prefix?",
+        });
+      yield* prepare(cue, "cue1");
+      yield* prepare(shop, "shop1");
+      const change = {
+        action: "remember" as const,
+        projectId,
+        text: "Secret Cue prefix",
+        sourceThreadId: null,
+      };
+      const note = yield* bots.write({
+        ...created,
+        type: "memory",
+        change,
+        activityThreadId: shop.id,
+      });
+      yield* bots.write({ ...unrelated, type: "memory", change, activityThreadId: cue.id });
+      assert.isEmpty((yield* bots.lastTurn(shop.id, created.id))?.memoryChanges ?? []);
+      assert.isEmpty((yield* bots.lastTurn(cue.id, created.id))?.memoryChanges ?? []);
+      const version = note.noteVersion!;
+      const hidden = yield* bots.write({
+        ...note,
+        type: "memory",
+        activityThreadId: cue.id,
+        change: { action: "forget", version },
+      });
+      const restored = yield* bots.write({
+        ...hidden,
+        type: "memory",
+        activityThreadId: cue.id,
+        change: { action: "restore", version },
+      });
+      yield* prepare(cue, "cue2");
+      const edited = yield* bots.write({
+        ...restored,
+        type: "memory",
+        activityThreadId: cue.id,
+        change: { ...change, version, text: "Other Cue prefix" },
+      });
+      assert.strictEqual(
+        (yield* Effect.flip(
+          bots.write({
+            ...restored,
+            type: "memory",
+            activityThreadId: cue.id,
+            change: { action: "forget", version },
+          }),
+        )).code,
+        "conflict",
+      );
+      yield* prepare(cue, "cue3");
+      return { cue, edited, unrelated };
+    }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const { cue, edited, unrelated } = saved;
+      assert.isUndefined((yield* bots.lastTurn(cue.id))?.memoryChanges);
+      assert.isUndefined((yield* bots.lastTurn(cue.id, unrelated.id))?.memoryChanges);
+      const info = yield* bots.lastTurn(cue.id, edited.id);
+      const history = info?.memoryChanges ?? [];
+      assert.strictEqual(info?.runId, "cue3");
+      assert.deepEqual(
+        history.map(({ runId, action }) => [runId, action]),
+        [
+          ["cue2", "remember"],
+          ["cue1", "restore"],
+        ],
+      );
+      for (const item of history)
+        assert.sameMembers(Object.keys(item), ["runId", "action", "createdAt"]);
+    }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

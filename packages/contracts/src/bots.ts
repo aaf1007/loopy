@@ -541,6 +541,7 @@ export const BotWrite = Schema.Union([
     ...Revision,
     ...teamScope,
     change: BotMemoryChange,
+    activityThreadId: Schema.optionalKey(ThreadId),
   }),
   Schema.Struct({
     type: Schema.Literal("connect"),
@@ -557,10 +558,21 @@ export const BotWriteResult = Schema.Struct({
   noteVersion: Schema.optionalKey(Id),
 });
 export type BotWriteResult = typeof BotWriteResult.Type;
-export const BotTurnQuery = Schema.Struct({ threadId: ThreadId });
+export const BotTurnQuery = Schema.Struct({
+  threadId: ThreadId,
+  historyFor: Schema.optionalKey(Id),
+});
+export const BotMemoryActivity = Schema.Struct({
+  runId: RunId,
+  action: Schema.Literals(["remember", "forget", "restore"]),
+  createdAt: IsoDateTime,
+});
+export type BotMemoryActivity = typeof BotMemoryActivity.Type;
 const RecallReason = Schema.Literals(["rule", "check", "keyword", "alias", "semantic"]);
 export type BotRecallReason = typeof RecallReason.Type;
 export const BotTurnInfo = Schema.Struct({
+  projectId: Schema.optionalKey(Schema.NullOr(ProjectId)),
+  memoryChanges: Schema.optionalKey(Schema.Array(BotMemoryActivity).check(Schema.isMaxLength(64))),
   search: Schema.optionalKey(Schema.Literals(["text", "local", "offline"])),
   matches: Schema.optionalKey(Schema.Array(Schema.Struct({ version: Id, reason: RecallReason }))),
   runId: RunId,

@@ -4,6 +4,8 @@ import {
   BotError,
   BotNoteMetadata,
   BotMembership,
+  BotMemoryActivity,
+  type ProjectId,
   BotSettings,
   BotStarter,
   BotTurnInfo,
@@ -39,6 +41,7 @@ const decodeProfile = Schema.decodeEffect(Schema.fromJsonString(StoredProfile));
 const encodeProfile = Schema.encodeEffect(Schema.fromJsonString(StoredProfile));
 const decodeConnector = Schema.decodeEffect(Schema.fromJsonString(BotConnector));
 const encodeConnector = Schema.encodeEffect(Schema.fromJsonString(BotConnector));
+const decodeActivity = Schema.decodeEffect(Schema.fromJsonString(BotMemoryActivity));
 const decodeTurn = Schema.decodeEffect(Schema.fromJsonString(BotTurnInfo));
 const encodeTurn = Schema.encodeEffect(Schema.fromJsonString(BotTurnInfo));
 const isBotError = Schema.is(BotError);
@@ -179,6 +182,29 @@ export const makeBotStore = Effect.gen(function* () {
     yield* sql.afterCommit(notify);
     return { id: next.id, revision: next.revision };
   }, Effect.mapError(storageError));
+  const saveMemory = (
+    next: StoredProfile,
+    event?: Omit<BotMemoryActivity, "runId"> & {
+      threadId: ThreadId;
+      projectId: ProjectId | null;
+    },
+  ) => {
+    if (!event) return saveProfile(next);
+    return sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const result = yield* saveProfile(next);
+          // Coalesce edits between messages. Only the final action can explain the next reply.
+          yield* sql`UPDATE bot_turns SET info_json = json_set(info_json, '$.memoryChange',
+        json_object('runId',run_id,'action',${event.action},'createdAt',${event.createdAt}))
+        WHERE rowid = (SELECT rowid FROM bot_turns WHERE thread_id=${event.threadId} ORDER BY rowid DESC LIMIT 1)
+         AND json_extract(info_json, '$.id') = ${next.id}
+         AND (${event.projectId} IS NULL OR json_extract(info_json,'$.projectId') = ${event.projectId})`;
+          return result;
+        }),
+      )
+      .pipe(Effect.mapError(storageError));
+  };
   const deleteNote = Effect.fn("BotStore.deleteNote")(function* (
     next: StoredProfile,
     version: string,
@@ -239,11 +265,26 @@ export const makeBotStore = Effect.gen(function* () {
       UNION ALL SELECT 1 FROM private_fixes WHERE worker_id=${threadId} LIMIT 1`;
     return rows.length > 0;
   }, Effect.mapError(storageError));
-  const lastTurn = Effect.fn("BotStore.lastTurn")(function* (threadId: ThreadId) {
+  const lastTurn = Effect.fn("BotStore.lastTurn")(function* (
+    threadId: ThreadId,
+    historyFor?: string,
+  ) {
     const [row] = yield* sql<{
       info_json: string;
     }>`SELECT info_json FROM bot_turns WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 1`;
-    return row ? yield* decodeTurn(row.info_json) : null;
+    if (!row) return null;
+    const result = yield* decodeTurn(row.info_json);
+    if (!historyFor) return result;
+    if (result.id !== historyFor) return null;
+    const rows = yield* sql<{
+      change: string;
+    }>`SELECT json_extract(info_json, '$.memoryChange') AS change FROM (
+      SELECT info_json FROM bot_turns WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 64
+    ) WHERE json_extract(info_json, '$.id')=${historyFor} AND json_type(info_json, '$.memoryChange')='object'`;
+    return {
+      ...result,
+      memoryChanges: yield* Effect.forEach(rows, (entry) => decodeActivity(entry.change)),
+    };
   }, Effect.mapError(storageError));
   return {
     directory,
@@ -260,6 +301,7 @@ export const makeBotStore = Effect.gen(function* () {
     discardSuggestion: (id: string, version: string) =>
       removeNoteFile(id, version).pipe(Effect.ignore),
     resumeDeletions,
+    saveMemory,
     deleteNote,
     saveProfile,
     connector,

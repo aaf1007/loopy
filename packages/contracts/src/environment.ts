@@ -112,6 +112,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   botMemorySearch: Schema.optionalKey(Schema.Boolean),
   botMemoryReplace: Schema.optionalKey(Schema.Boolean),
   botMemoryDelete: Schema.optionalKey(Schema.Boolean),
+  botMemoryActivity: Schema.optionalKey(Schema.Boolean),
   botSideChats: Schema.optionalKey(Schema.Boolean),
   botSessions: Schema.optionalKey(Schema.Boolean),
   projectWatches: Schema.optionalKey(Schema.Boolean),

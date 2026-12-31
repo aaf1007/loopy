@@ -2144,6 +2144,16 @@ export function createServerEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       label: "environment-data:bots:lastturn",
       tag: WS_METHODS.botsLastTurn,
+      refreshTrigger: ({ environmentId, input }) => {
+        if (!input.historyFor) return Atom.make(undefined);
+        const directory = botsSubscribe({ environmentId, input: {} });
+        return Atom.make(
+          (get) =>
+            Option.getOrUndefined(AsyncResult.value(get(directory)))?.bots.find(
+              (bot) => bot.id === input.historyFor,
+            )?.revision,
+        );
+      },
     }),
     workflowBatchPreview: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:workflows:workflowBatchPreview",
