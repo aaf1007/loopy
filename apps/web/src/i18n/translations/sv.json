@@ -3710,7 +3710,6 @@
   "d178d0a6bc2285d1": "För många förfrågningar. Försök igen senare.",
   "91041f9f1d974ea4": "Inte tillgänglig. Anslut i appinställningarna för Codex och kontrollera igen.",
   "c875ae631ce1838b": "Åtkomst till Google",
-  "a086cb3d2eb60b48": "Loopy läser Gmail och Google Kalender via de appar som redan är anslutna till Codex på {host}. Det sker bara när du kontrollerar åtkomst, ansluter ett konto, hämtar en översikt eller sparar ett svar. Loopy skickar aldrig e-post och ändrar inga händelser.",
   "41202a7061e80bb5": "Det gick inte att uppdatera åtkomsten till Google. Kontrollera igen.",
   "13ec43d1d6ce424c": "Det gick inte att läsa den sparade åtkomsten till Google. Kontrollera åtkomsten och anslut igen.",
   "5e7b3b25f4396072": "Inkorgen i Gmail",
@@ -14594,5 +14593,6 @@
   "e877e60fbab390bd": "Sammanfatta min inkorg.",
   "41a251ee7f56e08f": "Skapa en kodagent",
   "06f1defa53ce3368": "Jag kan hjälpa dig att svara eller be en kodagent att titta på det.",
-  "e5fe420a5ae69a33": "{sender} skrev om ”{subject}”."
+  "e5fe420a5ae69a33": "{sender} skrev om ”{subject}”.",
+  "1088710ce688af02": "Den här översikten läser Gmail och Kalender via Codex på {host}. Det krävs ditt godkännande för att spara ett utkast i Gmail eller skicka e-post."
 }

@@ -3710,7 +3710,6 @@
   "d178d0a6bc2285d1": "Rate limited. Try again later.",
   "91041f9f1d974ea4": "Not available. Connect it in Codex’s app settings, then check again.",
   "c875ae631ce1838b": "Google access",
-  "a086cb3d2eb60b48": "Gmail and Google Calendar are read through the apps already connected to Codex on {host}, only when you check access, connect, run a brief or keep a reply. Loopy never sends mail or changes events.",
   "41202a7061e80bb5": "Could not update Google access. Check it again.",
   "13ec43d1d6ce424c": "Saved Google access could not be read. Check access and connect again.",
   "5e7b3b25f4396072": "Gmail Inbox",
@@ -14596,5 +14595,6 @@
   "e877e60fbab390bd": "Summarize my inbox.",
   "41a251ee7f56e08f": "Create a coding agent",
   "06f1defa53ce3368": "I can help with a reply or ask a coding agent to take a look.",
-  "e5fe420a5ae69a33": "{sender} wrote about “{subject}”."
+  "e5fe420a5ae69a33": "{sender} wrote about “{subject}”.",
+  "1088710ce688af02": "This brief reads Gmail and Calendar through Codex on {host}. Saving a draft in Gmail or sending an email requires your approval."
 }

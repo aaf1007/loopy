@@ -85,7 +85,7 @@ export function GoogleSources({
     <div role="group" aria-label={gt("Google access")} className="my-2 space-y-1 border-t pt-2">
       <p className="text-xs text-muted-foreground">
         {gt(
-          "Gmail and Google Calendar are read through the apps already connected to Codex on {host}, only when you check access, connect, run a brief or keep a reply. Loopy never sends mail or changes events.",
+          "This brief reads Gmail and Calendar through Codex on {host}. Saving a draft in Gmail or sending an email requires your approval.",
           { host },
         )}
       </p>

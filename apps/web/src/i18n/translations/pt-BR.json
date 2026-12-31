@@ -3710,7 +3710,6 @@
   "d178d0a6bc2285d1": "Limite de solicitações atingido. Tente novamente mais tarde.",
   "91041f9f1d974ea4": "Indisponível. Conecte o app nas configurações do Codex e verifique de novo.",
   "c875ae631ce1838b": "Acesso ao Google",
-  "a086cb3d2eb60b48": "O Loopy lê o Gmail e o Google Agenda pelos apps já conectados ao Codex em {host} apenas quando você verifica o acesso, conecta uma conta, pede um resumo ou guarda uma resposta. O Loopy nunca envia e-mails nem altera eventos.",
   "41202a7061e80bb5": "Não foi possível atualizar o acesso ao Google. Verifique de novo.",
   "13ec43d1d6ce424c": "Não foi possível ler o acesso salvo ao Google. Verifique o acesso e conecte a conta de novo.",
   "5e7b3b25f4396072": "Caixa de entrada do Gmail",
@@ -14587,5 +14586,6 @@
   "e877e60fbab390bd": "Resuma minha caixa de entrada.",
   "41a251ee7f56e08f": "Criar um agente de programação",
   "06f1defa53ce3368": "Posso ajudar você a responder ou pedir a um agente de programação que dê uma olhada.",
-  "e5fe420a5ae69a33": "{sender} escreveu sobre “{subject}”."
+  "e5fe420a5ae69a33": "{sender} escreveu sobre “{subject}”.",
+  "1088710ce688af02": "Este resumo consulta o Gmail e a Agenda pelo Codex em {host}. Salvar um rascunho no Gmail ou enviar um e-mail requer sua aprovação."
 }

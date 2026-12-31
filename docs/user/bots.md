@@ -21,12 +21,21 @@ to answer it in the original thread. Choose **Refresh** for an updated snapshot,
 Where available, choose **Use selected text or drafts** to paste a message. Expand the
 message to edit a reply. **Keep** saves it privately on this host. Leave the text box
 empty on your next visit to find saved replies. **Copy** puts a reply on your clipboard.
-**Discard** removes your saved copy. Loopy never sends the reply.
+**Discard** removes your saved copy. Pasted messages stay private.
 
 ### Add Gmail and Google Calendar
 
 A brief can include your Inbox and today’s events from your primary calendar. First connect
-Gmail or Google Calendar in the Codex app and sign in to Codex on the host. In **Brief me**:
+Gmail or Google Calendar in the Codex app and sign in to Codex on the host.
+In your bot’s **Apps** tab, check the account and allow access for this bot.
+Gmail has separate switches for saving drafts and sending. Enable only the
+actions you want to review. A different bot needs its own access.
+
+For a quick look, choose **Summarize my inbox** or **What’s on my calendar?** in
+a new Home conversation. The inbox shows the last 24 hours. Checking here won’t
+mark anything as read or advance the starting point of your next brief.
+
+To include projects or review saved replies, open **Brief me**.
 
 1. Choose **Check Google access** to see which accounts Codex can reach.
 2. Select Gmail, Google Calendar or both and choose **Connect selected**.
@@ -34,9 +43,9 @@ Gmail or Google Calendar in the Codex app and sign in to Codex on the host. In *
    connected yet, connect it or uncheck it first. **Clear selection** unchecks all
    sources without disconnecting the accounts.
 
-Loopy reads Google only when you check, connect, run a brief or keep a reply. It never sends
-mail or changes your calendar, and no model sees the results. If Codex signs in to a
-different Google account, the brief shows **Access denied** and hides replies from
+A brief reads the selected sources without sending mail, changing events or
+sharing the results with a model. If Codex signs in to a different Google
+account, the brief shows **Access denied** and hides replies from
 the original mailbox. To recover them, restore access to that mailbox and refresh.
 
 Use **Change sources** to adjust the brief while keeping unsaved edits in the open
@@ -52,6 +61,24 @@ desktop and web.
 Check the account, time zone and calendar coverage before using a suggested time.
 If the calendar or the way a device displays the time changes, Loopy can ask you
 to check the time again. You may see this once after an update.
+
+### Review an email
+
+In the inbox preview, choose **Draft a reply**. Start with the suggested text or
+edit it. The draft stays on this host. Choosing a team or coding agent starts a
+separate request with no email attached.
+
+With Gmail access for this bot, choose **Review email**. Enter one recipient and
+a subject. This creates a new email, so it won’t quote the original message or
+join its thread. Check the sender, recipient and text on the card in chat.
+
+- **Save in Gmail** creates a draft in that mailbox. **Send email** sends the message.
+  Each action requires its own approval.
+- **Edit** lets you revise the message before approving it. **Don’t send** or
+  **Discard** cancels the proposal. **Restore draft** brings back the text.
+- If the account or source message changed, refresh the inbox and review again.
+  If Loopy can’t confirm the result, check Sent or Drafts in Gmail before trying
+  again. Loopy won’t automatically repeat the action.
 
 ### Review work on your phone
 

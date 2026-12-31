@@ -3711,7 +3711,6 @@
   "d178d0a6bc2285d1": "Anfragelimit erreicht. Versuche es später erneut.",
   "91041f9f1d974ea4": "Nicht verfügbar. Stelle die Verbindung in den App-Einstellungen von Codex her und prüfe sie erneut.",
   "c875ae631ce1838b": "Google-Zugriff",
-  "a086cb3d2eb60b48": "Gmail und Google Kalender werden über die bereits mit Codex auf {host} verbundenen Apps gelesen. Das geschieht nur, wenn du den Zugriff prüfst, eine Verbindung herstellst, einen Überblick abrufst oder eine Antwort behältst. Loopy versendet keine E-Mails und ändert keine Termine.",
   "41202a7061e80bb5": "Der Google-Zugriff konnte nicht aktualisiert werden. Prüfe ihn erneut.",
   "13ec43d1d6ce424c": "Der gespeicherte Google-Zugriff konnte nicht gelesen werden. Prüfe den Zugriff und verbinde dich erneut.",
   "5e7b3b25f4396072": "Gmail-Posteingang",
@@ -14587,5 +14586,6 @@
   "e877e60fbab390bd": "Fasse meinen Posteingang zusammen.",
   "41a251ee7f56e08f": "Programmieragent erstellen",
   "06f1defa53ce3368": "Ich kann dir beim Antworten helfen oder einen Coding-Agenten bitten, sich das anzusehen.",
-  "e5fe420a5ae69a33": "{sender} hat zu „{subject}“ geschrieben."
+  "e5fe420a5ae69a33": "{sender} hat zu „{subject}“ geschrieben.",
+  "1088710ce688af02": "Dieser Überblick liest Gmail und Kalender über Codex auf {host}. Um einen Entwurf in Gmail zu speichern oder eine E-Mail zu senden, ist deine Zustimmung erforderlich."
 }

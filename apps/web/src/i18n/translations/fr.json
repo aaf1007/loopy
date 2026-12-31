@@ -3710,7 +3710,6 @@
   "d178d0a6bc2285d1": "Limite de requêtes atteinte. Réessayez plus tard.",
   "91041f9f1d974ea4": "Indisponible. Connectez l’application dans les paramètres de Codex, puis vérifiez à nouveau.",
   "c875ae631ce1838b": "Accès à Google",
-  "a086cb3d2eb60b48": "Loopy consulte Gmail et Google Agenda via les applications déjà connectées à Codex sur {host} uniquement quand vous vérifiez l’accès, connectez un compte, demandez un résumé ou conservez une réponse. Loopy n’envoie jamais d’e-mail et ne modifie aucun événement.",
   "41202a7061e80bb5": "Impossible de mettre à jour l’accès à Google. Vérifiez-le à nouveau.",
   "13ec43d1d6ce424c": "Impossible de lire les informations d’accès à Google enregistrées. Vérifiez l’accès et reconnectez le compte.",
   "5e7b3b25f4396072": "Boîte de réception Gmail",
@@ -14587,5 +14586,6 @@
   "e877e60fbab390bd": "Résume ma boîte de réception.",
   "41a251ee7f56e08f": "Créer un agent de programmation",
   "06f1defa53ce3368": "Je peux vous aider à répondre ou demander à un agent de développement de regarder ça.",
-  "e5fe420a5ae69a33": "{sender} a écrit au sujet de « {subject} »."
+  "e5fe420a5ae69a33": "{sender} a écrit au sujet de « {subject} ».",
+  "1088710ce688af02": "Ce récapitulatif consulte Gmail et Agenda via Codex sur {host}. Enregistrer un brouillon dans Gmail ou envoyer un e-mail nécessite votre accord."
 }

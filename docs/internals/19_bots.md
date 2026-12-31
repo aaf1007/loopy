@@ -141,6 +141,13 @@ A host connection identifies the account. Only the explicitly granted bot IDs ma
 A saved connection from before per-bot access carries no grants. Removing one bot preserves
 the other grants. Disconnecting the account clears all of them. Neither path grants a
 provider session direct access to Google.
+
+The [mail writer](../../apps/server/src/bots/GoogleBrief.ts) checks the account
+on its own disposable connection. Approval of a reviewed envelope covers one
+specific message and operation. Consume it durably before calling the writer.
+A lost response leaves an uncertain receipt, even if the app restarts. Replaying
+a request after a disconnect must never send a second message.
+
 Mail is untrusted. It must never choose a project, plan or checkout. Morning reviews use the
 plain sample reader and their own access version for that reason.
 
