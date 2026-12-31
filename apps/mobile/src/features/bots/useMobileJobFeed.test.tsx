@@ -18,6 +18,7 @@ const bot = Atom.make({
   id: "home",
   revision: 2,
   enabled: true,
+  kind: "personal",
   homeThreadId: null as ThreadId | null,
 });
 const dailyResult = (owner: FixOrigin | null) =>
@@ -33,6 +34,18 @@ const morningResult = (plan: object | null) =>
     },
     { waiting: true },
   );
+const weekdayResult = (id: string | null) =>
+  AsyncResult.success(
+    {
+      timeZone: "Pacific/Honolulu",
+      brief: id
+        ? { plan: { id, revision: 2, state: "active" }, receipt: { state: "ready" } }
+        : null,
+    },
+    { waiting: true },
+  );
+const weekday = Atom.make(weekdayResult(null));
+const schedule = vi.fn((_params: unknown) => weekday);
 const morning = Atom.make<AsyncResult.AsyncResult<unknown, Error>>(morningResult(null));
 const repairs = Atom.make(AsyncResult.success([{ job }], { waiting: true }));
 const checkouts = Atom.make(
@@ -52,6 +65,7 @@ vi.mock("../../state/presentation", () => ({
         environment: {
           capabilities: {
             projectWatches: true,
+            botWeekdayBrief: useAtomValue(supported),
             projectRepairs: true,
             privateFixes: useAtomValue(supported),
           },
@@ -65,6 +79,8 @@ vi.mock("../threads/MobileBots", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
+    botsWeekday: (params: unknown) => schedule(params),
+    botsWeekdayChange: { permissionAtom: () => allowed },
     watchProject: () => daily,
     morningReview: (params: unknown) => review(params),
     morningDecision: { permissionAtom: () => allowed },
@@ -78,6 +94,7 @@ vi.mock("../../state/server", () => ({
 
 function mount() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  schedule.mockClear();
   subscribe.mockClear();
   preview.mockClear();
   review.mockClear();
@@ -98,6 +115,8 @@ function mount() {
       enabled: true,
     });
     return [
+      feed.weekday?.brief?.receipt &&
+        [feed.weekday.timeZone, feed.weekday.brief.receipt.state].join(" "),
       feed.daily?.kind,
       feed.morning?.plan.state,
       feed.items[0]?.job.phase,
@@ -133,6 +152,44 @@ function mount() {
     },
   };
 }
+
+it.each([null, saved])("keeps scheduled results private to the live bot Home (%s)", (threadId) => {
+  using view = mount();
+  view.clearJobs();
+  const { registry } = view;
+  const owner = { ...registry.get(bot), homeThreadId: threadId };
+  registry.set(bot, owner);
+  registry.set(weekday, weekdayResult(home.id));
+  view.render(threadId);
+  expect(schedule).not.toHaveBeenCalled();
+  view.render(threadId, home);
+  expect(schedule).toHaveBeenCalledWith({ environmentId: "mac", input: { id: "home" } });
+  const visible = "Pacific/Honolulu ready";
+  expect(view.text()).toBe(visible);
+  for (const gate of [allowed, active, supported]) {
+    act(() => registry.set(gate, false));
+    expect(view.text()).toBe("");
+    act(() => registry.set(gate, true));
+    expect(view.text()).toBe(visible);
+  }
+  act(() => registry.set(live, "connecting"));
+  expect(view.text()).toBe("");
+  act(() => registry.set(live, "live"));
+  expect(view.text()).toBe(visible);
+  for (const changes of [
+    { enabled: false },
+    { kind: "coding" },
+    { revision: 3 },
+    { homeThreadId: ThreadId.make("elsewhere") },
+  ]) {
+    act(() => registry.set(bot, { ...owner, ...changes }));
+    expect(view.text()).toBe("");
+  }
+  act(() => registry.set(bot, owner));
+  expect(view.text()).toBe(visible);
+  act(() => registry.set(weekday, weekdayResult("other")));
+  expect(view.text()).toBe("");
+});
 
 it.each([null, saved])(
   "uses the exact Home feed even before its first turn, then hides evidence when disconnected (%s)",

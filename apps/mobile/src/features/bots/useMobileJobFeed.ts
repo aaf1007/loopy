@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   acceptsWorkRevision,
   fixLocationKey,
+  isCodingAgent,
   type BotSelection,
   type EnvironmentId,
   type FixLocation,
@@ -44,6 +45,9 @@ export function useMobileJobFeed({
   const canWatch = useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId));
   const canTry = useAtomValue(serverEnvironment.privateFixAction.permissionAtom(environmentId));
   const canPlan = useAtomValue(serverEnvironment.morningDecision.permissionAtom(environmentId));
+  const canSchedule = useAtomValue(
+    serverEnvironment.botsWeekdayChange.permissionAtom(environmentId),
+  );
   const directory = useMobileBots(environmentId, !!(ready && home?.home));
   const owner =
     home?.home && directory.isSuccess
@@ -92,6 +96,28 @@ export function useMobileJobFeed({
     capabilities?.privateFixes &&
     (owner?.enabled || activeLeadRevision !== null || hadMorning)
       ? location
+      : null;
+  const weekdayInput =
+    visible &&
+    canSchedule &&
+    capabilities?.botWeekdayBrief &&
+    !directory.error &&
+    owner?.enabled &&
+    !isCodingAgent(owner)
+      ? { id: owner.id }
+      : null;
+  const weekdays = useEnvironmentQuery(
+    weekdayInput ? serverEnvironment.botsWeekday({ environmentId, input: weekdayInput }) : null,
+  );
+  const schedule = weekdayInput && weekdays.isSuccess && !weekdays.error ? weekdays.data : null;
+  const weekday =
+    schedule &&
+    owner &&
+    (!schedule.brief ||
+      (schedule.brief.plan.id === owner.id &&
+        (schedule.brief.plan.state !== "active" ||
+          acceptsWorkRevision(owner, schedule.brief.plan.revision))))
+      ? { bot: owner, ...schedule }
       : null;
   const watch = useEnvironmentQuery(
     dailyInput ? serverEnvironment.watchProject({ environmentId, input: dailyInput }) : null,
@@ -166,6 +192,7 @@ export function useMobileJobFeed({
   )
     setPrevious({ key, repair, checkout, daily: hasDaily, morning: hasMorning });
   const failed = !!(
+    (weekdayInput && weekdays.error) ||
     (dailyInput && watch.error) ||
     (hadMorning && morningInput && mornings.error) ||
     (repairInput && repairs.error) ||
@@ -181,6 +208,8 @@ export function useMobileJobFeed({
       (hadCheckout && !checkoutReady))
   );
   return {
+    weekday,
+    refreshWeekday: weekdays.refresh,
     daily,
     refreshDaily: watch.refresh,
     morning,
@@ -190,6 +219,7 @@ export function useMobileJobFeed({
     unavailable,
     retry: failed
       ? () => {
+          if (weekdays.error) weekdays.refresh();
           if (watch.error) watch.refresh();
           if (mornings.error) mornings.refresh();
           if (repairs.error) repairs.refresh();
