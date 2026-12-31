@@ -14455,5 +14455,25 @@
   "320f9b68605b8fee": "Send email",
   "145748122357eddc": "Create events",
   "3bccbed50fd62cd9": "Replacing {account} removes its access for every bot on this host.",
-  "6cf733023a533e4a": "Only {name} can use this permission for briefs. Other bots need their own access."
+  "6cf733023a533e4a": "Only {name} can use this permission for briefs. Other bots need their own access.",
+  "a0ed8d55e22b9f24": "Catch up on team conversations.",
+  "85425a24d52907ac": "Review changes and check issues.",
+  "17f93636581e1c59": "Look up frames and design notes.",
+  "b4a1a516cb7218a5": "Look up tickets and track fixes.",
+  "a607a316dc974ad5": "Search apps or tasks",
+  "3e8bb488aa13c5cc": "Review access",
+  "2d3f4ae9c995736e": "No matching apps",
+  "53270c6392bf9b8e": [
+    "App access for",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ]
 }

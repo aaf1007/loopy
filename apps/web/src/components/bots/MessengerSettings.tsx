@@ -14,7 +14,13 @@ import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { BotSidebarFilter } from "./BotSidebarFilter";
 import { MessengerSwitch } from "./MessengerSwitch";
-import { messengerSettingsAtom, openBotPanel, showMessengerSettings } from "./botPanel";
+import { AppCatalog } from "./AppCatalog";
+import {
+  messengerDialogAtom,
+  openBotPanel,
+  showAppCatalog,
+  showMessengerSettings,
+} from "./botPanel";
 import { useBots } from "./useBots";
 
 const close = () => showMessengerSettings(false);
@@ -39,10 +45,10 @@ function ChatPreferences({ environmentId, botId }: ChatTarget) {
     setError(false);
     void updateClientSettings({ botSidebar }).catch(() => setError(true));
   };
-  function edit(tab: "profile" | "connectors") {
+  function editProfile() {
     if (!bot || !manage) return;
     close();
-    openBotPanel({ environmentId, botId: bot.id, tab });
+    openBotPanel({ environmentId, botId: bot.id, tab: "profile" });
   }
   return (
     <DialogPopup variant="messenger" data-chat-settings>
@@ -105,22 +111,14 @@ function ChatPreferences({ environmentId, botId }: ChatTarget) {
             <>
               <h3>{gt("Connections")}</h3>
               <div className="profile-card">
-                <button
-                  className="messenger-list-item"
-                  type="button"
-                  onClick={() => edit("connectors")}
-                >
+                <button className="messenger-list-item" type="button" onClick={showAppCatalog}>
                   <PlugIcon size={17} />
                   <span className="min-w-0 flex-1 truncate">
                     {gt("Apps for {name}", { name: bot.name })}
                   </span>
                   <ChevronRightIcon size={15} />
                 </button>
-                <button
-                  className="messenger-list-item"
-                  type="button"
-                  onClick={() => edit("profile")}
-                >
+                <button className="messenger-list-item" type="button" onClick={editProfile}>
                   <Settings2Icon size={17} />
                   <span className="flex-1">{gt("Model provider")}</span>
                   <span className="messenger-note max-w-1/2 truncate">
@@ -151,11 +149,19 @@ function ChatPreferences({ environmentId, botId }: ChatTarget) {
 }
 
 export function MessengerSettings(props: ChatTarget) {
-  const open = useAtomValue(messengerSettingsAtom);
+  const open = useAtomValue(messengerDialogAtom);
   if (!open) return null;
   return (
     <Dialog open onOpenChange={showMessengerSettings}>
-      <ChatPreferences {...props} />
+      {open === "apps" ? (
+        <AppCatalog
+          key={JSON.stringify([props.environmentId, props.botId])}
+          {...props}
+          close={close}
+        />
+      ) : (
+        <ChatPreferences {...props} />
+      )}
     </Dialog>
   );
 }

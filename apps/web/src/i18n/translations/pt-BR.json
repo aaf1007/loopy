@@ -14446,5 +14446,25 @@
   "320f9b68605b8fee": "Enviar e-mail",
   "145748122357eddc": "Criar eventos",
   "3bccbed50fd62cd9": "Ao substituir {account}, todos os bots deste host perdem acesso a essa conta.",
-  "6cf733023a533e4a": "Só {name} pode usar esta permissão nos resumos. Outros bots precisam de acesso próprio."
+  "6cf733023a533e4a": "Só {name} pode usar esta permissão nos resumos. Outros bots precisam de acesso próprio.",
+  "a0ed8d55e22b9f24": "Confira as conversas da equipe.",
+  "85425a24d52907ac": "Revise alterações e confira issues.",
+  "17f93636581e1c59": "Encontre quadros e notas de design.",
+  "b4a1a516cb7218a5": "Encontre tickets e acompanhe correções.",
+  "a607a316dc974ad5": "Buscar apps ou tarefas",
+  "3e8bb488aa13c5cc": "Revisar acesso",
+  "2d3f4ae9c995736e": "Nenhum app encontrado",
+  "53270c6392bf9b8e": [
+    "Acesso a apps para",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ]
 }

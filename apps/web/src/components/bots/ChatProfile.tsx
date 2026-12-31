@@ -30,7 +30,7 @@ import { BotAvatar } from "./BotAvatar";
 import { BotMemory } from "./BotMemory";
 import { ProfileEmpty } from "./ProfileEmpty";
 import { MessengerSwitch } from "./MessengerSwitch";
-import { openBotPanel, openBrief } from "./botPanel";
+import { openBotPanel, openBrief, showAppCatalog } from "./botPanel";
 import { closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
 import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 import { useBotWrite } from "./useBots";
@@ -270,11 +270,7 @@ export function ChatProfile({
                   }
                 />
               )}
-              <button
-                type="button"
-                className="profile-action"
-                onClick={() => openBotPanel({ ...target, tab: "connectors" })}
-              >
+              <button type="button" className="profile-action" onClick={showAppCatalog}>
                 <PlusIcon size={16} />
                 {profile.grants.length ? gt("Review connector access") : gt("Connect apps")}
               </button>

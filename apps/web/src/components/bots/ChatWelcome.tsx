@@ -2,8 +2,7 @@ import type { BotDirectory, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { AppMark } from "./AppMark";
-import { openBotPanel, startCodingProject } from "./botPanel";
-import { showChatPanel } from "./chatDock";
+import { openBotPanel, showAppCatalog, startCodingProject } from "./botPanel";
 
 export function ChatWelcome({
   thread,
@@ -59,12 +58,7 @@ export function ChatWelcome({
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2.25 *:flex *:min-h-7.25 *:cursor-pointer *:items-center *:gap-1.5 *:rounded-full *:bg-(--chat-field) *:px-2.75 *:py-1.25 *:text-xs *:font-semibold *:hover:bg-(--chat-press)">
-        <button
-          type="button"
-          onClick={() =>
-            showChatPanel(thread, { kind: "profile", leadId: bot.id, section: "apps" })
-          }
-        >
+        <button type="button" onClick={showAppCatalog}>
           <AppMark app="gmail" size={15} />
           {gt("Connect apps")}
         </button>

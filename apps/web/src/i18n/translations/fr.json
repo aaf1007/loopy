@@ -14446,5 +14446,25 @@
   "320f9b68605b8fee": "Envoyer des e-mails",
   "145748122357eddc": "Créer des événements",
   "3bccbed50fd62cd9": "Si vous remplacez {account}, tous les bots de cet hôte en perdront l’accès.",
-  "6cf733023a533e4a": "Seul {name} peut utiliser cette autorisation pour les résumés. Chaque autre bot doit avoir son propre accès."
+  "6cf733023a533e4a": "Seul {name} peut utiliser cette autorisation pour les résumés. Chaque autre bot doit avoir son propre accès.",
+  "a0ed8d55e22b9f24": "Rattrapez les discussions de l’équipe.",
+  "85425a24d52907ac": "Examinez les changements et les tickets.",
+  "17f93636581e1c59": "Recherchez des cadres et des notes de conception.",
+  "b4a1a516cb7218a5": "Recherchez des tickets et suivez les correctifs.",
+  "a607a316dc974ad5": "Rechercher des applications ou des tâches",
+  "3e8bb488aa13c5cc": "Vérifier l’accès",
+  "2d3f4ae9c995736e": "Aucune application correspondante",
+  "53270c6392bf9b8e": [
+    "Accès aux applications pour",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ]
 }

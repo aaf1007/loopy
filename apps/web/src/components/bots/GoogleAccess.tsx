@@ -69,33 +69,33 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
     return send({ action: "check", kind });
   }
   return (
-    <DialogPopup variant="messenger" data-chat-settings>
+    <DialogPopup variant="messenger" data-chat-settings data-app-access>
       <DialogTitle>{gt("App access")}</DialogTitle>
       <div className="messenger-dialog-body">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col items-center text-center">
             <AppMark app={mail ? "gmail" : "calendar"} size={36} />
-            <h2 className="mt-2 text-lg font-semibold tracking-tight">{label}</h2>
+            <h2 className="mt-2 font-semibold tracking-tight">{label}</h2>
             <p className="messenger-note mt-1 mb-1.75">
               {mail ? gt("Summarize mail and draft replies.") : gt("See what’s coming up.")}
             </p>
           </div>
-          <div className="messenger-field">
+          <div className="messenger-field wrap-anywhere">
             {gt("Account")} · Codex · {host}
             <button
               type="button"
               className="messenger-list-item mt-1.5 min-h-10 bg-(--chat-field) disabled:cursor-default"
-              disabled={disabled || granted}
+              disabled={disabled || granted || !found}
               onClick={() => void send({ action: "check", kind })}
             >
               <span className="min-w-0 flex-1 wrap-anywhere">
-                {found?.account ?? (busy ? gt("Checking…") : gt("Check Google access"))}
+                {found?.account ?? (busy ? gt("Checking…") : gt("Not connected"))}
               </span>
-              {!granted && <RefreshCwIcon size={14} className="text-(--chat-sub)" />}
+              {!granted && found && <RefreshCwIcon size={14} className="text-(--chat-sub)" />}
             </button>
           </div>
           <div>
-            <p className="messenger-note mb-1.75 px-2.5 font-semibold">
+            <p className="mt-0.75 mb-1.75 px-2.5 text-xs font-semibold text-(--chat-faint)">
               {gt("Permissions for {name}", { name: bot.name })}
             </p>
             <div className="profile-card">
@@ -130,7 +130,7 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
                         { name: bot.name },
                       )}
           </p>
-          <div className="messenger-actions -mt-3.5">
+          <div className="messenger-actions -mt-3">
             <button type="button" disabled={busy} onClick={back}>
               {gt("Back")}
             </button>

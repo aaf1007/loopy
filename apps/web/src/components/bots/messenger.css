@@ -1806,6 +1806,36 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
 }
 
+[data-messenger="dialog"][data-app-access] {
+  .messenger-dialog-body h2 {
+    font-weight: 710;
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+}
+[data-messenger="dialog"][data-app-catalog] {
+  max-width: 696px;
+  @media (height < 660px) {
+    [data-slot="dialog-title"] {
+      padding-block: 9px;
+    }
+    > button:last-child {
+      top: 8px;
+    }
+  }
+  .messenger-list-item {
+    padding: 11px 9px;
+    min-height: 55px;
+    .text-xs {
+      line-height: 1.35;
+    }
+    strong {
+      font-size: 0.84375rem;
+      font-weight: 530;
+    }
+  }
+}
+
 [data-messenger="dialog"][data-chat-settings] {
   h3 {
     font-size: 0.875rem;
@@ -1814,7 +1844,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     margin-top: 4px;
   }
   --setting-padding: 10px;
-  .messenger-field {
+  &:not([data-app-access]) .messenger-field {
     --chat-field: var(--chat-press);
   }
 }

@@ -9,7 +9,7 @@ import { resolveSidebarRowActivity } from "../Sidebar.logic";
 import { projectsLayoutDot } from "../sidebar/projectsLayout.logic";
 import { useSidebar } from "../ui/sidebar";
 import { AppMark } from "./AppMark";
-import { openChatList, showMessengerSettings } from "./botPanel";
+import { openChatList, showAppCatalog, showMessengerSettings } from "./botPanel";
 
 export function MessengerFooter({ openProjects }: { openProjects: () => void }) {
   const gt = useGT();
@@ -79,7 +79,8 @@ export function MessengerFooter({ openProjects }: { openProjects: () => void }) 
           className="messenger-connect"
           onClick={() => {
             close();
-            void navigate({ to: "/settings/chat", hash: "bot-profiles" });
+            if (messenger) showAppCatalog();
+            else void navigate({ to: "/settings/chat", hash: "bot-profiles" });
           }}
         >
           <span className="truncate">{gt("Connect apps")}</span>

@@ -14446,5 +14446,25 @@
   "320f9b68605b8fee": "E-Mails senden",
   "145748122357eddc": "Termine erstellen",
   "3bccbed50fd62cd9": "Wenn du {account} ersetzt, verlieren alle Bots auf diesem Host den Zugriff darauf.",
-  "6cf733023a533e4a": "Diese Berechtigung gilt nur für die Briefings von {name}. Andere Bots brauchen eigenen Zugriff."
+  "6cf733023a533e4a": "Diese Berechtigung gilt nur für die Briefings von {name}. Andere Bots brauchen eigenen Zugriff.",
+  "a0ed8d55e22b9f24": "Teamgespräche nachlesen.",
+  "85425a24d52907ac": "Änderungen und Issues prüfen.",
+  "17f93636581e1c59": "Frames und Designnotizen suchen.",
+  "b4a1a516cb7218a5": "Tickets suchen und Korrekturen nachverfolgen.",
+  "a607a316dc974ad5": "Apps oder Aufgaben suchen",
+  "3e8bb488aa13c5cc": "Zugriff prüfen",
+  "2d3f4ae9c995736e": "Keine passenden Apps",
+  "53270c6392bf9b8e": [
+    "App-Zugriff für",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ]
 }

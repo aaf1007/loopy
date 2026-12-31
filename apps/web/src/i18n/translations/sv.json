@@ -14453,5 +14453,25 @@
   "320f9b68605b8fee": "Skicka mejl",
   "145748122357eddc": "Skapa händelser",
   "3bccbed50fd62cd9": "Om du ersätter {account} förlorar alla botar på värden åtkomsten till kontot.",
-  "6cf733023a533e4a": "Endast {name} får använda den här behörigheten för sammanfattningar. Andra botar behöver egen åtkomst."
+  "6cf733023a533e4a": "Endast {name} får använda den här behörigheten för sammanfattningar. Andra botar behöver egen åtkomst.",
+  "a0ed8d55e22b9f24": "Läs ikapp i teamets samtal.",
+  "85425a24d52907ac": "Granska ändringar och ärenden.",
+  "17f93636581e1c59": "Hitta ramar och designanteckningar.",
+  "b4a1a516cb7218a5": "Hitta ärenden och följ åtgärder.",
+  "a607a316dc974ad5": "Sök efter appar eller uppgifter",
+  "3e8bb488aa13c5cc": "Granska åtkomst",
+  "2d3f4ae9c995736e": "Inga matchande appar",
+  "53270c6392bf9b8e": [
+    "Appåtkomst för",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ]
 }

@@ -14441,5 +14441,25 @@
   "320f9b68605b8fee": "Enviar correo",
   "145748122357eddc": "Crear eventos",
   "3bccbed50fd62cd9": "Si sustituyes {account}, todos los bots de este host perderán el acceso a esa cuenta.",
-  "6cf733023a533e4a": "Solo {name} puede usar este permiso para los resúmenes. Los demás bots necesitan su propio acceso."
+  "6cf733023a533e4a": "Solo {name} puede usar este permiso para los resúmenes. Los demás bots necesitan su propio acceso.",
+  "a0ed8d55e22b9f24": "Ponte al día con las conversaciones del equipo.",
+  "85425a24d52907ac": "Revisa cambios e incidencias.",
+  "17f93636581e1c59": "Busca marcos y notas de diseño.",
+  "b4a1a516cb7218a5": "Busca tickets y sigue las correcciones.",
+  "a607a316dc974ad5": "Buscar apps o tareas",
+  "3e8bb488aa13c5cc": "Revisar acceso",
+  "2d3f4ae9c995736e": "No hay apps que coincidan",
+  "53270c6392bf9b8e": [
+    "Acceso a apps para",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ]
 }

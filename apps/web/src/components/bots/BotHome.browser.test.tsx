@@ -324,6 +324,67 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   }
 });
 
+it("searches available apps by task and grants one account to this chat’s bot", async () => {
+  using _environment = installFakeEnvironment([home], {
+    botProjectChats: true,
+    bots: directory(home.id),
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+  });
+  const writes: BriefGoogleInput[] = [];
+  using _read = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.make({
+      sources: [],
+      version: "samples",
+      google: { version: "none", unavailable: false },
+      unavailable: false,
+    }),
+  );
+  using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
+    writes.push(input);
+    return Effect.succeed([
+      {
+        kind: "mail" as const,
+        found: { key: "mail-me", account: "me@example.invalid" },
+        issue: null,
+      },
+    ]);
+  });
+  await using app = await renderApp(homePath);
+  await expect
+    .element(page.getByTestId("sidebar-bots").getByText("Jira Scout", { exact: true }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Apps for Jira Scout" }).click();
+  const catalog = page.getByRole("dialog", { name: "Connect apps" });
+  await expect.element(catalog.getByText("Jira Scout", { exact: true })).toBeVisible();
+  const field = catalog.getByRole("searchbox");
+  await field.fill("unknown");
+  await expect.element(catalog.getByText("No matching apps")).toBeVisible();
+  await field.fill("draft");
+  await expect.element(catalog.getByRole("button", { name: /Figma/ })).not.toBeInTheDocument();
+  await catalog.getByRole("button", { name: /Gmail/ }).click();
+  const access = page.getByRole("dialog", { name: "App access" });
+  await expect.element(access.getByText("Permissions for Jira Scout")).toBeVisible();
+  expect(writes).toEqual([]);
+  await access.getByRole("button", { name: "Check Google access" }).click();
+  await expect.element(access.getByText("me@example.invalid")).toBeVisible();
+  expect(writes).toEqual([{ action: "check", kind: "mail" }]);
+  await access.getByRole("button", { name: "Allow for Jira Scout" }).click();
+  await expect.element(field).toHaveValue("draft");
+  expect(writes.at(-1)).toEqual({
+    action: "connect",
+    keys: ["mail-me"],
+    grant: { id: BOT_ID, revision: 1, version: "none" },
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(catalog).not.toBeInTheDocument();
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("keeps the current chat and draft visible while changing groups in messenger settings", async () => {
   const lead = scout(home.id);
   const bolt = {
