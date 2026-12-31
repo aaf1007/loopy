@@ -14513,5 +14513,6 @@
   "3b08c94d42839d05": "Ask {names} to work on this.",
   "8abc6f9de989bd5e": "I’ll give {names} just the briefs you reviewed, then bring the results here.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} teammate finished} other {{count} teammates finished}}",
-  "1dfb561514a042ec": "Stop check"
+  "1dfb561514a042ec": "Stop check",
+  "87b9ec0fef473326": "{count, plural, one {{count} teammate working} other {{count} teammates working}}"
 }

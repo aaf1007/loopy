@@ -14504,5 +14504,6 @@
   "3b08c94d42839d05": "Bitte {names}, sich darum zu kümmern.",
   "8abc6f9de989bd5e": "Ich gebe {names} nur die von dir geprüften Aufträge und zeige die Ergebnisse hier.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} Teammitglied ist fertig} other {{count} Teammitglieder sind fertig}}",
-  "1dfb561514a042ec": "Prüfung stoppen"
+  "1dfb561514a042ec": "Prüfung stoppen",
+  "87b9ec0fef473326": "{count, plural, one {{count} Teammitglied arbeitet} other {{count} Teammitglieder arbeiten}}"
 }

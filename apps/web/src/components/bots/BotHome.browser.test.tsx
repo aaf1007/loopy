@@ -5291,7 +5291,14 @@ it.each(["bot", "coding"] as const)(
 );
 
 it("keeps mixed work in its conversation and hides the open side panel result as access changes", async () => {
-  const lead = { ...scout(home.id), kind: "bot" as const, name: "Loopy" };
+  const lead = {
+    ...scout(home.id),
+    kind: "bot" as const,
+    name: "Loopy",
+    teamProgress: [
+      { phase: "running" as const, count: 2, threadId: null, createdAt: teamJob.createdAt },
+    ],
+  };
   const teammates = [testScout, testEcho].map(({ id, kind, name, role }) => ({
     ...scout(null),
     id,
@@ -5321,6 +5328,9 @@ it("keeps mixed work in its conversation and hides the open side panel result as
     return Effect.succeed({ id });
   });
   await using app = await renderApp(homePath);
+  await expect
+    .element(page.getByTestId("sidebar-bots").getByText("2 teammates working"))
+    .toBeVisible();
   const open = page.getByRole("button", { name: /Open side chat · Scout/ });
   await expect.element(open).toBeVisible();
   await page.getByRole("button", { name: /Stop · Echo/ }).click();
@@ -5353,4 +5363,36 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   await vi.waitFor(() => expect(actions).toHaveLength(3));
   expect(actions.at(-1)).toEqual({ action: "stop", id });
   expect(app.router.state.location.pathname).toBe(homePath);
+});
+
+it("marks only the coding chat with active teammates", async () => {
+  const second = {
+    ...threadWithHistory("separate", 1),
+    bot: projectWork.bot!,
+    title: "Separate request",
+  };
+  const lead = {
+    ...scout(null),
+    kind: "coding" as const,
+    name: "Bolt",
+    teamProgress: [
+      { phase: "running" as const, count: 2, threadId: second.id, createdAt: teamJob.createdAt },
+    ],
+  };
+  using _environment = installFakeEnvironment([projectWork, second], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const sidebar = page.getByTestId("sidebar-bots");
+  await expect.element(sidebar.getByText("Separate request")).toBeVisible();
+  const isWorking = (title: string) =>
+    !!sidebar
+      .getByText(title)
+      .element()
+      .closest("button")
+      ?.querySelector('[data-chat-status="working"]');
+  expect(isWorking(second.title)).toBe(true);
+  expect(isWorking("Review the sidebar changes")).toBe(false);
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });

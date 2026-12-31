@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { isCodingAgent } from "@t3tools/contracts";
+import { isCodingAgent, teamJobActive } from "@t3tools/contracts";
 import type {
   BotDirectory,
   BotSummary,
@@ -338,6 +338,9 @@ function SidebarBot({
   const chatHost =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
   const coding = chatHost && isCodingAgent(bot);
+  const progress =
+    !coding && bot.enabled ? bot.teamProgress?.find((entry) => entry.threadId === null) : undefined;
+  const teamActive = progress && teamJobActive(progress);
   const last = coding ? (activeChat ?? chats[0]) : undefined;
   const canOpen = !!last || !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
   const target = { environmentId, botId: bot.id };
@@ -397,7 +400,10 @@ function SidebarBot({
                     environmentId={environmentId}
                     threadId={bot.homeThreadId}
                     checkout={checkout}
+                    progress={progress}
                   />
+                ) : progress && showHomeTeam(progress, checkout) ? (
+                  <HomeTeamStatus progress={progress} />
                 ) : checkout ? (
                   <CheckoutStatus value={checkout.status} />
                 ) : (
@@ -424,6 +430,12 @@ function SidebarBot({
               >
                 {bot.pending}
               </span>
+            ) : teamActive ? (
+              <span
+                data-chat-status="working"
+                role="img"
+                aria-label={gt("Working", { $context: "thread status" })}
+              />
             ) : last ? (
               <AgentStatus chats={chats} />
             ) : null}
@@ -606,12 +618,46 @@ function CheckoutStatus({ value }: { value: HomeJobStatus }) {
   );
 }
 
+type HomeTeam = NonNullable<BotSummary["teamProgress"]>[number];
+
+function showHomeTeam(progress: HomeTeam, checkout: HomeJob, lastTurn?: string | null) {
+  if (checkout && attentionFor(checkout.status)) return false;
+  if (teamJobActive(progress)) return true;
+  const at = Date.parse(progress.createdAt);
+  return (
+    (!lastTurn || at > Date.parse(lastTurn)) && (!checkout || at > Date.parse(checkout.updatedAt))
+  );
+}
+
+function HomeTeamStatus({ progress }: { progress: HomeTeam }) {
+  const gt = useGT();
+  const { count, phase } = progress;
+  const text = {
+    running: gt(
+      "{count, plural, one {{count} teammate working} other {{count} teammates working}}",
+      { count },
+    ),
+    reviewing: gt("Checking results"),
+    completed: gt(
+      "{count, plural, one {{count} teammate finished} other {{count} teammates finished}}",
+      { count },
+    ),
+    partial: gt("Partial results"),
+    interrupted: gt("Interrupted"),
+    failed: gt("Failed"),
+    stopped: gt("Stopped"),
+  }[phase];
+  return <span className="truncate text-xs text-sidebar-muted-foreground">{text}</span>;
+}
+
 /** What the bot's Home needs, marked as a Projects layout thread row would mark it. */
 function HomeStatus({
   environmentId,
   threadId,
   checkout,
+  progress,
 }: {
+  progress: HomeTeam | undefined;
   environmentId: EnvironmentId;
   threadId: ThreadId;
   checkout: HomeJob;
@@ -623,6 +669,11 @@ function HomeStatus({
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(ref)],
   );
+  const run = thread?.latestRun;
+  const updated = run?.completedAt ?? run?.startedAt ?? run?.requestedAt;
+  if (progress && showHomeTeam(progress, checkout, updated)) {
+    return <HomeTeamStatus progress={progress} />;
+  }
   if (thread === null) return checkout ? <CheckoutStatus value={checkout.status} /> : null;
   const { dot, limited, checkout: status } = homeActivity(thread, checkout, localLastVisitedAt);
   if (status) return <CheckoutStatus value={status} />;

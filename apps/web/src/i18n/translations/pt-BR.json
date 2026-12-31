@@ -14504,5 +14504,6 @@
   "3b08c94d42839d05": "Peça a {names} para cuidar disso.",
   "8abc6f9de989bd5e": "Vou passar a {names} só as tarefas que você revisou e trazer os resultados para cá.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} integrante concluiu} other {{count} integrantes concluíram}}",
-  "1dfb561514a042ec": "Parar verificação"
+  "1dfb561514a042ec": "Parar verificação",
+  "87b9ec0fef473326": "{count, plural, one {{count} integrante trabalhando} other {{count} integrantes trabalhando}}"
 }
