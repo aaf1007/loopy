@@ -14387,5 +14387,9 @@
   "afaf1bc8535e0adf": "Abrir diff",
   "1d42bddb708277e3": "Nenhuma verificação concluída ainda",
   "b84cdc9c44a036f5": "Os resultados aparecerão aqui quando este chat executar uma verificação.",
-  "58af070d0a2305cc": "{count, plural, one {# teste passou} other {# testes passaram}}"
+  "58af070d0a2305cc": "{count, plural, one {# teste passou} other {# testes passaram}}",
+  "ad904f78454b0307": "Lembrar desta verificação?",
+  "cee4770862445570": "Incluir este comando nos próximos chats de {project} com {name}. As permissões habituais continuam necessárias para executá-lo.",
+  "fe613c10177a345e": "Salvo · Desfazer",
+  "c19f3062792ed171": "Salvar para {project}"
 }

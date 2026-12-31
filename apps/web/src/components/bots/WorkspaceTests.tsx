@@ -6,6 +6,7 @@ import { CheckIcon, CircleCheckBigIcon, FlaskConicalIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { useFetchedTurnItem } from "../chat/V2ItemInspector";
 import { ChatChecks } from "./ChatChecks";
+import { RememberCheck, type CheckDestination } from "./RememberCheck";
 import { TestSummary } from "./ChatResult";
 
 function caseNames(output: string | undefined, count: number) {
@@ -55,8 +56,9 @@ function PassedCases({
 
 export function WorkspaceTests({
   completed,
+  destination,
   ...props
-}: ComponentProps<typeof ChatChecks> & { completed: boolean }) {
+}: ComponentProps<typeof ChatChecks> & { completed: boolean; destination?: CheckDestination }) {
   const gt = useGT();
   const [details, setDetails] = useState(false);
   const { items, threadId, runId, environmentId } = props;
@@ -101,6 +103,9 @@ export function WorkspaceTests({
       </button>
       {details && <ChatChecks {...props} />}
       <PassedCases row={last} count={summary.count} environmentId={environmentId} />
+      {destination && (
+        <RememberCheck destination={destination} command={commandDisplayText(last.item.input)} />
+      )}
     </>
   );
 }

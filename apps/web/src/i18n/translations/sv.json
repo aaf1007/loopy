@@ -14394,5 +14394,9 @@
   "afaf1bc8535e0adf": "Öppna diff",
   "1d42bddb708277e3": "Ingen kontroll är klar än",
   "b84cdc9c44a036f5": "Här visas testresultaten när en kontroll körs i chatten.",
-  "58af070d0a2305cc": "{count, plural, one {# test godkänt} other {# tester godkända}}"
+  "58af070d0a2305cc": "{count, plural, one {# test godkänt} other {# tester godkända}}",
+  "ad904f78454b0307": "Kom ihåg den här kontrollen?",
+  "cee4770862445570": "Ta med kommandot i framtida chattar med {name} om {project}. Samma behörigheter som vanligt krävs för att köra det.",
+  "fe613c10177a345e": "Sparat · Ångra",
+  "c19f3062792ed171": "Spara för {project}"
 }

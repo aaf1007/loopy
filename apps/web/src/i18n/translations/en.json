@@ -14396,5 +14396,9 @@
   "afaf1bc8535e0adf": "Open diff",
   "1d42bddb708277e3": "No completed check yet",
   "b84cdc9c44a036f5": "Test results will appear here when this chat runs a check.",
-  "58af070d0a2305cc": "{count, plural, one {# test passed} other {# tests passed}}"
+  "58af070d0a2305cc": "{count, plural, one {# test passed} other {# tests passed}}",
+  "ad904f78454b0307": "Remember this check?",
+  "cee4770862445570": "Include this command in future {project} chats with {name}. Running it still needs the usual permissions.",
+  "fe613c10177a345e": "Saved · Undo",
+  "c19f3062792ed171": "Save for {project}"
 }

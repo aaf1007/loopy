@@ -543,6 +543,58 @@ it.each(["automatic", "manual"] as const)(
   },
 );
 
+it("saves just the completed command for this chat’s agent and project", async () => {
+  const agent = { ...scout(null), kind: "coding" as const, name: "Bolt" };
+  const profile: BotDocument = {
+    ...agent,
+    soul: "Review code.",
+    memoryMode: "manual",
+    notes: [],
+    grants: [],
+  };
+  const command = {
+    ...assistantItem(projectWork.id, projectWork.runs[0]!.id, "test", 4, ""),
+    type: "command_execution" as const,
+    input: "node --test captions.test.mjs",
+    exitCode: 0,
+    reportedPassingTests: 1,
+    output: "✔ private output (0.42ms)",
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...projectWork, items: [...projectWork.items, command] }],
+    {
+      bots: { bots: [agent], connectors: [] },
+      botProjectChats: true,
+    },
+  );
+  const writes: BotWrite[] = [];
+  using _read = answerRpc(WS_METHODS.botsGet, () => Effect.succeed(profile));
+  using _write = answerRpc(WS_METHODS.botsWrite, (value: BotWrite) => {
+    writes.push(value);
+    return Effect.succeed({ id: agent.id, revision: 2 });
+  });
+  await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  await page.getByRole("button", { name: "Review changes", exact: true }).first().click();
+  const panel = page.getByRole("complementary", { name: "render workspace" });
+  await panel.getByRole("button", { name: "Tests", exact: true }).click();
+  await panel.getByRole("button", { name: "Save for render" }).click();
+  await vi.waitFor(() =>
+    expect(writes).toEqual([
+      {
+        type: "memory",
+        id: agent.id,
+        revision: agent.revision,
+        change: {
+          action: "remember",
+          text: command.input,
+          projectId: PROJECT_ID,
+          sourceThreadId: projectWork.id,
+        },
+      },
+    ]),
+  );
+});
+
 it("opens the compact project workspace from a coding chat and restores the header on Escape", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   using _environment = installFakeEnvironment([projectWork], {

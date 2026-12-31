@@ -14387,5 +14387,9 @@
   "afaf1bc8535e0adf": "Ouvrir le diff",
   "1d42bddb708277e3": "Aucune vérification terminée",
   "b84cdc9c44a036f5": "Les résultats s’afficheront ici après une vérification dans cette discussion.",
-  "58af070d0a2305cc": "{count, plural, one {# test réussi} other {# tests réussis}}"
+  "58af070d0a2305cc": "{count, plural, one {# test réussi} other {# tests réussis}}",
+  "ad904f78454b0307": "Mémoriser cette vérification ?",
+  "cee4770862445570": "Inclure cette commande dans les futures discussions avec {name} sur {project}. Son exécution nécessite les autorisations habituelles.",
+  "fe613c10177a345e": "Enregistré · Annuler",
+  "c19f3062792ed171": "Enregistrer pour {project}"
 }

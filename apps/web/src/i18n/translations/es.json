@@ -14382,5 +14382,9 @@
   "afaf1bc8535e0adf": "Abrir diferencias",
   "1d42bddb708277e3": "Aún no hay comprobaciones terminadas",
   "b84cdc9c44a036f5": "Los resultados aparecerán aquí cuando se ejecute una comprobación en este chat.",
-  "58af070d0a2305cc": "{count, plural, one {# prueba superada} other {# pruebas superadas}}"
+  "58af070d0a2305cc": "{count, plural, one {# prueba superada} other {# pruebas superadas}}",
+  "ad904f78454b0307": "¿Recordar esta comprobación?",
+  "cee4770862445570": "Incluir este comando en futuros chats de {project} con {name}. Para ejecutarlo se necesitan los permisos habituales.",
+  "fe613c10177a345e": "Guardado · Deshacer",
+  "c19f3062792ed171": "Guardar para {project}"
 }

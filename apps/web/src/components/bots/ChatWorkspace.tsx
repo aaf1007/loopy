@@ -1,7 +1,8 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { turnChanges, turnDiffSections } from "@t3tools/client-runtime/state/thread-repositories";
 import { commandsByRun, summarizeChecks } from "@t3tools/client-runtime/work-log/test-commands";
-import type { BotSummary, RunId } from "@t3tools/contracts";
+import type { BotIdentity } from "@t3tools/client-runtime/bot-jobs";
+import type { RunId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { GitBranchIcon, MonitorIcon, TerminalSquareIcon, XIcon } from "lucide-react";
 import { useState, type Ref } from "react";
@@ -17,7 +18,7 @@ import { closeChatPanel, type TeamChat } from "./chatDock";
 import { WorkspacePatch } from "./WorkspacePatch";
 
 export type Workspace = {
-  agent: BotSummary;
+  agent: BotIdentity;
   branch: string | null;
   host: string | undefined;
   separate: boolean;
@@ -137,6 +138,15 @@ export function ChatWorkspace({
             <WorkspaceTests
               {...{ items, threadId, environmentId }}
               completed={run?.status === "completed"}
+              {...(conversation.projectId &&
+                projectName && {
+                  destination: {
+                    agent,
+                    projectId: conversation.projectId,
+                    project: projectName,
+                    chat: conversation.ref,
+                  },
+                })}
               runId={run?.id ?? null}
               selected={!!selected}
             />
