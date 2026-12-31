@@ -407,7 +407,15 @@ it.live("keeps project roles through restarts, old editors and same-name creatio
     const ids = yield* Effect.gen(function* () {
       const bots = yield* Bots.BotService;
       const create = (kind: "coding" | "bot") =>
-        bots.write({ type: "create", profile: { ...base, kind, autoDelegate: false } });
+        bots.write({
+          type: "create",
+          profile: {
+            ...base,
+            character: { face: "Dot", color: "#f55d69" },
+            kind,
+            autoDelegate: false,
+          },
+        });
       const first = yield* create("coding");
       const other = yield* create("coding");
       const personal = yield* create("bot");
@@ -437,6 +445,18 @@ it.live("keeps project roles through restarts, old editors and same-name creatio
       const profile = yield* bots.get(ids.first);
       assert.strictEqual(profile.kind, "coding");
       assert.isFalse(profile.autoDelegate);
+      assert.deepStrictEqual(profile.character, { face: "Dot", color: "#f55d69" });
+      assert.deepStrictEqual(
+        list.find((row) => row.id === ids.first)?.character,
+        profile.character,
+      );
+      yield* bots.write({
+        id: ids.first,
+        revision: profile.revision,
+        type: "update",
+        profile: { ...base, avatar: "Pip" },
+      });
+      assert.isUndefined((yield* bots.get(ids.first)).character);
       assert.strictEqual(list.find((row) => row.id === ids.first)?.name, "Renamed");
       assert.lengthOf(list.filter(isCodingAgent), 2);
       const bind = (id: string, project: ProjectId | null) =>

@@ -81,6 +81,7 @@ const make = Effect.gen(function* () {
         id,
         name,
         avatar,
+        character,
         revision,
         workRevision,
         enabled,
@@ -92,6 +93,7 @@ const make = Effect.gen(function* () {
         starter,
       }) => ({
         ...(membership ? { membership } : {}),
+        ...(character ? { character } : {}),
         ...(kind ? { kind } : {}),
         ...(autoDelegate === undefined ? {} : { autoDelegate }),
         ...(workRevision === undefined ? {} : { workRevision }),
@@ -241,6 +243,9 @@ const make = Effect.gen(function* () {
     if (previous?.soulVersion !== soulVersion)
       yield* store.writeText(id, soulVersion, "SOUL.md", soul);
     return yield* store.saveProfile({
+      ...(previous?.character && previous.avatar === profile.avatar
+        ? { character: previous.character }
+        : {}),
       ...(previous?.kind ? { kind: previous.kind } : {}),
       ...(previous?.autoDelegate !== undefined ? { autoDelegate: previous.autoDelegate } : {}),
       ...settings,

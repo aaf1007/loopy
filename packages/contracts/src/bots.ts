@@ -53,6 +53,38 @@ export const BotAssignment = Schema.Struct({
 export type BotAssignment = typeof BotAssignment.Type;
 
 export const BOT_OTTERS = ["Sunny", "Scout", "Pip", "Clover", "Bolt", "Echo"] as const;
+export const BOT_FACES = [
+  "Sunny",
+  "Bolt",
+  "Scout",
+  "Clover",
+  "Pip",
+  "Echo",
+  "Comet",
+  "Bean",
+  "Dot",
+  "Nova",
+  "Bloom",
+  "Chip",
+] as const;
+export const BOT_COLORS = [
+  "#99a9bf",
+  "#ff8a21",
+  "#9757ff",
+  "#13b777",
+  "#4584ff",
+  "#12b9da",
+  "#f55d69",
+  "#f5b72c",
+  "#ed67b2",
+  "#726ef1",
+] as const;
+const BotCharacter = Schema.Struct({
+  face: Schema.Literals(BOT_FACES),
+  color: Schema.Literals(BOT_COLORS),
+});
+export type BotCharacter = typeof BotCharacter.Type;
+
 export const BotAvatar = Schema.Union([
   Schema.Literals(BOT_OTTERS),
   Schema.String.check(
@@ -126,6 +158,8 @@ export type BotGrant = typeof BotGrant.Type;
 export const BotKind = Schema.Literals(["bot", "coding"]);
 export type BotKind = typeof BotKind.Type;
 const botBehavior = {
+  // Older clients still display and edit the original avatar.
+  character: Schema.optionalKey(BotCharacter),
   kind: Schema.optionalKey(BotKind),
   autoDelegate: Schema.optionalKey(Schema.Boolean),
 };
