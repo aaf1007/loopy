@@ -14321,5 +14321,16 @@
   "22649b611da0fcb0": "Dieser Name ist im Team schon vergeben.",
   "66bd71ec80872b2b": "Seitenchat mit {name}",
   "d09ec9b4ea29b280": "Temporärer Unteragent",
-  "75389632f7e99450": "Eigene Arbeitskopie"
+  "75389632f7e99450": "Eigene Arbeitskopie",
+  "353b08f4363dbb2c": "Ausstehend",
+  "4f6347d540107f91": "Prüfung für diese Aufgabe gesendet.",
+  "3eb5de477dfce4ff": "Die Aufgabe bleibt unverändert. Teile die Anfrage zur Prüfung mit der Teamleitung.",
+  "f439badbd2539725": "Zustellung unbestätigt. Prüfe die Aufgabe vor dem nächsten Versuch.",
+  "9502908c4474d645": "Nachricht konnte nicht gesendet werden.",
+  "15d860a2943a7824": "Noch kein Fortschritt zu sehen.",
+  "ebbdc6d0832e42ca": "Erfasster Fortschritt",
+  "8cc3a55d1f81c9a0": "Einen weiteren Grenzfall prüfen",
+  "b51fe924b26156c3": "Was hast du herausgefunden?",
+  "fcb763c6993d21f0": "{name} erhält das Ergebnis. Dieser Chat bleibt hier.",
+  "43483a6275dc2a81": "Seitennachricht an {name}"
 }

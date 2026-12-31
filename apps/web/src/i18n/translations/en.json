@@ -14330,5 +14330,16 @@
   "22649b611da0fcb0": "That name is taken on this team.",
   "66bd71ec80872b2b": "Side chat with {name}",
   "d09ec9b4ea29b280": "Temporary subagent",
-  "75389632f7e99450": "Separate working copy"
+  "75389632f7e99450": "Separate working copy",
+  "353b08f4363dbb2c": "Pending",
+  "4f6347d540107f91": "Check sent to this assignment.",
+  "3eb5de477dfce4ff": "No work changed. Share this request with the lead to review it.",
+  "f439badbd2539725": "Delivery unconfirmed. Check the assignment before trying again.",
+  "9502908c4474d645": "Could not send message.",
+  "15d860a2943a7824": "No progress to show yet.",
+  "ebbdc6d0832e42ca": "Recorded progress",
+  "8cc3a55d1f81c9a0": "Check another edge case",
+  "b51fe924b26156c3": "What have you found?",
+  "fcb763c6993d21f0": "{name} gets the result. This chat stays here.",
+  "43483a6275dc2a81": "Side message to {name}"
 }

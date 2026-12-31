@@ -13,8 +13,13 @@ import type { Ref } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { SideConversation } from "./SideConversation";
 import { BotAvatar } from "./BotAvatar";
 import { closeChatPanel, showChatPanel, useOpenAssignment, type TeamChat } from "./chatDock";
+
+function assignmentText(prompt: string) {
+  return prompt.replace(/^Act as the \w+ sub-agent for this task\.\n\n/, "");
+}
 
 export function SidePanel({
   target,
@@ -112,7 +117,7 @@ export function SidePanel({
                   <BotAvatar avatar={find(person?.id) ?? "Sunny"} size={27} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
-                      {person?.name ?? gt("Subagent")} · {task.title || task.prompt}
+                      {person?.name ?? gt("Subagent")} · {task.title || assignmentText(task.prompt)}
                     </span>
                     <span className="messenger-menu-detail">
                       {summarizeSubagentStatuses([task.status], m)} · {projectName}
@@ -160,7 +165,7 @@ export function SidePanel({
             <span className="min-w-0 flex-1">
               <span className="block truncate">
                 {projectName && projectName + " · "}
-                {current.title || current.prompt}
+                {current.title || assignmentText(current.prompt)}
               </span>
               <span className="side-state">
                 <span data-working={active || current.status === "completed" || undefined} />
@@ -169,11 +174,14 @@ export function SidePanel({
             </span>
             <ChevronRightIcon size={15} />
           </button>
-          <div className="side-log" role="log" aria-label={label} tabIndex={0}>
-            <div className="side-bubble" dir="auto">
-              {current.result || current.progress || current.prompt}
-            </div>
-          </div>
+          <SideConversation
+            environmentId={ref.environmentId}
+            target={target}
+            lead={lead}
+            name={name}
+            label={label}
+            opening={current.result || current.progress || assignmentText(current.prompt)}
+          />
         </>
       )}
     </aside>

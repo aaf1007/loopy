@@ -14321,5 +14321,16 @@
   "22649b611da0fcb0": "Ce nom est déjà utilisé dans l’équipe.",
   "66bd71ec80872b2b": "Discussion parallèle avec {name}",
   "d09ec9b4ea29b280": "Sous-agent temporaire",
-  "75389632f7e99450": "Copie de travail distincte"
+  "75389632f7e99450": "Copie de travail distincte",
+  "353b08f4363dbb2c": "En attente",
+  "4f6347d540107f91": "Vérification demandée pour cette tâche.",
+  "3eb5de477dfce4ff": "La tâche reste inchangée. Transmettez cette demande au responsable pour examen.",
+  "f439badbd2539725": "Envoi non confirmé. Vérifiez la tâche avant de réessayer.",
+  "9502908c4474d645": "Impossible d’envoyer le message.",
+  "15d860a2943a7824": "Aucune avancée à afficher pour le moment.",
+  "ebbdc6d0832e42ca": "Avancement enregistré",
+  "8cc3a55d1f81c9a0": "Vérifier un autre cas limite",
+  "b51fe924b26156c3": "Qu’as-tu trouvé ?",
+  "fcb763c6993d21f0": "{name} reçoit le résultat. Cette discussion reste ici.",
+  "43483a6275dc2a81": "Message en aparté à {name}"
 }

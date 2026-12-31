@@ -14316,5 +14316,16 @@
   "22649b611da0fcb0": "Este equipo ya usa ese nombre.",
   "66bd71ec80872b2b": "Chat lateral con {name}",
   "d09ec9b4ea29b280": "Subagente temporal",
-  "75389632f7e99450": "Copia de trabajo independiente"
+  "75389632f7e99450": "Copia de trabajo independiente",
+  "353b08f4363dbb2c": "Pendiente",
+  "4f6347d540107f91": "Comprobación enviada para esta tarea.",
+  "3eb5de477dfce4ff": "La tarea sigue igual. Comparte esta solicitud con quien dirige el equipo para que la revise.",
+  "f439badbd2539725": "Entrega sin confirmar. Revisa la tarea antes de intentarlo de nuevo.",
+  "9502908c4474d645": "No se pudo enviar el mensaje.",
+  "15d860a2943a7824": "Aún no hay avances que mostrar.",
+  "ebbdc6d0832e42ca": "Avance registrado",
+  "8cc3a55d1f81c9a0": "Comprobar otro caso límite",
+  "b51fe924b26156c3": "¿Qué has encontrado?",
+  "fcb763c6993d21f0": "{name} recibe el resultado. Este chat se queda aquí.",
+  "43483a6275dc2a81": "Mensaje lateral para {name}"
 }

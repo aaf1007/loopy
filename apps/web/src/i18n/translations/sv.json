@@ -14328,5 +14328,16 @@
   "22649b611da0fcb0": "Namnet används redan i teamet.",
   "66bd71ec80872b2b": "Sidokonversation med {name}",
   "d09ec9b4ea29b280": "Tillfällig underagent",
-  "75389632f7e99450": "Separat arbetskopia"
+  "75389632f7e99450": "Separat arbetskopia",
+  "353b08f4363dbb2c": "Väntar",
+  "4f6347d540107f91": "Kontrollen skickades till det här uppdraget.",
+  "3eb5de477dfce4ff": "Arbetet är oförändrat. Dela förfrågan med teamledaren för granskning.",
+  "f439badbd2539725": "Leveransen är obekräftad. Kontrollera uppdraget innan du försöker igen.",
+  "9502908c4474d645": "Det gick inte att skicka meddelandet.",
+  "15d860a2943a7824": "Inget att visa än.",
+  "ebbdc6d0832e42ca": "Sparade framsteg",
+  "8cc3a55d1f81c9a0": "Kontrollera ytterligare ett gränsfall",
+  "b51fe924b26156c3": "Vad har du hittat?",
+  "fcb763c6993d21f0": "{name} får resultatet. Chatten stannar här.",
+  "43483a6275dc2a81": "Sidomeddelande till {name}"
 }

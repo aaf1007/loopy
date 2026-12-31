@@ -7,6 +7,9 @@ import {
 import {
   ThreadId,
   RunId,
+  ProviderTurnId,
+  type AssignmentChat,
+  type SideInput,
   NodeId,
   ProviderInstanceId,
   ProviderDriverKind,
@@ -398,7 +401,7 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     providerThreadId: null,
     childThreadId: ThreadId.make("child-" + title),
     nativeTaskRef: null,
-    prompt: "Reproduce the problem",
+    prompt: "Act as the test sub-agent for this task.\n\nReproduce the problem",
     title,
     model: null,
     status: "running",
@@ -473,13 +476,62 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await panel.getByRole("button", { name: "Manage Scout" }).click();
   await expect.element(panel.getByText("Check the edges.")).toBeVisible();
   expect(reads).toEqual([{ id: member.id, leadId: lead.id }]);
+  const turn = {
+    runId: RunId.make("child-run"),
+    providerTurnId: ProviderTurnId.make("child-turn"),
+  };
+  const posts: Array<{ target: AssignmentChat; input: SideInput }> = [];
+  using _posts = answerRpc(WS_METHODS.botsSidePost, (request: (typeof posts)[number]) => {
+    posts.push(request);
+    return Effect.succeed({
+      ...request.input,
+      sentAt: "2026-03-17T19:14:12Z",
+      reply: { type: "sent" as const },
+    });
+  });
+  using _side = answerRpc(WS_METHODS.botsSideFeed, () =>
+    Stream.succeed({ messages: [], access: { mode: "answer", turn } }).pipe(
+      Stream.concat(Stream.never),
+    ),
+  );
   await panel.getByText("Write a regression test").click();
   const side = page.getByRole("complementary", { name: "Side chat with Scout" });
   await expect.element(side.getByRole("log")).toHaveTextContent("Reproduce the problem");
+  await expect.element(side.getByRole("log")).not.toHaveTextContent("Act as");
   await expect.element(side.getByText("render · Write a regression test")).toBeVisible();
+  const input = side.getByRole("textbox", { name: "Side message to Scout" });
+  await input.fill("Scout only");
   await side.getByRole("button", { name: "Side chats", exact: true }).click();
   await expect.element(page.getByRole("menuitem", { name: /Other lead/ })).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: /Write a regression test/ }).click();
+  await page.getByRole("button", { name: "Close side chat" }).click();
+  await toggle.click();
+  await panel.getByRole("button", { name: "Open Scout chat" }).click();
+  await expect.element(input).toHaveValue("Scout only");
+  await input.fill("What have you tried?");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(input).toHaveValue("");
+  await input.fill("Also test when every caption is hidden.");
+  await side.getByRole("button", { name: "Send message" }).click();
+  await expect.element(input).toHaveValue("");
+  await side.getByRole("button", { name: "Check another edge case" }).click();
+  await vi.waitFor(() => expect(posts).toHaveLength(3));
+  expect(posts[0]?.target).toEqual({
+    taskId: subagents[0]?.id,
+    runId: subagents[0]?.runId,
+    threadId: projectWork.id,
+    childThreadId: subagents[0]?.childThreadId,
+    assignment: subagents[0]?.botAssignment,
+  });
+  expect(posts.every(({ target }) => target.childThreadId === subagents[0]?.childThreadId)).toBe(
+    true,
+  );
+  expect(posts.map(({ input: { action, turn } }) => ({ action, turn }))).toStrictEqual([
+    { action: "ask", turn: undefined },
+    { action: "guide", turn },
+    { action: "guide", turn },
+  ]);
+  expect(new Set(posts.map(({ input }) => input.id)).size).toEqual(3);
   await side.getByRole("button", { name: "Memory" }).click();
   await expect.element(panel.getByText("Write a regression test")).toBeVisible();
   await expect.element(panel.getByText("render · Review the sidebar changes")).toBeVisible();

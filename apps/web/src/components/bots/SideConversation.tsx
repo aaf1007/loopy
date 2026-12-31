@@ -1,0 +1,215 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  assignmentChatKey,
+  SideTurn,
+  type SideExchange,
+  type EnvironmentId,
+  type AssignmentChat,
+  type SideInput,
+} from "@t3tools/contracts";
+import { sideMessageIntent } from "@t3tools/shared/sideMessage";
+import * as Schema from "effect/Schema";
+import { useGT } from "gt-react";
+import { ArrowUpIcon, FlaskConicalIcon, LockKeyholeIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { randomUUID } from "~/lib/utils";
+import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
+
+const extraCheck = "Check another edge case";
+const Draft = Schema.NullOr(
+  Schema.Struct({
+    id: Schema.String.check(Schema.isUUID()),
+    text: Schema.String.check(Schema.isMaxLength(1600)),
+    turn: Schema.NullOr(SideTurn),
+  }),
+);
+type Draft = typeof Draft.Type;
+
+function Exchange({ message }: { message: SideExchange }) {
+  const gt = useGT();
+  const { reply } = message;
+  const status = !reply
+    ? gt("Pending")
+    : reply.type === "sent"
+      ? gt("Check sent to this assignment.")
+      : reply.type === "review" || (reply.type === "unavailable" && message.action === "guide")
+        ? gt("No work changed. Share this request with the lead to review it.")
+        : reply.type === "interrupted"
+          ? gt("Delivery unconfirmed. Check the assignment before trying again.")
+          : reply.type === "failed"
+            ? gt("Could not send message.")
+            : reply.type === "unavailable"
+              ? gt("No progress to show yet.")
+              : reply.type === "progress"
+                ? gt("Recorded progress")
+                : null;
+  return (
+    <>
+      <div className="side-bubble side-mine" dir="auto">
+        {message.action === "guide" && message.text === extraCheck
+          ? gt("Check another edge case")
+          : message.text}
+      </div>
+      {status && <div className="side-receipt">{status}</div>}
+      {reply && "text" in reply && (
+        <div className="side-bubble" dir="auto">
+          {reply.text}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SideConversation({
+  target,
+  environmentId,
+  lead,
+  name,
+  label,
+  opening,
+}: {
+  target: AssignmentChat;
+  environmentId: EnvironmentId;
+  lead: string;
+  name: string;
+  label: string;
+  opening: string;
+}) {
+  const gt = useGT();
+  const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
+  const feed = useEnvironmentQuery(
+    allowed ? serverEnvironment.botsSideFeed({ environmentId, input: target }) : null,
+  );
+  const post = useAtomCommand(serverEnvironment.botsSidePost, { reportFailure: false });
+  const key = `loopy:side-draft:${JSON.stringify([environmentId, assignmentChatKey(target)])}`;
+  const [draft, save] = useLocalStorage(key, null, Draft);
+  const [posting, setPosting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const follow = useRef(true);
+  const messages = feed.data?.messages ?? [];
+  const access = feed.data?.access;
+  const sent = messages.some((message) => message.id === draft?.id);
+  const text = sent ? "" : (draft?.text ?? "");
+  const readOnly = !allowed || access?.mode === "archived";
+  const ready = !!access && !readOnly && !feed.error && !posting;
+  const turn = access?.turn ?? null;
+  function edit(value: string) {
+    setFailed(false);
+    save(
+      value ? { id: randomUUID(), text: value, turn: draft && !sent ? draft.turn : turn } : null,
+    );
+  }
+  async function send(value: Draft) {
+    if (!ready || !value?.text.trim()) return;
+    const text = value.text.trim();
+    const action = sideMessageIntent(text, target.assignment.member?.name);
+    const input: SideInput = {
+      id: value.id,
+      text,
+      action,
+      ...(action === "guide" && value.turn ? { turn: value.turn } : {}),
+    };
+    setPosting(true);
+    setFailed(false);
+    follow.current = true;
+    const result = await post({ environmentId, input: { target, input } });
+    setPosting(false);
+    if (result._tag === "Success") save((current) => (current?.id === value.id ? null : current));
+    else setFailed(true);
+  }
+  const latest = messages.at(-1);
+  const question = gt("What have you found?");
+  return (
+    <>
+      <div
+        className="side-log"
+        role="log"
+        aria-label={label}
+        tabIndex={0}
+        onScroll={(event) => {
+          const node = event.currentTarget;
+          follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 28;
+        }}
+      >
+        {!messages.some(({ reply }) => reply?.type === "progress" && reply.text === opening) && (
+          <div className="side-bubble" dir="auto">
+            {opening}
+          </div>
+        )}
+        {messages.map((message) => (
+          <Exchange key={message.id} message={message} />
+        ))}
+        <div
+          key={latest ? `${latest.id}:${latest.reply?.type}` : opening}
+          ref={(end) => {
+            const node = end?.parentElement;
+            if (node && follow.current) node.scrollTop = node.scrollHeight;
+          }}
+        />
+      </div>
+      {readOnly ? (
+        <p className="messenger-note p-4">{gt("Archived")}</p>
+      ) : (
+        <div className="side-footer">
+          {ready && !messages.length && !text && (
+            <div className="side-hints">
+              {turn && (
+                <button
+                  type="button"
+                  className="side-check"
+                  onClick={() => void send({ id: randomUUID(), text: extraCheck, turn })}
+                >
+                  <FlaskConicalIcon size={14} />
+                  {gt("Check another edge case")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void send({ id: randomUUID(), text: question, turn })}
+              >
+                {question}
+              </button>
+            </div>
+          )}
+          <div className="side-notice">
+            <LockKeyholeIcon size={12} />
+            <span>{gt("{name} gets the result. This chat stays here.", { name: lead })}</span>
+          </div>
+          {(failed || feed.error) && (
+            <p role="alert" className="side-receipt">
+              {failed ? gt("Could not send message.") : gt("Bot unavailable")}
+            </p>
+          )}
+          <div className="side-input">
+            <textarea
+              rows={1}
+              maxLength={1600}
+              value={text}
+              placeholder={gt("Message {name}…", { name })}
+              aria-label={gt("Side message to {name}", { name })}
+              onChange={(event) => edit(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.key !== "Enter" || event.shiftKey)
+                  return;
+                event.stopPropagation();
+                event.preventDefault();
+                if (text.trim()) void send(draft);
+              }}
+            />
+            <button
+              type="button"
+              disabled={!text.trim() || !ready}
+              aria-label={gt("Send message")}
+              onClick={() => void send(draft)}
+            >
+              <ArrowUpIcon size={18} />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

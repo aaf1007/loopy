@@ -14321,5 +14321,16 @@
   "22649b611da0fcb0": "Este nome já está em uso na equipe.",
   "66bd71ec80872b2b": "Conversa lateral com {name}",
   "d09ec9b4ea29b280": "Subagente temporário",
-  "75389632f7e99450": "Cópia de trabalho separada"
+  "75389632f7e99450": "Cópia de trabalho separada",
+  "353b08f4363dbb2c": "Pendente",
+  "4f6347d540107f91": "Verificação enviada para esta tarefa.",
+  "3eb5de477dfce4ff": "A tarefa continua igual. Compartilhe a solicitação com o líder para revisão.",
+  "f439badbd2539725": "Entrega não confirmada. Confira a tarefa antes de tentar novamente.",
+  "9502908c4474d645": "Não foi possível enviar a mensagem.",
+  "15d860a2943a7824": "Ainda não há progresso para mostrar.",
+  "ebbdc6d0832e42ca": "Progresso registrado",
+  "8cc3a55d1f81c9a0": "Verificar outro caso limite",
+  "b51fe924b26156c3": "O que você descobriu?",
+  "fcb763c6993d21f0": "{name} recebe o resultado. Esta conversa fica aqui.",
+  "43483a6275dc2a81": "Mensagem lateral para {name}"
 }
