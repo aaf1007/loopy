@@ -1,5 +1,6 @@
 import {
   homeJob,
+  homeTeamProgress,
   botGroups,
   attentionFor,
   type HomeJob,
@@ -338,8 +339,7 @@ function SidebarBot({
   const chatHost =
     useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botProjectChats;
   const coding = chatHost && isCodingAgent(bot);
-  const progress =
-    !coding && bot.enabled ? bot.teamProgress?.find((entry) => entry.threadId === null) : undefined;
+  const progress = coding ? undefined : homeTeamProgress(bot);
   const teamActive = progress && teamJobActive(progress);
   const last = coding ? (activeChat ?? chats[0]) : undefined;
   const canOpen = !!last || !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
@@ -430,6 +430,8 @@ function SidebarBot({
               >
                 {bot.pending}
               </span>
+            ) : progress?.reviewDraft ? (
+              <span data-chat-status="attention" role="img" aria-label={gt("Review email")} />
             ) : teamActive ? (
               <span
                 data-chat-status="working"
@@ -562,12 +564,13 @@ function useCollapsedAttention({
   );
   return useUiStateStore(
     (state) =>
-      homes?.find(({ thread, checkout }) => {
-        if (!thread) return attentionFor(checkout?.status);
+      homes?.find(({ bot, thread, checkout }) => {
+        if (!thread) return attentionFor(checkout?.status) || homeTeamProgress(bot)?.reviewDraft;
         if (thread.archivedAt != null || thread.deletedAt != null) return false;
         const key = scopedThreadKey(scopeThreadRef(environmentId, thread.id));
         const activity = homeActivity(thread, checkout, state.threadLastVisitedAtById[key]);
         return (
+          homeTeamProgress(bot)?.reviewDraft ||
           activity.dot === "attention" ||
           activity.dot === "failed" ||
           attentionFor(checkout?.status)
@@ -647,7 +650,11 @@ function HomeTeamStatus({ progress }: { progress: HomeTeam }) {
     failed: gt("Failed"),
     stopped: gt("Stopped"),
   }[phase];
-  return <span className="truncate text-xs text-sidebar-muted-foreground">{text}</span>;
+  return (
+    <span className="truncate text-xs text-sidebar-muted-foreground">
+      {progress.reviewDraft ? gt("Review email") : text}
+    </span>
+  );
 }
 
 /** What the bot's Home needs, marked as a Projects layout thread row would mark it. */

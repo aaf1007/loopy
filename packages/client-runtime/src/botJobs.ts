@@ -21,6 +21,10 @@ export function repairFeedLocation(location: FixLocation): RepairLocation {
 
 export type BotIdentity = BotSummary & { membership?: BotMembership };
 
+export function homeTeamProgress(bot: BotSummary) {
+  return bot.enabled ? bot.teamProgress?.find((entry) => entry.threadId === null) : undefined;
+}
+
 export function chatIdentity(
   directory: BotDirectory | null | undefined,
   id: string | undefined,

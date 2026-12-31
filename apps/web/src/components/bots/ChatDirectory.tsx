@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { homeTeamProgress } from "@t3tools/client-runtime/bot-jobs";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -14,7 +15,7 @@ import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { AgentStatus, useAgentChats, useOpenAgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { chatListAtom, openChatList } from "./botPanel";
-import { useBots } from "./useBots";
+import { useBots, useOpenBotHome } from "./useBots";
 
 function HostChats({
   environmentId,
@@ -30,6 +31,7 @@ function HostChats({
   const gt = useGT();
   const { data, issue } = useBots(environmentId);
   const open = useOpenAgentChat();
+  const openHome = useOpenBotHome(environmentId);
   const chatsFor = useAgentChats(environmentId, { includeHomes: true });
   const search = useThreadSearch([environmentId], query);
   const matches = new Set(
@@ -38,11 +40,15 @@ function HostChats({
   const terms = query.toLocaleLowerCase().trim().split(/\s+/);
   const visited = useUiStateStore((state) => state.threadLastVisitedAtById);
   const drafts = useComposerDraftStore((state) => state.draftsByThreadKey);
-  const rows = (data?.bots ?? []).flatMap((bot) =>
+  const unsent = activity
+    ? (data?.bots ?? []).filter((bot) => !bot.homeThreadId && homeTeamProgress(bot)?.reviewDraft)
+    : [];
+  const conversations = (data?.bots ?? []).flatMap((bot) =>
     chatsFor(bot).flatMap((chat) => {
+      if (chat.home && unsent.includes(bot)) return [];
       const thread = chat.thread;
       const prompt = drafts[composerTargetKey(chat.draftId ?? chat.ref)]?.prompt.trim();
-      const dot = thread
+      const activityDot = thread
         ? projectsLayoutDot(
             resolveSidebarRowActivity(thread, {
               localLastVisitedAt: visited[scopedThreadKey(chat.ref)],
@@ -50,6 +56,11 @@ function HostChats({
             }),
           )
         : null;
+      const dot = chat.reviewDraft
+        ? "attention"
+        : chat.teamWorking && activityDot !== "failed" && activityDot !== "attention"
+          ? "working"
+          : activityDot;
       const title = chat.home ? bot.name : chat.title || prompt || gt("New chat");
       const haystack = [bot.name, title, thread?.title, chat.project, thread?.branch, prompt]
         .join(" ")
@@ -59,8 +70,9 @@ function HostChats({
         return [];
       const needs = dot === "attention" || dot === "failed";
       const rank = needs ? 0 : dot === "working" ? 1 : dot === "unread" ? 2 : prompt ? 3 : 4;
-      const status =
-        dot === "failed"
+      const status = chat.reviewDraft
+        ? gt("Review email")
+        : dot === "failed"
           ? gt("Chat failed")
           : needs
             ? gt("Needs you")
@@ -77,22 +89,35 @@ function HostChats({
         ? prompt || (thread?.title !== bot.name ? thread?.title : "")
         : bot.name;
       const caption = [detail, chat.project, status].filter(Boolean).join(" · ");
-      return [{ bot, chat, title, caption, rank, dot }];
+      return [{ bot, chat, title, caption, rank, dot, at: chat.at }];
     }),
   );
-  if (activity) rows.sort((a, b) => a.rank - b.rank || b.chat.at.localeCompare(a.chat.at));
+  const rows = [
+    ...conversations,
+    ...unsent.map((bot) => ({
+      bot,
+      chat: null,
+      title: bot.name,
+      caption: gt("Review email"),
+      rank: 0,
+      dot: "attention",
+      at: homeTeamProgress(bot)!.createdAt,
+    })),
+  ];
+  if (activity) rows.sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at));
   const [limit, show] = useState(40);
   return (
     <>
       {label && <p className="px-2 pt-2 text-xs text-(--chat-faint)">{label}</p>}
       {rows.slice(0, limit).map(({ bot, chat, title, caption, dot }) => (
         <button
-          key={scopedThreadKey(chat.ref)}
+          key={chat ? scopedThreadKey(chat.ref) : bot.id}
           className="messenger-list-item"
           type="button"
           onClick={() => {
             openChatList(null);
-            void open(chat);
+            if (chat) void open(chat);
+            else void openHome(bot);
           }}
         >
           <BotAvatar avatar={bot} size={24} />
@@ -102,7 +127,9 @@ function HostChats({
               <span className="mt-0.5 block truncate text-xs text-(--chat-faint)">{caption}</span>
             )}
           </span>
-          {dot ? (
+          {!chat ? (
+            <span data-chat-status="attention" role="img" aria-label={gt("Review email")} />
+          ) : dot ? (
             <AgentStatus chats={[chat]} />
           ) : (
             <ChevronRightIcon size={15} className="text-(--chat-faint)" />

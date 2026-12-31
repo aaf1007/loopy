@@ -1,4 +1,4 @@
-import type { BotIdentity } from "@t3tools/client-runtime/bot-jobs";
+import { homeTeamProgress, type BotIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { teamJobActive } from "@t3tools/contracts";
 import type { BotSummary, EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
@@ -26,6 +26,7 @@ export type AgentChat = {
   title: string | undefined;
   home?: boolean;
   teamWorking?: boolean;
+  reviewDraft?: boolean;
   at: string;
 } & ({ draftId: DraftId; thread?: never } | { thread: SidebarThreadSummary; draftId?: never });
 
@@ -100,9 +101,13 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
     const list = chats.get(keyFor(agent.id, agent.membership?.leadId)) ?? [];
     if (!agent.teamProgress?.length) return list;
     const busy = new Set(agent.teamProgress.filter(teamJobActive).map((entry) => entry.threadId));
-    return list.map((chat) =>
-      busy.has(chat.home ? null : chat.ref.threadId) ? { ...chat, teamWorking: true } : chat,
-    );
+    const review = homeTeamProgress(agent)?.reviewDraft;
+    return list.map((chat) => {
+      if (review && chat.home && chat.ref.threadId === agent.homeThreadId) {
+        return { ...chat, reviewDraft: true };
+      }
+      return busy.has(chat.home ? null : chat.ref.threadId) ? { ...chat, teamWorking: true } : chat;
+    });
   };
 }
 
@@ -128,6 +133,7 @@ export function useAgentStatus(chats: readonly AgentChat[]) {
   const dot = useUiStateStore((state) => {
     let result = null;
     for (const chat of chats) {
+      if (chat.reviewDraft) return "attention" as const;
       if (chat.teamWorking) result = "working" as const;
       if (!chat.thread) continue;
       const status = projectsLayoutDot(

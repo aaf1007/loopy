@@ -5483,8 +5483,58 @@ it("marks only the coding chat with active teammates", async () => {
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
 
+it("shows a private team draft in Activity before the first Home message", async () => {
+  const lead: BotSummary = {
+    ...scout(null),
+    kind: "bot",
+    name: "Loopy",
+    teamProgress: [
+      {
+        phase: "completed",
+        reviewDraft: true,
+        count: 2,
+        threadId: null,
+        createdAt: teamJob.createdAt,
+      },
+    ],
+  };
+  using _env = installFakeEnvironment([projectWork], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+    botTeams: true,
+    botTeamRequests: true,
+    botTeamReplies: true,
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const activity = page.getByRole("button", { name: "Activity", exact: true });
+  await expect.element(activity).toHaveTextContent("Activity1");
+  await activity.click();
+  const entry = page.getByRole("dialog").getByText("Review email", { exact: true });
+  await expect.element(entry).toBeVisible();
+  await entry.click();
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toMatch(/^\/draft\//));
+  const draft = DraftId.make(app.router.state.location.pathname.split("/").at(-1)!);
+  expect(useComposerDraftStore.getState().getDraftSession(draft)?.bot).toMatchObject({
+    home: true,
+    id: lead.id,
+  });
+});
+
 it("keeps a Home team reply private and refuses to overwrite a newer edit from another device", async () => {
-  const lead = { ...scout(home.id), kind: "bot" as const, name: "Loopy" };
+  const lead: BotSummary = {
+    ...scout(home.id),
+    kind: "bot",
+    name: "Loopy",
+    teamProgress: [
+      {
+        phase: "completed",
+        reviewDraft: true,
+        count: 2,
+        threadId: null,
+        createdAt: teamJob.createdAt,
+      },
+    ],
+  };
   const agents = [
     {
       ...scout(null),
@@ -5559,6 +5609,15 @@ it("keeps a Home team reply private and refuses to overwrite a newer edit from a
   };
   await act(() => show(saved));
   await expect.element(page.getByText("Private draft")).toBeVisible();
+  const sidebar = page.getByTestId("sidebar-bots");
+  await expect.element(sidebar.getByText("Review email")).toBeVisible();
+  await expect
+    .element(sidebar.getByRole("img", { name: "Review email" }))
+    .toHaveAttribute("data-chat-status", "attention");
+  await expect.element(button("Activity")).toHaveTextContent("Activity1");
+  await button("Activity").click();
+  await expect.element(page.getByRole("dialog").getByText(/Review email/)).toBeVisible();
+  await userEvent.keyboard("{Escape}");
   await button("Edit").click();
   const edit = page.getByRole("dialog", { name: "Edit reply" });
   await expect.element(edit.getByText("Loopy · Snoodle")).toBeVisible();
