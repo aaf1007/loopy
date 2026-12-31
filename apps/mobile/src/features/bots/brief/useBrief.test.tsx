@@ -334,9 +334,14 @@ it("shows the host's wall times on a phone with older clock rules", async () => 
   const wall = (iso: string, timeStyle?: "short") =>
     new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle, timeZone: "UTC" });
   const text = await show();
-  expect(text).toContain(`Checked at ${wall("2026-12-29T00:58:00Z", "short")}`);
+  const time = new Date("2026-12-29T00:58:00Z").toLocaleString(undefined, {
+    timeZone: "UTC",
+    timeStyle: "short",
+  });
+  expect(text).toContain(`Checked at ${time} · 0 working`);
+  expect(text).toContain(`${wall("2026-12-29")} · ${timeZone}`);
   expect(text).toContain(wall("2026-12-29") + " · All day");
-  expect(text?.split(wall("2026-12-29T00:58:00Z", "short"))).toHaveLength(5);
+  expect(text?.split(wall("2026-12-29T00:58:00Z", "short"))).toHaveLength(4);
   act(() => node.querySelectorAll("button")[1]!.click());
   expect(node.querySelector("textarea")?.value).toContain(wall("2026-12-29T02:00:00Z", "short"));
 

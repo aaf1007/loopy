@@ -12,6 +12,7 @@ import {
   gmailFor,
   canDeliver,
   chatIdentity,
+  formatBriefEnd,
   formatHostTime,
   formatWatchTime,
   homeJob,
@@ -128,6 +129,19 @@ it("displays the host's wall time even when the phone has different time-zone ru
   expect(
     formatWatchTime({ timeZone: "UTC", hostOffsetsMs: { [at]: -7 * 3_600_000 } }, at, "time"),
   ).toBe(clock.format(Date.parse("2026-12-28T19:09:49.000Z")));
+});
+
+it("includes the end date only when a calendar event crosses midnight on the host", () => {
+  const start = "2026-12-30T23:30:00Z";
+  const end = "2026-12-31T00:30:00Z";
+  const utc = { timeZone: "UTC" };
+  const local = { ...utc, hostOffsetsMs: { [start]: -8 * 3600000, [end]: -8 * 3600000 } };
+  expect(formatBriefEnd(local, { start, end })).toBe(
+    formatHostTime(local, end, { timeStyle: "short" }),
+  );
+  expect(formatBriefEnd(utc, { start, end })).toBe(
+    formatHostTime(utc, end, { dateStyle: "medium", timeStyle: "short" }),
+  );
 });
 
 it("keeps an all-day date on the host's day and falls back for a host without offsets", () => {

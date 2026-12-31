@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { useGT } from "gt-react";
-import { formatHostTime, replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
+import { formatBriefEnd, formatHostTime, replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotSummary,
   BriefAccess,
@@ -120,7 +120,10 @@ export function BriefReply({
       return gt("{date} · All day", {
         date: formatHostTime(times, item.at, { dateStyle: "medium" }),
       });
-    return date(item.at) + (item.end ? " – " + time(item.end) : "");
+    return (
+      date(item.at) +
+      (item.end ? " – " + formatBriefEnd(times, { start: item.at, end: item.end }) : "")
+    );
   };
   const suggested = decision.suggested;
   const latestEnd = others

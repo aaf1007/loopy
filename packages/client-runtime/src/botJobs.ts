@@ -158,6 +158,16 @@ export function formatHostTime(
   });
 }
 
+export function formatBriefEnd(times: HostTimes, { start, end }: { start: string; end: string }) {
+  const day = { dateStyle: "medium" } as const;
+  const overnight = formatHostTime(times, start, day) !== formatHostTime(times, end, day);
+  return formatHostTime(
+    times,
+    end,
+    overnight ? { ...day, timeStyle: "short" } : { timeStyle: "short" },
+  );
+}
+
 export function formatWatchTime(
   plan: Pick<ProjectWatch, "timeZone" | "hostOffsetsMs">,
   at: string,

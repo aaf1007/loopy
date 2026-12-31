@@ -1,3 +1,4 @@
+import { formatHostTime } from "@t3tools/client-runtime/bot-jobs";
 import { useBriefReasons } from "./useBriefReasons";
 import type { BotBriefItem, ProjectId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
@@ -60,6 +61,9 @@ export function BriefResults({
   const compact = rows.filter((row, i) => i < 3 || ("app" in row && row.app.edit));
   const partial =
     apps?.coverage.some((record) => record.state !== "checked") || unavailableProjects.length;
+  const observed = work ?? apps;
+  const times = { timeZone: zone, hostOffsetsMs: observed?.hostOffsetsMs };
+  const checked = observed && formatHostTime(times, observed.observedAt, { timeStyle: "short" });
   const workDate = (at: string) =>
     briefDate(at, { timeZone: zone, hostOffsetsMs: work?.hostOffsetsMs });
   const appDate = (at: string) =>
@@ -67,17 +71,18 @@ export function BriefResults({
   return (
     <View className="gap-3">
       <View className="gap-1" accessibilityLiveRegion="polite">
-        <Text className="text-sm text-foreground-muted">
-          {work
-            ? gt("Checked at {time} · {count} working", {
-                time: workDate(work.observedAt),
-                count: work.working,
-              })
-            : apps
-              ? gt("Checked at {time}", { time: appDate(apps.observedAt) })
-              : null}{" "}
-          · {zone}
-        </Text>
+        {observed && checked && (
+          <>
+            <Text className="text-sm text-foreground-muted">
+              {work
+                ? gt("Checked at {time} · {count} working", { time: checked, count: work.working })
+                : gt("Checked at {time}", { time: checked })}
+            </Text>
+            <Text className="text-sm text-foreground-muted">
+              {formatHostTime(times, observed.observedAt, { dateStyle: "medium" })} · {zone}
+            </Text>
+          </>
+        )}
         {apps?.coverage.map((record) => {
           const source = context?.sources.find((item) => item.key === record.key);
           if (!source) return null;

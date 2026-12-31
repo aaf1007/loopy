@@ -1,4 +1,4 @@
-import { formatHostTime, type HostTimes } from "@t3tools/client-runtime/bot-jobs";
+import { formatBriefEnd, formatHostTime, type HostTimes } from "@t3tools/client-runtime/bot-jobs";
 import type { BriefDraftInput } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -48,7 +48,10 @@ export function BriefAppCard(props: Props) {
           date: formatHostTime(times, event.at, { dateStyle: "medium" }),
         })
       : event.end
-        ? gt("{start} – {end}", { start: date(event.at), end: date(event.end) })
+        ? gt("{start} – {end}", {
+            start: date(event.at),
+            end: formatBriefEnd(times, { start: event.at, end: event.end }),
+          })
         : date(event.at);
 
   return (
