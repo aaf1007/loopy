@@ -120,6 +120,12 @@ export const assignmentChatKey = (target: AssignmentChat) =>
     target.assignment.sourceRevision,
   ]);
 
+export const ResumeAssignment = Schema.Struct({
+  target: AssignmentChat,
+  pausedRunId: RunId,
+});
+export type ResumeAssignment = typeof ResumeAssignment.Type;
+
 export const SideTurn = Schema.Struct({ runId: RunId, providerTurnId: ProviderTurnId });
 export type SideTurn = typeof SideTurn.Type;
 

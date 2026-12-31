@@ -764,6 +764,36 @@ it.effect("keeps interrupted private work paused until the user resumes that run
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
+it.effect("only resumes the matching assignment in the original project and checkout", () =>
+  Effect.gen(function* () {
+    const { target, before, threadId, childThreadId } = yield* sideFixture();
+    const store = yield* ProjectionStoreV2;
+    const engine = yield* Orchestrator.OrchestratorV2;
+    yield* endRun(threadId, "completed");
+    yield* endRun(childThreadId, "interrupted");
+    yield* awaitEnded(threadId, childThreadId);
+    const request = { target, pausedRunId: before[1]!.runs[0]!.id };
+    const resume = AssignmentCheck.pausedAssignment(store, request);
+    assert.equal((yield* resume)?.task.id, target.taskId);
+    assert.isNull(
+      yield* AssignmentCheck.pausedAssignment(store, { ...request, pausedRunId: target.runId }),
+    );
+    assert.isNull(
+      yield* AssignmentCheck.pausedAssignment(store, {
+        ...request,
+        target: { ...target, assignment: { ...target.assignment, sourceRevision: "d".repeat(40) } },
+      }),
+    );
+    yield* engine.dispatch({
+      type: "thread.metadata.update",
+      commandId: CommandId.make("switch-checkout"),
+      threadId: childThreadId,
+      worktreePath: "/test/unrelated",
+    });
+    assert.isNull(yield* resume);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
 const finishAssignment = Effect.fnUntraced(function* () {
   const side = yield* sideFixture();
   const { threadId, childThreadId, before } = side;

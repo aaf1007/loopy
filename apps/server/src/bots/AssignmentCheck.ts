@@ -3,6 +3,8 @@ import {
   BotAssignment,
   CommandId,
   type FollowUpCheck,
+  type ResumeAssignment,
+  type OrchestrationV2Subagent,
   type ModelSelection,
   type SideReply,
   type AssignmentChat,
@@ -10,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import type { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import type { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
+import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -26,6 +29,112 @@ const latest = {
 } as const;
 
 type Records = Pick<ProjectionStoreV2Shape, "getThreadRecords">;
+
+const assignedChild = Effect.fnUntraced(function* (
+  store: Records,
+  { threadId, childThreadId, assignment, taskId }: AssignmentChat,
+  task: OrchestrationV2Subagent,
+) {
+  const { thread, runs, runtimeRequests } = yield* store.getThreadRecords(
+    childThreadId,
+    ["runs", "runtimeRequests"],
+    latest,
+  );
+  const [childRun] = runs;
+  const assigned =
+    childRun?.delegatedTaskId ??
+    (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined);
+  if (
+    !childRun ||
+    runs.length !== 1 ||
+    runtimeRequests.length ||
+    assigned !== taskId ||
+    childRun.providerInstanceId !== task.providerInstanceId ||
+    childRun.modelSelection.model !== task.model ||
+    thread.deletedAt ||
+    thread.archivedAt ||
+    thread.lineage.parentThreadId !== threadId ||
+    thread.lineage.relationshipToParent !== "subagent" ||
+    thread.creationSource === "provider" ||
+    thread.projectId !== assignment.projectId ||
+    !thread.botAssignment ||
+    !same(thread.botAssignment, assignment)
+  )
+    return null;
+
+  return { child: thread, childRun };
+});
+
+export const pausedAssignment = Effect.fn("AssignmentCheck.pausedAssignment")(function* (
+  store: Records,
+  { target, pausedRunId }: ResumeAssignment,
+) {
+  const { threadId, runId, childThreadId, taskId, assignment } = target;
+  if (!assignment.member || !assignment.automatic) return null;
+  const parent = yield* store.getThreadRecords(
+    threadId,
+    ["subagents", "runs", "nodes", "turnItems"],
+    {
+      ...latest,
+      subagentIds: [taskId],
+      nodeIds: [taskId],
+      turnItemNodeIds: [taskId],
+      turnItemTypes: ["subagent"],
+    },
+  );
+  const [owner] = parent.runs;
+  const task = parent.subagents.find((item) => item.id === taskId);
+  const pause = task?.botPause;
+  if (
+    !owner ||
+    owner.id !== runId ||
+    parent.runs.length !== 1 ||
+    !["starting", "running", "waiting", "completed"].includes(owner.status) ||
+    (owner.delegatedCompletion?.disposition ?? "open") !== "open" ||
+    parent.thread.archivedAt ||
+    parent.thread.deletedAt ||
+    parent.thread.botAssignment ||
+    parent.thread.bot?.leadId ||
+    parent.thread.bot?.id !== assignment.lead.id ||
+    parent.thread.projectId !== assignment.projectId ||
+    !task ||
+    !pause ||
+    pause.runId !== pausedRunId ||
+    task.runId !== runId ||
+    task.origin !== "app_owned" ||
+    task.remoteChild ||
+    task.childThreadId !== childThreadId ||
+    task.cancelledRunId ||
+    (task.status !== "interrupted" && task.status !== "cancelled") ||
+    !task.botAssignment ||
+    !same(task.botAssignment, assignment)
+  )
+    return null;
+  const current = yield* assignedChild(store, target, task);
+  if (!current) return null;
+  const { child, childRun } = current;
+  if (
+    childRun.id !== pausedRunId ||
+    childRun.status !== task.status ||
+    !Equal.equals(childRun.modelSelection, task.modelSelection) ||
+    !Equal.equals(childRun.modelSelection, child.modelSelection) ||
+    child.providerInstanceId !== childRun.providerInstanceId ||
+    child.runtimeMode !== pause.runtimeMode ||
+    child.interactionMode !== pause.interactionMode ||
+    child.worktreePath !== pause.worktreePath ||
+    child.branch !== pause.branch
+  )
+    return null;
+  const preparation = childRun.workspacePreparation;
+  if (
+    !child.worktreePath &&
+    (preparation?.type !== "worktree" ||
+      preparation.startFromOrigin ||
+      preparation.baseRef !== assignment.sourceRevision)
+  )
+    return null;
+  return { parent, task, child, childRun };
+});
 
 export const completedAssignment = Effect.fn("AssignmentCheck.completedAssignment")(function* (
   store: Records,
@@ -82,34 +191,9 @@ export const completedAssignment = Effect.fn("AssignmentCheck.completedAssignmen
     subagents.some((item) => ["idle", "pending", "running", "waiting"].includes(item.status))
   )
     return null;
-  const { thread, runs, runtimeRequests } = yield* store.getThreadRecords(
-    childThreadId,
-    ["runs", "runtimeRequests"],
-    latest,
-  );
-  const [childRun] = runs;
-  const assigned =
-    childRun?.delegatedTaskId ??
-    (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined);
-  if (
-    childRun?.status !== "completed" ||
-    runs.length !== 1 ||
-    runtimeRequests.length ||
-    assigned !== taskId ||
-    childRun.providerInstanceId !== task.providerInstanceId ||
-    childRun.modelSelection.model !== task.model ||
-    thread.deletedAt ||
-    thread.archivedAt ||
-    thread.lineage.parentThreadId !== threadId ||
-    thread.lineage.relationshipToParent !== "subagent" ||
-    thread.creationSource === "provider" ||
-    thread.projectId !== assignment.projectId ||
-    !thread.botAssignment ||
-    !same(thread.botAssignment, assignment)
-  )
-    return null;
-
-  return { owner, task, checkpoint, scope, child: thread, childRun };
+  const child = yield* assignedChild(store, target, task);
+  if (child?.childRun.status !== "completed") return null;
+  return { owner, task, checkpoint, scope, ...child };
 });
 
 export const current = Effect.fn("AssignmentCheck.current")(
