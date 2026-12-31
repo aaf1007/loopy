@@ -1,4 +1,4 @@
-import { replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
+import { canDeliver, type GmailAccount, replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
 import {
   acceptsWorkRevision,
   type BotSummary,
@@ -15,6 +15,7 @@ export type ReplyContext = {
   sources: readonly BriefSource[];
   zone: string;
   fixes: readonly FixResult[];
+  mail?: GmailAccount | null;
 };
 
 export const appTimes = ({ apps, zone }: Pick<ReplyContext, "apps" | "zone">) => ({
@@ -102,6 +103,29 @@ export function replyState(item: AppItem, context: ReplyContext) {
   ]);
   const needsReview = !!(changed || scheduleChanged || missing || recheck);
 
+  const ref = {
+    id: context.bot.id,
+    revision: context.bot.revision,
+    entry: item.id,
+    entryRevision,
+    version,
+    source: { key: item.source.key, revision: item.source.revision },
+  };
+  const mail = saved?.mail;
+  const confirm: BriefDraftInput | null =
+    saved &&
+    mail?.state === "review" &&
+    !edit &&
+    !needsReview &&
+    mail.botRevision === context.bot.revision &&
+    !item.source.sample &&
+    saved.entryRevision === entryRevision &&
+    item.source.key === mail.envelope.key &&
+    mail.envelope.version === apps.googleVersion &&
+    canDeliver(context.mail ?? null, mail.envelope)
+      ? { ...ref, change: { type: "confirmMail", envelope: mail.envelope, text: saved.text } }
+      : null;
+
   function localEdit(text: string): ReplyEdit {
     return edit
       ? { ...edit, text }
@@ -126,12 +150,7 @@ export function replyState(item: AppItem, context: ReplyContext) {
     if (type === "keep" && (missing || !text.trim() || (needsReview && reviewed !== reviewKey)))
       return null;
     return {
-      id: context.bot.id,
-      revision: context.bot.revision,
-      entry: item.id,
-      entryRevision,
-      version,
-      source: { key: item.source.key, revision: item.source.revision },
+      ...ref,
       change:
         type === "discard"
           ? { type }
@@ -144,6 +163,7 @@ export function replyState(item: AppItem, context: ReplyContext) {
     };
   }
   return {
+    confirm,
     missing,
     conflict,
     version,

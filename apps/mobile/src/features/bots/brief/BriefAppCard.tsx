@@ -30,15 +30,16 @@ export function BriefAppCard(props: Props) {
   const [open, setOpen] = useState(!!edit);
   const mail = saved?.mail;
   const receipt = mail && mail.state !== "review";
-  const status = mail
-    ? mail.state === "review"
-      ? gt("Review email")
-      : mail.state === "unknown"
-        ? gt("No confirmation. Check Gmail before trying again.")
-        : mail.envelope.operation === "send"
-          ? gt("Email sent.")
-          : gt("Draft saved in Gmail.")
-    : null;
+  const status =
+    mail && (receipt || !edit)
+      ? mail.state === "review"
+        ? gt("Review email")
+        : mail.state === "unknown"
+          ? gt("No confirmation. Check Gmail before trying again.")
+          : mail.envelope.operation === "send"
+            ? gt("Email sent.")
+            : gt("Draft saved in Gmail.")
+      : null;
   const title = entry?.title ?? saved?.title ?? gt("Private reply");
   const date = (at: string) => briefDate(at, times);
   const when = (event: NonNullable<AppItem["entry"]>) =>
@@ -112,7 +113,7 @@ export function BriefAppCard(props: Props) {
               {record.entry.excerpt ? <Text>{record.entry.excerpt}</Text> : null}
             </View>
           ))}
-          {mail && saved && (
+          {mail && saved && (receipt || !edit) && (
             <View className="gap-2 rounded-2xl bg-subtle p-3">
               <Text selectable>
                 {gt("From")} · {mail.envelope.from}
@@ -170,6 +171,67 @@ function ReplyEditor({ item, context, busy, onEdit, onSave }: Props) {
     setDismissed(true);
     setDiscard(null);
   };
+  const discardActions =
+    discard === state.reviewKey ? (
+      <>
+        <Text>
+          {saved ? gt("Discard the saved draft and your edits?") : gt("Discard your edits?")}
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          <Button
+            disabled={busy}
+            label={gt("Cancel")}
+            tone="outline"
+            onPress={() => setDiscard(null)}
+          />
+          <Button
+            disabled={busy}
+            tone="danger"
+            label={gt("Discard draft")}
+            onPress={() => void remove()}
+          />
+        </View>
+      </>
+    ) : null;
+  if (!edit && saved?.mail?.state === "review") {
+    const sending = saved.mail.envelope.operation === "send";
+    const { confirm } = state;
+    if (discardActions) return discardActions;
+    return (
+      <View className="gap-3">
+        <Text className="font-t3-medium">
+          {confirm
+            ? sending
+              ? gt("Send this reply?")
+              : gt("Save this draft in Gmail?")
+            : state.needsReview
+              ? gt("The source or draft changed. Review it before trying again.")
+              : gt("Access changed. Check the account and review again.")}
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          <Button
+            disabled={busy}
+            tone="outline"
+            label={sending ? gt("Don’t send") : gt("Discard")}
+            onPress={() => setDiscard(state.reviewKey)}
+          />
+          <Button
+            disabled={busy}
+            label={gt("Edit")}
+            onPress={() => onEdit(item, state.localEdit(saved.text))}
+          />
+          {confirm && (
+            <Button
+              disabled={busy}
+              tone="contrast"
+              label={sending ? gt("Send email") : gt("Save in Gmail")}
+              onPress={() => void onSave(item, confirm, state.reviewKey)}
+            />
+          )}
+        </View>
+      </View>
+    );
+  }
   if (dismissed && !saved && !edit)
     return <Button label={gt("New draft")} onPress={() => setDismissed(false)} />;
 
@@ -240,27 +302,7 @@ function ReplyEditor({ item, context, busy, onEdit, onSave }: Props) {
               />
             </View>
           )}
-          {discard === state.reviewKey ? (
-            <>
-              <Text>
-                {saved ? gt("Discard the saved draft and your edits?") : gt("Discard your edits?")}
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                <Button
-                  disabled={busy}
-                  label={gt("Cancel")}
-                  tone="outline"
-                  onPress={() => setDiscard(null)}
-                />
-                <Button
-                  disabled={busy}
-                  tone="danger"
-                  label={gt("Discard draft")}
-                  onPress={() => void remove()}
-                />
-              </View>
-            </>
-          ) : (
+          {discardActions ?? (
             <View className="flex-row flex-wrap gap-2">
               <Button
                 disabled={!keep || busy}

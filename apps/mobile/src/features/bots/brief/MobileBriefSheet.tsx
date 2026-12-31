@@ -168,6 +168,12 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
                   bot={bot}
                   onOpenThread={onOpenThread}
                   access={access}
+                  canReviewMail={
+                    canEdit &&
+                    capabilities.botBriefMail === true &&
+                    capabilities.briefGoogle === true &&
+                    capabilities.botAppAccess === true
+                  }
                   checkFixes={!!capabilities.privateFixes && canCheck}
                   sourceError={
                     !!(accounts.error || access?.unavailable || access?.google?.unavailable)

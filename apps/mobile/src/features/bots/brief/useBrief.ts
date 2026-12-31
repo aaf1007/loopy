@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { gmailFor } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotBriefItem,
   BotBriefResult,
@@ -27,6 +28,7 @@ export type BriefRequest = Selection & {
   bot: BotSummary;
   access: BriefAccess | null;
   checkFixes: boolean;
+  canReviewMail?: boolean;
   edits: readonly ReplyEdit[];
   onEdit: ReplyActions["onEdit"];
   onOpenThread: (id: ThreadId) => void;
@@ -56,7 +58,8 @@ export function useBrief(request: BriefRequest) {
   const proof = useEnvironmentQuery(feed);
   const fixes = proof.isSuccess ? (proof.data?.results ?? []) : [];
   const items = apps ? appItems(apps, access, sources, edits) : [];
-  const context = apps && items ? { bot, sources, apps, zone, fixes } : null;
+  const mail = request.canReviewMail ? gmailFor(access, bot.id) : null;
+  const context = apps && items ? { bot, sources, apps, zone, fixes, mail } : null;
   const failed = gt("Could not read a selected source. Check access and try again.");
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A dismissed or revoked view must not navigate or clear edits when its host replies.
@@ -180,17 +183,19 @@ export function useBrief(request: BriefRequest) {
         );
       const live = feed && registry.get(feed);
       const latest = live?._tag === "Success" ? live.value.results : [];
-      if (
-        !fresh ||
-        !next ||
+      const approval = input.change.type === "confirmMail";
+      const state =
+        fresh &&
+        next &&
         replyState(next, {
           bot,
           apps: fresh,
           sources,
           zone: nextZone,
           fixes: latest,
-        }).reviewKey !== reviewKey
-      ) {
+          mail,
+        });
+      if (!fresh || !state || state.reviewKey !== reviewKey || (approval && !state.confirm)) {
         setNotice(gt("The source or draft changed. Review it before trying again."));
         return false;
       }
@@ -198,7 +203,11 @@ export function useBrief(request: BriefRequest) {
       if (signal.aborted || !isAppActive()) return false;
       if (result._tag === "Failure") {
         setApps(null);
-        setNotice(gt("Couldn’t confirm the change. Run the brief again to check your draft."));
+        setNotice(
+          approval
+            ? gt("No confirmation. Check Gmail before trying again.")
+            : gt("Couldn’t confirm the change. Run the brief again to check your draft."),
+        );
         return false;
       }
       const others = fresh.drafts.filter(
@@ -206,7 +215,7 @@ export function useBrief(request: BriefRequest) {
       );
       setApps({ ...fresh, drafts: result.value ? [result.value, ...others] : others });
       onEdit(item, null);
-      setNotice(result.value ? gt("Kept on this host") : gt("Discarded"));
+      if (!approval) setNotice(result.value ? gt("Kept on this host") : gt("Discarded"));
       return true;
     });
 

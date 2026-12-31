@@ -704,3 +704,94 @@ it.each([
     expect(policy.change(type, "Unreviewed", policy.reviewKey)).toBeNull();
   expect(host.botsBriefDraft).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["send", "Send email", "Email sent."],
+  ["saveDraft", "Save in Gmail", "Draft saved in Gmail."],
+] as const)(
+  "confirms one exact %s reviewed on another device",
+  async (operation, action, status) => {
+    using screen = mailbox("review", operation);
+    const { view, node, show, press, saved } = screen;
+    view.request.canReviewMail = true;
+    view.render();
+    await act(async () => {
+      await view.model.run();
+    });
+    show();
+    await press("Message");
+    expect(node.textContent?.split(message.text)).toHaveLength(2);
+    expect(node.querySelector("textarea")).toBeNull();
+    expect(host.botsBriefDraft).not.toHaveBeenCalled();
+    host.botsBriefDraft.mockResolvedValueOnce(
+      success({ ...saved, mail: { ...saved.mail, state: "confirmed" } }),
+    );
+    await press(action);
+    expect(host.botsBriefDraft).toHaveBeenCalledTimes(1);
+    expect(host.botsBriefDraft).toHaveBeenCalledWith(
+      {
+        environmentId: "home",
+        input: {
+          id: bot.id,
+          revision: bot.revision,
+          source: message.source,
+          version: message.version,
+          entry: message.entry,
+          entryRevision: message.entryRevision,
+          change: { type: "confirmMail", text: message.text, envelope: saved.mail.envelope },
+        },
+      },
+      expect.anything(),
+    );
+    show();
+    expect(node.textContent).toContain(status);
+    expect(node.textContent).not.toContain(action);
+    expect(view.model.notice).toBe("");
+  },
+);
+
+it("rechecks an approval after a second device acts on it", async () => {
+  using screen = mailbox("review");
+  const { view, show, press, saved, result, node } = screen;
+  view.request.canReviewMail = true;
+  view.render();
+  await act(async () => {
+    await view.model.run();
+  });
+  show();
+  await press("Message");
+  host.botsBriefApps.mockResolvedValueOnce(
+    success({ ...result, drafts: [{ ...saved, mail: { ...saved.mail, state: "unknown" } }] }),
+  );
+  await press("Send email");
+  show();
+  expect(node.textContent).toContain("No confirmation.");
+  expect(node.textContent).not.toContain("Send email");
+  expect(host.botsBriefDraft).not.toHaveBeenCalled();
+});
+
+it("preserves edit and decline when a host cannot approve mail", async () => {
+  using screen = mailbox("review");
+  const { view, show, press, node } = screen;
+  await act(async () => {
+    await view.model.run();
+  });
+  show();
+  await press("Message");
+  expect(node.textContent).not.toContain("Send email");
+  await press("Edit");
+  expect(view.onEdit).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ text: message.text, version: message.version }),
+  );
+  await press("Don’t send");
+  expect(host.botsBriefDraft).not.toHaveBeenCalled();
+  host.botsBriefDraft.mockResolvedValueOnce(success(null));
+  await press("Discard draft");
+  expect(host.botsBriefDraft).toHaveBeenCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({ version: message.version, change: { type: "discard" } }),
+    }),
+    expect.anything(),
+  );
+});
