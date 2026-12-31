@@ -5400,6 +5400,39 @@ it("keeps mixed work in its conversation and hides the open side panel result as
       includeResult: true,
     }),
   );
+  await panel.getByRole("button", { name: "Share with Loopy" }).click();
+  const preview = page.getByRole("dialog", { name: "Share with Loopy" });
+  await expect.element(preview.getByRole("textbox")).toHaveValue("Only Scout knows.");
+  await preview.getByRole("textbox").fill("Share the fallback only.");
+  expect(actions).toHaveLength(2);
+  await preview.getByRole("button", { name: "Share message" }).click();
+  await vi.waitFor(() =>
+    expect(actions[2]).toEqual({
+      action: "share",
+      id: questions[1]!.id,
+      target,
+      text: "Share the fallback only.",
+    }),
+  );
+  await act(() =>
+    show({
+      ...teamJob,
+      phase: "completed",
+      review: "The invite path was checked.",
+      excerpts: [
+        {
+          id: questions[1]!.id,
+          memberId: testScout.id,
+          sharedAt: teamJob.createdAt,
+          edited: true,
+          text: "Share the fallback only.",
+        },
+      ],
+    }),
+  );
+  await expect.element(panel.getByText("Shared with Loopy")).toBeVisible();
+  await expect.element(page.getByText("Share the fallback only.")).toBeVisible();
+  await expect.element(page.getByText("Shared from Scout · edited by you")).toBeVisible();
   await act(() => emit(null));
   await expect.element(input).not.toBeInTheDocument();
   await expect.element(page.getByText("Only Scout knows.")).not.toBeInTheDocument();
@@ -5407,8 +5440,9 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   await expect.element(panel).not.toBeInTheDocument();
   await expect.element(page.getByText("Private result")).not.toBeInTheDocument();
   await expect.element(page.getByText("The invite path was checked.")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Share the fallback only.")).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Stop all" }).click();
-  await vi.waitFor(() => expect(actions).toHaveLength(3));
+  await vi.waitFor(() => expect(actions).toHaveLength(4));
   expect(actions.at(-1)).toEqual({ action: "stop", id });
   expect(app.router.state.location.pathname).toBe(homePath);
 });

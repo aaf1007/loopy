@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  MAX_TEAM_EXCERPTS,
   MAX_TEAM_QUESTION_LENGTH,
   type EnvironmentId,
   type TeamJob,
@@ -16,6 +17,9 @@ import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { MemberNoteDialog } from "./MemberNoteDialog";
+import { SideReview } from "./SideReview";
+import { SideActions } from "./SideActions";
 import { SideComposer, SideLog, useSideScroll } from "./SideControls";
 
 const Draft = Schema.NullOr(
@@ -33,6 +37,7 @@ export function TeamDiscussion({
   step,
   label,
   brief,
+  destination,
 }: {
   environmentId: EnvironmentId;
   job: TeamJob;
@@ -40,6 +45,7 @@ export function TeamDiscussion({
   step: TeamStep;
   label: string;
   brief: string;
+  destination: string;
 }) {
   const gt = useGT();
   const host = useEnvironment(environmentId);
@@ -63,6 +69,12 @@ export function TeamDiscussion({
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const scroll = useSideScroll();
+  const lead = job.plan.leadName;
+  const [selection, select] = useState<{ id: string; text: string } | null>(null);
+  const [bookmark, setBookmark] = useState<string | null>(null);
+  const canSave = useAtomValue(serverEnvironment.botsWrite.permissionAtom(environmentId));
+  const canShare = useAtomValue(serverEnvironment.botsTeamAction.permissionAtom(environmentId));
+  const shareable = canShare && (job.excerpts?.length ?? 0) < MAX_TEAM_EXCERPTS;
   const messages = enabled && feed.isSuccess && !feed.error ? feed.data : null;
   const draft = messages?.some((message) => message.id === saved?.id) ? null : saved;
   const latest = messages?.at(-1);
@@ -92,23 +104,34 @@ export function TeamDiscussion({
         label={label}
         latest={latest ? `${latest.id}:${latest.status}` : step.phase}
       >
-        <div className="side-bubble side-mine" dir="auto">
-          {brief}
+        <div className="side-bubble" dir="auto">
+          {step.result ?? brief}
         </div>
-        {step.result && (
-          <div className="side-bubble" dir="auto">
-            {step.result}
-          </div>
-        )}
         {messages?.map((message) => (
           <Fragment key={message.id}>
             <div className="side-bubble side-mine" dir="auto">
               {message.text}
             </div>
             {message.answer ? (
-              <div className="side-bubble" dir="auto">
-                {message.answer}
-              </div>
+              <>
+                <div className="side-bubble" dir="auto">
+                  {message.answer}
+                </div>
+                <SideActions
+                  lead={lead}
+                  name={member.name}
+                  shared={
+                    !!job.excerpts?.some(
+                      (excerpt) => excerpt.id === message.id && excerpt.memberId === member.id,
+                    )
+                  }
+                  disabled={!ready}
+                  share={
+                    shareable ? () => select({ id: message.id, text: message.answer! }) : undefined
+                  }
+                  save={canSave ? () => setBookmark(message.answer) : undefined}
+                />
+              </>
             ) : (
               <div className="side-receipt">
                 {message.status === "asking"
@@ -121,6 +144,27 @@ export function TeamDiscussion({
           </Fragment>
         ))}
       </SideLog>
+      {messages && canSave && bookmark && (
+        <MemberNoteDialog
+          environmentId={environmentId}
+          lead={lead}
+          member={member}
+          projectId={job.request.projectId}
+          initial={bookmark}
+          close={() => setBookmark(null)}
+        />
+      )}
+      {messages && selection && shareable && (
+        <SideReview
+          environmentId={environmentId}
+          target={{ question: target, leadId: job.request.lead.id }}
+          lead={lead}
+          name={member.name}
+          destination={destination}
+          selection={selection}
+          close={() => select(null)}
+        />
+      )}
       {messages && (
         <div className="side-footer">
           <div className="side-notice">

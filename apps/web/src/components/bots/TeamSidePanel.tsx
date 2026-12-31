@@ -134,6 +134,11 @@ export function TeamSidePanel({
             step={step}
             label={label}
             brief={brief.text}
+            destination={
+              job.request.threadId === null
+                ? job.plan.leadName
+                : [conversation.projectName, conversation.title].filter(Boolean).join(" · ")
+            }
           />
         </>
       ) : (
