@@ -158,7 +158,7 @@ export function TeamReplyDraft({
           }}
         >
           <DialogPopup variant="messenger" initialFocus={field}>
-            <DialogTitle>{gt("Edit draft")}</DialogTitle>
+            <DialogTitle>{gt("Edit reply")}</DialogTitle>
             <form
               className="messenger-dialog-body"
               onSubmit={(event) => {
@@ -166,17 +166,28 @@ export function TeamReplyDraft({
                 if (edit.text.trim()) void apply({ type: "save", text: edit.text.trim() });
               }}
             >
-              <label className="messenger-field">
-                {gt("Message")}
-                <textarea
-                  ref={field}
-                  rows={5}
-                  maxLength={4000}
-                  value={edit.text}
-                  disabled={pending}
-                  onChange={(event) => setEdit({ ...edit, text: event.target.value })}
-                />
-              </label>
+              <div className="messenger-creation">
+                <div className="flex items-center gap-2.25">
+                  <AppMark app="gmail" size={18} />
+                  <span className="truncate">
+                    {[job.plan.leadName, job.plan.projectTitle].filter(Boolean).join(" · ")}
+                  </span>
+                </div>
+                <label className="messenger-field">
+                  {gt("Draft reply")}
+                  <textarea
+                    ref={field}
+                    rows={6}
+                    maxLength={4000}
+                    value={edit.text}
+                    disabled={pending}
+                    onChange={(event) => setEdit({ ...edit, text: event.target.value })}
+                  />
+                </label>
+                <p className="messenger-note">
+                  {gt("This draft stays in Loopy. Saving won’t send it.")}
+                </p>
+              </div>
               {error && (
                 <p role="alert" className="messenger-note">
                   {error}
@@ -191,7 +202,7 @@ export function TeamReplyDraft({
                   className="messenger-solid"
                   disabled={pending || !!stale || !edit.text.trim()}
                 >
-                  {gt("Save")}
+                  {gt("Save draft")}
                 </button>
               </div>
             </form>

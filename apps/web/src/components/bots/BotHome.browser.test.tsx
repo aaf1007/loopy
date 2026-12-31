@@ -5560,14 +5560,18 @@ it("keeps a Home team reply private and refuses to overwrite a newer edit from a
   await act(() => show(saved));
   await expect.element(page.getByText("Private draft")).toBeVisible();
   await button("Edit").click();
-  const edit = page.getByRole("dialog", { name: "Edit draft" });
+  const edit = page.getByRole("dialog", { name: "Edit reply" });
+  await expect.element(edit.getByText("Loopy · Snoodle")).toBeVisible();
+  await expect
+    .element(edit.getByText("This draft stays in Loopy. Saving won’t send it."))
+    .toBeVisible();
   await edit.getByRole("textbox").fill("My local edit.");
   const newer = {
     ...done,
     replyDraft: { revision: 2, discarded: false, text: "Edited on my phone." },
   };
   await act(() => show(newer));
-  await expect.element(edit.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect.element(edit.getByRole("button", { name: "Save draft" })).toBeDisabled();
   await expect.element(edit.getByRole("textbox")).toHaveValue("My local edit.");
   await edit.getByRole("button", { name: "Cancel" }).click();
   await button("Discard").click();
