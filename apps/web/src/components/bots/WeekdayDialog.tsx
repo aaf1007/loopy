@@ -22,7 +22,7 @@ import { isElectron } from "~/env";
 import { isMacPlatform } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { MiddleTruncate } from "../ui/middle-truncate";
+import { WeekdayChoices, weekdayAppName } from "./WeekdayChoices";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { BotAvatar } from "./BotAvatar";
@@ -168,10 +168,9 @@ function Settings({
   const missing =
     sources.some((s) => !options.some((o) => sameWeekdaySource(o.ref, s))) ||
     projectIds.some((id) => !projects.some((p) => p.id === id));
-  const appName = (kind: "mail" | "calendar") => (kind === "mail" ? "Gmail" : "Google Calendar");
   const names = [
-    sources.some((s) => s.kind === "mail") && appName("mail"),
-    sources.some((s) => s.kind === "calendar") && appName("calendar"),
+    sources.some((s) => s.kind === "mail") && weekdayAppName("mail"),
+    sources.some((s) => s.kind === "calendar") && weekdayAppName("calendar"),
     projectIds.length > 0 && gt("Project activity"),
   ].filter(Boolean);
   const active = plan?.state === "active";
@@ -223,56 +222,19 @@ function Settings({
         {choose ? (
           <>
             <h3>{gt("Sources")}</h3>
-            {options.length > 0 && (
-              <div className="profile-card">
-                {options.map(({ ref, account }) => (
-                  <MessengerSwitch
-                    key={ref.key}
-                    label={appName(ref.kind)}
-                    detail={account}
-                    checked={sources.some((s) => sameWeekdaySource(s, ref))}
-                    change={(enabled) => {
-                      const others = sources.filter((s) => s.kind !== ref.kind);
-                      setSources(enabled ? [...others, ref] : others);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="profile-card">
-              <h3 className="px-2.5">{gt("Project activity")}</h3>
-              {projects.map((p) => (
-                <MessengerSwitch
-                  key={p.id}
-                  label={p.title}
-                  detail={
-                    <>
-                      <span className="sr-only">{p.workspaceRoot}</span>
-                      <MiddleTruncate value={p.workspaceRoot} className="flex" aria-hidden="true" />
-                    </>
-                  }
-                  checked={projectIds.includes(p.id)}
-                  disabled={projectIds.length >= 12 && !projectIds.includes(p.id)}
-                  change={(enabled) =>
-                    setProjects(
-                      enabled ? [...projectIds, p.id] : projectIds.filter((id) => id !== p.id),
-                    )
-                  }
-                />
-              ))}
-              {!projects.length && (
-                <button
-                  className="messenger-list-item"
-                  type="button"
-                  onClick={() => {
-                    close();
-                    openCommandPalette({ open: "add-project" });
-                  }}
-                >
-                  {gt("Add project")}
-                </button>
-              )}
-            </div>
+            <WeekdayChoices
+              options={options}
+              sources={sources}
+              setSources={setSources}
+              projects={projects}
+              projectIds={projectIds}
+              setProjects={setProjects}
+              paths
+              addProject={() => {
+                close();
+                openCommandPalette({ open: "add-project" });
+              }}
+            />
             <button
               className="messenger-list-item"
               type="button"
