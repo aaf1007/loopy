@@ -1093,6 +1093,7 @@ it.effect(
     Effect.gen(function* () {
       const methods = [
         WS_METHODS.botsSideCheck,
+        WS_METHODS.botsResumeAssignment,
         WS_METHODS.botsSidePost,
         WS_METHODS.botsSideFeed,
         WS_METHODS.botsSideShare,
@@ -1140,6 +1141,7 @@ it.effect(
         ),
         group.toLayerHandler(WS_METHODS.botsSideShare, () => Effect.void),
         group.toLayerHandler(WS_METHODS.botsSideCheck, () => Effect.succeed(row)),
+        group.toLayerHandler(WS_METHODS.botsResumeAssignment, () => Effect.void),
         group.toLayerHandler(WS_METHODS.botsSidePost, () => Effect.succeed(row)),
         group.toLayerHandler(WS_METHODS.botsSideFeed, () =>
           Stream.succeed({ messages: [row], access: { mode: "progress" as const, turn: null } }),
@@ -1161,6 +1163,12 @@ it.effect(
         const client = yield* RpcTest.makeClient(group).pipe(
           Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
         );
+        const resume = client[WS_METHODS.botsResumeAssignment]({
+          target,
+          pausedRunId: target.runId,
+        });
+        if (missing === null) yield* resume;
+        else expect(yield* resume.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
         const check = client[WS_METHODS.botsSideCheck]({
           target,
           id: input.id,

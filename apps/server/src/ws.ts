@@ -2515,6 +2515,8 @@ export const layerWsRpc = (
         [WS_METHODS.botsWrite]: (input) => bots.write(input),
         [WS_METHODS.botsSideFeed]: (target) =>
           sideChats?.observe(target) ?? Stream.fail(sideUnavailable()),
+        [WS_METHODS.botsResumeAssignment]: (request) =>
+          sideChats?.resume(request) ?? Effect.fail(sideUnavailable()),
         [WS_METHODS.botsSideCheck]: (request) =>
           sideChats?.check(request) ?? Effect.fail(sideUnavailable()),
         [WS_METHODS.botsSidePost]: ({ target, input }) =>
@@ -3957,6 +3959,7 @@ export const layer = Layer.unwrap(
       history: sideHistory,
       live: yield* LiveAssignment.make,
       currentCheck: yield* AssignmentCheck.make,
+      resumeGuard: yield* AssignmentCheck.resumeGuard,
       launcher: {
         dispatch: (yield* ThreadManagementService.ThreadManagementService).dispatch,
         prepareRun: (yield* ThreadLaunchService.ThreadLaunchService).prepareRun,

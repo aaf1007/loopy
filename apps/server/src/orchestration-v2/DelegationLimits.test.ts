@@ -864,6 +864,74 @@ it.effect.each([true, false])("resumes the original worker once with checkout re
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
+it.effect.each(["ready", "preparing", "disabled"] as const)(
+  "checks the current worker and checkout before resuming a %s assignment",
+  (state) =>
+    Effect.gen(function* () {
+      const { bots, history, target, before, threadId, childThreadId, lead, scout, snapshot } =
+        yield* sideFixture();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const pausedRunId = before[1]!.runs[0]!.id;
+      if (state !== "preparing") {
+        yield* engine.dispatch({
+          type: "thread.metadata.update",
+          commandId: CommandId.make("choose-branch"),
+          threadId: childThreadId,
+          worktreePath: "/test/scout",
+          branch: "loopy/check",
+        });
+        yield* engine.dispatch({
+          type: "prepared-run.release",
+          commandId: CommandId.make("ready"),
+          threadId: childThreadId,
+          runId: pausedRunId,
+        });
+      }
+      yield* endRun(childThreadId, state === "preparing" ? "cancelled" : "interrupted");
+      yield* awaitEnded(threadId, childThreadId);
+      const prepared: RunId[] = [];
+      let matching = false;
+      const chats = AssignmentChats.make({
+        history,
+        bots,
+        engine,
+        settings: {
+          getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+          streamChanges: Stream.empty,
+        },
+        generation: {},
+        resumeGuard: (cwd, branch, base) => {
+          assert.equal(cwd, "/test/scout");
+          assert.equal(branch, "loopy/check");
+          assert.equal(base, target.assignment.sourceRevision);
+          return Effect.succeed(matching);
+        },
+        launcher: {
+          dispatch: engine.dispatch,
+          prepareRun: ({ runId }) =>
+            Effect.sync(() => {
+              prepared.push(runId);
+            }),
+        },
+      });
+      const resume = chats.resume({ target, pausedRunId });
+      if (state === "disabled") {
+        yield* bots.write({ ...scout, type: "enable", enabled: false, leadId: lead.id });
+        assert.equal((yield* Effect.flip(resume)).code, "disabled");
+        assert.lengthOf((yield* snapshot())[1]!.runs, 1);
+        return;
+      }
+      if (state === "ready") {
+        assert.equal((yield* Effect.flip(resume)).code, "conflict");
+        matching = true;
+      }
+      yield* resume;
+      const [, child] = yield* snapshot();
+      assert.lengthOf(child!.runs, 2);
+      assert.deepEqual(prepared, state === "preparing" ? [child!.runs[1]!.id] : []);
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
 const finishAssignment = Effect.fnUntraced(function* () {
   const side = yield* sideFixture();
   const { threadId, childThreadId, before } = side;

@@ -113,6 +113,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsWrite]: AuthProvidersManageScope,
   [WS_METHODS.botsSideFeed]: AuthProvidersManageScope,
   [WS_METHODS.botsSideCheck]: AuthProvidersManageScope,
+  [WS_METHODS.botsResumeAssignment]: AuthProvidersManageScope,
   [WS_METHODS.botsSidePost]: AuthProvidersManageScope,
   [WS_METHODS.botsSideShare]: AuthProvidersManageScope,
   [WS_METHODS.botsSession]: AuthProvidersManageScope,
@@ -188,7 +189,7 @@ export function clientRpcRequiredScopes(
       AuthPreviewOperateScope,
     ];
   }
-  if (method === WS_METHODS.botsSideCheck) {
+  if (method === WS_METHODS.botsSideCheck || method === WS_METHODS.botsResumeAssignment) {
     return [
       AuthProvidersManageScope,
       AuthOrchestrationReadScope,

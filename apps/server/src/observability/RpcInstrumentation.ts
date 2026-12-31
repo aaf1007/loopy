@@ -140,6 +140,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsLastTurn]: "bots",
   [WS_METHODS.botsSideFeed]: "bots",
   [WS_METHODS.botsSideCheck]: "bots",
+  [WS_METHODS.botsResumeAssignment]: "bots",
   [WS_METHODS.botsSidePost]: "bots",
   [WS_METHODS.botsSideShare]: "bots",
   [WS_METHODS.botsSession]: "bots",

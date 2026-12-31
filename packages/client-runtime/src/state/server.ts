@@ -2098,6 +2098,10 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.botsSideFeed,
       idleTtlMs: 0,
     }),
+    botsResumeAssignment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:resumeAssignment",
+      tag: WS_METHODS.botsResumeAssignment,
+    }),
     botsSideCheck: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:bots:sideCheck",
       tag: WS_METHODS.botsSideCheck,

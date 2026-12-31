@@ -26,6 +26,7 @@ import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLe
 import {
   AssignmentChat,
   FollowUpCheck,
+  ResumeAssignment,
   SideInput,
   BotSessionRequest,
   BotSessionResult,
@@ -779,6 +780,7 @@ export const WS_METHODS = {
   botsLastTurn: "bots.lastTurn",
   botsSideFeed: "bots.sideFeed",
   botsSideCheck: "bots.sideCheck",
+  botsResumeAssignment: "bots.resumeAssignment",
   botsSidePost: "bots.sidePost",
   botsSideShare: "bots.sideShare",
   botsSession: "bots.session",
@@ -2750,6 +2752,11 @@ const WsBotsSideFeedRpc = Rpc.make(WS_METHODS.botsSideFeed, {
   stream: true,
   error: BotRpcError,
 });
+const WsBotsResumeAssignmentRpc = Rpc.make(WS_METHODS.botsResumeAssignment, {
+  payload: ResumeAssignment,
+  success: Schema.Void,
+  error: BotRpcError,
+});
 const WsBotsSideCheckRpc = Rpc.make(WS_METHODS.botsSideCheck, {
   payload: FollowUpCheck,
   success: SideExchange,
@@ -3085,6 +3092,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSideFeedRpc,
   WsBotsSidePostRpc,
   WsBotsSideCheckRpc,
+  WsBotsResumeAssignmentRpc,
   WsBotsSideShareRpc,
   WsBotsSessionRpc,
   WsStudioListRpc,

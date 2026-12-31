@@ -221,6 +221,29 @@ export const make = Effect.gen(function* () {
   return (target: AssignmentChat) => current(store, git, target);
 });
 
+export const resumeGuard = Effect.gen(function* () {
+  const git = yield* GitVcsDriver.pipe(Effect.provide(gitLayer));
+  return Effect.fn("AssignmentCheck.resumeGuard")(
+    function* (cwd: string, branch: string, base: string) {
+      const operation = "AssignmentCheck.resume";
+      const current = yield* git.execute({
+        operation,
+        cwd,
+        args: ["symbolic-ref", "--short", "HEAD"],
+      });
+      if (current.stdout.trim() !== branch) return false;
+      const result = yield* git.execute({
+        operation,
+        cwd,
+        args: ["merge-base", "--is-ancestor", base, "HEAD"],
+        allowNonZeroExit: true,
+      });
+      return result.exitCode === 0;
+    },
+    Effect.orElseSucceed(() => false),
+  );
+});
+
 export type Launcher = Pick<ThreadManagementService["Service"], "dispatch"> &
   Pick<ThreadLaunchService["Service"], "prepareRun">;
 

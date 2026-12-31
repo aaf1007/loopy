@@ -1,5 +1,7 @@
 import {
   CommandId,
+  assignmentChatKey,
+  type ResumeAssignment,
   TurnItemId,
   type ShareSideMessage,
   type FollowUpCheck,
@@ -41,9 +43,11 @@ export function make({
   generation,
   live,
   currentCheck,
+  resumeGuard,
   launcher,
 }: {
   launcher?: AssignmentCheck.Launcher;
+  resumeGuard?: Effect.Success<typeof AssignmentCheck.resumeGuard>;
   currentCheck?: Effect.Success<typeof AssignmentCheck.make>;
   live?: Effect.Success<typeof LiveAssignment.make>;
   engine: Pick<
@@ -181,6 +185,53 @@ export function make({
     );
   };
 
+  const resume = Effect.fn("AssignmentChats.resume")(function* (request: ResumeAssignment) {
+    const { target, pausedRunId } = request;
+    const { task } = yield* verify(target);
+    const pause = task.botPause;
+    if (!launcher || !task.modelSelection || pause?.runId !== pausedRunId) return yield* denied();
+    const conflict = () =>
+      new BotError({
+        code: "conflict",
+        message: "This assignment or its checkout has changed. Open the task to review it.",
+      });
+    if (
+      pause.worktreePath &&
+      (!resumeGuard ||
+        !pause.branch ||
+        !(yield* resumeGuard(pause.worktreePath, pause.branch, target.assignment.sourceRevision)))
+    )
+      return yield* conflict();
+    const commandId = CommandId.make("resume:" + assignmentChatKey(target) + ":" + pausedRunId);
+    const { modelSelection } = task;
+    return yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        const result = yield* launcher
+          .dispatch({
+            type: "bot.assignment.resume",
+            commandId,
+            threadId: target.threadId,
+            request,
+            modelSelection,
+          })
+          .pipe(Effect.mapError(conflict));
+        if (result.replayed) return;
+        const created = result.storedEvents.find(
+          ({ event }) => event.type === "run.created",
+        )?.event;
+        if (created?.type !== "run.created" || created.threadId !== target.childThreadId)
+          return yield* conflict();
+        if (created.payload.workspacePreparation) {
+          yield* launcher.prepareRun({
+            commandId,
+            threadId: target.childThreadId,
+            runId: created.payload.id,
+          });
+        }
+      }),
+    );
+  });
+
   const share = Effect.fn("AssignmentChats.share")(function* ({
     target,
     id,
@@ -304,5 +355,5 @@ export function make({
     );
     return Stream.zipLatestWith(updates, transcript, (access, messages) => ({ access, messages }));
   };
-  return { post, observe, share, check };
+  return { post, observe, share, check, resume };
 }
