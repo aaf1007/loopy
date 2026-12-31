@@ -822,3 +822,89 @@ it.live(
       }).pipe(Effect.provide(botLayer(root)));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live("binds mixed briefs to a single lead and checks the coding conversation", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const personal = yield* bots.write({
+        type: "create",
+        profile: { ...base, name: "Loopy", kind: "bot" },
+      });
+      const lead = yield* bots.write({
+        type: "create",
+        profile: { ...base, name: "Bolt", kind: "coding" },
+      });
+      const add = (owner: BotWriteResult, kind: "coding" | "bot") =>
+        bots.write({
+          type: "addTeammate",
+          lead: owner,
+          role: "Inspect",
+          profile: { ...base, kind, memoryMode: "manual", name: kind === "bot" ? "Echo" : "Scout" },
+        });
+      const own = yield* add(lead, "coding");
+      const other = yield* add(personal, "coding");
+      const writer = yield* add(lead, "bot");
+      const personalWriter = yield* add(personal, "bot");
+      const brief = (member: BotWriteResult) => ({ member, text: "What happened?" });
+      const parent = thread({ ...lead, projectId, home: false }, "coding");
+      const request = {
+        lead,
+        threadId: parent.id,
+        projectId,
+        draft: false,
+        briefs: [brief(own), brief(writer)],
+      };
+      const home = {
+        ...request,
+        lead: personal,
+        threadId: null,
+        briefs: [brief(other), brief(personalWriter)],
+      };
+      assert.deepEqual(
+        (yield* bots.teamRoster(request, parent)).members.map((item) => item.id),
+        [own.id, writer.id],
+      );
+      assert.deepEqual(
+        (yield* bots.teamRoster(home, null)).members.map((item) => item.id),
+        [other.id, personalWriter.id],
+      );
+      assert.isDefined(
+        yield* bots.teamRoster({ ...home, projectId: null, briefs: [brief(personalWriter)] }, null),
+      );
+      assert.isDefined(yield* bots.teamRoster({ ...request, draft: true }, null));
+      const fails = (effect: ReturnType<typeof bots.teamRoster>) =>
+        Effect.map(Effect.flip(effect), (error) => error.code);
+      for (const changed of [
+        { ...request, projectId: otherId },
+        { ...request, threadId: null },
+        { ...request, briefs: [brief(other)] },
+        { ...request, briefs: [{ ...brief(writer), file: "index.ts" }] },
+      ])
+        assert.strictEqual(yield* fails(bots.teamRoster(changed, parent)), "denied");
+      for (const changed of [
+        { ...home, briefs: [brief(own)] },
+        { ...home, lead: own },
+        { ...home, projectId: null },
+      ])
+        assert.strictEqual(yield* fails(bots.teamRoster(changed, null)), "denied");
+      assert.strictEqual(yield* fails(bots.teamRoster(request, null)), "denied");
+      assert.strictEqual(
+        yield* fails(
+          bots.teamRoster(request, { ...parent, bot: { ...parent.bot, connectorAccess: "none" } }),
+        ),
+        "denied",
+      );
+      const disabled = yield* bots.write({
+        type: "enable",
+        leadId: lead.id,
+        ...own,
+        enabled: false,
+      });
+      assert.strictEqual(yield* fails(bots.teamRoster(request, parent)), "disabled");
+      yield* bots.write({ type: "enable", leadId: lead.id, ...disabled, enabled: true });
+      assert.strictEqual(yield* fails(bots.teamRoster(request, parent)), "conflict");
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

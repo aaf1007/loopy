@@ -6,6 +6,8 @@ import {
   type BotBinding,
   BotAssignment,
   type TeamMemberRef,
+  type TeamRequest,
+  isListedThreadLineage,
   isCodingAgent,
   type BotConnectorTest,
   type BotDirectory,
@@ -396,6 +398,67 @@ const make = Effect.gen(function* () {
       return yield* invalid("This bot already has a Home chat. Open it from Bots.");
     return { ...input.selection, projectId: input.projectId, revision: profile.revision };
   });
+  const teamRoster = Effect.fn("BotService.teamRoster")(function* (
+    request: Pick<TeamRequest, "lead" | "threadId" | "projectId" | "draft" | "briefs">,
+    thread: BotThread | null,
+  ) {
+    const lead = yield* scopedProfile(request.lead.id);
+    yield* requireEnabled(lead);
+    if (!acceptsWorkRevision(lead, request.lead.revision)) return yield* conflict();
+    if (request.threadId === null) {
+      if (thread || isCodingAgent(lead)) return yield* denied();
+    } else {
+      if (!isCodingAgent(lead) || !request.projectId || (!thread && !request.draft))
+        return yield* denied();
+      if (
+        thread &&
+        (thread.id !== request.threadId ||
+          thread.bot?.id !== lead.id ||
+          thread.bot.home ||
+          thread.bot.leadId ||
+          thread.botAssignment ||
+          thread.bot.connectorAccess === "none" ||
+          thread.deletedAt ||
+          thread.archivedAt ||
+          !isListedThreadLineage(thread.lineage) ||
+          thread.projectId !== request.projectId ||
+          thread.bot.projectId !== request.projectId)
+      )
+        return yield* denied();
+    }
+
+    const members = yield* Effect.forEach(request.briefs, (brief) =>
+      Effect.gen(function* () {
+        const profile = yield* scopedProfile(brief.member.id, lead.id);
+        yield* requireEnabled(profile);
+        if (
+          !profile.kind ||
+          !profile.membership ||
+          profile.grants.length ||
+          profile.autoDelegate ||
+          (profile.kind === "bot" && brief.file !== undefined) ||
+          (profile.kind === "coding" && !request.projectId)
+        )
+          return yield* denied();
+        if (!acceptsWorkRevision(profile, brief.member.revision)) return yield* conflict();
+        return {
+          ...brief.member,
+          name: profile.name,
+          kind: profile.kind,
+          role: profile.membership.role,
+        };
+      }),
+    );
+    if (
+      !thread &&
+      !request.threadId &&
+      request.projectId &&
+      !members.some((member) => member.kind === "coding")
+    )
+      return yield* denied();
+    return { leadName: lead.name, members };
+  });
+
   const assignmentTarget = Effect.fn("BotService.assignmentTarget")(function* ({
     parent,
     teammate,
@@ -674,6 +737,7 @@ const make = Effect.gen(function* () {
     automaticTarget,
     requireAssignment,
     requireCodingLead,
+    teamRoster,
     prepareTurn,
     tools,
     call,
