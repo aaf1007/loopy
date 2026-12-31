@@ -23,6 +23,7 @@ import {
 } from "../ui/dialog";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
+import { MemberForm } from "./MemberForm";
 import { CreateAssistant } from "./CreateAssistant";
 import { BotTeam } from "./BotTeam";
 import { Switch } from "../ui/switch";
@@ -101,7 +102,10 @@ export default function BotDialog({ target: requested, close }: Props) {
         if (!open) close();
       }}
     >
-      <DialogPopup variant="conversation" className={target.details ? undefined : "max-w-xl"}>
+      <DialogPopup
+        variant={target.docked ? "messenger" : "conversation"}
+        className={target.details || target.docked ? undefined : "max-w-xl"}
+      >
         {target.teamFor && lead && directory.manage ? (
           <BotTeam target={target} lead={lead} members={directory.data?.teammates ?? []} />
         ) : target.details ? (
@@ -287,10 +291,9 @@ function BotEditor({
   const lead = directory.bots.find((bot) => bot.id === target.memberOf && bot.enabled);
   const [roleEdit, setRoleEdit] = useState<{ initial: string; value: string } | null>(null);
   const originalRole = document?.membership?.role ?? "";
-  const role = roleEdit?.value ?? originalRole;
   const changed = edits || roleEdit;
   const teammates =
-    !lead || document || changed
+    !lead || document || (changed && !target.docked)
       ? []
       : ([
           {
@@ -331,7 +334,7 @@ function BotEditor({
     else close();
   }
   const supportsRoles = environment?.serverConfig?.environment?.capabilities.botProjectChats;
-  const [choice, setChoice] = useState<BotKind>(draftId ? "coding" : "bot");
+  const [choice, setChoice] = useState<BotKind>(draftId || target.docked ? "coding" : "bot");
   const kind = document
     ? document.kind
     : !supportsRoles
@@ -341,8 +344,19 @@ function BotEditor({
         : starter === "loopy"
           ? "bot"
           : choice;
+  const role =
+    roleEdit?.value ??
+    (target.docked && !document
+      ? kind === "coding"
+        ? gt("Code review")
+        : gt("Writing")
+      : originalRole);
   const saved = starter && !document ? starters[starter] : profileOf(document);
-  const profile = edits?.profile ?? saved;
+  const profile =
+    edits?.profile ??
+    (target.docked && !document
+      ? ({ ...saved, avatar: "Sunny", character: { face: "Nova", color: "#726ef1" } } as const)
+      : saved);
   const stale =
     (edits && JSON.stringify(edits.base) !== JSON.stringify(saved)) ||
     (roleEdit && originalRole !== roleEdit.initial);
@@ -355,7 +369,7 @@ function BotEditor({
   function change(patch: Partial<BotProfile>) {
     write.reset();
     setEdits((prior) => {
-      const updated = { ...(prior?.profile ?? saved), ...patch };
+      const updated = { ...(prior?.profile ?? profile), ...patch };
       if (patch.avatar && !patch.character) delete updated.character;
       return { base: prior?.base ?? saved, profile: updated };
     });
@@ -401,6 +415,34 @@ function BotEditor({
       await openHome(bot);
       if (starter === "loopy") openBrief({ environmentId, botId: bot.id });
     }
+  }
+  if (target.docked && lead && kind) {
+    return (
+      <MemberForm
+        target={target}
+        lead={lead}
+        members={directory.teammates ?? []}
+        profile={profile}
+        templates={teammates}
+        kind={kind}
+        role={role}
+        change={change}
+        choose={(kind, role) => {
+          if (!document) setChoice(kind);
+          setRoleEdit({ initial: roleEdit?.initial ?? originalRole, value: role });
+        }}
+        stale={!!stale}
+        reload={() => {
+          setEdits(null);
+          setRoleEdit(null);
+          write.reset();
+        }}
+        error={write.error}
+        busy={write.saving}
+        close={done}
+        save={() => void submit()}
+      />
+    );
   }
   const host = environment?.label ?? environmentId;
   return (

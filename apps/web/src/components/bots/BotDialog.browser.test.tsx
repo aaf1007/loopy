@@ -395,6 +395,51 @@ it.each(["bot", "coding"] as const)(
   },
 );
 
+it("keeps the starter identity private and rejects duplicate names on this team", async () => {
+  await setup(null);
+  const lead = {
+    ...bot,
+    name: "Bolt",
+    pending: 0,
+    toolCount: 1,
+    needsReview: false,
+    homeThreadId: null,
+  };
+  const scout = {
+    ...lead,
+    name: "Scout",
+    id: "d776f57d-25db-4eb7-a1fd-ef3b3fcc0328",
+    membership: { leadId: lead.id, role: "Testing" },
+  };
+  state.directory = { connectors: [], bots: [lead], teammates: [scout] };
+  await using _screen = await renderDialog({ environmentId, memberOf: lead.id, docked: true });
+  const form = dialog();
+  await expect.element(form.getByRole("button", { name: /^Scout ·/ })).not.toBeInTheDocument();
+  await form.getByRole("button", { name: "Next character" }).click();
+  await form.getByLabelText("Name").fill("sCOUt");
+  await form.getByLabelText("Instructions").fill("Review the change.");
+  await form.getByRole("button", { name: "Add teammate" }).click();
+  await expect
+    .element(form.getByRole("alert"))
+    .toHaveTextContent("That name is taken on this team.");
+  expect(state.save).not.toHaveBeenCalled();
+  await form.getByLabelText("Name").fill("Oak");
+  await form.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: "Testing" }).click();
+  await save("Add teammate");
+  expect(state.save.mock.lastCall![0]).toMatchObject({
+    type: "addTeammate",
+    role: "Testing",
+    profile: {
+      kind: "coding",
+      name: "Oak",
+      character: { face: "Bloom" },
+      grants: [],
+      memoryMode: "manual",
+    },
+  });
+});
+
 it("lists only this lead's team and removes a specific identity reversibly", async () => {
   await setup(null);
   const lead = {
@@ -447,7 +492,7 @@ it.each([
     connectors: [],
     bots: [{ ...bot, pending: 0, toolCount: 0, needsReview: false, homeThreadId: null }],
   };
-  await using _screen = await renderDialog({ environmentId, memberOf: bot.id });
+  await using _screen = await renderDialog({ environmentId, memberOf: bot.id, docked: true });
   await dialog()
     .getByRole("button", { name: new RegExp("^" + name + " · ") })
     .click();

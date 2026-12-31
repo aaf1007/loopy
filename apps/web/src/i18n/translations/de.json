@@ -14305,5 +14305,18 @@
   "cc8e8ffe6af24dc3": "Nur {owner} kann diese Notiz in {project} verwenden.",
   "da33dbd573906eaa": "Nur {owner} kann diese Notiz verwenden.",
   "130156d330186ee1": "Gib zuerst eine Notiz ein.",
-  "59482661ee640193": "Notiz speichern"
+  "59482661ee640193": "Notiz speichern",
+  "479381a0da261d9d": "Code-Review",
+  "8da6072f5854cc90": "Umsetzung",
+  "1738f499d0c9cf60": "Recherche",
+  "7bed7d3fbf638c3e": "Planung",
+  "4162df83aa7926d6": "Teammitglied bearbeiten",
+  "c88e18f43811242c": "Zum Team von {name} hinzufügen",
+  "25394522451af643": "Nur für {name}. Startet mit eigenem Gedächtnis, eigenen Chats und App-Berechtigungen.",
+  "a92d7796537e1982": "Nächste Figur",
+  "4e63058368ea0a85": "z. B. Scout",
+  "2c6910603af64291": "z. B. Echo",
+  "a31da0ce820c3152": "Was soll dieses Teammitglied tun?",
+  "e092b355d28ff9d9": "Gib einen Namen, eine Rolle und Anweisungen ein.",
+  "22649b611da0fcb0": "Dieser Name ist im Team schon vergeben."
 }

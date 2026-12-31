@@ -14312,5 +14312,18 @@
   "cc8e8ffe6af24dc3": "Bara {owner} kan använda anteckningen i {project}.",
   "da33dbd573906eaa": "Bara {owner} kan använda anteckningen.",
   "130156d330186ee1": "Skriv en anteckning först.",
-  "59482661ee640193": "Spara anteckning"
+  "59482661ee640193": "Spara anteckning",
+  "479381a0da261d9d": "Kodgranskning",
+  "8da6072f5854cc90": "Implementering",
+  "1738f499d0c9cf60": "Research",
+  "7bed7d3fbf638c3e": "Planering",
+  "4162df83aa7926d6": "Redigera teammedlem",
+  "c88e18f43811242c": "Lägg till i {name}s team",
+  "25394522451af643": "Bara för {name}. Börjar med eget minne, egna chattar och egna appbehörigheter.",
+  "a92d7796537e1982": "Nästa figur",
+  "4e63058368ea0a85": "t.ex. Scout",
+  "2c6910603af64291": "t.ex. Echo",
+  "a31da0ce820c3152": "Vad ska den här teammedlemmen göra?",
+  "e092b355d28ff9d9": "Ange namn, roll och instruktioner.",
+  "22649b611da0fcb0": "Namnet används redan i teamet."
 }

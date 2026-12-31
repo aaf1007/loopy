@@ -14300,5 +14300,18 @@
   "cc8e8ffe6af24dc3": "Solo {owner} puede usar esta nota en {project}.",
   "da33dbd573906eaa": "Solo {owner} puede usar esta nota.",
   "130156d330186ee1": "Primero escribe una nota.",
-  "59482661ee640193": "Guardar nota"
+  "59482661ee640193": "Guardar nota",
+  "479381a0da261d9d": "Revisión de código",
+  "8da6072f5854cc90": "Implementación",
+  "1738f499d0c9cf60": "Investigación",
+  "7bed7d3fbf638c3e": "Planificación",
+  "4162df83aa7926d6": "Editar miembro del equipo",
+  "c88e18f43811242c": "Añadir al equipo de {name}",
+  "25394522451af643": "Solo para {name}. Empieza con su propia memoria, chats y permisos de aplicaciones.",
+  "a92d7796537e1982": "Siguiente personaje",
+  "4e63058368ea0a85": "p. ej., Scout",
+  "2c6910603af64291": "p. ej., Echo",
+  "a31da0ce820c3152": "¿Qué debe hacer este miembro del equipo?",
+  "e092b355d28ff9d9": "Introduce un nombre, un rol e instrucciones.",
+  "22649b611da0fcb0": "Este equipo ya usa ese nombre."
 }

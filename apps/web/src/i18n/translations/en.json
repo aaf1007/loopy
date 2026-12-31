@@ -14314,5 +14314,18 @@
   "cc8e8ffe6af24dc3": "Only {owner} in {project} can use this note.",
   "da33dbd573906eaa": "Only {owner} can use this note.",
   "130156d330186ee1": "Add a note first.",
-  "59482661ee640193": "Save note"
+  "59482661ee640193": "Save note",
+  "479381a0da261d9d": "Code review",
+  "8da6072f5854cc90": "Implementation",
+  "1738f499d0c9cf60": "Research",
+  "7bed7d3fbf638c3e": "Planning",
+  "4162df83aa7926d6": "Edit teammate",
+  "c88e18f43811242c": "Add to {name}’s team",
+  "25394522451af643": "Only for {name}. Starts with its own memory, chats and app permissions.",
+  "a92d7796537e1982": "Next character",
+  "4e63058368ea0a85": "e.g. Scout",
+  "2c6910603af64291": "e.g. Echo",
+  "a31da0ce820c3152": "What should this teammate do?",
+  "e092b355d28ff9d9": "Enter a name, role and instructions.",
+  "22649b611da0fcb0": "That name is taken on this team."
 }

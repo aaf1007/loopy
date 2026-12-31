@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
-import { UploadIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, UploadIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "~/modelSelection";
@@ -58,6 +58,7 @@ export function BotModelPicker({
   selection,
   tools,
   repairModels,
+  messenger,
   choose,
 }: {
   environmentId: EnvironmentId;
@@ -65,19 +66,24 @@ export function BotModelPicker({
   selection: ModelSelection | null;
   tools: boolean;
   repairModels?: readonly ProviderInstanceEntry[];
+  messenger?: boolean;
   choose: (value: ModelSelection | null) => void;
 }) {
   const gt = useGT();
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const label = repairModels ? gt("Worker model") : gt("Model for new chats");
+  const label = messenger
+    ? gt("Provider")
+    : repairModels
+      ? gt("Worker model")
+      : gt("Model for new chats");
   const entries = repairModels ?? providerInstanceEntriesFor(providers, settings, projectId);
   const selected = entries.find((entry) => entry.instanceId === selection?.instanceId);
   const active = selected ?? entries[0];
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Label>{label}</Label>
+      {messenger ? <div className="messenger-field w-full">{label}</div> : <Label>{label}</Label>}
       {active ? (
         <ProviderModelPicker
           environmentId={environmentId}
@@ -93,6 +99,11 @@ export function BotModelPicker({
           )}
           isComposerOwned={false}
           triggerAriaLabel={label}
+          {...(messenger && {
+            triggerSuffix: <ChevronDownIcon size={14} className="shrink-0 text-(--chat-sub)" />,
+            triggerClassName:
+              "h-10 flex-1 text-start max-w-none sm:max-w-none bg-(--chat-field) rounded-xl px-3 text-sm font-normal text-(--chat-ink)",
+          })}
           {...(!selection && {
             triggerLabel: repairModels ? gt("Choose a model") : gt("Chat default"),
           })}
