@@ -852,3 +852,89 @@ it.effect(
       assert.equal((yield* Effect.flip(chats.share(share))).code, "disabled");
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
+
+it.effect.each(["direct", "queued"] as const)(
+  "rotates the coding session once before the %s turn without replacing private workers",
+  (mode) =>
+    Effect.gen(function* () {
+      const { before, threadId, target, snapshot, history, input } = yield* sideFixture();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const initial = before[0]!;
+      const run = initial.runs[0]!;
+      const provider = initial.providerThreads.find((row) => row.id === run.providerThreadId)!;
+      assert.equal(run.botSession?.leadId, target.assignment.lead.id);
+      yield* history.reserve(target, input);
+      yield* history.finish(target, input.id, { type: "answer", text: "Private answer." });
+      if (mode === "queued")
+        yield* followUp(threadId, threadId, "queued", {
+          createdBy: "user",
+          creationSource: "web",
+          dispatchMode: { type: "queue_after_active" },
+        });
+      const now = yield* DateTime.now;
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("usage"),
+            type: "provider-thread.updated",
+            threadId,
+            occurredAt: now,
+            providerInstanceId: instanceId,
+            payload: {
+              ...provider,
+              contextUsage: { usedTokens: 31_000, maxTokens: 32_000 },
+              updatedAt: now,
+            },
+          },
+          {
+            id: EventId.make("end"),
+            type: "run.updated",
+            threadId,
+            occurredAt: now,
+            runId: run.id,
+            providerInstanceId: instanceId,
+            payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+          },
+        ],
+      });
+      const stream = engine.streamStoredEventsFrom({ threadId, afterSequence: 0 });
+      yield* stream.pipe(
+        Stream.filter(
+          ({ event }) =>
+            event.type === "turn-item.updated" &&
+            event.payload.type === "system_notice" &&
+            !!event.payload.botHandoff,
+        ),
+        Stream.runHead,
+      );
+      if (mode === "direct") yield* send(threadId, "Next");
+      else
+        yield* stream.pipe(
+          Stream.filter(
+            ({ event }) =>
+              event.type === "run.updated" &&
+              event.payload.status === "starting" &&
+              event.runId !== run.id,
+          ),
+          Stream.runHead,
+        );
+      const [lead, child] = yield* snapshot();
+      const notices = lead!.turnItems.filter(
+        (item) => item.type === "system_notice" && item.botHandoff,
+      );
+      assert.lengthOf(notices, 1);
+      const notice = notices[0]!;
+      const handoff = notice.type === "system_notice" ? notice.botHandoff : undefined;
+      assert.equal(handoff?.goal, "start");
+      assert.equal(handoff?.jobs[0]?.id, target.taskId);
+      assert.equal(handoff?.jobs[0]?.state, "working");
+      assert.notInclude(JSON.stringify(handoff), input.text);
+      assert.notInclude(JSON.stringify(handoff), "Private answer.");
+      const next = lead!.runs.at(-1)!;
+      assert.isTrue(next.freshContext);
+      assert.equal(next.botSession?.handoffId, notice.id);
+      assert.notEqual(next.providerThreadId, run.providerThreadId);
+      assert.deepEqual(child, before[1]);
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);

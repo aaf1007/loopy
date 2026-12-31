@@ -206,6 +206,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
+import { codingLead, planCodingSession } from "./CodingSession.ts";
 import { BotService } from "../bots/BotService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
@@ -2076,6 +2077,51 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* eventSink.writeWithEffects({ events: withIds, effects, ...options });
     });
 
+  // All three callers hold the thread lock. A handoff survives a failed start, so a retry
+  // or a late worker completion reuses the same snapshot.
+  const recordSession = Effect.fn("Orchestrator.recordSession")(function* (
+    projection: OrchestrationV2ThreadProjection,
+    trigger: Parameters<typeof planCodingSession>[3],
+  ) {
+    const planned = yield* planCodingSession(
+      projectionStore,
+      providerSessions,
+      projection,
+      trigger,
+    );
+    if (!planned) return;
+    const { notice, recorded } = planned;
+    if (!recorded)
+      yield* writeSystemEvents([
+        {
+          type: "turn-item.updated",
+          threadId: notice.threadId,
+          runId: notice.runId!,
+          occurredAt: notice.updatedAt,
+          payload: notice,
+        },
+      ]);
+    return notice.id;
+  });
+
+  const sessionForStart = Effect.fn("Orchestrator.sessionForStart")(function* (
+    projection: OrchestrationV2ThreadProjection,
+    message: Pick<
+      OrchestrationV2ConversationMessage,
+      "scheduledTaskId" | "idleCompaction" | "workflowScript" | "text" | "attachments"
+    >,
+    clear: boolean,
+  ) {
+    const leadId = codingLead(projection.thread);
+    if (!leadId || message.scheduledTaskId || message.idleCompaction || message.workflowScript)
+      return;
+    const handoffId =
+      clear || projection.runs.some(isActiveRun)
+        ? undefined
+        : yield* recordSession(projection, { kind: "next", message });
+    return { leadId, ...(handoffId && { handoffId }) };
+  });
+
   const completionDeliveryRun = (
     projection: Pick<OrchestrationV2ThreadProjection, "messages" | "runs">,
     delivery: OrchestrationV2DelegatedCompletionDelivery | null | undefined,
@@ -2818,7 +2864,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
       const followsCurrent = followsCurrentConversation(queuedMessage);
-      const freshContext = queuedRun.freshContext === true;
+      const botSession = yield* sessionForStart(
+        projection,
+        queuedMessage,
+        queuedRun.freshContext === true,
+      );
+      const freshContext = queuedRun.freshContext === true || !!botSession?.handoffId;
       // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
       const supersededForkTransfer =
         freshContext && queuedMessage.scheduledTaskId === undefined
@@ -3192,6 +3243,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuePosition: null,
         startedAt: null,
         contextHandoffId: activeHandoff?.id ?? null,
+        ...(botSession && { botSession }),
+        ...(freshContext && { freshContext: true }),
         ...wakeWorkStartedAt(
           projection,
           {
@@ -3238,7 +3291,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ? {}
             : { idleCompaction: queuedMessage.idleCompaction }),
         }),
-        ...(freshContext ? { freshContext: true } : {}),
+        ...(freshContext && !botSession?.handoffId ? { freshContext: true } : {}),
         providerThreadId: queuedProviderThread.id,
         inputIntent: "queued_turn",
         status: "completed",
@@ -7836,7 +7889,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       dispatchMode = { type: "start_immediately" };
     }
-    const freshContext = command.freshContext === true;
+    const requestedFresh = command.freshContext === true;
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
     const continuedRunId =
@@ -7861,7 +7914,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const output = outputSchema === undefined ? {} : { outputSchema };
     if (
-      (freshContext || command.outputSchema !== undefined) &&
+      (requestedFresh || command.outputSchema !== undefined) &&
       (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active")
     ) {
       dispatchMode = { type: "queue_after_active" };
@@ -8016,7 +8069,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const noticeKind = command.notification?.source.kind;
     const commandNotice = noticeKind === "command" && command.creationSource === "server";
     if (
-      !freshContext &&
+      !requestedFresh &&
       // A steer follow-up was declined by the active turn; steering it again loses it.
       command.steerFollowUpOfRunId === undefined &&
       // Steering refuses a command, so a notice that reads like one stays queued.
@@ -8184,6 +8237,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return;
     }
 
+    const botSession = yield* sessionForStart(projection, command, requestedFresh).pipe(
+      mapDispatchError(command),
+    );
+    const freshContext = requestedFresh || !!botSession?.handoffId;
     const activeProviderThread = dispatchProviderThread(
       projection,
       { ...command, delegatedCompletion },
@@ -8727,7 +8784,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     for (const detaching of releasableSessions) {
       if (yield* sessionHasBackgroundWork(detaching, projection.providerThreads)) {
         // A schedule has nobody to wait or press Stop; like a queued fresh start, leave it running.
-        if (freshContext && command.scheduledTaskId !== undefined) continue;
+        if (freshContext && (command.scheduledTaskId !== undefined || botSession?.handoffId))
+          continue;
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -8874,6 +8932,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : {}),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...wakeWorkStartedAt(projection, command),
+        ...(botSession && { botSession }),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
       };
@@ -8960,7 +9019,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         text: dispatchText,
         ...(command.context ? { context: command.context } : {}),
         attachments: command.attachments,
-        ...(freshContext ? { freshContext: true } : {}),
+        ...(freshContext && !botSession?.handoffId ? { freshContext: true } : {}),
         ...(run.contextHandoffId === null ? modelSwitchSince(projection, modelSelection) : {}),
       };
       const preparationTurnItem: OrchestrationV2TurnItem | null =
@@ -17447,6 +17506,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (stored.event.type !== "run.updated") return;
       const threadId = stored.event.threadId;
       const run = stored.event.payload;
+      if (run.botSession && run.status === "completed" && !(yield* awaitsCheckpointCapture(run))) {
+        yield* threadDispatch
+          .withLock(
+            threadId,
+            readCommandProjection(threadId).pipe(
+              Effect.flatMap((projection) =>
+                recordSession(projection, { kind: "completed", sourceRunId: run.id }),
+              ),
+            ),
+          )
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Will retry the session handoff at the next turn", {
+                threadId,
+                cause,
+              }),
+            ),
+          );
+      }
       if (run.delegatedCompletion?.delivery && !isLiveRun(run)) {
         yield* threadDispatch
           .withLock(threadId, offerDelegatedCompletionDelivery(threadId, run.id, "lead-ended"))
