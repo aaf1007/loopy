@@ -207,7 +207,7 @@ const make = Effect.gen(function* () {
     ) {
       yield* store.discardSuggestion(profile.id, change.version);
     }
-    return result;
+    return next.write ? { ...result, noteVersion: next.write.version } : result;
   });
   const saveProfile = Effect.fn("BotService.saveProfile")(function* (
     profile: BotProfile,

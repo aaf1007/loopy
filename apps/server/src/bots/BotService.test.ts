@@ -236,16 +236,20 @@ it.live(
       const original = yield* remember(proposed, proposed.notes[0]!.version, "APP prefix");
       assert.include(yield* prepare, "APP prefix");
       const note = (yield* bots.get(original.id)).notes[0]!;
+      assert.strictEqual(original.noteVersion, note.version);
       assert.strictEqual(note.sourceThreadId, chat.id);
       const edited = yield* remember(original, note.version, "WEB prefix");
       assert.notInclude(yield* prepare, "APP prefix");
       assert.include(yield* prepare, "WEB prefix");
       const latest = (yield* bots.get(edited.id)).notes[0]!;
+      assert.strictEqual(edited.noteVersion, latest.version);
+      assert.notStrictEqual(edited.noteVersion, original.noteVersion);
       const forgotten = yield* bots.write({
         ...edited,
         type: "memory",
         change: { action: "forget", version: latest.version },
       });
+      assert.isUndefined(forgotten.noteVersion);
       assert.notInclude(yield* prepare, "WEB prefix");
       const restored = yield* bots.write({
         ...forgotten,

@@ -495,7 +495,10 @@ export const BotWrite = Schema.Union([
   Schema.Struct({ type: Schema.Literal("disconnect"), ...Revision }),
 ]);
 export type BotWrite = typeof BotWrite.Type;
-export const BotWriteResult = Schema.Struct(Revision);
+export const BotWriteResult = Schema.Struct({
+  ...Revision,
+  noteVersion: Schema.optionalKey(Id),
+});
 export type BotWriteResult = typeof BotWriteResult.Type;
 export const BotTurnQuery = Schema.Struct({ threadId: ThreadId });
 export const BotTurnInfo = Schema.Struct({
