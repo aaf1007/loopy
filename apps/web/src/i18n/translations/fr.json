@@ -3522,7 +3522,6 @@
   "204d173e2d4f54b2": "Créer le bot",
   "09d1f9d71aab9994": "Toutes les discussions avec ce bot",
   "1cf216566c1ee064": "Projet indisponible",
-  "accd1dd1292909bb": "Utilisée au dernier tour",
   "dbe74059772c0f8d": "Cette discussion",
   "78ab7de9eda3da74": "Discussion d’origine",
   "90e19ab2fba5da15": "Restaurer",
@@ -14525,5 +14524,11 @@
   "56945a03fe6d578f": "Vérifier l’e-mail",
   "129d644450e9ec89": "Recherche locale en mémoire",
   "e1c186f41c99ce67": "Recherchez les notes associées en anglais sur {host}. Le premier téléchargement fait 30 Mo. Votre fournisseur de chat reçoit les notes retenues.",
-  "b912bb23b66fa594": "La recherche textuelle a servi au dernier échange car le modèle local était indisponible."
+  "b912bb23b66fa594": "La recherche textuelle a servi au dernier échange car le modèle local était indisponible.",
+  "951b3cad51777e7d": "Règle permanente",
+  "df3279cb1970a060": "Mots en commun",
+  "e24abbb0dd935179": "Alias reconnu",
+  "86bd883f97c62413": "Sens proche",
+  "69160df672abe868": "Vérification enregistrée",
+  "27cfa1ee1723a3b0": "Incluse au dernier échange"
 }

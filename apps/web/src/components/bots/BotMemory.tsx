@@ -76,13 +76,27 @@ export function BotMemory({
   const turn = last.data?.id === document.id ? last.data : null;
   function row(note: BotNote) {
     const pending = note.status === "suggested";
-    const used = turn?.versions.includes(note.version);
+    const included = turn?.versions.includes(note.version);
+    const reason = turn?.matches?.find((match) => match.version === note.version)?.reason;
+    const detail =
+      reason &&
+      {
+        rule: gt("Standing rule"),
+        keyword: gt("Matched words"),
+        alias: gt("Matched an alias"),
+        semantic: gt("Similar meaning"),
+        check: gt("Saved check"),
+      }[reason];
     const { text, projectId, version, sourceThreadId } = note;
     return (
       <li key={version} className="space-y-1.5 border-b py-3 last:border-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="max-w-full truncate font-medium">{projectName(projectId)}</span>
-          {used && <span className="text-primary">{gt("Used last turn")}</span>}
+          {included && (
+            <span className="text-primary">
+              {[gt("Included last turn"), detail].filter(Boolean).join(" · ")}
+            </span>
+          )}
           {sourceThreadId &&
             (sourceThreadId === threadId ? (
               gt("This chat")

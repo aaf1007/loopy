@@ -269,8 +269,16 @@ With **Suggest memories** on, Scout can propose notes for review in Codex or Cla
 Read the text and scope before choosing **Remember**. You can also edit or dismiss the
 suggestion. Turn off suggestions to keep notes entirely manual.
 
-**Used last turn** marks the notes Loopy supplied to the model. Longer notes are easier to
-find when the question includes a term from the note. **Forget** removes a note from future
+Open a saved note to see **Included last turn** and why Loopy selected it. The label shows
+what Loopy added to the context. It can’t tell you which facts influenced the answer.
+
+By default Loopy looks for matching words. In the bot’s **Memory** settings, turn on
+**Local memory search** to look for similar meanings in English when no words match.
+The first download on that host is about 30 MB. Search runs on the host. Bots can share
+the downloaded model, but each one searches only its own notes. If the model is unavailable,
+Loopy still searches by text. Turn the setting off to use text alone.
+
+**Forget** removes a note from future
 recall. You can restore it or an earlier version from **Forgotten notes and earlier versions**.
 Previous messages and information already sent to a provider remain in those conversations.
 Start a new chat if you need a clean history.

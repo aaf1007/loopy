@@ -1170,7 +1170,17 @@ it.each([false, true])(
         ...lead,
         localSearch: enabled,
         memoryMode: "manual" as const,
-        notes: [],
+        notes: [
+          {
+            id: lead.id,
+            version: lead.id,
+            status: "active" as const,
+            projectId: null,
+            sourceThreadId: null,
+            updatedAt: "2026-12-30T11:00:00Z",
+            text: "Give a short summary.",
+          },
+        ],
         soul: "Private notes",
         grants: [],
       }),
@@ -1180,7 +1190,8 @@ it.each([false, true])(
         id: lead.id,
         revision: lead.revision,
         runId: RunId.make("last"),
-        versions: [],
+        versions: [lead.id],
+        matches: enabled ? [{ version: lead.id, reason: "alias" as const }] : [],
         search: "offline" as const,
       }),
     );
@@ -1202,6 +1213,13 @@ it.each([false, true])(
     const toggle = dialog.getByRole("switch", { name: "Local memory search" });
     await expect.element(toggle).toBeVisible();
     await expect.element(dialog.getByText(/first download is 30 MB/)).toBeVisible();
+    await expect
+      .element(
+        dialog.getByText(enabled ? "Included last turn · Matched an alias" : "Included last turn", {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
     expect(writes).toEqual([]);
     if (enabled) {
       await expect.element(toggle).toBeChecked();

@@ -3523,7 +3523,6 @@
   "204d173e2d4f54b2": "Bot erstellen",
   "09d1f9d71aab9994": "Alle Chats mit diesem Bot",
   "1cf216566c1ee064": "Projekt nicht verfügbar",
-  "accd1dd1292909bb": "Im letzten Beitrag verwendet",
   "dbe74059772c0f8d": "Dieser Chat",
   "78ab7de9eda3da74": "Ursprünglicher Chat",
   "90e19ab2fba5da15": "Wiederherstellen",
@@ -14525,5 +14524,11 @@
   "56945a03fe6d578f": "E-Mail prüfen",
   "129d644450e9ec89": "Lokale Notizsuche",
   "e1c186f41c99ce67": "Finde passende englische Notizen auf {host}. Der erste Download ist 30 MB groß. Dein Chatanbieter erhält die ausgewählten Notizen.",
-  "b912bb23b66fa594": "Beim letzten Austausch wurde die Textsuche verwendet, da das lokale Modell nicht verfügbar war."
+  "b912bb23b66fa594": "Beim letzten Austausch wurde die Textsuche verwendet, da das lokale Modell nicht verfügbar war.",
+  "951b3cad51777e7d": "Feste Regel",
+  "df3279cb1970a060": "Passende Wörter",
+  "e24abbb0dd935179": "Alias gefunden",
+  "86bd883f97c62413": "Ähnliche Bedeutung",
+  "69160df672abe868": "Gespeicherte Prüfung",
+  "27cfa1ee1723a3b0": "Beim letzten Austausch einbezogen"
 }

@@ -3522,7 +3522,6 @@
   "204d173e2d4f54b2": "Create bot",
   "09d1f9d71aab9994": "All chats with this bot",
   "1cf216566c1ee064": "Unavailable project",
-  "accd1dd1292909bb": "Used last turn",
   "dbe74059772c0f8d": "This chat",
   "78ab7de9eda3da74": "Source chat",
   "90e19ab2fba5da15": "Restore",
@@ -14534,5 +14533,11 @@
   "56945a03fe6d578f": "Review email",
   "129d644450e9ec89": "Local memory search",
   "e1c186f41c99ce67": "Find related English notes on {host}. The first download is 30 MB. Your chat provider receives selected notes.",
-  "b912bb23b66fa594": "The last turn used text search because the local model was unavailable."
+  "b912bb23b66fa594": "The last turn used text search because the local model was unavailable.",
+  "951b3cad51777e7d": "Standing rule",
+  "df3279cb1970a060": "Matched words",
+  "e24abbb0dd935179": "Matched an alias",
+  "86bd883f97c62413": "Similar meaning",
+  "69160df672abe868": "Saved check",
+  "27cfa1ee1723a3b0": "Included last turn"
 }

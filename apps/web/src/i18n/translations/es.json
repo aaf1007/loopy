@@ -3522,7 +3522,6 @@
   "204d173e2d4f54b2": "Crear bot",
   "09d1f9d71aab9994": "Todos los chats con este bot",
   "1cf216566c1ee064": "Proyecto no disponible",
-  "accd1dd1292909bb": "Usada en el último turno",
   "dbe74059772c0f8d": "Este chat",
   "78ab7de9eda3da74": "Chat de origen",
   "90e19ab2fba5da15": "Restaurar",
@@ -14520,5 +14519,11 @@
   "56945a03fe6d578f": "Revisar correo",
   "129d644450e9ec89": "Búsqueda local en la memoria",
   "e1c186f41c99ce67": "Busca notas relacionadas en inglés en {host}. La primera descarga ocupa 30 MB. Tu proveedor de chat recibe las notas seleccionadas.",
-  "b912bb23b66fa594": "La última respuesta usó la búsqueda de texto porque el modelo local no estaba disponible."
+  "b912bb23b66fa594": "La última respuesta usó la búsqueda de texto porque el modelo local no estaba disponible.",
+  "951b3cad51777e7d": "Regla permanente",
+  "df3279cb1970a060": "Palabras coincidentes",
+  "e24abbb0dd935179": "Coincidencia de alias",
+  "86bd883f97c62413": "Significado similar",
+  "69160df672abe868": "Comprobación guardada",
+  "27cfa1ee1723a3b0": "Incluida en el último turno"
 }
