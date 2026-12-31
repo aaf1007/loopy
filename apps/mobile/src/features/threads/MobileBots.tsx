@@ -1,3 +1,4 @@
+import { projectBotChoices } from "@t3tools/client-runtime/bot-jobs";
 import { botCharacter, mascotLayers } from "@t3tools/client-runtime/bot-mascots";
 import {
   AuthOrchestrationOperateScope,
@@ -5,6 +6,7 @@ import {
   type BotSelection,
   type BotSummary,
   type EnvironmentId,
+  type ProjectId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Image, Pressable, View } from "react-native";
@@ -101,13 +103,14 @@ export function MobileBotBadge(props: { environmentId: EnvironmentId; id: string
 export function MobileBotChoice(props: {
   readonly environmentId: EnvironmentId;
   readonly draftKey: string;
+  readonly projectId: ProjectId | null;
   readonly driver: string | undefined;
   readonly disabled: boolean;
 }) {
   const gt = useGT();
   const { bot: selection } = useComposerDraftSettings(props.draftKey);
   const { data, available, error } = useMobileBots(props.environmentId);
-  const bots = data?.bots.filter((bot) => bot.enabled) ?? [];
+  const bots = projectBotChoices(data?.bots, props.projectId);
   const bot = data?.bots.find((candidate) => candidate.id === selection?.id);
   if (!selection && !bots.length) return null;
   const label = bot
@@ -118,7 +121,11 @@ export function MobileBotChoice(props: {
       ? gt("Bot unavailable")
       : gt("Choose bot");
   const warning =
-    selection && (!available || error || (data && !bot))
+    selection &&
+    (!available ||
+      error ||
+      (data && !bot) ||
+      (bot?.enabled && !selection.home && !bots.includes(bot)))
       ? gt("Bot unavailable")
       : bot && !bot.enabled
         ? gt("This bot is disabled.")
@@ -169,7 +176,13 @@ export function MobileBotChoice(props: {
             const selected = bots.find((candidate) => candidate.id === nativeEvent.event);
             if (!selected && nativeEvent.event !== "none") return;
             updateComposerDraftSettings(props.draftKey, {
-              bot: selected ? { id: selected.id, home: false } : undefined,
+              bot: selected
+                ? {
+                    id: selected.id,
+                    home: false,
+                    ...(selected.kind === "coding" && { connectorAccess: "none" as const }),
+                  }
+                : undefined,
               ...(selected?.modelSelection ? { modelSelection: selected.modelSelection } : {}),
             });
           }}

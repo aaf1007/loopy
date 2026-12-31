@@ -1,4 +1,4 @@
-import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
+import { chatIdentity, projectBotChoices } from "@t3tools/client-runtime/bot-jobs";
 import {
   supportsBotConnectors,
   type BotSummary,
@@ -84,10 +84,7 @@ export function BotChoice({
   const resolve = useMessages();
   const { environmentId, projectId } = target;
   const { data, host, manage, issue } = useBots(environmentId);
-  const bots =
-    data?.bots.filter(
-      (item) => item.enabled && item.kind !== "bot" && (item.kind !== "coding" || projectId),
-    ) ?? [];
+  const bots = projectBotChoices(data?.bots, projectId);
   const bot = chatIdentity(data, selection?.id);
   const workRevision = bot?.workRevision ?? bot?.revision;
   const changed =

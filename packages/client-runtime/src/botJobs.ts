@@ -17,6 +17,7 @@ import {
   type MorningItem,
   type MorningReview,
   type ProjectWatch,
+  type ProjectId,
   type WeekdayPlan,
   type RepairItem,
 } from "@t3tools/contracts";
@@ -40,6 +41,17 @@ export function chatIdentity(
   if (!member) return directory.bots.find((item) => item.id === id);
   const lead = directory.bots.find((item) => item.id === member.membership.leadId);
   return lead?.enabled ? member : { ...member, enabled: false };
+}
+
+export function projectBotChoices<T extends Pick<BotSummary, "enabled" | "kind">>(
+  bots: readonly T[] | undefined,
+  projectId: ProjectId | null,
+) {
+  return (
+    bots?.filter(
+      (bot) => bot.enabled && bot.kind !== "bot" && (bot.kind !== "coding" || projectId !== null),
+    ) ?? []
+  );
 }
 
 export function botGroups<T extends Pick<BotSummary, "kind" | "starter">>(

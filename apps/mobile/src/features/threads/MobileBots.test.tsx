@@ -1,10 +1,11 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vite-plus/test";
 
 const fixture = vi.hoisted(() => ({
   home: true,
+  project: true,
   permitted: true,
   query: { data: undefined as unknown, error: null as string | null },
 }));
@@ -24,7 +25,11 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
 }));
 vi.mock("../../components/ui/Menu", () => ({
-  Menu: ({ children }: Children) => <div data-menu>{children}</div>,
+  Menu: ({ children, actions }: Children & { actions: { id: string }[] }) => (
+    <div data-menu data-items={actions.map((item) => item.id).join(",")}>
+      {children}
+    </div>
+  ),
 }));
 vi.mock("../../state/entities", () => ({
   useServerConfigs: () => new Map([["host", { environment: { capabilities: { bots: true } } }]]),
@@ -44,10 +49,11 @@ const loaded = (overrides = {}) => ({ data: { bots: [{ ...bot, ...overrides }] }
 const loading = { data: undefined, error: null };
 
 function render(state: Partial<typeof fixture>, driver = "codex") {
-  Object.assign(fixture, { home: true, permitted: true, query: loaded() }, state);
+  Object.assign(fixture, { home: true, project: true, permitted: true, query: loaded() }, state);
   return renderToStaticMarkup(
     <MobileBotChoice
       environmentId={EnvironmentId.make("host")}
+      projectId={fixture.project ? ProjectId.make("cue") : null}
       draftKey="draft"
       driver={driver}
       disabled={false}
@@ -82,4 +88,20 @@ it("keeps the picker for a bot outside its Home", () => {
   const markup = render({ home: false });
   expect(markup).toContain("data-menu");
   expect(markup).toContain("Loopy");
+});
+
+it.each([true, false])("shows only eligible project choices, real project %s", (project) => {
+  const query = {
+    data: {
+      bots: [
+        { ...bot, kind: "bot" },
+        { ...bot, id: "bolt", kind: "coding" },
+      ],
+    },
+    error: null,
+  };
+  const markup = render({ home: false, query, project });
+  expect(markup).toContain(project ? 'data-items="none,bolt"' : 'data-items="none"');
+  expect(markup).toContain("Bot unavailable");
+  expect(render({ home: true, query, project })).toBe("");
 });

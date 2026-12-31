@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   attentionFor,
   botGroups,
+  projectBotChoices,
   briefSourcesFor,
   defaultWeekdaySources,
   weekdaySelection,
@@ -18,6 +19,14 @@ import {
   homeJob,
   replyTimeContext,
 } from "./botJobs.ts";
+
+it("keeps role-free profiles compatible and requires a real project for coding agents", () => {
+  const legacy = { enabled: true };
+  const coding = { ...legacy, kind: "coding" } as const;
+  const bots = [legacy, coding, { ...legacy, kind: "bot" } as const, { ...coding, enabled: false }];
+  expect(projectBotChoices(bots, null)).toEqual([legacy]);
+  expect(projectBotChoices(bots, ProjectId.make("cue"))).toEqual([legacy, coding]);
+});
 
 it.each([
   ["combined", [["a", "b", "c"]]],

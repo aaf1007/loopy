@@ -1158,6 +1158,7 @@ export function NewTaskDraftScreen(props: {
       ) : null}
       {flow.draftKey && selectedProject ? (
         <MobileBotChoice
+          projectId={selectedProject.isScratch ? null : selectedProject.id}
           draftKey={flow.draftKey}
           environmentId={selectedProject.environmentId}
           driver={flow.selectedProviderStatus?.driver}
