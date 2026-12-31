@@ -2091,8 +2091,18 @@ export default function ChatView(props: ChatViewProps) {
 
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
     useComposerFocus(composerRef);
+  const showTeamProgress =
+    settings.toolCallVisibility !== "zen" &&
+    hasTeamCardsForAllTasks({
+      tasks: pendingBackgroundTasks,
+      visibleItems: serverVisibleTurnItems,
+      teamTaskIds,
+    });
   const canInterruptRunningThread =
-    canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
+    canOperateThread &&
+    deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime, {
+      canStopTeam: showTeamProgress && serverConfig?.environment.capabilities.threadStop === true,
+    });
   const onInterrupt = async () => {
     if (
       !activeThread ||
@@ -2747,15 +2757,7 @@ export default function ChatView(props: ChatViewProps) {
     isWorking,
     // A waiting run is checkpoint drain; Stop there reaches its background work.
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
-    pendingBackgroundTasks:
-      settings.toolCallVisibility !== "zen" &&
-      hasTeamCardsForAllTasks({
-        tasks: pendingBackgroundTasks,
-        visibleItems: serverVisibleTurnItems,
-        teamTaskIds,
-      })
-        ? []
-        : pendingBackgroundTasks,
+    pendingBackgroundTasks: showTeamProgress ? [] : pendingBackgroundTasks,
     turnItems: serverProjection?.turnItems ?? EMPTY_TURN_ITEMS,
     activePendingApproval,
     activePendingUserInput,

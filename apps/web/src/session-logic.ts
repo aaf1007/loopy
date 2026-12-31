@@ -1146,10 +1146,13 @@ export function derivePhase(runtime: ThreadStructureRuntime | null): SessionPhas
 export function deriveCanInterruptRunningThread(
   hasActiveThread: boolean,
   runtime: ThreadStructureRuntime | null,
+  options?: { canStopTeam: boolean },
 ): boolean {
   return (
     hasActiveThread &&
-    (derivePhase(runtime) === "running" || threadRuntimeHasInterruptibleRun(runtime))
+    (options?.canStopTeam === true ||
+      derivePhase(runtime) === "running" ||
+      threadRuntimeHasInterruptibleRun(runtime))
   );
 }
 

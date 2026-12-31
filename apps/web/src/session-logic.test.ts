@@ -122,6 +122,8 @@ describe("V2 session presentation", () => {
     expect(deriveCanInterruptRunningThread(true, runtimeWithStatus("waiting"))).toBe(true);
 
     expect(deriveCanInterruptRunningThread(true, null)).toBe(false);
+    expect(deriveCanInterruptRunningThread(true, null, { canStopTeam: true })).toBe(true);
+    expect(deriveCanInterruptRunningThread(false, null, { canStopTeam: true })).toBe(false);
   });
 
   it("labels provider retry progress, delay, recovery, and exhaustion", () => {
