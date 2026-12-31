@@ -90,6 +90,8 @@ export function directoryFor(
                             threadId: job.request.threadId,
                             count: job.steps.length,
                             phase: job.phase,
+                            ...(job.replyDraft &&
+                              !job.replyDraft.discarded && { reviewDraft: true as const }),
                             createdAt: job.createdAt,
                           },
                         }),

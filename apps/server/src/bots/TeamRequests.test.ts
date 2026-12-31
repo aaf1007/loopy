@@ -45,7 +45,7 @@ it.effect("hides restricted results immediately while preserving the live group 
   }),
 );
 
-it.effect("only advertises a visible team count to sessions with full feed access", () =>
+it.effect("only shares status and a draft flag with authorized viewers", () =>
   Effect.gen(function* () {
     const data: BotDirectory = {
       bots: [
@@ -66,7 +66,13 @@ it.effect("only advertises a visible team count to sessions with full feed acces
     const access = yield* Queue.unbounded<void>();
     let canView = true;
     const directory = directoryFor(
-      Stream.succeed([teamJob]),
+      Stream.succeed([
+        {
+          ...teamJob,
+          phase: "completed" as const,
+          replyDraft: { revision: 1, text: "Local only", discarded: false },
+        },
+      ]),
       {
         visible: () =>
           canView
@@ -104,7 +110,8 @@ it.effect("only advertises a visible team count to sessions with full feed acces
             ...data.bots[0],
             teamProgress: [
               {
-                phase: "running",
+                phase: "completed",
+                reviewDraft: true,
                 threadId: null,
                 count: 2,
                 createdAt: teamJob.createdAt,
