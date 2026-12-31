@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 import {
   attentionFor,
   botGroups,
+  gmailFor,
+  canDeliver,
   chatIdentity,
   formatHostTime,
   formatWatchTime,
@@ -157,4 +159,58 @@ it("changes a reply's saved context only when its suggested time reads different
       booked,
     );
   expect(busy(-7)).toBe(JSON.stringify([zone, "events", 1, null, booked]));
+});
+
+it("never rebinds a Gmail review to another account, grant or bot", () => {
+  const source = {
+    kind: "mail" as const,
+    key: "one",
+    account: "maya@example.invalid",
+    revision: 1,
+    label: "Gmail",
+    sample: false,
+    botIds: ["loopy", "bolt"],
+    mail: [
+      { id: "loopy", send: true, saveDraft: false },
+      { id: "bolt", send: false, saveDraft: true },
+    ],
+  };
+  const access = {
+    sources: [source],
+    version: "demo",
+    unavailable: false,
+    google: { version: "one", unavailable: false },
+  };
+  const review = {
+    operation: "send" as const,
+    key: "one",
+    version: "one",
+    from: source.account,
+    to: "sam@example.invalid",
+    subject: "Invite",
+  };
+  const sender = gmailFor(access, "loopy");
+  expect(canDeliver(sender, review)).toBe(true);
+  expect(canDeliver(gmailFor(access, "bolt"), review)).toBe(false);
+  expect(canDeliver(gmailFor(access, "bolt"), { ...review, operation: "saveDraft" })).toBe(true);
+  expect(canDeliver(sender, { ...review, operation: "saveDraft" })).toBe(false);
+  for (const change of [
+    { version: "two" },
+    { key: "replacement" },
+    { from: "ant@example.invalid" },
+  ]) {
+    expect(canDeliver(sender, { ...review, ...change })).toBe(false);
+  }
+  expect(
+    gmailFor({ ...access, google: { version: "one", unavailable: true } }, "loopy"),
+  ).toBeNull();
+  expect(gmailFor(access, "scout")).toBeNull();
+  for (const change of [
+    { sample: true },
+    { botIds: [] },
+    { mail: [] },
+    { kind: "calendar" as const },
+  ]) {
+    expect(gmailFor({ ...access, sources: [{ ...source, ...change }] }, "loopy")).toBeNull();
+  }
 });

@@ -6,6 +6,9 @@ import {
   type BotDirectory,
   type BotMembership,
   type BriefSourceRef,
+  type BriefAccess,
+  type GmailReview,
+  type GmailPermissions,
   type FixJob,
   type FixLocation,
   type RepairLocation,
@@ -174,4 +177,32 @@ export function replyTimeContext(
   // The device zone affects the reply only if at least one time uses its clock rules.
   const fallback = offsets.some((offset) => offset === undefined) ? timeZone : null;
   return JSON.stringify([fallback, ...context, offsets]);
+}
+
+export type GmailAccount = Pick<GmailReview, "from" | "key" | "version"> & GmailPermissions;
+
+export function gmailFor(access: BriefAccess | null, botId: string): GmailAccount | null {
+  if (!access?.google || access.google.unavailable) return null;
+  const source = access.sources.find(
+    (item) => item.kind === "mail" && !item.sample && item.botIds?.includes(botId),
+  );
+  const grant = source?.mail?.find((item) => item.id === botId);
+  if (!source || !grant || (!grant.send && !grant.saveDraft)) return null;
+  return {
+    key: source.key,
+    from: source.account,
+    version: access.google.version,
+    send: grant.send,
+    saveDraft: grant.saveDraft,
+  };
+}
+
+export function canDeliver(account: GmailAccount | null, review: GmailReview) {
+  return (
+    !!account &&
+    account.key === review.key &&
+    account.from === review.from &&
+    account.version === review.version &&
+    account[review.operation]
+  );
 }
