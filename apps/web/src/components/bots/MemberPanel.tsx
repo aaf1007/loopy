@@ -37,7 +37,7 @@ export function MemberPanel({
   const { environmentId } = team;
   const openAssignment = useOpenAssignment(conversation.ref);
   const { profile, error: readError } = useMemberProfile(environmentId, member);
-  const chats = useAgentChats(environmentId, { includeHomes: true }).get(member.id) ?? [];
+  const chatsFor = useAgentChats(environmentId, { includeHomes: true });
   const open = useNavigateAgentChat();
   const history = [
     ...memberWork(conversation, member).map((task) => ({
@@ -46,7 +46,7 @@ export function MemberPanel({
       detail: [conversation.projectName, conversation.title].filter(Boolean).join(" · "),
       select: () => openAssignment(task),
     })),
-    ...chats.map((chat) => ({
+    ...chatsFor(member).map((chat) => ({
       key: chat.ref.threadId,
       title: chat.title,
       detail: chat.project,

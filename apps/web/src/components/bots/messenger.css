@@ -336,8 +336,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   font-size: 0.875rem;
   text-align: start;
   cursor: pointer;
-  &:hover,
-  &[aria-current] {
+  &:hover {
     background: var(--chat-hover);
   }
 }

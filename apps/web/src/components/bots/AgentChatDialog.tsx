@@ -68,7 +68,8 @@ export default function AgentChatDialog({
   const { data, issue } = useBots(environmentId);
   const agent = chatIdentity(data, agentId);
   const target = useAgentProject(environmentId);
-  const chats = useAgentChats(environmentId).get(agentId) ?? [];
+  const chatsFor = useAgentChats(environmentId);
+  const chats = chatsFor(agent);
   const count = chats.filter((chat) => chat.projectId === target.selected?.id).length;
   const [chatName, setChatName] = useState("");
   const [expanded, setExpanded] = useState(false);

@@ -14370,5 +14370,6 @@
   "187819c0f6ba1cde": "Couldn’t start a fresh session. Check the chat and try again.",
   "097cda0b4666ca41": "Start fresh session",
   "fb2a747a37aebfd9": "Terminal was starting. Press Enter to discard the partial line.",
-  "dd872e1fd9bb4a47": "Incomplete input discarded. Retype the command."
+  "dd872e1fd9bb4a47": "Incomplete input discarded. Retype the command.",
+  "cb7bb825dddded5f": "Direct chats"
 }

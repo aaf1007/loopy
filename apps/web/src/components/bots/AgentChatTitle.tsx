@@ -64,7 +64,8 @@ type ChatProps = {
 };
 function ChatList({ agent, active, activeWorkers, onFresh, onRename }: ChatProps) {
   const gt = useGT();
-  const chats = useAgentChats(active.environmentId).get(agent.id) ?? [];
+  const chatsFor = useAgentChats(active.environmentId);
+  const chats = chatsFor(agent);
   return (
     <>
       <div className="messenger-menu-label">{gt("Chats with {name}", { name: agent.name })}</div>

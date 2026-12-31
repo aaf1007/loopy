@@ -155,7 +155,7 @@ function HostBots({
     Schema.Boolean,
   );
   const expanded = branded || savedExpanded;
-  const chats = useAgentChats(environmentId);
+  const chatsFor = useAgentChats(environmentId);
   const display = useClientSettings((settings) => settings.botSidebar);
   const groups = botGroups(data?.bots ?? [], display);
   const bots = groups.flatMap((group) => group.bots);
@@ -263,7 +263,7 @@ function HostBots({
               <SidebarBot
                 key={bot.id}
                 bot={bot}
-                chats={chats.get(bot.id) ?? []}
+                chats={chatsFor(bot)}
                 checkout={homeJob(bot, showCheckouts)}
                 environmentId={environmentId}
                 active={active}

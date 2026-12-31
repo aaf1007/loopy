@@ -30,7 +30,7 @@ function HostChats({
   const gt = useGT();
   const { data, issue } = useBots(environmentId);
   const open = useOpenAgentChat();
-  const chats = useAgentChats(environmentId, { includeHomes: true });
+  const chatsFor = useAgentChats(environmentId, { includeHomes: true });
   const search = useThreadSearch([environmentId], query);
   const matches = new Set(
     search.query === query.trim() ? search.matches.map((match) => match.threadId) : [],
@@ -39,7 +39,7 @@ function HostChats({
   const visited = useUiStateStore((state) => state.threadLastVisitedAtById);
   const drafts = useComposerDraftStore((state) => state.draftsByThreadKey);
   const rows = (data?.bots ?? []).flatMap((bot) =>
-    (chats.get(bot.id) ?? []).flatMap((chat) => {
+    chatsFor(bot).flatMap((chat) => {
       const thread = chat.thread;
       const prompt = drafts[composerTargetKey(chat.draftId ?? chat.ref)]?.prompt.trim();
       const dot = thread

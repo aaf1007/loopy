@@ -1,3 +1,4 @@
+import type { BotIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { BotSummary, EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -38,7 +39,9 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
   );
   const chats = new Map<string, AgentChat[]>();
   const seen = new Set<string>();
-  function add(id: string, chat: AgentChat) {
+  const keyFor = (id: string, leadId?: string) => JSON.stringify([leadId, id]);
+  function add(identity: { id: string; leadId?: string }, chat: AgentChat) {
+    const id = keyFor(identity.id, identity.leadId);
     const key = scopedThreadKey(chat.ref);
     if (seen.has(key) || hidden.has(key)) return;
     seen.add(key);
@@ -59,7 +62,7 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
       continue;
     const project = thread.bot.home ? "" : names.get(thread.projectId);
     if (project === undefined) continue;
-    add(thread.bot.id, {
+    add(thread.bot, {
       thread,
       title: thread.title,
       projectId: thread.projectId,
@@ -79,7 +82,7 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
       continue;
     const project = draft.bot.home ? "" : names.get(draft.projectId);
     if (project === undefined) continue;
-    add(draft.bot.id, {
+    add(draft.bot, {
       draftId: DraftId.make(id),
       title: draft.chatName,
       projectId: draft.projectId,
@@ -90,7 +93,8 @@ export function useAgentChats(environmentId: EnvironmentId, options?: { includeH
     });
   }
   for (const list of chats.values()) list.sort((a, b) => b.at.localeCompare(a.at));
-  return chats;
+  return (agent: BotIdentity | undefined) =>
+    agent ? (chats.get(keyFor(agent.id, agent.membership?.leadId)) ?? []) : [];
 }
 
 export function useNavigateAgentChat() {

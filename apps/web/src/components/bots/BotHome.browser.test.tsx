@@ -556,7 +556,14 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     sideShare: { leadId: lead.id, taskId: subagents[0]!.id, name: "Scout", edited: true },
   };
   using _environment = installFakeEnvironment(
-    [{ ...projectWork, subagents, items: [...projectWork.items, note] }],
+    [
+      { ...projectWork, subagents, items: [...projectWork.items, note] },
+      ...[lead.id, member.id].map((leadId) => ({
+        ...threadWithHistory("member-" + leadId, 1),
+        title: leadId === lead.id ? "Inspect the playback controls" : "Another team's private chat",
+        bot: { ...projectWork.bot!, id: member.id, leadId },
+      })),
+    ],
     {
       bots: {
         bots: [lead],
@@ -648,8 +655,23 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   const input = side.getByRole("textbox", { name: "Side message to Scout" });
   await input.fill("Scout only");
   await side.getByRole("button", { name: "Side chats", exact: true }).click();
-  await expect.element(page.getByRole("menuitem", { name: /Other lead/ })).not.toBeInTheDocument();
-  await page.getByRole("menuitem", { name: /Write a regression test/ }).click();
+  const directory = page.getByRole("dialog", { name: "Side chats" });
+  await expect.element(directory.getByText("render · Review the sidebar changes")).toBeVisible();
+  await expect.element(directory.getByText(/Other lead/)).not.toBeInTheDocument();
+  await expect.element(directory.getByText("Direct chats")).toBeVisible();
+  await expect
+    .element(
+      directory.getByRole("button", { name: /Scout · Inspect the playback controls.*Private/ }),
+    )
+    .toBeVisible();
+  await expect.element(directory.getByText(/Another team's private chat/)).not.toBeInTheDocument();
+  const current = directory.getByRole("button", { name: /Write a regression test.*Draft/ });
+  await expect.element(current).toHaveAttribute("aria-current", "page");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(directory).not.toBeInTheDocument();
+  await expect.element(input).toHaveValue("Scout only");
+  await side.getByRole("button", { name: "Side chats", exact: true }).click();
+  await current.click();
   await page.getByRole("button", { name: "Close side chat" }).click();
   await toggle.click();
   await panel.getByRole("button", { name: "Open Scout chat" }).click();
