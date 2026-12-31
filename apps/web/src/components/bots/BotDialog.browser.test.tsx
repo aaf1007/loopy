@@ -483,14 +483,24 @@ it("lists only this lead's team and removes a specific identity reversibly", asy
 });
 
 it.each([
-  ["Scout", "coding", "Scout"],
-  ["Patch", "coding", "Sunny"],
-  ["Echo", "bot", "Echo"],
-] as const)("starts a fresh profile from %s", async (name, kind, avatar) => {
+  ["loopy", "Scout", "coding", "Scout", "Code review"],
+  ["bolt", "Scout", "coding", "Scout", "Testing"],
+  ["bolt", "Patch", "coding", "Sunny", "Builds"],
+  ["loopy", "Echo", "bot", "Echo", "Writing"],
+] as const)("gives %s a fresh %s profile", async (starter, name, kind, avatar, role) => {
   await setup(null);
   state.directory = {
     connectors: [],
-    bots: [{ ...bot, pending: 0, toolCount: 0, needsReview: false, homeThreadId: null }],
+    bots: [
+      {
+        ...bot,
+        starter,
+        pending: 0,
+        toolCount: 0,
+        needsReview: false,
+        homeThreadId: null,
+      },
+    ],
   };
   await using _screen = await renderDialog({ environmentId, memberOf: bot.id, docked: true });
   await dialog()
@@ -499,10 +509,12 @@ it.each([
   await save("Add teammate");
   expect(state.save.mock.lastCall![0]).toMatchObject({
     type: "addTeammate",
-    role: expect.any(String),
+    role,
     profile: {
       name,
       avatar,
+      ...(name === "Scout" &&
+        starter === "loopy" && { character: { face: "Scout", color: "#f5b72c" } }),
       ...(name === "Patch" && { character: { face: "Comet", color: "#f55d69" } }),
       kind,
       grants: [],

@@ -304,9 +304,14 @@ function BotEditor({
       : ([
           {
             name: "Scout",
-            appearance: { avatar: "Scout" },
+            appearance: {
+              avatar: "Scout",
+              ...(lead.starter === "loopy" && {
+                character: { face: "Scout", color: "#f5b72c" } as const,
+              }),
+            },
             kind: "coding",
-            role: gt("Testing"),
+            role: lead.starter === "loopy" ? gt("Code review") : gt("Testing"),
             soul: gt(
               "Check the change independently. Report what you tested, what failed and what you could not verify.",
             ),
