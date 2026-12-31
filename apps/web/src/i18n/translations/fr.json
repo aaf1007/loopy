@@ -14384,5 +14384,8 @@
   "26fb0aaa32253a36": "Espace de travail de {project}",
   "a172cf762ca3c1eb": "Fermer l’espace de travail",
   "fe5df58305dcbf0b": "{count, plural, one {# fichier modifié} other {# fichiers modifiés}}",
-  "afaf1bc8535e0adf": "Ouvrir le diff"
+  "afaf1bc8535e0adf": "Ouvrir le diff",
+  "1d42bddb708277e3": "Aucune vérification terminée",
+  "b84cdc9c44a036f5": "Les résultats s’afficheront ici après une vérification dans cette discussion.",
+  "58af070d0a2305cc": "{count, plural, one {# test réussi} other {# tests réussis}}"
 }

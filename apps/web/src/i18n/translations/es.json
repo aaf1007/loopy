@@ -14379,5 +14379,8 @@
   "26fb0aaa32253a36": "Espacio de trabajo de {project}",
   "a172cf762ca3c1eb": "Cerrar espacio de trabajo",
   "fe5df58305dcbf0b": "{count, plural, one {# archivo modificado} other {# archivos modificados}}",
-  "afaf1bc8535e0adf": "Abrir diferencias"
+  "afaf1bc8535e0adf": "Abrir diferencias",
+  "1d42bddb708277e3": "Aún no hay comprobaciones terminadas",
+  "b84cdc9c44a036f5": "Los resultados aparecerán aquí cuando se ejecute una comprobación en este chat.",
+  "58af070d0a2305cc": "{count, plural, one {# prueba superada} other {# pruebas superadas}}"
 }

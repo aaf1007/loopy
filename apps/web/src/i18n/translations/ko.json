@@ -14320,5 +14320,8 @@
   "26fb0aaa32253a36": "{project} 작업 공간",
   "a172cf762ca3c1eb": "작업 공간 닫기",
   "fe5df58305dcbf0b": "{count, plural, other {파일 #개 변경됨}}",
-  "afaf1bc8535e0adf": "차이점 열기"
+  "afaf1bc8535e0adf": "차이점 열기",
+  "1d42bddb708277e3": "완료된 확인이 없습니다",
+  "b84cdc9c44a036f5": "이 채팅에서 확인을 실행하면 여기에 테스트 결과가 표시됩니다.",
+  "58af070d0a2305cc": "{count, plural, other {테스트 #개 통과}}"
 }

@@ -11,6 +11,7 @@ import { page } from "vite-plus/test/browser";
 import { assistantItem } from "../../../test/fakeEnvironment";
 import { render } from "../../../test/render";
 import { ChatResult, chatResults } from "./ChatResult";
+import { WorkspaceTests } from "./WorkspaceTests";
 import { ChatChecks } from "./ChatChecks";
 
 const threadId = ThreadId.make("cue");
@@ -120,4 +121,37 @@ it("opens the final response’s own checkpoint with its full totals and verifie
   await using _screen = await render(<ChatResult result={result} />);
   await page.getByRole("button", { name: /Review changes.*2 files.*\+7.*−1.*8 passed/ }).click();
   expect(opened).toEqual([runId]);
+});
+
+it("only lists test names that match the last complete result and still exposes earlier attempts", async () => {
+  const previous = command("node --test", 1);
+  const passed = command("node --test", 0);
+  if (passed.item.type !== "command_execution") throw new Error("Expected a command");
+  const name = "renders the subtitle";
+  const output = `✔ ${name} (1.24ms)\n✔ skips notes (1.2ms)\nℹ tests 2\nℹ pass 2`;
+  const props = { environmentId, threadId, runId, selected: true, completed: true };
+  const item = { ...passed.item, reportedPassingTests: 2, output };
+  const first = assistantItem(threadId, runId, "fail", 1, "");
+  const failed = { ...previous, sourceItemId: first.id, item: { ...previous.item, id: first.id } };
+  await using screen = await render(
+    <WorkspaceTests {...props} items={[failed, { ...passed, item }]} />,
+  );
+  await expect.element(page.getByText(name)).toBeVisible();
+  await expect.element(page.getByText("skips notes")).toBeVisible();
+  await page.getByRole("button", { name: /2 tests passed/ }).click();
+  await page.getByRole("button", { name: /Tests.*Selected turn/ }).click();
+  await expect.element(page.getByText("Exit 1")).toBeVisible();
+  await expect.element(page.getByText("Exit 0")).toBeVisible();
+  await screen.rerender(
+    <WorkspaceTests
+      {...props}
+      items={[{ ...passed, item: { ...item, output: "ok 1 - incomplete" } }]}
+    />,
+  );
+  await expect.element(page.getByRole("listitem")).not.toBeInTheDocument();
+  await screen.rerender(
+    <WorkspaceTests {...props} items={[{ ...passed, item }]} completed={false} />,
+  );
+  await expect.element(page.getByText("No completed check yet")).toBeVisible();
+  await expect.element(page.getByText("2 tests passed")).not.toBeInTheDocument();
 });

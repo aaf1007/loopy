@@ -11,7 +11,7 @@ import { useCheckpointDiff } from "~/state/queries";
 import type { TurnDiffSummary } from "../../types";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BotAvatar } from "./BotAvatar";
-import { ChatChecks } from "./ChatChecks";
+import { WorkspaceTests } from "./WorkspaceTests";
 import { TestSummary } from "./ChatResult";
 import { closeChatPanel, type TeamChat } from "./chatDock";
 import { WorkspacePatch } from "./WorkspacePatch";
@@ -134,8 +134,9 @@ export function ChatWorkspace({
         </div>
         <div key={run?.id} className="mt-5 flex flex-col gap-2.75 text-caption">
           {tests ? (
-            <ChatChecks
+            <WorkspaceTests
               {...{ items, threadId, environmentId }}
+              completed={run?.status === "completed"}
               runId={run?.id ?? null}
               selected={!!selected}
             />

@@ -14384,5 +14384,8 @@
   "26fb0aaa32253a36": "Arbeitsbereich für {project}",
   "a172cf762ca3c1eb": "Arbeitsbereich schließen",
   "fe5df58305dcbf0b": "{count, plural, one {# Datei geändert} other {# Dateien geändert}}",
-  "afaf1bc8535e0adf": "Diff öffnen"
+  "afaf1bc8535e0adf": "Diff öffnen",
+  "1d42bddb708277e3": "Noch keine abgeschlossene Prüfung",
+  "b84cdc9c44a036f5": "Wenn in diesem Chat eine Prüfung läuft, erscheinen die Testergebnisse hier.",
+  "58af070d0a2305cc": "{count, plural, one {# Test bestanden} other {# Tests bestanden}}"
 }

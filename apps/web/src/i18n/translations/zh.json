@@ -14402,5 +14402,8 @@
   "26fb0aaa32253a36": "{project} 工作区",
   "a172cf762ca3c1eb": "关闭工作区",
   "fe5df58305dcbf0b": "{count, plural, other {已更改 # 个文件}}",
-  "afaf1bc8535e0adf": "打开差异"
+  "afaf1bc8535e0adf": "打开差异",
+  "1d42bddb708277e3": "暂无已完成的检查",
+  "b84cdc9c44a036f5": "在本次聊天中运行检查后，测试结果会显示在这里。",
+  "58af070d0a2305cc": "{count, plural, other {# 项测试通过}}"
 }

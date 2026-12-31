@@ -14391,5 +14391,8 @@
   "26fb0aaa32253a36": "Arbetsyta för {project}",
   "a172cf762ca3c1eb": "Stäng arbetsyta",
   "fe5df58305dcbf0b": "{count, plural, one {# fil ändrad} other {# filer ändrade}}",
-  "afaf1bc8535e0adf": "Öppna diff"
+  "afaf1bc8535e0adf": "Öppna diff",
+  "1d42bddb708277e3": "Ingen kontroll är klar än",
+  "b84cdc9c44a036f5": "Här visas testresultaten när en kontroll körs i chatten.",
+  "58af070d0a2305cc": "{count, plural, one {# test godkänt} other {# tester godkända}}"
 }

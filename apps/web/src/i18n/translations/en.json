@@ -14393,5 +14393,8 @@
   "26fb0aaa32253a36": "{project} workspace",
   "a172cf762ca3c1eb": "Close workspace",
   "fe5df58305dcbf0b": "{count, plural, one {# file changed} other {# files changed}}",
-  "afaf1bc8535e0adf": "Open diff"
+  "afaf1bc8535e0adf": "Open diff",
+  "1d42bddb708277e3": "No completed check yet",
+  "b84cdc9c44a036f5": "Test results will appear here when this chat runs a check.",
+  "58af070d0a2305cc": "{count, plural, one {# test passed} other {# tests passed}}"
 }
