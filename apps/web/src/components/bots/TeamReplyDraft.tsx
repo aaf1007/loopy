@@ -20,6 +20,10 @@ import { GoogleAccess } from "./GoogleAccess";
 import { useBriefAccess } from "./useBriefAccess";
 
 type Change = Extract<TeamAction, { action: "reply" }>["change"];
+type Action =
+  | { action: "reply"; change: Change }
+  | Pick<Extract<TeamAction, { action: "mail" }>, "action" | "command" | "text" | "envelope">;
+
 export function TeamReplyDraft({
   environmentId,
   job,
@@ -29,14 +33,55 @@ export function TeamReplyDraft({
   environmentId: EnvironmentId;
   job: TeamJob;
 }) {
+  const allowed = useAtomValue(serverEnvironment.botsTeamAction.permissionAtom(environmentId));
+  const submit = useAtomCommand(serverEnvironment.botsTeamAction, { reportFailure: false });
+  const writer = job.plan.members.find((member) => member.kind === "bot");
+  const startText = job.steps.find((step) => step.memberId === writer?.id)?.result;
+  const target = {
+    id: job.request.id,
+    fingerprint: job.plan.fingerprint,
+    revision: job.replyDraft?.revision ?? 0,
+  };
+  if (!allowed) return null;
+  return (
+    <ReplyDraft
+      environmentId={environmentId}
+      lead={lead}
+      title={job.plan.leadName}
+      project={job.plan.projectTitle}
+      draft={job.replyDraft}
+      startText={startText}
+      update={async (action) =>
+        (await submit({ environmentId, input: { ...target, ...action } }))._tag === "Success"
+      }
+    />
+  );
+}
+
+function ReplyDraft({
+  environmentId,
+  lead,
+  title,
+  project,
+  draft,
+  startText,
+  update,
+}: {
+  environmentId: EnvironmentId;
+  lead: BotSummary;
+  title: string;
+  project?: string | null | undefined;
+  draft: TeamJob["replyDraft"];
+  startText: string | null | undefined;
+  update: (action: Action) => Promise<boolean>;
+}) {
   const gt = useGT();
-  const draft = job.replyDraft;
   const mail = draft?.mail;
   const { host, access, sourceError, google, canUseApps } = useBriefAccess(
     environmentId,
     draft && !draft.discarded && (!mail || mail.state === "review") ? "mail" : null,
   );
-  const account = gmailFor(access, job.request.lead.id);
+  const account = gmailFor(access, lead.id);
   const [checking, setChecking] = useState(false);
   const [blockedRevision, block] = useState<number | null>(null);
   const [compose, setCompose] = useState<{
@@ -45,14 +90,12 @@ export function TeamReplyDraft({
     revision: number;
     editing: boolean;
   } | null>(null);
-  const allowed = useAtomValue(serverEnvironment.botsTeamAction.permissionAtom(environmentId));
-  const submit = useAtomCommand(serverEnvironment.botsTeamAction, { reportFailure: false });
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [edit, setEdit] = useState<{ text: string; revision: number } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  if (!allowed || !host?.serverConfig?.environment.capabilities.botTeamReplies) return null;
+  if (!host?.serverConfig?.environment.capabilities.botTeamReplies) return null;
   const revision = draft?.revision ?? 0;
   const blocked = blockedRevision === revision && mail?.state === "review";
   const editor = edit ?? compose;
@@ -61,21 +104,20 @@ export function TeamReplyDraft({
     failed || stale
       ? gt("This request changed or is no longer available. Review the current result.")
       : null;
-  const target = { id: job.request.id, fingerprint: job.plan.fingerprint, revision };
-  async function act(input: TeamAction) {
+  async function act(input: Action) {
     if (pending || stale) return;
     setPending(true);
     setFailed(false);
-    const reply = await submit({ environmentId, input });
+    const saved = await update(input);
     setPending(false);
-    if (reply._tag !== "Success") {
-      if (input.action === "mail" && input.command === "confirm") return block(input.revision);
+    if (!saved) {
+      if (input.action === "mail" && input.command === "confirm") return block(revision);
       return setFailed(true);
     }
     setEdit(null);
     setCompose(null);
   }
-  const apply = (change: Change) => act({ ...target, action: "reply", change });
+  const apply = (change: Change) => act({ action: "reply", change });
   const previous = mail?.envelope;
   const renew =
     account &&
@@ -107,9 +149,7 @@ export function TeamReplyDraft({
     });
   }
   function start() {
-    const writer = job.plan.members.find((member) => member.kind === "bot");
-    const result = job.steps.find((step) => step.memberId === writer?.id)?.result;
-    if (result) void apply({ type: "save", text: result });
+    if (startText) void apply({ type: "save", text: startText });
     else setEdit({ text: "", revision });
   }
   async function copy() {
@@ -150,7 +190,6 @@ export function TeamReplyDraft({
           confirm={() => {
             if (canDeliver(account, mail.envelope))
               void act({
-                ...target,
                 action: "mail",
                 command: "confirm",
                 envelope: mail.envelope,
@@ -173,10 +212,10 @@ export function TeamReplyDraft({
               <span>{gt("To")}</span>
               <span>{gt("Unassigned")}</span>
             </div>
-            {job.plan.projectTitle && (
+            {project && (
               <div>
                 <span>{gt("Project")}</span>
-                <span>{job.plan.projectTitle}</span>
+                <span>{project}</span>
               </div>
             )}
             <p dir="auto">{draft.text}</p>
@@ -256,7 +295,7 @@ export function TeamReplyDraft({
           pending={pending}
           error={error}
           close={() => setCompose(null)}
-          review={(value) => void act({ ...target, action: "mail", command: "review", ...value })}
+          review={(value) => void act({ action: "mail", command: "review", ...value })}
         />
       )}
       {error && !editor && (
@@ -283,9 +322,7 @@ export function TeamReplyDraft({
               <div className="messenger-creation">
                 <div className="flex items-center gap-2.25">
                   <AppMark app="gmail" size={18} />
-                  <span className="truncate">
-                    {[job.plan.leadName, job.plan.projectTitle].filter(Boolean).join(" · ")}
-                  </span>
+                  <span className="truncate">{[title, project].filter(Boolean).join(" · ")}</span>
                 </div>
                 <label className="messenger-field">
                   {gt("Draft reply")}
