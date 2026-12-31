@@ -14514,5 +14514,7 @@
   "8abc6f9de989bd5e": "I’ll give {names} just the briefs you reviewed, then bring the results here.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} teammate finished} other {{count} teammates finished}}",
   "1dfb561514a042ec": "Stop check",
-  "87b9ec0fef473326": "{count, plural, one {{count} teammate working} other {{count} teammates working}}"
+  "87b9ec0fef473326": "{count, plural, one {{count} teammate working} other {{count} teammates working}}",
+  "43eb54f8fb6e3460": "Questions only. {model} gets the brief and result.",
+  "a2fd41c7de2395de": "Questions only. {model} gets the brief."
 }

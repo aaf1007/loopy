@@ -14505,5 +14505,7 @@
   "8abc6f9de989bd5e": "Je transmettrai à {names} uniquement les consignes validées, puis j’afficherai les résultats ici.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} membre a terminé} other {{count} membres ont terminé}}",
   "1dfb561514a042ec": "Arrêter la vérification",
-  "87b9ec0fef473326": "{count, plural, one {{count} membre au travail} other {{count} membres au travail}}"
+  "87b9ec0fef473326": "{count, plural, one {{count} membre au travail} other {{count} membres au travail}}",
+  "43eb54f8fb6e3460": "Questions uniquement. {model} reçoit la consigne et le résultat.",
+  "a2fd41c7de2395de": "Questions uniquement. {model} reçoit la consigne."
 }

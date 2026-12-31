@@ -107,7 +107,7 @@ export const TeamAction = Schema.Union([
 ]);
 export type TeamAction = typeof TeamAction.Type;
 
-const MAX_TEAM_QUESTION_LENGTH = 1500;
+export const MAX_TEAM_QUESTION_LENGTH = 1500;
 export const TeamQuestionTarget = Schema.Struct({
   jobId: Id,
   memberId: Id,

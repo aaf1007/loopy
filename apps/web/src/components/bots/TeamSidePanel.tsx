@@ -1,8 +1,9 @@
 import type { Teammate } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ChevronDownIcon, NotebookTextIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, NotebookTextIcon, XIcon } from "lucide-react";
 import type { Ref } from "react";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { TeamDiscussion } from "./TeamDiscussion";
 import { BotAvatar } from "./BotAvatar";
 import {
   closeChatPanel,
@@ -111,7 +112,11 @@ export function TeamSidePanel({
             onClick={() => showChatPanel(ref, { kind: "team", leadId, memberId })}
           >
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{brief.text}</span>
+              <span className="block truncate">
+                {job.plan.projectTitle && member.kind === "coding"
+                  ? `${job.plan.projectTitle} · ${brief.text}`
+                  : brief.text}
+              </span>
               <span className="side-state">
                 <span
                   data-working={step.phase === "running" || step.phase === "completed" || undefined}
@@ -119,17 +124,17 @@ export function TeamSidePanel({
                 {status[step.phase]} · {member.membership.role}
               </span>
             </span>
+            <ChevronRightIcon size={15} className="shrink-0" />
           </button>
-          <div className="side-log" role="log" aria-label={label}>
-            <div className="side-bubble side-mine" dir="auto">
-              {brief.text}
-            </div>
-            {step.result && (
-              <div className="side-bubble" dir="auto">
-                {step.result}
-              </div>
-            )}
-          </div>
+          <TeamDiscussion
+            key={JSON.stringify([ref.environmentId, job.plan.fingerprint, member.id])}
+            environmentId={ref.environmentId}
+            job={job}
+            member={member}
+            step={step}
+            label={label}
+            brief={brief.text}
+          />
         </>
       ) : (
         <p role="status" className="messenger-note p-4">

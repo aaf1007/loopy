@@ -34,6 +34,8 @@ import {
   type ProjectWatchAction,
   type ProjectWatchSnapshot,
   type TeamAction,
+  type TeamQuestion,
+  type TeamExchange,
   type TeamItem,
   type RepairItem,
   type FixTry,
@@ -5311,6 +5313,24 @@ it("keeps mixed work in its conversation and hides the open side panel result as
     botProjectChats: true,
     botTeams: true,
     botTeamRequests: true,
+    botTeamQuestions: true,
+  });
+  const questions: TeamQuestion[] = [];
+  let emit = (_: readonly TeamExchange[] | null) => {};
+  using _sideFeed = answerRpc(WS_METHODS.botsTeamQuestions, () =>
+    Stream.callback<readonly TeamExchange[] | null>((queue) =>
+      Effect.sync(() => {
+        emit = (rows) => void Queue.offerUnsafe(queue, rows);
+        emit([]);
+      }),
+    ),
+  );
+  using _ask = answerRpc(WS_METHODS.botsTeamQuestion, (input: TeamQuestion) => {
+    questions.push(input);
+    emit([
+      { ...input, status: "answered", sentAt: teamJob.createdAt, answer: "Only Scout knows." },
+    ]);
+    return Effect.succeed({ id: input.id });
   });
   let show = (_: TeamItem) => {};
   using _feed = answerRpc(WS_METHODS.botsTeamFeed, () =>
@@ -5341,6 +5361,16 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   await open.click();
   const panel = page.getByRole("complementary", { name: "Side chat with Scout" });
   await expect.element(panel.getByText("Check expired invites").last()).toBeVisible();
+  const input = panel.getByRole("textbox", { name: "Side message to Scout" });
+  await input.fill("What should I test?");
+  await panel.getByRole("button", { name: "Side chats", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Echo" }).click();
+  const echo = page.getByRole("textbox", { name: "Side message to Echo" });
+  await expect.element(echo).toHaveValue("");
+  await echo.fill("Private draft");
+  await page.getByRole("button", { name: "Side chats", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Scout" }).click();
+  await expect.element(input).toHaveValue("What should I test?");
   await act(() =>
     show({
       ...teamJob,
@@ -5355,6 +5385,24 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   );
   await expect.element(panel.getByText("Private result")).toBeVisible();
   expect(panel.element().textContent).not.toContain("Other result");
+  await input.click();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(panel.getByText("Only Scout knows.")).toBeVisible();
+  await expect.element(input).toHaveValue("");
+  const target = { jobId: id, memberId: testScout.id, fingerprint: teamJob.plan.fingerprint };
+  expect(questions).toMatchObject([{ target, text: "What should I test?", includeResult: false }]);
+  await input.fill("Explain your result.");
+  await panel.getByRole("button", { name: "Send message" }).click();
+  await vi.waitFor(() =>
+    expect(questions[1]).toMatchObject({
+      target,
+      text: "Explain your result.",
+      includeResult: true,
+    }),
+  );
+  await act(() => emit(null));
+  await expect.element(input).not.toBeInTheDocument();
+  await expect.element(page.getByText("Only Scout knows.")).not.toBeInTheDocument();
   await act(() => show({ phase: "restricted", id, active: true, createdAt: teamJob.createdAt }));
   await expect.element(panel).not.toBeInTheDocument();
   await expect.element(page.getByText("Private result")).not.toBeInTheDocument();

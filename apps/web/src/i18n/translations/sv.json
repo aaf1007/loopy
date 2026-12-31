@@ -14512,5 +14512,7 @@
   "8abc6f9de989bd5e": "Jag ger {names} bara de uppdrag du granskat och visar resultaten här.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} teammedlem är klar} other {{count} teammedlemmar är klara}}",
   "1dfb561514a042ec": "Stoppa granskning",
-  "87b9ec0fef473326": "{count, plural, one {{count} teammedlem arbetar} other {{count} teammedlemmar arbetar}}"
+  "87b9ec0fef473326": "{count, plural, one {{count} teammedlem arbetar} other {{count} teammedlemmar arbetar}}",
+  "43eb54f8fb6e3460": "Endast frågor. {model} får uppdraget och resultatet.",
+  "a2fd41c7de2395de": "Endast frågor. {model} får uppdraget."
 }

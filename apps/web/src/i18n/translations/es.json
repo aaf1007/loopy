@@ -14500,5 +14500,7 @@
   "8abc6f9de989bd5e": "Solo pasaré a {names} las tareas que revisaste y traeré los resultados aquí.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} integrante terminó} other {{count} integrantes terminaron}}",
   "1dfb561514a042ec": "Detener revisión",
-  "87b9ec0fef473326": "{count, plural, one {{count} integrante trabajando} other {{count} integrantes trabajando}}"
+  "87b9ec0fef473326": "{count, plural, one {{count} integrante trabajando} other {{count} integrantes trabajando}}",
+  "43eb54f8fb6e3460": "Solo preguntas. {model} recibe la tarea y el resultado.",
+  "a2fd41c7de2395de": "Solo preguntas. {model} recibe la tarea."
 }

@@ -14505,5 +14505,7 @@
   "8abc6f9de989bd5e": "Ich gebe {names} nur die von dir geprüften Aufträge und zeige die Ergebnisse hier.",
   "b2cedcb3aa6b0511": "{count, plural, one {{count} Teammitglied ist fertig} other {{count} Teammitglieder sind fertig}}",
   "1dfb561514a042ec": "Prüfung stoppen",
-  "87b9ec0fef473326": "{count, plural, one {{count} Teammitglied arbeitet} other {{count} Teammitglieder arbeiten}}"
+  "87b9ec0fef473326": "{count, plural, one {{count} Teammitglied arbeitet} other {{count} Teammitglieder arbeiten}}",
+  "43eb54f8fb6e3460": "Nur Fragen. {model} erhält Auftrag und Ergebnis.",
+  "a2fd41c7de2395de": "Nur Fragen. {model} erhält den Auftrag."
 }
