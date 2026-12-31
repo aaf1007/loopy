@@ -7,6 +7,7 @@ import type { TeamChat } from "./chatDock";
 
 export function ProfileMemory({
   conversation,
+  now,
   profile,
   saving,
   removed,
@@ -15,6 +16,7 @@ export function ProfileMemory({
   change,
 }: {
   conversation: TeamChat;
+  now: number;
   profile: BotDocument;
   saving: boolean;
   removed: string | null;
@@ -65,7 +67,11 @@ export function ProfileMemory({
                       {note.text}
                     </span>
                     <span className="mt-1 block text-xs text-(--chat-sub)">
-                      {gt("Saved by you")}
+                      {note.expiresAt && Date.parse(note.expiresAt) <= now
+                        ? gt("Expired")
+                        : note.use === "always"
+                          ? gt("Standing rule")
+                          : gt("Saved by you")}
                     </span>
                   </button>
                   <button

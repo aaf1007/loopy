@@ -14536,5 +14536,8 @@
   "fd2564ca01ae3213": "Deaktiviere zuerst eine andere feste Regel.",
   "4ff2d87ec180c4ad": "Kürze diese Notiz oder deaktiviere die feste Regel.",
   "8de2200e07dca7ab": "Suchbegriffe",
-  "3e0882a9847fac41": "Füge bis zu {limit} Suchbegriffe hinzu, einen pro Zeile. Jeder darf bis zu {length} Zeichen lang sein."
+  "3e0882a9847fac41": "Füge bis zu {limit} Suchbegriffe hinzu, einen pro Zeile. Jeder darf bis zu {length} Zeichen lang sein.",
+  "ab8176c4303a3518": "Läuft am {date} ab",
+  "e2c63cc9f5bfa2be": "Ablaufzeit (Ortszeit, optional)",
+  "e315a8b8e4778766": "Wähle einen Zeitpunkt in der Zukunft oder lösche das Datum."
 }

@@ -14536,5 +14536,8 @@
   "fd2564ca01ae3213": "Désactivez d’abord une autre règle permanente.",
   "4ff2d87ec180c4ad": "Raccourcissez cette note ou désactivez la règle permanente.",
   "8de2200e07dca7ab": "Alias de recherche",
-  "3e0882a9847fac41": "Ajoutez jusqu’à {limit} expressions, une par ligne. Chaque expression peut contenir jusqu’à {length} caractères."
+  "3e0882a9847fac41": "Ajoutez jusqu’à {limit} expressions, une par ligne. Chaque expression peut contenir jusqu’à {length} caractères.",
+  "ab8176c4303a3518": "Expire le {date}",
+  "e2c63cc9f5bfa2be": "Expire le (heure locale, facultatif)",
+  "e315a8b8e4778766": "Choisissez une date et une heure à venir ou effacez la date."
 }

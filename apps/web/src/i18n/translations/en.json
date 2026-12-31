@@ -14545,5 +14545,8 @@
   "fd2564ca01ae3213": "Turn off another standing rule first.",
   "4ff2d87ec180c4ad": "Shorten this note or turn off the standing rule.",
   "8de2200e07dca7ab": "Search aliases",
-  "3e0882a9847fac41": "Add up to {limit} phrases, one per line. Each can be up to {length} characters."
+  "3e0882a9847fac41": "Add up to {limit} phrases, one per line. Each can be up to {length} characters.",
+  "ab8176c4303a3518": "Expires {date}",
+  "e2c63cc9f5bfa2be": "Expires at (local time, optional)",
+  "e315a8b8e4778766": "Choose a future time or clear the date."
 }

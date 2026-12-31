@@ -1,3 +1,4 @@
+import { toDateTimeLocalValue } from "~/lib/dateTimeLocal";
 import { isListedThreadLineage, isWebhookDedupeTemplate } from "@t3tools/contracts";
 import {
   EnvironmentId,
@@ -161,12 +162,6 @@ export const WEBHOOK_SIGNATURE_DEFAULTS = {
   signatureEncoding: "hex",
   signaturePrefix: "sha256=",
 } as const;
-
-/** Formats a date as a `datetime-local` input value in the browser's time zone. */
-export function toDateTimeLocalValue(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = m) {
   const invalidRunTime = (description: string) => [

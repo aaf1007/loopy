@@ -8,6 +8,8 @@ import {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useId } from "react";
+import { toDateTimeLocalValue } from "~/lib/dateTimeLocal";
+import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
@@ -17,6 +19,7 @@ export type NoteDraft = {
   projectId: ProjectId | null;
   version?: string;
   aliasText?: string;
+  expiry?: { value: string; incomplete: boolean };
   use?: "always" | "relevant";
 };
 
@@ -44,7 +47,24 @@ export function noteLimits(draft: NoteDraft, active: readonly BotNote[], now: nu
   const aliases = noteAliases(draft.aliasText ?? "");
   const invalidAliases =
     aliases.length > MAX_BOT_NOTE_ALIASES || aliases.some((a) => a.length > MAX_BOT_LABEL_LENGTH);
-  return { full, long, invalidAliases };
+  const value = draft.expiry?.value;
+  const saved = draft.version && active.find((note) => note.version === draft.version)?.expiresAt;
+  const date = value ? new Date(value) : null;
+  const invalidExpiry =
+    draft.expiry?.incomplete ||
+    !!(
+      date &&
+      (!Number.isFinite(date.getTime()) ||
+        date.getTime() <= now ||
+        toDateTimeLocalValue(date) !== value)
+    );
+  const expiresAt =
+    date && !invalidExpiry
+      ? saved && toDateTimeLocalValue(new Date(saved)) === value
+        ? saved
+        : date.toISOString()
+      : null;
+  return { full, long, invalidAliases, invalidExpiry, expiresAt };
 }
 
 export function NoteOptions({
@@ -85,6 +105,29 @@ export function NoteOptions({
             length: MAX_BOT_LABEL_LENGTH,
           })}
         </p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={id + "-expiry"}>{gt("Expires at (local time, optional)")}</Label>
+        <Input
+          id={id + "-expiry"}
+          type="datetime-local"
+          value={draft.expiry?.value ?? ""}
+          aria-invalid={limits.invalidExpiry}
+          onChange={(event) =>
+            change({
+              ...draft,
+              expiry: {
+                value: event.currentTarget.value,
+                incomplete: event.currentTarget.validity.badInput,
+              },
+            })
+          }
+        />
+        {limits.invalidExpiry && (
+          <p role="alert" className="text-xs text-destructive-foreground">
+            {gt("Choose a future time or clear the date.")}
+          </p>
+        )}
       </div>
       <div className="flex items-start gap-2 py-1">
         <div className="min-w-0 flex-1 space-y-1">

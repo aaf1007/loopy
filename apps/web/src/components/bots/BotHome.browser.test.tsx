@@ -1273,6 +1273,11 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
   const save = dialog.getByRole("button", { name: "Remember", exact: true });
   const aliases = dialog.getByRole("textbox", { name: "Search aliases" });
   await editor.fill("Always use short sentences.");
+  const expiry = dialog.getByLabelText("Expires at (local time, optional)");
+  await expiry.fill("2020-02-05T11:59");
+  await expect.element(save).toBeDisabled();
+  await expiry.fill("2099-02-05T11:59");
+  await expect.element(save).toBeEnabled();
   await aliases.fill("a".repeat(65));
   await expect.element(save).toBeDisabled();
   await aliases.fill("a\nb\nc\nd\ne\nf\ng");
@@ -1295,6 +1300,7 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
           action: "remember",
           text: "Always use short sentences.",
           aliases: ["prose", "writing voice"],
+          expiresAt: new Date("2099-02-05T11:59").toISOString(),
           use: "always",
           projectId: null,
           sourceThreadId: home.id,

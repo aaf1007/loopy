@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { useNowMinute } from "~/hooks/useNowMinute";
+import { toDateTimeLocalValue } from "~/lib/dateTimeLocal";
 import { useProjects, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
@@ -20,7 +21,6 @@ import { ProfileMemory } from "./ProfileMemory";
 import { ProfileNoteDialog } from "./ProfileNoteDialog";
 import type { TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
-
 import { NoteOptions, noteAliases, noteLimits, type NoteDraft } from "./NoteOptions";
 
 export function BotMemory({
@@ -66,10 +66,11 @@ export function BotMemory({
     id === null
       ? gt("All chats with this bot")
       : (projects.find((item) => item.id === id)?.title ?? gt("Unavailable project"));
-  const remember = ({ aliasText, ...note }: NoteDraft) =>
+  const remember = ({ aliasText, expiry, ...note }: NoteDraft) =>
     void apply({
       action: "remember",
       ...note,
+      ...(expiry && limits && { expiresAt: limits.expiresAt }),
       ...(aliasText !== undefined && { aliases: noteAliases(aliasText) }),
       text: note.text.trim(),
       sourceThreadId: document.membership ? null : (threadId ?? null),
@@ -100,6 +101,18 @@ export function BotMemory({
           <span className="max-w-full truncate font-medium">{projectName(projectId)}</span>
           {note.use === "always" && (!included || reason !== "rule") && (
             <span>{gt("Standing rule")}</span>
+          )}
+          {note.expiresAt && (
+            <span>
+              {Date.parse(note.expiresAt) <= now
+                ? gt("Expired")
+                : gt("Expires {date}", {
+                    date: new Date(note.expiresAt).toLocaleString(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }),
+                  })}
+            </span>
           )}
           {included && (
             <span className="text-primary">
@@ -150,6 +163,13 @@ export function BotMemory({
                   text,
                   projectId,
                   version,
+                  ...(supported &&
+                    note.expiresAt && {
+                      expiry: {
+                        value: toDateTimeLocalValue(new Date(note.expiresAt)),
+                        incomplete: false,
+                      },
+                    }),
                   ...(supported && note.aliases && { aliasText: note.aliases.join("\n") }),
                   ...(supported && note.use && { use: note.use }),
                 })
@@ -175,6 +195,7 @@ export function BotMemory({
       <>
         <ProfileMemory
           conversation={conversation}
+          now={now}
           profile={document}
           saving={saving}
           removed={removed}
@@ -283,6 +304,7 @@ export function BotMemory({
                 saving ||
                 !draft.text.trim() ||
                 (projectOnly && !draft.projectId) ||
+                limits?.invalidExpiry ||
                 limits?.invalidAliases ||
                 (draft.use === "always" && (limits?.full || limits?.long))
               }
