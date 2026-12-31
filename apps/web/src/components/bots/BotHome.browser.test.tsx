@@ -3651,6 +3651,19 @@ it("reviews a reusable check only after keeping a pass, then manages and reuses 
   await expect.element(offer.getByText(/^Text match only\./)).toBeVisible();
   await expect.element(offer.getByText(job.task)).not.toBeInTheDocument();
   expect(new Set(asked)).toEqual(new Set([bolt.id]));
+  await expect.element(offer.getByText(/^You kept a passing result/)).toBeVisible();
+  const priorPass = {
+    jobId: "92136de2-ecc9-4dd5-bb35-3d82cd91d211",
+    passedAt: "2026-06-12T20:12:10.000Z",
+    baseSha: "e".repeat(40),
+    revision: "d".repeat(64),
+  };
+  await act(async () => publish([{ ...ref, status: "suggested", priorPass }], 0));
+  await expect.element(offer.getByText(/^You kept this check in separate repairs/)).toBeVisible();
+  await offer.getByText("Test details", { exact: true }).click();
+  await expect.element(offer.getByText(/Base eeeeeeee · Revision dddddddd/)).toBeVisible();
+  await expect.element(offer.getByText(/Revision aaaaaaaa/)).toBeVisible();
+  expect(changes).toEqual([]);
   const text = offer.getByRole("textbox", { name: "What the bot should remember" });
   await expect
     .element(text)

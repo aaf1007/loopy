@@ -30,6 +30,7 @@ const time = (at: string) => new Date(at).toLocaleString();
 function Conditions({ check, bot }: { check: LearnedCheck; bot: string }) {
   const gt = useGT();
   const file = check.check;
+  const prior = check.status === "suggested" && check.priorPass;
   const passed = { time: time(check.passedAt) };
   return (
     <div className="grid gap-1 text-xs leading-5 text-muted-foreground wrap-anywhere">
@@ -66,7 +67,23 @@ function Conditions({ check, bot }: { check: LearnedCheck; bot: string }) {
       </span>
       <details>
         <summary className="w-fit cursor-pointer text-foreground">{gt("Test details")}</summary>
-        <div>{gt("Base commit {commit}", { commit: check.baseSha.slice(0, 8) })}</div>
+        {prior ? (
+          <ul className="my-1.5 grid gap-1.5">
+            {[check, prior].map((pass) => (
+              <li key={pass.jobId}>
+                <time dateTime={pass.passedAt} className="block text-foreground tabular-nums">
+                  {time(pass.passedAt)}
+                </time>
+                {gt("Base {base} · Revision {revision}", {
+                  base: pass.baseSha.slice(0, 8),
+                  revision: pass.revision.slice(0, 8),
+                })}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div>{gt("Base commit {commit}", { commit: check.baseSha.slice(0, 8) })}</div>
+        )}
         {check.setup && (
           <span>
             {gt("Test {test} · Setup {setup}", {
@@ -164,10 +181,15 @@ function Suggestion({ check, bot, learned }: { check: Suggested; bot: string; le
       <div>
         <p className="font-medium">{gt("Save this check for {bot}?", { bot })}</p>
         <p className="text-xs leading-5">
-          {gt(
-            "You kept a passing result. Save the note for {bot} in this project only. It won’t start work or grant access.",
-            { bot },
-          )}
+          {check.priorPass
+            ? gt(
+                "You kept this check in separate repairs. {bot} can recall it in this project. Saving it won’t run anything or change access.",
+                { bot },
+              )
+            : gt(
+                "You kept a passing result. Save the note for {bot} in this project only. It won’t start work or grant access.",
+                { bot },
+              )}
         </p>
       </div>
       <Conditions check={check} bot={bot} />

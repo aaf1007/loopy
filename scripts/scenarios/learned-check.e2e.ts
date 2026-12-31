@@ -26,12 +26,13 @@ test(
       call: (rpc: Effect.Success<ReturnType<typeof rpcClient>>) => Effect.Effect<A, E>,
     ) =>
       runPromise(Effect.flatMap(rpcClient(T3_HOME, app.baseUrl ?? ""), call).pipe(Effect.scoped));
-    const create = (name: string, memoryMode: "ask" | "manual") =>
+    const create = (name: string, kind: "bot" | "coding", memoryMode: "ask" | "manual") =>
       use((rpc) =>
         rpc[WS_METHODS.botsWrite]({
           type: "create",
           profile: {
             name,
+            kind,
             avatar: "Scout",
             modelSelection: replay,
             soul: "Review shipping costs.",
@@ -41,11 +42,12 @@ test(
           },
         }),
       );
-    const home = await create("Dispatch", "manual");
-    const worker = await create("Shipping QA", "ask");
-    const repairs = () =>
+    const home = await create("Dispatch", "bot", "manual");
+    const worker = await create("Shipping QA", "coding", "ask");
+    const previous = await create("Orders", "bot", "manual");
+    const repairs = (id = home.id) =>
       use((rpc) =>
-        rpc[WS_METHODS.repairFeed]({ kind: "home", id: home.id }).pipe(
+        rpc[WS_METHODS.repairFeed]({ kind: "home", id }).pipe(
           Stream.runHead,
           Effect.map(Option.getOrThrow),
         ),
@@ -59,21 +61,19 @@ test(
     const text = screen.getByRole("textbox", "Exact text");
     const checkFile = screen.getByRole("checkbox", "Check a file");
     const openReport = async (report: string) => {
-      const fix = button("Fix a project");
-      if (!(await fix.isVisible())) await button("Chat tools").click();
-      await fix.click();
+      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await screen.getByRole("menuitem", "Fix a project", { exact: true }).click();
       await screen.getByRole("textbox", "Bug report").fill(report);
       await screen.getByRole("combobox", "Target project").click();
       await screen.getByRole("option", "Parcel Shop", { exact: true }).click();
-      await screen.getByRole("combobox", "Coding bot").click();
+      await screen.getByRole("combobox", "Coding agent").click();
       await screen.getByRole("option", "Shipping QA", { exact: true }).click();
     };
-    try {
-      await browser.setViewport({ width: 1360, height: 1000 });
-      await t3.open("/");
-      await button("Open Dispatch Home").click();
-      await button("Dispatch details").waitFor();
-      await openReport("Offer free delivery on orders of fifty dollars.");
+    const keepRepair = async (owner: typeof home, name: string, report: string) => {
+      await button(`Open ${name} Home`).click();
+      await button(`${name} details`).waitFor();
+      await openReport(report);
       await checkFile.click();
       await file.fill(check.path);
       await text.fill(check.text);
@@ -81,7 +81,7 @@ test(
       await expect(card).toContainText("Replay (dev) · Multi turn");
       await button("Approve once").click();
       await button("Check file").waitFor({ timeout: 45_000 });
-      const job = (await repairs())[0]?.job;
+      const job = (await repairs(owner.id))[0]?.job;
       if (job?.phase !== "launched" || !job.worktreePath || !job.threadId || !job.runId)
         throw new Error("Expected a completed repair in a private worktree");
       expect(job.worker?.id).toBe(worker.id);
@@ -103,6 +103,23 @@ test(
       await expect(suggestion).toContainText("Save this check for Shipping QA?");
       await expect(suggestion).toContainText("Shipping QA · Parcel Shop");
       await expect(suggestion).toContainText(check.text);
+      return job;
+    };
+    try {
+      await browser.setViewport({ width: 1360, height: 1000 });
+      await t3.open("/");
+      const privateReport = "Recheck the threshold for order LX819.";
+      const earlier = await keepRepair(previous, "Orders", privateReport);
+      await expect(suggestion).toContainText("You kept a passing result.");
+      const job = await keepRepair(
+        home,
+        "Dispatch",
+        "Offer free delivery on orders of fifty dollars.",
+      );
+      await expect(suggestion).toContainText("You kept this check in separate repairs.");
+      await suggestion.getByText("Test details").click();
+      await expect(suggestion.getByRole("listitem")).toHaveCount(2);
+      await expect(suggestion).not.toContainText(privateReport);
       const draft = suggestion.getByRole("textbox", "What the bot should remember");
       await expect(draft).toHaveValue(/shipping\.ts/);
       await draft.fill(note);
@@ -177,9 +194,12 @@ test(
       const threads = shell.snapshot.threads.filter(
         (thread) => thread.projectId === job.projectId || thread.bot?.id === worker.id,
       );
-      expect(
-        threads.map(({ id, latestRunId, runtimeMode }) => ({ id, latestRunId, runtimeMode })),
-      ).toEqual([{ id: job.threadId, latestRunId: job.runId, runtimeMode: "approval-required" }]);
+      expect(threads.length).toBe(2);
+      for (const kept of [earlier, job]) {
+        const found = threads.find(({ id }) => id === kept.threadId);
+        expect(found?.latestRunId).toBe(kept.runId);
+        expect(found?.runtimeMode).toBe("approval-required");
+      }
       expect((await repairs()).map(({ job }) => job.id)).toEqual([job.id]);
 
       await card.getByRole("button", "Dismiss").click();
@@ -209,7 +229,7 @@ test(
       await button("Decline").click();
       await expect(card).toHaveCount(0);
     } finally {
-      for (const bot of [worker, home]) {
+      for (const bot of [worker, home, previous]) {
         await use((rpc) => rpc[WS_METHODS.botsWrite]({ type: "enable", ...bot, enabled: false }));
       }
     }

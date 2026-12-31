@@ -14552,5 +14552,7 @@
   "3944b0464262e774": "Endgültig löschen",
   "949fa1d54e05ff46": "Erinnerung aktualisiert",
   "45ebacb2add2c67e": "Vorschläge fürs Gedächtnis ({count})",
-  "d041b4c8f63b06b7": "Entwurf · {text}"
+  "d041b4c8f63b06b7": "Entwurf · {text}",
+  "652f9df22b4feac3": "Basis {base} · Revision {revision}",
+  "de4427f08282e3c8": "Du hast diese Prüfung bei mehreren Korrekturen behalten. {bot} kann sie in diesem Projekt abrufen. Beim Speichern wird nichts ausgeführt und der Zugriff bleibt gleich."
 }

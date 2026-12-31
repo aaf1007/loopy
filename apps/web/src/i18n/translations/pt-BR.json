@@ -14552,5 +14552,7 @@
   "3944b0464262e774": "Excluir permanentemente",
   "949fa1d54e05ff46": "Memória atualizada",
   "45ebacb2add2c67e": "Sugestões de memória ({count})",
-  "d041b4c8f63b06b7": "Rascunho · {text}"
+  "d041b4c8f63b06b7": "Rascunho · {text}",
+  "652f9df22b4feac3": "Base {base} · Revisão {revision}",
+  "de4427f08282e3c8": "Você manteve esta verificação em correções distintas. {bot} pode se lembrar dela neste projeto. Salvar não executa nada nem altera o acesso."
 }

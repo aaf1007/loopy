@@ -14552,5 +14552,7 @@
   "3944b0464262e774": "Supprimer définitivement",
   "949fa1d54e05ff46": "Mémoire mise à jour",
   "45ebacb2add2c67e": "Suggestions de mémorisation ({count})",
-  "d041b4c8f63b06b7": "Brouillon · {text}"
+  "d041b4c8f63b06b7": "Brouillon · {text}",
+  "652f9df22b4feac3": "Base {base} · Révision {revision}",
+  "de4427f08282e3c8": "Vous avez conservé cette vérification lors de plusieurs corrections. {bot} pourra la retrouver dans ce projet. L’enregistrement ne lance rien et ne modifie aucun accès."
 }

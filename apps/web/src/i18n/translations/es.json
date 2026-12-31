@@ -14547,5 +14547,7 @@
   "3944b0464262e774": "Eliminar permanentemente",
   "949fa1d54e05ff46": "Recuerdo actualizado",
   "45ebacb2add2c67e": "Sugerencias de memoria ({count})",
-  "d041b4c8f63b06b7": "Borrador · {text}"
+  "d041b4c8f63b06b7": "Borrador · {text}",
+  "652f9df22b4feac3": "Base {base} · Revisión {revision}",
+  "de4427f08282e3c8": "Guardaste esta comprobación en reparaciones distintas. {bot} puede recordarla en este proyecto. Guardarla no ejecutará nada ni cambiará los permisos."
 }

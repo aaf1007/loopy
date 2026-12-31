@@ -14559,5 +14559,7 @@
   "3944b0464262e774": "Ta bort permanent",
   "949fa1d54e05ff46": "Minnet har uppdaterats",
   "45ebacb2add2c67e": "Minnesförslag ({count})",
-  "d041b4c8f63b06b7": "Utkast · {text}"
+  "d041b4c8f63b06b7": "Utkast · {text}",
+  "652f9df22b4feac3": "Bas {base} · Revision {revision}",
+  "de4427f08282e3c8": "Du behöll kontrollen vid olika korrigeringar. {bot} kan komma ihåg den i det här projektet. När du sparar körs ingenting och behörigheterna ändras inte."
 }
