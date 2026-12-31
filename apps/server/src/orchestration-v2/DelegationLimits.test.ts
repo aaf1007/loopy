@@ -713,7 +713,10 @@ it.effect("keeps questions private to the assignment through retries and teammat
       history,
       bots,
       engine,
-      settings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+      settings: {
+        getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+        streamChanges: Stream.empty,
+      },
       generation: {},
     });
     const input = {
@@ -721,6 +724,10 @@ it.effect("keeps questions private to the assignment through retries and teammat
       action: "ask" as const,
       text: "What happened?",
     };
+    const initial = yield* chats.observe(target).pipe(Stream.take(1), Stream.runCollect);
+    assert.deepEqual(Array.from(initial), [
+      { messages: [], access: { mode: "progress", turn: null } },
+    ]);
     const first = yield* chats.post(target, input);
     assert.deepEqual(first.reply, { type: "unavailable" });
     assert.deepEqual(yield* chats.post(target, input), first);
@@ -741,10 +748,22 @@ it.effect("keeps questions private to the assignment through retries and teammat
         "denied",
       );
     }
-    yield* bots.write({ ...scout, type: "enable", enabled: false, leadId: lead.id });
+    const transitions = yield* chats.observe(target).pipe(
+      Stream.tap(({ access }) =>
+        access.mode === "progress"
+          ? bots.write({ ...scout, type: "enable", enabled: false, leadId: lead.id })
+          : Effect.void,
+      ),
+      Stream.map(({ access }) => access.mode),
+      Stream.take(2),
+      Stream.runCollect,
+    );
+    assert.deepEqual(Array.from(transitions), ["progress", "archived"]);
     assert.strictEqual((yield* chats.post(target, input).pipe(Effect.flip)).code, "disabled");
     const historyOnly = yield* chats.observe(target).pipe(Stream.take(1), Stream.runCollect);
-    assert.deepEqual(Array.from(historyOnly), [[first]]);
+    assert.deepEqual(Array.from(historyOnly), [
+      { messages: [first], access: { mode: "archived", turn: null } },
+    ]);
     assert.deepEqual(yield* snapshot(), before);
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );

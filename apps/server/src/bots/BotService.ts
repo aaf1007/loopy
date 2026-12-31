@@ -633,6 +633,7 @@ const make = Effect.gen(function* () {
     learnedTexts: learned.texts,
     changeLearned: learned.change,
     learnedChanges: learned.changes,
+    profileChanges: store.changes,
     subscribe: store.changes.pipe(Stream.mapEffect(snapshot)),
     notify: store.notify,
     get,

@@ -3950,7 +3950,7 @@ export const layer = Layer.unwrap(
       bots: yield* BotService,
       history: sideHistory,
       live: yield* LiveAssignment.make,
-      settings: (yield* ServerSettings.ServerSettingsService).getSettings,
+      settings: yield* ServerSettings.ServerSettingsService,
       generation: yield* TextGeneration,
     });
     const watches = yield* ProjectWatches.make({ checks, authority, brief: yield* BotBrief.make });

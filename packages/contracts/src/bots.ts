@@ -104,6 +104,17 @@ export const SideExchange = Schema.Struct({
 });
 export type SideExchange = typeof SideExchange.Type;
 
+export const SideAccess = Schema.Struct({
+  mode: Schema.Literals(["answer", "progress", "archived"]),
+  turn: Schema.NullOr(SideTurn),
+});
+export type SideAccess = typeof SideAccess.Type;
+export const SideSnapshot = Schema.Struct({
+  access: SideAccess,
+  messages: Schema.Array(SideExchange),
+});
+export type SideSnapshot = typeof SideSnapshot.Type;
+
 export const BOT_OTTERS = ["Sunny", "Scout", "Pip", "Clover", "Bolt", "Echo"] as const;
 export const BOT_FACES = [
   "Sunny",

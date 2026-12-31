@@ -27,6 +27,7 @@ import {
   AssignmentChat,
   SideInput,
   SideExchange,
+  SideSnapshot,
   BotConnector,
   BotConnectorTest,
   BotDirectory,
@@ -2738,7 +2739,7 @@ const WsBotsWriteRpc = Rpc.make(WS_METHODS.botsWrite, {
 });
 const WsBotsSideFeedRpc = Rpc.make(WS_METHODS.botsSideFeed, {
   payload: AssignmentChat,
-  success: Schema.Array(SideExchange),
+  success: SideSnapshot,
   stream: true,
   error: BotRpcError,
 });

@@ -29,27 +29,32 @@ const evidence = (task: Task): SideReply => {
   return text ? { type: "progress", text: text.slice(0, 4000).trimEnd() } : { type: "unavailable" };
 };
 
-export const answer = Effect.fn("SideAnswer.answer")(function* (
-  settings: ServerSettings,
-  generation: Pick<ProviderTextGeneration, "generateSideReply">,
-  task: Task,
-  question: string,
-): Effect.fn.Return<SideReply> {
+export function recipient(settings: ServerSettings, task: Task) {
   const { botAssignment: assignment, modelSelection: selection, providerInstanceId: id } = task;
   // A text generator can shadow the worker's provider id. It is a different recipient.
   if (
     !assignment ||
     !selection ||
-    !generation.generateSideReply ||
     selection.instanceId !== id ||
     selection.model !== task.model ||
     (settings.providerInstances[id]?.driver ?? id) !== task.driver ||
     textGeneratorForSelection(settings, id) ||
     !resolveProjectProviderInstanceEnabled(settings, assignment.projectId, id)
   )
-    return evidence(task);
+    return null;
   const destination = implementationReviewDestination(settings, id);
-  if (!destination) return evidence(task);
+  return destination ? { assignment, selection, destination } : null;
+}
+
+export const answer = Effect.fn("SideAnswer.answer")(function* (
+  settings: ServerSettings,
+  generation: Pick<ProviderTextGeneration, "generateSideReply">,
+  task: Task,
+  question: string,
+): Effect.fn.Return<SideReply> {
+  const to = recipient(settings, task);
+  if (!to || !generation.generateSideReply) return evidence(task);
+  const { assignment, selection, destination } = to;
   const data = yield* encode({
     teammate: assignment.member?.name,
     role: assignment.member?.role,

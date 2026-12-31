@@ -1117,7 +1117,9 @@ it.effect(
       const row = { ...input, sentAt: "2026-12-31T00:00:00.000Z", reply: null };
       const handlers = Layer.merge(
         group.toLayerHandler(WS_METHODS.botsSidePost, () => Effect.succeed(row)),
-        group.toLayerHandler(WS_METHODS.botsSideFeed, () => Stream.succeed([row])),
+        group.toLayerHandler(WS_METHODS.botsSideFeed, () =>
+          Stream.succeed({ messages: [row], access: { mode: "progress" as const, turn: null } }),
+        ),
       );
       const required = [
         AuthProvidersManageScope,
@@ -1133,7 +1135,9 @@ it.effect(
         const post = client[WS_METHODS.botsSidePost]({ target, input });
         if (missing === null) {
           expect(yield* post).toEqual(row);
-          expect(yield* feed).toEqual([[row]]);
+          expect(yield* feed).toEqual([
+            { messages: [row], access: { mode: "progress", turn: null } },
+          ]);
         } else {
           expect(yield* post.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
           expect(yield* feed.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
