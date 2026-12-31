@@ -20,6 +20,7 @@ type Suggestion = Omit<
   "action" | "version" | "replaceVersion"
 > & {
   readonly action: "suggest";
+  readonly procedure?: BotNoteMetadata["procedure"];
   readonly sourceMessageId?: MessageId;
 };
 export type NoteChange = BotMemoryChange | Suggestion;
@@ -123,7 +124,11 @@ export function applyNoteChange(input: {
   }
   const sourceMessageId =
     change.action === "suggest" ? change.sourceMessageId : current?.sourceMessageId;
+  const procedure = change.action === "suggest" ? change.procedure : current?.procedure;
+  if (procedure && (!change.projectId || (current && current.projectId !== change.projectId)))
+    return stale();
   const note: BotNoteMetadata = {
+    ...(procedure && { procedure }),
     ...(sourceMessageId && { sourceMessageId }),
     ...(use && { use }),
     ...(aliases?.length && { aliases }),

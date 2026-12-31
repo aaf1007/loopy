@@ -341,7 +341,20 @@ const noteOptions = {
   aliases: Schema.optionalKey(Schema.Array(Label).check(Schema.isMaxLength(MAX_BOT_NOTE_ALIASES))),
   expiresAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
 };
+const PassingRun = Schema.Struct({
+  threadId: ThreadId,
+  runId: RunId,
+  passedAt: IsoDateTime,
+  tests: PositiveInt,
+});
+export const BotProcedure = Schema.Struct({
+  runner: Schema.Literals(["Vitest", "Node.js", "pytest"]),
+  evidence: Schema.Tuple([PassingRun, PassingRun, PassingRun]),
+});
+export type BotProcedure = typeof BotProcedure.Type;
+
 export const BotNoteMetadata = Schema.Struct({
+  procedure: Schema.optionalKey(BotProcedure),
   ...noteOptions,
   id: Id,
   version: Id,

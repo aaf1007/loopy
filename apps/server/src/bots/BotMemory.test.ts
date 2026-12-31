@@ -5,6 +5,7 @@ import {
   MessageId,
   ProjectId,
   ThreadId,
+  RunId,
   type BotNote,
   type BotNoteMetadata,
 } from "@t3tools/contracts";
@@ -199,3 +200,27 @@ it.each(["scope", "not pending", "stale", "archived", "changed scope"])(
     );
   },
 );
+
+it("keeps host evidence in the original project through review, edits, and undo", () => {
+  const run = (id: string) => ({
+    threadId: ThreadId.make(id),
+    runId: RunId.make(id),
+    passedAt: now,
+    tests: 2,
+  });
+  const procedure = { runner: "Vitest", evidence: [run("3"), run("2"), run("1")] } as const;
+  const pending = change([], { ...save, action: "suggest", procedure }, "pending");
+  assert.isEmpty(eligibleNotes(pending, cue, Date.parse(now)));
+  assert.isEmpty(change(pending, { action: "dismiss", version: "pending" }, "unused"));
+  const accept = { ...save, version: "pending", text: "After editing, check the affected titles." };
+  for (const projectId of [null, ProjectId.make("other")])
+    assert.throws(() => change(pending, { ...accept, projectId }, "wrong"), BotError);
+  const saved = change(pending, accept, "saved");
+  assert.deepEqual(eligibleNotes(saved, cue, Date.parse(now))[0]?.procedure, procedure);
+  const edited = change(saved, { ...save, version: "saved" }, "edited");
+  const restored = change(edited, { action: "restore", version: "saved" }, "unused");
+  assert.deepEqual(eligibleNotes(restored, cue, Date.parse(now)), saved);
+
+  const forged = { ...save, procedure };
+  assert.isUndefined(change([], forged, "fake")[0]?.procedure);
+});
