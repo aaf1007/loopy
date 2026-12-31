@@ -1,4 +1,4 @@
-import { ThreadId, type WorktreeSetupSnapshot } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type WorktreeSetupSnapshot } from "@t3tools/contracts";
 import {
   CheckpointRef,
   NodeId,
@@ -39,6 +39,54 @@ import {
   workEntryReadOutput,
 } from "./MessagesTimeline.logic";
 import { workEntryIconName } from "./TimelineWorkEntryRow.logic";
+
+it("places memory changes in their own turn and leaves paged-out turns out of sight", () => {
+  const at = "2026-12-31T00:00:00Z";
+  const message = (id: string, run: string, role: "user" | "assistant"): TimelineEntry => ({
+    kind: "message",
+    id,
+    createdAt: at,
+    message: {
+      id: MessageId.make(id),
+      role,
+      runId: RunId.make(run),
+      text: id,
+      streaming: false,
+      createdAt: at,
+      updatedAt: at,
+    },
+  });
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [
+      message("first", "a", "user"),
+      message("CUE", "a", "assistant"),
+      message("second", "b", "user"),
+      message("APP", "b", "assistant"),
+    ],
+    latestRun: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+    checkouts: {
+      thread: { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("cue") },
+      results: [],
+      memoryChanges: [
+        { runId: RunId.make("a"), action: "restore", createdAt: "2026-12-31T00:00:02Z" },
+        { runId: RunId.make("gone"), action: "forget", createdAt: at },
+      ],
+    },
+  });
+  expect(
+    rows.flatMap((row) =>
+      row.kind === "message"
+        ? [row.message.text]
+        : row.kind === "memory-change"
+          ? [row.value.action]
+          : [],
+    ),
+  ).toEqual(["first", "CUE", "restore", "second", "APP"]);
+});
 
 describe("resolveAssistantMessageCopyState", () => {
   it("copies the rendered representation of Codex directives", () => {

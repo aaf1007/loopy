@@ -68,6 +68,10 @@ export function BotMemory({
       ...(document.membership && { leadId: document.membership.leadId }),
       id: document.id,
       revision: document.revision,
+      ...(!conversation &&
+        threadId &&
+        !document.membership &&
+        config?.environment.capabilities.botMemoryActivity && { activityThreadId: threadId }),
       change,
     });
     if (!result) return;

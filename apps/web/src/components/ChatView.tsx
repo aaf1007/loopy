@@ -3677,14 +3677,17 @@ export default function ChatView(props: ChatViewProps) {
   const hasBotPanel =
     !!activeThread &&
     (showCheckoutPanel || watchOpen || repairOpen || repairs.unavailable || !!briefOpen);
-  const memory = useMemoryReceipt(
-    routeThreadRef,
-    messengerShell && !embedded && manageBots && !botSelection?.leadId
-      ? botSelection?.id
-      : undefined,
-    messengerAgent ? activeProject : null,
-    activeLatestRun?.runId ?? null,
-  );
+  const memory = useMemoryReceipt({
+    thread: routeThreadRef,
+    botId:
+      messengerShell && !embedded && manageBots && !botSelection?.leadId
+        ? botSelection?.id
+        : undefined,
+    project: messengerAgent ? activeProject : null,
+    runId: activeLatestRun?.runId ?? null,
+    withHistory:
+      isServerThread && serverConfig?.environment.capabilities.botMemoryActivity === true,
+  });
   const timelineFooter =
     !memory.receipt &&
     !hasBotPanel &&
@@ -4283,12 +4286,14 @@ export default function ChatView(props: ChatViewProps) {
                     privateFix.results.length > 0 ||
                     repairs.items.length > 0 ||
                     team.items.length > 0 ||
+                    memory.changes?.length ||
                     bulletin
                       ? {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
                           repairs: repairs.items,
                           team: team.items,
+                          ...(memory.changes && { memoryChanges: memory.changes }),
                           refreshRepairs: repairs.retry,
                           bulletin,
                         }

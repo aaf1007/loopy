@@ -61,6 +61,7 @@ import {
   type FixResult,
   type RepairItem,
   type TeamItem,
+  type BotMemoryActivity,
   type ProjectWatchSnapshot,
   type ScopedThreadRef,
   type OrchestrationV2IdleCompaction,
@@ -550,6 +551,7 @@ type MessagesTimelineRowContent =
       value: TeamItem;
       latest?: boolean;
     }
+  | { kind: "memory-change"; id: string; createdAt: string; value: BotMemoryActivity }
   | { kind: "daily"; id: string; createdAt: string; thread: ScopedThreadRef; value: Bulletin }
   | {
       kind: "repair";
@@ -2625,6 +2627,7 @@ export type TimelineCheckouts = {
   thread: ScopedThreadRef;
   results: readonly FixResult[];
   team?: readonly TeamItem[];
+  memoryChanges?: readonly BotMemoryActivity[];
   repairs?: readonly RepairItem[];
   refreshRepairs?: () => void;
   bulletin?: Bulletin | null;
@@ -2637,15 +2640,17 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
     !checkouts ||
     (!checkouts.results.length &&
       !checkouts.team?.length &&
+      !checkouts.memoryChanges?.length &&
       !checkouts.repairs?.length &&
       !checkouts.bulletin?.report)
   )
     return rows;
-  const { thread, results, repairs = [], team = [], bulletin } = checkouts;
+  const { thread, results, repairs = [], team = [], memoryChanges = [], bulletin } = checkouts;
   const ordered = [
     ...results.map((value) => ({ value, createdAt: value.job.createdAt ?? value.job.updatedAt })),
     ...(bulletin?.report ? [{ bulletin, createdAt: bulletin.report.deliveredAt }] : []),
     ...team.map((item) => ({ team: item, createdAt: item.createdAt })),
+    ...memoryChanges.map((memory) => ({ memory, createdAt: memory.createdAt })),
     ...repairs.map((repair) => ({ repair, createdAt: repair.job.createdAt })),
   ]
     .reverse()
@@ -2654,9 +2659,17 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
   for (const row of ordered) {
     const { createdAt } = row;
     const job =
-      "bulletin" in row || "team" in row ? null : "repair" in row ? row.repair.job : row.value.job;
+      "bulletin" in row || "team" in row || "memory" in row
+        ? null
+        : "repair" in row
+          ? row.repair.job
+          : row.value.job;
     const runId =
-      job && job.phase !== "restricted" && job.threadId === thread.threadId ? job.runId : null;
+      "memory" in row
+        ? row.memory.runId
+        : job && job.phase !== "restricted" && job.threadId === thread.threadId
+          ? job.runId
+          : null;
     const requested = Date.parse(createdAt);
     const lastInRun = runId
       ? combined.findLastIndex((item) => item.kind === "message" && item.message.runId === runId)
@@ -2668,6 +2681,16 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
         (lastInRun >= 0 ? index > lastInRun : Date.parse(item.createdAt) > requested),
     );
     const position = next < 0 ? combined.length : next;
+    if ("memory" in row) {
+      if (lastInRun >= 0)
+        combined.splice(position, 0, {
+          kind: "memory-change",
+          id: "memory:" + row.memory.runId,
+          createdAt,
+          value: row.memory,
+        });
+      continue;
+    }
     if ("team" in row) {
       const value = row.team;
       const jobId = value.phase === "restricted" ? value.id : value.request.id;
@@ -3004,6 +3027,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.label === bt.label
       );
     }
+    case "memory-change":
+      return a.value === (b as typeof a).value;
     case "daily":
     case "team":
     case "repair": {

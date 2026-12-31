@@ -1,5 +1,6 @@
 import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { T, useGT, useMessages, Var } from "gt-react";
+import { MemoryChangeLine } from "../bots/MemoryReceipt";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { threadEnvironment } from "../../state/threads";
@@ -1887,6 +1888,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       row.kind === "daily" ? (
         <CheckoutRow row={row} />
       ) : null}
+      {row.kind === "memory-change" ? <MemoryChangeLine change={row.value} /> : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}

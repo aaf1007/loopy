@@ -1,5 +1,12 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { BotDocument, BotNote, ProjectId, RunId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  BotDocument,
+  BotMemoryActivity,
+  BotNote,
+  ProjectId,
+  RunId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { NotebookTextIcon } from "lucide-react";
 import { useState } from "react";
@@ -12,12 +19,27 @@ import { useBotWrite } from "./useBots";
 
 type RecordNote = (version: string, action: MemoryAction) => void;
 
-export function useMemoryReceipt(
-  thread: ScopedThreadRef,
-  botId: string | undefined,
-  project: { id: ProjectId; title: string } | null,
-  runId: RunId | null,
-) {
+export function useMemoryReceipt({
+  thread,
+  botId,
+  project,
+  runId,
+  withHistory,
+}: {
+  thread: ScopedThreadRef;
+  botId: string | undefined;
+  project: { id: ProjectId; title: string } | null;
+  runId: RunId | null;
+  withHistory: boolean;
+}) {
+  const history = useEnvironmentQuery(
+    withHistory && botId && runId
+      ? serverEnvironment.botsLastTurn({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.threadId, historyFor: botId },
+        })
+      : null,
+  );
   const gt = useGT();
   const [saved, setSaved] = useState<{
     key: string;
@@ -53,6 +75,10 @@ export function useMemoryReceipt(
   };
   return {
     record,
+    changes:
+      withHistory && botId && history.isSuccess && !history.error && history.data?.id === botId
+        ? history.data.memoryChanges
+        : undefined,
     removedNote: note?.status === "archived" ? note.version : null,
     receipt:
       profile && note && name ? (
@@ -69,6 +95,22 @@ export function useMemoryReceipt(
         </>
       ) : null,
   };
+}
+
+export function MemoryChangeLine({ change }: { change: BotMemoryActivity }) {
+  const gt = useGT();
+  const label =
+    change.action === "restore"
+      ? gt("Memory restored")
+      : change.action === "forget"
+        ? gt("Memory removed")
+        : gt("Memory updated");
+  return (
+    <div className="messenger-note flex items-center gap-1.75 px-2 pt-2.5">
+      <NotebookTextIcon size={14} />
+      {label}
+    </div>
+  );
 }
 
 function MemoryReceipt({
