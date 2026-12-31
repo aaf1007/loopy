@@ -15,6 +15,7 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -582,6 +583,43 @@ it.effect(
       stopped = false;
       turns.supportsActiveSteering = false;
       assert.isNull(yield* live.current(task));
+      const message = {
+        type: "assistant_message" as const,
+        id: TurnItemId.make("progress"),
+        messageId: MessageId.make("update"),
+        threadId,
+        nodeId: NodeId.make("chat-message"),
+        runId: run.id,
+        providerThreadId: providerThread.id,
+        providerTurnId,
+        parentItemId: null,
+        nativeItemRef: null,
+        status: "running" as const,
+        title: null,
+        ordinal: 0,
+        startedAt: null,
+        completedAt: null,
+        updatedAt: yield* DateTime.now,
+        streaming: true,
+        text: "Testing the hidden track.",
+      };
+      projection = {
+        ...projection,
+        turnItems: [
+          message,
+          { ...message, runId: RunId.make("old"), text: "Previous run" },
+          { ...message, threadId: ThreadId.make("patch"), text: "Another worker" },
+          { ...message, parentItemId: TurnItemId.make("nested"), text: "Nested" },
+          { ...message, providerTurnId: ProviderTurnId.make("old"), text: "Before retry" },
+          { ...message, providerThreadId: ProviderThreadId.make("other"), text: "Another session" },
+          { ...message, type: "reasoning", text: "Private" },
+        ],
+      };
+      assert.strictEqual(yield* live.progress(task), message.text);
+      assert.isNull(yield* live.progress({ ...task, id: NodeId.make("other") }));
+      stopped = true;
+      assert.isNull(yield* live.progress(task));
+      stopped = false;
       turns.supportsActiveSteering = true;
       turns.activeSteeringInterruptsTools = true;
       assert.isNull(yield* live.current(task));

@@ -118,7 +118,11 @@ export function make({
         return { type: "unavailable" };
       return yield* live.send(task, input);
     }
-    return yield* answer(config, generation, task, input.text);
+    const reply = yield* answer(config, generation, task, input.text);
+    if (reply.type !== "unavailable" || !live) return reply;
+    // The child may have spoken before the lead gets a progress update. Keep this fallback local.
+    const text = yield* live.progress(task);
+    return text ? { type: "progress", text } : reply;
   });
 
   const post = Effect.fn("AssignmentChats.post")(function* (

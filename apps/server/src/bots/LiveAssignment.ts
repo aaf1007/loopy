@@ -57,6 +57,7 @@ export const make = Effect.gen(function* () {
         runs.length !== 1 ||
         runtimeRequests.length ||
         assigned !== task.id ||
+        !run.rootNodeId ||
         !run.activeAttemptId ||
         !run.providerThreadId ||
         thread.activeProviderThreadId !== run.providerThreadId ||
@@ -97,10 +98,7 @@ export const make = Effect.gen(function* () {
       const found = yield* sessions.get(provider.providerSessionId);
       if (Option.isNone(found)) return null;
       const live = found.value;
-      const policy = live.providerSession.capabilities.turns;
       if (
-        !policy.supportsActiveSteering ||
-        policy.activeSteeringInterruptsTools ||
         live.instanceId !== task.providerInstanceId ||
         live.driver !== task.driver ||
         live.providerSession.cwd !== thread.worktreePath ||
@@ -114,12 +112,48 @@ export const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => null),
   );
 
+  const steerable = (task: Task) =>
+    resolve(task).pipe(
+      Effect.map((target) => {
+        const policy = target?.live.providerSession.capabilities.turns;
+        return policy?.supportsActiveSteering && !policy.activeSteeringInterruptsTools
+          ? target
+          : null;
+      }),
+    );
+
+  const progress = Effect.fn("LiveAssignment.progress")(
+    function* (task: Task) {
+      const target = yield* resolve(task);
+      if (!target) return null;
+      // A message has its own node. The provider turn identifies the active attempt.
+      const { threadId, turn, provider } = target;
+      const { turnItems } = yield* projections.getThreadRecords(threadId, ["turnItems"], {
+        turnItemRunId: turn.runId,
+        turnItemTypes: ["assistant_message"],
+      });
+      const last = turnItems.findLast(
+        (item) =>
+          item.type === "assistant_message" &&
+          item.threadId === threadId &&
+          item.runId === turn.runId &&
+          item.providerThreadId === provider.id &&
+          item.providerTurnId === turn.providerTurnId &&
+          item.parentItemId === null &&
+          (item.status === "running" || item.status === "completed") &&
+          item.text.trim(),
+      );
+      return last?.type === "assistant_message" ? last.text.trim().slice(0, 4000).trimEnd() : null;
+    },
+    Effect.orElseSucceed(() => null),
+  );
+
   const send = Effect.fn("LiveAssignment.send")(function* (
     task: Task,
     input: SideInput,
   ): Effect.fn.Return<SideReply> {
     if (input.action !== "guide" || !input.turn) return { type: "review" };
-    const target = yield* resolve(task);
+    const target = yield* steerable(task);
     if (
       !target ||
       target.turn.runId !== input.turn.runId ||
@@ -155,6 +189,7 @@ export const make = Effect.gen(function* () {
   });
   return {
     send,
-    current: (task: Task) => resolve(task).pipe(Effect.map((value) => value?.turn ?? null)),
+    progress,
+    current: (task: Task) => steerable(task).pipe(Effect.map((value) => value?.turn ?? null)),
   };
 });
