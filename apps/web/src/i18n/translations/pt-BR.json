@@ -14489,5 +14489,10 @@
   "317fc8a1d2de5c26": "Nenhuma edição de arquivos, envio ou publicação.",
   "ab3aced2e3d7ae75": "Compartilhar e iniciar",
   "ebf7bdfb4283d935": "Para trabalhar sem ferramentas, a equipe precisa do Claude Agent ou de um gerador de texto. Configure em Ajustes → Provedores.",
-  "193f3bc0050293c0": "Até {count} chamadas ao modelo. {name} analisa as tarefas e respostas. Sem ferramentas, edições ou envios."
+  "193f3bc0050293c0": "Até {count} chamadas ao modelo. {name} analisa as tarefas e respostas. Sem ferramentas, edições ou envios.",
+  "286b44b9068f0760": "Insira um arquivo de código rastreado pelo Git para cada agente de código.",
+  "fdfe1aebdd86c7c2": "Escolha um modelo disponível que funcione sem ferramentas.",
+  "a386988cfc99b971": "Perguntar à equipe de {name}",
+  "bb3a48989c448c25": "Sugerir com base na tarefa",
+  "5ae5cd7c3a4c6548": "Confira o que será compartilhado. O modelo só receberá os dados após sua aprovação."
 }

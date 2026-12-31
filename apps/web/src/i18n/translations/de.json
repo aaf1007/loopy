@@ -14489,5 +14489,10 @@
   "317fc8a1d2de5c26": "Keine Dateiänderungen, kein Versand, keine Veröffentlichung.",
   "ab3aced2e3d7ae75": "Teilen und starten",
   "ebf7bdfb4283d935": "Für die Arbeit ohne Werkzeuge braucht das Team Claude Agent oder einen Textgenerator. Richte ihn unter Einstellungen → Anbieter ein.",
-  "193f3bc0050293c0": "Bis zu {count} Modellaufrufe. {name} prüft die Aufträge und Antworten. Keine Werkzeuge, Dateiänderungen oder Nachrichten."
+  "193f3bc0050293c0": "Bis zu {count} Modellaufrufe. {name} prüft die Aufträge und Antworten. Keine Werkzeuge, Dateiänderungen oder Nachrichten.",
+  "286b44b9068f0760": "Gib für jeden Programmieragenten eine in Git erfasste Quelldatei ein.",
+  "fdfe1aebdd86c7c2": "Wähle ein verfügbares Modell, das ohne Werkzeuge arbeiten kann.",
+  "a386988cfc99b971": "Das Team von {name} fragen",
+  "bb3a48989c448c25": "Aus Auftrag vorschlagen",
+  "5ae5cd7c3a4c6548": "Prüfe die Vorschau. Erst nach deiner Zustimmung erhält das Modell die Inhalte."
 }

@@ -14489,5 +14489,10 @@
   "317fc8a1d2de5c26": "Aucune modification de fichier, aucun envoi ni publication.",
   "ab3aced2e3d7ae75": "Partager et lancer",
   "ebf7bdfb4283d935": "Pour travailler sans outils, l’équipe a besoin de Claude Agent ou d’un générateur de texte. Configurez-le dans Paramètres → Fournisseurs.",
-  "193f3bc0050293c0": "Jusqu’à {count} appels au modèle. {name} examine les consignes et les réponses. Aucun outil, aucune modification ni aucun envoi."
+  "193f3bc0050293c0": "Jusqu’à {count} appels au modèle. {name} examine les consignes et les réponses. Aucun outil, aucune modification ni aucun envoi.",
+  "286b44b9068f0760": "Indiquez un fichier source suivi par Git pour chaque agent de code.",
+  "fdfe1aebdd86c7c2": "Choisissez un modèle disponible capable de travailler sans outils.",
+  "a386988cfc99b971": "Demander à l’équipe de {name}",
+  "bb3a48989c448c25": "Suggérer selon la consigne",
+  "5ae5cd7c3a4c6548": "Vérifiez le contenu à partager. Le modèle ne recevra rien sans votre accord."
 }
