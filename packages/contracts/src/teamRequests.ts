@@ -1,0 +1,114 @@
+import * as Schema from "effect/Schema";
+import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { BotAssignmentMember, BotKind, TeamMemberRef } from "./bots.ts";
+import { CheckoutRun } from "./checkout.ts";
+import { ProjectCheck } from "./projectChecks.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
+
+const MAX_TEAM_BRIEFS = 3;
+const Id = TeamMemberRef.fields.id;
+const Digest = CheckoutRun.fields.revision;
+const File = ProjectCheck.fields.path;
+const conversation = { threadId: Schema.NullOr(ThreadId) };
+export const TeamLocation = Schema.Struct({ leadId: Id, ...conversation });
+export type TeamLocation = typeof TeamLocation.Type;
+
+export function teamLocationKey({ leadId, threadId }: TeamLocation) {
+  return JSON.stringify([leadId, threadId]);
+}
+
+export const TeamBrief = Schema.Struct({
+  member: TeamMemberRef,
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(540)),
+  file: Schema.optionalKey(File),
+});
+export type TeamBrief = typeof TeamBrief.Type;
+
+const model = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  destination: Digest,
+});
+
+export const TeamRequest = Schema.Struct({
+  id: Id,
+  lead: TeamMemberRef,
+  ...conversation,
+  draft: Schema.Boolean,
+  projectId: Schema.NullOr(ProjectId),
+  model,
+  briefs: Schema.Array(TeamBrief).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_TEAM_BRIEFS),
+    Schema.makeFilter(
+      (briefs) => new Set(briefs.map(({ member }) => member.id)).size === briefs.length,
+      { expected: "one brief per teammate" },
+    ),
+  ),
+});
+export type TeamRequest = typeof TeamRequest.Type;
+
+const TeamPlan = Schema.Struct({
+  fingerprint: Digest,
+  leadName: BotAssignmentMember.fields.name,
+  host: TrimmedNonEmptyString,
+  projectTitle: Schema.NullOr(TrimmedNonEmptyString),
+  sourceRevision: Schema.NullOr(CheckoutRun.fields.baseSha),
+  members: Schema.Array(
+    Schema.Struct({ ...BotAssignmentMember.fields, kind: BotKind, file: Schema.NullOr(File) }),
+  ),
+});
+export type TeamPlan = typeof TeamPlan.Type;
+
+// A preview may contain project text. It never belongs in the durable job or the chat feed.
+export const TeamPreview = Schema.Struct({
+  plan: TeamPlan,
+  files: Schema.Array(
+    Schema.Struct({ memberId: Id, text: Schema.String.check(Schema.isMaxLength(12000)) }),
+  ),
+});
+export type TeamPreview = typeof TeamPreview.Type;
+
+const Reply = TrimmedNonEmptyString.check(Schema.isMaxLength(4000));
+export const TeamStep = Schema.Struct({
+  memberId: Id,
+  phase: Schema.Literals(["queued", "running", "completed", "failed", "stopped"]),
+  result: Schema.NullOr(Reply),
+});
+export type TeamStep = typeof TeamStep.Type;
+
+export const TeamJob = Schema.Struct({
+  createdAt: IsoDateTime,
+  request: TeamRequest,
+  plan: TeamPlan,
+  phase: Schema.Literals([
+    "running",
+    "reviewing",
+    "completed",
+    "partial",
+    "failed",
+    "stopped",
+    "interrupted",
+  ]),
+  steps: Schema.Array(TeamStep),
+  review: Schema.NullOr(Reply),
+});
+export type TeamJob = typeof TeamJob.Type;
+export const teamJobActive = ({ phase }: Pick<TeamJob, "phase">) =>
+  phase === "running" || phase === "reviewing";
+
+export const TeamItem = Schema.Union([
+  TeamJob,
+  Schema.Struct({
+    id: Id,
+    createdAt: IsoDateTime,
+    phase: Schema.Literal("restricted"),
+    active: Schema.Boolean,
+  }),
+]);
+export type TeamItem = typeof TeamItem.Type;
+export const TeamAction = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("start"), request: TeamRequest, fingerprint: Digest }),
+  Schema.Struct({ action: Schema.Literal("stop"), id: Id, memberId: Schema.optionalKey(Id) }),
+]);
+export type TeamAction = typeof TeamAction.Type;

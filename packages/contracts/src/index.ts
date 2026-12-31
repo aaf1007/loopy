@@ -26,6 +26,7 @@ export * from "./chatAttachment.ts";
 export * from "./checkpointDiff.ts";
 export * from "./checkout.ts";
 export * from "./privateFixes.ts";
+export * from "./teamRequests.ts";
 export * from "./projectChecks.ts";
 export * from "./projectRepairs.ts";
 export * from "./learnedChecks.ts";
