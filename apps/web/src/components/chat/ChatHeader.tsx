@@ -60,6 +60,7 @@ import {
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { offerThreadTitleEditor } from "~/threadTitleEditor";
 import { useClientSettings } from "../../hooks/useSettings";
 import { BackToBot } from "./BotWorkerNavigation";
@@ -200,9 +201,10 @@ export const ChatHeader = memo(function ChatHeader({
     isRenamingTitle,
   ]);
   const renameCommittedRef = useRef(false);
+  const agentTitle = messenger && codingAgent && activeProject && !parentThreadLink;
   const startRename = () => {
     if (
-      !isServerThread ||
+      (!isServerThread && !agentTitle) ||
       !readEnvironmentScope(activeThreadEnvironmentId, AuthOrchestrationOperateScope)
     )
       return;
@@ -210,7 +212,9 @@ export const ChatHeader = memo(function ChatHeader({
     setRenaming({
       environmentId: activeThreadEnvironmentId,
       threadId: activeThreadId,
-      title: activeThreadTitle,
+      title: isServerThread
+        ? activeThreadTitle
+        : (useComposerDraftStore.getState().getDraftSessionByRef(activeThreadRef)?.chatName ?? ""),
     });
   };
   const startRenameStable = useStableCallback(startRename);
@@ -232,6 +236,12 @@ export const ChatHeader = memo(function ChatHeader({
       return;
     }
     if (resolution.action === "noop") return;
+    if (!isServerThread) {
+      useComposerDraftStore
+        .getState()
+        .setDraftThreadContext(activeThreadRef, { chatName: resolution.title });
+      return;
+    }
     void updateThreadMetadata({
       environmentId: activeThreadEnvironmentId,
       input: { threadId: activeThreadId, title: resolution.title },
@@ -297,7 +307,7 @@ export const ChatHeader = memo(function ChatHeader({
     }
   };
   const person = codingAgent ?? (messenger && homeBot);
-  if (messenger && person && !parentThreadLink && !isRenamingTitle) {
+  if (messenger && person && !parentThreadLink && (!isRenamingTitle || agentTitle)) {
     const panelOpen = messenger.open;
     const toggleWorkspace = codingAgent
       ? panelOpen
@@ -332,6 +342,10 @@ export const ChatHeader = memo(function ChatHeader({
             active={activeThreadRef}
             title={isServerThread ? activeThreadTitle : null}
             project={activeProject.title}
+            {...(canOperateThread && { onRename: startRename })}
+            {...(renamingTitle !== null && {
+              edit: { initial: renamingTitle, save: commitRename, cancel: () => setRenaming(null) },
+            })}
           />
         ) : (
           <button
