@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type Teammate,
 } from "@t3tools/contracts";
+import { weekdayTime } from "@t3tools/client-runtime/bot-jobs";
 import { useGT } from "gt-react";
 import {
   AlarmClockIcon,
@@ -33,9 +34,22 @@ import { openBotPanel, openBrief, showAppCatalog } from "./botPanel";
 import { closeChatPanel, onPanelEscape, showChatPanel, type TeamChat } from "./chatDock";
 import { googleSourcesFor, hasMailPermission, useBriefAccess } from "./useBriefAccess";
 import { useBotWrite } from "./useBots";
+import { useCanWeekday, useWeekday } from "./useWeekday";
 import { useCanFix } from "./usePrivateFix";
 
 type Section = "details" | "memory" | "apps";
+
+function WeekdayStatus({ environmentId, botId }: { environmentId: EnvironmentId; botId: string }) {
+  const gt = useGT();
+  const { data, error } = useWeekday(environmentId, botId);
+  if (error) return gt("Unavailable");
+  if (!data) return gt("Checking…");
+  const plan = data.brief?.plan;
+  if (!plan) return gt("Off");
+  if (plan.state === "paused") return gt("Paused");
+  if (plan.state === "blocked") return gt("Review access");
+  return gt("Weekdays at {time}", { time: weekdayTime(plan.hour) });
+}
 
 function MorningStatus({ environmentId, botId }: { environmentId: EnvironmentId; botId: string }) {
   const gt = useGT();
@@ -78,6 +92,7 @@ export function ChatProfile({
     showChatPanel(conversation.ref, { kind: "profile", leadId: lead.id, section });
   const { ref, projectId, draft } = conversation;
   const { environmentId, threadId } = ref;
+  const weekday = useCanWeekday(environmentId);
   const caps = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
   const query = useEnvironmentQuery(
     serverEnvironment.botsGet({ environmentId, input: { id: lead.id } }),
@@ -370,7 +385,11 @@ export function ChatProfile({
                       <span className="flex flex-1 flex-col gap-0.5">
                         {gt("Morning brief")}
                         <span className="text-xs text-(--chat-faint)">
-                          <MorningStatus environmentId={environmentId} botId={lead.id} />
+                          {weekday ? (
+                            <WeekdayStatus environmentId={environmentId} botId={lead.id} />
+                          ) : (
+                            <MorningStatus environmentId={environmentId} botId={lead.id} />
+                          )}
                         </span>
                       </span>
                       <ChevronRightIcon size={15} />

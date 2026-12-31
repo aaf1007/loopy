@@ -41,6 +41,7 @@ import {
   type RepairItem,
   type FixTry,
   type MorningSnapshot,
+  type WeekdaySnapshot,
   type MorningDecision,
   type FixAction,
   type BotBriefInput,
@@ -6795,4 +6796,67 @@ it("reviews a team email in chat and requires new consent after a grant change",
   await expect.element(button("Send email")).toBeEnabled();
   expect(actions).toHaveLength(4);
   expect(app.router.state.location.pathname).toBe(homePath);
+});
+
+const weekdayPlan = {
+  id: BOT_ID,
+  revision: 1,
+  timeZone: "UTC",
+  state: "active",
+  hour: 8,
+  projectIds: [PROJECT_ID],
+  sources: [],
+  version: "7ade8ce9-1b62-45e1-985a-d891bbd542c1",
+  nextAt: "2026-12-31T08:00:00.000Z",
+} as const;
+
+function weekdayFeed(initial: WeekdaySnapshot["brief"] = null) {
+  let publish = (_: WeekdaySnapshot["brief"]) => {};
+  const feed = answerRpc(WS_METHODS.botsWeekday, ({ id }: { id: string }) =>
+    Stream.callback<WeekdaySnapshot>((queue) =>
+      Effect.sync(() => {
+        expect(id).toBe(BOT_ID);
+        publish = (brief) => void Queue.offerUnsafe(queue, { timeZone: "UTC", brief });
+        publish(initial);
+      }),
+    ),
+  );
+  return { ...feed, publish: (brief: WeekdaySnapshot["brief"]) => publish(brief) };
+}
+
+it("tracks weekday mornings on the selected bot as the host pauses or blocks a brief", async () => {
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    botWeekdayBrief: true,
+    botProjectChats: true,
+  });
+  using _read = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({
+      ...scout(home.id),
+      soul: "Personal plans",
+      memoryMode: "manual",
+      notes: [],
+      grants: [],
+    }),
+  );
+  using feed = weekdayFeed();
+  await using _app = await renderApp(homePath);
+  await page.getByRole("button", { name: "Jira Scout details" }).click();
+  const panel = page.getByRole("complementary", { name: "Jira Scout details" });
+  const row = panel.getByRole("button", { name: /Morning brief/ });
+  const status = (label: string) =>
+    vi.waitFor(() => expect(row.element().textContent).toContain(label));
+  await status("Off");
+  for (const [state, label] of [
+    ["active", "Weekdays at"],
+    ["paused", "Paused"],
+    ["blocked", "Review access"],
+  ] as const) {
+    await act(() => feed.publish({ plan: { ...weekdayPlan, state }, receipt: null }));
+    await status(label);
+  }
+  await act(() => feed.publish(null));
+  await status("Off");
+  expect(isThreadSubscribed(projectWork.id)).toBe(false);
 });
