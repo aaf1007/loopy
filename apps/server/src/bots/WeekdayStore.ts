@@ -14,7 +14,7 @@ const failure = (error: unknown) =>
     ? error
     : new BotError({ code: "storage", message: "Could not update the weekday brief." });
 type Row = { bot_id: string; payload: string };
-type Stored = WeekdayBrief & { payload: string };
+export type Stored = WeekdayBrief & { payload: string };
 const readRow = Effect.fn("WeekdayStore.readRow")(function* ({ bot_id, payload }: Row) {
   const brief = yield* decode(payload);
   if (brief.plan.id !== bot_id) return yield* failure(null);
