@@ -51,6 +51,7 @@ type TextGenerationOp =
   | "generateStudioProposal"
   | "generateReviewGuide"
   | "generateImplementationReview"
+  | "generateSideReply"
   | "generateTranscriptionPostProcessing";
 
 const resolveInstance = (
@@ -187,6 +188,22 @@ export const make = Effect.gen(function* () {
     );
   });
   return TextGeneration.of({
+    generateSideReply: Effect.fn("TextGeneration.generateSideReply")(function (input) {
+      return generate(
+        "generateSideReply",
+        input.modelSelection,
+        input.projectId,
+        (service, modelSelection) =>
+          service.generateSideReply?.({ ...input, modelSelection }) ??
+          Effect.fail(
+            new TextGenerationError({
+              operation: "generateSideReply",
+              detail: "This provider cannot answer privately with tools disabled.",
+            }),
+          ),
+        true,
+      );
+    }),
     generateImplementationReview: Effect.fn("TextGeneration.generateImplementationReview")(
       function (input) {
         return generate(

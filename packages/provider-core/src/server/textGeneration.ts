@@ -146,6 +146,14 @@ export interface ProviderTextGeneration {
     input: ImplementationReviewGenerationInput,
   ) => Effect.Effect<ImplementationReviewGenerationResult, TextGenerationError>;
 
+  /** A side question is private to the assignment and must run without tools or session history. */
+  readonly generateSideReply?: (input: {
+    readonly prompt: string;
+    readonly modelSelection: ModelSelection;
+    readonly destination: string;
+    readonly projectId: ProjectId;
+  }) => Effect.Effect<{ readonly text: string }, TextGenerationError>;
+
   readonly generateStudioProposal: (input: {
     cwd: string;
     prompt: string;

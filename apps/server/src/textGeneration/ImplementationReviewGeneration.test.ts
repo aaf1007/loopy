@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ClaudeSettings,
   type ModelSelection,
+  ProjectId,
   ProviderInstanceId,
   type TextGeneratorConfig,
 } from "@t3tools/contracts";
@@ -69,6 +70,7 @@ const claudeOutput = (options: {
   readonly tools?: ReadonlyArray<string>;
   readonly mcpServers?: ReadonlyArray<unknown>;
   readonly init?: boolean;
+  readonly reply?: { readonly text: string };
 }) => [
   ...(options.init === false
     ? []
@@ -84,7 +86,7 @@ const claudeOutput = (options: {
     type: "assistant",
     message: { model },
   })),
-  { type: "result", subtype: "success", structured_output: REPLY },
+  { type: "result", subtype: "success", structured_output: options.reply ?? REPLY },
 ];
 
 const decodeClaudeSettings = Schema.decodeEffect(ClaudeSettings);
@@ -141,6 +143,12 @@ const withClaude = Effect.fn("test.withClaude")(function* (
     Effect.succeed(SYNTHETIC_CLAUDE_MODEL_CATALOG),
   );
   return {
+    ask: generation.generateSideReply!({
+      prompt: "What happens with both tracks hidden?",
+      modelSelection: claudeSelection,
+      destination: options.approved ?? claudeReviewDestination({}).id,
+      projectId: ProjectId.make("cue"),
+    }),
     review: generation.generateImplementationReview!(
       input(claudeSelection, options.approved ?? claudeReviewDestination({}).id),
     ),
@@ -259,10 +267,34 @@ it.layer(layerTest)("Claude implementation reviews", (it) => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "answers a side question from the prompt alone with no tools, sessions or checkout",
+    () =>
+      Effect.gen(function* () {
+        const answer = { text: "Both tracks stay hidden." };
+        const claude = yield* withClaude(claudeOutput({ reply: answer }));
+        assert.deepEqual(yield* claude.ask, answer);
+        const [call] = yield* claude.calls;
+        assert.deepEqual(call!.cwdFiles, []);
+        assert.include(call!.args, "--no-session-persistence");
+        assert.strictEqual(call!.args[call!.args.indexOf("--tools") + 1], "");
+        assert.include(call!.stdin, "What happens with both tracks hidden?");
+        assert.notInclude(call!.stdin, "secretMarker");
+        const wrong = yield* withClaude(claudeOutput({ reply: answer }), {
+          approved: "old-destination",
+        });
+        assert.strictEqual((yield* Effect.flip(wrong.ask)).operation, "generateSideReply");
+        assert.deepEqual(yield* wrong.calls, []);
+        const unsafe = yield* withClaude(claudeOutput({ reply: answer, tools: ["Bash"] }));
+        assert.strictEqual((yield* Effect.flip(unsafe.ask)).operation, "generateSideReply");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("are not offered by a provider that cannot turn its tools off", () =>
     Effect.gen(function* () {
       const codex = yield* makeCodexTextGeneration({} as never);
       assert.isUndefined(codex.generateImplementationReview);
+      assert.isUndefined(codex.generateSideReply);
     }).pipe(Effect.scoped),
   );
 });

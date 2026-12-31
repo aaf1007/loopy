@@ -231,8 +231,23 @@ export function fromRunner(
     });
   });
 
+  const generateSideReply: NonNullable<ProviderTextGeneration["generateSideReply"]> = Effect.fn(
+    `${name}.generateSideReply`,
+  )(function* (input) {
+    return yield* run({
+      operation: "generateSideReply",
+      cwd: "",
+      modelSelection: input.modelSelection,
+      sealed: { timeoutMs: 45_000, destination: input.destination },
+      prompt: input.prompt,
+      outputSchema: Schema.Struct({
+        text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000)),
+      }),
+    });
+  });
+
   return {
-    ...(capabilities.sealed === true ? { generateImplementationReview } : {}),
+    ...(capabilities.sealed === true ? { generateImplementationReview, generateSideReply } : {}),
     generateStudioProposal: (input) =>
       run({
         operation: "generateStudioProposal",
