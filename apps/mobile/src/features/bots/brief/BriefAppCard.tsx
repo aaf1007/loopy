@@ -129,6 +129,13 @@ export function BriefAppCard(props: Props) {
               </Text>
             </View>
           )}
+          {receipt && !edit && (
+            <ReceiptActions
+              key={saved.version + ":" + mail.state}
+              {...props}
+              collapse={() => setOpen(false)}
+            />
+          )}
           {receipt && edit && (
             <View className="gap-2">
               <Text className="font-t3-medium">{gt("Unsaved reply")}</Text>
@@ -143,6 +150,37 @@ export function BriefAppCard(props: Props) {
           {source.kind === "mail" && !receipt && <ReplyEditor {...props} />}
         </View>
       )}
+    </View>
+  );
+}
+
+function ReceiptActions({
+  item,
+  context,
+  busy,
+  onSave,
+  collapse,
+}: Props & { collapse: () => void }) {
+  const gt = useGT();
+  const [asked, ask] = useState(false);
+  const { dismiss, reviewKey } = replyState(item, context);
+  if (!dismiss) return null;
+  if (!asked)
+    return <Button tone="text" disabled={busy} label={gt("Dismiss")} onPress={() => ask(true)} />;
+  return (
+    <View className="gap-2">
+      <Text>{gt("Remove this receipt from Loopy? This won’t change anything in Gmail.")}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        <Button disabled={busy} label={gt("Cancel")} onPress={() => ask(false)} />
+        <Button
+          tone="danger"
+          disabled={busy}
+          label={item.saved?.mail?.state === "unknown" ? gt("I checked Gmail") : gt("Remove")}
+          onPress={async () => {
+            if (await onSave(item, dismiss, reviewKey)) collapse();
+          }}
+        />
+      </View>
     </View>
   );
 }

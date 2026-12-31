@@ -59,7 +59,8 @@ export function useBrief(request: BriefRequest) {
   const fixes = proof.isSuccess ? (proof.data?.results ?? []) : [];
   const items = apps ? appItems(apps, access, sources, edits) : [];
   const mail = request.canReviewMail ? gmailFor(access, bot.id) : null;
-  const context = apps && items ? { bot, sources, apps, zone, fixes, mail } : null;
+  const review = { mail, canDismissMail: !!request.canReviewMail };
+  const context = apps && items ? { bot, sources, apps, zone, fixes, ...review } : null;
   const failed = gt("Could not read a selected source. Check access and try again.");
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A dismissed or revoked view must not navigate or clear edits when its host replies.
@@ -193,9 +194,15 @@ export function useBrief(request: BriefRequest) {
           sources,
           zone: nextZone,
           fixes: latest,
-          mail,
+          ...review,
         });
-      if (!fresh || !state || state.reviewKey !== reviewKey || (approval && !state.confirm)) {
+      if (
+        !fresh ||
+        !state ||
+        state.reviewKey !== reviewKey ||
+        (approval && !state.confirm) ||
+        (input.change.type === "dismissMail" && !state.dismiss)
+      ) {
         setNotice(gt("The source or draft changed. Review it before trying again."));
         return false;
       }
@@ -215,7 +222,8 @@ export function useBrief(request: BriefRequest) {
       );
       setApps({ ...fresh, drafts: result.value ? [result.value, ...others] : others });
       onEdit(item, null);
-      if (!approval) setNotice(result.value ? gt("Kept on this host") : gt("Discarded"));
+      if (!approval && input.change.type !== "dismissMail")
+        setNotice(result.value ? gt("Kept on this host") : gt("Discarded"));
       return true;
     });
 

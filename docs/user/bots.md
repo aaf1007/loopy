@@ -89,6 +89,15 @@ that host. A typed edit can survive an interruption while the brief stays open.
 Save it before leaving the sheet. If another device kept a different reply, compare
 the versions before choosing one.
 
+For a reply you prepared for review on the Mac, check the sender, recipient,
+subject and text on the phone before you choose **Send email** or **Save in Gmail**.
+**Edit** opens a private draft. Keeping the edit clears the old approval, so you’ll
+need to review it again on the Mac. If the account, permissions or conversation
+change, refresh and check the details again.
+
+If delivery is uncertain, check Sent or Drafts in Gmail before trying again.
+**Dismiss** removes just the receipt in Loopy. It leaves Gmail untouched.
+
 If you’re in an empty Home when another device sends the first message, your
 phone follows the conversation. If you’ve already typed something, **Move draft to chat**
 brings it along without sending it. If both drafts have content, **Open chat**

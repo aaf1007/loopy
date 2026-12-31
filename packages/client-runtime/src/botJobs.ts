@@ -7,6 +7,8 @@ import {
   type BotMembership,
   type BriefSourceRef,
   type BriefAccess,
+  type BriefDraft,
+  type BriefDraftInput,
   type GmailReview,
   type GmailPermissions,
   type FixJob,
@@ -216,4 +218,21 @@ export function canDeliver(account: GmailAccount | null, review: GmailReview) {
     account.version === review.version &&
     account[review.operation]
   );
+}
+
+export function dismissMailReceipt(
+  bot: Pick<BotSummary, "id" | "revision">,
+  saved: BriefDraft,
+): BriefDraftInput | null {
+  const { mail, source, entry, entryRevision, version } = saved;
+  if (!mail || mail.state === "review") return null;
+  return {
+    id: bot.id,
+    revision: bot.revision,
+    source,
+    entry,
+    entryRevision,
+    version,
+    change: { type: "dismissMail", state: mail.state },
+  };
 }

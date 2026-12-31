@@ -6373,5 +6373,7 @@
   "8c3df496d952745d": "Access changed. Check the account and review again.",
   "b3f0432da309a2e0": "Don’t send",
   "320f9b68605b8fee": "Send email",
-  "500021a7ea2e3f81": "Save in Gmail"
+  "500021a7ea2e3f81": "Save in Gmail",
+  "b5a82e5c5226a92d": "Remove this receipt from Loopy? This won’t change anything in Gmail.",
+  "ce175dc00b3d9ea7": "I checked Gmail"
 }

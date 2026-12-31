@@ -795,3 +795,41 @@ it("preserves edit and decline when a host cannot approve mail", async () => {
     expect.anything(),
   );
 });
+
+it.each(["confirmed", "unknown"] as const)(
+  "clears just the selected %s receipt after confirmation",
+  async (state) => {
+    using screen = mailbox(state);
+    const { view, show, press } = screen;
+    view.request.canReviewMail = true;
+    view.render();
+    await act(async () => {
+      await view.model.run();
+    });
+    show();
+    await press("Message");
+    await press("Dismiss");
+    await press("Cancel");
+    expect(host.botsBriefDraft).not.toHaveBeenCalled();
+    host.botsBriefDraft.mockResolvedValueOnce(success(null));
+    await press("Dismiss");
+    await press(state === "unknown" ? "I checked Gmail" : "Remove");
+    expect(host.botsBriefDraft).toHaveBeenCalledTimes(1);
+    expect(host.botsBriefDraft).toHaveBeenCalledWith(
+      {
+        environmentId: "home",
+        input: {
+          id: bot.id,
+          revision: bot.revision,
+          source: message.source,
+          version: message.version,
+          entry: message.entry,
+          entryRevision: message.entryRevision,
+          change: { type: "dismissMail", state },
+        },
+      },
+      expect.anything(),
+    );
+    expect(view.model.items[0]?.saved).toBeUndefined();
+  },
+);

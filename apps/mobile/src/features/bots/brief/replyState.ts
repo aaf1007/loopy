@@ -1,4 +1,9 @@
-import { canDeliver, type GmailAccount, replyTimeContext } from "@t3tools/client-runtime/bot-jobs";
+import {
+  canDeliver,
+  dismissMailReceipt,
+  type GmailAccount,
+  replyTimeContext,
+} from "@t3tools/client-runtime/bot-jobs";
 import {
   acceptsWorkRevision,
   type BotSummary,
@@ -16,6 +21,7 @@ export type ReplyContext = {
   zone: string;
   fixes: readonly FixResult[];
   mail?: GmailAccount | null;
+  canDismissMail?: boolean;
 };
 
 export const appTimes = ({ apps, zone }: Pick<ReplyContext, "apps" | "zone">) => ({
@@ -164,6 +170,8 @@ export function replyState(item: AppItem, context: ReplyContext) {
   }
   return {
     confirm,
+    dismiss:
+      saved && !edit && context.canDismissMail ? dismissMailReceipt(context.bot, saved) : null,
     missing,
     conflict,
     version,
