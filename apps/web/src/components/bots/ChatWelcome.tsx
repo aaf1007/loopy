@@ -75,6 +75,21 @@ function Welcome({
     return (
       <ChatBrief
         preview={preview}
+        lead={bot}
+        environmentId={environmentId}
+        onDraft={(entry, draft) =>
+          show((current) => {
+            if (!current?.result || current.result.entries !== preview.result?.entries)
+              return current;
+            const drafts = current.result.drafts.filter(
+              (item) => item.entry !== entry.id || item.source.key !== entry.source,
+            );
+            return {
+              ...current,
+              result: { ...current.result, drafts: draft ? [draft, ...drafts] : drafts },
+            };
+          })
+        }
         actions={
           <LeadActions environmentId={environmentId} lead={bot} directory={directory} ask={ask} />
         }

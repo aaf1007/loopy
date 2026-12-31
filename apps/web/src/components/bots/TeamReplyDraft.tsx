@@ -58,19 +58,23 @@ export function TeamReplyDraft({
   );
 }
 
-function ReplyDraft({
+export function ReplyDraft({
   environmentId,
   lead,
   title,
   project,
   draft,
   startText,
+  sourceKey,
+  reviewChanged = false,
   update,
 }: {
   environmentId: EnvironmentId;
   lead: BotSummary;
   title: string;
   project?: string | null | undefined;
+  sourceKey?: string;
+  reviewChanged?: boolean;
   draft: TeamJob["replyDraft"];
   startText: string | null | undefined;
   update: (action: Action) => Promise<boolean>;
@@ -79,9 +83,14 @@ function ReplyDraft({
   const mail = draft?.mail;
   const { host, access, sourceError, google, canUseApps } = useBriefAccess(
     environmentId,
-    draft && !draft.discarded && (!mail || mail.state === "review") ? "mail" : null,
+    draft && !draft.discarded && (!mail || mail.state === "review")
+      ? sourceKey
+        ? "inbox"
+        : "mail"
+      : null,
   );
-  const account = gmailFor(access, lead.id);
+  const grant = gmailFor(access, lead.id);
+  const account = sourceKey && grant?.key !== sourceKey ? null : grant;
   const [checking, setChecking] = useState(false);
   const [blockedRevision, block] = useState<number | null>(null);
   const [compose, setCompose] = useState<{
@@ -95,7 +104,8 @@ function ReplyDraft({
   const [copied, setCopied] = useState<number | null>(null);
   const [edit, setEdit] = useState<{ text: string; revision: number } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  if (!host?.serverConfig?.environment.capabilities.botTeamReplies) return null;
+  const caps = host?.serverConfig?.environment.capabilities;
+  if (!host || !(sourceKey ? caps?.botBriefMail : caps?.botTeamReplies)) return null;
   const revision = draft?.revision ?? 0;
   const blocked = blockedRevision === revision && mail?.state === "review";
   const editor = edit ?? compose;
@@ -145,7 +155,7 @@ function ReplyDraft({
       envelope,
       text: draft.text,
       revision,
-      editing: !blocked && !!previous && canDeliver(account, previous),
+      editing: !reviewChanged && !blocked && !!previous && canDeliver(account, previous),
     });
   }
   function start() {
@@ -180,7 +190,7 @@ function ReplyDraft({
         <GmailCard
           delivery={mail}
           text={draft.text}
-          account={blocked ? null : account}
+          account={blocked || reviewChanged ? null : account}
           pending={pending}
           edit={blocked ? () => setEdit({ text: draft.text, revision }) : address}
           discard={() => void apply({ type: "discard" })}
@@ -188,7 +198,7 @@ function ReplyDraft({
             renew && !blocked ? address : google && canUseApps ? () => setChecking(true) : undefined
           }
           confirm={() => {
-            if (canDeliver(account, mail.envelope))
+            if (!reviewChanged && !blocked && canDeliver(account, mail.envelope))
               void act({
                 action: "mail",
                 command: "confirm",

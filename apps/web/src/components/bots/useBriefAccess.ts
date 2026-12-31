@@ -7,7 +7,7 @@ import { useEnvironmentQuery } from "~/state/query";
 
 export function useBriefAccess(
   environmentId: EnvironmentId,
-  view: "brief" | "profile" | "mail" | "quick" | null,
+  view: "brief" | "profile" | "mail" | "inbox" | "quick" | null,
 ) {
   const host = useEnvironment(environmentId);
   const canRead = useAtomValue(serverEnvironment.botsBrief.permissionAtom(environmentId));
@@ -31,6 +31,7 @@ export function useBriefAccess(
       (scoped &&
         (view === "profile" ||
           (view === "quick" && google && caps?.botQuickBrief === true) ||
+          (view === "inbox" && google && caps?.botBriefMail === true) ||
           (view === "mail" && google && caps?.botReviewedMail === true))));
   const sourceState = useEnvironmentQuery(
     subscribe ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,

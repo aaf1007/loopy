@@ -48,6 +48,8 @@ import {
   type BriefAccess,
   type BriefAppsInput,
   type BriefAppsResult,
+  type BriefDraftInput,
+  type BriefDraft,
   type BriefGoogleAccount,
   type BriefGoogleInput,
   type BotDirectory,
@@ -2492,6 +2494,7 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     briefGoogle: true,
     botAppAccess: true,
     botQuickBrief: true,
+    botBriefMail: true,
   });
   const store = useComposerDraftStore.getState();
   using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(store, true) };
@@ -2514,6 +2517,7 @@ it("previews only the granted starter, forgets it on revocation and preserves th
       sample: false,
       account: "maya@example.invalid",
       botIds: kind === "calendar" || mail ? [BOT_ID] : [],
+      ...(kind === "mail" && mail ? { mail: [{ id: BOT_ID, saveDraft: false, send: true }] } : {}),
     })),
   });
   let update = (_: BriefAccess) => {};
@@ -2549,6 +2553,25 @@ it("previews only the granted starter, forgets it on revocation and preserves th
       coverage: [{ key, state: "checked", lastSuccess: now, since: now }],
     } satisfies BriefAppsResult);
   });
+  const writes: BriefDraftInput[] = [];
+  using _draft = answerRpc(WS_METHODS.botsBriefDraft, (input: BriefDraftInput) => {
+    writes.push(input);
+    const { change, entry, entryRevision, source } = input;
+    if (change.type === "discard" || change.type === "dismissMail") return Effect.succeed(null);
+    const state = change.type === "confirmMail" ? ("confirmed" as const) : ("review" as const);
+    return Effect.succeed({
+      entry,
+      entryRevision,
+      source,
+      version: state === "confirmed" ? input.version : writes.length,
+      title: "Inbox only",
+      review: false,
+      text: change.text,
+      ...(change.type !== "keep"
+        ? { mail: { envelope: change.envelope, state, botRevision: input.revision } }
+        : {}),
+    } satisfies BriefDraft);
+  });
   await using app = await renderApp(`/draft/${id}`);
   const button = (name: string) => page.getByRole("button", { name: new RegExp(name) });
   await expect.element(button("Summarize my inbox")).toBeVisible();
@@ -2570,6 +2593,57 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     await userEvent.keyboard("{Escape}");
     await expect.element(dialog).not.toBeInTheDocument();
   }
+  expect(writes).toEqual([]);
+  const exact = (name: string) => page.getByRole("button", { name, exact: true });
+  await exact("Draft a reply").click();
+  await expect.element(page.getByText("Private draft", { exact: true })).toBeVisible();
+  await exact("Review email").click();
+  const dialog = page.getByRole("dialog", { name: "Review email" });
+  const to = dialog.getByRole("textbox", { name: "To", exact: true });
+  await expect.element(to).toHaveValue("");
+  const envelope = {
+    key: "mail",
+    version: "one",
+    from: "maya@example.invalid",
+    to: "editor@example.invalid",
+    subject: "New invite",
+    operation: "send",
+  };
+  await to.fill(envelope.to);
+  await dialog.getByRole("textbox", { name: "Subject" }).fill(envelope.subject);
+  await dialog.getByRole("textbox", { name: "Draft reply" }).fill("I can take a look.");
+  await dialog.getByRole("button", { name: "Review email" }).click();
+  await expect.element(page.getByText("Send this reply?")).toBeVisible();
+  await exact("Don’t send").click();
+  await exact("Restore draft").click();
+  await expect.element(page.getByText("I can take a look.")).toBeVisible();
+  await expect.element(exact("Send email")).not.toBeInTheDocument();
+  await exact("Review email").click();
+  await expect.element(to).toHaveValue("");
+  await to.fill(envelope.to);
+  await dialog.getByRole("textbox", { name: "Subject" }).fill(envelope.subject);
+  await dialog.getByRole("button", { name: "Review email" }).click();
+  await expect.element(page.getByText("Send this reply?")).toBeVisible();
+  expect(writes.map((w) => w.change.type)).toEqual([
+    "keep",
+    "reviewMail",
+    "discard",
+    "keep",
+    "reviewMail",
+  ]);
+  await exact("Send email").click();
+  await expect.element(page.getByText("Email sent.")).toBeVisible();
+  await expect.element(exact("Send email")).not.toBeInTheDocument();
+  expect(writes.at(-1)).toEqual({
+    id: BOT_ID,
+    revision: lead.revision,
+    entry: "thread",
+    entryRevision: 1,
+    source: { key: "mail", revision: 1 },
+    version: 5,
+    change: { type: "confirmMail", envelope, text: "I can take a look." },
+  });
+  expect(writes).toHaveLength(6);
   await act(() => update(grant("two", false)));
   await expect.element(page.getByText("Inbox only", { exact: true })).not.toBeInTheDocument();
   await expect.element(button("Summarize my inbox")).not.toBeInTheDocument();

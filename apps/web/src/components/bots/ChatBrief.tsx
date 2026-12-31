@@ -1,10 +1,21 @@
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "~/state/server";
+import { useEnvironment } from "~/state/environments";
 import { formatHostTime } from "@t3tools/client-runtime/bot-jobs";
-import type { BriefAppsResult, BriefSource } from "@t3tools/contracts";
+import type {
+  BriefAppsResult,
+  BriefSource,
+  BriefDraft,
+  BriefEntry,
+  EnvironmentId,
+  BotSummary,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useBriefCoverageLabels } from "./useBriefAccess";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
+import { InboxReply } from "./InboxReply";
 import { AppMark } from "./AppMark";
 
 export type Preview = {
@@ -16,11 +27,17 @@ export type Preview = {
 
 export function ChatBrief({
   actions,
+  environmentId,
+  lead,
+  onDraft,
   preview,
   back,
   refresh,
 }: {
   actions: ReactNode;
+  environmentId: EnvironmentId;
+  lead: BotSummary;
+  onDraft: (entry: BriefEntry, draft: BriefDraft | null) => void;
   preview: Preview;
   back: () => void;
   refresh: () => void;
@@ -40,6 +57,15 @@ export function ChatBrief({
           )
       : [];
   const entry = entries[index];
+  const caps = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const write = useAtomValue(serverEnvironment.botsBriefDraft.permissionAtom(environmentId));
+  const reply = write && caps?.botBriefMail;
+  const saved = result?.drafts.find(
+    (item) =>
+      item.entry === entry?.id &&
+      item.source.key === source.key &&
+      item.source.revision === source.revision,
+  );
   const [author, ...lines] = mail && entry ? entry.excerpt.split("\n") : [];
   const summary = mail ? lines.join("\n") : entry?.excerpt;
   const time = (at: string) =>
@@ -171,9 +197,30 @@ export function ChatBrief({
         </article>
       )}
       {mail && entry && (
-        <div data-messenger="work" className="team-calls">
-          {actions}
-        </div>
+        <>
+          {reply && caps.botProjectChats && (
+            <div data-chat-reply="" className="mt-1.25">
+              <span className="chat-markdown">
+                {gt("I can help with a reply or ask a coding agent to take a look.")}
+              </span>
+            </div>
+          )}
+          <div data-messenger="work" className="team-calls max-w-full">
+            {(!saved || !reply) && actions}
+            {reply && (
+              <InboxReply
+                key={entry.id}
+                lead={lead}
+                environmentId={environmentId}
+                entry={entry}
+                source={source}
+                saved={saved}
+                onChange={(next) => onDraft(entry, next)}
+              />
+            )}
+            {saved && reply && actions}
+          </div>
+        </>
       )}
     </section>
   );
