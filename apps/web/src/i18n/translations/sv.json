@@ -3530,7 +3530,6 @@
   "bb4c3e50969573a6": "Boten har ändrats sedan förra turen. Nästa tur använder den senaste versionen.",
   "56168e55768f046c": "Sparade anteckningar",
   "f3439d1621a2cd1a": "Lägg till anteckning",
-  "cf145bbfa7b5f913": "Vad ska boten komma ihåg?",
   "baac92b128c90701": "Minnets omfattning",
   "978405be141bbe84": "Minnesförslag",
   "38cab3008f5228b8": "Inga sparade anteckningar än. Hem använder botens gemensamma anteckningar. Projektanteckningar gäller för alla worktrees i samma projekt.",
@@ -14566,5 +14565,6 @@
   "53be0717c393b3de": "Chatt {number} · {count} godkända · {date}",
   "ceae125830553b89": "Den sparade anteckningen vägleder framtida arbete i projektet. Den ger inga nya behörigheter.",
   "b9e4cc9f654f85fd": "Redigera minne",
-  "e2d6c07c2994becf": "Alias och utgångsdatum"
+  "e2d6c07c2994becf": "Alias och utgångsdatum",
+  "9de51c218c03fbba": "Minnesinställningar"
 }

@@ -3531,7 +3531,6 @@
   "bb4c3e50969573a6": "Dieser Bot wurde seit dem letzten Beitrag geändert. Für den nächsten Beitrag gilt die aktuelle Version.",
   "56168e55768f046c": "Gespeicherte Notizen",
   "f3439d1621a2cd1a": "Notiz hinzufügen",
-  "cf145bbfa7b5f913": "Was soll sich dieser Bot merken?",
   "baac92b128c90701": "Geltungsbereich",
   "978405be141bbe84": "Vorschläge fürs Gedächtnis",
   "38cab3008f5228b8": "Noch keine Notizen gespeichert. Auf der Startseite gelten botweite Notizen. Projektnotizen gelten in allen Worktrees desselben Projekts.",
@@ -14559,5 +14558,6 @@
   "53be0717c393b3de": "Chat {number} · {count} bestanden · {date}",
   "ceae125830553b89": "Der gespeicherte Hinweis gilt für künftige Arbeit in diesem Projekt. Er gewährt keine neuen Berechtigungen.",
   "b9e4cc9f654f85fd": "Erinnerung bearbeiten",
-  "e2d6c07c2994becf": "Suchbegriffe und Ablaufdatum"
+  "e2d6c07c2994becf": "Suchbegriffe und Ablaufdatum",
+  "9de51c218c03fbba": "Einstellungen für Erinnerungen"
 }

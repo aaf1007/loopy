@@ -3530,7 +3530,6 @@
   "bb4c3e50969573a6": "This bot changed since the last turn. The next turn will use the latest version.",
   "56168e55768f046c": "Saved notes",
   "f3439d1621a2cd1a": "Add note",
-  "cf145bbfa7b5f913": "What should this bot remember?",
   "baac92b128c90701": "Memory scope",
   "978405be141bbe84": "Memory suggestions",
   "38cab3008f5228b8": "No saved notes yet. Home uses bot-wide notes. Project notes stay with their project across worktrees.",
@@ -14568,5 +14567,6 @@
   "53be0717c393b3de": "Chat {number} · {count} passed · {date}",
   "ceae125830553b89": "Saving guides future work in this project. It grants no new permissions.",
   "b9e4cc9f654f85fd": "Edit memory",
-  "e2d6c07c2994becf": "Aliases and expiration"
+  "e2d6c07c2994becf": "Aliases and expiration",
+  "9de51c218c03fbba": "Memory settings"
 }

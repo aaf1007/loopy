@@ -3530,7 +3530,6 @@
   "bb4c3e50969573a6": "Ce bot a changé depuis le dernier tour. La dernière version sera utilisée au prochain tour.",
   "56168e55768f046c": "Notes enregistrées",
   "f3439d1621a2cd1a": "Ajouter une note",
-  "cf145bbfa7b5f913": "Que doit retenir ce bot ?",
   "baac92b128c90701": "Portée de la mémoire",
   "978405be141bbe84": "Suggestions de mémorisation",
   "38cab3008f5228b8": "Aucune note enregistrée. L’accueil utilise les notes communes du bot. Les notes de projet s’appliquent à tous les worktrees du même projet.",
@@ -14559,5 +14558,6 @@
   "53be0717c393b3de": "Discussion {number} · {count} réussis · {date}",
   "ceae125830553b89": "Une fois enregistrée, cette note guidera le travail à venir dans ce projet. Elle n’accorde aucune autorisation supplémentaire.",
   "b9e4cc9f654f85fd": "Modifier le souvenir",
-  "e2d6c07c2994becf": "Alias et expiration"
+  "e2d6c07c2994becf": "Alias et expiration",
+  "9de51c218c03fbba": "Paramètres de la mémoire"
 }

@@ -1292,6 +1292,7 @@ it.each([false, true])(
       }),
     );
     const dialog = page.getByRole("dialog", { name: lead.name });
+    if (!enabled) await dialog.getByText("Memory settings").click();
     const toggle = dialog.getByRole("switch", { name: "Local memory search" });
     await expect.element(toggle).toBeVisible();
     await expect.element(dialog.getByText(/first download is 30 MB/)).toBeVisible();
@@ -1510,9 +1511,9 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Add note" }).click();
   await expect.element(page.getByRole("dialog", { name: "Add memory" })).toBeVisible();
-  const editor = dialog.getByRole("textbox", { name: "What should this bot remember?" });
+  const editor = dialog.getByRole("textbox", { name: "What should Jira Scout remember?" });
   const rule = dialog.getByRole("switch", { name: "Always include this note" });
-  const save = dialog.getByRole("button", { name: "Remember", exact: true });
+  const save = dialog.getByRole("button", { name: "Save memory", exact: true });
   await expect.element(dialog.getByRole("button", { name: "Done" })).not.toBeInTheDocument();
   await expect
     .element(dialog.getByRole("switch", { name: "Local memory search" }))
@@ -6135,9 +6136,9 @@ it("links each project procedure to the three source chats and locks scope while
   await expect.element(page.getByRole("dialog", { name: "Edit memory" })).toBeVisible();
   await expect.element(panel.getByRole("combobox", { name: "Memory scope" })).toBeDisabled();
   const text = "Check changed views with Vitest.";
-  await panel.getByRole("textbox", { name: "What should this bot remember?" }).fill(text);
+  await panel.getByRole("textbox", { name: "What should Jira Scout remember?" }).fill(text);
   expect(writes).toHaveLength(0);
-  await panel.getByRole("button", { name: "Remember", exact: true }).click();
+  await panel.getByRole("button", { name: "Save memory", exact: true }).click();
   await vi.waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]).toMatchObject({
     type: "memory",

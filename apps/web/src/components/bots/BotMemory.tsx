@@ -1,7 +1,13 @@
 import { possibleConflict } from "@t3tools/client-runtime/bot-memory-review";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import type { BotDocument, BotMemoryChange, BotNote, ProjectId } from "@t3tools/contracts";
+import {
+  acceptsWorkRevision,
+  type BotDocument,
+  type BotMemoryChange,
+  type BotNote,
+  type ProjectId,
+} from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { useState } from "react";
@@ -21,9 +27,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { Textarea } from "../ui/textarea";
 import { openBotPanel, type BotPanel } from "./botPanel";
 import { BotChecks } from "./LearnedChecks";
 import { MemorySearch } from "./MemorySearch";
@@ -32,6 +36,10 @@ import { ProfileNoteDialog } from "./ProfileNoteDialog";
 import type { TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
 import { NoteOptions, noteAliases, noteLimits, type NoteDraft } from "./NoteOptions";
+
+function focusNote(field: HTMLTextAreaElement | null) {
+  field?.focus({ preventScroll: true });
+}
 
 export function BotMemory({
   target,
@@ -239,7 +247,8 @@ export function BotMemory({
           <div className="flex flex-wrap gap-1">
             {canReplace && (
               <Button
-                size="xs"
+                size="sm-pill"
+                variant="inverse"
                 disabled={saving}
                 onClick={() => remember({ text, projectId, version }, canReplace.version)}
               >
@@ -248,8 +257,8 @@ export function BotMemory({
             )}
             {pending && (
               <Button
-                size="xs"
-                variant={conflict ? "outline" : "default"}
+                size="sm-pill"
+                variant={conflict ? "outline" : "inverse"}
                 disabled={saving}
                 onClick={() => remember({ text, projectId, version })}
               >
@@ -292,6 +301,20 @@ export function BotMemory({
       </li>
     );
   }
+  const settings = (supported ||
+    (config?.environment.capabilities.learnedChecks && !document.membership)) && (
+    <>
+      <MemorySearch
+        environmentId={environmentId}
+        profile={document}
+        fallback={turn?.search === "offline"}
+        disabled={saving}
+      />
+      {!document.membership && (
+        <BotChecks environmentId={environmentId} profile={document} projects={projects} />
+      )}
+    </>
+  );
   if (conversation)
     return (
       <>
@@ -323,52 +346,66 @@ export function BotMemory({
     );
   if (draft)
     return (
-      <div className="space-y-2">
-        <Label htmlFor="bot-note">{gt("What should this bot remember?")}</Label>
-        <Textarea
-          id="bot-note"
-          rows={3}
-          maxLength={12_000}
-          value={draft.text}
-          onChange={(event) => setDraft({ ...draft, text: event.target.value })}
-        />
-        {supported && limits && <NoteOptions draft={draft} change={setDraft} limits={limits} />}
-        <div className="flex flex-wrap items-center gap-2">
+      <>
+        <div className="messenger-creation">
+          <label className="messenger-field">
+            {gt("What should {name} remember?", { name: document.name })}
+            <textarea
+              ref={focusNote}
+              id="bot-note"
+              rows={4}
+              maxLength={12_000}
+              placeholder={gt("Add a rule or a preference")}
+              value={draft.text}
+              onChange={(event) => setDraft({ ...draft, text: event.target.value })}
+            />
+          </label>
           {!personalOnly && (
-            <Select
-              disabled={!!document.notes.find((note) => note.version === draft.version)?.procedure}
-              value={draft.projectId ?? ""}
-              onValueChange={(value) => {
-                const project = projects.find((item) => item.id === value);
-                if (project || value === "") setDraft({ ...draft, projectId: project?.id ?? null });
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="min-w-0 max-w-full flex-1"
-                aria-label={gt("Memory scope")}
+            <div className="messenger-field">
+              {gt("Use in")}
+              <Select
+                disabled={
+                  !!document.notes.find((note) => note.version === draft.version)?.procedure
+                }
+                value={draft.projectId ?? ""}
+                onValueChange={(value) => {
+                  const project = projects.find((item) => item.id === value);
+                  if (project || value === "")
+                    setDraft({ ...draft, projectId: project?.id ?? null });
+                }}
               >
-                <SelectValue>
-                  {projectOnly && !draft.projectId
-                    ? gt("Choose a project")
-                    : projectName(draft.projectId)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup alignItemWithTrigger={false}>
-                {!projectOnly && <SelectItem value="">{projectName(null)}</SelectItem>}
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.title}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+                <SelectTrigger size="messenger" variant="messenger" aria-label={gt("Memory scope")}>
+                  <SelectValue>
+                    {projectOnly && !draft.projectId
+                      ? gt("Choose a project")
+                      : projectName(draft.projectId)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup alignItemWithTrigger={false}>
+                  {!projectOnly && <SelectItem value="">{projectName(null)}</SelectItem>}
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.title}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
           )}
-          <Button size="sm" variant="ghost-muted" disabled={saving} onClick={() => setDraft(null)}>
+          {supported && limits && <NoteOptions draft={draft} change={setDraft} limits={limits} />}
+          {error && (
+            <p role="alert" className="text-sm text-destructive-foreground">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="messenger-actions">
+          <button type="button" disabled={saving} onClick={() => setDraft(null)}>
             {gt("Cancel")}
-          </Button>
-          <Button
-            size="sm"
+          </button>
+          <button
+            type="button"
+            className="messenger-solid"
             disabled={
               saving ||
               !draft.text.trim() ||
@@ -379,25 +416,14 @@ export function BotMemory({
             }
             onClick={() => remember(draft)}
           >
-            {gt("Remember")}
-          </Button>
+            {gt("Save memory")}
+          </button>
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive-foreground">
-            {error}
-          </p>
-        )}
-      </div>
+      </>
     );
   return (
     <>
-      <MemorySearch
-        environmentId={environmentId}
-        profile={document}
-        fallback={turn?.search === "offline"}
-        disabled={saving}
-      />
-      {turn && turn.revision !== document.revision && (
+      {turn && !acceptsWorkRevision(document, turn.revision) && (
         <p role="status" className="text-xs text-muted-foreground">
           {gt("This bot changed since the last turn. The next turn will use the latest version.")}
         </p>
@@ -428,7 +454,7 @@ export function BotMemory({
       </div>
       {active.length ? (
         <ul>{active.map(row)}</ul>
-      ) : (
+      ) : suggested.length ? null : (
         <p className="text-sm text-muted-foreground">
           {document.membership
             ? gt("No saved notes yet.")
@@ -491,9 +517,18 @@ export function BotMemory({
           </AlertDialogPopup>
         </AlertDialog>
       )}
-      {!document.membership && (
-        <BotChecks environmentId={environmentId} profile={document} projects={projects} />
-      )}
+      {settings &&
+        ((suggested.length || active.length) &&
+        !(document.localSearch && turn?.search === "offline") ? (
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">
+              {gt("Memory settings")}
+            </summary>
+            <div className="mt-3 space-y-3">{settings}</div>
+          </details>
+        ) : (
+          settings
+        ))}
     </>
   );
 }

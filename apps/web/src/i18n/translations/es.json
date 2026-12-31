@@ -3530,7 +3530,6 @@
   "bb4c3e50969573a6": "Este bot ha cambiado desde el último turno. El próximo turno usará la versión más reciente.",
   "56168e55768f046c": "Notas guardadas",
   "f3439d1621a2cd1a": "Añadir nota",
-  "cf145bbfa7b5f913": "¿Qué debe recordar este bot?",
   "baac92b128c90701": "Alcance de la memoria",
   "978405be141bbe84": "Sugerencias de memoria",
   "38cab3008f5228b8": "Aún no hay notas guardadas. Inicio usa las notas generales del bot. Las notas de cada proyecto se comparten entre sus worktrees.",
@@ -14554,5 +14553,6 @@
   "53be0717c393b3de": "Chat {number} · {count} superadas · {date}",
   "ceae125830553b89": "Al guardar, se usará como guía para futuras tareas de este proyecto. No se conceden permisos nuevos.",
   "b9e4cc9f654f85fd": "Editar recuerdo",
-  "e2d6c07c2994becf": "Alias y vencimiento"
+  "e2d6c07c2994becf": "Alias y vencimiento",
+  "9de51c218c03fbba": "Ajustes de memoria"
 }

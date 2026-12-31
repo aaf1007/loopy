@@ -3530,7 +3530,6 @@
   "bb4c3e50969573a6": "Este bot mudou desde o último turno. O próximo turno usará a versão mais recente.",
   "56168e55768f046c": "Notas salvas",
   "f3439d1621a2cd1a": "Adicionar nota",
-  "cf145bbfa7b5f913": "O que este bot deve lembrar?",
   "baac92b128c90701": "Escopo da memória",
   "978405be141bbe84": "Sugestões de memória",
   "38cab3008f5228b8": "Nenhuma nota salva. O Início usa as notas gerais do bot. As notas de um projeto valem para todos os worktrees desse projeto.",
@@ -14559,5 +14558,6 @@
   "53be0717c393b3de": "Conversa {number} · {count} passaram · {date}",
   "ceae125830553b89": "Ao salvar, a orientação valerá para trabalhos futuros neste projeto. Nenhuma nova permissão será concedida.",
   "b9e4cc9f654f85fd": "Editar memória",
-  "e2d6c07c2994becf": "Aliases e validade"
+  "e2d6c07c2994becf": "Aliases e validade",
+  "9de51c218c03fbba": "Configurações de memória"
 }

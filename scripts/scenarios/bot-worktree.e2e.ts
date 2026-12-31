@@ -77,7 +77,7 @@ test(
     await screen.getByRole("menuitem", "Memory", { exact: true }).click();
     await button("Add note").click();
     await browser.locator("#bot-note").fill("Keep stand-up summaries to three bullets.");
-    await button("Remember").click();
+    await button("Save memory").click();
     await expect(
       screen.getByRole("dialog").getByText("Keep stand-up summaries to three bullets."),
     ).toBeVisible();
