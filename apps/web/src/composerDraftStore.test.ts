@@ -1290,6 +1290,33 @@ describe("composerDraftStore project draft thread mapping", () => {
     expect(draftByKey(draftId)).toBeUndefined();
   });
 
+  it.each(["Caption export", undefined])(
+    "keeps a new agent chat (%s) through a second chat and reload",
+    (chatName) => {
+      const store = useComposerDraftStore.getState();
+      const bot = { id: "b7bb9ad9-4c3d-457f-a02d-92a42ca95ddf", home: false };
+      store.setProjectDraftThreadId(projectRef, draftId, {
+        threadId,
+        bot,
+        ...(chatName && { chatName }),
+      });
+      store.setDraftThreadContext(draftId, { bot: { ...bot, connectorAccess: "none" } });
+      store.setProjectDraftThreadId(projectRef, otherDraftId, { threadId: otherThreadId, bot });
+      expect(store.getDraftSession(draftId)?.bot?.connectorAccess).toBe("none");
+      const state = useComposerDraftStore.getState();
+      const serialized = partializeComposerDraftStoreState(state);
+      expect(serialized.draftThreadsByThreadKey[draftId]?.threadId).toBe(threadId);
+      const restored = useComposerDraftStore.persist.getOptions().merge!(serialized, {
+        ...state,
+        draftThreadsByThreadKey: {},
+      });
+      expect(restored.draftThreadsByThreadKey[draftId]?.chatName).toBe(chatName);
+      expect(restored.draftThreadsByThreadKey[otherDraftId]?.chatName).toBeUndefined();
+      store.setDraftThreadContext(draftId, { chatName: "Updated" });
+      expect(store.getDraftSession(draftId)?.chatName).toBe("Updated");
+    },
+  );
+
   it("keeps unsent bot Homes addressable when a second bot opens the same scratch project", () => {
     const store = useComposerDraftStore.getState();
     const bot = { id: "b7bb9ad9-4c3d-457f-a02d-92a42ca95ddf", home: true };

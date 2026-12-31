@@ -474,6 +474,7 @@ const PersistedDraftThreadState = Schema.Struct({
   projectId: ProjectId,
   logicalProjectKey: Schema.optionalKey(Schema.String),
   bot: Schema.optionalKey(BotSelection),
+  chatName: Schema.optionalKey(Schema.String),
   environmentSelection: Schema.optionalKey(Schema.Literals(["auto", "manual"])),
   loadBalancedEnvironmentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   createdAt: Schema.String,
@@ -568,6 +569,7 @@ export function composerDraftHasUserContent(
 
 export interface DraftSessionState {
   bot?: BotSelection;
+  chatName?: string;
   threadId: ThreadId;
   environmentId: EnvironmentId;
   projectId: ProjectId;
@@ -661,6 +663,7 @@ interface ComposerDraftStoreState {
       runtimeMode?: RuntimeMode;
       interactionMode?: ProviderInteractionMode;
       bot?: BotSelection | null;
+      chatName?: string;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -679,6 +682,7 @@ interface ComposerDraftStoreState {
       runtimeMode?: RuntimeMode;
       interactionMode?: ProviderInteractionMode;
       bot?: BotSelection | null;
+      chatName?: string;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -696,6 +700,7 @@ interface ComposerDraftStoreState {
       runtimeMode?: RuntimeMode;
       interactionMode?: ProviderInteractionMode;
       bot?: BotSelection | null;
+      chatName?: string;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -1839,6 +1844,7 @@ function createDraftThreadState(
     runtimeMode?: RuntimeMode;
     interactionMode?: ProviderInteractionMode;
     bot?: BotSelection | null;
+    chatName?: string;
     environmentSelection?: "auto" | "manual";
     loadBalancedEnvironmentId?: EnvironmentId | null;
     checkoutPullRequest?: DraftCheckoutPullRequest | null;
@@ -1865,6 +1871,7 @@ function createDraftThreadState(
       ? (existingThread?.startFromOrigin ?? false)
       : options.startFromOrigin;
   const bot = resolveDraftBot(existingThread, projectRef, options?.bot);
+  const chatName = options?.chatName ?? (projectChanged ? undefined : existingThread?.chatName);
   const environmentSelection = bot
     ? "manual"
     : (options?.environmentSelection ?? existingThread?.environmentSelection);
@@ -1879,6 +1886,7 @@ function createDraftThreadState(
     projectId: projectRef.projectId,
     logicalProjectKey,
     ...(bot ? { bot } : {}),
+    ...(bot && chatName && { chatName }),
     ...(environmentSelection ? { environmentSelection } : {}),
     ...(options?.loadBalancedEnvironmentId !== undefined
       ? { loadBalancedEnvironmentId: options.loadBalancedEnvironmentId }
@@ -1955,6 +1963,9 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     left.logicalProjectKey === right.logicalProjectKey &&
     left.bot?.id === right.bot?.id &&
     left.bot?.home === right.bot?.home &&
+    left.bot?.leadId === right.bot?.leadId &&
+    left.bot?.connectorAccess === right.bot?.connectorAccess &&
+    left.chatName === right.chatName &&
     left.environmentSelection === right.environmentSelection &&
     left.loadBalancedEnvironmentId === right.loadBalancedEnvironmentId &&
     left.createdAt === right.createdAt &&
@@ -2128,6 +2139,9 @@ function normalizePersistedDraftThreads(
         worktreePath: normalizedWorktreePath,
         envMode: normalizeDraftThreadEnvMode(candidateDraftThread.envMode, normalizedWorktreePath),
         startFromOrigin,
+        ...(typeof candidateDraftThread.chatName === "string" && {
+          chatName: candidateDraftThread.chatName,
+        }),
         ...(isBotSelection(candidateDraftThread.bot) ? { bot: candidateDraftThread.bot } : {}),
         ...(candidateDraftThread.environmentSelection === "manual" ||
         candidateDraftThread.environmentSelection === "auto"
@@ -2520,7 +2534,7 @@ export function partializeComposerDraftStoreState(
       .filter(
         ([threadKey, draftThread]) =>
           mappedDraftKeys.has(threadKey) ||
-          draftThread.bot?.home ||
+          !!draftThread.bot ||
           isDraftThreadPromoting(draftThread) ||
           composerDraftHasUserContent(state.draftsByThreadKey[threadKey]) ||
           state.sendingDraftsByThreadKey[threadKey] !== undefined ||
@@ -2977,6 +2991,7 @@ function toHydratedDraftThreadState(
     worktreePath: persistedDraftThread.worktreePath,
     envMode: persistedDraftThread.envMode,
     startFromOrigin: persistedDraftThread.startFromOrigin,
+    ...(persistedDraftThread.chatName && { chatName: persistedDraftThread.chatName }),
     ...(persistedDraftThread.bot ? { bot: persistedDraftThread.bot } : {}),
     ...(persistedDraftThread.environmentSelection
       ? { environmentSelection: persistedDraftThread.environmentSelection }
@@ -3181,8 +3196,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 nextLogicalProjectDraftThreadKeyByLogicalProjectKey,
                 previousThreadKeyForLogicalProject,
               ) &&
-              // Unsent Homes share a scratch project but each has its own sidebar destination.
-              !previousDraftThread?.bot?.home &&
+              // An explicitly created agent chat has a sidebar destination before its first message.
+              !previousDraftThread?.bot &&
               !isDraftThreadPromoting(previousDraftThread) &&
               countPreparingComposerImages(previousThreadKeyForLogicalProject) === 0 &&
               !composerDraftHasUserContent(
@@ -3252,6 +3267,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ? existing.startFromOrigin
                 : options.startFromOrigin;
             const bot = resolveDraftBot(existing, nextProjectRef, options.bot);
+            const chatName = options.chatName ?? (projectChanged ? undefined : existing.chatName);
             const environmentSelection = bot
               ? "manual"
               : (options.environmentSelection ??
@@ -3275,6 +3291,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               projectId: nextProjectRef.projectId,
               logicalProjectKey: existing.logicalProjectKey,
               ...(bot ? { bot } : {}),
+              ...(bot && chatName && { chatName }),
               ...(environmentSelection ? { environmentSelection } : {}),
               loadBalancedEnvironmentId:
                 options.loadBalancedEnvironmentId === undefined
@@ -3297,31 +3314,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ...(worktreeRepositories ? { worktreeRepositories } : {}),
               promotedTo: existing.promotedTo ?? null,
             };
-            const isUnchanged =
-              nextDraftThread.environmentId === existing.environmentId &&
-              nextDraftThread.projectId === existing.projectId &&
-              nextDraftThread.logicalProjectKey === existing.logicalProjectKey &&
-              nextDraftThread.bot?.id === existing.bot?.id &&
-              nextDraftThread.bot?.home === existing.bot?.home &&
-              nextDraftThread.environmentSelection === existing.environmentSelection &&
-              nextDraftThread.loadBalancedEnvironmentId === existing.loadBalancedEnvironmentId &&
-              nextDraftThread.createdAt === existing.createdAt &&
-              nextDraftThread.runtimeMode === existing.runtimeMode &&
-              nextDraftThread.interactionMode === existing.interactionMode &&
-              nextDraftThread.branch === existing.branch &&
-              nextDraftThread.worktreePath === existing.worktreePath &&
-              nextDraftThread.envMode === existing.envMode &&
-              nextDraftThread.startFromOrigin === existing.startFromOrigin &&
-              checkoutPullRequestsEqual(
-                nextDraftThread.checkoutPullRequest,
-                existing.checkoutPullRequest,
-              ) &&
-              worktreeRepositoriesEqual(
-                nextDraftThread.worktreeRepositories,
-                existing.worktreeRepositories,
-              ) &&
-              scopedThreadRefsEqual(nextDraftThread.promotedTo, existing.promotedTo);
-            if (isUnchanged) {
+            if (draftThreadsEqual(existing, nextDraftThread)) {
               return state;
             }
             const existingDraft = state.draftsByThreadKey[threadKey];

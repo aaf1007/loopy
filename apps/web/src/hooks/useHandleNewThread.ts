@@ -147,6 +147,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       replace?: boolean;
       bot?: BotSelection;
       botModel?: ModelSelection | null;
+      chatName?: string;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
     },
@@ -473,6 +474,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         threadId,
         createdAt,
         ...(options?.bot ? { bot: options.bot } : {}),
+        ...(options?.bot && options.chatName && { chatName: options.chatName }),
         branch: options?.branch ?? null,
         worktreePath: options?.worktreePath ?? null,
         ...(hasWorktreePathOption ? { environmentSelection: "manual" } : {}),

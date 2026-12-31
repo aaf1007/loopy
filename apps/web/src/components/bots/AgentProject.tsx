@@ -14,11 +14,13 @@ export function useAgentProject(environmentId: EnvironmentId) {
     agent,
     shared,
     allowApps,
+    chatName,
   }: {
     projectId: ProjectId;
     agent: Pick<BotSummary, "id" | "modelSelection"> & { membership?: BotMembership };
     shared?: boolean;
     allowApps?: boolean;
+    chatName?: string;
   }) {
     return create(scopeProjectRef(environmentId, projectId), {
       bot: {
@@ -28,6 +30,7 @@ export function useAgentProject(environmentId: EnvironmentId) {
         ...(!allowApps && { connectorAccess: "none" }),
       },
       botModel: agent.modelSelection,
+      ...(chatName?.trim() && { chatName: chatName.trim() }),
       branch: shared ? null : "HEAD",
       envMode: shared ? "local" : "worktree",
       startFromOrigin: false,

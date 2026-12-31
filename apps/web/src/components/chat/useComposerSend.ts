@@ -1470,14 +1470,17 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.resetCursorState();
     }
 
-    const title = deriveThreadTitleSeed(
-      {
-        text: messageTextForSend,
-        attachments: composerAttachmentsSnapshot,
-        fallbackLabels: sendTitleFallbackLabels(sendSnapshot),
-      },
-      m,
-    );
+    const chatName = isLocalDraftThread ? draftThread?.chatName : undefined;
+    const title =
+      chatName ??
+      deriveThreadTitleSeed(
+        {
+          text: messageTextForSend,
+          attachments: composerAttachmentsSnapshot,
+          fallbackLabels: sendTitleFallbackLabels(sendSnapshot),
+        },
+        m,
+      );
     const threadCreateModelSelection = createModelSelection(
       ctxSelectedModelSelection.instanceId,
       ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
@@ -1597,7 +1600,7 @@ export function useComposerSend(input: ComposerSendInput) {
             }),
           },
           modelSelection: ctxSelectedModelSelection,
-          titleSeed: title,
+          ...(!chatName && { titleSeed: title }),
           runtimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
           dispatchMode: turnDispatchMode,
