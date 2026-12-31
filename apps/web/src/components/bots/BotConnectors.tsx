@@ -1,5 +1,6 @@
 import type {
   BotConnector,
+  BotConnectorApp,
   BotConnectorSummary,
   BotDirectory,
   BotGrant,
@@ -16,7 +17,7 @@ import { Checkbox } from "../ui/checkbox";
 import { ConnectorEditor } from "./ConnectorEditor";
 import { useBotWrite } from "./useBots";
 
-export type ConnectorEditorTarget = { connector: BotConnector | null };
+export type ConnectorEditorTarget = { connector: BotConnector | null; app?: BotConnectorApp };
 type Props = {
   environmentId: EnvironmentId;
   directory: BotDirectory;
@@ -61,6 +62,7 @@ export function BotConnectors({
         environmentId={environmentId}
         host={host}
         connector={editing.connector}
+        initialApp={editing.app}
         cancel={() => edit(null)}
         saved={(id) => {
           if (grants.some((item) => item.id === id))

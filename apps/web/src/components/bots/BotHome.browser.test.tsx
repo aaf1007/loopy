@@ -324,6 +324,56 @@ it("opens a bot's one Home from Bots while thread lists leave it out", async () 
   }
 });
 
+it("links an explicitly tested app server without granting any of its tools", async () => {
+  const bot = scout(home.id);
+  using _environment = installFakeEnvironment([home], {
+    bots: directory(home.id),
+    botProjectChats: true,
+    botConnectorApps: true,
+  });
+  using _read = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({ ...bot, soul: "Plan", memoryMode: "manual" as const, notes: [], grants: [] }),
+  );
+  using _test = answerRpc(WS_METHODS.botsTestConnector, () =>
+    Effect.succeed([
+      { name: "search", description: "Find tickets", inputSchema: { type: "object" } },
+    ]),
+  );
+  const writes: BotWrite[] = [];
+  using _write = answerRpc(WS_METHODS.botsWrite, (value: BotWrite) => {
+    writes.push(value);
+    return Effect.succeed({ id: "5622a56f-1f9e-4be4-9bdd-3501a066f83b", revision: 1 });
+  });
+  await using app = await renderApp(homePath);
+  await page.getByRole("button", { name: "Manage apps" }).click();
+  await page.getByRole("button", { name: "Jira · Connect" }).click();
+  await page.getByRole("button", { name: "Add MCP server" }).click();
+  const name = page.getByRole("textbox", { name: "Server name" });
+  await expect.element(name).toHaveValue("Jira");
+  await expect.element(page.getByRole("combobox", { name: "App" })).toHaveTextContent("Jira");
+  await name.fill("Team tracker");
+  const url = "https://issues.example.invalid/mcp";
+  await page.getByRole("textbox", { name: "Endpoint URL" }).fill(url);
+  const save = page.getByRole("button", { name: "Save server" });
+  await expect.element(save).toBeDisabled();
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await expect.element(save).toBeEnabled();
+  expect(writes).toEqual([]);
+  await save.click();
+  await expect.element(save).not.toBeInTheDocument();
+  expect(writes).toEqual([
+    {
+      type: "connect",
+      app: "jira",
+      name: "Team tracker",
+      previous: null,
+      allowCommand: false,
+      connection: { type: "http", url, secrets: [] },
+    },
+  ]);
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("searches available apps by task and grants one account to this chat’s bot", async () => {
   using _environment = installFakeEnvironment([home], {
     botProjectChats: true,

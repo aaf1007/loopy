@@ -286,7 +286,11 @@ function BotEditor({
   const environment = useEnvironment(environmentId);
   const [tab, setTab] = useState<BotTab>(target.tab ?? "profile");
   const [edits, setEdits] = useState<{ base: BotProfile; profile: BotProfile } | null>(null);
-  const [connector, setConnector] = useState<ConnectorEditorTarget | null>(null);
+  const [connector, setConnector] = useState<ConnectorEditorTarget | null>(
+    target.newServer && target.tab === "connectors"
+      ? { connector: null, app: target.newServer }
+      : null,
+  );
   const write = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const [starter, setStarter] = useState<BotStarter | undefined>(target.starter);

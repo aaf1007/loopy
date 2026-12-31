@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { BotConnectorApp, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { CircleCheckIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -6,6 +6,7 @@ import { DialogPopup, DialogTitle } from "../ui/dialog";
 import { type AppId, AppMark } from "./AppMark";
 import { BotAvatar } from "./BotAvatar";
 import { GoogleAccess } from "./GoogleAccess";
+import { connectorAppNames } from "./connectorApps";
 import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
 import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
@@ -33,19 +34,19 @@ export function AppCatalog({
   const apps = [
     { id: "gmail", name: "Gmail", tip: gt("Summarize mail and draft replies."), kind: "mail" },
     { id: "calendar", name: "Google Calendar", tip: gt("See what’s coming up."), kind: "calendar" },
-    { id: "slack", name: "Slack", tip: gt("Catch up on team conversations.") },
-    { id: "github", name: "GitHub", tip: gt("Review changes and check issues.") },
-    { id: "figma", name: "Figma", tip: gt("Look up frames and design notes.") },
-    { id: "jira", name: "Jira", tip: gt("Look up tickets and track fixes.") },
+    { id: "slack", name: connectorAppNames.slack, tip: gt("Catch up on team conversations.") },
+    { id: "github", name: connectorAppNames.github, tip: gt("Review changes and check issues.") },
+    { id: "figma", name: connectorAppNames.figma, tip: gt("Look up frames and design notes.") },
+    { id: "jira", name: connectorAppNames.jira, tip: gt("Look up tickets and track fixes.") },
   ] as const;
   const app = apps.find((item) => item.id === selected);
   const results = apps.filter(({ name, tip }) =>
     (name + " " + tip).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  function connectors() {
+  function connectors(newServer?: BotConnectorApp) {
     if (!bot || !manage) return;
     close();
-    openBotPanel({ environmentId, botId, tab: "connectors" });
+    openBotPanel({ environmentId, botId, tab: "connectors", ...(newServer && { newServer }) });
   }
   if (!bot || !manage)
     return (
@@ -70,7 +71,9 @@ export function AppCatalog({
       />
     );
   }
-  if (app)
+  if (app) {
+    const canAdd =
+      !("kind" in app) && brief.host?.serverConfig?.environment.capabilities.botConnectorApps;
     return (
       <DialogPopup variant="messenger" data-chat-settings>
         <DialogTitle>{gt("App access")}</DialogTitle>
@@ -89,13 +92,20 @@ export function AppCatalog({
             <button type="button" onClick={() => select(null)}>
               {gt("Back")}
             </button>
-            <button type="button" className="messenger-solid" onClick={connectors}>
-              {gt("MCP servers")}
-            </button>
+            {canAdd ? (
+              <button type="button" className="messenger-solid" onClick={() => connectors(app.id)}>
+                {gt("Add MCP server")}
+              </button>
+            ) : (
+              <button type="button" className="messenger-solid" onClick={() => connectors()}>
+                {gt("MCP servers")}
+              </button>
+            )}
           </div>
         </div>
       </DialogPopup>
     );
+  }
   return (
     <DialogPopup variant="messenger" data-app-catalog ref={popup} initialFocus={popup}>
       <DialogTitle>{gt("Connect apps")}</DialogTitle>
@@ -162,7 +172,7 @@ export function AppCatalog({
           <button
             type="button"
             className="shrink-0 cursor-pointer hover:underline"
-            onClick={connectors}
+            onClick={() => connectors()}
           >
             {gt("MCP servers")}
           </button>

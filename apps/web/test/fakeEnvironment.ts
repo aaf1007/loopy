@@ -130,6 +130,7 @@ const makeServerConfig = (
     briefApps?: boolean;
     briefGoogle?: boolean;
     botAppAccess?: boolean;
+    botConnectorApps?: boolean;
     projectRepairs?: boolean;
     learnedChecks?: boolean;
     projectWatches?: boolean;
@@ -153,6 +154,7 @@ const makeServerConfig = (
         briefApps: capabilities.briefApps ?? false,
         briefGoogle: capabilities.briefGoogle ?? false,
         botAppAccess: capabilities.botAppAccess ?? false,
+        botConnectorApps: capabilities.botConnectorApps ?? false,
         projectRepairs: capabilities.projectRepairs ?? false,
         learnedChecks: capabilities.learnedChecks ?? false,
         projectWatches: capabilities.projectWatches ?? false,
@@ -693,6 +695,7 @@ export function installFakeEnvironment(
     readonly briefApps?: boolean;
     readonly briefGoogle?: boolean;
     readonly botAppAccess?: boolean;
+    readonly botConnectorApps?: boolean;
     readonly projectRepairs?: boolean;
     readonly learnedChecks?: boolean;
     readonly projectWatches?: boolean;
@@ -730,6 +733,7 @@ export function installFakeEnvironment(
       briefApps: options?.briefApps === true,
       briefGoogle: options?.briefGoogle === true,
       botAppAccess: options?.botAppAccess === true,
+      botConnectorApps: options?.botConnectorApps === true,
       projectRepairs: options?.projectRepairs === true,
       learnedChecks: options?.learnedChecks === true,
       projectWatches: options?.projectWatches === true,

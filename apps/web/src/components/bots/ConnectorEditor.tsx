@@ -1,6 +1,7 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   BotConnection,
+  BotConnectorApp,
   type BotConnector,
   type BotTool,
   type EnvironmentId,
@@ -10,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useSecretSources } from "../settings/SecretSourceInput";
@@ -20,29 +22,40 @@ import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { connectorAppNames } from "./connectorApps";
 import { useBotWrite } from "./useBots";
 
 type Slot = BotConnection["secrets"][number];
+const isConnectorApp = Schema.is(BotConnectorApp);
 const parseConnection = Schema.decodeUnknownOption(BotConnection);
 
 export function ConnectorEditor({
   environmentId,
   host,
   connector,
+  initialApp,
   cancel,
   saved,
 }: {
   environmentId: EnvironmentId;
   host: string;
   connector: BotConnector | null;
+  initialApp?: BotConnectorApp | undefined;
   cancel: () => void;
   saved: (id: string) => void;
 }) {
   const gt = useGT();
   const sources = useSecretSources(environmentId);
-  const [name, setName] = useState(connector?.name ?? "");
+  const grouped =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botConnectorApps;
+  const [app, setApp] = useState<BotConnectorApp | null>(connector?.app ?? initialApp ?? null);
+  const [name, setName] = useState(
+    connector?.name ?? (initialApp ? connectorAppNames[initialApp] : ""),
+  );
   const initial = connector?.connection;
-  const [type, setType] = useState<BotConnection["type"]>(initial?.type ?? "stdio");
+  const [type, setType] = useState<BotConnection["type"]>(
+    initial?.type ?? (initialApp ? "http" : "stdio"),
+  );
   const [command, setCommand] = useState(initial?.type === "stdio" ? initial.command : "");
   const [args, setArgs] = useState(initial?.type === "stdio" ? initial.args.join("\n") : "");
   const [url, setUrl] = useState(initial?.type === "http" ? initial.url : "");
@@ -102,6 +115,7 @@ export function ConnectorEditor({
     if (!ready || !connection || !name.trim() || !tools) return;
     const result = await write.save({
       type: "connect",
+      ...(grouped && { app }),
       name: name.trim(),
       connection,
       allowCommand,
@@ -126,6 +140,30 @@ export function ConnectorEditor({
             autoComplete="off"
           />
         </div>
+        {grouped && (
+          <div className="space-y-1.5">
+            <Label htmlFor="bot-server-app">{gt("App")}</Label>
+            <Select
+              value={app ?? "custom"}
+              disabled={busy}
+              onValueChange={(next) => {
+                setApp(isConnectorApp(next) ? next : null);
+              }}
+            >
+              <SelectTrigger id="bot-server-app" aria-label={gt("App")}>
+                <SelectValue>{app ? connectorAppNames[app] : gt("Custom")}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                <SelectItem value="custom">{gt("Custom")}</SelectItem>
+                {Object.entries(connectorAppNames).map(([id, label]) => (
+                  <SelectItem key={id} value={id}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          </div>
+        )}
         <ToggleGroup
           aria-label={gt("Transport")}
           value={[type]}

@@ -1,6 +1,7 @@
 import {
   isCodingAgent,
   type BotDirectory,
+  type BotConnectorApp,
   type EnvironmentId,
   type ProjectId,
   type ThreadId,
@@ -43,6 +44,7 @@ export type BotPanel = {
   threadId?: ThreadId;
   draftId?: DraftId;
   tab?: BotTab;
+  newServer?: BotConnectorApp;
   brief?: boolean;
   details?: boolean;
   starter?: import("@t3tools/contracts").BotStarter;
