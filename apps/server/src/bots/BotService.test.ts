@@ -1071,3 +1071,67 @@ it.live.each(["forget", "disable", "withdraw check"])(
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live(
+  "merges repeat suggestions only inside their original bot and scope before applying the queue limit",
+  () =>
+    Effect.gen(function* () {
+      const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      yield* Effect.gen(function* () {
+        const bots = yield* Bots.BotService;
+        const created = yield* bots.write({ type: "create", profile: base });
+        const chat = thread({ ...created, home: false, projectId }, "first");
+        const second = thread({ ...created, home: false, projectId }, "second");
+        const text = "Prefer short reports.";
+        const input = { scope: "project" as const, text };
+        yield* bots.suggest(chat, input);
+        const original = yield* bots.get(created.id);
+        const first = original.notes[0]!;
+        const repeated = yield* bots.suggest(second, { ...input, text: "prefer   short reports" });
+        assert.isTrue(repeated.pending);
+        assert.deepEqual(yield* bots.get(created.id), original);
+        const other = thread({ ...created, home: false, projectId: otherId }, "other");
+        yield* bots.suggest(other, input);
+        yield* bots.suggest(chat, { ...input, scope: "bot" });
+        const before = yield* bots.get(created.id);
+        assert.lengthOf(before.notes, 3);
+        yield* bots.write({
+          type: "memory",
+          id: created.id,
+          revision: before.revision,
+          change: {
+            action: "remember",
+            version: first.version,
+            projectId,
+            sourceThreadId: null,
+            text,
+          },
+        });
+        assert.isFalse((yield* bots.suggest(second, input)).pending);
+        const active = (yield* bots.get(created.id)).notes[0]!;
+        assert.equal(active.sourceThreadId, chat.id);
+        assert.equal(active.status, "active");
+        yield* Effect.all(
+          [
+            bots.suggest(second, { ...input, text: "Use C#" }),
+            bots.suggest(chat, { ...input, text: "Use C#" }),
+          ],
+          { concurrency: 2 },
+        );
+        yield* bots.suggest(chat, { ...input, text: "Use C++" });
+        for (let i = 0; i < 8; i++)
+          yield* bots.suggest(chat, { ...input, text: "Check item " + i });
+        const full = yield* bots.get(created.id);
+        assert.lengthOf(
+          full.notes.filter((note) => note.status === "suggested"),
+          12,
+        );
+        assert.isTrue((yield* bots.suggest(second, { ...input, text: "Use C#" })).pending);
+        assert.equal(
+          (yield* Effect.flip(bots.suggest(chat, { ...input, text: "Something else" }))).code,
+          "denied",
+        );
+        assert.deepEqual(yield* bots.get(created.id), full);
+      }).pipe(Effect.provide(botLayer(root)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

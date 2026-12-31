@@ -40,6 +40,7 @@ import {
   eligibleNotes,
   memoryCandidates,
   recallNotes,
+  suggestionKey,
   type NoteChange,
 } from "./BotMemory.ts";
 import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
@@ -203,12 +204,20 @@ const make = Effect.gen(function* () {
     if (next instanceof Error) return yield* next;
     if (next.write)
       yield* store.writeText(profile.id, next.write.version, "MEMORY.md", next.write.text);
-    const result = yield* store.saveProfile({
-      ...profile,
-      notes: next.notes,
-      revision: profile.revision + 1,
-      workRevision: profile.workRevision ?? profile.revision,
-    });
+    const result = yield* store
+      .saveProfile({
+        ...profile,
+        notes: next.notes,
+        revision: profile.revision + 1,
+        workRevision: profile.workRevision ?? profile.revision,
+      })
+      .pipe(
+        Effect.tapError((error) =>
+          error.code === "conflict" && next.write
+            ? store.discardSuggestion(profile.id, next.write.version)
+            : Effect.void,
+        ),
+      );
     if (
       "version" in change &&
       change.version &&
@@ -751,24 +760,35 @@ const make = Effect.gen(function* () {
       checkGrant,
     });
   });
-  const suggest = Effect.fn("BotService.suggest")(function* (
-    thread: BotThread,
-    input: { text: string; scope: "project" | "bot" },
-  ) {
-    const { profile, projectId } = yield* forThread(thread);
-    if (profile.memoryMode !== "ask" || (input.scope === "project" && !projectId))
-      return yield* denied();
-    const text = input.text.trim();
-    if (!text || text.length > 600)
-      return yield* invalid("Keep the proposed memory under 600 characters.");
-    yield* saveMemory(profile, {
-      action: "suggest",
-      text,
-      sourceThreadId: thread.id,
-      projectId: input.scope === "project" ? projectId : null,
-    });
-    return { pending: true };
-  });
+  const suggest = Effect.fn("BotService.suggest")(
+    function* (thread: BotThread, input: { text: string; scope: "project" | "bot" }) {
+      const { profile, projectId } = yield* forThread(thread);
+      if (profile.memoryMode !== "ask" || (input.scope === "project" && !projectId))
+        return yield* denied();
+      const text = input.text.trim();
+      if (!text || text.length > 600)
+        return yield* invalid("Keep the proposed memory under 600 characters.");
+      const scope = input.scope === "project" ? projectId : null;
+      const sameScope = profile.notes.filter((note) => note.projectId === scope);
+      const pending = sameScope.filter((note) => note.status === "suggested");
+      const active = eligibleNotes(sameScope, scope, DateTime.toEpochMillis(yield* DateTime.now));
+      const key = suggestionKey(text);
+      const candidates = yield* store.readNotes(profile.id, [
+        ...pending,
+        ...memoryCandidates(active, text),
+      ]);
+      const match = candidates.find((note) => suggestionKey(note.text) === key);
+      if (match) return { pending: match.status === "suggested" };
+      yield* saveMemory(profile, {
+        action: "suggest",
+        text,
+        sourceThreadId: thread.id,
+        projectId: scope,
+      });
+      return { pending: true };
+    },
+    Effect.retry({ times: 1, while: (error: BotError) => error.code === "conflict" }),
+  );
   return {
     readLearned: learned.read,
     learnedAccess: learned.access,

@@ -146,6 +146,16 @@ export function eligibleNotes(
   );
 }
 
+// Keep code, paths and identifiers case-sensitive after the initial word.
+export function suggestionKey(text: string) {
+  return text
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/gu, " ")
+    .replace(/^\p{Lu}(?=\p{Ll})/u, (letter) => letter.toLowerCase())
+    .replace(/([\p{L}\p{N}])\.$/u, "$1");
+}
+
 const stopWords = new Set(
   "about after also an and any are as at be by can could did do does for from give had has have he help her him his how if in into is it its just many me more my no now of on or our out please she should show so tell than that the their them then there these they this to up us use want was we were what when where which who why will with would you your".split(
     " ",
