@@ -17,7 +17,7 @@ import { useBriefCoverageLabels } from "./useBriefAccess";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { useBriefHint } from "./draftPreview";
 import { InboxReply } from "./InboxReply";
-import { AppMark } from "./AppMark";
+import { BriefEntryPreview } from "./BriefEntryPreview";
 
 export type Preview = {
   source: BriefSource;
@@ -71,8 +71,7 @@ export function ChatBrief({
       item.source.key === source.key &&
       item.source.revision === source.revision,
   );
-  const [author, ...lines] = mail && entry ? entry.excerpt.split("\n") : [];
-  const summary = mail ? lines.join("\n") : entry?.excerpt;
+  const author = mail && entry ? entry.excerpt.split("\n", 1)[0] : undefined;
   const time = (at: string) =>
     formatHostTime({ timeZone: zone, hostOffsetsMs: result?.hostOffsetsMs }, at, {
       hour: "numeric",
@@ -187,22 +186,16 @@ export function ChatBrief({
           className="mt-1.25 w-[min(358px,90%)] rounded-2xl rounded-es-md bg-(--chat-tile) px-3.75 py-3.25 text-sm"
           data-brief-entry=""
         >
-          <div className="messenger-note flex items-center gap-2.25">
-            <AppMark app={mail ? "gmail" : "calendar"} size={16} />
-            <span>
-              <bdi>{author || source.account}</bdi> ·{" "}
-              {entry.allDay ? gt("All day") : time(entry.at)}
-              {!entry.allDay && entry.end && " – " + time(entry.end)}
-            </span>
-          </div>
-          <strong dir="auto" className="mt-2.25 mb-0.75 block">
-            {entry.title}
-          </strong>
-          {summary && (
-            <p dir="auto" className="text-(--chat-sub) whitespace-pre-line">
-              {summary}
-            </p>
-          )}
+          <BriefEntryPreview
+            source={source}
+            entry={entry}
+            when={
+              <>
+                {entry.allDay ? gt("All day") : time(entry.at)}
+                {!entry.allDay && entry.end && " – " + time(entry.end)}
+              </>
+            }
+          />
           {entries.length > 1 && (
             <div className="mt-2 flex items-center gap-2 text-xs text-(--chat-sub)">
               <button

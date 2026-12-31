@@ -321,12 +321,22 @@ function Brief({
         }
       }}
     >
-      <div className="rounded-2xl border border-border/60 bg-muted/60 px-4 py-3 text-sm">
-        <div className="flex items-center gap-2">
-          <BotAvatar avatar={bot} size={26} />
-          <h2 className="font-medium">{gt("Morning brief")}</h2>
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{host}</span>
-          {canPlan && (
+      <div
+        className={
+          weekday
+            ? "relative max-w-[358px] text-sm text-(--chat-ink)"
+            : "rounded-2xl border border-border/60 bg-muted/60 px-4 py-3 text-sm"
+        }
+      >
+        <div className={weekday ? "absolute end-0 top-0" : "flex items-center gap-2"}>
+          {!weekday && (
+            <>
+              <BotAvatar avatar={bot} size={26} />
+              <h2 className="font-medium">{gt("Morning brief")}</h2>
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{host}</span>
+            </>
+          )}
+          {!weekday && canPlan && (
             <Button
               size="pill"
               variant="outline"
@@ -362,6 +372,7 @@ function Brief({
         {(apps || result) && !missing && !lostGrant ? (
           <>
             <BriefResults
+              inline={!!weekday}
               edits={edits}
               manual={manual}
               results={results}
@@ -384,23 +395,37 @@ function Brief({
                 })
               }
             />
-            <div className="mt-2 flex flex-wrap items-center gap-1">
-              <Button size="pill" variant="outline" disabled={!canRun} onClick={() => void run()}>
-                <RefreshCwIcon />
+            <div data-messenger="work" className="team-calls">
+              <button
+                type="button"
+                className="team-pill"
+                disabled={!canRun}
+                onClick={() => void run()}
+              >
+                <RefreshCwIcon size={14} />
                 {gt("Refresh")}
-              </Button>
-              <Button
-                size="pill"
-                variant="ghost-muted"
+              </button>
+              <button
+                type="button"
+                className="team-pill"
                 disabled={reading}
                 onClick={() => select(ids)}
               >
                 {gt("Change sources")}
-              </Button>
+              </button>
+              {weekday && canPlan && (
+                <button
+                  type="button"
+                  className="team-pill"
+                  onClick={() => requestMorning({ environmentId, threadId })}
+                >
+                  {gt("Morning plan")}
+                </button>
+              )}
               {!!ids.length && (
-                <Button
-                  size="pill"
-                  variant="ghost-muted"
+                <button
+                  type="button"
+                  className="team-pill quiet"
                   onClick={() =>
                     void navigate({
                       to: "/work",
@@ -412,7 +437,7 @@ function Brief({
                   }
                 >
                   {gt("Open Work")}
-                </Button>
+                </button>
               )}
             </div>
           </>

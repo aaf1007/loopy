@@ -7042,12 +7042,29 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
   const apps = vi.fn(() =>
     Effect.succeed({
       observedAt: weekdayPlan.nextAt,
-      version: "one",
-      coverage: [],
-      entries: [],
-      decisions: [],
+      version: "empty",
+      googleVersion: "one",
+      coverage: [
+        {
+          key: access.ref.key,
+          state: "checked",
+          lastSuccess: weekdayPlan.nextAt,
+          since: weekdayPlan.nextAt,
+        },
+      ],
+      entries: [
+        {
+          id: "link",
+          revision: 1,
+          source: access.ref.key,
+          title: "Invite links",
+          at: weekdayPlan.nextAt,
+          excerpt: "Sam Rivera\nCould you take a look?",
+        },
+      ],
+      decisions: [{ kind: "reply", entry: "link", source: access.ref.key, related: [] }],
       drafts: [],
-    }),
+    } satisfies BriefAppsResult),
   );
   using _read = answerRpc(WS_METHODS.botsBrief, read);
   using _apps = answerRpc(WS_METHODS.botsBriefApps, apps);
@@ -7072,6 +7089,14 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
       page.getByRole("region", { name: "Morning brief" }).getByRole("button", { name: "Refresh" }),
     )
     .toBeVisible();
+  const excerpt = page.getByText("Could you take a look?", { exact: true }).first();
+  await expect.element(excerpt).toBeVisible();
+  const entry = excerpt.element().closest("details")!;
+  expect(entry.open).toBe(false);
+  expect(entry.getBoundingClientRect().width).toBe(358);
+  await excerpt.click();
+  expect(entry.open).toBe(true);
+  expect(entry.textContent?.match(/Could you take a look/g)).toHaveLength(1);
   expect(read).toHaveBeenCalledExactlyOnceWith({
     id: BOT_ID,
     revision: 1,
@@ -7092,6 +7117,7 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
     )
     .not.toBeInTheDocument();
   await expect.element(run).toBeDisabled();
+  await expect.element(excerpt).not.toBeInTheDocument();
   await panel.getByRole("button", { name: "Clear selection" }).click();
   await expect.element(run).toBeDisabled();
   await panel.getByRole("switch", { name: "Gmail" }).click();

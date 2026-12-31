@@ -89,6 +89,7 @@ export function useBriefReasonLabels(): Record<BotBriefItem["reason"], string> {
 }
 
 export function BriefResults({
+  inline,
   environmentId,
   bot,
   projects,
@@ -103,6 +104,7 @@ export function BriefResults({
   edits,
   manual,
 }: {
+  inline: boolean;
   edits: ReturnType<typeof useReplyEdits>;
   manual: boolean;
   environmentId: EnvironmentId;
@@ -187,18 +189,35 @@ export function BriefResults({
     !!result?.unavailable.length;
   return (
     <>
-      <div className="my-2 flex flex-wrap gap-x-2 text-xs text-muted-foreground" role="status">
-        {result
-          ? gt("Checked at {time} · {count} working", {
-              time: formatHostTime(workTimes, result.observedAt, { timeStyle: "medium" }),
-              count: result.working,
+      <div
+        className={
+          inline
+            ? "messenger-note mb-2 flex min-h-7 flex-wrap items-center gap-x-2 pe-8"
+            : "my-2 flex flex-wrap gap-x-2 text-xs text-muted-foreground"
+        }
+        role="status"
+      >
+        {result && inline && !result.working
+          ? gt("Checked at {time}", {
+              time: formatHostTime(workTimes, result.observedAt, { timeStyle: "short" }),
             })
-          : apps &&
-            gt("Checked at {time}", {
-              time: formatHostTime(appTimes, apps.observedAt, { timeStyle: "medium" }),
-            })}
-        {timeZone && <span>{timeZone}</span>}
+          : result
+            ? gt("Checked at {time} · {count} working", {
+                time: formatHostTime(workTimes, result.observedAt, { timeStyle: "medium" }),
+                count: result.working,
+              })
+            : apps &&
+              gt("Checked at {time}", {
+                time: formatHostTime(appTimes, apps.observedAt, { timeStyle: "medium" }),
+              })}
+        {timeZone && (
+          <span>
+            {inline && "· "}
+            {timeZone}
+          </span>
+        )}
         {apps?.coverage.map((record) => {
+          if (inline && record.state === "checked") return null;
           const src = access?.sources.find((s) => s.key === record.key);
           return (
             <span
@@ -276,6 +295,7 @@ export function BriefResults({
           );
           return (
             <BriefReply
+              inline={inline}
               key={entry.source + ":" + entry.id}
               environmentId={environmentId}
               bot={bot}

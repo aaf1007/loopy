@@ -16,6 +16,8 @@ import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
+import { ChevronDownIcon } from "lucide-react";
+import { BriefEntryPreview } from "./BriefEntryPreview";
 import { InboxReceipt, InboxReply } from "./InboxReply";
 import { GmailReceipt } from "./GmailCard";
 import { Textarea } from "../ui/textarea";
@@ -71,6 +73,7 @@ export function HiddenReplyNotice() {
 }
 
 export function BriefReply({
+  inline,
   bot,
   environmentId,
   entry,
@@ -85,6 +88,7 @@ export function BriefReply({
   zone,
   onChange,
 }: EditProps & {
+  inline?: boolean;
   job: Pick<FixJob, "jobId" | "phase" | "revision" | "baselineId" | "afterId"> | undefined;
   bot: BotSummary;
   environmentId: EnvironmentId;
@@ -253,20 +257,55 @@ export function BriefReply({
       : missing || entry.allDay
         ? when(entry)
         : date(entry.at);
+  const preview = inline && source && !missing && !source.sample ? source : undefined;
   return (
-    <details className="rounded-xl bg-background px-3 py-2">
-      <summary className="cursor-pointer text-sm">
-        <span className="font-medium">{entry.title}</span>
-        <span className="ms-2 text-xs text-muted-foreground">
-          {source?.label ?? gt("Selected text")}
-        </span>
-        <span className="ms-4 block text-xs text-muted-foreground">
-          {detail}
-          {entry.due ? gt(" · Due {time}", { time: date(entry.due) }) : ""}
-        </span>
-      </summary>
+    <details
+      data-brief-entry={preview ? "" : undefined}
+      className={
+        preview
+          ? "group w-full rounded-2xl rounded-es-md bg-(--chat-tile) px-3.75 py-3.25 text-sm wrap-anywhere"
+          : "rounded-xl bg-background px-3 py-2"
+      }
+    >
+      {preview ? (
+        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <BriefEntryPreview
+            source={preview}
+            entry={entry}
+            when={
+              <>
+                {detail}
+                {entry.due ? gt(" · Due {time}", { time: date(entry.due) }) : ""}
+              </>
+            }
+            expand={
+              <ChevronDownIcon
+                aria-hidden
+                size={14}
+                className="ms-auto shrink-0 group-open:rotate-180"
+              />
+            }
+          />
+        </summary>
+      ) : (
+        <summary className="cursor-pointer text-sm">
+          <span className="font-medium">{entry.title}</span>
+          <span className="ms-2 text-xs text-muted-foreground">
+            {source?.label ?? gt("Selected text")}
+          </span>
+          <span className="ms-4 block text-xs text-muted-foreground">
+            {detail}
+            {entry.due ? gt(" · Due {time}", { time: date(entry.due) }) : ""}
+          </span>
+        </summary>
+      )}
       <div className="mt-2 space-y-2">
-        {[entry, ...others].map((item) => (
+        {preview && (
+          <p className="text-xs text-muted-foreground">
+            <bdi>{preview.account}</bdi> · {when(entry)}
+          </p>
+        )}
+        {(preview ? others : [entry, ...others]).map((item) => (
           <div key={item.source + ":" + item.id} className="border-l-2 border-border pl-2 text-xs">
             <span className="font-medium">{item.title}</span>
             <span className="ms-1 text-muted-foreground">
