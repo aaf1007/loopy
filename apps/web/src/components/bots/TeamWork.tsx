@@ -8,15 +8,11 @@ import {
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import {
-  CheckIcon,
   ChevronDownIcon,
   GitBranchIcon,
   LockKeyholeIcon,
-  MessageCircleIcon,
   MessagesSquareIcon,
   PlayIcon,
-  SquareIcon,
-  XIcon,
 } from "lucide-react";
 import { use, useState } from "react";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
@@ -32,6 +28,7 @@ import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { toastManager } from "../ui/toast";
+import { TeamWorkPerson } from "./TeamWorkPerson";
 import { BotAvatar } from "./BotAvatar";
 import { useResumeAssignment } from "./useResumeAssignment";
 import { useBots } from "./useBots";
@@ -191,66 +188,36 @@ export function TeamWork({
           ? gt("Stopped")
           : summarizeSubagentStatuses([agent.status], m);
         return (
-          <div key={agent.id} className="flex items-center gap-1 pe-1.25">
-            <button
-              type="button"
-              className="team-work-detail"
-              disabled={!child}
-              onClick={() => child && open(child)}
-              aria-label={`${name} · ${task} · ${status}`}
-            >
-              <span className="relative grid size-8 shrink-0 place-items-center">
-                <BotAvatar avatar={avatar} size={27} />
-                <span className="team-work-signal" data-state={agent.status}>
-                  {finished ? (
-                    <CheckIcon size={9} strokeWidth={3} />
-                  ) : (
-                    !running && !agent.botPause && <XIcon size={9} />
-                  )}
-                </span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate team-work-name">{name}</span>
-                <span className="mt-0.5 block truncate team-work-task text-(--chat-sub)">
-                  {running || finished || agent.botPause ? task : status}
-                </span>
-              </span>
-            </button>
-            {child && (
-              <button
-                type="button"
-                className="team-work-chat"
-                aria-pressed={selected === agent.id}
-                onClick={() => (selected === agent.id ? closeChatPanel() : chat(agent))}
-                aria-label={`${gt("Open side chat")} · ${name} · ${task}`}
-              >
-                <MessageCircleIcon size={15} />
-                <span>{gt("Chat")}</span>
-              </button>
-            )}
-            {restart && (
-              <button
-                type="button"
-                className="team-work-stop"
-                disabled={pending}
-                onClick={() => void resume([restart])}
-                aria-label={gt("Resume {title}", { title: task })}
-              >
-                <PlayIcon size={14} />
-              </button>
-            )}
-            {canStop && running && (
-              <button
-                type="button"
-                className="team-work-stop"
-                disabled={pending}
-                onClick={() => void stop([agent])}
-                aria-label={`${gt("Stop")} · ${name} · ${task}`}
-              >
-                <SquareIcon size={12} strokeWidth={1.5} />
-              </button>
-            )}
-          </div>
+          <TeamWorkPerson
+            key={agent.id}
+            avatar={avatar}
+            name={name}
+            task={task}
+            status={status}
+            state={
+              agent.botPause
+                ? "stopped"
+                : finished
+                  ? "completed"
+                  : !running
+                    ? "failed"
+                    : agent.status === "running"
+                      ? "running"
+                      : "queued"
+            }
+            pending={pending}
+            open={child ? () => open(child) : undefined}
+            chat={
+              child
+                ? {
+                    selected: selected === agent.id,
+                    toggle: () => (selected === agent.id ? closeChatPanel() : chat(agent)),
+                  }
+                : undefined
+            }
+            {...(restart && { restart: () => void resume([restart]) })}
+            stop={canStop && running ? () => void stop([agent]) : undefined}
+          />
         );
       })}
       <div className="mx-1.75 mt-1.25 flex items-center justify-between border-t border-(--chat-line) pt-1.25 team-work-footer text-(--chat-faint)">
