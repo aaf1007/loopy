@@ -109,7 +109,7 @@ function AssignmentOption({
 }
 
 const heading =
-  "mx-2.5 flex min-h-6.75 items-center pb-1.5 text-xs font-semibold text-(--chat-faint)";
+  "mx-2.5 flex min-h-6.75 items-center pb-1.5 text-xs font-extrabold text-(--chat-faint)";
 
 export function SideDirectory({
   parent,
@@ -224,7 +224,7 @@ export function SideDirectory({
                 close();
                 showChatPanel(parent, { kind: "team", leadId: lead.id });
               }}
-              className="flex min-h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-(--chat-field) px-3.5 py-1.75 text-caption font-semibold hover:bg-(--chat-press)"
+              className="flex min-h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-(--chat-field) px-3.5 py-1.75 text-caption font-extrabold hover:bg-(--chat-press)"
             >
               <span className="flex -space-x-0.5">
                 {members.slice(0, 3).map((member) => (

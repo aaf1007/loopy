@@ -750,6 +750,17 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await expect.element(side.getByRole("log")).not.toHaveTextContent("Act as");
   await expect.element(side.getByText("render · Write a regression test")).toBeVisible();
   const input = side.getByRole("textbox", { name: "Side message to Scout" });
+  await page.viewport(1160, 790);
+  await vi.waitFor(() => {
+    const header = document.querySelector(".messenger-header")!;
+    const start = header.querySelector(".messenger-team")!.getBoundingClientRect();
+    const end = header.querySelector(".messenger-header-end")!.getBoundingClientRect();
+    const title = header.querySelector(".messenger-chat-pill")!.getBoundingClientRect();
+    expect(title.left).toBeGreaterThan(start.right);
+    expect(title.right).toBeLessThan(end.left);
+    expect(Math.abs(title.left - start.right - (end.left - title.right))).toBeLessThan(1);
+  });
+  await page.viewport(1360, 880);
   const hint = side.getByRole("button", { name: "Check another edge case" });
   const questionHint = side.getByRole("button", { name: "What have you found?" });
   await expect.element(hint).toBeVisible();

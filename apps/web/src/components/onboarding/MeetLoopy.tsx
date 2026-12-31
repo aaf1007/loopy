@@ -145,7 +145,7 @@ export function MeetLoopy({
           </p>
           <div className="flex w-full max-w-[290px] flex-col items-center">
             {choosing && choices.length > 0 && (
-              <div className="mb-4 max-h-[135px] w-full overflow-y-auto rounded-2xl bg-(--chat-tile) p-1.5">
+              <div className="mb-4 max-h-[135px] w-full overflow-y-auto overscroll-contain rounded-2xl bg-(--chat-tile) p-1.5 [scrollbar-width:none]">
                 {choices.map((entry) => {
                   const Icon =
                     entry.driverKind === "claudeAgent"
@@ -199,7 +199,7 @@ export function MeetLoopy({
               ) : (
                 <button
                   type="button"
-                  className="mt-2 min-h-[34px] cursor-pointer rounded-full px-3.5 text-caption font-semibold text-(--chat-sub) hover:bg-(--chat-hover)"
+                  className="mt-2 min-h-[34px] cursor-pointer rounded-full px-3.5 text-caption font-extrabold text-(--chat-sub) hover:bg-(--chat-hover)"
                   disabled={opening}
                   onClick={() => void start("later")}
                 >

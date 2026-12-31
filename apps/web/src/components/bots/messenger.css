@@ -427,6 +427,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     height: 36px;
   }
   .messenger-profile {
+    font-weight: 560;
     flex-shrink: 0;
     max-width: 46%;
     padding-inline: 10px 4px;
@@ -476,26 +477,39 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     max-width: calc(100cqw - 164px);
   }
 }
-@container messenger-title (width < 470px) {
+@container messenger (width <= 590px) {
+  .messenger-chat-pill .messenger-switch {
+    font-size: 0.84375rem;
+  }
+}
+@container messenger (width <= 575px) {
   .messenger-header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     > .messenger-profile,
     .messenger-chat-pill {
       justify-self: center;
+      max-width: calc(100% - 64px);
+    }
+  }
+  .messenger-header-end .messenger-more {
+    position: absolute;
+    inset-inline-end: 100%;
+    background: var(--chat-wall);
+  }
+}
+@container messenger-title (width < 470px) {
+  .messenger-header {
+    > .messenger-profile,
+    .messenger-chat-pill {
       max-width: 100%;
     }
   }
   .messenger-project {
     display: none;
   }
-  .messenger-header-end .messenger-more {
-    position: absolute;
-    inset-inline-end: 100%;
-    background: var(--chat-wall);
-    &:not(:focus-visible) {
-      pointer-events: none;
-      opacity: 0;
-    }
+  .messenger-header-end .messenger-more:not(:focus-visible) {
+    pointer-events: none;
+    opacity: 0;
   }
   .messenger-chat-pill .messenger-profile {
     gap: 4px;
@@ -771,7 +785,8 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
     [data-slot="menu-trigger"] {
       color: var(--chat-ink);
-      font-weight: 600;
+      font-weight: 800;
+      gap: 6px;
     }
     kbd {
       color: var(--chat-faint);
@@ -1379,7 +1394,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     gap: 10px;
     strong {
       font-size: 0.9375rem;
-      font-weight: 590;
+      font-weight: 800;
       letter-spacing: -0.18px;
     }
     strong svg {
@@ -1686,7 +1701,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   h3 {
     margin: 5px 0 8px 6px;
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 750;
     color: var(--chat-faint);
   }
   .profile-body {
