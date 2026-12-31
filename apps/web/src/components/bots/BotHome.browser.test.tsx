@@ -6353,9 +6353,27 @@ it("reviews a team email in chat and requires new consent after a grant change",
       }),
     ),
   );
+  const checks: BriefGoogleInput[] = [];
+  using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
+    checks.push(input);
+    const original = { key: envelope.key, account: envelope.from };
+    const other = { key: "mail-two", account: "other@example.invalid" };
+    return Effect.succeed([
+      {
+        kind: "mail" as const,
+        issue: null,
+        found: {
+          ...(checks.length === 1 ? other : original),
+          mail: { send: true, saveDraft: false },
+        },
+      },
+    ]);
+  });
   const actions: TeamAction[] = [];
   using _actions = answerRpc(WS_METHODS.botsTeamAction, (input: TeamAction) => {
     actions.push(input);
+    if (input.action === "mail" && input.command === "confirm")
+      return Effect.fail(new BotError({ code: "conflict", message: "Account changed." }));
     return Effect.succeed({ id: teamJob.request.id });
   });
   await using app = await renderApp(homePath);
@@ -6409,6 +6427,32 @@ it("reviews a team email in chat and requires new consent after a grant change",
       revision: 3,
     }),
   );
+  await expect.element(button("Send email")).not.toBeInTheDocument();
+  await button("Check access").click();
+  const access = page.getByRole("dialog", { name: "App access" });
+  await access.getByRole("button", { name: "Check Google access" }).click();
+  await expect.element(access.getByText("other@example.invalid")).toBeVisible();
+  await expect
+    .element(access.getByRole("button", { name: "Review email" }))
+    .not.toBeInTheDocument();
+  await access.getByRole("button", { name: /other@example/ }).click();
+  await access.getByRole("button", { name: "Review email" }).click();
+  await expect
+    .element(dialog.getByRole("textbox", { name: "To", exact: true }))
+    .toHaveValue(envelope.to);
+  expect(checks).toEqual(Array.from({ length: 2 }, () => ({ action: "check", kind: "mail" })));
   expect(actions).toHaveLength(3);
+  await dialog.getByRole("button", { name: "Review email" }).click();
+  await vi.waitFor(() =>
+    expect(actions.at(-1)).toEqual({
+      ...target,
+      command: "review",
+      envelope: { ...envelope, version: "two" },
+      revision: 3,
+    }),
+  );
+  await act(() => update(review("two", 4)));
+  await expect.element(button("Send email")).toBeEnabled();
+  expect(actions).toHaveLength(4);
   expect(app.router.state.location.pathname).toBe(homePath);
 });

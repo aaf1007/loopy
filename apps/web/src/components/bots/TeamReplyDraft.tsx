@@ -38,6 +38,7 @@ export function TeamReplyDraft({
   );
   const account = gmailFor(access, job.request.lead.id);
   const [checking, setChecking] = useState(false);
+  const [blockedRevision, block] = useState<number | null>(null);
   const [compose, setCompose] = useState<{
     envelope: GmailReview;
     text: string;
@@ -53,6 +54,7 @@ export function TeamReplyDraft({
   const field = useRef<HTMLTextAreaElement>(null);
   if (!allowed || !host?.serverConfig?.environment.capabilities.botTeamReplies) return null;
   const revision = draft?.revision ?? 0;
+  const blocked = blockedRevision === revision && mail?.state === "review";
   const editor = edit ?? compose;
   const stale = editor && editor.revision !== revision;
   const error =
@@ -66,7 +68,10 @@ export function TeamReplyDraft({
     setFailed(false);
     const reply = await submit({ environmentId, input });
     setPending(false);
-    if (reply._tag !== "Success") return setFailed(true);
+    if (reply._tag !== "Success") {
+      if (input.action === "mail" && input.command === "confirm") return block(input.revision);
+      return setFailed(true);
+    }
     setEdit(null);
     setCompose(null);
   }
@@ -98,7 +103,7 @@ export function TeamReplyDraft({
       envelope,
       text: draft.text,
       revision,
-      editing: !!previous && canDeliver(account, previous),
+      editing: !blocked && !!previous && canDeliver(account, previous),
     });
   }
   function start() {
@@ -135,11 +140,13 @@ export function TeamReplyDraft({
         <GmailCard
           delivery={mail}
           text={draft.text}
-          account={account}
+          account={blocked ? null : account}
           pending={pending}
-          edit={address}
+          edit={blocked ? () => setEdit({ text: draft.text, revision }) : address}
           discard={() => void apply({ type: "discard" })}
-          check={renew ? address : google && canUseApps ? () => setChecking(true) : undefined}
+          check={
+            renew && !blocked ? address : google && canUseApps ? () => setChecking(true) : undefined
+          }
           confirm={() => {
             if (canDeliver(account, mail.envelope))
               void act({
@@ -227,6 +234,17 @@ export function TeamReplyDraft({
             access={access}
             failed={sourceError}
             back={() => setChecking(false)}
+            review={
+              blocked && renew
+                ? {
+                    envelope: previous,
+                    resume: () => {
+                      setChecking(false);
+                      address();
+                    },
+                  }
+                : undefined
+            }
           />
         </Dialog>
       )}

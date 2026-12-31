@@ -5,6 +5,7 @@ import type {
   BriefGoogleInput,
   EnvironmentId,
   GmailPermissions,
+  GmailReview,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckIcon, RefreshCwIcon, UserRoundIcon } from "lucide-react";
@@ -24,9 +25,19 @@ type Props = {
   access: BriefAccess | null;
   failed: boolean;
   back: () => void;
+  review?: { envelope: GmailReview; resume: () => void } | undefined;
 };
 
-export function GoogleAccess({ bot, host, environmentId, kind, access, failed, back }: Props) {
+export function GoogleAccess({
+  bot,
+  host,
+  environmentId,
+  kind,
+  access,
+  failed,
+  back,
+  review,
+}: Props) {
   const gt = useGT();
   const manage = useAtomCommand(serverEnvironment.botsBriefGoogle, { reportFailure: false });
   const [checked, setChecked] = useState<{ account: BriefGoogleAccount; version: string } | null>(
@@ -61,6 +72,17 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
   const changed =
     permissions.saveDraft !== !!savedGrant?.saveDraft || permissions.send !== !!savedGrant?.send;
   const canEdit = !!reviewed && !!account?.found;
+  const resume =
+    canEdit &&
+    existing &&
+    !changed &&
+    review &&
+    account.found.key === review.envelope.key &&
+    account.found.account === review.envelope.from &&
+    available?.[review.envelope.operation] &&
+    permissions[review.envelope.operation]
+      ? review.resume
+      : undefined;
   function toggle(action: keyof GmailPermissions, on: boolean) {
     if (!version || !found || !canEdit) return;
     setSelection({ version, key: found.key, permissions: { ...permissions, [action]: on } });
@@ -90,6 +112,7 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
   function apply() {
     if (!version) return;
     const grant = { id: bot.id, revision: bot.revision, version };
+    if (resume) return resume();
     if (reviewed && existing && !canEdit) return send({ action: "check", kind });
     if (found)
       return send({
@@ -210,17 +233,19 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
             </button>
             <button
               type="button"
-              disabled={disabled || (existing && (!reviewed || (canEdit && !changed)))}
+              disabled={disabled || (existing && (!reviewed || (canEdit && !changed && !resume)))}
               className="messenger-solid"
               onClick={() => void apply()}
             >
-              {existing
-                ? reviewed && !canEdit
-                  ? gt("Check Google access")
-                  : gt("Save access")
-                : found
-                  ? gt("Allow for {name}", { name: bot.name })
-                  : gt("Check Google access")}
+              {resume
+                ? gt("Review email")
+                : existing
+                  ? reviewed && !canEdit
+                    ? gt("Check Google access")
+                    : gt("Save access")
+                  : found
+                    ? gt("Allow for {name}", { name: bot.name })
+                    : gt("Check Google access")}
             </button>
           </div>
         </div>
