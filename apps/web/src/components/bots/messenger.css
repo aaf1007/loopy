@@ -571,3 +571,103 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-messenger="shell"] [data-chat-column][data-bot-chat] {
+  [data-chat-bottom] {
+    height: calc(env(safe-area-inset-bottom) + 19px);
+  }
+  [data-slot="composer-shell"]:has([data-home-composer]) {
+    --chat-composer-glass-surface: var(--chat-tile);
+    --glass-opacity: 100%;
+    --chat-composer-highlight: transparent;
+    --chat-composer-outline: color-mix(in srgb, var(--chat-ink) 3%, transparent);
+    &:focus-within {
+      --chat-composer-outline: color-mix(in srgb, var(--chat-ink) 14%, transparent);
+    }
+    &,
+    &::before,
+    [data-slot="composer-host"],
+    [data-chat-composer-main-surface] {
+      border-radius: 25px;
+      box-shadow: none;
+    }
+  }
+  [data-home-composer] {
+    gap: 7px;
+    min-height: 46px;
+    padding: 5px 6px;
+    [data-chat-tools] {
+      margin-block: 2px;
+      button {
+        width: 32px;
+        height: 32px;
+        color: var(--chat-sub);
+        background: var(--chat-hover);
+        box-shadow: none;
+        &:hover {
+          background: var(--chat-press);
+          color: var(--chat-ink);
+        }
+        svg {
+          width: 19px;
+          height: 19px;
+        }
+      }
+    }
+    [data-chat-composer-body] {
+      padding: 7.5px 3px;
+      line-height: 21px;
+      --font-size-prompt: var(--chat-size);
+      .text-placeholder {
+        color: var(--chat-faint);
+      }
+      .text-placeholder,
+      .composer-tiptap {
+        line-height: max(21px, 1.37em);
+      }
+      .composer-tiptap {
+        min-height: calc(1lh + 8px);
+        max-height: 128px;
+      }
+    }
+    [data-chat-composer-actions],
+    [data-chat-composer-actions] > div:has([data-chat-aux]) {
+      gap: 7px;
+    }
+    [data-chat-aux] {
+      color: var(--chat-sub);
+      height: 36px;
+      width: 31px;
+      &:hover,
+      &[aria-pressed="true"] {
+        color: var(--chat-ink);
+      }
+    }
+    [data-chat-primary] {
+      width: 34px;
+      height: 34px;
+      margin-block: 1px;
+      box-shadow: none;
+      color: var(--chat-inverse);
+      background: var(--chat-primary);
+      transition-property: opacity, color, background-color;
+      scale: none;
+      &:enabled:hover {
+        opacity: 0.9;
+      }
+      &:disabled {
+        background: var(--chat-press);
+        color: var(--chat-sub);
+        opacity: 1;
+      }
+    }
+    [data-chat-primary="send"] svg[width="14"] path {
+      stroke-width: 1.15;
+    }
+    [data-chat-primary="send"] svg[width="14"],
+    [data-chat-primary="stop"] svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+}

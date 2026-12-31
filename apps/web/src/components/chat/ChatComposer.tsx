@@ -256,6 +256,7 @@ import {
   BuildingIcon,
   GitBranchIcon,
   PlayIcon,
+  PlugIcon,
   PlusIcon,
   ReplyIcon,
   SquareTerminalIcon,
@@ -1115,9 +1116,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
-  const [expandedHome, setExpandedHome] = useState<string | null>(null);
-  const homeKey = homeBotName ? JSON.stringify([environmentId, activeThreadId, draftId]) : null;
+  const [expandedChat, setExpandedChat] = useState<string | null>(null);
   const recipient = homeBotName ?? props.agentName;
+  const chatKey = recipient ? JSON.stringify([environmentId, activeThreadId, draftId]) : null;
   const homePlaceholder = recipient ? gt("Message {name}…", { name: recipient }) : null;
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
@@ -1132,7 +1133,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // so collapsing would leave the surface empty and squashed beneath it.
   const isComposerCollapsedMobile =
     isMobileViewport &&
-    !homeKey &&
+    !chatKey &&
     !forceExpandedOnMobile &&
     !isComposerFocused &&
     !hasMultilinePrompt &&
@@ -3410,7 +3411,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         flushSync(() => {
           setIsComposerFocused(true);
-          if (homeKey) setExpandedHome(homeKey);
+          if (chatKey) setExpandedChat(chatKey);
         });
         const shell = composerFormRef.current?.closest('[data-slot="composer-shell"]');
         const trigger = Array.from(
@@ -3578,7 +3579,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       projectSelectionRequired,
       speechInput.freezesEditor,
       applyPromptReplacementStable,
-      homeKey,
+      chatKey,
       isComposerModelPickerOpen,
       openModelPickerStable,
       readComposerSnapshotStable,
@@ -3653,18 +3654,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     speechInput.state.phase === "idle" &&
     !composerSubmissionError &&
     !providerInputSubmissionError;
-  const canFoldHome = !!homeKey && inlinePrompt;
-  const codePrompt =
-    !!projectComposer &&
+  const canFoldChat =
     inlinePrompt &&
     !isComposerApprovalState &&
     !activePendingProgress &&
     !props.resumeCompactionTokens;
-  const compactHome = canFoldHome && expandedHome !== homeKey && !isComposerModelPickerOpen;
+  const codePrompt = !!projectComposer && canFoldChat;
+  const compactPrompt =
+    !!chatKey && canFoldChat && expandedChat !== chatKey && !isComposerModelPickerOpen;
   const composerAttachButton =
     projectComposer && activeThreadId && !isComposerCollapsedMobile && !activePendingProgress ? (
       <ProjectComposerTools
         project={projectComposer}
+        controls={
+          chatKey && canFoldChat
+            ? {
+                expanded: !compactPrompt,
+                toggle: () => setExpandedChat(compactPrompt ? chatKey : null),
+              }
+            : null
+        }
         environmentId={environmentId}
         threadId={activeThreadId}
         projectId={activeProjectId}
@@ -3673,10 +3682,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           showComposerAttachAction ? () => composerAttachInputRef.current?.click() : undefined
         }
       />
-    ) : showComposerAttachAction && !compactHome ? (
+    ) : showComposerAttachAction && !compactPrompt ? (
       <ComposerAttachButton onOpenPicker={() => composerAttachInputRef.current?.click()} />
     ) : null;
-  const sharedFooter = codePrompt && !!projectComposer.contextStrip;
+  const sharedFooter = !compactPrompt && codePrompt && !!projectComposer.contextStrip;
   const expandedControls = (
     <div
       ref={attachExpandedComposerControls}
@@ -3686,7 +3695,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
         codePrompt && "col-span-full row-start-2",
         sharedFooter && "@min-[36rem]/composer-surface:flex-[0_0_38%]",
-        (compactHome || dictationTakesFooter) && "hidden",
+        (compactPrompt || dictationTakesFooter) && "hidden",
       )}
     >
       {codePrompt && projectComposer.branch && (
@@ -3815,17 +3824,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           <div
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
-            data-home-composer={compactHome || undefined}
+            data-home-composer={compactPrompt || undefined}
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
-              (compactHome || codePrompt) &&
+              (compactPrompt || codePrompt) &&
                 "grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-1.5 px-2.5 py-2",
-              compactHome && "rounded-4xl",
-              codePrompt && "gap-y-0 pb-1 pt-3",
+              compactPrompt && "rounded-4xl",
+              !compactPrompt && codePrompt && "gap-y-0 pb-1 pt-3",
               composerProviderState.composerSurfaceClassName,
             )}
           >
@@ -3920,7 +3929,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               className={cn(
                 "relative px-4 pb-2",
                 "pt-3.5 sm:pt-4",
-                (compactHome || codePrompt) && "col-start-2 row-start-1 min-w-0 p-1 sm:pt-1",
+                (compactPrompt || codePrompt) && "col-start-2 row-start-1 min-w-0 p-1 sm:pt-1",
                 isComposerCollapsedMobile && "hidden",
               )}
             >
@@ -4132,32 +4141,35 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 data-chat-composer-footer="true"
                 className={cn(
                   "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
-                  (compactHome || codePrompt) && "contents",
+                  (compactPrompt || codePrompt) && "contents",
                   pendingUserInputs.length > 0 && "pt-2",
                   showMobilePendingAnswerActions &&
                     speechInput.state.phase === "idle" &&
                     "hidden sm:flex",
                 )}
               >
-                {canFoldHome && (
-                  <div className={compactHome ? "col-start-1 row-start-1" : "me-1"}>
+                {!projectComposer && chatKey && canFoldChat && (
+                  <div
+                    data-chat-tools
+                    className={compactPrompt ? "col-start-1 row-start-1" : "me-1"}
+                  >
                     <Button
                       size="icon-circle"
-                      variant={compactHome ? "secondary" : "ghost-muted"}
+                      variant={compactPrompt ? "secondary" : "ghost-muted"}
                       aria-label={gt("Chat tools")}
-                      aria-expanded={!compactHome}
+                      aria-expanded={!compactPrompt}
                       onPointerDown={(event) => event.preventDefault()}
                       onClick={() => {
                         setIsComposerModelPickerOpen(false);
-                        setExpandedHome(compactHome ? homeKey : null);
+                        setExpandedChat(compactPrompt ? chatKey : null);
                       }}
                     >
-                      {compactHome ? <PlusIcon /> : <XIcon />}
+                      {compactPrompt ? <PlusIcon /> : <XIcon />}
                     </Button>
                   </div>
                 )}
                 {composerAttachButton && !dictationTakesFooter ? (
-                  <div className={codePrompt ? "col-start-1 row-start-1" : "me-2"}>
+                  <div data-chat-tools className={codePrompt ? "col-start-1 row-start-1" : "me-2"}>
                     {composerAttachButton}
                   </div>
                 ) : null}
@@ -4169,7 +4181,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   }
                   className={cn(
                     "flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2",
-                    compactHome && "col-start-3 row-start-1",
+                    compactPrompt && "col-start-3 row-start-1",
                     codePrompt && "contents",
                   )}
                 >
@@ -4179,8 +4191,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       codePrompt ? "col-start-3 row-start-1 flex items-center gap-1" : "contents"
                     }
                   >
+                    {compactPrompt && homeBotName && (
+                      <button
+                        type="button"
+                        className="messenger-icon"
+                        data-chat-aux
+                        aria-label={gt("Connect apps")}
+                        onClick={() =>
+                          void navigate({ to: "/settings/chat", hash: "bot-profiles" })
+                        }
+                      >
+                        <PlugIcon size={17} strokeWidth={1.65} />
+                      </button>
+                    )}
                     {props.onToggleChatTerminal && !dictationTakesFooter && (
                       <Button
+                        data-chat-aux
                         variant="ghost-muted"
                         size="icon-sm"
                         aria-pressed={terminalOpen}
@@ -4241,7 +4267,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       keepFullHistory={props.keepFullHistory}
                       onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                     >
-                      {speechInput.available && !compactHome ? (
+                      {speechInput.available && !compactPrompt ? (
                         <>
                           <ComposerSpeechRecordingPill
                             state={speechInput.state}
@@ -4315,6 +4341,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <>
       {composerForm}
       <div
+        hidden={compactPrompt}
         data-project-footer={sharedFooter || undefined}
         className={
           sharedFooter

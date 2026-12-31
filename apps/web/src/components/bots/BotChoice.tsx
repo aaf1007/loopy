@@ -149,8 +149,8 @@ export function BotChoice({
         inComposer
           ? "px-3 pt-2"
           : "py-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-background before:to-transparent",
-        hasHomeHeader &&
-          !showStarters &&
+        (hasHomeHeader || (namedInHeader && bot)) &&
+          (!showStarters || namedInHeader) &&
           !warning &&
           !bot.pending &&
           !turn &&

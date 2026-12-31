@@ -385,6 +385,19 @@ it("opens independent project drafts for one coding agent without starting work"
   await dialog.getByText("First", { exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${ids[0]}`));
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
+  const surface = () =>
+    page.getByTestId("composer-editor").element().closest("[data-home-composer]");
+  expect(surface()).not.toBeNull();
+  await chatTools().click();
+  const controls = page.getByRole("menuitemcheckbox", { name: "More composer controls" });
+  await controls.click();
+  await vi.waitFor(() => expect(surface()).toBeNull());
+  await userEvent.keyboard("{Escape}");
+  await chatTools().click();
+  await controls.click();
+  await vi.waitFor(() => expect(surface()).not.toBeNull());
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("First");
   const terminal = page.getByRole("button", { name: "Toggle terminal drawer" });
   await terminal.click();
   const waiting = page.getByText(/The terminal will open/);

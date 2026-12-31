@@ -5,7 +5,7 @@ import { useGT } from "gt-react";
 import { UsersRoundIcon, BrainIcon, FlaskConicalIcon, PaperclipIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
@@ -20,6 +20,7 @@ export interface ProjectComposerContext {
 
 export function ProjectComposerTools({
   project,
+  controls,
   environmentId,
   threadId,
   projectId,
@@ -27,6 +28,7 @@ export function ProjectComposerTools({
   draft,
 }: {
   project: ProjectComposerContext;
+  controls: { expanded: boolean; toggle: () => void } | null;
   environmentId: EnvironmentId;
   projectId: ProjectId | null;
   threadId: ThreadId;
@@ -38,7 +40,7 @@ export function ProjectComposerTools({
   const bot = manage && chatIdentity(data, project.botId);
   const teams = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botTeams;
   const attach = gt("Attach files");
-  if (!bot && !project.offerFix) {
+  if (!bot && !project.offerFix && !controls) {
     if (!onAttach) return null;
     return (
       <Tooltip>
@@ -108,6 +110,11 @@ export function ProjectComposerTools({
               {gt("Team")}
             </MenuItem>
           )}
+        {controls && (
+          <MenuCheckboxItem checked={controls.expanded} onCheckedChange={controls.toggle}>
+            {gt("More composer controls")}
+          </MenuCheckboxItem>
+        )}
         {project.offerFix && (
           <MenuItem onClick={() => requestFix({ environmentId, threadId })}>
             <FlaskConicalIcon />
