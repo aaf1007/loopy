@@ -14,6 +14,7 @@ import {
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -205,6 +206,65 @@ it.live(
         assert.include(yield* prepare(local), "Tickets use APP.");
       }).pipe(Effect.provide(botLayer(root)));
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live("keeps model setup explicit and uses text after losing the local cache", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const calls: string[] = [];
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const sql = yield* SqlClient.SqlClient;
+      const created = yield* bots.write({ type: "create", profile: base });
+      const bot = yield* bots.write({
+        ...created,
+        type: "memory",
+        change: {
+          action: "remember",
+          text: "Use a clean branch.",
+          projectId,
+          sourceThreadId: null,
+        },
+      });
+      const chat = thread({ ...bot, home: false, projectId }, "local");
+      const prepare = bots.prepareTurn({
+        thread: chat,
+        runId: RunId.make("lookup"),
+        query: "Which branch?",
+        driver: "codex",
+      });
+      assert.include(yield* prepare, "Use a clean branch.");
+      assert.equal((yield* bots.lastTurn(chat.id))?.search, "text");
+      const enable = { ...bot, type: "memorySearch" as const, enabled: true };
+      assert.equal(
+        (yield* Effect.flip(bots.write({ ...enable, leadId: created.id }))).code,
+        "denied",
+      );
+      assert.equal((yield* Effect.flip(bots.write({ ...enable, revision: 1 }))).code, "conflict");
+      assert.isEmpty(calls);
+      assert.equal((yield* Effect.flip(bots.write(enable))).code, "offline");
+      assert.lengthOf(calls, 1);
+      assert.isFalse((yield* bots.get(bot.id)).localSearch);
+      yield* sql`UPDATE bot_profiles SET profile_json=json_set(profile_json, '$.localSearch', json('true')) WHERE id=${bot.id}`;
+      const edited = yield* bots.write({
+        ...bot,
+        type: "update",
+        profile: { ...base, name: "Atlas" },
+      });
+      assert.isTrue((yield* bots.get(bot.id)).localSearch);
+      assert.include(yield* prepare, "Use a clean branch.");
+      assert.equal((yield* bots.lastTurn(chat.id))?.search, "offline");
+      yield* bots.write({ ...edited, type: "memorySearch", enabled: false });
+      assert.isFalse((yield* bots.get(bot.id)).localSearch);
+      assert.lengthOf(calls, 1);
+    }).pipe(
+      Effect.provide(botLayer(root)),
+      Effect.provideService(FetchHttpClient.Fetch, async (url) => {
+        calls.push(String(url));
+        return new Response(null, { status: 503 });
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.live(

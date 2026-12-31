@@ -29,6 +29,7 @@ import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
@@ -42,6 +43,7 @@ import {
   type NoteChange,
 } from "./BotMemory.ts";
 import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
+import * as MemoryModel from "./MemoryModel.ts";
 import * as TeamQuotes from "./TeamQuotes.ts";
 import { makeLearnedNotes } from "./LearnedNotes.ts";
 
@@ -72,6 +74,9 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* makeBotStore;
   const learned = yield* makeLearnedNotes(store);
+  const search = yield* MemoryModel.make(store.directory).pipe(
+    Effect.provide(FetchHttpClient.layer),
+  );
   const client = makeBotConnectorClient(yield* SecretResolver, store.directory);
   const snapshot = Effect.fn("BotService.snapshot")(function* (): Effect.fn.Return<
     BotDirectory,
@@ -263,6 +268,7 @@ const make = Effect.gen(function* () {
       ...(previous?.kind ? { kind: previous.kind } : {}),
       ...(previous?.autoDelegate !== undefined ? { autoDelegate: previous.autoDelegate } : {}),
       ...settings,
+      localSearch: previous?.localSearch === true,
       id,
       revision: (previous?.revision ?? 0) + 1,
       workRevision: sameAuthority
@@ -314,6 +320,20 @@ const make = Effect.gen(function* () {
       input.type === "delegation" || input.type === "appTools" ? undefined : input.leadId,
     );
     if (profile.revision !== input.revision) return yield* conflict();
+    if (input.type === "memorySearch") {
+      if (input.enabled) {
+        yield* requireEnabled(profile);
+        yield* search.install;
+      }
+      if (profile.localSearch === input.enabled)
+        return { id: profile.id, revision: profile.revision };
+      return yield* store.saveProfile({
+        ...profile,
+        localSearch: input.enabled,
+        revision: profile.revision + 1,
+        workRevision: profile.workRevision ?? profile.revision,
+      });
+    }
     if (input.type === "appTools") {
       const next = { ...input.connector, tools: input.tools };
       if (next.tools.length) yield* requireEnabled(profile);
@@ -620,10 +640,12 @@ const make = Effect.gen(function* () {
     const soul = yield* store.readSoul(profile);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const candidates = memoryCandidates(eligibleNotes(profile.notes, projectId, now), input.query);
+    const semantic = profile.localSearch ? yield* search.offline : undefined;
     const notes = recallNotes(
       yield* store.readNotes(profile.id, candidates),
       input.query,
       projectId && !profile.membership ? yield* learned.recall(profile.id, projectId) : [],
+      semantic,
     );
     yield* store.recordTurn(input.thread.id, {
       id: profile.id,
@@ -631,6 +653,7 @@ const make = Effect.gen(function* () {
       runId: input.runId,
       versions: notes.map((note) => note.version),
       matches: notes.map(({ version, reason }) => ({ version, reason })),
+      search: semantic ? "local" : profile.localSearch ? "offline" : "text",
     });
     const team =
       projectId && isCodingAgent(profile) && !profile.membership

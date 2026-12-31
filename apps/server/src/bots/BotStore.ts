@@ -23,6 +23,7 @@ import { ServerConfig } from "../config.ts";
 const Id = Schema.String.check(Schema.isUUID());
 const StoredProfile = Schema.Struct({
   ...BotSettings.fields,
+  localSearch: Schema.optionalKey(Schema.Boolean),
   membership: Schema.optionalKey(BotMembership),
   starter: Schema.optionalKey(BotStarter),
   id: Id,

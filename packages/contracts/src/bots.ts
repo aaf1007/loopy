@@ -348,6 +348,7 @@ export type BotNoteMetadata = typeof BotNoteMetadata.Type;
 export const BotNote = Schema.Struct({ ...BotNoteMetadata.fields, text: NoteText });
 export type BotNote = typeof BotNote.Type;
 export const BotDocument = Schema.Struct({
+  localSearch: Schema.optionalKey(Schema.Boolean),
   membership: Schema.optionalKey(BotMembership),
   workRevision: Schema.optionalKey(PositiveInt),
   ...Revision,
@@ -522,6 +523,12 @@ export const BotWrite = Schema.Union([
     enabled: Schema.Boolean,
   }),
   Schema.Struct({
+    type: Schema.Literal("memorySearch"),
+    ...Revision,
+    ...teamScope,
+    enabled: Schema.Boolean,
+  }),
+  Schema.Struct({
     type: Schema.Literal("memory"),
     ...Revision,
     ...teamScope,
@@ -546,6 +553,7 @@ export const BotTurnQuery = Schema.Struct({ threadId: ThreadId });
 const RecallReason = Schema.Literals(["rule", "check", "keyword", "alias", "semantic"]);
 export type BotRecallReason = typeof RecallReason.Type;
 export const BotTurnInfo = Schema.Struct({
+  search: Schema.optionalKey(Schema.Literals(["text", "local", "offline"])),
   matches: Schema.optionalKey(Schema.Array(Schema.Struct({ version: Id, reason: RecallReason }))),
   runId: RunId,
   ...Revision,
