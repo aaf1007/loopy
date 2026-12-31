@@ -149,6 +149,7 @@ export function BotMemory({
           {pending && !note.sourceMessageId && (
             <span>{gt("Suggested by {name}", { name: document.name })}</span>
           )}
+          {sourceThreadId && (note.sourceMessageId || pending) && <span aria-hidden="true">·</span>}
           {sourceThreadId &&
             (sourceThreadId === threadId ? (
               gt("This chat")
@@ -364,6 +365,17 @@ export function BotMemory({
           {gt("This bot changed since the last turn. The next turn will use the latest version.")}
         </p>
       )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive-foreground">
+          {error}
+        </p>
+      )}
+      {suggested.length > 0 && (
+        <div className="border-b pb-1">
+          <h3 className="text-sm font-medium">{gt("Memory suggestions")}</h3>
+          <ul>{suggested.map(row)}</ul>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{gt("Saved notes")}</h3>
         <Button
@@ -377,17 +389,6 @@ export function BotMemory({
           {gt("Add note")}
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive-foreground">
-          {error}
-        </p>
-      )}
-      {suggested.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium">{gt("Memory suggestions")}</h3>
-          <ul>{suggested.map(row)}</ul>
-        </div>
-      )}
       {active.length ? (
         <ul>{active.map(row)}</ul>
       ) : (

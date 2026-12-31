@@ -3478,7 +3478,6 @@
   "e3471c4cb2d474be": "Verificação diária",
   "09103810f76b2b5a": "Os apps conectados estão desativados para esta tarefa.",
   "48491e2d814b4e6d": "Atualizado para o próximo turno",
-  "f4bb26ac7689747d": "Revisar memória ({count})",
   "724baefb1716842b": "Servidores MCP",
   "4c8673b974aff74c": "Adicionar servidor MCP",
   "91db73964fa600db": "Escolha as ferramentas que este bot pode usar com Codex ou Claude Code. Salve o bot para aplicar as permissões.",
@@ -14551,5 +14550,6 @@
   "22f7cb61a66f0398": "Excluir esta versão?",
   "d090d8a95e1bfb9f": "A versão salva será excluída deste host. As mensagens anteriores continuarão nas suas conversas. Não é possível desfazer essa ação.",
   "3944b0464262e774": "Excluir permanentemente",
-  "949fa1d54e05ff46": "Memória atualizada"
+  "949fa1d54e05ff46": "Memória atualizada",
+  "45ebacb2add2c67e": "Sugestões de memória ({count})"
 }

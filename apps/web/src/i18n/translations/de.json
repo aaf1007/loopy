@@ -3479,7 +3479,6 @@
   "e3471c4cb2d474be": "Tägliche Prüfung",
   "09103810f76b2b5a": "Verbundene Apps sind für diese Aufgabe deaktiviert.",
   "48491e2d814b4e6d": "Für den nächsten Beitrag aktualisiert",
-  "f4bb26ac7689747d": "Gedächtnis prüfen ({count})",
   "724baefb1716842b": "MCP-Server",
   "4c8673b974aff74c": "MCP-Server hinzufügen",
   "91db73964fa600db": "Wähle die Tools aus, die dieser Bot mit Codex oder Claude Code nutzen darf. Speichere den Bot, um den Zugriff zu übernehmen.",
@@ -14551,5 +14550,6 @@
   "22f7cb61a66f0398": "Diese Version löschen?",
   "d090d8a95e1bfb9f": "Die gespeicherte Version wird von diesem Host gelöscht. Frühere Nachrichten bleiben in deinen Chats. Dies lässt sich nicht rückgängig machen.",
   "3944b0464262e774": "Endgültig löschen",
-  "949fa1d54e05ff46": "Erinnerung aktualisiert"
+  "949fa1d54e05ff46": "Erinnerung aktualisiert",
+  "45ebacb2add2c67e": "Vorschläge fürs Gedächtnis ({count})"
 }

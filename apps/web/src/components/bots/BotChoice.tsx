@@ -245,7 +245,7 @@ export function BotChoice({
           onClick={() => openBotPanel({ ...panel, botId: bot.id, tab: "memory" })}
         >
           {bot.pending
-            ? gt("Review memory ({count})", { count: bot.pending })
+            ? gt("Memory suggestions ({count})", { count: bot.pending })
             : gt("Memory", { $context: "saved bot notes" })}
         </Button>
       )}

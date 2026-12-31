@@ -3478,7 +3478,6 @@
   "e3471c4cb2d474be": "Vérification quotidienne",
   "09103810f76b2b5a": "Les applications connectées sont désactivées pour cette tâche.",
   "48491e2d814b4e6d": "Mis à jour pour le prochain tour",
-  "f4bb26ac7689747d": "Examiner la mémoire ({count})",
   "724baefb1716842b": "Serveurs MCP",
   "4c8673b974aff74c": "Ajouter un serveur MCP",
   "91db73964fa600db": "Choisissez les outils accessibles à ce bot avec Codex ou Claude Code. Enregistrez le bot pour appliquer ces droits.",
@@ -14551,5 +14550,6 @@
   "22f7cb61a66f0398": "Supprimer cette version ?",
   "d090d8a95e1bfb9f": "La version enregistrée sera supprimée de cet hôte. Les messages précédents resteront dans vos conversations. Cette action est irréversible.",
   "3944b0464262e774": "Supprimer définitivement",
-  "949fa1d54e05ff46": "Mémoire mise à jour"
+  "949fa1d54e05ff46": "Mémoire mise à jour",
+  "45ebacb2add2c67e": "Suggestions de mémorisation ({count})"
 }

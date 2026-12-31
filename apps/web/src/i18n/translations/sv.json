@@ -3478,7 +3478,6 @@
   "e3471c4cb2d474be": "Daglig kontroll",
   "09103810f76b2b5a": "Anslutna appar är avstängda för den här uppgiften.",
   "48491e2d814b4e6d": "Uppdaterad inför nästa tur",
-  "f4bb26ac7689747d": "Granska minnet ({count})",
   "724baefb1716842b": "MCP-servrar",
   "4c8673b974aff74c": "Lägg till MCP-server",
   "91db73964fa600db": "Välj vilka verktyg boten får använda med Codex eller Claude Code. Spara boten för att tillämpa behörigheterna.",
@@ -14558,5 +14557,6 @@
   "22f7cb61a66f0398": "Ta bort den här versionen?",
   "d090d8a95e1bfb9f": "Den sparade versionen tas bort från den här värden. Tidigare meddelanden finns kvar i dina chattar. Du kan inte ångra detta.",
   "3944b0464262e774": "Ta bort permanent",
-  "949fa1d54e05ff46": "Minnet har uppdaterats"
+  "949fa1d54e05ff46": "Minnet har uppdaterats",
+  "45ebacb2add2c67e": "Minnesförslag ({count})"
 }

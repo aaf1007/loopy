@@ -3478,7 +3478,6 @@
   "e3471c4cb2d474be": "Daily check",
   "09103810f76b2b5a": "Connected apps are off for this task.",
   "48491e2d814b4e6d": "Updated for the next turn",
-  "f4bb26ac7689747d": "Review memory ({count})",
   "724baefb1716842b": "MCP servers",
   "4c8673b974aff74c": "Add MCP server",
   "91db73964fa600db": "Choose which tools this bot can use with Codex or Claude Code. Save the bot to apply access.",
@@ -14560,5 +14559,6 @@
   "22f7cb61a66f0398": "Delete this version?",
   "d090d8a95e1bfb9f": "This removes the saved version from this host. Earlier messages stay in your chats. You can’t undo this.",
   "3944b0464262e774": "Delete permanently",
-  "949fa1d54e05ff46": "Memory updated"
+  "949fa1d54e05ff46": "Memory updated",
+  "45ebacb2add2c67e": "Memory suggestions ({count})"
 }
