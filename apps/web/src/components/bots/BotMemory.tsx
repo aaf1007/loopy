@@ -4,6 +4,7 @@ import type { BotDocument, BotMemoryChange, BotNote, ProjectId } from "@t3tools/
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { useState } from "react";
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { useProjects, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
@@ -20,7 +21,7 @@ import { ProfileNoteDialog } from "./ProfileNoteDialog";
 import type { TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
 
-type NoteDraft = { text: string; projectId: ProjectId | null; version?: string };
+import { NoteOptions, ruleLimits, type NoteDraft } from "./NoteOptions";
 
 export function BotMemory({
   target,
@@ -35,7 +36,9 @@ export function BotMemory({
   const { environmentId, threadId } = target;
   const projectOnly = !!document.membership && document.kind === "coding";
   const personalOnly = !!document.membership && document.kind === "bot";
-  const scratch = useServerConfigs().get(environmentId)?.scratchWorkspaceRoot;
+  const config = useServerConfigs().get(environmentId);
+  const scratch = config?.scratchWorkspaceRoot;
+  const supported = config?.environment.capabilities.botMemorySearch;
   const projects = useProjects().filter(
     (item) => item.environmentId === environmentId && !isScratchProject(item, scratch),
   );
@@ -72,6 +75,8 @@ export function BotMemory({
     });
   const suggested = document.notes.filter((note) => note.status === "suggested");
   const active = document.notes.filter((note) => note.status === "active");
+  const now = Date.parse(useNowMinute() + ":00Z");
+  const limits = draft && ruleLimits(draft, active, now);
   const archived = document.notes.filter((note) => note.status === "archived");
   const turn = last.data?.id === document.id ? last.data : null;
   function row(note: BotNote) {
@@ -92,6 +97,9 @@ export function BotMemory({
       <li key={version} className="space-y-1.5 border-b py-3 last:border-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="max-w-full truncate font-medium">{projectName(projectId)}</span>
+          {note.use === "always" && (!included || reason !== "rule") && (
+            <span>{gt("Standing rule")}</span>
+          )}
           {included && (
             <span className="text-primary">
               {[gt("Included last turn"), detail].filter(Boolean).join(" · ")}
@@ -136,7 +144,14 @@ export function BotMemory({
               size="xs"
               variant="ghost-muted"
               disabled={saving || !!draft}
-              onClick={() => setDraft({ text, projectId, version })}
+              onClick={() =>
+                setDraft({
+                  text,
+                  projectId,
+                  version,
+                  ...(supported && note.use && { use: note.use }),
+                })
+              }
             >
               {gt("Edit")}
             </Button>
@@ -220,6 +235,7 @@ export function BotMemory({
             value={draft.text}
             onChange={(event) => setDraft({ ...draft, text: event.target.value })}
           />
+          {supported && limits && <NoteOptions draft={draft} change={setDraft} limits={limits} />}
           <div className="flex flex-wrap items-center gap-2">
             {!personalOnly && (
               <Select
@@ -261,7 +277,12 @@ export function BotMemory({
             </Button>
             <Button
               size="sm"
-              disabled={saving || !draft.text.trim() || (projectOnly && !draft.projectId)}
+              disabled={
+                saving ||
+                !draft.text.trim() ||
+                (projectOnly && !draft.projectId) ||
+                (draft.use === "always" && (limits?.full || limits?.long))
+              }
               onClick={() => remember(draft)}
             >
               {gt("Remember")}

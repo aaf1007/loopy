@@ -14525,5 +14525,9 @@
   "e24abbb0dd935179": "Coincidencia de alias",
   "86bd883f97c62413": "Significado similar",
   "69160df672abe868": "Comprobación guardada",
-  "27cfa1ee1723a3b0": "Incluida en el último turno"
+  "27cfa1ee1723a3b0": "Incluida en el último turno",
+  "559bbaf3fec6a904": "Incluir siempre esta nota",
+  "04c27322449743aa": "Cada ámbito admite hasta {limit} reglas fijas de {length} caracteres cada una.",
+  "fd2564ca01ae3213": "Primero desactiva otra regla fija.",
+  "4ff2d87ec180c4ad": "Acorta esta nota o desactiva la regla fija."
 }

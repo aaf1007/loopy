@@ -14530,5 +14530,9 @@
   "e24abbb0dd935179": "Alias gefunden",
   "86bd883f97c62413": "Ähnliche Bedeutung",
   "69160df672abe868": "Gespeicherte Prüfung",
-  "27cfa1ee1723a3b0": "Beim letzten Austausch einbezogen"
+  "27cfa1ee1723a3b0": "Beim letzten Austausch einbezogen",
+  "559bbaf3fec6a904": "Diese Notiz immer einbeziehen",
+  "04c27322449743aa": "Pro Bereich sind bis zu {limit} feste Regeln mit jeweils {length} Zeichen möglich.",
+  "fd2564ca01ae3213": "Deaktiviere zuerst eine andere feste Regel.",
+  "4ff2d87ec180c4ad": "Kürze diese Notiz oder deaktiviere die feste Regel."
 }

@@ -14539,5 +14539,9 @@
   "e24abbb0dd935179": "Matched an alias",
   "86bd883f97c62413": "Similar meaning",
   "69160df672abe868": "Saved check",
-  "27cfa1ee1723a3b0": "Included last turn"
+  "27cfa1ee1723a3b0": "Included last turn",
+  "559bbaf3fec6a904": "Always include this note",
+  "04c27322449743aa": "Keep up to {limit} standing rules in each scope, {length} characters each.",
+  "fd2564ca01ae3213": "Turn off another standing rule first.",
+  "4ff2d87ec180c4ad": "Shorten this note or turn off the standing rule."
 }

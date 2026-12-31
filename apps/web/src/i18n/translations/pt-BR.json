@@ -14530,5 +14530,9 @@
   "e24abbb0dd935179": "Apelido correspondente",
   "86bd883f97c62413": "Sentido semelhante",
   "69160df672abe868": "Verificação salva",
-  "27cfa1ee1723a3b0": "Incluída na última interação"
+  "27cfa1ee1723a3b0": "Incluída na última interação",
+  "559bbaf3fec6a904": "Sempre incluir esta nota",
+  "04c27322449743aa": "Guarde até {limit} regras fixas por escopo, com {length} caracteres cada.",
+  "fd2564ca01ae3213": "Primeiro, desative outra regra fixa.",
+  "4ff2d87ec180c4ad": "Encurte a nota ou desative a regra fixa."
 }

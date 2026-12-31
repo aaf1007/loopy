@@ -1235,6 +1235,67 @@ it.each([false, true])(
   },
 );
 
+it("saves a standing rule inside the selected scope and keeps long notes editable", async () => {
+  const lead = { ...scout(home.id), kind: "bot" as const };
+  using _env = installFakeEnvironment([home], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+    botMemorySearch: true,
+  });
+  using _read = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({
+      ...lead,
+      soul: "Review launch tasks.",
+      grants: [],
+      notes: [],
+      memoryMode: "manual" as const,
+    }),
+  );
+  using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
+  const writes: BotWrite[] = [];
+  using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+    writes.push(input);
+    return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
+  });
+  await using _app = await renderApp(homePath);
+  await act(() =>
+    openBotPanel({
+      environmentId: ENVIRONMENT_ID,
+      botId: lead.id,
+      threadId: home.id,
+      tab: "memory",
+    }),
+  );
+  const dialog = page.getByRole("dialog", { name: lead.name });
+  await dialog.getByRole("button", { name: "Add note" }).click();
+  const editor = dialog.getByRole("textbox", { name: "What should this bot remember?" });
+  const rule = dialog.getByRole("switch", { name: "Always include this note" });
+  const save = dialog.getByRole("button", { name: "Remember", exact: true });
+  await rule.click();
+  await editor.fill("a".repeat(601));
+  await expect.element(save).toBeDisabled();
+  await expect.element(rule).toBeEnabled();
+  await editor.fill("Always use short sentences.");
+  await save.click();
+  await vi.waitFor(() =>
+    expect(writes).toEqual([
+      {
+        type: "memory",
+        id: lead.id,
+        revision: lead.revision,
+        change: {
+          action: "remember",
+          text: "Always use short sentences.",
+          use: "always",
+          projectId: null,
+          sourceThreadId: home.id,
+        },
+      },
+    ]),
+  );
+  await act(() => openBotPanel(null));
+});
+
 it("opens the agent profile beside its project and flags stale connector grants", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const id = "eb35fb3a-d29f-47af-ba33-ad198f2e3421";
