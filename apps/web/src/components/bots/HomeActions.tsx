@@ -6,7 +6,8 @@ import { useEnvironment } from "~/state/environments";
 import { useEnvironmentScope } from "~/state/session";
 import { Button } from "../ui/button";
 import { MenuItem, MenuPopup, MenuSub, MenuSubTrigger } from "../ui/menu";
-import { openBrief } from "./botPanel";
+import { useCanWeekday } from "./useWeekday";
+import { openBotPanel, openBrief } from "./botPanel";
 import { requestFix, requestRepair, requestWatch } from "./usePrivateFix";
 import { useCanRepair } from "./useProjectRepairs";
 import { useCanWatch } from "./useProjectWatch";
@@ -24,6 +25,7 @@ export function HomeActions({
 }) {
   const gt = useGT();
   const popup = useRef<HTMLDivElement>(null);
+  const weekday = useCanWeekday(environmentId);
   const canWatch = useCanWatch(environmentId);
   const canRepair = useCanRepair(environmentId);
   const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
@@ -49,6 +51,10 @@ export function HomeActions({
           requestFix(null);
           openBrief({ environmentId, botId });
         })}
+      {weekday &&
+        action(gt("Morning brief"), AlarmClockIcon, () =>
+          openBotPanel({ environmentId, botId, weekday: true }),
+        )}
       {canRepair &&
         action(gt("Fix a project"), WrenchIcon, () => requestRepair({ environmentId, threadId }))}
       {canWatch &&

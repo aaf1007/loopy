@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { botPanelAtom, openBotPanel } from "./botPanel";
 
 const AgentChatDialog = lazy(() => import("./AgentChatDialog"));
+const WeekdayDialog = lazy(() => import("./WeekdayDialog"));
 const BotDialog = lazy(() => import("./BotDialog"));
 
 export function BotDialogHost() {
@@ -10,7 +11,14 @@ export function BotDialogHost() {
   if (!target) return null;
   return (
     <Suspense fallback={null}>
-      {target.newChatFor ? (
+      {target.weekday ? (
+        <WeekdayDialog
+          key={JSON.stringify(target)}
+          environmentId={target.environmentId}
+          initialBotId={target.botId}
+          close={() => openBotPanel(null)}
+        />
+      ) : target.newChatFor ? (
         <AgentChatDialog
           key={JSON.stringify(target)}
           agentId={target.newChatFor}

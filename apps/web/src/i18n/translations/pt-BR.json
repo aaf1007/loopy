@@ -14590,5 +14590,13 @@
   "1088710ce688af02": "Este resumo consulta o Gmail e a Agenda pelo Codex em {host}. Salvar um rascunho no Gmail ou enviar um e-mail requer sua aprovação.",
   "a7ce97fdfdedd28c": "Resposta não salva",
   "b5a82e5c5226a92d": "Remover este comprovante do Loopy? Isso não mudará nada no Gmail.",
-  "ce175dc00b3d9ea7": "Já conferi o Gmail"
+  "ce175dc00b3d9ea7": "Já conferi o Gmail",
+  "e2d953a4ca6f5f0d": "Resumo da manhã · {host}",
+  "8643f983ab53860b": "Horário neste Mac",
+  "a186c8f2f19ffb3e": "Horário em {host}",
+  "9b38f14746112284": "Atividade dos projetos",
+  "7e7f8a9fe7bd0026": "Remover este resumo da manhã e a última atualização?",
+  "cb20c68e6e02963f": "Manhãs de segunda a sexta",
+  "f3959077d8a55b18": "Uma mensagem privada de {name}",
+  "5014086cc31595cc": "Só leitura · Sem chamadas ao modelo · {zone}"
 }

@@ -14585,5 +14585,13 @@
   "1088710ce688af02": "Este resumen consulta Gmail y Calendar a través de Codex en {host}. Guardar un borrador en Gmail o enviar un correo requiere tu aprobación.",
   "a7ce97fdfdedd28c": "Respuesta sin guardar",
   "b5a82e5c5226a92d": "¿Quitar este comprobante de Loopy? No cambiará nada en Gmail.",
-  "ce175dc00b3d9ea7": "Ya revisé Gmail"
+  "ce175dc00b3d9ea7": "Ya revisé Gmail",
+  "e2d953a4ca6f5f0d": "Resumen matutino · {host}",
+  "8643f983ab53860b": "Hora en este Mac",
+  "a186c8f2f19ffb3e": "Hora en {host}",
+  "9b38f14746112284": "Actividad de proyectos",
+  "7e7f8a9fe7bd0026": "¿Eliminar este resumen matutino y su última actualización?",
+  "cb20c68e6e02963f": "De lunes a viernes por la mañana",
+  "f3959077d8a55b18": "Un mensaje privado de {name}",
+  "5014086cc31595cc": "Solo lectura · Sin llamadas al modelo · {zone}"
 }

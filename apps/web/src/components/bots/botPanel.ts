@@ -46,6 +46,7 @@ export type BotPanel = {
   tab?: BotTab;
   newServer?: BotConnectorApp;
   brief?: boolean;
+  weekday?: boolean;
   details?: boolean;
   starter?: import("@t3tools/contracts").BotStarter;
 };

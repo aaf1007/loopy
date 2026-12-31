@@ -14590,5 +14590,13 @@
   "1088710ce688af02": "Dieser Überblick liest Gmail und Kalender über Codex auf {host}. Um einen Entwurf in Gmail zu speichern oder eine E-Mail zu senden, ist deine Zustimmung erforderlich.",
   "a7ce97fdfdedd28c": "Ungespeicherte Antwort",
   "b5a82e5c5226a92d": "Diesen Beleg aus Loopy entfernen? In Gmail ändert sich dadurch nichts.",
-  "ce175dc00b3d9ea7": "Ich habe Gmail geprüft"
+  "ce175dc00b3d9ea7": "Ich habe Gmail geprüft",
+  "e2d953a4ca6f5f0d": "Morgenüberblick · {host}",
+  "8643f983ab53860b": "Uhrzeit auf diesem Mac",
+  "a186c8f2f19ffb3e": "Uhrzeit auf {host}",
+  "9b38f14746112284": "Projektaktivität",
+  "7e7f8a9fe7bd0026": "Diesen Morgenüberblick und die letzte Meldung entfernen?",
+  "cb20c68e6e02963f": "Montag bis Freitag morgens",
+  "f3959077d8a55b18": "Eine private Nachricht von {name}",
+  "5014086cc31595cc": "Nur lesen · Keine Modellaufrufe · {zone}"
 }

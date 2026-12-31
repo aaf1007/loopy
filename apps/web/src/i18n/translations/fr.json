@@ -14590,5 +14590,13 @@
   "1088710ce688af02": "Ce récapitulatif consulte Gmail et Agenda via Codex sur {host}. Enregistrer un brouillon dans Gmail ou envoyer un e-mail nécessite votre accord.",
   "a7ce97fdfdedd28c": "Réponse non enregistrée",
   "b5a82e5c5226a92d": "Retirer ce reçu de Loopy ? Cela ne changera rien dans Gmail.",
-  "ce175dc00b3d9ea7": "J’ai vérifié Gmail"
+  "ce175dc00b3d9ea7": "J’ai vérifié Gmail",
+  "e2d953a4ca6f5f0d": "Résumé du matin · {host}",
+  "8643f983ab53860b": "Heure sur ce Mac",
+  "a186c8f2f19ffb3e": "Heure sur {host}",
+  "9b38f14746112284": "Activité des projets",
+  "7e7f8a9fe7bd0026": "Supprimer ce résumé du matin et sa dernière mise à jour ?",
+  "cb20c68e6e02963f": "Du lundi au vendredi matin",
+  "f3959077d8a55b18": "Un message privé de {name}",
+  "5014086cc31595cc": "Lecture seule · Aucun appel au modèle · {zone}"
 }

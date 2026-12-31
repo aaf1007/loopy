@@ -377,6 +377,8 @@ export function ChatProfile({
                       type="button"
                       className="messenger-list-item"
                       onClick={() => {
+                        if (weekday)
+                          return openBotPanel({ environmentId, botId: lead.id, weekday: true });
                         closeChatPanel();
                         openBrief({ environmentId, botId: lead.id });
                       }}

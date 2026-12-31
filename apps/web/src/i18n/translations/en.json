@@ -14599,5 +14599,13 @@
   "1088710ce688af02": "This brief reads Gmail and Calendar through Codex on {host}. Saving a draft in Gmail or sending an email requires your approval.",
   "a7ce97fdfdedd28c": "Unsaved reply",
   "b5a82e5c5226a92d": "Remove this receipt from Loopy? This won’t change anything in Gmail.",
-  "ce175dc00b3d9ea7": "I checked Gmail"
+  "ce175dc00b3d9ea7": "I checked Gmail",
+  "e2d953a4ca6f5f0d": "Morning brief · {host}",
+  "8643f983ab53860b": "Time on this Mac",
+  "a186c8f2f19ffb3e": "Time on {host}",
+  "9b38f14746112284": "Project activity",
+  "7e7f8a9fe7bd0026": "Remove this morning brief and its latest update?",
+  "cb20c68e6e02963f": "Weekday mornings",
+  "f3959077d8a55b18": "A private message from {name}",
+  "5014086cc31595cc": "Read only · No model calls · {zone}"
 }

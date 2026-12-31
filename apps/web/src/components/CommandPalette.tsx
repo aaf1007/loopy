@@ -1580,6 +1580,22 @@ function OpenCommandPaletteDialog(props: {
           icon: <BellDotIcon className={ITEM_ICON_CLASS} />,
           run: async () => openBotPanel({ environmentId: host.environmentId, brief: true }),
         });
+        if (
+          host.serverConfig.environment.capabilities.botWeekdayBrief &&
+          readEnvironmentScope(host.environmentId, AuthProvidersManageScope)
+        ) {
+          actionItems.push({
+            kind: "action",
+            value: "action:weekday:" + host.environmentId,
+            title:
+              environments.length > 1
+                ? gt("Morning brief · {host}", { host: host.label })
+                : gt("Morning brief"),
+            searchTerms: ["weekday", "schedule", "routine", host.label],
+            icon: <BellDotIcon className={ITEM_ICON_CLASS} />,
+            run: async () => openBotPanel({ environmentId: host.environmentId, weekday: true }),
+          });
+        }
       }
       if (
         !host.serverConfig?.environment.capabilities.bots ||

@@ -14597,5 +14597,13 @@
   "1088710ce688af02": "Den här översikten läser Gmail och Kalender via Codex på {host}. Det krävs ditt godkännande för att spara ett utkast i Gmail eller skicka e-post.",
   "a7ce97fdfdedd28c": "Osparat svar",
   "b5a82e5c5226a92d": "Ta bort det här kvittot från Loopy? Inget ändras i Gmail.",
-  "ce175dc00b3d9ea7": "Jag har kollat Gmail"
+  "ce175dc00b3d9ea7": "Jag har kollat Gmail",
+  "e2d953a4ca6f5f0d": "Morgonöversikt · {host}",
+  "8643f983ab53860b": "Tid på denna Mac",
+  "a186c8f2f19ffb3e": "Tid på {host}",
+  "9b38f14746112284": "Projektaktivitet",
+  "7e7f8a9fe7bd0026": "Ta bort den här morgonöversikten och dess senaste uppdatering?",
+  "cb20c68e6e02963f": "Vardagsmorgnar",
+  "f3959077d8a55b18": "Ett privat meddelande från {name}",
+  "5014086cc31595cc": "Endast läsning · Inga modellanrop · {zone}"
 }

@@ -6860,3 +6860,39 @@ it("tracks weekday mornings on the selected bot as the host pauses or blocks a b
   await status("Off");
   expect(isThreadSubscribed(projectWork.id)).toBe(false);
 });
+
+it("saves weekday mornings only with a chosen project on the host clock", async () => {
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    botWeekdayBrief: true,
+    botProjectChats: true,
+  });
+  using _feed = weekdayFeed();
+  const write = vi.fn(() => Effect.void);
+  using _write = answerRpc(WS_METHODS.botsWeekdayChange, write);
+  await using _app = await renderApp(homePath);
+  await act(() => openBotPanel({ environmentId: ENVIRONMENT_ID, botId: BOT_ID, weekday: true }));
+  const form = page.getByRole("dialog", { name: "Morning brief" });
+  const action = (name: string) => form.getByRole("button", { name, exact: true });
+  const toggle = form.getByRole("switch", { name: "Weekday mornings" });
+  await expect.element(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect.element(action("Save")).toBeDisabled();
+  await action("Change sources").click();
+  await form.getByRole("switch", { name: "render" }).click();
+  await action("Done").click();
+  expect(write).not.toHaveBeenCalled();
+  await action("Save").click();
+  await expect.element(form).not.toBeInTheDocument();
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    action: "save",
+    id: BOT_ID,
+    revision: 1,
+    version: null,
+    timeZone: "UTC",
+    hour: 8,
+    sources: [],
+    projectIds: [PROJECT_ID],
+  });
+});

@@ -1955,7 +1955,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     margin-top: 4px;
   }
   --setting-padding: 10px;
-  &:not([data-app-access]) .messenger-field {
+  &:not([data-app-access], [data-weekday]) .messenger-field {
     --chat-field: var(--chat-press);
   }
 }
@@ -2230,4 +2230,25 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   box-shadow: var(--chat-shade);
   pointer-events: none;
   overflow-wrap: anywhere;
+}
+
+[data-messenger="dialog"][data-weekday] {
+  .weekday-sources {
+    line-height: 1.4;
+    > span:first-child {
+      line-height: inherit;
+      margin-block: 3px 7px;
+    }
+  }
+  .messenger-actions {
+    padding-top: 20px;
+  }
+  @media (height < 660px) {
+    [data-slot="dialog-title"] {
+      padding-block: 9px;
+    }
+    > button:last-child {
+      top: 8px;
+    }
+  }
 }
