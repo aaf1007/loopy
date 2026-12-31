@@ -30,6 +30,8 @@ import { GoogleSources } from "./GoogleSources";
 import { Input } from "../ui/input";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { Textarea } from "../ui/textarea";
+import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
+import { WeekdayChoices } from "./WeekdayChoices";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { BotAvatar } from "./BotAvatar";
@@ -89,6 +91,7 @@ export function BotBriefPanel(props: Props) {
     <Brief
       {...props}
       weekday={eligiblePlan ? weekday : undefined}
+      loadingApps={canUseApps && !sourceError && !access}
       pinGrants={!!host.serverConfig?.environment.capabilities.botWeekdayBrief}
       edits={edits}
       // Connecting Google must not clear the projects already chosen.
@@ -109,6 +112,7 @@ export function BotBriefPanel(props: Props) {
 function Brief({
   weekday,
   pinGrants,
+  loadingApps,
   threadId,
   environmentId,
   bot,
@@ -123,6 +127,7 @@ function Brief({
   sourceError,
 }: Props & {
   pinGrants: boolean;
+  loadingApps: boolean;
   edits: ReturnType<typeof useReplyEdits>;
   access: BriefAccess | null;
   google: boolean;
@@ -237,6 +242,73 @@ function Brief({
     setApps(appResult?._tag === "Success" ? appResult.value : null);
     setFailed(projectResult?._tag === "Failure" || appResult?._tag === "Failure");
     setReading(false);
+  }
+  if (weekday && ((!apps && !result) || missing || lostGrant)) {
+    const close = () => openBrief(null);
+    const loading = weekday.sources.length > 0 && loadingApps;
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+      >
+        <DialogPopup variant="messenger" data-chat-settings data-weekday data-brief-review>
+          <DialogTitle>{gt("Morning brief")}</DialogTitle>
+          <div className="messenger-dialog-body">
+            <fieldset disabled={reading || loading} className="flex min-w-0 flex-col gap-3">
+              <p className="messenger-note">
+                <bdi>{host}</bdi> · {gt("Read only · No model calls · {zone}", { zone: timeZone })}
+              </p>
+              <WeekdayChoices
+                options={grants.filter(({ ref }) => weekday.sources.some((s) => s.key === ref.key))}
+                sources={selection.filter((s) => "kind" in s)}
+                setSources={(next) => {
+                  select(ids);
+                  setSelection(next);
+                }}
+                projects={projects.filter((project) => weekday.projectIds.includes(project.id))}
+                projectIds={ids}
+                setProjects={select}
+              />
+              {loading ? (
+                <p className="messenger-note" role="status">
+                  {gt("Loading…")}
+                </p>
+              ) : (
+                (missing || missingSource) && (
+                  <p className="messenger-note" role="alert">
+                    {gt("A selected source is unavailable. Check access or clear the selection.")}{" "}
+                    <button className="cursor-pointer underline" type="button" onClick={clear}>
+                      {gt("Clear selection")}
+                    </button>
+                  </p>
+                )
+              )}
+              {edits.dirty && <HiddenReplyNotice />}
+              {failed && (
+                <p className="messenger-note" role="alert">
+                  {gt("Could not read a selected source. Check access and try again.")}
+                </p>
+              )}
+            </fieldset>
+          </div>
+          <div className="messenger-actions flex-wrap">
+            <button type="button" onClick={close}>
+              {gt("Cancel")}
+            </button>
+            <button
+              type="button"
+              className="messenger-solid"
+              disabled={loading || !canRun}
+              onClick={() => void run()}
+            >
+              {reading ? gt("Checking…") : gt("Run once")}
+            </button>
+          </div>
+        </DialogPopup>
+      </Dialog>
+    );
   }
   return (
     <section

@@ -2303,6 +2303,15 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 }
 
 [data-messenger="dialog"][data-weekday] {
+  &[data-brief-review] {
+    .messenger-actions {
+      flex-shrink: 0;
+      padding: 14px 23px 22px;
+    }
+    .messenger-dialog-body {
+      padding-bottom: 2px;
+    }
+  }
   .messenger-setting {
     font-weight: 520;
   }

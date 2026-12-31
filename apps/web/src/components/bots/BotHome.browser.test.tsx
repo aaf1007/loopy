@@ -7054,17 +7054,24 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
   await using _app = await renderApp(homePath);
   await expect.element(chatTools()).toBeVisible();
   await act(() => openBrief({ environmentId: ENVIRONMENT_ID, botId: BOT_ID, weekday: plan }));
-  const panel = page.getByRole("region", { name: "Morning brief" });
+  const panel = page.getByRole("dialog", { name: "Morning brief" });
   const run = panel.getByRole("button", { name: "Run once" });
   await expect.element(run).toBeVisible();
-  await expect.element(panel.getByRole("checkbox", { name: /render/ })).toBeChecked();
-  await expect.element(panel.getByRole("checkbox", { name: /Gmail Mail/ })).toBeChecked();
-  await expect.element(panel.getByRole("textbox", { name: "Time zone" })).toHaveValue("UTC");
+  await expect.element(panel.getByRole("switch", { name: /render/ })).toBeChecked();
+  await expect.element(panel.getByRole("switch", { name: "Gmail" })).toBeChecked();
+  await expect.element(panel.getByText(/No model calls · UTC/)).toBeVisible();
+  await expect
+    .element(panel.getByRole("switch", { name: "Gmail" }))
+    .toHaveAccessibleDescription("sam@example.test");
   await expect.element(run).toBeEnabled();
   expect(read).not.toHaveBeenCalled();
   expect(apps).not.toHaveBeenCalled();
   await run.click();
-  await expect.element(panel.getByRole("button", { name: "Refresh" })).toBeVisible();
+  await expect
+    .element(
+      page.getByRole("region", { name: "Morning brief" }).getByRole("button", { name: "Refresh" }),
+    )
+    .toBeVisible();
   expect(read).toHaveBeenCalledExactlyOnceWith({
     id: BOT_ID,
     revision: 1,
@@ -7079,10 +7086,17 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
     sources: [{ key: access.ref.key, revision: access.ref.revision, readGrant: access.ref.grant }],
   });
   await act(() => access.regrant("3cc92884-5a59-423c-8039-c31ecb5ef91c"));
-  await expect.element(panel.getByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+  await expect
+    .element(
+      page.getByRole("region", { name: "Morning brief" }).getByRole("button", { name: "Refresh" }),
+    )
+    .not.toBeInTheDocument();
   await expect.element(run).toBeDisabled();
   await panel.getByRole("button", { name: "Clear selection" }).click();
   await expect.element(run).toBeDisabled();
+  await panel.getByRole("switch", { name: "Gmail" }).click();
+  await expect.element(run).toBeEnabled();
+  await panel.getByRole("button", { name: "Cancel" }).click();
   expect(apps).toHaveBeenCalledTimes(1);
 });
 
@@ -7123,10 +7137,16 @@ it("anchors a private weekday result without sending it to the model and dismiss
   await shows("0 in the last 24 hours");
   await shows("Next at 10:30");
   await shows("2 need attention · 1 working");
+  await page.viewport(760, 500);
   await action("Review sources").click();
-  const panel = page.getByRole("region", { name: "Morning brief" });
-  await expect.element(panel.getByRole("checkbox", { name: /render/ })).toBeChecked();
-  await panel.getByRole("button", { name: "Close brief" }).click();
+  const panel = page.getByRole("dialog", { name: "Morning brief" });
+  await expect.element(panel.getByRole("switch", { name: /render/ })).toBeChecked();
+  const rect = panel.element().getBoundingClientRect();
+  expect(rect.width).toBe(420);
+  expect(rect.top).toBeGreaterThan(0);
+  expect(rect.bottom).toBeLessThan(500);
+  expect(panel.element().querySelector(".messenger-dialog-body")?.scrollTop).toBe(0);
+  await panel.getByRole("button", { name: "Cancel" }).click();
   await action("Routine").click();
   await expect.element(page.getByRole("switch", { name: "Weekday mornings" })).toBeChecked();
   await userEvent.keyboard("{Escape}");
