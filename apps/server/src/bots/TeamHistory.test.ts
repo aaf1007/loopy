@@ -88,3 +88,82 @@ it.effect("recovers the completed response after restart without repeating unfin
     assert.deepEqual(snapshots, [[newest]]);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
+
+it.effect("binds consent to every reviewed field and consumes it once across restarts", () =>
+  Effect.gen(function* () {
+    const history = yield* History.make;
+    const target = { id: job.request.id, fingerprint: job.plan.fingerprint };
+    const save = {
+      ...target,
+      action: "reply" as const,
+      change: { type: "save" as const, text: "A private reply." },
+      revision: 0,
+    };
+    const review = {
+      ...target,
+      action: "mail" as const,
+      command: "review" as const,
+      revision: 1,
+      envelope: {
+        from: "maya@example.invalid",
+        to: "sam@example.invalid",
+        subject: "Cue",
+        operation: "send" as const,
+        key: "mail-01",
+        version: "grant-one",
+      },
+      text: "The fix is ready.",
+    };
+    const confirm = { ...review, command: "confirm" as const, revision: 2 };
+    yield* history.reserve(job);
+    yield* history.update(target.id, (current) => ({ ...current, phase: "completed" }));
+    yield* history.reply(save);
+    yield* Effect.flip(history.mail({ ...confirm, revision: 1 }));
+    const preview = yield* history.mail(review);
+    assert.strictEqual(preview.replyDraft?.mail?.state, "review");
+    for (const change of [
+      { from: "other@example.invalid" },
+      { to: "other@example.invalid" },
+      { subject: "Changed" },
+      { operation: "saveDraft" as const },
+      { key: "other" },
+      { version: "new" },
+    ])
+      yield* Effect.flip(
+        history.mail({ ...confirm, envelope: { ...confirm.envelope, ...change } }),
+      );
+    yield* Effect.flip(history.mail({ ...confirm, text: "Changed" }));
+    yield* Effect.flip(history.mail({ ...confirm, fingerprint: "c".repeat(64) }));
+    yield* history.reply({ ...save, revision: 2, change: { type: "discard" } });
+    yield* Effect.flip(history.mail({ ...review, revision: 3 }));
+    const restored = yield* history.reply({ ...save, revision: 3, change: { type: "restore" } });
+    assert.isUndefined(restored.replyDraft?.mail);
+    yield* history.mail({ ...review, revision: 4 });
+    yield* Effect.flip(history.mail(confirm));
+    const latest = { ...confirm, revision: 5 };
+    const parallel = yield* History.make;
+    const attempts = yield* Effect.forEach(
+      [history, parallel],
+      (store) => Effect.isSuccess(store.mail(latest)),
+      { concurrency: 2 },
+    );
+    assert.deepEqual(attempts.toSorted(), [false, true]);
+    const restarted = yield* History.make;
+    yield* restarted.recover;
+    const uncertain = (yield* restarted.get(target.id)).replyDraft!;
+    assert.strictEqual(uncertain.mail?.state, "unknown");
+    yield* Effect.flip(restarted.mail(latest));
+    yield* Effect.flip(restarted.mail({ ...latest, revision: uncertain.revision }));
+    yield* Effect.flip(restarted.reply({ ...save, revision: uncertain.revision }));
+    yield* Effect.flip(restarted.delivered({ ...latest, text: "Not the same" }));
+    const receipt = yield* restarted.delivered(latest);
+    assert.strictEqual(receipt.replyDraft?.mail?.state, "confirmed");
+    yield* Effect.flip(
+      restarted.reply({
+        ...save,
+        revision: receipt.replyDraft!.revision,
+        change: { type: "discard" },
+      }),
+    );
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);

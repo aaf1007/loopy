@@ -1,6 +1,8 @@
 import {
   BotError,
   MAX_TEAM_EXCERPTS,
+  GmailReview,
+  type TeamMailAction,
   TeamJob,
   TeamRequest,
   teamLocationKey,
@@ -18,6 +20,11 @@ import { conflict } from "./checkout/FixStore.ts";
 const encode = Schema.encodeEffect(Schema.fromJsonString(TeamJob));
 const decode = Schema.decodeEffect(Schema.fromJsonString(TeamJob));
 const same = Schema.toEquivalence(TeamRequest);
+const sameEnvelope = Schema.toEquivalence(GmailReview);
+const canReply = (job: TeamJob, fingerprint: string) =>
+  job.plan.fingerprint === fingerprint &&
+  job.request.threadId === null &&
+  (job.phase === "completed" || job.phase === "partial");
 const isBotError = Schema.is(BotError);
 const storage = (error: unknown) =>
   isBotError(error)
@@ -30,11 +37,12 @@ export const make = Effect.gen(function* () {
   const updates = yield* Reactivity.make;
   const directoryKey = "team-progress";
   const locks = yield* KeyedLock.make<string>();
-  const get = Effect.fn("TeamHistory.get")(function* (id: string) {
+  const rowFor = Effect.fn("TeamHistory.rowFor")(function* (id: string) {
     const [row] = yield* sql<{ payload: string }>`SELECT payload FROM team_requests WHERE id=${id}`;
     if (!row) return yield* conflict();
-    return yield* decode(row.payload);
+    return { job: yield* decode(row.payload), payload: row.payload };
   }, Effect.mapError(storage));
+  const get = (id: string) => Effect.map(rowFor(id), ({ job }) => job);
   const recent = Effect.fn("TeamHistory.recent")(function* (location: TeamLocation) {
     const rows = yield* sql<{ payload: string }>`SELECT payload FROM team_requests
       WHERE location=${teamLocationKey(location)} ORDER BY sequence DESC LIMIT 6`;
@@ -63,13 +71,13 @@ export const make = Effect.gen(function* () {
     locks.withLock(
       id,
       Effect.gen(function* () {
-        const current = yield* get(id);
+        const { job: current, payload } = yield* rowFor(id);
         const next = reduce(current);
         if (!next) return yield* conflict();
         if (next === current) return current;
         const changed =
           yield* sql`UPDATE team_requests SET active=${Number(teamJobActive(next))},payload=${yield* encode(next)}
-      WHERE id=${id} AND active=${Number(teamJobActive(current))} RETURNING id`;
+      WHERE id=${id} AND active=${Number(teamJobActive(current))} AND payload=${payload} RETURNING id`;
         if (!changed.length) return yield* conflict();
         yield* sql.afterCommit(updates.invalidate([keyOf(current.request), directoryKey]));
         return next;
@@ -88,13 +96,9 @@ export const make = Effect.gen(function* () {
     });
   const reply = ({ id, revision, change, fingerprint }: Extract<TeamAction, { action: "reply" }>) =>
     revise(id, (current) => {
-      if (
-        current.plan.fingerprint !== fingerprint ||
-        current.request.threadId !== null ||
-        (current.phase !== "completed" && current.phase !== "partial")
-      )
-        return null;
+      if (!canReply(current, fingerprint)) return null;
       const draft = current.replyDraft;
+      if (draft?.mail && draft.mail.state !== "review") return null;
       if ((draft?.revision ?? 0) !== revision) return null;
       if (change.type === "save") {
         if (draft?.discarded) return null;
@@ -105,7 +109,42 @@ export const make = Effect.gen(function* () {
       }
       const discarded = change.type === "discard";
       if (!draft || draft.discarded === discarded) return null;
-      return { ...current, replyDraft: { ...draft, revision: revision + 1, discarded } };
+      return { ...current, replyDraft: { text: draft.text, revision: revision + 1, discarded } };
+    });
+  const reviseMail = (
+    { id, revision, fingerprint, envelope, text, command }: TeamMailAction,
+    state: "review" | "unknown" | "confirmed",
+  ) =>
+    revise(id, (current) => {
+      const draft = current.replyDraft;
+      const expected = state === "confirmed" ? revision + 1 : revision;
+      if (
+        !canReply(current, fingerprint) ||
+        !draft ||
+        draft.discarded ||
+        draft.revision !== expected
+      )
+        return null;
+      if (command === "review") {
+        if (state !== "review" || (draft.mail && draft.mail.state !== "review")) return null;
+      } else if (
+        draft.mail?.state !== (state === "confirmed" ? "unknown" : "review") ||
+        draft.text !== text ||
+        !sameEnvelope(draft.mail.envelope, envelope)
+      )
+        return null;
+      return {
+        ...current,
+        replyDraft: {
+          revision: draft.revision + 1,
+          text,
+          discarded: false,
+          mail: {
+            envelope,
+            state,
+          },
+        },
+      };
     });
   const overview = Effect.gen(function* () {
     const rows = yield* sql<{
@@ -135,6 +174,9 @@ export const make = Effect.gen(function* () {
     update,
     share,
     reply,
+    mail: (input: TeamMailAction) =>
+      reviseMail(input, input.command === "review" ? "review" : "unknown"),
+    delivered: (input: TeamMailAction) => reviseMail(input, "confirmed"),
     recent,
     recover,
     overview: updates.stream([directoryKey], overview),

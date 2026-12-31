@@ -14,6 +14,7 @@ import {
   TeamWorkPhase,
   ShareSideMessage,
 } from "./bots.ts";
+import { GmailMessage, GmailReview } from "./briefApps.ts";
 import { CheckoutRun } from "./checkout.ts";
 import { ProjectCheck } from "./projectChecks.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
@@ -100,6 +101,17 @@ const Excerpt = Schema.Struct({
   sharedAt: IsoDateTime,
 });
 export const MAX_TEAM_EXCERPTS = 8;
+export const TeamMailAction = Schema.Struct({
+  action: Schema.Literal("mail"),
+  command: Schema.Literals(["review", "confirm"]),
+  id: Id,
+  fingerprint: Digest,
+  revision: PositiveInt,
+  envelope: GmailReview,
+  text: GmailMessage.fields.text,
+});
+export type TeamMailAction = typeof TeamMailAction.Type;
+
 export const TeamJob = Schema.Struct({
   createdAt: IsoDateTime,
   request: TeamRequest,
@@ -112,6 +124,12 @@ export const TeamJob = Schema.Struct({
       revision: PositiveInt,
       text: Reply,
       discarded: Schema.Boolean,
+      mail: Schema.optionalKey(
+        Schema.Struct({
+          envelope: GmailReview,
+          state: Schema.Literals(["review", "unknown", "confirmed"]),
+        }),
+      ),
     }),
   ),
   excerpts: Schema.optionalKey(Schema.Array(Excerpt).check(Schema.isMaxLength(MAX_TEAM_EXCERPTS))),
