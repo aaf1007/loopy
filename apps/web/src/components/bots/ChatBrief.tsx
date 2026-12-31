@@ -15,6 +15,7 @@ import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon } from 
 import { useState, type ReactNode } from "react";
 import { useBriefCoverageLabels } from "./useBriefAccess";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
+import { useBriefHint } from "./draftPreview";
 import { InboxReply } from "./InboxReply";
 import { AppMark } from "./AppMark";
 
@@ -78,6 +79,19 @@ export function ChatBrief({
       minute: "2-digit",
     });
   const labels = useBriefCoverageLabels();
+  const offer =
+    mail && entry && reply && caps.botProjectChats
+      ? gt("I can help with a reply or ask a coding agent to take a look.")
+      : null;
+  const attention = !!saved && (!saved.mail || saved.mail.state !== "confirmed");
+  useBriefHint({
+    environmentId,
+    botId: lead.id,
+    attention,
+    label: attention
+      ? gt("Review email")
+      : (offer ?? (mail ? gt("Summarize my inbox") : gt("Today’s calendar"))),
+  });
   const status = () => {
     if (pending) return gt("Checking…");
     if (state !== "checked") return labels[state ?? "incomplete"];
@@ -203,16 +217,13 @@ export function ChatBrief({
       )}
       {mail && entry && (
         <>
-          {reply && caps.botProjectChats && (
+          {offer && (
             <div data-chat-reply="" data-brief-offer="" className="mt-1.25">
-              <span className="chat-markdown">
-                {gt("I can help with a reply or ask a coding agent to take a look.")}
-              </span>
+              <span className="chat-markdown">{offer}</span>
             </div>
           )}
           <div data-messenger="work" className="team-calls w-full">
-            {(!saved || !reply) && actions}
-            {reply && (
+            {reply ? (
               <InboxReply
                 key={entry.id}
                 lead={lead}
@@ -221,9 +232,12 @@ export function ChatBrief({
                 source={source}
                 saved={saved}
                 onChange={(next) => onDraft(entry, next)}
-              />
+              >
+                {actions}
+              </InboxReply>
+            ) : (
+              actions
             )}
-            {saved && reply && actions}
           </div>
           {saved && (
             <div

@@ -1,8 +1,25 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useEffect, useId } from "react";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+
+type BriefHint = { environmentId: EnvironmentId; botId: string; label: string; attention: boolean };
+export const briefHintAtom = Atom.make<BriefHint | null>(null).pipe(
+  Atom.withLabel("bot-brief-hint"),
+  Atom.keepAlive,
+);
+export function useBriefHint({ environmentId, botId, label, attention }: BriefHint) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sidebar only shows this label while its private preview is mounted
+  useEffect(() => {
+    const hint = { environmentId, botId, label, attention };
+    appAtomRegistry.set(briefHintAtom, hint);
+    return () => {
+      if (appAtomRegistry.get(briefHintAtom) === hint) appAtomRegistry.set(briefHintAtom, null);
+    };
+  }, [environmentId, botId, label, attention]);
+}
 
 const editing = Atom.make<{ owner: string; key: string; preview: string } | null>(null).pipe(
   Atom.withLabel("bot-draft-preview"),

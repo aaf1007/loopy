@@ -2593,6 +2593,10 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     await userEvent.keyboard("{Escape}");
     await expect.element(dialog).not.toBeInTheDocument();
   }
+  const sidebar = page.getByTestId("sidebar-bots");
+  await expect.element(sidebar.getByText("Draft · My own message")).toBeVisible();
+  await act(() => store.setPrompt(id, ""));
+  await expect.element(sidebar.getByText(/I can help with a reply/)).toBeVisible();
   expect(writes).toEqual([]);
   const exact = (name: string) => page.getByRole("button", { name, exact: true });
   await exact("Draft a reply").click();
@@ -2614,8 +2618,17 @@ it("previews only the granted starter, forgets it on revocation and preserves th
   await dialog.getByRole("textbox", { name: "Draft reply" }).fill("I can take a look.");
   await dialog.getByRole("button", { name: "Review email" }).click();
   await expect.element(page.getByText("Send this reply?")).toBeVisible();
+  const reviewFlag = sidebar.getByRole("img", { name: "Review email" });
+  await expect.element(sidebar.getByText("Review email")).toBeVisible();
+  await expect.element(reviewFlag).toHaveAttribute("data-chat-status", "attention");
   await exact("Don’t send").click();
-  await exact("Restore draft").click();
+  await expect.element(reviewFlag).not.toBeInTheDocument();
+  const restore = exact("Restore draft");
+  expect(
+    restore.element().compareDocumentPosition(exact("Ask a coding agent").element()) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await restore.click();
   await expect.element(page.getByText("I can take a look.")).toBeVisible();
   await expect.element(exact("Send email")).not.toBeInTheDocument();
   await exact("Review email").click();
@@ -2644,7 +2657,11 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     change: { type: "confirmMail", envelope, text: "I can take a look." },
   });
   expect(writes).toHaveLength(6);
+  await expect.element(reviewFlag).not.toBeInTheDocument();
+  await expect.element(sidebar.getByText(/I can help with a reply/)).toBeVisible();
   await act(() => update(grant("two", false)));
+  await expect.element(sidebar.getByText(/I can help with a reply/)).not.toBeInTheDocument();
+  await act(() => store.setPrompt(id, "My own message"));
   await expect.element(page.getByText("Inbox only", { exact: true })).not.toBeInTheDocument();
   await expect.element(button("Summarize my inbox")).not.toBeInTheDocument();
   await expect.element(button("Help me research something")).toBeVisible();

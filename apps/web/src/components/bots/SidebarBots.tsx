@@ -26,7 +26,7 @@ import { useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { composerTargetKey, type DraftSessionState } from "~/composerDraftStore";
-import { useDraftPreview } from "./draftPreview";
+import { briefHintAtom, useDraftPreview } from "./draftPreview";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
@@ -353,6 +353,9 @@ function SidebarBot({
       );
   const previewKey = preview ? composerTargetKey(preview.draftId ?? preview.ref) : null;
   const snippet = useDraftPreview(previewKey);
+  const hint = useAtomValue(briefHintAtom);
+  const brief =
+    selected && hint?.environmentId === environmentId && hint.botId === bot.id ? hint : null;
   const draftLabel = snippet ? gt("Draft · {text}", { text: snippet }) : null;
   const canOpen = !!last || !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
   const target = { environmentId, botId: bot.id };
@@ -401,7 +404,15 @@ function SidebarBot({
             <span className="truncate font-medium">{bot.name}</span>
             {canOpen && (
               <span id={hintId} className="flex min-w-0 flex-col">
-                {last ? (
+                {brief &&
+                !draftLabel &&
+                !teamActive &&
+                !progress?.reviewDraft &&
+                !(checkout && attentionFor(checkout.status)) ? (
+                  <span className="truncate text-xs text-sidebar-muted-foreground">
+                    {brief.label}
+                  </span>
+                ) : last ? (
                   <span className="truncate text-xs text-sidebar-muted-foreground">
                     {draftLabel ??
                       gt("{count, plural, one {{count} chat} other {{count} chats}}", {
@@ -445,7 +456,7 @@ function SidebarBot({
               >
                 {bot.pending}
               </span>
-            ) : progress?.reviewDraft ? (
+            ) : progress?.reviewDraft || brief?.attention ? (
               <span data-chat-status="attention" role="img" aria-label={gt("Review email")} />
             ) : teamActive ? (
               <span

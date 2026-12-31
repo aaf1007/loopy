@@ -593,11 +593,18 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       [data-chat-stamp] {
         padding-block: 8px 12px;
       }
+      .team-calls:has(> .team-discarded) {
+        margin-block-end: 3px;
+      }
       [data-brief-subjects],
       [data-brief-offer] {
         display: none;
       }
     }
+  }
+  [data-brief-preview] .team-calls:has(> details:not([open])) {
+    flex-direction: row;
+    align-items: center;
   }
   [data-brief-entry] {
     line-height: 1.48;
