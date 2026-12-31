@@ -53,6 +53,8 @@ export function BotMemory({
       change,
     });
     if (!result) return;
+    if (change.action === "remember" && !change.version && result.noteVersion)
+      conversation?.recordNote?.(result.noteVersion);
     setRemoved(change.action === "forget" ? change.version : null);
     setDraft(null);
   }

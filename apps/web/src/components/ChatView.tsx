@@ -2,6 +2,7 @@ import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
+import { useMemoryReceipt } from "./bots/MemoryReceipt";
 import { ChatWelcome } from "./bots/ChatWelcome";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
@@ -3654,7 +3655,15 @@ export default function ChatView(props: ChatViewProps) {
   const hasBotPanel =
     !!activeThread &&
     (showCheckoutPanel || watchOpen || repairOpen || repairs.unavailable || !!briefOpen);
+  const memory = useMemoryReceipt(
+    routeThreadRef,
+    messengerShell && !embedded && manageBots && !botSelection?.leadId
+      ? botSelection?.id
+      : undefined,
+    messengerAgent ? activeProject : null,
+  );
   const timelineFooter =
+    !memory.receipt &&
     !hasBotPanel &&
     pendingHandoff === null &&
     !hasThreadNow &&
@@ -3662,6 +3671,9 @@ export default function ChatView(props: ChatViewProps) {
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns ? null : (
       <>
+        {!isDraftHeroState && memory.receipt && (
+          <div className="chat-content-lane">{memory.receipt}</div>
+        )}
         {hasBotPanel && activeThread && (
           <div className="chat-content-lane">
             {repairs.unavailable && (
@@ -4393,7 +4405,14 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
-                        {showWelcome ? (
+                        {memory.receipt ? (
+                          <>
+                            <div data-chat-stamp className="text-center text-xs">
+                              {gt("Today")}
+                            </div>
+                            {memory.receipt}
+                          </>
+                        ) : showWelcome ? (
                           <ChatWelcome
                             thread={routeThreadRef}
                             bot={homeBot}
@@ -4868,6 +4887,7 @@ export default function ChatView(props: ChatViewProps) {
               },
             })}
           conversation={{
+            recordNote: memory.record,
             ref: routeThreadRef,
             title: activeThread.title,
             draft: !!draftId,

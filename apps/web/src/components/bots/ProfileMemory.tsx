@@ -1,6 +1,7 @@
 import type { BotDocument, BotMemoryChange } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { NotebookPenIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { receiptNote } from "./receiptNote";
 import { ProfileEmpty } from "./ProfileEmpty";
 import type { TeamChat } from "./chatDock";
 
@@ -27,12 +28,8 @@ export function ProfileMemory({
   const notes = profile.notes.filter((note) => !note.projectId || note.projectId === projectId);
   const active = notes.filter((note) => note.status === "active");
   const pending = notes.some((note) => note.status === "suggested");
-  const undo = notes.find(
-    (note) =>
-      note.version === removed &&
-      note.status === "archived" &&
-      !active.some((current) => current.id === note.id),
-  );
+  const lastRemoval = receiptNote(profile.notes, removed, projectId);
+  const undo = lastRemoval?.status === "archived" ? lastRemoval : null;
   return (
     <>
       <p className="messenger-note">
