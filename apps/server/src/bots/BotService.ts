@@ -408,7 +408,12 @@ const make = Effect.gen(function* () {
     if (request.threadId === null) {
       if (thread || isCodingAgent(lead)) return yield* denied();
     } else {
-      if (!isCodingAgent(lead) || !request.projectId || (!thread && !request.draft))
+      if (
+        !isCodingAgent(lead) ||
+        !request.projectId ||
+        (!thread && !request.draft) ||
+        (yield* store.isPrivateWorker(request.threadId))
+      )
         return yield* denied();
       if (
         thread &&
@@ -417,7 +422,6 @@ const make = Effect.gen(function* () {
           thread.bot.home ||
           thread.bot.leadId ||
           thread.botAssignment ||
-          thread.bot.connectorAccess === "none" ||
           thread.deletedAt ||
           thread.archivedAt ||
           !isListedThreadLineage(thread.lineage) ||
@@ -450,8 +454,7 @@ const make = Effect.gen(function* () {
       }),
     );
     if (
-      !thread &&
-      !request.threadId &&
+      request.threadId === null &&
       request.projectId &&
       !members.some((member) => member.kind === "coding")
     )

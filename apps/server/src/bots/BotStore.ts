@@ -191,6 +191,11 @@ export const makeBotStore = Effect.gen(function* () {
     const value = yield* encodeTurn(info);
     yield* sql`INSERT OR REPLACE INTO bot_turns (thread_id, run_id, info_json) VALUES (${threadId}, ${info.runId}, ${value})`;
   }, Effect.mapError(storageError));
+  const isPrivateWorker = Effect.fn("BotStore.isPrivateWorker")(function* (threadId: ThreadId) {
+    const rows = yield* sql`SELECT 1 FROM project_repairs WHERE worker_id=${threadId}
+      UNION ALL SELECT 1 FROM private_fixes WHERE worker_id=${threadId} LIMIT 1`;
+    return rows.length > 0;
+  }, Effect.mapError(storageError));
   const lastTurn = Effect.fn("BotStore.lastTurn")(function* (threadId: ThreadId) {
     const [row] = yield* sql<{
       info_json: string;
@@ -216,6 +221,7 @@ export const makeBotStore = Effect.gen(function* () {
     saveConnector,
     disconnect,
     recordTurn,
+    isPrivateWorker,
     lastTurn,
   };
 });

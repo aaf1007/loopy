@@ -890,12 +890,17 @@ it.live("binds mixed briefs to a single lead and checks the coding conversation"
       ])
         assert.strictEqual(yield* fails(bots.teamRoster(changed, null)), "denied");
       assert.strictEqual(yield* fails(bots.teamRoster(request, null)), "denied");
-      assert.strictEqual(
-        yield* fails(
-          bots.teamRoster(request, { ...parent, bot: { ...parent.bot, connectorAccess: "none" } }),
-        ),
-        "denied",
-      );
+      const noApps = { ...parent, bot: { ...parent.bot, connectorAccess: "none" as const } };
+      assert.isDefined(yield* bots.teamRoster(request, noApps));
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO project_repairs (id, origin, worker_id, created_at, phase, payload)
+        VALUES ('repair', 'original', ${parent.id}, '2026-12-31', 'launched', '{}')`;
+      assert.strictEqual(yield* fails(bots.teamRoster(request, noApps)), "denied");
+      yield* sql`DELETE FROM project_repairs WHERE id = 'repair'`;
+      yield* sql`INSERT INTO private_fixes (job_id,origin,project_id,work_key,worker_id,revision,phase,updated_at,payload)
+        VALUES ('check','home',${projectId},'fixture',${parent.id},1,'kept','2026-12-31','{}')`;
+      assert.strictEqual(yield* fails(bots.teamRoster(request, noApps)), "denied");
+      yield* sql`DELETE FROM private_fixes WHERE job_id = 'check'`;
       const disabled = yield* bots.write({
         type: "enable",
         leadId: lead.id,
