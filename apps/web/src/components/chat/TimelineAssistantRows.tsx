@@ -9,6 +9,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { EllipsisIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
+import { ChatComparison, comparisonFrames } from "../bots/ChatComparison";
 import { ChatResult } from "../bots/ChatResult";
 import { BotBadge } from "../bots/BotAvatar";
 import { Button } from "../ui/button";
@@ -45,6 +46,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.projectedItem.sourceThreadId === ctx.threadRef?.threadId
       ? ctx.chatResults?.(row.message)
       : undefined;
+  const comparison = result ? comparisonFrames(text, ctx.markdownCwd) : undefined;
   const messageText =
     text || (row.message.streaming || row.suppressEmptyResponse ? "" : gt("(empty response)"));
 
@@ -77,7 +79,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             listRef={ctx.listRef}
           >
             <ChatMarkdown
-              text={messageText}
+              text={comparison?.text ?? messageText}
               renderInsights
               cwd={ctx.markdownCwd}
               agentDirectories={() =>
@@ -110,7 +112,18 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             copyStreaming={row.assistantCopyStreaming}
           />
         ) : null}
-        {result && <ChatResult result={result} />}
+        {result && (
+          <ChatResult result={result}>
+            {comparison && ctx.threadRef && (
+              <ChatComparison
+                key={row.id}
+                comparison={comparison}
+                threadRef={ctx.threadRef}
+                onImageExpand={ctx.onImageExpand}
+              />
+            )}
+          </ChatResult>
+        )}
       </div>
     </>
   );

@@ -2,6 +2,7 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { type TurnChanges, turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { commandsByRun, summarizeChecks } from "@t3tools/client-runtime/work-log/test-commands";
 import type { RunId, ThreadId } from "@t3tools/contracts";
+import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, CircleCheckIcon, CircleXIcon, FileDiffIcon } from "lucide-react";
 import type { ChatMessage, TurnDiffSummary } from "../../types";
@@ -87,12 +88,13 @@ function TestSummary({ checks }: { checks: NonNullable<Result["checks"]> }) {
   }
 }
 
-export function ChatResult({ result }: { result: Result }) {
+export function ChatResult({ result, children }: { result: Result; children?: ReactNode }) {
   const gt = useGT();
   const { totals, checks } = result;
   return (
     <div className="mt-1.75 w-full">
       <div className="chat-result">
+        {children}
         <button
           type="button"
           onClick={result.open}

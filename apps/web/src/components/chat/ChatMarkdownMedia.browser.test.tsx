@@ -3,6 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { markdownTree } from "~/markdown/wordsHast";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { ChatComparison, comparisonFrames } from "../bots/ChatComparison";
 import { render } from "../../../test/render";
 import { ChatMarkdownAssetImage, markdownImageCopy } from "./ChatMarkdownMedia";
 
@@ -98,5 +99,53 @@ describe("markdownImageCopy", () => {
     expect(
       images.map((image) => image.type === "element" && decodeURI(String(image.properties.src))),
     ).toEqual(["/work/my shot.png"]);
+  });
+});
+
+describe("a coding chat's comparison", () => {
+  const pair = "![Before](frames/old.png)\n![After](/work/frames/new.png)";
+  const cwd = "/work";
+  it.each([
+    "Example\n```md\n" + pair,
+    "Example\n" + pair.replace("Before", "Example"),
+    "Example\n" + pair.replace("frames/old.png", "https://example.com/old.png"),
+    "Example\n" + pair.replace("frames/old.png", "../old.png"),
+    "Example\n" + pair.replace("frames/old.png", "%2E%2E/old.png"),
+    "Example\n" + pair.replace("frames/old.png", "/work/frames/new.png"),
+    "Example\n" + pair.replace("new.png", "new.mp4"),
+    "Example\n" + pair + "\nAnother note.",
+  ])("leaves unsupported Markdown intact %s", (text) => {
+    expect(comparisonFrames(text, cwd)).toBeUndefined();
+  });
+
+  it("shows After first and expands the selected image alongside the other revision", async () => {
+    const comparison = comparisonFrames("Fixed.\n\n" + pair, cwd);
+    if (!comparison) throw new Error("Missing frame pair");
+    expect(comparison.text).toBe("Fixed.");
+    const onImageExpand = vi.fn();
+    await using screen = await render(
+      <ChatComparison
+        comparison={comparison}
+        threadRef={{
+          environmentId: EnvironmentId.make("environment-1"),
+          threadId: ThreadId.make("cue"),
+        }}
+        onImageExpand={onImageExpand}
+      />,
+    );
+    await expect
+      .element(screen.getByRole("button", { name: "After", exact: true }))
+      .toHaveAttribute("aria-pressed", "true");
+    await screen.getByRole("button", { name: "Preview After" }).click();
+    expect(onImageExpand).toHaveBeenCalledWith({
+      index: 1,
+      images: [
+        expect.objectContaining({ name: "Before" }),
+        expect.objectContaining({ name: "After" }),
+      ],
+    });
+    await screen.getByRole("button", { name: "Before", exact: true }).click();
+    await screen.getByRole("button", { name: "Preview Before" }).click();
+    expect(onImageExpand).toHaveBeenLastCalledWith({ index: 0, images: expect.any(Array) });
   });
 });
