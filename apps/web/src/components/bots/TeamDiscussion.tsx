@@ -18,7 +18,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { MemberNoteDialog } from "./MemberNoteDialog";
-import { SideReview } from "./SideReview";
+import { SideReview, useSharedNotice } from "./SideReview";
 import { SideActions } from "./SideActions";
 import { SideComposer, SideLog, useSideScroll } from "./SideControls";
 
@@ -71,6 +71,7 @@ export function TeamDiscussion({
   const scroll = useSideScroll();
   const lead = job.plan.leadName;
   const [details, setDetails] = useState(false);
+  const { announce, notice: shareNotice } = useSharedNotice(lead);
   const [selection, select] = useState<{ id: string; text: string } | null>(null);
   const [bookmark, setBookmark] = useState<string | null>(null);
   const canSave = useAtomValue(serverEnvironment.botsWrite.permissionAtom(environmentId));
@@ -148,6 +149,7 @@ export function TeamDiscussion({
           </Fragment>
         ))}
       </SideLog>
+      {shareNotice}
       {messages && canSave && bookmark && (
         <MemberNoteDialog
           environmentId={environmentId}
@@ -166,6 +168,7 @@ export function TeamDiscussion({
           name={member.name}
           destination={destination}
           selection={selection}
+          announce={announce}
           close={() => select(null)}
         />
       )}

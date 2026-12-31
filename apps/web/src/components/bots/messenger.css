@@ -499,6 +499,11 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     background: var(--chat-wall);
   }
 }
+@container messenger-title (width >= 470px) {
+  .messenger-header:has(> .messenger-profile) .messenger-header-end {
+    min-width: 52px;
+  }
+}
 @container messenger-title (width < 470px) {
   .messenger-header {
     > .messenger-profile,
@@ -2057,4 +2062,23 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       white-space: pre-wrap;
     }
   }
+}
+
+[data-messenger="share-notice"] {
+  position: fixed;
+  inset-block-end: 84px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: 89%;
+  padding: 10px 16px;
+  border-radius: 15px;
+  z-index: 34;
+  background: var(--chat-primary);
+  color: var(--chat-inverse);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  box-shadow: var(--chat-shade);
+  pointer-events: none;
+  overflow-wrap: anywhere;
 }

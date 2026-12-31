@@ -22,7 +22,7 @@ import { MemberNoteDialog } from "./MemberNoteDialog";
 import { useSideDraft, type Draft } from "./sideDraft";
 import { SideActions } from "./SideActions";
 import { SideLog, SideComposer, useSideScroll } from "./SideControls";
-import { SideReview } from "./SideReview";
+import { SideReview, useSharedNotice } from "./SideReview";
 
 const extraCheck = "Check another edge case";
 function Exchange({ message }: { message: SideExchange }) {
@@ -97,6 +97,7 @@ export function SideConversation({
   );
   const post = useAtomCommand(serverEnvironment.botsSidePost, { reportFailure: false });
   const [draft, save] = useSideDraft(environmentId, target);
+  const { announce, notice: shareNotice } = useSharedNotice(lead);
   const [selection, select] = useState<{ id: string; text: string } | null>(null);
   const [bookmark, setBookmark] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
@@ -207,6 +208,7 @@ export function SideConversation({
           );
         })}
       </SideLog>
+      {shareNotice}
       {member && bookmark && !readOnly && canSave && (
         <MemberNoteDialog
           environmentId={environmentId}
@@ -225,6 +227,7 @@ export function SideConversation({
           name={name}
           destination={destination}
           selection={selection}
+          announce={announce}
           close={() => select(null)}
         />
       )}

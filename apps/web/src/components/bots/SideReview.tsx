@@ -1,11 +1,34 @@
 import type { AssignmentChat, EnvironmentId, TeamQuestionTarget } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { BotAvatar, BotBadge } from "./BotAvatar";
+
+export function useSharedNotice(lead: string) {
+  const gt = useGT();
+  const [receipt, setReceipt] = useState<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The timer belongs to the visible receipt and must stop when the chat closes.
+  useEffect(() => {
+    if (!receipt) return;
+    const token = window.setTimeout(() => setReceipt(null), 3200);
+    return () => window.clearTimeout(token);
+  }, [receipt]);
+  return {
+    announce: setReceipt,
+    notice:
+      receipt &&
+      createPortal(
+        <div aria-hidden="true" data-messenger="share-notice">
+          {gt("Shared with {name}", { name: lead })}
+        </div>,
+        document.body,
+      ),
+  };
+}
 
 export function SideReview({
   environmentId,
@@ -14,6 +37,7 @@ export function SideReview({
   name,
   destination,
   selection,
+  announce,
   close,
 }: {
   environmentId: EnvironmentId;
@@ -22,6 +46,7 @@ export function SideReview({
   name: string;
   destination: string;
   selection: { id: string; text: string };
+  announce: (id: string) => void;
   close: () => void;
 }) {
   const gt = useGT();
@@ -49,7 +74,10 @@ export function SideReview({
             environmentId,
             input: { target, id: selection.id, text: approved },
           });
-    if (result._tag === "Success") return close();
+    if (result._tag === "Success") {
+      announce(selection.id);
+      return close();
+    }
     setPending(false);
     setFailed(true);
   }
