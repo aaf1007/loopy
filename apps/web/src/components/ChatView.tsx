@@ -4817,6 +4817,8 @@ export default function ChatView(props: ChatViewProps) {
             messengerAgent && {
               workspace: {
                 agent: messengerAgent,
+                cwd: gitCwd ?? undefined,
+                expand: onExpandTimelineImageStable,
                 branch: checkoutBranch,
                 host: activeEnvironment?.label,
                 separate: !!activeWorktreePath,

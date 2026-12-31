@@ -176,5 +176,26 @@ describe("a coding chat's comparison", () => {
     await modal.getByRole("button", { name: /Review changes.*8 passed/ }).click();
     expect(open).toHaveBeenCalledOnce();
     await expect.element(modal).not.toBeInTheDocument();
+    await screen.rerender(
+      <ChatComparison
+        workspace
+        comparison={comparison}
+        result={{
+          title: "Cue · Frame",
+          totals: { count: 2, additions: 7, deletions: 1 },
+          checks: null,
+          open,
+        }}
+        threadRef={{
+          environmentId: EnvironmentId.make("environment-1"),
+          threadId: ThreadId.make("cue"),
+        }}
+        onImageExpand={onImageExpand}
+      />,
+    );
+    await screen.getByRole("button", { name: "Compare frames" }).click();
+    await expect.element(modal.getByText("After · Captions fixed.")).toBeVisible();
+    await modal.getByRole("button", { name: /Review changes/ }).click();
+    expect(open).toHaveBeenCalledTimes(2);
   });
 });

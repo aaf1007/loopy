@@ -1,4 +1,5 @@
 import type { TurnDiffSection } from "@t3tools/client-runtime/state/thread-repositories";
+import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, FileDiffIcon } from "lucide-react";
 import {
@@ -31,13 +32,16 @@ export function WorkspacePatch({
   sections,
   open,
   count,
+  children,
 }: {
+  children?: ReactNode;
   sections: ReadonlyArray<TurnDiffSection>;
   open: () => void;
   count: number;
 }) {
   const gt = useGT();
   const patch = preview(sections);
+  const partial = !patch || patch.partial || patch.files.length < count;
   return (
     <>
       {patch?.files.map(({ key, name, rows }) => (
@@ -70,17 +74,18 @@ export function WorkspacePatch({
           )}
         </details>
       ))}
-      <button
-        type="button"
-        onClick={open}
-        className="flex min-h-8 items-center justify-center gap-2 rounded-full bg-(--chat-tile) px-2 py-1.5 text-caption font-medium hover:bg-(--chat-press)"
-      >
-        <FileDiffIcon size={16} />
-        {(!patch || patch.partial || patch.files.length < count) && (
-          <>{gt("Partial diff preview")} · </>
-        )}
-        {gt("Open diff")}
-      </button>
+      {children}
+      {(!children || partial) && (
+        <button
+          type="button"
+          onClick={open}
+          className="flex min-h-8 items-center justify-center gap-2 rounded-full bg-(--chat-tile) px-2 py-1.5 text-caption font-medium hover:bg-(--chat-press)"
+        >
+          <FileDiffIcon size={16} />
+          {partial && <>{gt("Partial diff preview")} · </>}
+          {gt("Open diff")}
+        </button>
+      )}
     </>
   );
 }

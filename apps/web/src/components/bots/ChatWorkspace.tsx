@@ -8,6 +8,9 @@ import { GitBranchIcon, MonitorIcon, TerminalSquareIcon, XIcon } from "lucide-re
 import { useState, type Ref } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useFilesystemReadAccess } from "~/state/filesystem";
+import { useAssistantMessageText } from "~/state/entities";
+import { ChatComparison, comparisonFrames } from "./ChatComparison";
+import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
 import { useCheckpointDiff } from "~/state/queries";
 import type { TurnDiffSummary } from "../../types";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -19,6 +22,8 @@ import { WorkspacePatch } from "./WorkspacePatch";
 
 export type Workspace = {
   agent: BotIdentity;
+  cwd: string | undefined;
+  expand: (preview: ExpandedImagePreview) => void;
   branch: string | null;
   host: string | undefined;
   separate: boolean;
@@ -73,6 +78,21 @@ export function ChatWorkspace({
   );
   const commands = run && commandsByRun(items, threadId, run.id).get(run.id);
   const checks = commands && run?.status === "completed" && summarizeChecks(commands);
+  const message =
+    canReadFiles && totals?.count && run?.status === "completed" && turn?.assistantMessageId
+      ? items.find(
+          ({ item, visibility, sourceThreadId }) =>
+            visibility === "local" &&
+            sourceThreadId === threadId &&
+            item.threadId === threadId &&
+            item.runId === run.id &&
+            item.type === "assistant_message" &&
+            !item.streaming &&
+            item.messageId === turn.assistantMessageId,
+        )
+      : undefined;
+  const text = useAssistantMessageText(conversation.ref, message?.item.id);
+  const comparison = text && comparisonFrames(text, data.cwd);
   const label = projectName ? gt("{project} workspace", { project: projectName }) : gt("Workspace");
   const open = () => data.open(selected ?? turn?.runId);
   return (
@@ -112,7 +132,7 @@ export function ChatWorkspace({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4.5 pb-6">
         <h2 className="mb-2.25 wrap-anywhere">{title}</h2>
-        <div className="mb-4 flex items-center gap-1.5 text-xs text-(--chat-sub)">
+        <div className="mb-4.5 flex items-center gap-1.5 text-xs text-(--chat-sub)">
           <BotAvatar avatar={agent} size={17} />
           <span className="truncate">{agent.name}</span>
           {branch && (
@@ -153,11 +173,16 @@ export function ChatWorkspace({
           ) : totals?.count && canReadFiles ? (
             <>
               <div className="flex flex-wrap items-center gap-2 px-0.75">
-                <strong>
+                <button
+                  type="button"
+                  onClick={open}
+                  className="cursor-pointer font-bold hover:underline"
+                >
+                  <span className="sr-only">{gt("Review changes")} </span>
                   {gt("{count, plural, one {# file changed} other {# files changed}}", {
                     count: totals.count,
                   })}
-                </strong>
+                </button>
                 <span dir="ltr">
                   <span className="text-(--chat-green)">+{totals.additions}</span>{" "}
                   <span className="text-(--chat-red)">−{totals.deletions}</span>
@@ -177,7 +202,23 @@ export function ChatWorkspace({
                   sections={turnDiffSections(diff.data, projectName ?? "")}
                   open={open}
                   count={totals.count}
-                />
+                >
+                  {comparison && (
+                    <ChatComparison
+                      key={run?.id}
+                      workspace
+                      threadRef={conversation.ref}
+                      comparison={comparison}
+                      onImageExpand={data.expand}
+                      result={{
+                        title: [projectName, title].filter(Boolean).join(" · "),
+                        totals,
+                        checks: checks || null,
+                        open,
+                      }}
+                    />
+                  )}
+                </WorkspacePatch>
               ) : diff.error ? (
                 <button type="button" onClick={open}>
                   {gt("Open diff")}

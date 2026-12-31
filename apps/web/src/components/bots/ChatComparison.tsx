@@ -3,7 +3,7 @@ import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
 import { fileDisplayName, workspaceRelativeFilePath } from "@t3tools/shared/path";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ExpandIcon } from "lucide-react";
+import { ExpandIcon, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { markdownTree } from "~/markdown/wordsHast";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -62,7 +62,9 @@ export function ChatComparison({
   result,
   threadRef,
   onImageExpand,
+  workspace,
 }: {
+  workspace?: boolean;
   result: ChatResultInfo;
   comparison: NonNullable<ReturnType<typeof comparisonFrames>>;
   threadRef: ScopedThreadRef;
@@ -114,7 +116,18 @@ export function ChatComparison({
   );
   return (
     <>
-      {scene(false)}
+      {workspace ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex min-h-8.5 cursor-pointer items-center justify-center gap-2 rounded-full bg-(--chat-hover) px-2 py-1.5 font-semibold hover:bg-(--chat-press)"
+        >
+          <ImageIcon size={16} />
+          {gt("Compare frames")}
+        </button>
+      ) : (
+        scene(false)
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup variant="messenger" data-comparison="">
           <DialogTitle>
