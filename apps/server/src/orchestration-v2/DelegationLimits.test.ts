@@ -892,6 +892,69 @@ it.effect(
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
+it.effect(
+  "rechecks the resolved commit before preparing a follow-up and deduplicates across devices",
+  () =>
+    Effect.gen(function* () {
+      const { target, input, check, bots, history, threadId } = yield* finishAssignment();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const store = yield* ProjectionStoreV2;
+      const prepared: ThreadId[] = [];
+      const chats = AssignmentChats.make({
+        history,
+        bots,
+        engine,
+        settings: {
+          getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+          streamChanges: Stream.empty,
+        },
+        generation: {},
+        currentCheck: (chat) =>
+          AssignmentCheck.current(
+            store,
+            { resolveCommit: () => Effect.succeed({ commitSha: check.revision }) },
+            chat,
+          ),
+        launcher: {
+          dispatch: engine.dispatch,
+          prepareRun: ({ threadId }) =>
+            Effect.sync(() => {
+              prepared.push(threadId);
+            }),
+        },
+      });
+      const initial = yield* chats.observe(target).pipe(Stream.take(1), Stream.runCollect);
+      assert.deepEqual(Array.from(initial)[0]!.access.check, check);
+      const request = { target, id: input.id, text: "Check the silent track", check };
+      const changed = yield* chats.check({
+        ...request,
+        id: "00000000-0000-4000-a000-000000000012",
+        check: { ...check, revision: "e".repeat(40) },
+      });
+      assert.deepEqual(changed.reply, { type: "unavailable" });
+      assert.deepEqual(prepared, []);
+      const sent = yield* chats.check(request);
+      const followUp = (yield* tasksOf(threadId)).find((task) => task.id !== target.taskId)!;
+      assert.deepEqual(sent.reply, { type: "sent", taskId: followUp.id });
+      assert.deepEqual(sent.check, check);
+      assert.deepEqual(yield* chats.check(request), sent);
+      assert.equal(
+        (yield* chats
+          .check({ ...request, id: "00000000-0000-4000-a000-000000000013" })
+          .pipe(Effect.flip)).code,
+        "conflict",
+      );
+      assert.equal(
+        (yield* chats
+          .post(target, { ...input, text: request.text, action: "guide" })
+          .pipe(Effect.flip)).code,
+        "conflict",
+      );
+      assert.deepEqual(prepared, [followUp.childThreadId]);
+      assert.lengthOf(yield* history.recent(target), 2);
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
 it.effect("keeps questions private to the assignment through retries and teammate removal", () =>
   Effect.gen(function* () {
     const { chats, bots, target, lead, scout, before, snapshot, input, threadId, childThreadId } =

@@ -2,6 +2,7 @@ import {
   CommandId,
   TurnItemId,
   type ShareSideMessage,
+  type FollowUpCheck,
   type SideExchange,
   sideExcerpt,
   resolveProjectProviderInstanceEnabled,
@@ -15,6 +16,7 @@ import {
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import * as Cause from "effect/Cause";
+import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -22,7 +24,7 @@ import type { OrchestratorV2Shape } from "../orchestration-v2/Orchestrator.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import type { BotService } from "./BotService.ts";
 import { answer, recipient } from "./SideAnswer.ts";
-import type * as AssignmentCheck from "./AssignmentCheck.ts";
+import * as AssignmentCheck from "./AssignmentCheck.ts";
 import type * as LiveAssignment from "./LiveAssignment.ts";
 import type * as SideHistory from "./SideHistory.ts";
 
@@ -39,7 +41,9 @@ export function make({
   generation,
   live,
   currentCheck,
+  launcher,
 }: {
+  launcher?: AssignmentCheck.Launcher;
   currentCheck?: Effect.Success<typeof AssignmentCheck.make>;
   live?: Effect.Success<typeof LiveAssignment.make>;
   engine: Pick<
@@ -128,16 +132,18 @@ export function make({
     return text ? { type: "progress", text } : reply;
   });
 
-  const post = Effect.fn("AssignmentChats.post")(function* (
+  const record = Effect.fn("AssignmentChats.record")(function* (
     target: AssignmentChat,
-    input: SideInput,
+    input: SideInput & Pick<SideExchange, "check">,
+    send: Effect.Effect<SideReply, BotError>,
   ) {
     yield* verify(target);
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         const claim = yield* history.reserve(target, input);
         if (!claim.created) return claim.exchange;
-        const reply = yield* restore(respond(target, input)).pipe(
+        // Once claimed, a launch must finish preparing its worktree even on disconnect.
+        const reply = yield* (input.check ? send : restore(send)).pipe(
           Effect.onError((cause) =>
             history
               .finish(target, input.id, {
@@ -150,6 +156,30 @@ export function make({
       }),
     );
   });
+
+  const post = (target: AssignmentChat, input: SideInput) =>
+    record(target, input, respond(target, input));
+
+  const check = (request: FollowUpCheck) => {
+    const { target, id, text, check } = request;
+    return record(
+      target,
+      { id, text, check, action: "guide" },
+      Effect.gen(function* (): Effect.fn.Return<SideReply, BotError> {
+        if (sideMessageIntent(text, target.assignment.member?.name) !== "guide")
+          return { type: "review" };
+        const { task } = yield* verify(target);
+        if (
+          !launcher ||
+          !currentCheck ||
+          !task.modelSelection ||
+          !Equal.equals(yield* currentCheck(target), check)
+        )
+          return { type: "unavailable" };
+        return yield* AssignmentCheck.launch(launcher, request, task.modelSelection);
+      }),
+    );
+  };
 
   const share = Effect.fn("AssignmentChats.share")(function* ({
     target,
@@ -212,7 +242,9 @@ export function make({
       task.providerInstanceId,
     );
     const check =
-      enabled && currentCheck && task.status === "completed" ? yield* currentCheck(target) : null;
+      enabled && launcher && currentCheck && task.status === "completed"
+        ? yield* currentCheck(target)
+        : null;
     return {
       ...(check && { check }),
       mode: generation.generateSideReply && recipient(config, task) ? "answer" : "progress",
@@ -272,5 +304,5 @@ export function make({
     );
     return Stream.zipLatestWith(updates, transcript, (access, messages) => ({ access, messages }));
   };
-  return { post, observe, share };
+  return { post, observe, share, check };
 }

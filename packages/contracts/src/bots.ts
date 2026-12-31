@@ -152,6 +152,7 @@ export const SideReply = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literals(["sent", "review", "unavailable", "interrupted", "failed"]),
+    taskId: Schema.optionalKey(NodeId),
   }),
 ]);
 export type SideReply = typeof SideReply.Type;
@@ -165,6 +166,7 @@ export type ShareSideMessage = typeof ShareSideMessage.Type;
 export const SideExchange = Schema.Struct({
   shared: Schema.optionalKey(Schema.Literal(true)),
   ...SideInput.fields,
+  check: Schema.optionalKey(AssignmentCheck),
   sentAt: IsoDateTime,
   reply: Schema.NullOr(SideReply),
 });

@@ -4,8 +4,10 @@ import {
   SideExchange,
   SideReply,
   type AssignmentChat,
+  type AssignmentCheck,
   type SideInput,
 } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Reactivity from "effect/reactivity/Reactivity";
@@ -41,7 +43,7 @@ export const make = Effect.gen(function* () {
 
   const reserve = Effect.fn("SideHistory.reserve")(function* (
     target: AssignmentChat,
-    input: SideInput,
+    input: SideInput & { check?: AssignmentCheck },
   ) {
     const scope = assignmentChatKey(target);
     const exchange = { ...input, sentAt: DateTime.formatIso(yield* DateTime.now), reply: null };
@@ -52,6 +54,15 @@ export const make = Effect.gen(function* () {
         SELECT 1 FROM orchestration_v2_projection_threads
         WHERE thread_id IN (${target.threadId},${target.childThreadId}) AND deleted_at IS NOT NULL
       )
+      ${
+        input.check
+          ? sql`AND NOT EXISTS (
+        SELECT 1 FROM assignment_chats WHERE scope=${scope}
+        AND json_extract(input_json, '$.check.runId')=${input.check.runId}
+        AND (reply_json IS NULL OR json_extract(reply_json, '$.type') IN ('sent','interrupted'))
+      )`
+          : sql``
+      }
       ON CONFLICT(scope,request_id) DO NOTHING RETURNING sequence`;
     if (!inserted.length) {
       const [row] = yield* sql<Row>`SELECT input_json,reply_json FROM assignment_chats
@@ -61,6 +72,7 @@ export const make = Effect.gen(function* () {
       if (
         prior.text !== input.text ||
         prior.action !== input.action ||
+        !Equal.equals(prior.check, input.check) ||
         prior.turn?.runId !== input.turn?.runId ||
         prior.turn?.providerTurnId !== input.turn?.providerTurnId
       )

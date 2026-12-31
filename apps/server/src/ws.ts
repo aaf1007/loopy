@@ -3955,6 +3955,10 @@ export const layer = Layer.unwrap(
       history: sideHistory,
       live: yield* LiveAssignment.make,
       currentCheck: yield* AssignmentCheck.make,
+      launcher: {
+        dispatch: (yield* ThreadManagementService.ThreadManagementService).dispatch,
+        prepareRun: (yield* ThreadLaunchService.ThreadLaunchService).prepareRun,
+      },
       settings: yield* ServerSettings.ServerSettingsService,
       generation: yield* TextGeneration,
     });

@@ -1,4 +1,15 @@
-import { BotAssignment, type AssignmentChat, type AssignmentCheck } from "@t3tools/contracts";
+import {
+  assignmentChatKey,
+  BotAssignment,
+  CommandId,
+  type FollowUpCheck,
+  type ModelSelection,
+  type SideReply,
+  type AssignmentChat,
+  type AssignmentCheck,
+} from "@t3tools/contracts";
+import type { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import type { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -124,4 +135,37 @@ export const make = Effect.gen(function* () {
   const store = yield* ProjectionStoreV2;
   const git = yield* GitVcsDriver.pipe(Effect.provide(gitLayer));
   return (target: AssignmentChat) => current(store, git, target);
+});
+
+export type Launcher = Pick<ThreadManagementService["Service"], "dispatch"> &
+  Pick<ThreadLaunchService["Service"], "prepareRun">;
+
+export const launch = Effect.fn("AssignmentCheck.launch")(function* (
+  launcher: Launcher,
+  request: FollowUpCheck,
+  modelSelection: ModelSelection,
+): Effect.fn.Return<SideReply> {
+  const { target, id } = request;
+  const commandId = CommandId.make("check:" + assignmentChatKey(target) + ":" + id);
+  const result = yield* launcher
+    .dispatch({
+      type: "bot.check.request",
+      parentThreadId: target.threadId,
+      commandId,
+      request,
+      modelSelection,
+    })
+    .pipe(Effect.option);
+  if (result._tag === "None") return { type: "unavailable" };
+  const events = result.value.storedEvents.map(({ event }) => event);
+  const task = events.find((event) => event.type === "subagent.updated")?.payload;
+  const run = events.find((event) => event.type === "run.created");
+  if (
+    !task?.childThreadId ||
+    task.childThreadId !== run?.threadId ||
+    !run.payload.workspacePreparation
+  )
+    return { type: "failed" };
+  yield* launcher.prepareRun({ commandId, threadId: task.childThreadId, runId: run.payload.id });
+  return { type: "sent", taskId: task.id };
 });
