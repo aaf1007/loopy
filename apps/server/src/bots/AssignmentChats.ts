@@ -5,6 +5,7 @@ import {
   type SideInput,
   type SideReply,
 } from "@t3tools/contracts";
+import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -85,6 +86,11 @@ export function make({
   ): Effect.fn.Return<SideReply, BotError> {
     const config = yield* settings.pipe(Effect.mapError(denied));
     const { task } = yield* verify(target);
+    if (
+      input.action === "review" ||
+      input.action !== sideMessageIntent(input.text, target.assignment.member?.name)
+    )
+      return { type: "review" };
     if (input.action === "guide") return { type: "unavailable" };
     return yield* answer(config, generation, task, input.text);
   });

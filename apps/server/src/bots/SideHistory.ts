@@ -58,7 +58,13 @@ export const make = Effect.gen(function* () {
         WHERE scope=${scope} AND request_id=${input.id}`;
       if (!row) return yield* conflict();
       const prior = yield* read(row);
-      if (prior.text !== input.text || prior.action !== input.action) return yield* conflict();
+      if (
+        prior.text !== input.text ||
+        prior.action !== input.action ||
+        prior.turn?.runId !== input.turn?.runId ||
+        prior.turn?.providerTurnId !== input.turn?.providerTurnId
+      )
+        return yield* conflict();
       return { created: false, exchange: prior };
     }
     yield* sql.afterCommit(updates.invalidate([scope]));

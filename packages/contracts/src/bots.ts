@@ -4,6 +4,7 @@ import {
   NodeId,
   PositiveInt,
   ProjectId,
+  ProviderTurnId,
   RunId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -76,10 +77,14 @@ export const assignmentChatKey = (target: AssignmentChat) =>
     target.assignment.sourceRevision,
   ]);
 
+export const SideTurn = Schema.Struct({ runId: RunId, providerTurnId: ProviderTurnId });
+export type SideTurn = typeof SideTurn.Type;
+
 export const SideInput = Schema.Struct({
   id: Id,
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(1600)),
-  action: Schema.Literals(["ask", "guide"]),
+  action: Schema.Literals(["ask", "guide", "review"]),
+  turn: Schema.optionalKey(SideTurn),
 });
 export type SideInput = typeof SideInput.Type;
 export const SideReply = Schema.Union([
@@ -88,7 +93,7 @@ export const SideReply = Schema.Union([
     text: TrimmedNonEmptyString.check(Schema.isMaxLength(4000)),
   }),
   Schema.Struct({
-    type: Schema.Literals(["sent", "queued", "unavailable", "interrupted", "failed"]),
+    type: Schema.Literals(["sent", "review", "unavailable", "interrupted", "failed"]),
   }),
 ]);
 export type SideReply = typeof SideReply.Type;

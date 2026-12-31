@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./sideMessage": {
+      "types": "./src/sideMessage.ts",
+      "import": "./src/sideMessage.ts"
+    },
     "./threadWork": {
       "types": "./src/threadWork.ts",
       "import": "./src/threadWork.ts"
