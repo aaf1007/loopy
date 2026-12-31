@@ -19,7 +19,8 @@ test(
     await t3.createBotHome("Nova");
     await composer.fill("Private context stays here");
     const propose = async () => {
-      await button("Checkout demo").click();
+      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Checkout demo", { exact: true }).click();
       await screen.getByRole("textbox", "Bug report").fill("Guest checkout charged $55 on $50");
       await screen.getByRole("combobox", "Target project").click();
       await screen.getByRole("option", "Storefront").click();
@@ -62,6 +63,7 @@ test(
     await button("Recheck").click();
     await card.getByText("2 checks failed").waitFor({ timeout: 30000 });
     await app.screenshot("regression");
+    await button("Projects").click();
     await button("Open Work for Storefront").click();
     const failed = browser.locator('[data-work-group="failed"]');
     await failed.getByText("Checkout checks failed").waitFor();
