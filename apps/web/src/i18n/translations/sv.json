@@ -14529,5 +14529,8 @@
   "1bd7163bc99dd6f3": "Svarsutkast",
   "4de33b74bc370fff": "Utkastet stannar i Loopy. Det skickas inte när du sparar.",
   "6bdcfa0ee6b26307": "Spara utkast",
-  "56945a03fe6d578f": "Granska mejl"
+  "56945a03fe6d578f": "Granska mejl",
+  "129d644450e9ec89": "Lokal minnessökning",
+  "e1c186f41c99ce67": "Hitta relaterade anteckningar på engelska på {host}. Första hämtningen är 30 MB. Din chattleverantör får de valda anteckningarna.",
+  "b912bb23b66fa594": "Den senaste frågan använde textsökning eftersom den lokala modellen inte var tillgänglig."
 }

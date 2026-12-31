@@ -14522,5 +14522,8 @@
   "1bd7163bc99dd6f3": "Brouillon de réponse",
   "4de33b74bc370fff": "Ce brouillon reste dans Loopy. L’enregistrer ne l’enverra pas.",
   "6bdcfa0ee6b26307": "Enregistrer le brouillon",
-  "56945a03fe6d578f": "Vérifier l’e-mail"
+  "56945a03fe6d578f": "Vérifier l’e-mail",
+  "129d644450e9ec89": "Recherche locale en mémoire",
+  "e1c186f41c99ce67": "Recherchez les notes associées en anglais sur {host}. Le premier téléchargement fait 30 Mo. Votre fournisseur de chat reçoit les notes retenues.",
+  "b912bb23b66fa594": "La recherche textuelle a servi au dernier échange car le modèle local était indisponible."
 }

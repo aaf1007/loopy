@@ -14,6 +14,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { openBotPanel, type BotPanel } from "./botPanel";
 import { BotChecks } from "./LearnedChecks";
+import { MemorySearch } from "./MemorySearch";
 import { ProfileMemory } from "./ProfileMemory";
 import { ProfileNoteDialog } from "./ProfileNoteDialog";
 import type { TeamChat } from "./chatDock";
@@ -169,6 +170,12 @@ export function BotMemory({
     );
   return (
     <>
+      <MemorySearch
+        environmentId={environmentId}
+        profile={document}
+        fallback={turn?.search === "offline"}
+        disabled={!!draft || saving}
+      />
       {turn && turn.revision !== document.revision && (
         <p role="status" className="text-xs text-muted-foreground">
           {gt("This bot changed since the last turn. The next turn will use the latest version.")}

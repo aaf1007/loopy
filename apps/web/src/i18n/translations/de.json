@@ -14522,5 +14522,8 @@
   "1bd7163bc99dd6f3": "Antwortentwurf",
   "4de33b74bc370fff": "Der Entwurf bleibt in Loopy. Beim Speichern wird nichts gesendet.",
   "6bdcfa0ee6b26307": "Entwurf speichern",
-  "56945a03fe6d578f": "E-Mail prüfen"
+  "56945a03fe6d578f": "E-Mail prüfen",
+  "129d644450e9ec89": "Lokale Notizsuche",
+  "e1c186f41c99ce67": "Finde passende englische Notizen auf {host}. Der erste Download ist 30 MB groß. Dein Chatanbieter erhält die ausgewählten Notizen.",
+  "b912bb23b66fa594": "Beim letzten Austausch wurde die Textsuche verwendet, da das lokale Modell nicht verfügbar war."
 }

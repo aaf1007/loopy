@@ -14517,5 +14517,8 @@
   "1bd7163bc99dd6f3": "Borrador de respuesta",
   "4de33b74bc370fff": "El borrador se queda en Loopy. Guardarlo no lo envía.",
   "6bdcfa0ee6b26307": "Guardar borrador",
-  "56945a03fe6d578f": "Revisar correo"
+  "56945a03fe6d578f": "Revisar correo",
+  "129d644450e9ec89": "Búsqueda local en la memoria",
+  "e1c186f41c99ce67": "Busca notas relacionadas en inglés en {host}. La primera descarga ocupa 30 MB. Tu proveedor de chat recibe las notas seleccionadas.",
+  "b912bb23b66fa594": "La última respuesta usó la búsqueda de texto porque el modelo local no estaba disponible."
 }

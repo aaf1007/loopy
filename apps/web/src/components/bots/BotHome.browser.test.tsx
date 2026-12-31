@@ -1156,6 +1156,67 @@ it.each(["project", "personal", "all chats"])(
   },
 );
 
+it.each([false, true])(
+  "gates local search behind per-profile consent (enabled %s)",
+  async (enabled) => {
+    const lead = { ...scout(home.id), kind: "bot" as const };
+    using _host = installFakeEnvironment([home], {
+      bots: { bots: [lead], connectors: [] },
+      botProjectChats: true,
+      botMemorySearch: true,
+    });
+    using _read = answerRpc(WS_METHODS.botsGet, () =>
+      Effect.succeed({
+        ...lead,
+        localSearch: enabled,
+        memoryMode: "manual" as const,
+        notes: [],
+        soul: "Private notes",
+        grants: [],
+      }),
+    );
+    using _turn = answerRpc(WS_METHODS.botsLastTurn, () =>
+      Effect.succeed({
+        id: lead.id,
+        revision: lead.revision,
+        runId: RunId.make("last"),
+        versions: [],
+        search: "offline" as const,
+      }),
+    );
+    const writes: BotWrite[] = [];
+    using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+      writes.push(input);
+      return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
+    });
+    await using _app = await renderApp(homePath);
+    await act(() =>
+      openBotPanel({
+        environmentId: ENVIRONMENT_ID,
+        botId: lead.id,
+        tab: "memory",
+        threadId: home.id,
+      }),
+    );
+    const dialog = page.getByRole("dialog", { name: lead.name });
+    const toggle = dialog.getByRole("switch", { name: "Local memory search" });
+    await expect.element(toggle).toBeVisible();
+    await expect.element(dialog.getByText(/first download is 30 MB/)).toBeVisible();
+    expect(writes).toEqual([]);
+    if (enabled) {
+      await expect.element(toggle).toBeChecked();
+      await expect.element(dialog.getByText(/last turn used text search/)).toBeVisible();
+    }
+    await toggle.click();
+    await vi.waitFor(() =>
+      expect(writes).toEqual([
+        { type: "memorySearch", id: lead.id, revision: lead.revision, enabled: !enabled },
+      ]),
+    );
+    await act(() => openBotPanel(null));
+  },
+);
+
 it("opens the agent profile beside its project and flags stale connector grants", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const id = "eb35fb3a-d29f-47af-ba33-ad198f2e3421";

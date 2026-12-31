@@ -14522,5 +14522,8 @@
   "1bd7163bc99dd6f3": "Rascunho da resposta",
   "4de33b74bc370fff": "O rascunho fica no Loopy. Salvar não envia a mensagem.",
   "6bdcfa0ee6b26307": "Salvar rascunho",
-  "56945a03fe6d578f": "Revisar e-mail"
+  "56945a03fe6d578f": "Revisar e-mail",
+  "129d644450e9ec89": "Busca local na memória",
+  "e1c186f41c99ce67": "Encontre notas relacionadas em inglês em {host}. O primeiro download é de 30 MB. Seu provedor de chat recebe as notas selecionadas.",
+  "b912bb23b66fa594": "A última resposta usou a busca de texto porque o modelo local não estava disponível."
 }

@@ -14531,5 +14531,8 @@
   "1bd7163bc99dd6f3": "Draft reply",
   "4de33b74bc370fff": "This draft stays in Loopy. Saving won’t send it.",
   "6bdcfa0ee6b26307": "Save draft",
-  "56945a03fe6d578f": "Review email"
+  "56945a03fe6d578f": "Review email",
+  "129d644450e9ec89": "Local memory search",
+  "e1c186f41c99ce67": "Find related English notes on {host}. The first download is 30 MB. Your chat provider receives selected notes.",
+  "b912bb23b66fa594": "The last turn used text search because the local model was unavailable."
 }
