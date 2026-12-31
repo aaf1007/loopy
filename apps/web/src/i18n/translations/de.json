@@ -14534,5 +14534,7 @@
   "559bbaf3fec6a904": "Diese Notiz immer einbeziehen",
   "04c27322449743aa": "Pro Bereich sind bis zu {limit} feste Regeln mit jeweils {length} Zeichen möglich.",
   "fd2564ca01ae3213": "Deaktiviere zuerst eine andere feste Regel.",
-  "4ff2d87ec180c4ad": "Kürze diese Notiz oder deaktiviere die feste Regel."
+  "4ff2d87ec180c4ad": "Kürze diese Notiz oder deaktiviere die feste Regel.",
+  "8de2200e07dca7ab": "Suchbegriffe",
+  "3e0882a9847fac41": "Füge bis zu {limit} Suchbegriffe hinzu, einen pro Zeile. Jeder darf bis zu {length} Zeichen lang sein."
 }

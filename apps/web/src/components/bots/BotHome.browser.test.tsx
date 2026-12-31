@@ -1271,6 +1271,14 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
   const editor = dialog.getByRole("textbox", { name: "What should this bot remember?" });
   const rule = dialog.getByRole("switch", { name: "Always include this note" });
   const save = dialog.getByRole("button", { name: "Remember", exact: true });
+  const aliases = dialog.getByRole("textbox", { name: "Search aliases" });
+  await editor.fill("Always use short sentences.");
+  await aliases.fill("a".repeat(65));
+  await expect.element(save).toBeDisabled();
+  await aliases.fill("a\nb\nc\nd\ne\nf\ng");
+  await expect.element(save).toBeDisabled();
+  await aliases.fill("  prose \nwriting voice\n\nprose\n");
+  await expect.element(save).toBeEnabled();
   await rule.click();
   await editor.fill("a".repeat(601));
   await expect.element(save).toBeDisabled();
@@ -1286,6 +1294,7 @@ it("saves a standing rule inside the selected scope and keeps long notes editabl
         change: {
           action: "remember",
           text: "Always use short sentences.",
+          aliases: ["prose", "writing voice"],
           use: "always",
           projectId: null,
           sourceThreadId: home.id,

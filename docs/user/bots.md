@@ -272,6 +272,11 @@ suggestion. Turn off suggestions to keep notes entirely manual.
 Open a saved note to see **Included last turn** and why Loopy selected it. The label shows
 what Loopy added to the context. It can’t tell you which facts influenced the answer.
 
+On desktop or web, open the full note editor to add **Search aliases**. For example,
+add “closed captions” to a note about subtitles so that either phrase can bring it up.
+Turn on **Always include this note** for a rule Scout should see on every turn in scope.
+You can keep four such rules per scope, each up to 600 characters.
+
 By default Loopy looks for matching words. In the bot’s **Memory** settings, turn on
 **Local memory search** to look for similar meanings in English when no words match.
 The first download on that host is about 30 MB. Search runs on the host. Bots can share

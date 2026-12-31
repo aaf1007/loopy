@@ -14,7 +14,11 @@ import { ModelSelection } from "./modelSelection.ts";
 import { SecretReference } from "./secretReference.ts";
 
 const Id = Schema.String.check(Schema.isUUID());
-const Label = TrimmedNonEmptyString.check(Schema.isMaxLength(64), Schema.isPattern(/^[^\r\n]+$/));
+export const MAX_BOT_LABEL_LENGTH = 64;
+const Label = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(MAX_BOT_LABEL_LENGTH),
+  Schema.isPattern(/^[^\r\n]+$/),
+);
 const ToolName = TrimmedNonEmptyString.check(
   Schema.isMaxLength(128),
   Schema.isPattern(/^[a-zA-Z0-9_.-]+$/),
@@ -330,9 +334,10 @@ export type BotProfile = typeof BotProfile.Type;
 
 export const MAX_BOT_RULES_PER_SCOPE = 4;
 export const MAX_BOT_RULE_LENGTH = 600;
+export const MAX_BOT_NOTE_ALIASES = 6;
 const noteOptions = {
   use: Schema.optionalKey(Schema.Literals(["always", "relevant"])),
-  aliases: Schema.optionalKey(Schema.Array(Label).check(Schema.isMaxLength(6))),
+  aliases: Schema.optionalKey(Schema.Array(Label).check(Schema.isMaxLength(MAX_BOT_NOTE_ALIASES))),
   expiresAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
 };
 export const BotNoteMetadata = Schema.Struct({

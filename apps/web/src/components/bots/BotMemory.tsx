@@ -21,7 +21,7 @@ import { ProfileNoteDialog } from "./ProfileNoteDialog";
 import type { TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
 
-import { NoteOptions, ruleLimits, type NoteDraft } from "./NoteOptions";
+import { NoteOptions, noteAliases, noteLimits, type NoteDraft } from "./NoteOptions";
 
 export function BotMemory({
   target,
@@ -66,17 +66,18 @@ export function BotMemory({
     id === null
       ? gt("All chats with this bot")
       : (projects.find((item) => item.id === id)?.title ?? gt("Unavailable project"));
-  const remember = (note: NoteDraft) =>
+  const remember = ({ aliasText, ...note }: NoteDraft) =>
     void apply({
       action: "remember",
       ...note,
+      ...(aliasText !== undefined && { aliases: noteAliases(aliasText) }),
       text: note.text.trim(),
       sourceThreadId: document.membership ? null : (threadId ?? null),
     });
   const suggested = document.notes.filter((note) => note.status === "suggested");
   const active = document.notes.filter((note) => note.status === "active");
   const now = Date.parse(useNowMinute() + ":00Z");
-  const limits = draft && ruleLimits(draft, active, now);
+  const limits = draft && noteLimits(draft, active, now);
   const archived = document.notes.filter((note) => note.status === "archived");
   const turn = last.data?.id === document.id ? last.data : null;
   function row(note: BotNote) {
@@ -149,6 +150,7 @@ export function BotMemory({
                   text,
                   projectId,
                   version,
+                  ...(supported && note.aliases && { aliasText: note.aliases.join("\n") }),
                   ...(supported && note.use && { use: note.use }),
                 })
               }
@@ -281,6 +283,7 @@ export function BotMemory({
                 saving ||
                 !draft.text.trim() ||
                 (projectOnly && !draft.projectId) ||
+                limits?.invalidAliases ||
                 (draft.use === "always" && (limits?.full || limits?.long))
               }
               onClick={() => remember(draft)}

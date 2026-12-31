@@ -14529,5 +14529,7 @@
   "559bbaf3fec6a904": "Incluir siempre esta nota",
   "04c27322449743aa": "Cada ámbito admite hasta {limit} reglas fijas de {length} caracteres cada una.",
   "fd2564ca01ae3213": "Primero desactiva otra regla fija.",
-  "4ff2d87ec180c4ad": "Acorta esta nota o desactiva la regla fija."
+  "4ff2d87ec180c4ad": "Acorta esta nota o desactiva la regla fija.",
+  "8de2200e07dca7ab": "Alias de búsqueda",
+  "3e0882a9847fac41": "Añade hasta {limit} frases, una por línea. Cada una puede tener hasta {length} caracteres."
 }

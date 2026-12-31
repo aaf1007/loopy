@@ -14534,5 +14534,7 @@
   "559bbaf3fec6a904": "Toujours inclure cette note",
   "04c27322449743aa": "Chaque périmètre accepte jusqu’à {limit} règles permanentes de {length} caractères chacune.",
   "fd2564ca01ae3213": "Désactivez d’abord une autre règle permanente.",
-  "4ff2d87ec180c4ad": "Raccourcissez cette note ou désactivez la règle permanente."
+  "4ff2d87ec180c4ad": "Raccourcissez cette note ou désactivez la règle permanente.",
+  "8de2200e07dca7ab": "Alias de recherche",
+  "3e0882a9847fac41": "Ajoutez jusqu’à {limit} expressions, une par ligne. Chaque expression peut contenir jusqu’à {length} caractères."
 }

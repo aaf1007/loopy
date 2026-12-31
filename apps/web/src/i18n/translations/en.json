@@ -14543,5 +14543,7 @@
   "559bbaf3fec6a904": "Always include this note",
   "04c27322449743aa": "Keep up to {limit} standing rules in each scope, {length} characters each.",
   "fd2564ca01ae3213": "Turn off another standing rule first.",
-  "4ff2d87ec180c4ad": "Shorten this note or turn off the standing rule."
+  "4ff2d87ec180c4ad": "Shorten this note or turn off the standing rule.",
+  "8de2200e07dca7ab": "Search aliases",
+  "3e0882a9847fac41": "Add up to {limit} phrases, one per line. Each can be up to {length} characters."
 }

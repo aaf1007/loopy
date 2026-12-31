@@ -14541,5 +14541,7 @@
   "559bbaf3fec6a904": "Ta alltid med den här anteckningen",
   "04c27322449743aa": "Spara upp till {limit} fasta regler per område med {length} tecken per regel.",
   "fd2564ca01ae3213": "Stäng av en annan fast regel först.",
-  "4ff2d87ec180c4ad": "Korta ner anteckningen eller stäng av den fasta regeln."
+  "4ff2d87ec180c4ad": "Korta ner anteckningen eller stäng av den fasta regeln.",
+  "8de2200e07dca7ab": "Sökalias",
+  "3e0882a9847fac41": "Lägg till upp till {limit} fraser, en per rad. Varje fras får vara högst {length} tecken."
 }
