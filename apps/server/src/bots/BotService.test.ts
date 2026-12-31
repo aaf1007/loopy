@@ -78,6 +78,7 @@ it.live(
           type: "memory",
           change: {
             action: "remember",
+            use: "always",
             text: "Use three short bullets.",
             sourceThreadId: null,
             projectId: null,
@@ -88,6 +89,7 @@ it.live(
           type: "memory",
           change: {
             action: "remember",
+            aliases: ["stand up"],
             text: "Tickets use APP.",
             sourceThreadId: ThreadId.make("review"),
             projectId,
@@ -157,6 +159,13 @@ it.live(
         assert.notInclude(context, "Milestone");
         const info = yield* bots.lastTurn(local.id);
         assert.strictEqual(info?.versions.length, 2);
+        assert.deepEqual(
+          info?.matches?.map((m) => m.reason),
+          ["rule", "alias"],
+        );
+        const unrelatedPrompt = yield* prepare(local, "Review the icon");
+        assert.include(unrelatedPrompt, "Use three short bullets.");
+        assert.notInclude(unrelatedPrompt, "Tickets use APP.");
         assert.strictEqual(info?.revision, saved.revision);
         assert.include(yield* prepare(local, "Which milestone?"), "Milestone");
         for (const chat of [other, home]) {
@@ -208,7 +217,7 @@ it.live(
       const prepare = bots.prepareTurn({
         thread: chat,
         runId: RunId.make("run"),
-        query: "ticket",
+        query: "ticket prefix",
         driver: "codex",
       });
       const suggestion = { text: "Project-specific note", scope: "project" as const };

@@ -37,6 +37,7 @@ import {
   applyNoteChange,
   botContext,
   eligibleNotes,
+  memoryCandidates,
   recallNotes,
   type NoteChange,
 } from "./BotMemory.ts";
@@ -618,18 +619,18 @@ const make = Effect.gen(function* () {
     if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
     const soul = yield* store.readSoul(profile);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const candidates = memoryCandidates(eligibleNotes(profile.notes, projectId, now), input.query);
     const notes = recallNotes(
-      [
-        ...(yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId, now))),
-        ...(projectId && !profile.membership ? yield* learned.recall(profile.id, projectId) : []),
-      ],
+      yield* store.readNotes(profile.id, candidates),
       input.query,
+      projectId && !profile.membership ? yield* learned.recall(profile.id, projectId) : [],
     );
     yield* store.recordTurn(input.thread.id, {
       id: profile.id,
       revision: profile.revision,
       runId: input.runId,
       versions: notes.map((note) => note.version),
+      matches: notes.map(({ version, reason }) => ({ version, reason })),
     });
     const team =
       projectId && isCodingAgent(profile) && !profile.membership

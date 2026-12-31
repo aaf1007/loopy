@@ -543,7 +543,10 @@ export const BotWriteResult = Schema.Struct({
 });
 export type BotWriteResult = typeof BotWriteResult.Type;
 export const BotTurnQuery = Schema.Struct({ threadId: ThreadId });
+const RecallReason = Schema.Literals(["rule", "check", "keyword", "alias", "semantic"]);
+export type BotRecallReason = typeof RecallReason.Type;
 export const BotTurnInfo = Schema.Struct({
+  matches: Schema.optionalKey(Schema.Array(Schema.Struct({ version: Id, reason: RecallReason }))),
   runId: RunId,
   ...Revision,
   versions: Schema.Array(Id),

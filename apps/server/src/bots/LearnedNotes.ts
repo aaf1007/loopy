@@ -284,10 +284,7 @@ export const makeLearnedNotes = Effect.fn("LearnedNotes.make")(function* (store:
     const active = notes.filter((note) => note.status === "active" && note.projectId === projectId);
     if (!active.length) return [];
     const now = yield* access(botId, projectId);
-    return yield* texts(
-      botId,
-      active.filter((note) => isCurrent(note, now?.access)),
-    );
+    return yield* texts(botId, active.filter((note) => isCurrent(note, now?.access)).slice(0, 4));
   });
   return {
     read,

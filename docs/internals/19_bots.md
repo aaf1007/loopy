@@ -157,10 +157,12 @@ because the host cannot assume that an interrupted write left the file unchanged
 
 At each new turn the [bot service](../../apps/server/src/bots/BotService.ts) resolves the
 current profile and checks that it’s enabled. A disabled bot keeps its history and ID.
-The host filters active notes by bot and exact project **before** reading or ranking their
-text. [Recall](../../apps/server/src/bots/BotMemory.ts) favors keyword matches, allows short
-notes without a match and requires overlap for longer notes. A fixed budget limits how much
-context crosses the provider boundary. No Home transcript or background learner is involved.
+The host checks ownership, project scope, approval and expiry **before** reading a note.
+Only standing rules bypass relevance. They have separate personal and project budgets so
+a long list of personal notes cannot crowd out a project rule. [Recall](../../apps/server/src/bots/BotMemory.ts)
+bounds file reads and reserves space for matches in both scopes. Reviewed checks have their
+own access test. Turn receipts keep version IDs and selection reasons without copying the
+question or the note text.
 
 The selected adapter receives fresh context on each turn. An existing provider session can
 still contain the old instructions in its history. Supply the current revision explicitly

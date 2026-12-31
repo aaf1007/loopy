@@ -7,6 +7,7 @@ import {
   type BotMemoryChange,
   type BotNote,
   type BotNoteMetadata,
+  type BotRecallReason,
   type BotProfile,
   type ProjectId,
 } from "@t3tools/contracts";
@@ -143,42 +144,104 @@ export function eligibleNotes(
   );
 }
 
-const terms = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}_-]{3,}/gu) ?? []);
-const common = new Set([
-  "the",
-  "and",
-  "for",
-  "this",
-  "that",
-  "with",
-  "from",
-  "can",
-  "how",
-  "what",
-  "are",
-  "you",
-  "about",
-  "have",
-  "please",
-]);
-export function recallNotes(notes: readonly BotNote[], query: string): readonly BotNote[] {
-  const keywords = terms(query);
-  const ranked = notes
-    .map((note) => {
+const stopWords = new Set(
+  "about after also an and any are as at be by can could did do does for from give had has have he help her him his how if in into is it its just many me more my no now of on or our out please she should show so tell than that the their them then there these they this to up us use want was we were what when where which who why will with would you your".split(
+    " ",
+  ),
+);
+const terminology = new Map(
+  Object.entries({
+    auth: "authentication",
+    login: "authentication",
+    signin: "authentication",
+    db: "database",
+    repo: "repository",
+    docs: "documentation",
+    config: "configuration",
+    env: "environment",
+    deps: "dependencies",
+    js: "javascript",
+    ts: "typescript",
+    pr: "pullrequest",
+  }),
+);
+
+function phrase(text: string) {
+  return (
+    text
+      .normalize("NFKC")
+      .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+      .toLowerCase()
+      .replace(/\b(java|type) script\b/gu, "$1script")
+      .replace(/\b(sign|log)[\s-]in\b/gu, "signin")
+      .replace(/\bpull[\s-]request\b/gu, "pullrequest")
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function terms(text: string) {
+  return new Set(
+    phrase(text)
+      .filter(
+        (token) =>
+          !stopWords.has(token) && (token.length >= 2 || /[^\p{Script=Latin}\d]/u.test(token)),
+      )
+      .map((word) => {
+        const mapped = terminology.get(word) ?? word;
+        return mapped.length > 4 && /[^siu]s$/u.test(mapped) ? mapped.slice(0, -1) : mapped;
+      }),
+  );
+}
+
+function matchesAlias(note: BotNoteMetadata, query: string) {
+  return note.aliases?.some((alias) => {
+    const key = phrase(alias).join(" ");
+    return key && query.includes(" " + key + " ");
+  });
+}
+
+export function memoryCandidates(notes: readonly BotNoteMetadata[], query: string) {
+  const text = " " + phrase(query.slice(0, 4000)).join(" ") + " ";
+  const rules = notes.filter((note) => note.use === "always");
+  const others = notes.filter((note) => note.use !== "always");
+  const matched = others.filter((note) => matchesAlias(note, text));
+  const personal = others.filter((note) => !note.projectId).slice(0, 48);
+  const project = others.filter((note) => note.projectId).slice(0, 48);
+  const candidates = new Set([...matched, ...personal, ...project, ...others]);
+  return [...rules, ...[...candidates].slice(0, 96)];
+}
+
+export function recallNotes(
+  notes: readonly BotNote[],
+  query: string,
+  checks: readonly BotNote[] = [],
+) {
+  const text = " " + phrase(query.slice(0, 4000)).join(" ") + " ";
+  const keywords = terms(text);
+  const matched = notes
+    .flatMap<{ note: BotNote; score: number; reason: BotRecallReason }>((note) => {
+      if (note.use === "always") return [];
+      if (matchesAlias(note, text)) return [{ note, score: Infinity, reason: "alias" as const }];
       const words = terms(note.text);
       let score = 0;
-      for (const keyword of keywords) if (!common.has(keyword) && words.has(keyword)) score++;
-      return { note, score };
+      for (const keyword of keywords) if (words.has(keyword)) score++;
+      return score ? [{ note, score, reason: "keyword" as const }] : [];
     })
-    .filter(({ note, score }) => note.text.length <= 600 || score > 0)
     .sort((a, b) => b.score - a.score);
+  const strongest = matched.find((item) => item.reason === "keyword")?.score ?? 0;
+  const ranked = [
+    ...notes
+      .filter((note) => note.use === "always")
+      .map((note) => ({ note, reason: "rule" as const })),
+    ...checks.slice(0, 4).map((note) => ({ note, reason: "check" as const })),
+    ...matched.filter((item) => item.score >= strongest / 2).slice(0, 6),
+  ];
   let remaining = 12_000;
-  const selected: BotNote[] = [];
-  for (const { note } of ranked) {
-    if (selected.length >= 24) break;
+  const selected: Array<BotNote & { reason: BotRecallReason }> = [];
+  for (const { note, reason } of ranked) {
     if (note.text.length > remaining) continue;
     remaining -= note.text.length;
-    selected.push(note);
+    selected.push({ ...note, reason });
   }
   return selected;
 }
