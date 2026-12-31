@@ -546,6 +546,35 @@ describe("MessagesTimeline work rows", () => {
 });
 
 describe("MessagesTimeline messages", () => {
+  it("keeps narrow messenger replies compact without losing their actions", async () => {
+    setup({});
+    const reply = message("The preview skips hidden tracks. Export was using all of them.", {
+      role: "assistant",
+    });
+    await using screen = await renderElement(
+      <div data-messenger="shell" className="flex min-h-0 flex-1">
+        <div
+          data-chat-column=""
+          data-bot-chat=""
+          data-conversation-layout=""
+          style={{ width: 480, display: "flex", flexDirection: "column" }}
+        >
+          <MessagesTimeline {...baseProps()} conversationLayout timelineEntries={[reply]} />
+        </div>
+      </div>,
+    );
+    await vi.waitFor(() => {
+      const bubble = screen.container.querySelector<HTMLElement>("[data-chat-reply]")!;
+      const row = bubble.parentElement!;
+      expect(
+        row.getBoundingClientRect().height - bubble.getBoundingClientRect().height,
+      ).toBeCloseTo(14, 0);
+    });
+    const more = screen.button("Message actions");
+    expect(more.getBoundingClientRect().width).toBeGreaterThan(0);
+    await click(more);
+    await expect.element(page.getByRole("button", { name: "Copy message" })).toBeVisible();
+  });
   it("settles when equally long messages have very different rendered heights", async () => {
     const props = baseProps();
     const tall = message("a\n\n".repeat(6000), { role: "assistant" }, "tall");

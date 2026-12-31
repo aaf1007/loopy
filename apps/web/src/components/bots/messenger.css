@@ -566,6 +566,22 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       > :first-child:not([data-chat-reply]) {
         flex-basis: 100%;
       }
+      .chat-reply-actions:has(.chat-reply-more) {
+        container: reply-actions / inline-size;
+        flex: 1 1 0;
+        min-width: 32px;
+        &:has([data-popup-open]) {
+          opacity: 1;
+        }
+      }
+      @container reply-actions (width < 190px) {
+        .chat-reply-inline {
+          display: none;
+        }
+        .chat-reply-more {
+          display: inline-flex;
+        }
+      }
     }
   }
   @container messenger (width < 590px) {

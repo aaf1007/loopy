@@ -6,11 +6,12 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { EllipsisIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { BotBadge } from "../bots/BotAvatar";
 import { Button } from "../ui/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
@@ -229,18 +230,9 @@ function AssistantMessageMeta({
 }) {
   const ctx = use(TimelineRowCtx);
   const m = useMessages();
-
-  return (
-    <div
-      className={cn(
-        (!projectedItem || projectedItem.item.status === "completed") && "chat-reply-actions",
-        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
-          ? "opacity-100 pointer-fine:in-data-bot-chat:opacity-0 pointer-fine:in-data-bot-chat:focus-within:opacity-100 pointer-fine:in-data-bot-chat:group-hover/assistant:opacity-100"
-          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
-        className,
-      )}
-    >
+  const gt = useGT();
+  const actions = (
+    <>
       {projectedItem && projectedItem.item.status !== "completed" ? (
         <AssistantStatusBadge status={projectedItem.item.status} />
       ) : null}
@@ -270,6 +262,35 @@ function AssistantMessageMeta({
             {formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
           </TooltipPopup>
         </Tooltip>
+      )}
+    </>
+  );
+  return (
+    <div
+      className={cn(
+        (!projectedItem || projectedItem.item.status === "completed") && "chat-reply-actions",
+        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
+        alwaysVisible
+          ? "opacity-100 pointer-fine:in-data-bot-chat:opacity-0 pointer-fine:in-data-bot-chat:focus-within:opacity-100 pointer-fine:in-data-bot-chat:group-hover/assistant:opacity-100"
+          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
+        className,
+      )}
+    >
+      <div className="chat-reply-inline contents">{actions}</div>
+      {ctx.conversationLayout && !alwaysVisible && (
+        <span className="chat-reply-more hidden">
+          <Popover>
+            <PopoverTrigger
+              aria-label={gt("Message actions")}
+              render={<Button variant="ghost" size="icon-sm" />}
+            >
+              <EllipsisIcon size={16} />
+            </PopoverTrigger>
+            <PopoverPopup side="top" align="end" padding="compact">
+              <div className="flex items-center gap-2">{actions}</div>
+            </PopoverPopup>
+          </Popover>
+        </span>
       )}
     </div>
   );
