@@ -14558,5 +14558,6 @@
   "1cd30f636889d2e1": "O {runner} registrou testes bem-sucedidos em três conversas",
   "53be0717c393b3de": "Conversa {number} · {count} passaram · {date}",
   "ceae125830553b89": "Ao salvar, a orientação valerá para trabalhos futuros neste projeto. Nenhuma nova permissão será concedida.",
-  "b9e4cc9f654f85fd": "Editar memória"
+  "b9e4cc9f654f85fd": "Editar memória",
+  "e2d6c07c2994becf": "Aliases e validade"
 }

@@ -7,11 +7,11 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { toDateTimeLocalValue } from "~/lib/dateTimeLocal";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { Switch } from "../ui/switch";
+import { MessengerSwitch } from "./MessengerSwitch";
 import { Textarea } from "../ui/textarea";
 
 export type NoteDraft = {
@@ -78,82 +78,88 @@ export function NoteOptions({
 }) {
   const id = useId();
   const gt = useGT();
+  const [expanded, setExpanded] = useState(() => !!(draft.aliasText || draft.expiry?.value));
   const always = draft.use === "always";
   const { full, long } = limits;
   return (
     <>
-      <div className="space-y-1">
-        <Label htmlFor={id + "-aliases"}>{gt("Search aliases")}</Label>
-        <Textarea
-          id={id + "-aliases"}
-          rows={2}
-          value={draft.aliasText ?? ""}
-          aria-invalid={limits.invalidAliases}
-          aria-describedby={id + "-alias-hint"}
-          onChange={(event) => change({ ...draft, aliasText: event.target.value })}
-        />
-        <p
-          id={id + "-alias-hint"}
-          className={
-            limits.invalidAliases
-              ? "text-xs text-destructive-foreground"
-              : "text-xs text-muted-foreground"
-          }
-        >
-          {gt("Add up to {limit} phrases, one per line. Each can be up to {length} characters.", {
-            limit: MAX_BOT_NOTE_ALIASES,
-            length: MAX_BOT_LABEL_LENGTH,
-          })}
+      <MessengerSwitch
+        label={gt("Always include this note")}
+        detail={gt("Keep up to {limit} standing rules in each scope, {length} characters each.", {
+          limit: MAX_BOT_RULES_PER_SCOPE,
+          length: MAX_BOT_RULE_LENGTH,
+        })}
+        checked={always}
+        disabled={!always && (full || long)}
+        change={(checked) => change({ ...draft, use: checked ? "always" : "relevant" })}
+      />
+      {always && (full || long) && (
+        <p role="alert" className="text-xs text-warning-foreground">
+          {full
+            ? gt("Turn off another standing rule first.")
+            : gt("Shorten this note or turn off the standing rule.")}
         </p>
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor={id + "-expiry"}>{gt("Expires at (local time, optional)")}</Label>
-        <Input
-          id={id + "-expiry"}
-          type="datetime-local"
-          value={draft.expiry?.value ?? ""}
-          aria-invalid={limits.invalidExpiry}
-          onChange={(event) =>
-            change({
-              ...draft,
-              expiry: {
-                value: event.currentTarget.value,
-                incomplete: event.currentTarget.validity.badInput,
-              },
-            })
-          }
-        />
-        {limits.invalidExpiry && (
-          <p role="alert" className="text-xs text-destructive-foreground">
-            {gt("Choose a future time or clear the date.")}
-          </p>
-        )}
-      </div>
-      <div className="flex items-start gap-2 py-1">
-        <div className="min-w-0 flex-1 space-y-1">
-          <Label htmlFor={id}>{gt("Always include this note")}</Label>
-          <p className="text-xs text-muted-foreground" id={id + "-hint"}>
-            {gt("Keep up to {limit} standing rules in each scope, {length} characters each.", {
-              limit: MAX_BOT_RULES_PER_SCOPE,
-              length: MAX_BOT_RULE_LENGTH,
-            })}
-          </p>
-          {always && (full || long) && (
-            <p role="alert" className="text-xs text-warning-foreground">
-              {full
-                ? gt("Turn off another standing rule first.")
-                : gt("Shorten this note or turn off the standing rule.")}
+      )}
+      <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+        <summary
+          aria-invalid={!!(limits.invalidAliases || limits.invalidExpiry)}
+          className="cursor-pointer text-caption font-medium aria-invalid:text-destructive-foreground"
+        >
+          {gt("Aliases and expiration")}
+        </summary>
+        <div className="space-y-3 pt-3">
+          <div className="space-y-1">
+            <Label htmlFor={id + "-aliases"}>{gt("Search aliases")}</Label>
+            <Textarea
+              id={id + "-aliases"}
+              rows={2}
+              value={draft.aliasText ?? ""}
+              aria-invalid={limits.invalidAliases}
+              aria-describedby={id + "-alias-hint"}
+              onChange={(event) => change({ ...draft, aliasText: event.target.value })}
+            />
+            <p
+              id={id + "-alias-hint"}
+              className={
+                limits.invalidAliases
+                  ? "text-xs text-destructive-foreground"
+                  : "text-xs text-muted-foreground"
+              }
+            >
+              {gt(
+                "Add up to {limit} phrases, one per line. Each can be up to {length} characters.",
+                {
+                  limit: MAX_BOT_NOTE_ALIASES,
+                  length: MAX_BOT_LABEL_LENGTH,
+                },
+              )}
             </p>
-          )}
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={id + "-expiry"}>{gt("Expires at (local time, optional)")}</Label>
+            <Input
+              id={id + "-expiry"}
+              type="datetime-local"
+              value={draft.expiry?.value ?? ""}
+              aria-invalid={limits.invalidExpiry}
+              onChange={(event) =>
+                change({
+                  ...draft,
+                  expiry: {
+                    value: event.currentTarget.value,
+                    incomplete: event.currentTarget.validity.badInput,
+                  },
+                })
+              }
+            />
+            {limits.invalidExpiry && (
+              <p role="alert" className="text-xs text-destructive-foreground">
+                {gt("Choose a future time or clear the date.")}
+              </p>
+            )}
+          </div>
         </div>
-        <Switch
-          id={id}
-          aria-describedby={id + "-hint"}
-          checked={always}
-          disabled={!always && (full || long)}
-          onCheckedChange={(checked) => change({ ...draft, use: checked ? "always" : "relevant" })}
-        />
-      </div>
+      </details>
     </>
   );
 }

@@ -14558,5 +14558,6 @@
   "1cd30f636889d2e1": "{runner} a signalé des tests réussis dans trois discussions",
   "53be0717c393b3de": "Discussion {number} · {count} réussis · {date}",
   "ceae125830553b89": "Une fois enregistrée, cette note guidera le travail à venir dans ce projet. Elle n’accorde aucune autorisation supplémentaire.",
-  "b9e4cc9f654f85fd": "Modifier le souvenir"
+  "b9e4cc9f654f85fd": "Modifier le souvenir",
+  "e2d6c07c2994becf": "Alias et expiration"
 }
