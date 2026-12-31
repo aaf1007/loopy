@@ -296,7 +296,9 @@ Use your own MCP server when Jira requires your company’s sign-in flow. The se
 already know how to sign in on the selected host. Loopy can pass credentials by
 [secret reference](./secrets.md#use-a-secret-reference).
 
-1. Open Scout’s **Connectors** and choose **Add MCP server**. Give the server a name.
+1. In Scout’s chat, choose **Manage apps** and **Jira**, then **Add MCP server**.
+   Give the server a name that identifies the account. If you started in **Connectors**,
+   pick **Jira** under **App** so it appears in the same place.
 2. Pick the transport your server supports.
 
    - **Local command** runs on the host. Enter the executable and put each argument on
@@ -319,7 +321,11 @@ Tools configured directly in your provider are independent of these settings.
 
 ## Change or revoke access
 
-- To revoke one tool for Scout, deselect it and save the bot. Other bots keep their grants.
+- Open **Manage apps**, choose the app, and check the host and server name. If you have
+  multiple servers for the same app, switch between them using the server name. Select
+  the tools Scout can use and choose **Save access**. Enabled tools can run without
+  another prompt. Turn off all the tools and confirm removal to revoke access to that
+  server for Scout. Other bots and servers keep their grants.
 - To replace a command, endpoint or credential reference, edit and save the server.
   Review and grant its tools again for each bot. **Disconnect for all bots** removes the
   server from this host.

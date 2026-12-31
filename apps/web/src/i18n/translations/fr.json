@@ -14467,5 +14467,9 @@
       }
     }
   ],
-  "8808e58b7f6af57b": "Gérer les applications"
+  "8808e58b7f6af57b": "Gérer les applications",
+  "6daca31bbd263902": "Aucun outil disponible",
+  "7793f796f7db12fa": "Connectez un serveur, puis choisissez les outils à autoriser. Leur utilisation nécessite Codex ou Claude Code.",
+  "12e8a7c288cc4b55": "Seul l’accès de {name} est modifié. Les outils activés peuvent s’exécuter sans autre confirmation.",
+  "503403e2045e503e": "Enregistrer les droits"
 }

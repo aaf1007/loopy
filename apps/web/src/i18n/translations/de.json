@@ -14467,5 +14467,9 @@
       }
     }
   ],
-  "8808e58b7f6af57b": "Apps verwalten"
+  "8808e58b7f6af57b": "Apps verwalten",
+  "6daca31bbd263902": "Keine Werkzeuge verfügbar",
+  "7793f796f7db12fa": "Verbinde einen Server und wähle dann die erlaubten Werkzeuge aus. Dafür brauchst du Codex oder Claude Code.",
+  "12e8a7c288cc4b55": "Die Änderung gilt nur für {name}. Aktivierte Werkzeuge können ohne weitere Bestätigung ausgeführt werden.",
+  "503403e2045e503e": "Zugriff speichern"
 }

@@ -2,6 +2,10 @@ import type { BotConnectorApp, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { CircleCheckIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { AppHeader } from "./AppHeader";
+import { AppToolAccess } from "./AppToolAccess";
 import { DialogPopup, DialogTitle } from "../ui/dialog";
 import { type AppId, AppMark } from "./AppMark";
 import { BotAvatar } from "./BotAvatar";
@@ -31,6 +35,22 @@ export function AppCatalog({
   const bot = data?.bots.find((bot) => bot.id === botId && bot.enabled);
   const brief = useBriefAccess(environmentId, "profile");
   const grants = googleSourcesFor(brief.access, botId);
+  const supportsApps = brief.host?.serverConfig?.environment.capabilities.botConnectorApps;
+  const servers = supportsApps && data ? data.connectors.filter((server) => server.app) : [];
+  const details = useEnvironmentQuery(
+    servers.length && bot && manage
+      ? serverEnvironment.botsGet({ environmentId, input: { id: bot.id } })
+      : null,
+  );
+  const profile =
+    !details.error &&
+    details.isSuccess &&
+    details.data?.enabled &&
+    !details.data.membership &&
+    details.data.id === bot?.id &&
+    details.data.revision === bot.revision
+      ? details.data
+      : null;
   const apps = [
     { id: "gmail", name: "Gmail", tip: gt("Summarize mail and draft replies."), kind: "mail" },
     { id: "calendar", name: "Google Calendar", tip: gt("See what’s coming up."), kind: "calendar" },
@@ -72,22 +92,48 @@ export function AppCatalog({
     );
   }
   if (app) {
-    const canAdd =
-      !("kind" in app) && brief.host?.serverConfig?.environment.capabilities.botConnectorApps;
+    const canAdd = !("kind" in app) && supportsApps;
+    const matching = servers.filter((server) => server.app === app.id);
+    if (canAdd && matching.length)
+      return (
+        <AppToolAccess
+          key={JSON.stringify([environmentId, bot.id, bot.revision, app.id])}
+          app={app}
+          profile={profile}
+          failed={!!details.error}
+          environmentId={environmentId}
+          servers={matching}
+          host={host}
+          add={() => connectors(app.id)}
+          back={() => select(null)}
+        />
+      );
     return (
-      <DialogPopup variant="messenger" data-chat-settings>
+      <DialogPopup variant="messenger" data-chat-settings data-app-access>
         <DialogTitle>{gt("App access")}</DialogTitle>
         <div className="messenger-dialog-body">
-          <div className="flex flex-col items-center text-center">
-            <AppMark app={app.id} size={36} />
-            <h2 className="mt-2 text-lg font-semibold tracking-tight">{app.name}</h2>
-            <p className="messenger-note mt-1 mb-1.75">{app.tip}</p>
+          <div className="flex flex-col gap-3">
+            <AppHeader {...app} />
+            <div className="messenger-field wrap-anywhere">
+              {gt("MCP servers")} · {host}
+              <div className="mt-1.5 flex min-h-10 items-center rounded-xl bg-(--chat-field) px-3 text-sm font-normal">
+                {gt("Not connected")}
+              </div>
+            </div>
+            <div>
+              <p className="mt-0.75 mb-1.75 px-2.5 text-xs font-semibold text-(--chat-faint)">
+                {gt("Permissions for {name}", { name: bot.name })}
+              </p>
+              <div className="profile-card">
+                <p className="px-2.5 py-2.5">{gt("No tools available")}</p>
+              </div>
+            </div>
+            <p className="messenger-note">
+              {gt(
+                "Connect a server, then choose which tools to allow. Tool access requires Codex or Claude Code.",
+              )}
+            </p>
           </div>
-          <p className="messenger-note mt-3">
-            {gt(
-              "Choose which tools this bot can use with Codex or Claude Code. Save the bot to apply access.",
-            )}
-          </p>
           <div className="messenger-actions">
             <button type="button" onClick={() => select(null)}>
               {gt("Back")}
@@ -129,13 +175,22 @@ export function AppCatalog({
             onChange={(event) => setQuery(event.currentTarget.value)}
             aria-label={gt("Search apps or tasks")}
             placeholder={gt("Search apps or tasks")}
-            className="min-w-0 flex-1 outline-none placeholder:text-(--chat-faint)"
+            className="min-w-0 flex-1 outline-hidden placeholder:text-(--chat-faint)"
           />
         </label>
         <div className="grid grid-cols-1 gap-x-3.25 gap-y-2.5 @min-[34rem]/catalog:grid-cols-2">
           {results.map((item) => {
             const { id, name, tip } = item;
-            const connected = "kind" in item && grants.some((grant) => grant.kind === item.kind);
+            const connected =
+              "kind" in item
+                ? grants.some((grant) => grant.kind === item.kind)
+                : servers.some(
+                    (server) =>
+                      server.app === id &&
+                      profile?.grants.some(
+                        (grant) => grant.id === server.id && grant.revision === server.revision,
+                      ),
+                  );
             return (
               <button
                 type="button"
@@ -148,7 +203,7 @@ export function AppCatalog({
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <strong>{name}</strong>
                   <span className="mt-0.5 block text-xs text-(--chat-faint)">
-                    {connected ? gt("Read only") : tip}
+                    {connected ? ("kind" in item ? gt("Read only") : gt("Review access")) : tip}
                   </span>
                 </span>
                 {connected ? (

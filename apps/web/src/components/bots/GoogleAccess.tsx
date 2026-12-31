@@ -11,7 +11,7 @@ import { useState } from "react";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { DialogPopup, DialogTitle } from "../ui/dialog";
-import { AppMark } from "./AppMark";
+import { AppHeader } from "./AppHeader";
 import { MessengerSwitch } from "./MessengerSwitch";
 
 type Props = {
@@ -73,13 +73,11 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
       <DialogTitle>{gt("App access")}</DialogTitle>
       <div className="messenger-dialog-body">
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col items-center text-center">
-            <AppMark app={mail ? "gmail" : "calendar"} size={36} />
-            <h2 className="mt-2 font-semibold tracking-tight">{label}</h2>
-            <p className="messenger-note mt-1 mb-1.75">
-              {mail ? gt("Summarize mail and draft replies.") : gt("See what’s coming up.")}
-            </p>
-          </div>
+          <AppHeader
+            id={mail ? "gmail" : "calendar"}
+            name={label}
+            tip={mail ? gt("Summarize mail and draft replies.") : gt("See what’s coming up.")}
+          />
           <div className="messenger-field wrap-anywhere">
             {gt("Account")} · Codex · {host}
             <button

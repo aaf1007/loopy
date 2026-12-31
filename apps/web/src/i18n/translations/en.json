@@ -14476,5 +14476,9 @@
       }
     }
   ],
-  "8808e58b7f6af57b": "Manage apps"
+  "8808e58b7f6af57b": "Manage apps",
+  "6daca31bbd263902": "No tools available",
+  "7793f796f7db12fa": "Connect a server, then choose which tools to allow. Tool access requires Codex or Claude Code.",
+  "12e8a7c288cc4b55": "This changes access for {name} only. Enabled tools may run without further approval.",
+  "503403e2045e503e": "Save access"
 }

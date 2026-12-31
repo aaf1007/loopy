@@ -14467,5 +14467,9 @@
       }
     }
   ],
-  "8808e58b7f6af57b": "Gerenciar apps"
+  "8808e58b7f6af57b": "Gerenciar apps",
+  "6daca31bbd263902": "Nenhuma ferramenta disponível",
+  "7793f796f7db12fa": "Conecte um servidor e escolha as ferramentas que quer permitir. Para usá-las, é preciso ter o Codex ou o Claude Code.",
+  "12e8a7c288cc4b55": "A mudança vale apenas para {name}. As ferramentas ativadas podem ser executadas sem nova aprovação.",
+  "503403e2045e503e": "Salvar permissões"
 }

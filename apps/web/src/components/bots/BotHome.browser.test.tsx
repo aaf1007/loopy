@@ -374,6 +374,70 @@ it("links an explicitly tested app server without granting any of its tools", as
   expect(app.router.state.location.pathname).toBe(homePath);
 });
 
+it("reviews tools on the chosen server without inheriting another account’s access", async () => {
+  const bot = { ...scout(home.id), toolCount: 1 };
+  const team = { id: "5622a56f-1f9e-4be4-9bdd-3501a066f83b", revision: 3 };
+  const personal = { id: "eb35fb3a-d29f-47af-ba33-ad198f2e3421", revision: 1 };
+  const connectors = [
+    { ...personal, name: "Personal", type: "http" as const, app: "jira" as const },
+    { ...team, name: "Team", type: "http" as const, app: "jira" as const },
+  ];
+  using _environment = installFakeEnvironment([home], {
+    bots: { bots: [bot], connectors },
+    botProjectChats: true,
+    botConnectorApps: true,
+  });
+  using _read = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({
+      ...bot,
+      soul: "Plan",
+      notes: [],
+      memoryMode: "manual" as const,
+      grants: [{ ...team, tools: ["search"] }],
+    }),
+  );
+  using _server = answerRpc(WS_METHODS.botsGetConnector, ({ id }: { id: string }) =>
+    Effect.succeed({
+      ...connectors.find((server) => server.id === id)!,
+      connection: { type: "http" as const, url: "https://issues.example.invalid/mcp", secrets: [] },
+      tools: [
+        { name: "search", description: "Find issues", inputSchema: {} },
+        { name: "update", description: "Update an issue", inputSchema: {} },
+      ],
+    }),
+  );
+  const writes: BotWrite[] = [];
+  using _write = answerRpc(WS_METHODS.botsWrite, (value: BotWrite) => {
+    writes.push(value);
+    return Effect.succeed({ id: bot.id, revision: 2 });
+  });
+  await using app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Manage apps").click();
+  await button("Jira · Review access").click();
+  const search = page.getByRole("switch", { name: "search" });
+  const update = page.getByRole("switch", { name: "update" });
+  await expect.element(search).toBeChecked();
+  await expect.element(update).not.toBeChecked();
+  await search.click();
+  await expect.element(button("Remove Jira for Jira Scout")).toBeEnabled();
+  await update.click();
+  await button("Team").click();
+  await page.getByRole("menuitem", { name: "Personal" }).click();
+  await expect.element(button("Personal")).toBeVisible();
+  await expect.element(search).not.toBeChecked();
+  await expect.element(update).not.toBeChecked();
+  await expect.element(button("Save access")).toBeDisabled();
+  expect(writes).toEqual([]);
+  await search.click();
+  await button("Save access").click();
+  await expect.element(button("Jira · Review access")).toBeVisible();
+  expect(writes).toEqual([
+    { type: "appTools", id: bot.id, revision: 1, connector: personal, tools: ["search"] },
+  ]);
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("searches available apps by task and grants one account to this chat’s bot", async () => {
   using _environment = installFakeEnvironment([home], {
     botProjectChats: true,

@@ -14462,5 +14462,9 @@
       }
     }
   ],
-  "8808e58b7f6af57b": "Gestionar apps"
+  "8808e58b7f6af57b": "Gestionar apps",
+  "6daca31bbd263902": "No hay herramientas disponibles",
+  "7793f796f7db12fa": "Conecta un servidor y elige las herramientas que quieras permitir. Para usarlas se necesita Codex o Claude Code.",
+  "12e8a7c288cc4b55": "El cambio solo afecta a {name}. Las herramientas habilitadas pueden ejecutarse sin pedir más permisos.",
+  "503403e2045e503e": "Guardar permisos"
 }
