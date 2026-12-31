@@ -642,6 +642,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     flex-direction: row;
     align-items: center;
   }
+  [data-weekday-results] > div > .team-calls {
+    margin-block-end: 9px;
+  }
   [data-brief-entry] {
     line-height: 1.48;
     strong {

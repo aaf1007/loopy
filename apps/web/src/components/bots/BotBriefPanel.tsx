@@ -313,7 +313,8 @@ function Brief({
   return (
     <section
       aria-label={gt("Morning brief")}
-      className="my-2 min-w-0"
+      className={weekday ? "min-w-0" : "my-2 min-w-0"}
+      data-weekday-results={weekday ? "" : undefined}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();

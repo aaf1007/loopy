@@ -261,6 +261,8 @@ export function BriefReply({
         ? when(entry)
         : date(entry.at);
   const preview = inline && source && !missing && !source.sample ? source : undefined;
+  const editor = isMail && !receipt && !review && !discarded;
+  const inlineAccount = preview && editor && !entry.meeting;
   return (
     <details
       data-brief-entry={preview ? "" : undefined}
@@ -303,7 +305,7 @@ export function BriefReply({
         </summary>
       )}
       <div className="mt-2 space-y-2">
-        {preview && (
+        {preview && !inlineAccount && (
           <p className="text-xs text-muted-foreground">
             <bdi>{preview.account}</bdi> · {when(entry)}
           </p>
@@ -361,11 +363,15 @@ export function BriefReply({
             />
           </div>
         )}
-        {isMail && !receipt && !review && !discarded && (
+        {editor && (
           <>
             <label className="block text-xs font-medium">
               {gt("Private reply")}
+              {inlineAccount && (
+                <bdi className="ms-2 font-normal text-(--chat-faint)">{preview.account}</bdi>
+              )}
               <Textarea
+                aria-label={gt("Private reply")}
                 size="sm"
                 rows={3}
                 disabled={saving}
