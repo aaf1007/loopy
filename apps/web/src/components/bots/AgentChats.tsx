@@ -186,7 +186,7 @@ function ChatRow({
           : "text-sidebar-foreground/80",
       )}
     >
-      {chat.draftId ? (
+      {chat.draftId && prompt ? (
         <PencilLineIcon
           className="size-3.5 shrink-0 text-sidebar-muted-foreground"
           aria-label={gt("Draft")}
