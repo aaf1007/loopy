@@ -101,7 +101,9 @@ export function MeetLoopy({
         }));
       if (!bot) return;
       if (firstRun) await completeOnboarding();
-      await open(existing ?? { id: bot.id, homeThreadId: null, modelSelection });
+      await open(existing ?? { id: bot.id, homeThreadId: null, modelSelection }, {
+        showProfile: !existing && window.matchMedia("(min-width: 930px)").matches,
+      });
     } catch {
       setError(gt("Couldn’t open the chat. Try again."));
     } finally {

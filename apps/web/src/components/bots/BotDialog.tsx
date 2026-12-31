@@ -94,7 +94,13 @@ export default function BotDialog({ target: requested, close }: Props) {
     host?.scratchWorkspaceRoot &&
     host.environment.capabilities.botProjectChats
   )
-    return <CreateAssistant environmentId={environmentId} close={close} />;
+    return (
+      <CreateAssistant
+        environmentId={environmentId}
+        close={close}
+        initialCoding={!!target.createAgent}
+      />
+    );
   return (
     <Dialog
       open

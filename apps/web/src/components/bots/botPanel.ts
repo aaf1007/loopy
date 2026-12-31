@@ -1,4 +1,10 @@
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  isCodingAgent,
+  type BotDirectory,
+  type EnvironmentId,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import type { DraftId } from "~/composerDraftStore";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -29,6 +35,7 @@ export type BotPanel = {
   environmentId: EnvironmentId;
   botId?: string;
   newChatFor?: string;
+  createAgent?: boolean;
   teamFor?: string;
   memberOf?: string;
   docked?: boolean;
@@ -58,6 +65,13 @@ export function openChatList(mode: "activity" | "search" | null) {
 }
 
 export const botPanelAtom = Atom.make<BotPanel | null>(null).pipe(Atom.withLabel("bot-panel"));
+
+export function startCodingProject(environmentId: EnvironmentId, directory: BotDirectory) {
+  const agent = directory.bots.find((bot) => bot.enabled && isCodingAgent(bot));
+  openBotPanel(
+    agent ? { environmentId, newChatFor: agent.id } : { environmentId, createAgent: true },
+  );
+}
 
 export function openBotPanel(target: BotPanel | null): void {
   if (target?.newChatFor) showProjects(false);

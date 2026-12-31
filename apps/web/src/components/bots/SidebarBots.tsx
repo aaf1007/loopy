@@ -388,7 +388,7 @@ function SidebarBot({
                 ) : (
                   <span className="truncate text-xs text-sidebar-muted-foreground">
                     {bot.starter === "loopy"
-                      ? gt("Brief me")
+                      ? gt("Start a conversation")
                       : coding || bot.starter === "bolt"
                         ? gt("Coding agent")
                         : gt("Ask {name}…", { name: bot.name })}

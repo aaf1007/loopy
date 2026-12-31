@@ -13,6 +13,7 @@ import {
 import { useGT } from "gt-react";
 import {
   UsersIcon,
+  CodeXmlIcon,
   PlugIcon,
   ImageIcon,
   NotebookPenIcon,
@@ -32,7 +33,7 @@ import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { HomeActions } from "./HomeActions";
-import { openBotPanel } from "./botPanel";
+import { openBotPanel, startCodingProject } from "./botPanel";
 import { useBots } from "./useBots";
 import { requestFix } from "./usePrivateFix";
 
@@ -170,6 +171,12 @@ export function ProjectComposerTools({
                   : gt("Team")}
               </MenuItem>
             )}
+          {project.personal && lead && data && capabilities?.botProjectChats && (
+            <MenuItem onClick={() => startCodingProject(environmentId, data)}>
+              <CodeXmlIcon />
+              {gt("Start a coding project")}
+            </MenuItem>
+          )}
           {project.personal && lead && (
             <>
               <MenuItem

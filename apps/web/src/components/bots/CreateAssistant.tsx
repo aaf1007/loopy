@@ -13,16 +13,18 @@ import { useBotWrite, useOpenBotHome } from "./useBots";
 
 export function CreateAssistant({
   environmentId,
+  initialCoding,
   close,
 }: {
   environmentId: EnvironmentId;
+  initialCoding: boolean;
   close: () => void;
 }) {
   const gt = useGT();
   const write = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const target = useAgentProject(environmentId);
-  const [coding, setCoding] = useState(false);
+  const [coding, setCoding] = useState(initialCoding);
   const [projectStep, setProjectStep] = useState(false);
   const [name, setName] = useState("");
   const [soul, setSoul] = useState("");

@@ -630,6 +630,39 @@ it("opens the compact project workspace from a coding chat and restores the head
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
 
+it.each([true, false])(
+  "starts a coding project outside personal chat with an existing agent = %s",
+  async (enabled) => {
+    const agent = {
+      ...scout(null),
+      id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
+      name: "Bolt",
+      kind: "coding" as const,
+      enabled,
+    };
+    using _environment = installFakeEnvironment([home, projectWork], {
+      bots: { bots: [scout(home.id), agent], connectors: [] },
+      botProjectChats: true,
+    });
+    await using app = await renderApp(homePath);
+    await chatTools().click();
+    await page.getByRole("menuitem", { name: "Start a coding project" }).click();
+    const dialog = page.getByRole("dialog");
+    if (enabled) {
+      await expect.element(dialog.getByText("Bolt", { exact: true })).toBeVisible();
+      await expect.element(dialog.getByRole("heading", { name: "New chat" })).toBeVisible();
+    } else {
+      await expect
+        .element(dialog.getByRole("button", { name: "Coding agent" }))
+        .toHaveAttribute("aria-pressed", "true");
+      await expect.element(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    }
+    await userEvent.keyboard("{Escape}");
+    expect(app.router.state.location.pathname).toBe(homePath);
+    expect(dispatchedCommands().filter((command) => command.type !== "thread.visit")).toEqual([]);
+  },
+);
+
 it("keeps personal chat tools with the bot while preserving the draft", async () => {
   const drafts = useComposerDraftStore.getState();
   using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };

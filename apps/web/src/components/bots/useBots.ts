@@ -13,6 +13,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { msg, useGT } from "gt-react";
 import { useState } from "react";
+import { showChatPanel } from "./chatDock";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
@@ -123,6 +124,7 @@ export function useOpenBotHome(environmentId: EnvironmentId) {
     bot: Pick<BotSummary, "id" | "homeThreadId" | "modelSelection"> & {
       membership?: BotMembership;
     },
+    options?: { showProfile?: boolean },
   ) => {
     if (bot.homeThreadId) {
       await navigate({
@@ -151,7 +153,7 @@ export function useOpenBotHome(environmentId: EnvironmentId) {
     const opened = findDraft();
     if (opened) return openDraft(opened[0]);
     if (project) {
-      await handleNewThread(scopeProjectRef(environmentId, project.id), {
+      const draft = await handleNewThread(scopeProjectRef(environmentId, project.id), {
         bot: {
           id: bot.id,
           home: true,
@@ -163,6 +165,11 @@ export function useOpenBotHome(environmentId: EnvironmentId) {
         branch: null,
         startFromOrigin: false,
       });
+      if (draft && options?.showProfile && !bot.membership)
+        showChatPanel(scopeThreadRef(environmentId, draft.threadId), {
+          kind: "profile",
+          leadId: bot.id,
+        });
     }
   };
 }
