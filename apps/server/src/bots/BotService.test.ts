@@ -315,6 +315,72 @@ it.live("finds a bot's Home through its index beside a thread with a malformed p
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live("edits one tool grant without granting stale servers or blocking removal", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const connect = {
+        type: "connect" as const,
+        name: "Work Jira",
+        connection: jiraConnection,
+        app: "jira" as const,
+        allowCommand: true,
+        previous: null,
+      };
+      const work = yield* bots.write(connect);
+      const personal = yield* bots.write({ ...connect, name: "Personal Jira" });
+      const lead = yield* bots.write({ type: "create", profile: base });
+      const other = yield* bots.write({ type: "create", profile: base });
+      const member = yield* bots.write({
+        type: "addTeammate",
+        lead,
+        role: "Reviewer",
+        profile: { ...base, kind: "coding", memoryMode: "manual" },
+      });
+      const access = { type: "appTools" as const, connector: work, tools: ["search"] };
+      const error = (input: Parameters<typeof bots.write>[0]) =>
+        bots.write(input).pipe(
+          Effect.flip,
+          Effect.map((error) => error.code),
+        );
+      assert.strictEqual(yield* error({ ...access, ...member }), "denied");
+      assert.strictEqual(yield* error({ ...access, ...lead, tools: ["invented"] }), "denied");
+      assert.strictEqual(
+        yield* error({ ...access, ...lead, tools: ["search", "search"] }),
+        "invalid",
+      );
+      const granted = yield* bots.write({ ...access, ...lead });
+      assert.deepEqual(yield* bots.write({ ...access, ...granted }), granted);
+      assert.strictEqual(yield* error({ ...access, ...lead, tools: [] }), "conflict");
+      const open = (id: string) =>
+        bots
+          .bind({ selection: { id, home: false }, projectId, driver: "codex" })
+          .pipe(Effect.map((bot) => thread(bot, id)));
+      const chat = yield* open(lead.id);
+      const input = { connector: "Work Jira", tool: "search", args: { key: "APP-42" } };
+      assert.include(yield* bots.call(chat, input), "APP-42");
+      assert.strictEqual(
+        (yield* bots.call(chat, { ...input, tool: "read" }).pipe(Effect.flip)).code,
+        "denied",
+      );
+      assert.strictEqual(
+        (yield* bots.call(yield* open(other.id), input).pipe(Effect.flip)).code,
+        "denied",
+      );
+      const both = yield* bots.write({ ...access, ...granted, connector: personal });
+      yield* bots.write({ ...connect, name: "Personal Jira", previous: personal });
+      assert.strictEqual(yield* error({ ...access, ...both, connector: personal }), "conflict");
+      const revoked = yield* bots.write({ ...access, ...both, tools: [] });
+      assert.deepEqual((yield* bots.get(lead.id)).grants, [{ ...personal, tools: ["search"] }]);
+      assert.isEmpty(yield* bots.tools(chat));
+      assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
+      const disabled = yield* bots.write({ ...revoked, type: "enable", enabled: false });
+      assert.strictEqual(yield* error({ ...access, ...disabled }), "disabled");
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live("checks connector and profile revisions for every call in open conversations", () =>
   Effect.gen(function* () {
     const bots = yield* Bots.BotService;

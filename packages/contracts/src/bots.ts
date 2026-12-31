@@ -475,6 +475,12 @@ export const BotWrite = Schema.Union([
     profile: BotProfile,
   }),
   Schema.Struct({
+    type: Schema.Literal("appTools"),
+    ...Revision,
+    connector: Schema.Struct(Revision),
+    tools: Schema.Array(ToolName).check(Schema.isMaxLength(128)),
+  }),
+  Schema.Struct({
     type: Schema.Literal("delegation"),
     ...Revision,
     automatic: Schema.Boolean,

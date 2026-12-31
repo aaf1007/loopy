@@ -307,9 +307,32 @@ const make = Effect.gen(function* () {
     if (input.type === "disconnect") return yield* store.disconnect(input);
     const profile = yield* scopedProfile(
       input.id,
-      input.type === "delegation" ? undefined : input.leadId,
+      input.type === "delegation" || input.type === "appTools" ? undefined : input.leadId,
     );
     if (profile.revision !== input.revision) return yield* conflict();
+    if (input.type === "appTools") {
+      const next = { ...input.connector, tools: input.tools };
+      if (next.tools.length) yield* requireEnabled(profile);
+      // A different, stale connector must never block revocation.
+      yield* checkGrants([next]);
+      const current = profile.grants.find((grant) => grant.id === next.id);
+      if (
+        (!current && !next.tools.length) ||
+        (current?.revision === next.revision &&
+          current.tools.length === next.tools.length &&
+          current.tools.every((tool) => next.tools.includes(tool)))
+      )
+        return { id: profile.id, revision: profile.revision };
+      const grants = profile.grants.filter((grant) => grant.id !== next.id);
+      if (next.tools.length) grants.push(next);
+      if (grants.length > 16) return yield* invalid("Choose up to 16 connectors.");
+      return yield* store.saveProfile({
+        ...profile,
+        grants,
+        revision: profile.revision + 1,
+        workRevision: profile.revision + 1,
+      });
+    }
     if (input.type === "delegation") {
       yield* requireEnabled(profile);
       if (!isCodingAgent(profile)) return yield* denied();
