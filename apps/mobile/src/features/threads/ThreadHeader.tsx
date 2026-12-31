@@ -25,7 +25,7 @@ export function ThreadHeader(props: {
   readonly threadExists: boolean;
   readonly threadCwd: string | null;
   readonly title: string;
-  readonly homeBot: BotSummary | null;
+  readonly bot: BotSummary | null;
   readonly subtitle: string;
   /** What the thread is waiting on, such as a reconnect. */
   readonly status?: string | null;
@@ -63,6 +63,10 @@ export function ThreadHeader(props: {
         ]
       : [];
   const provider = useConversationProvider(props.thread);
+  const title =
+    props.bot && !props.draft && !props.thread.bot?.home && props.title !== props.bot.name
+      ? `${props.bot.name} · ${props.title}`
+      : props.title;
   const nameUnderBar = useConversationBarOverhang() > 0;
   const menus = [gitMenu, terminalMenu, nameUnderBar ? null : threadMenu.menu].filter(
     (menu): menu is AppBarMenu => menu !== null,
@@ -71,7 +75,7 @@ export function ThreadHeader(props: {
   return (
     <>
       <AppBar
-        title={props.title}
+        title={title}
         subtitle={props.status ?? props.subtitle}
         hidesTitle={nameUnderBar}
         onBackToList={goBack}
@@ -92,8 +96,9 @@ export function ThreadHeader(props: {
       {nameUnderBar ? (
         <ConversationName
           provider={provider}
-          homeBot={props.homeBot}
-          title={props.title}
+          bot={props.bot}
+          name={props.bot && (props.draft || props.thread.bot?.home) ? props.bot.name : title}
+          title={title}
           status={props.status ?? null}
           detail={props.subtitle}
           menu={threadMenu.menu}

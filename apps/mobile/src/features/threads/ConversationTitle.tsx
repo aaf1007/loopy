@@ -33,7 +33,8 @@ export function useConversationProvider(thread: EnvironmentThreadShell) {
  */
 export function ConversationName(props: {
   readonly provider: ReturnType<typeof useConversationProvider>;
-  readonly homeBot: BotSummary | null;
+  readonly bot: BotSummary | null;
+  readonly name: string;
   readonly title: string;
   readonly status: string | null;
   readonly detail: string;
@@ -51,8 +52,8 @@ export function ConversationName(props: {
       <GlassSurface chrome="none" style={{ borderRadius: 14 }}>
         <View className="items-center px-3 py-1">
           <View className="flex-row items-center gap-1.5">
-            {props.homeBot ? (
-              <MobileBotAvatar bot={props.homeBot} size={18} />
+            {props.bot ? (
+              <MobileBotAvatar bot={props.bot} size={18} />
             ) : (
               <ProviderIcon
                 iconUrl={props.provider?.iconUrl}
@@ -65,7 +66,7 @@ export function ConversationName(props: {
               maxFontSizeMultiplier={NAME_MAX_FONT_SCALE}
               className="shrink text-sm font-t3-medium text-foreground"
             >
-              {props.homeBot?.name ?? props.title}
+              {props.name}
             </Text>
             {props.menu ? (
               <SymbolView

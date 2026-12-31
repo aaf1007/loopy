@@ -1,4 +1,4 @@
-import { projectBotChoices } from "@t3tools/client-runtime/bot-jobs";
+import { chatIdentity, projectBotChoices } from "@t3tools/client-runtime/bot-jobs";
 import { botCharacter, mascotLayers } from "@t3tools/client-runtime/bot-mascots";
 import {
   AuthOrchestrationOperateScope,
@@ -37,14 +37,14 @@ export function useMobileBots(environmentId: EnvironmentId | null, enabled = tru
   return { ...query, available, supportsHome: Boolean(config?.scratchWorkspaceRoot) };
 }
 
-/** The bot whose Home `selection` names, once the bot list has loaded. */
-export function useMobileHomeBot(
+export function useMobileChatBot(
   environmentId: EnvironmentId | null,
   selection: BotSelection | undefined,
 ): BotSummary | null {
-  const { data } = useMobileBots(environmentId, selection?.home === true);
-  if (!selection?.home) return null;
-  return data?.bots.find((bot) => bot.id === selection.id) ?? null;
+  const { data, available, error } = useMobileBots(environmentId, !!selection);
+  if (!selection || !available || error) return null;
+  const identity = chatIdentity(data, selection.id);
+  return identity && identity.membership?.leadId === selection.leadId ? identity : null;
 }
 
 /** A Home draft's heading: the bot, and what its Home is for. */

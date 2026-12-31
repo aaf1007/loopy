@@ -42,7 +42,7 @@ vi.mock("../../state/use-composer-drafts", () => ({
   useComposerDraftSettings: () => ({ bot: { id: "loopy", home: fixture.home } }),
 }));
 
-import { MobileBotChoice } from "./MobileBots";
+import { MobileBotChoice, useMobileChatBot } from "./MobileBots";
 
 const bot = { id: "loopy", name: "Loopy", avatar: "cat.png", enabled: true, toolCount: 0 };
 const loaded = (overrides = {}) => ({ data: { bots: [{ ...bot, ...overrides }] }, error: null });
@@ -89,6 +89,38 @@ it("keeps the picker for a bot outside its Home", () => {
   expect(markup).toContain("data-menu");
   expect(markup).toContain("Loopy");
 });
+
+it.each([
+  [undefined, undefined, "Scout"],
+  ["bolt", "bolt", "Scout"],
+  ["bolt", "loopy", ""],
+  ["bolt", undefined, ""],
+  [undefined, "loopy", ""],
+] as const)(
+  "resolves a chat avatar only for the same private lead (%s, %s)",
+  (owner, assigned, expected) => {
+    const scout = { ...bot, id: "scout", name: "Scout" };
+    fixture.permitted = true;
+    fixture.query = {
+      data: owner
+        ? {
+            bots: [{ ...bot, id: owner }],
+            teammates: [{ ...scout, membership: { leadId: owner, role: "review" } }],
+          }
+        : { bots: [scout] },
+      error: null,
+    };
+    function Name() {
+      const selected = useMobileChatBot(EnvironmentId.make("host"), {
+        id: "scout",
+        home: false,
+        ...(assigned && { leadId: assigned }),
+      });
+      return selected?.name ?? null;
+    }
+    expect(renderToStaticMarkup(<Name />)).toBe(expected);
+  },
+);
 
 it.each([true, false])("shows only eligible project choices, real project %s", (project) => {
   const query = {

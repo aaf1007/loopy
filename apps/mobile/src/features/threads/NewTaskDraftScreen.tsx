@@ -1,7 +1,7 @@
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { SharedCheckoutNotice } from "./SharedCheckoutNotice";
-import { MobileBotChoice, MobileBotHomeHero, useMobileHomeBot } from "./MobileBots";
+import { MobileBotChoice, MobileBotHomeHero, useMobileChatBot } from "./MobileBots";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
@@ -241,7 +241,8 @@ export function NewTaskDraftScreen(props: {
   const { getShare, isLoading: isIncomingShareInboxLoading } = useIncomingShare();
   const { projectScopes, selectedProject, selectedProjectKey, setProject } = flow;
   const draftBot = useComposerDraftSettings(flow.draftKey).bot;
-  const homeBot = useMobileHomeBot(selectedProject?.environmentId ?? null, draftBot);
+  const chatBot = useMobileChatBot(selectedProject?.environmentId ?? null, draftBot);
+  const homeBot = draftBot?.home ? chatBot : null;
   // selectedProject falls back to the environment's first project; remember only a chosen one.
   const hasExplicitProject =
     selectedProject !== null &&
@@ -1193,7 +1194,7 @@ export function NewTaskDraftScreen(props: {
             value={flow.prompt}
             onChangeText={flow.setPrompt}
             placeholder={
-              homeBot ? gt("Message {name}…", { name: homeBot.name }) : gt("Ask anything")
+              chatBot ? gt("Message {name}…", { name: chatBot.name }) : gt("Ask anything")
             }
             multiline
             style={{ minHeight: 64 }}
@@ -1225,10 +1226,11 @@ export function NewTaskDraftScreen(props: {
             thread={thread}
             project={selectedProject}
             cwd={flow.workspaceCwd}
-            homeBot={homeBot}
+            bot={chatBot}
+            home={!!draftBot?.home}
           />
         }
-        homeBotName={homeBot?.name}
+        chatBotName={chatBot?.name}
         draftMode={{
           home: draftBot?.home ? draftBot : undefined,
           content: heroViewport,

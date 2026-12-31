@@ -25,7 +25,8 @@ export function DraftThreadHeader(props: {
   readonly thread: EnvironmentThreadShell;
   readonly project: EnvironmentProject;
   readonly cwd: string | null;
-  readonly homeBot: BotSummary | null;
+  readonly bot: BotSummary | null;
+  readonly home: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -58,8 +59,14 @@ export function DraftThreadHeader(props: {
       thread={props.thread}
       threadExists={false}
       threadCwd={props.cwd}
-      title={props.homeBot ? gt("{name} · Home", { name: props.homeBot.name }) : gt("New thread")}
-      homeBot={props.homeBot}
+      title={
+        props.bot
+          ? props.home
+            ? gt("{name} · Home", { name: props.bot.name })
+            : props.bot.name
+          : gt("New thread")
+      }
+      bot={props.bot}
       subtitle=""
       inspectorMode={null}
       onOpenFilesInspector={openFiles}
