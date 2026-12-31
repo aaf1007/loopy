@@ -56,12 +56,10 @@ const isWriter = Schema.is(
 const messageId = Schema.NonEmptyString.check(Schema.isTrimmed());
 const receipt = Schema.Struct({
   id: messageId,
-  label_ids: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+  label_ids: Schema.Array(Schema.String),
 });
 const sent = Schema.is(receipt);
-const saved = Schema.is(
-  Schema.Struct({ id: messageId, message: Schema.optionalKey(Schema.NullOr(receipt)) }),
-);
+const saved = Schema.is(Schema.Struct({ id: messageId, message: receipt }));
 
 /** Opens connected apps on a throwaway Codex thread. It never starts a turn. */
 export const openCodexGoogleApps = Effect.fn("openCodexGoogleApps")(function* (
@@ -139,12 +137,16 @@ export const openCodexGoogleApps = Effect.fn("openCodexGoogleApps")(function* (
       .pipe(Effect.timeout(CALL_TIMEOUT), Effect.option);
     if (Option.isNone(reply) || reply.value.isError) return "unknown";
     const result = reply.value.structuredContent;
+    // Both Gmail operations return an id. Only the mailbox labels distinguish their receipts.
     if (sending)
-      return sent(result) && (!result.label_ids || result.label_ids.includes("SENT"))
+      return sent(result) &&
+        result.label_ids.includes("SENT") &&
+        !result.label_ids.includes("DRAFT")
         ? "confirmed"
         : "unknown";
     return saved(result) &&
-      (!result.message?.label_ids || result.message.label_ids.includes("DRAFT"))
+      result.message.label_ids.includes("DRAFT") &&
+      !result.message.label_ids.includes("SENT")
       ? "confirmed"
       : "unknown";
   });

@@ -224,18 +224,34 @@ it.effect("does not advertise missing, misnamed or incompatible Gmail operations
   ),
 );
 it.effect.each([
-  { isError: true, content: [{ type: "text", text: "private reply" }] },
-  { content: [], structuredContent: { id: "" } },
-  { content: [], structuredContent: { id: "m2", label_ids: ["DRAFT"] } },
-])("leaves unconfirmed delivery unknown without retrying", (result) =>
-  Effect.gen(function* () {
+  ["send", { isError: true, content: [{ type: "text", text: "private reply" }] }],
+  ["send", { content: [], structuredContent: { id: "" } }],
+  ["send", { content: [], structuredContent: { id: "m2", label_ids: ["DRAFT"] } }],
+  [
+    "send",
+    { content: [], structuredContent: { id: "d1", message: { id: "m2", label_ids: ["DRAFT"] } } },
+  ],
+  ["send", { content: [], structuredContent: { id: "m2", label_ids: ["SENT", "DRAFT"] } }],
+  ["send", { content: [], structuredContent: { id: "m2" } }],
+  ["saveDraft", { content: [], structuredContent: { id: "m2", label_ids: ["SENT"] } }],
+  [
+    "saveDraft",
+    {
+      content: [],
+      structuredContent: { id: "d1", message: { id: "m2", label_ids: ["SENT", "DRAFT"] } },
+    },
+  ],
+  ["saveDraft", { content: [], structuredContent: { id: "d1" } }],
+] as const)("leaves unconfirmed %s unknown without retrying", ([operation, result]) => {
+  const name = operation === "send" ? "gmail.send_email" : "gmail.create_draft";
+  return Effect.gen(function* () {
     const { mail } = yield* open;
-    assert.strictEqual(yield* mail!.perform({ ...message, operation: "send" }), "unknown");
+    assert.strictEqual(yield* mail!.perform({ ...message, operation }), "unknown");
   }).pipe(
     replay([
-      ...opening({ "gmail.send_email": writer("gmail.send_email") }),
-      call(4, "gmail.send_email", plain),
+      ...opening({ [name]: writer(name) }),
+      call(4, name, plain),
       received({ id: 4, result }),
     ]),
-  ),
-);
+  );
+});
