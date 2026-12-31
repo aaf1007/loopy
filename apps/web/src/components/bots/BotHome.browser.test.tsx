@@ -6872,6 +6872,13 @@ it("tracks weekday mornings on the selected bot as the host pauses or blocks a b
   const rail = document.querySelector<HTMLElement>("[data-app-sidebar]")!;
   expect(rail.inert).toBe(true);
   expect(panel.element().getBoundingClientRect().width).toBe(405);
+  await row.click();
+  const morning = page.getByRole("dialog", { name: "Morning brief" });
+  await expect.element(morning.getByRole("switch", { name: "Weekday mornings" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(morning).not.toBeInTheDocument();
+  await expect.element(row).toHaveFocus();
+  expect(getComputedStyle(row.element()).outlineStyle).toBe("solid");
   const shade = document.elementFromPoint(55, 160)!;
   expect(shade).toHaveClass("messenger-inspector-shade");
   await userEvent.click(shade, { position: { x: 55, y: 160 } });

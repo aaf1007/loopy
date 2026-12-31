@@ -80,6 +80,17 @@
       background: var(--chat-hover);
     }
   }
+  :is(
+    .messenger-list-item,
+    .messenger-setting,
+    .weekday-sources,
+    .messenger-actions button,
+    .messenger-utility,
+    .messenger-connect
+  ):focus-visible {
+    outline: 2px solid var(--chat-focus);
+    outline-offset: 2px;
+  }
   .messenger-muted,
   .messenger-solid {
     background: var(--chat-primary);
