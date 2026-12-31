@@ -9,6 +9,7 @@ import {
   type TeamRequest,
   isListedThreadLineage,
   isCodingAgent,
+  MAX_BOT_RULES_PER_SCOPE,
   type BotConnectorTest,
   type BotDirectory,
   type BotDocument,
@@ -43,6 +44,7 @@ import {
   memoryCandidates,
   recallNotes,
   suggestionKey,
+  suggestionsFull,
   type NoteChange,
 } from "./BotMemory.ts";
 import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
@@ -234,7 +236,7 @@ const make = Effect.gen(function* () {
           }
         : undefined;
     const result = yield* store
-      .saveMemory(updated, event)
+      .saveMemory(updated, event, change.action === "suggest" ? change.procedure : undefined)
       .pipe(
         Effect.tapError((error) =>
           error.code === "conflict" && next.write
@@ -786,6 +788,43 @@ const make = Effect.gen(function* () {
       checkGrant,
     });
   });
+  const observePractice = Effect.fn("BotService.observePractice")(function* (
+    thread: BotThread,
+    runId: RunId,
+  ) {
+    const { profile, projectId } = yield* forThread(thread);
+    if (
+      !projectId ||
+      !isCodingAgent(profile) ||
+      profile.memoryMode !== "ask" ||
+      profile.membership ||
+      thread.botAssignment ||
+      thread.lineage.sideChat ||
+      thread.bot?.home ||
+      suggestionsFull(profile.notes) ||
+      (yield* store.isPrivateWorker(thread.id))
+    )
+      return;
+    const procedure = yield* store.observePractice({
+      profile,
+      projectId,
+      threadId: thread.id,
+      runId,
+    });
+    if (!procedure) return;
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const rules = eligibleNotes(profile.notes, projectId, now).filter(
+      (n) => n.use === "always" && n.projectId === projectId,
+    );
+    yield* saveMemory(profile, {
+      action: "suggest",
+      procedure,
+      projectId,
+      sourceThreadId: thread.id,
+      use: rules.length < MAX_BOT_RULES_PER_SCOPE ? "always" : "relevant",
+      text: `After editing this project, check the affected code with ${procedure.runner} and review any failures. For visual changes, also inspect the rendered result.`,
+    });
+  });
   const suggest = Effect.fn("BotService.suggest")(
     function* (
       thread: BotThread,
@@ -843,6 +882,7 @@ const make = Effect.gen(function* () {
     requireRevision,
     getConnector: store.connector,
     lastTurn: store.lastTurn,
+    observePractice,
     testConnector,
     write,
     bind,

@@ -1318,3 +1318,70 @@ it.live("keeps a content-free memory change beside the right chat turn after res
     }).pipe(Effect.provide(botLayer(root)), Effect.scoped);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.live("suggests a procedure only after edits and matching passes in three project chats", () =>
+  Effect.gen(function* () {
+    const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const bots = yield* Bots.BotService;
+      const sql = yield* SqlClient.SqlClient;
+      const bot = yield* bots.write({ type: "create", profile: { ...base, kind: "coding" } });
+      let index = 0;
+      const run = Effect.fnUntraced(function* (id: string, project = projectId, mode = "success") {
+        const chat = thread({ ...bot, projectId: project, home: false }, id);
+        const runId = RunId.make("run-" + ++index);
+        const now = "2026-12-30T08:00:00.000Z";
+        yield* bots.prepareTurn({ thread: chat, runId, query: "Adjust prices", driver: "codex" });
+        yield* sql`INSERT OR IGNORE INTO orchestration_v2_projection_threads
+          (thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json)
+          VALUES (${id},${project},'test','codex','full-access','default',${now},${now},${JSON.stringify(chat)})`;
+        yield* sql`INSERT INTO orchestration_v2_projection_runs
+          (run_id,thread_id,ordinal,provider,status,requested_at,completed_at,payload_json)
+          VALUES (${runId},${id},${index},'codex','completed',${now},${now},'{}')`;
+        const payload = JSON.stringify({
+          input: "pytest private_path",
+          output: "sensitive\n3 passed in 0.1s",
+          exitCode: mode === "failed" ? 1 : 0,
+        });
+        yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+          (turn_item_id,thread_id,run_id,ordinal,type,status,updated_at,payload_json)
+          VALUES (${runId + "-test"},${id},${runId},${index * 3},'command_execution','completed',${now},${payload}),
+            (${runId + "-edit"},${id},${runId},${index * 3 + (mode === "stale" ? 1 : -1)},'file_change','completed',${now},'{}')`;
+        yield* bots.observePractice(chat, runId);
+        yield* bots.observePractice(chat, runId);
+      });
+      yield* sql`INSERT INTO bot_checks (bot_id,revision,payload) VALUES (${bot.id},1,'{"revision":1,"paused":true,"notes":[]}')`;
+      yield* run("paused");
+      yield* sql`DELETE FROM bot_checks WHERE bot_id=${bot.id}`;
+      yield* run("removed");
+      yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at='2026-12-31' WHERE thread_id='removed'`;
+      yield* run("first");
+      yield* run("first");
+      yield* run("another", otherId);
+      yield* run("failed", projectId, "failed");
+      yield* run("late", projectId, "stale");
+      yield* run("second");
+      assert.isEmpty((yield* bots.get(bot.id)).notes);
+      yield* run("third");
+      const { notes, revision } = yield* bots.get(bot.id);
+      assert.lengthOf(notes, 1);
+      const note = notes[0]!;
+      assert.deepInclude(note, { projectId, status: "suggested", use: "always" });
+      assert.deepEqual(
+        note.procedure?.evidence.map((r) => r.threadId),
+        ["third", "second", "first"],
+      );
+      assert.equal(note.procedure?.runner, "pytest");
+      const rows = yield* sql`SELECT info_json FROM bot_turns`;
+      assert.notMatch(JSON.stringify([rows, notes]), /sensitive|private_path/);
+      yield* bots.write({
+        id: bot.id,
+        revision,
+        type: "memory",
+        change: { action: "dismiss", version: note.version },
+      });
+      yield* run("fourth");
+      assert.isEmpty((yield* bots.get(bot.id)).notes);
+    }).pipe(Effect.provide(botLayer(root)));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

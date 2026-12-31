@@ -51,6 +51,9 @@ function validateNote(notes: readonly BotNoteMetadata[], next: BotNoteMetadata, 
   }
 }
 
+export const suggestionsFull = (notes: readonly BotNoteMetadata[]) =>
+  notes.filter((note) => note.status === "suggested").length >= 12;
+
 export function applyNoteChange(input: {
   readonly notes: readonly BotNoteMetadata[];
   readonly change: NoteChange;
@@ -97,10 +100,7 @@ export function applyNoteChange(input: {
   }
   if (change.action !== "remember" && change.action !== "suggest") return stale();
   if (current?.status === "archived") return stale();
-  if (
-    change.action === "suggest" &&
-    notes.filter((note) => note.status === "suggested").length >= 12
-  ) {
+  if (change.action === "suggest" && suggestionsFull(notes)) {
     return new BotError({
       code: "denied",
       message: "Review pending suggestions before proposing more memory.",

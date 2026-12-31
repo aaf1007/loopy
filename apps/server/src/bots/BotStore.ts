@@ -5,6 +5,7 @@ import {
   BotNoteMetadata,
   BotMembership,
   BotMemoryActivity,
+  type BotProcedure,
   type ProjectId,
   BotSettings,
   BotStarter,
@@ -20,6 +21,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { observePractice } from "./ProjectPractice.ts";
 import { ServerConfig } from "../config.ts";
 import { removeEmptyDirectory } from "../vcs/removeEmptyDirectory.ts";
 
@@ -195,12 +197,22 @@ export const makeBotStore = Effect.gen(function* () {
       threadId: ThreadId;
       projectId: ProjectId | null;
     },
+    offer?: BotProcedure,
   ) => {
-    if (!event) return saveProfile(next);
+    if (!event && !offer) return saveProfile(next);
     return sql
       .withTransaction(
         Effect.gen(function* () {
           const result = yield* saveProfile(next);
+          if (offer) {
+            const rows =
+              yield* sql`UPDATE bot_turns SET info_json=json_set(info_json,'$.practice.offered',1)
+              WHERE run_id=${offer.evidence[0].runId} AND json_extract(info_json,'$.id')=${next.id}
+              AND NOT EXISTS (SELECT 1 FROM bot_checks WHERE bot_id=${next.id} AND json_extract(payload,'$.paused')=1)
+              RETURNING run_id`;
+            if (!rows.length) return yield* conflict();
+          }
+          if (!event) return result;
           // Coalesce edits between messages. Only the final action can explain the next reply.
           yield* sql`UPDATE bot_turns SET info_json = json_set(info_json, '$.memoryChange',
         json_object('runId',run_id,'action',${event.action},'createdAt',${event.createdAt}))
@@ -316,6 +328,8 @@ export const makeBotStore = Effect.gen(function* () {
     saveConnector,
     disconnect,
     recordTurn,
+    observePractice: (scope: Parameters<typeof observePractice>[1]) =>
+      observePractice(sql, scope).pipe(sql.withTransaction, Effect.mapError(storageError)),
     isPrivateWorker,
     lastTurn,
   };
