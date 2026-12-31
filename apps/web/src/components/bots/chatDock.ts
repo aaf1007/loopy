@@ -1,6 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef, Teammate } from "@t3tools/contracts";
+import type {
+  OrchestrationV2Subagent,
+  ProjectId,
+  ScopedThreadRef,
+  Teammate,
+  ThreadId,
+} from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -9,6 +15,32 @@ export function activeTeam(members: readonly Teammate[] | undefined, leadId: str
   return (members ?? [])
     .filter((member) => member.membership.leadId === leadId && member.enabled)
     .sort((a, b) => Number(b.kind === "coding") - Number(a.kind === "coding"));
+}
+
+export type TeamChat = {
+  ref: ScopedThreadRef;
+  title: string;
+  projectId: ProjectId | undefined;
+  projectName: string | undefined;
+  agents: readonly OrchestrationV2Subagent[];
+};
+
+export function memberWork(chat: TeamChat, member: Teammate) {
+  return chat.agents
+    .filter(
+      (agent): agent is OrchestrationV2Subagent & { childThreadId: ThreadId } =>
+        agent.origin === "app_owned" &&
+        !!agent.childThreadId &&
+        agent.threadId === chat.ref.threadId &&
+        agent.botAssignment?.lead.id === member.membership.leadId &&
+        agent.botAssignment.member?.id === member.id &&
+        (!chat.projectId || agent.botAssignment.projectId === chat.projectId),
+    )
+    .reverse();
+}
+
+export function openAssignment(chat: TeamChat, child: ThreadId) {
+  useRightPanelStore.getState().openThread(chat.ref, child);
 }
 
 type ChatPanel = { kind: "team"; leadId: string };

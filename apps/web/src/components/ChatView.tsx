@@ -4698,8 +4698,13 @@ export default function ChatView(props: ChatViewProps) {
           key={routeThreadKey}
           panel={chatPanel}
           overlay={dockOverlay}
-          environmentId={environmentId}
-          projectId={messengerAgent ? activeProject?.id : undefined}
+          conversation={{
+            ref: routeThreadRef,
+            title: activeThread.title,
+            projectId: messengerAgent ? activeProject?.id : undefined,
+            projectName: messengerAgent ? activeProject?.title : undefined,
+            agents: serverProjection?.subagents ?? [],
+          }}
         />
       )}
       {rightPanelPresent && activeThreadRef && !embedded ? (

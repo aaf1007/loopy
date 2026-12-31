@@ -1,9 +1,5 @@
-import {
-  isCodingAgent,
-  type EnvironmentId,
-  type ProjectId,
-  type Teammate,
-} from "@t3tools/contracts";
+import { isCodingAgent, type Teammate } from "@t3tools/contracts";
+import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { useGT } from "gt-react";
 import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -13,21 +9,30 @@ import { MemberPanel } from "./MemberPanel";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
-import { activeTeam, closeChatPanel, type useChatPanel } from "./chatDock";
+import {
+  activeTeam,
+  closeChatPanel,
+  memberWork,
+  openAssignment,
+  type TeamChat,
+  type useChatPanel,
+} from "./chatDock";
 import { useBots, useOpenBotHome, useBotWrite } from "./useBots";
 
 export function ChatPanel({
   panel,
   overlay,
-  environmentId,
-  projectId,
+  conversation,
 }: {
   panel: NonNullable<ReturnType<typeof useChatPanel>>;
   overlay: boolean;
-  environmentId: EnvironmentId;
-  projectId: ProjectId | undefined;
+  conversation: TeamChat;
 }) {
   const gt = useGT();
+  const {
+    ref: { environmentId },
+    projectId,
+  } = conversation;
   const { data, manage } = useBots(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const policy =
@@ -122,6 +127,7 @@ export function ChatPanel({
         <MemberPanel
           key={selected.id}
           lead={lead.name}
+          conversation={conversation}
           team={team}
           member={selected}
           chat={chat}
@@ -182,7 +188,13 @@ export function ChatPanel({
                   className="messenger-icon"
                   type="button"
                   aria-label={gt("Open {name} chat", { name: member.name })}
-                  onClick={() => chat(member)}
+                  onClick={() => {
+                    const active = memberWork(conversation, member).find((task) =>
+                      isActiveSubagentStatus(task.status),
+                    );
+                    if (active) openAssignment(conversation, active.childThreadId);
+                    else chat(member);
+                  }}
                 >
                   <MessageCircleIcon size={17} />
                 </button>

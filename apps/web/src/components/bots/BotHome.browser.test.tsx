@@ -7,6 +7,10 @@ import {
 import {
   ThreadId,
   RunId,
+  NodeId,
+  ProviderInstanceId,
+  ProviderDriverKind,
+  type OrchestrationV2Subagent,
   BotError,
   WS_METHODS,
   type CheckoutRun,
@@ -378,7 +382,44 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
     membership: { leadId: lead.id, role: "Testing" },
   };
-  using _environment = installFakeEnvironment([projectWork], {
+  const assignment = (
+    title: string,
+    leadId: string,
+    memberId: string,
+  ): OrchestrationV2Subagent => ({
+    id: NodeId.make(title),
+    threadId: projectWork.id,
+    runId: RunId.make("lead-turn"),
+    parentNodeId: NodeId.make("root"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerThreadId: null,
+    childThreadId: ThreadId.make("child-" + title),
+    nativeTaskRef: null,
+    prompt: "Reproduce the problem",
+    title,
+    model: null,
+    status: "running",
+    result: null,
+    startedAt: null,
+    completedAt: null,
+    updatedAt: DateTime.makeUnsafe("2026-03-17T19:12:28.000Z"),
+    botAssignment: {
+      lead: { id: leadId, revision: 1 },
+      member: { id: memberId, name: "Scout", role: "Testing", revision: 1 },
+      projectId: PROJECT_ID,
+      automatic: true,
+      sourceRevision: "a".repeat(40),
+    },
+  });
+  const subagents = [
+    assignment("Write a regression test", lead.id, member.id),
+    assignment("Other lead work", member.id, member.id),
+    assignment("Other Scout work", lead.id, lead.id),
+  ];
+  using _environment = installFakeEnvironment([{ ...projectWork, subagents }], {
     bots: {
       bots: [lead],
       connectors: [],
@@ -431,6 +472,9 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await panel.getByRole("button", { name: "Manage Scout" }).click();
   await expect.element(panel.getByText("Check the edges.")).toBeVisible();
   expect(reads).toEqual([{ id: member.id, leadId: lead.id }]);
+  await expect.element(panel.getByText("Write a regression test")).toBeVisible();
+  await expect.element(panel.getByText("render · Review the sidebar changes")).toBeVisible();
+  await expect.element(panel.getByText(/^Other (Scout|lead) work$/)).not.toBeInTheDocument();
   await expect.element(panel.getByRole("button", { name: "Message Scout" })).toBeVisible();
   await panel.getByRole("button", { name: "Add note" }).click();
   const notes = page.getByRole("dialog", { name: "Save a note" });

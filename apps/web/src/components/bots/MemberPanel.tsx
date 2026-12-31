@@ -10,6 +10,7 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAgentChats, useNavigateAgentChat } from "./AgentChats";
+import { memberWork, openAssignment, type TeamChat } from "./chatDock";
 import { MemberNotes } from "./MemberNotes";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel, type BotPanel } from "./botPanel";
@@ -18,6 +19,7 @@ export function MemberPanel({
   lead,
   member,
   team,
+  conversation,
   chat,
   remove,
   saving,
@@ -26,6 +28,7 @@ export function MemberPanel({
   lead: string;
   member: Teammate;
   team: BotPanel;
+  conversation: TeamChat;
   chat: (member: Teammate) => void;
   remove: () => void;
   saving: boolean;
@@ -49,6 +52,20 @@ export function MemberPanel({
       : null;
   const chats = useAgentChats(environmentId, { includeHomes: true }).get(member.id) ?? [];
   const open = useNavigateAgentChat();
+  const history = [
+    ...memberWork(conversation, member).map((task) => ({
+      key: task.id,
+      title: task.title || task.prompt,
+      detail: [conversation.projectName, conversation.title].filter(Boolean).join(" · "),
+      select: () => openAssignment(conversation, task.childThreadId),
+    })),
+    ...chats.map((chat) => ({
+      key: chat.ref.threadId,
+      title: chat.title,
+      detail: chat.project,
+      select: () => void open(chat),
+    })),
+  ];
   const target = { ...team, botId: member.id };
   return (
     <>
@@ -85,12 +102,12 @@ export function MemberPanel({
           </p>
         )}
         <h3>{gt("Chats")}</h3>
-        {chats.map((item) => (
+        {history.map((item) => (
           <button
             type="button"
-            key={item.ref.threadId}
+            key={item.key}
             className="messenger-list-item"
-            onClick={() => void open(item)}
+            onClick={item.select}
           >
             <MessageCircleIcon size={16} />
             <span className="min-w-0 flex-1">
@@ -98,13 +115,13 @@ export function MemberPanel({
                 {item.title || gt("New chat")}
               </span>
               <span className="block truncate text-xs text-(--chat-faint)" dir="auto">
-                {item.project}
+                {item.detail}
               </span>
             </span>
             <ChevronRightIcon size={14} className="text-(--chat-faint)" />
           </button>
         ))}
-        {!chats.length && <p className="messenger-note">{gt("No chats yet.")}</p>}
+        {!history.length && <p className="messenger-note">{gt("No chats yet.")}</p>}
         <div className="messenger-note mt-4 border-t border-(--chat-line) pt-4">
           <div className="flex items-center gap-2">
             <Settings2Icon size={15} />
