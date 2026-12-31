@@ -2515,6 +2515,8 @@ export const layerWsRpc = (
         [WS_METHODS.botsWrite]: (input) => bots.write(input),
         [WS_METHODS.botsSideFeed]: (target) =>
           sideChats?.observe(target) ?? Stream.fail(sideUnavailable()),
+        [WS_METHODS.botsSideCheck]: (request) =>
+          sideChats?.check(request) ?? Effect.fail(sideUnavailable()),
         [WS_METHODS.botsSidePost]: ({ target, input }) =>
           sideChats?.post(target, input) ?? Effect.fail(sideUnavailable()),
         [WS_METHODS.botsSideShare]: (request) =>

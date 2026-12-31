@@ -22,6 +22,7 @@ import {
   AuthSourceControlWriteScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
+  CheckpointId,
   CommandId,
   MessageId,
   NodeId,
@@ -1091,6 +1092,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const methods = [
+        WS_METHODS.botsSideCheck,
         WS_METHODS.botsSidePost,
         WS_METHODS.botsSideFeed,
         WS_METHODS.botsSideShare,
@@ -1137,6 +1139,7 @@ it.effect(
           }),
         ),
         group.toLayerHandler(WS_METHODS.botsSideShare, () => Effect.void),
+        group.toLayerHandler(WS_METHODS.botsSideCheck, () => Effect.succeed(row)),
         group.toLayerHandler(WS_METHODS.botsSidePost, () => Effect.succeed(row)),
         group.toLayerHandler(WS_METHODS.botsSideFeed, () =>
           Stream.succeed({ messages: [row], access: { mode: "progress" as const, turn: null } }),
@@ -1147,6 +1150,30 @@ it.effect(
         AuthOrchestrationReadScope,
         AuthOrchestrationOperateScope,
       ];
+      const launch = [
+        ...required,
+        AuthFilesystemReadScope,
+        AuthFilesystemWriteScope,
+        AuthSourceControlWriteScope,
+      ];
+      for (const missing of [...launch, null]) {
+        const scopes = launch.filter((value) => value !== missing);
+        const client = yield* RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+        const check = client[WS_METHODS.botsSideCheck]({
+          target,
+          id: input.id,
+          text: "Check the last frame",
+          check: {
+            runId: target.runId,
+            checkpointId: CheckpointId.make("completed"),
+            revision: "c".repeat(40),
+          },
+        });
+        if (missing === null) expect(yield* check).toEqual(row);
+        else expect(yield* check.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
+      }
       for (const missing of [...required, null]) {
         const scopes = required.filter((value) => value !== missing);
         const client = yield* RpcTest.makeClient(group).pipe(

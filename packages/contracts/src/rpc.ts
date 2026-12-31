@@ -25,6 +25,7 @@ import { BotBriefInput, BotBriefResult } from "./botBrief.ts";
 import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLeads.ts";
 import {
   AssignmentChat,
+  FollowUpCheck,
   SideInput,
   BotSessionRequest,
   BotSessionResult,
@@ -777,6 +778,7 @@ export const WS_METHODS = {
   botsWrite: "bots.write",
   botsLastTurn: "bots.lastTurn",
   botsSideFeed: "bots.sideFeed",
+  botsSideCheck: "bots.sideCheck",
   botsSidePost: "bots.sidePost",
   botsSideShare: "bots.sideShare",
   botsSession: "bots.session",
@@ -2748,6 +2750,11 @@ const WsBotsSideFeedRpc = Rpc.make(WS_METHODS.botsSideFeed, {
   stream: true,
   error: BotRpcError,
 });
+const WsBotsSideCheckRpc = Rpc.make(WS_METHODS.botsSideCheck, {
+  payload: FollowUpCheck,
+  success: SideExchange,
+  error: BotRpcError,
+});
 const WsBotsSidePostRpc = Rpc.make(WS_METHODS.botsSidePost, {
   payload: Schema.Struct({ target: AssignmentChat, input: SideInput }),
   success: SideExchange,
@@ -3077,6 +3084,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsLastTurnRpc,
   WsBotsSideFeedRpc,
   WsBotsSidePostRpc,
+  WsBotsSideCheckRpc,
   WsBotsSideShareRpc,
   WsBotsSessionRpc,
   WsStudioListRpc,
