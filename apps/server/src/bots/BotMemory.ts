@@ -246,6 +246,8 @@ export function recallNotes(
 ) {
   const text = " " + phrase(query.slice(0, 4000)).join(" ") + " ";
   const keywords = terms(text);
+  const expanded = phrase(text).flatMap((token) => terminology.get(token) ?? []);
+  const weak = new Set<BotNote>();
   const matched = notes
     .flatMap<{ note: BotNote; score: number; reason: BotRecallReason }>((note) => {
       if (note.use === "always") return [];
@@ -253,22 +255,32 @@ export function recallNotes(
       const words = terms(note.text);
       let score = 0;
       for (const keyword of keywords) if (words.has(keyword)) score++;
+      if (
+        search &&
+        score === 1 &&
+        words.size > 1 &&
+        keywords.size > 1 &&
+        !expanded.some((word) => words.has(word))
+      ) {
+        weak.add(note);
+        return [];
+      }
       return score ? [{ note, score, reason: "keyword" as const }] : [];
     })
     .sort((a, b) => b.score - a.score);
   if (search && !matched.length && keywords.size) {
-    const compare = search(query);
+    const compare = search(query, stopWords);
     let best: BotNote | undefined;
     let score = 0;
     for (const note of notes) {
       if (note.use === "always") continue;
-      const similarity = compare(note.text);
+      const similarity = compare(note.text, weak.has(note) ? "keyword" : "semantic");
       if (similarity > score) {
         best = note;
         score = similarity;
       }
     }
-    if (best) matched.push({ note: best, score, reason: "semantic" });
+    if (best) matched.push({ note: best, score, reason: weak.has(best) ? "keyword" : "semantic" });
   }
   const strongest = matched.find((item) => item.reason === "keyword")?.score ?? 0;
   const ranked = [

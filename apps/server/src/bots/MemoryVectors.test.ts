@@ -44,3 +44,61 @@ it("skips vectors on direct matches and never re-ranks standing instructions", (
     ["rule", "keyword"],
   );
 });
+
+it("checks ambiguous one-word matches against the whole request before including unrelated text", () => {
+  const notes = [note("Film camera manual"), note("Movie captions")];
+  const matches = recallNotes(
+    notes,
+    "Film subtitles",
+    [],
+    () => (text) => (text.includes("captions") ? 0.65 : 0),
+  );
+  assert.deepEqual(
+    matches.map((item) => [item.text, item.reason]),
+    [["Movie captions", "semantic"]],
+  );
+  assert.equal(recallNotes(notes, "Film subtitles")[0]?.text, "Film camera manual");
+  assert.isEmpty(recallNotes(notes, "Film prizes", [], () => () => 0));
+  const lexical = recallNotes(
+    notes,
+    "Film awards",
+    [],
+    () => (text) => (text.includes("manual") ? 0.7 : 0),
+  );
+  assert.equal(lexical[0]?.reason, "keyword");
+});
+
+it("does not let a weak match reuse the same word to support itself", () => {
+  const search = memorySearch({
+    tokens: ["balance", "money", "account", "beam", "date", "bank", "funds"],
+    width: 4,
+    weights: new Float32Array([
+      1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0.2, 0, 0, 0.85, 0.15, 0,
+    ]),
+  });
+  const sports = note("Balance beam date");
+  assert.isEmpty(recallNotes([sports], "Balance money", [], search));
+  const matches = recallNotes([sports, note("Balance account funds")], "Balance money", [], search);
+  assert.deepEqual(
+    matches.map((item) => item.text),
+    ["Balance account funds"],
+  );
+});
+
+it("keeps explicit aliases, short lookups and strong word matches deterministic", () => {
+  const entries = [
+    note("Use a separate test database"),
+    { ...note("Weekly letter"), aliases: ["Friday roundup"] },
+  ];
+  for (const query of ["login documentation", "Friday roundup first", "test database", "DB"]) {
+    const matches = recallNotes(
+      query.startsWith("login") ? [note("Authentication guide")] : entries,
+      query,
+      [],
+      () => {
+        throw new Error("Strong match should not load vectors");
+      },
+    );
+    assert.lengthOf(matches, 1);
+  }
+});

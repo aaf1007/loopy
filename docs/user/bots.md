@@ -293,7 +293,9 @@ instant, the note stays visible with an **Expired** label and stops appearing in
 turns. Edit it to clear the date or set a later one.
 
 By default Loopy looks for matching words. In the bot’s **Memory** settings, turn on
-**Local memory search** to look for similar meanings in English when no words match.
+**Local memory search** to look for similar meanings in English when no words match
+or a single shared word could mean different things. If an important note gets missed,
+add a specific search alias or make it a standing rule.
 The first download on that host is about 30 MB. Search runs on the host. Bots can share
 the downloaded model, but each one searches only its own notes. If the model is unavailable,
 Loopy still searches by text. Turn the setting off to use text alone.
