@@ -2101,7 +2101,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  margin-top: 11px;
+  margin-block: 11px 13px;
   color: var(--chat-ink);
   overflow-wrap: anywhere;
   .team-pill {
