@@ -2902,9 +2902,97 @@ it.effect(
         assert.notInclude(shared, "Other lead only");
         assert.notInclude(turns[1]!.message.text, "Only the release report");
         assert.notInclude(turns[1]!.appContext![1]!.text, profile.soul);
+        const sourceRunId = turns[1]!.runId;
+        const handoffId = TurnItemId.make("bot-handoff:" + sourceRunId);
+        const fresh = (ordinal: number, itemId: TurnItemId) =>
+          Effect.gen(function* () {
+            const runId = idAllocator.derive.run({ threadId, ordinal });
+            yield* eventSink.write({
+              events: [
+                {
+                  id: yield* idAllocator.allocate.event({ threadId }),
+                  type: "run.created",
+                  threadId,
+                  runId,
+                  occurredAt: now,
+                  payload: {
+                    id: runId,
+                    threadId,
+                    ordinal,
+                    providerInstanceId: modelSelection.instanceId,
+                    modelSelection,
+                    providerThreadId: providerThread.id,
+                    userMessageId: MessageId.make("fresh-" + ordinal),
+                    rootNodeId: idAllocator.derive.rootNode({ runId }),
+                    activeAttemptId: null,
+                    status: "starting",
+                    requestedAt: now,
+                    startedAt: null,
+                    completedAt: null,
+                    checkpointId: null,
+                    contextHandoffId: null,
+                    freshContext: true,
+                    botSession: { leadId: bot.id, handoffId: itemId },
+                  },
+                },
+              ],
+            });
+            return yield* send(ordinal);
+          });
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "turn-item.updated",
+              threadId,
+              runId: sourceRunId,
+              occurredAt: now,
+              payload: {
+                type: "system_notice",
+                threadId,
+                id: handoffId,
+                runId: sourceRunId,
+                nodeId: null,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 3,
+                status: "completed",
+                title: null,
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+                message: "Internal label",
+                botHandoff: {
+                  leadId: bot.id,
+                  sourceRunId,
+                  projectId: appThread.projectId,
+                  method: "manual",
+                  goal: "Check only this report.",
+                  next: "wait",
+                  files: ["report.ts"],
+                  jobs: [],
+                },
+              },
+            },
+          ],
+        });
+        yield* fresh(3, handoffId);
+        const carried = turns[2]!.appContext!.map((part) => part.text).join("\n");
+        assert.include(carried, "Check only this report.");
+        assert.include(carried, "report.ts");
+        assert.include(carried, "Summarize in bullets.");
+        assert.notInclude(carried, "Only the release report");
+        assert.notInclude(carried, "Internal label");
+        assert.equal(turns[2]!.message.text, "My tickets");
+        assert.include(
+          (yield* fresh(4, TurnItemId.make("side-share:1")).pipe(Effect.flip)).message,
+          "handoff",
+        );
         yield* service.write({ type: "enable", ...updated, enabled: false });
-        assert.include((yield* send(3).pipe(Effect.flip)).message, "disabled");
-        assert.lengthOf(turns, 2);
+        assert.include((yield* send(5).pipe(Effect.flip)).message, "disabled");
+        assert.lengthOf(turns, 3);
         yield* manager.close(providerSessionId);
       }).pipe(
         Effect.provide(layerTest({ state, mcpConfigs, turns }).pipe(Layer.provideMerge(bots))),

@@ -1,8 +1,11 @@
+import { TurnItemId, type RunId } from "@t3tools/contracts";
 import type {
   BotHandoff,
   OrchestrationV2ConversationMessage,
   OrchestrationV2Subagent,
 } from "@t3tools/contracts";
+
+export const handoffItemId = (runId: RunId) => TurnItemId.make(`bot-handoff:${runId}`);
 
 type Message = Pick<
   OrchestrationV2ConversationMessage,
