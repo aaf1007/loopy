@@ -768,8 +768,11 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       flex: 1;
       min-width: 0;
       gap: 10px;
-      min-height: 54px;
-      padding: 9px 7px;
+      padding: 8px 7px;
+      .team-work-task {
+        font-size: 0.78125rem;
+        line-height: 1.35;
+      }
       text-align: start;
       font-size: 0.84375rem;
       line-height: 1.35;
@@ -787,7 +790,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       place-items: center;
       background: var(--chat-orange);
       color: var(--chat-nav);
-      outline: 2px solid var(--chat-tile);
+      box-shadow: 0 0 0 2px var(--chat-tile);
       width: 10px;
       height: 10px;
       border-radius: 50%;

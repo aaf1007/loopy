@@ -17,6 +17,7 @@ import {
   snapshotComposerSend,
   withMessageContext,
   deriveThreadPendingBackgroundTasks,
+  hasTeamCardsForAllTasks,
   resolveProactiveTurnDiffAction,
 } from "./ChatView.logic";
 import {
@@ -1570,6 +1571,27 @@ describe("deriveThreadPendingBackgroundTasks", () => {
   });
   const projection = (overrides: object) =>
     ({ ...base, ...overrides }) as unknown as ReturnType<typeof makeThreadProjectionFixture>;
+
+  it("keeps the stop banner for other background work and cards outside loaded history", () => {
+    const visibleItems = projection({
+      visibleTurnItems: [{ item: { ...item(1, "subagent", "worker", ""), subagentId: "task" } }],
+    }).visibleTurnItems;
+    const represented = { visibleItems, teamTaskIds: new Set(["task"]) };
+    const task = { kind: "subagent" as const, taskId: "worker" };
+    expect(hasTeamCardsForAllTasks({ ...represented, tasks: [task] })).toBe(true);
+    expect(
+      hasTeamCardsForAllTasks({
+        ...represented,
+        tasks: [task, { kind: "command", taskId: "command" }],
+      }),
+    ).toBe(false);
+    expect(hasTeamCardsForAllTasks({ ...represented, tasks: [task], visibleItems: [] })).toBe(
+      false,
+    );
+    expect(
+      hasTeamCardsForAllTasks({ ...represented, tasks: [task], teamTaskIds: new Set(["other"]) }),
+    ).toBe(false);
+  });
 
   it.each(["queued", "preparing", "running"])(
     "keeps an earlier run's background shell while a %s follow-up run has a foreground command",

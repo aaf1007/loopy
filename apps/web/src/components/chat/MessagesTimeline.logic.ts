@@ -1440,11 +1440,16 @@ function attachTrailingToolGroupsToAssistant(
 }
 
 // Hide delegation rows only when task ids identify durable child cards; prompts can repeat.
-function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
+function withoutSubagentDelegationRows(
+  entries: ReadonlyArray<TimelineEntry>,
+  teamTaskIds?: ReadonlySet<string>,
+) {
+  const visibleCards = new Set<string>();
   const childrenByRun = new Map<RunId, Set<string>>();
   for (const entry of entries) {
     if (entry.kind !== "event" || entry.projectedItem.item.type !== "subagent") continue;
     const item = entry.projectedItem.item;
+    if (teamTaskIds?.has(item.subagentId)) visibleCards.add(item.subagentId);
     if (item.origin !== "app_owned" || item.runId === null) continue;
     const children = childrenByRun.get(item.runId) ?? new Set<string>();
     children.add(item.subagentId);
@@ -1453,6 +1458,13 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
   return entries.filter((entry) => {
     if (entry.kind !== "work" || workEntryDisplayIndicatesToolFailure(entry.entry)) return true;
     const item = entry.entry.projectedItem?.item ?? entry.entry.structuredPayload;
+    if (
+      item?.type === "notification" &&
+      item.source.kind === "delegated_task" &&
+      item.source.taskIds.length
+    ) {
+      return !item.source.taskIds.every((id) => visibleCards.has(id));
+    }
     if (
       item?.type !== "dynamic_tool" ||
       item.runId === null ||
@@ -1564,6 +1576,7 @@ function timelineRowEntries(
   input: Pick<
     MessagesTimelineRowsInput,
     | "timelineEntries"
+    | "teamTaskIds"
     | "toolCallVisibility"
     | "revealedMessageId"
     | "isWorking"
@@ -1605,7 +1618,7 @@ function timelineRowEntries(
         entry.kind !== "work" || !workEntryHiddenByToolCallVisibility(entry.entry, visibility),
     );
   }
-  return withoutSubagentDelegationRows(settleSupersededReasoning(shown));
+  return withoutSubagentDelegationRows(settleSupersededReasoning(shown), input.teamTaskIds);
 }
 
 function deriveTimelineTurnFolds(
@@ -2290,6 +2303,8 @@ export function deriveMessagesTimelineRows(
         timelineEntry.projectedItem.item.type === "subagent" &&
         previous?.kind === "event" &&
         previous.projectedItem.item.type === "subagent" &&
+        input.teamTaskIds?.has(previous.projectedItem.item.subagentId) ===
+          input.teamTaskIds?.has(timelineEntry.projectedItem.item.subagentId) &&
         previous.projectedItem.item.runId === timelineEntry.projectedItem.item.runId &&
         previous.projectedItem.item.providerTurnId ===
           timelineEntry.projectedItem.item.providerTurnId
@@ -2462,6 +2477,16 @@ export function deriveMessagesTimelineRows(
   return result.map((row, index) => {
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
+    }
+    const next = result[index + 1];
+    if (
+      row.kind === "message" &&
+      row.message.role === "assistant" &&
+      next?.kind === "event" &&
+      next.projectedItem.item.type === "subagent" &&
+      input.teamTaskIds?.has(next.projectedItem.item.subagentId)
+    ) {
+      return { ...row, groupedWithNext: true };
     }
     if (!timelineRowIsOwnUserMessage(row)) return row;
     const previous = result[index - 1];

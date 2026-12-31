@@ -403,17 +403,36 @@ describe("MessagesTimeline work rows", () => {
           Atom.make({ projection: { subagents, turnItems: [], visibleTurnItems: [] } }) as never,
         );
       const onOpenThread = vi.fn();
+      const ids = subagents.map((agent) => agent.id);
+      const notice = (label: string, taskIds: NodeId[]) =>
+        work(label, {
+          label,
+          tone: "info",
+          itemType: "notification",
+          projectedItem: v2Item("notification", {
+            id: label,
+            source: { kind: "delegated_task", taskIds },
+            outcome: "completed",
+            summary: label,
+          }),
+        });
       await using screen = await renderTimeline(
-        subagents.map(({ id, childThreadId, title }) => ({
-          id,
-          kind: "event",
-          createdAt: CREATED_AT,
-          projectedItem: v2Item("subagent", { id, childThreadId, title, subagentId: id }),
-        })),
-        { onOpenThread, teamTaskIds: new Set(subagents.map((agent) => agent.id)) },
+        [
+          ...subagents.map(({ id, childThreadId, title }) => ({
+            id,
+            kind: "event" as const,
+            createdAt: CREATED_AT,
+            projectedItem: v2Item("subagent", { id, childThreadId, title, subagentId: id }),
+          })),
+          notice("Duplicate result", ids),
+          notice("Another result", [...ids, NodeId.make("other")]),
+        ],
+        { onOpenThread, teamTaskIds: new Set(ids) },
       );
       const summary = count === 1 ? "1 subagent finished" : "2 subagents finished";
       await vi.waitFor(() => expect(screen.text()).toContain(summary));
+      expect(screen.text()).not.toContain("Duplicate result");
+      expect(screen.text()).toContain("Another result");
       await click(screen.button(summary));
       expect(screen.text()).not.toContain("Check only");
       expect(screen.buttons(/^Open side chat/)).toHaveLength(count);

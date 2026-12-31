@@ -174,7 +174,7 @@ export function TeamWork({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate team-work-name">{name}</span>
-                <span className="mt-0.5 block truncate text-xs text-(--chat-sub)">
+                <span className="mt-0.5 block truncate team-work-task text-(--chat-sub)">
                   {running || finished ? task : status}
                 </span>
               </span>

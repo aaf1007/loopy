@@ -1568,6 +1568,28 @@ export function presentThreadShellFromProjection(
 // Excludes `waiting`: that is post-terminal checkpoint drain, so its agent turn is over.
 const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
 
+export function hasTeamCardsForAllTasks({
+  tasks,
+  visibleItems,
+  teamTaskIds,
+}: {
+  tasks: ReturnType<typeof deriveThreadPendingBackgroundTasks>;
+  visibleItems: ThreadStructure["visibleTurnItems"];
+  teamTaskIds: ReadonlySet<string> | undefined;
+}) {
+  if (!tasks.length || !teamTaskIds?.size) return false;
+  return tasks.every(
+    (task) =>
+      task.kind === "subagent" &&
+      visibleItems.some(
+        ({ item }) =>
+          item.type === "subagent" &&
+          teamTaskIds.has(item.subagentId) &&
+          (item.nativeItemRef?.nativeId || item.id) === task.taskId,
+      ),
+  );
+}
+
 /**
  * Background work the provider still runs after an earlier run ended. It
  * stays listed while a later run is live; that live run's own items are its

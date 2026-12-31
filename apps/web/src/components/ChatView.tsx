@@ -35,6 +35,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-rewind";
 import {
   deriveThreadPendingBackgroundTasks,
+  hasTeamCardsForAllTasks,
   presentThreadShellFromProjection,
 } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
@@ -2746,7 +2747,15 @@ export default function ChatView(props: ChatViewProps) {
     isWorking,
     // A waiting run is checkpoint drain; Stop there reaches its background work.
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
-    pendingBackgroundTasks,
+    pendingBackgroundTasks:
+      settings.toolCallVisibility !== "zen" &&
+      hasTeamCardsForAllTasks({
+        tasks: pendingBackgroundTasks,
+        visibleItems: serverVisibleTurnItems,
+        teamTaskIds,
+      })
+        ? []
+        : pendingBackgroundTasks,
     turnItems: serverProjection?.turnItems ?? EMPTY_TURN_ITEMS,
     activePendingApproval,
     activePendingUserInput,
