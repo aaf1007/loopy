@@ -20,7 +20,7 @@ export function SessionDivider(props: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div data-messenger="work" data-chat-session="" className="w-full pt-1.5 pb-3">
+    <div data-messenger="work" data-chat-session="" className="w-full pt-1.5">
       <div className="flex items-center gap-2.25 before:h-px before:flex-1 before:bg-(--chat-line) after:h-px after:flex-1 after:bg-(--chat-line)">
         <button
           type="button"

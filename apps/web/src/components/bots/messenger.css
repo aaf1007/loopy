@@ -512,6 +512,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     scrollbar-color: var(--chat-line) transparent;
     scrollbar-width: thin;
   }
+  [data-timeline-end-gap] {
+    height: 5px;
+  }
   [data-chat-stamp] {
     font-weight: 460;
     line-height: 20px;
@@ -560,6 +563,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
   [data-timeline-row-kind="event"]:has([data-team-work="expanded"]) {
     padding-bottom: 5px;
+  }
+  [data-timeline-row-kind="work"] > div:has([data-chat-session]) {
+    padding-bottom: 0;
   }
   [data-timeline-row-kind="turn-fold"] > div {
     padding: 0;
