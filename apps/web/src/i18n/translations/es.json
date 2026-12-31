@@ -14407,5 +14407,11 @@
   "87122573e9332a2d": "Añade una regla o una preferencia",
   "52a6f43ae9a121e7": "Usar en",
   "16c1ea7b4fdaf063": "Las notas guardadas aportan contexto. No conceden nuevos permisos.",
-  "1105db011b10183e": "Guardar recuerdo"
+  "1105db011b10183e": "Guardar recuerdo",
+  "4dde08c472952443": "Las notas personales acompañan a {name}. Las del proyecto se quedan en {project}.",
+  "ffed15f4bea96475": "Solo {name} puede usar estas notas. Puedes quitarlas en cualquier momento.",
+  "76620d2d7f69a563": "Todos los chats con {name}",
+  "aa7d35833e052ccd": "Guardado por ti",
+  "1e246fc4f32fd7ee": "Aún no hay nada guardado",
+  "2931d1be56cce53d": "Añade una preferencia o regla que quieras conservar."
 }

@@ -14421,5 +14421,11 @@
   "87122573e9332a2d": "Add a rule or a preference",
   "52a6f43ae9a121e7": "Use in",
   "16c1ea7b4fdaf063": "Saved notes add context. They grant no new permissions.",
-  "1105db011b10183e": "Save memory"
+  "1105db011b10183e": "Save memory",
+  "4dde08c472952443": "Personal notes follow {name}. Project notes stay with {project}.",
+  "ffed15f4bea96475": "Only {name} can use these notes. You can remove them at any time.",
+  "76620d2d7f69a563": "All chats with {name}",
+  "aa7d35833e052ccd": "Saved by you",
+  "1e246fc4f32fd7ee": "Nothing saved yet",
+  "2931d1be56cce53d": "Add a preference or a rule you want to keep."
 }

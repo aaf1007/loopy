@@ -808,14 +808,14 @@ it("opens the agent profile beside its project and flags stale connector grants"
     .element(panel.getByRole("button", { name: "Review connector access" }))
     .toBeVisible();
   await panel.getByRole("button", { name: "Memory", exact: true }).click();
-  await expect.element(panel.getByText("Saved notes")).toBeVisible();
+  await expect.element(panel.getByText("Nothing saved yet")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(panel).not.toBeInTheDocument();
   await chatTools().click();
   await expect.element(page.getByRole("menuitem", { name: "Side chats" })).not.toBeInTheDocument();
   await expect.element(page.getByRole("menuitem", { name: "New project chat" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Memory", exact: true }).click();
-  await expect.element(panel.getByRole("heading", { name: "Saved notes" })).toBeVisible();
+  await expect.element(panel.getByRole("button", { name: "Saved notes" })).toBeVisible();
   await panel.getByRole("button", { name: "Close profile" }).click();
   await chatTools().click();
   await page.getByRole("menuitem", { name: "Profile & model" }).click();

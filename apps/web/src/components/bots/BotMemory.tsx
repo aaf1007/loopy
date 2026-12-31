@@ -14,6 +14,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { openBotPanel, type BotPanel } from "./botPanel";
 import { BotChecks } from "./LearnedChecks";
+import { ProfileMemory } from "./ProfileMemory";
 import { ProfileNoteDialog } from "./ProfileNoteDialog";
 import type { TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
@@ -41,7 +42,7 @@ export function BotMemory({
     threadId ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } }) : null,
   );
   const [draft, setDraft] = useState<NoteDraft | null>(null);
-  const adding = conversation && draft && !draft.version;
+  const [removed, setRemoved] = useState<string | null>(null);
   const { save, saving, error } = useBotWrite(environmentId);
   async function apply(change: BotMemoryChange) {
     const result = await save({
@@ -51,7 +52,9 @@ export function BotMemory({
       revision: document.revision,
       change,
     });
-    if (result) setDraft(null);
+    if (!result) return;
+    setRemoved(change.action === "forget" ? change.version : null);
+    setDraft(null);
   }
   const projectName = (id: ProjectId | null) =>
     id === null
@@ -133,6 +136,35 @@ export function BotMemory({
       </li>
     );
   }
+  if (conversation)
+    return (
+      <>
+        <ProfileMemory
+          conversation={conversation}
+          profile={document}
+          saving={saving}
+          removed={removed}
+          add={() => setDraft({ text: "", projectId: conversation.projectId ?? null })}
+          review={() => openBotPanel({ ...target, tab: "memory" })}
+          change={(change) => void apply(change)}
+        />
+        {!draft && error && (
+          <p role="alert" className="messenger-note">
+            {error}
+          </p>
+        )}
+        {draft && (
+          <ProfileNoteDialog
+            conversation={conversation}
+            name={document.name}
+            error={error}
+            saving={saving}
+            submit={remember}
+            close={() => setDraft(null)}
+          />
+        )}
+      </>
+    );
   return (
     <>
       {turn && turn.revision !== document.revision && (
@@ -151,21 +183,11 @@ export function BotMemory({
               setDraft({ text: "", projectId: personalOnly ? null : (target.projectId ?? null) })
             }
           >
-            {conversation ? gt("Add memory") : gt("Add note")}
+            {gt("Add note")}
           </Button>
         )}
       </div>
-      {adding && (
-        <ProfileNoteDialog
-          conversation={conversation}
-          name={document.name}
-          error={error}
-          saving={saving}
-          submit={remember}
-          close={() => setDraft(null)}
-        />
-      )}
-      {draft && !adding && (
+      {draft && (
         <div className="space-y-2">
           <Label htmlFor="bot-note">{gt("What should this bot remember?")}</Label>
           <Textarea
@@ -224,7 +246,7 @@ export function BotMemory({
           </div>
         </div>
       )}
-      {error && !adding && (
+      {error && (
         <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>

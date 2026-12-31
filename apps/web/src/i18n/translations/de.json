@@ -14412,5 +14412,11 @@
   "87122573e9332a2d": "Regel oder Vorliebe hinzufügen",
   "52a6f43ae9a121e7": "Verwenden in",
   "16c1ea7b4fdaf063": "Gespeicherte Notizen ergänzen den Kontext. Sie vergeben keine zusätzlichen Rechte.",
-  "1105db011b10183e": "Erinnerung speichern"
+  "1105db011b10183e": "Erinnerung speichern",
+  "4dde08c472952443": "Persönliche Notizen gelten für {name}. Projektnotizen bleiben in {project}.",
+  "ffed15f4bea96475": "Nur {name} kann diese Notizen verwenden. Du kannst sie jederzeit entfernen.",
+  "76620d2d7f69a563": "Alle Chats mit {name}",
+  "aa7d35833e052ccd": "Von dir gespeichert",
+  "1e246fc4f32fd7ee": "Noch nichts gespeichert",
+  "2931d1be56cce53d": "Füge eine Vorliebe oder Regel hinzu, die du behalten möchtest."
 }

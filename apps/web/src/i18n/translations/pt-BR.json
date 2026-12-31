@@ -14412,5 +14412,11 @@
   "87122573e9332a2d": "Adicione uma regra ou preferência",
   "52a6f43ae9a121e7": "Usar em",
   "16c1ea7b4fdaf063": "As notas salvas adicionam contexto. Elas não concedem novas permissões.",
-  "1105db011b10183e": "Salvar memória"
+  "1105db011b10183e": "Salvar memória",
+  "4dde08c472952443": "As notas pessoais acompanham {name}. As notas do projeto ficam em {project}.",
+  "ffed15f4bea96475": "Só {name} pode usar estas notas. Você pode removê-las a qualquer momento.",
+  "76620d2d7f69a563": "Todas as conversas com {name}",
+  "aa7d35833e052ccd": "Você salvou",
+  "1e246fc4f32fd7ee": "Nada salvo ainda",
+  "2931d1be56cce53d": "Adicione uma preferência ou regra que queira manter."
 }

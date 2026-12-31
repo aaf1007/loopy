@@ -14412,5 +14412,11 @@
   "87122573e9332a2d": "Ajoutez une règle ou une préférence",
   "52a6f43ae9a121e7": "Utiliser dans",
   "16c1ea7b4fdaf063": "Les notes enregistrées ajoutent du contexte sans accorder de nouveaux droits.",
-  "1105db011b10183e": "Enregistrer le souvenir"
+  "1105db011b10183e": "Enregistrer le souvenir",
+  "4dde08c472952443": "Les notes personnelles suivent {name}. Les notes du projet restent dans {project}.",
+  "ffed15f4bea96475": "Ces notes sont réservées à {name}. Vous pouvez les retirer à tout moment.",
+  "76620d2d7f69a563": "Toutes les discussions avec {name}",
+  "aa7d35833e052ccd": "Enregistré par vous",
+  "1e246fc4f32fd7ee": "Rien d’enregistré pour le moment",
+  "2931d1be56cce53d": "Ajoutez une préférence ou une règle à conserver."
 }
