@@ -14507,5 +14507,9 @@
   "1dfb561514a042ec": "Parar verificação",
   "87b9ec0fef473326": "{count, plural, one {{count} integrante trabalhando} other {{count} integrantes trabalhando}}",
   "43eb54f8fb6e3460": "Apenas perguntas. {model} recebe a tarefa e o resultado.",
-  "a2fd41c7de2395de": "Apenas perguntas. {model} recebe a tarefa."
+  "a2fd41c7de2395de": "Apenas perguntas. {model} recebe a tarefa.",
+  "6f018458e4ec675e": "O que você encontrou?",
+  "e7db53205f0cd364": "Posso ver o rascunho?",
+  "9138fcbba0460832": "A que você tem acesso?",
+  "7bf1077fc93abdd3": "Somente rascunho"
 }

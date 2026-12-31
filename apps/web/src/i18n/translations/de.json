@@ -14507,5 +14507,9 @@
   "1dfb561514a042ec": "Prüfung stoppen",
   "87b9ec0fef473326": "{count, plural, one {{count} Teammitglied arbeitet} other {{count} Teammitglieder arbeiten}}",
   "43eb54f8fb6e3460": "Nur Fragen. {model} erhält Auftrag und Ergebnis.",
-  "a2fd41c7de2395de": "Nur Fragen. {model} erhält den Auftrag."
+  "a2fd41c7de2395de": "Nur Fragen. {model} erhält den Auftrag.",
+  "6f018458e4ec675e": "Was hast du gefunden?",
+  "e7db53205f0cd364": "Kann ich den Entwurf sehen?",
+  "9138fcbba0460832": "Worauf hast du Zugriff?",
+  "7bf1077fc93abdd3": "Nur Entwurf"
 }

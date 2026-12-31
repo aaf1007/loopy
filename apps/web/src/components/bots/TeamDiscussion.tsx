@@ -70,6 +70,7 @@ export function TeamDiscussion({
   const [failed, setFailed] = useState(false);
   const scroll = useSideScroll();
   const lead = job.plan.leadName;
+  const [details, setDetails] = useState(false);
   const [selection, select] = useState<{ id: string; text: string } | null>(null);
   const [bookmark, setBookmark] = useState<string | null>(null);
   const canSave = useAtomValue(serverEnvironment.botsWrite.permissionAtom(environmentId));
@@ -84,17 +85,20 @@ export function TeamDiscussion({
     setFailed(false);
     save(text ? { id: randomUUID(), text, includeResult } : null);
   }
-  async function send() {
-    if (!ready || !draft?.text.trim()) return;
+  const notice = includeResult
+    ? gt("Questions only. {model} gets the brief and result.", { model: model.model })
+    : gt("Questions only. {model} gets the brief.", { model: model.model });
+  async function send(value: typeof draft) {
+    if (!ready || !value?.text.trim()) return;
     scroll.resume();
     setSending(true);
     setFailed(false);
     const result = await ask({
       environmentId,
-      input: { target, ...draft, text: draft.text.trim() },
+      input: { target, ...value, text: value.text.trim() },
     });
     setSending(false);
-    if (result._tag === "Success") save((current) => (current?.id === draft.id ? null : current));
+    if (result._tag === "Success") save((current) => (current?.id === value.id ? null : current));
     else setFailed(true);
   }
   return (
@@ -167,14 +171,38 @@ export function TeamDiscussion({
       )}
       {messages && (
         <div className="side-footer">
-          <div className="side-notice">
+          {!messages.length && !draft && ready && (
+            <div className="side-hints">
+              {[
+                member.kind === "coding" ? gt("What did you find?") : gt("Can I see the draft?"),
+                gt("What can you access?"),
+              ].map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  aria-description={notice}
+                  onClick={() => void send({ id: randomUUID(), text, includeResult })}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="side-notice cursor-pointer text-start"
+            aria-description={notice}
+            aria-expanded={details}
+            onClick={() => setDetails(!details)}
+          >
             <LockKeyholeIcon size={12} className="shrink-0" />
-            <span>
-              {includeResult
-                ? gt("Questions only. {model} gets the brief and result.", { model: model.model })
-                : gt("Questions only. {model} gets the brief.", { model: model.model })}
-            </span>
-          </div>
+            <span>{gt("{name} gets the result. This chat stays here.", { name: lead })}</span>
+          </button>
+          {details && (
+            <p className="side-receipt">
+              {notice} · {job.plan.host}
+            </p>
+          )}
           {failed && (
             <p role="alert" className="side-receipt">
               {gt("This request changed or is no longer available. Review the current result.")}
@@ -184,7 +212,7 @@ export function TeamDiscussion({
             name={member.name}
             text={draft?.text ?? ""}
             edit={edit}
-            send={() => void send()}
+            send={() => void send(draft)}
             ready={ready}
             maxLength={MAX_TEAM_QUESTION_LENGTH}
           />

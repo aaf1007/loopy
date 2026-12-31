@@ -14514,5 +14514,9 @@
   "1dfb561514a042ec": "Stoppa granskning",
   "87b9ec0fef473326": "{count, plural, one {{count} teammedlem arbetar} other {{count} teammedlemmar arbetar}}",
   "43eb54f8fb6e3460": "Endast frågor. {model} får uppdraget och resultatet.",
-  "a2fd41c7de2395de": "Endast frågor. {model} får uppdraget."
+  "a2fd41c7de2395de": "Endast frågor. {model} får uppdraget.",
+  "6f018458e4ec675e": "Vad hittade du?",
+  "e7db53205f0cd364": "Kan jag se utkastet?",
+  "9138fcbba0460832": "Vad har du åtkomst till?",
+  "7bf1077fc93abdd3": "Endast utkast"
 }

@@ -14516,5 +14516,9 @@
   "1dfb561514a042ec": "Stop check",
   "87b9ec0fef473326": "{count, plural, one {{count} teammate working} other {{count} teammates working}}",
   "43eb54f8fb6e3460": "Questions only. {model} gets the brief and result.",
-  "a2fd41c7de2395de": "Questions only. {model} gets the brief."
+  "a2fd41c7de2395de": "Questions only. {model} gets the brief.",
+  "6f018458e4ec675e": "What did you find?",
+  "e7db53205f0cd364": "Can I see the draft?",
+  "9138fcbba0460832": "What can you access?",
+  "7bf1077fc93abdd3": "Draft only"
 }

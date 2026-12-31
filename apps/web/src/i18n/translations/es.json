@@ -14502,5 +14502,9 @@
   "1dfb561514a042ec": "Detener revisión",
   "87b9ec0fef473326": "{count, plural, one {{count} integrante trabajando} other {{count} integrantes trabajando}}",
   "43eb54f8fb6e3460": "Solo preguntas. {model} recibe la tarea y el resultado.",
-  "a2fd41c7de2395de": "Solo preguntas. {model} recibe la tarea."
+  "a2fd41c7de2395de": "Solo preguntas. {model} recibe la tarea.",
+  "6f018458e4ec675e": "¿Qué encontraste?",
+  "e7db53205f0cd364": "¿Puedo ver el borrador?",
+  "9138fcbba0460832": "¿A qué tienes acceso?",
+  "7bf1077fc93abdd3": "Solo borrador"
 }

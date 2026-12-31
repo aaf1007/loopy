@@ -121,7 +121,8 @@ export function TeamSidePanel({
                 <span
                   data-working={step.phase === "running" || step.phase === "completed" || undefined}
                 />
-                {status[step.phase]} · {member.membership.role}
+                {status[step.phase]} ·{" "}
+                {member.kind === "coding" ? gt("Read-only") : gt("Draft only")}
               </span>
             </span>
             <ChevronRightIcon size={15} className="shrink-0" />

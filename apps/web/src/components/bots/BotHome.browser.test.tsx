@@ -5362,6 +5362,10 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   const panel = page.getByRole("complementary", { name: "Side chat with Scout" });
   await expect.element(panel.getByText("Check expired invites").last()).toBeVisible();
   const input = panel.getByRole("textbox", { name: "Side message to Scout" });
+  await expect.element(panel.getByRole("button", { name: "What did you find?" })).toBeVisible();
+  await panel.getByRole("button", { name: /Loopy gets the result/ }).click();
+  await expect.element(panel.getByText(/Local gets the brief\./)).toBeVisible();
+  await panel.getByRole("button", { name: /Loopy gets the result/ }).click();
   await input.fill("What should I test?");
   await panel.getByRole("button", { name: "Side chats", exact: true }).click();
   await page.getByRole("menuitem", { name: "Echo" }).click();

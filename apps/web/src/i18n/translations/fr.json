@@ -14507,5 +14507,9 @@
   "1dfb561514a042ec": "Arrêter la vérification",
   "87b9ec0fef473326": "{count, plural, one {{count} membre au travail} other {{count} membres au travail}}",
   "43eb54f8fb6e3460": "Questions uniquement. {model} reçoit la consigne et le résultat.",
-  "a2fd41c7de2395de": "Questions uniquement. {model} reçoit la consigne."
+  "a2fd41c7de2395de": "Questions uniquement. {model} reçoit la consigne.",
+  "6f018458e4ec675e": "Qu’as-tu trouvé ?",
+  "e7db53205f0cd364": "Je peux voir le brouillon ?",
+  "9138fcbba0460832": "À quoi as-tu accès ?",
+  "7bf1077fc93abdd3": "Brouillon uniquement"
 }
