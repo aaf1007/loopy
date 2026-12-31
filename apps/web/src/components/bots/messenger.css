@@ -1878,6 +1878,21 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 }
 
 [data-messenger="dialog"][data-app-access] {
+  @media (height < 660px) {
+    max-height: calc(100dvh - 36px);
+    [data-slot="dialog-title"] {
+      padding-block: 9px;
+    }
+    > button:last-child {
+      top: 8px;
+    }
+    .messenger-dialog-body {
+      padding-bottom: 16px;
+      @media (forced-colors: none) {
+        scrollbar-width: none;
+      }
+    }
+  }
   .messenger-dialog-body h2 {
     font-weight: 710;
     font-size: 1.0625rem;

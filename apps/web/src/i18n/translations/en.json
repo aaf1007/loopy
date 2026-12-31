@@ -14452,7 +14452,6 @@
   "320f9b68605b8fee": "Send email",
   "145748122357eddc": "Create events",
   "3bccbed50fd62cd9": "Replacing {account} removes its access for every bot on this host.",
-  "6cf733023a533e4a": "Only {name} can use this permission for briefs. Other bots need their own access.",
   "a0ed8d55e22b9f24": "Catch up on team conversations.",
   "85425a24d52907ac": "Review changes and check issues.",
   "17f93636581e1c59": "Look up frames and design notes.",
@@ -14568,5 +14567,11 @@
   "ceae125830553b89": "Saving guides future work in this project. It grants no new permissions.",
   "b9e4cc9f654f85fd": "Edit memory",
   "e2d6c07c2994becf": "Aliases and expiration",
-  "9de51c218c03fbba": "Memory settings"
+  "9de51c218c03fbba": "Memory settings",
+  "de81e0f12147e8a8": "Read · Ask before writing",
+  "1ed23970e43ac0ea": "Save drafts in Gmail",
+  "f055deee6e35f2db": "Ask before every action",
+  "4fd0f2b09287fd15": "Changes apply to all chats with {name}.",
+  "843e62b361f67817": "Only {name} receives this access. Other bots need their own permission.",
+  "ae0ade056beeee40": "Remove access for {name}"
 }

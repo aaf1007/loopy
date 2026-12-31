@@ -1677,7 +1677,7 @@ it("opens the agent profile beside its project and flags stale connector grants"
   await expect.element(access.getByText("Permissions for Bolt")).toBeVisible();
   await expect.element(access.getByRole("switch", { name: "Send email" })).toBeDisabled();
   expect(calls).toEqual([]);
-  await access.getByRole("button", { name: "Remove Gmail for Bolt" }).click();
+  await access.getByRole("button", { name: "Remove access for Bolt" }).click();
   await expect.element(access).not.toBeInTheDocument();
   expect(calls).toEqual([
     {
@@ -6196,4 +6196,75 @@ it("links each project procedure to the three source chats and locks scope while
   });
   expect(writes[0]).not.toHaveProperty("change.procedure");
   await act(() => openBotPanel(null));
+});
+
+it("checks Gmail capabilities and changes only the selected bot’s draft and send access", async () => {
+  using _environment = installFakeEnvironment([home], {
+    bots: directory(home.id),
+    botProjectChats: true,
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+    botReviewedMail: true,
+  });
+  const account = { key: "mail-one", account: "me@example.invalid" };
+  const writes: BriefGoogleInput[] = [];
+  using _read = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.make({
+      version: "samples",
+      google: { version: "one", unavailable: false },
+      unavailable: false,
+      sources: [
+        {
+          ...account,
+          revision: 1,
+          kind: "mail" as const,
+          sample: false,
+          label: "Gmail",
+          botIds: [BOT_ID],
+          mail: [{ id: BOT_ID, saveDraft: true, send: false }],
+        },
+      ],
+    }),
+  );
+  using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
+    writes.push(input);
+    return Effect.succeed([
+      {
+        kind: "mail" as const,
+        issue: null,
+        found: { ...account, mail: { saveDraft: true, send: true } },
+      },
+    ]);
+  });
+  await using app = await renderApp(homePath);
+  await expect
+    .element(page.getByTestId("sidebar-bots").getByText("Jira Scout", { exact: true }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Apps for Jira Scout" }).click();
+  const catalog = page.getByRole("dialog", { name: "Connect apps" });
+  const gmail = catalog.getByRole("button", { name: /Gmail/ });
+  await expect.element(gmail.getByText("Read · Ask before writing", { exact: true })).toBeVisible();
+  await gmail.click();
+  const access = page.getByRole("dialog", { name: "App access" });
+  const save = access.getByRole("switch", { name: "Save drafts in Gmail" });
+  const send = access.getByRole("switch", { name: "Send email" });
+  await expect.element(save).toBeChecked();
+  await expect.element(send).toBeDisabled();
+  expect(writes).toEqual([]);
+  await access.getByRole("button", { name: "Check Google access", exact: true }).click();
+  await expect.element(send).toBeEnabled();
+  await send.click();
+  await save.click();
+  expect(writes).toEqual([{ action: "check", kind: "mail" }]);
+  await access.getByRole("button", { name: "Save access" }).click();
+  await expect.element(catalog).toBeVisible();
+  expect(writes.at(-1)).toEqual({
+    action: "connect",
+    keys: ["mail-one"],
+    grant: { id: BOT_ID, revision: 1, version: "one", mail: { saveDraft: false, send: true } },
+  });
+  expect(app.router.state.location.pathname).toBe(homePath);
 });

@@ -31,7 +31,7 @@ import { ProfileEmpty } from "./ProfileEmpty";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief, showAppCatalog } from "./botPanel";
 import { closeChatPanel, onPanelEscape, showChatPanel, type TeamChat } from "./chatDock";
-import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
+import { googleSourcesFor, hasMailPermission, useBriefAccess } from "./useBriefAccess";
 import { useBotWrite } from "./useBots";
 import { useCanFix } from "./usePrivateFix";
 
@@ -211,7 +211,10 @@ export function ChatProfile({
                   <span className="min-w-0 flex-1 wrap-anywhere">
                     <strong>{source.label}</strong>
                     <span className="messenger-note block">
-                      {source.account} · {gt("Read only")}
+                      {source.account} ·{" "}
+                      {hasMailPermission(source, lead.id)
+                        ? gt("Read · Ask before writing")
+                        : gt("Read only")}
                     </span>
                   </span>
                   {google && <ChevronRightIcon size={15} />}

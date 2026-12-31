@@ -14443,7 +14443,6 @@
   "320f9b68605b8fee": "Envoyer des e-mails",
   "145748122357eddc": "Créer des événements",
   "3bccbed50fd62cd9": "Si vous remplacez {account}, tous les bots de cet hôte en perdront l’accès.",
-  "6cf733023a533e4a": "Seul {name} peut utiliser cette autorisation pour les résumés. Chaque autre bot doit avoir son propre accès.",
   "a0ed8d55e22b9f24": "Rattrapez les discussions de l’équipe.",
   "85425a24d52907ac": "Examinez les changements et les tickets.",
   "17f93636581e1c59": "Recherchez des cadres et des notes de conception.",
@@ -14559,5 +14558,11 @@
   "ceae125830553b89": "Une fois enregistrée, cette note guidera le travail à venir dans ce projet. Elle n’accorde aucune autorisation supplémentaire.",
   "b9e4cc9f654f85fd": "Modifier le souvenir",
   "e2d6c07c2994becf": "Alias et expiration",
-  "9de51c218c03fbba": "Paramètres de la mémoire"
+  "9de51c218c03fbba": "Paramètres de la mémoire",
+  "de81e0f12147e8a8": "Lecture · Demander avant d’écrire",
+  "1ed23970e43ac0ea": "Enregistrer les brouillons dans Gmail",
+  "f055deee6e35f2db": "Demander avant chaque action",
+  "4fd0f2b09287fd15": "Les modifications s’appliquent à toutes les discussions avec {name}.",
+  "843e62b361f67817": "Seul {name} obtient cet accès. Les autres bots ont besoin de leur propre autorisation.",
+  "ae0ade056beeee40": "Retirer l’accès à {name}"
 }

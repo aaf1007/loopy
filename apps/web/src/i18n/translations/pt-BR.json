@@ -14443,7 +14443,6 @@
   "320f9b68605b8fee": "Enviar e-mail",
   "145748122357eddc": "Criar eventos",
   "3bccbed50fd62cd9": "Ao substituir {account}, todos os bots deste host perdem acesso a essa conta.",
-  "6cf733023a533e4a": "Só {name} pode usar esta permissão nos resumos. Outros bots precisam de acesso próprio.",
   "a0ed8d55e22b9f24": "Confira as conversas da equipe.",
   "85425a24d52907ac": "Revise alterações e confira issues.",
   "17f93636581e1c59": "Encontre quadros e notas de design.",
@@ -14559,5 +14558,11 @@
   "ceae125830553b89": "Ao salvar, a orientação valerá para trabalhos futuros neste projeto. Nenhuma nova permissão será concedida.",
   "b9e4cc9f654f85fd": "Editar memória",
   "e2d6c07c2994becf": "Aliases e validade",
-  "9de51c218c03fbba": "Configurações de memória"
+  "9de51c218c03fbba": "Configurações de memória",
+  "de81e0f12147e8a8": "Ler · Perguntar antes de escrever",
+  "1ed23970e43ac0ea": "Salvar rascunhos no Gmail",
+  "f055deee6e35f2db": "Perguntar antes de cada ação",
+  "4fd0f2b09287fd15": "As alterações se aplicam a todas as conversas com {name}.",
+  "843e62b361f67817": "Só {name} recebe este acesso. Outros bots precisam de permissão própria.",
+  "ae0ade056beeee40": "Remover o acesso de {name}"
 }

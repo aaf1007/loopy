@@ -4,10 +4,12 @@ import type {
   BriefGoogleAccount,
   BriefGoogleInput,
   EnvironmentId,
+  GmailPermissions,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CheckIcon, RefreshCwIcon } from "lucide-react";
+import { CheckIcon, RefreshCwIcon, UserRoundIcon } from "lucide-react";
 import { useState } from "react";
+import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { DialogPopup, DialogTitle } from "../ui/dialog";
@@ -41,6 +43,28 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
   const disabled = busy || !version || !!unavailable;
   const mail = kind === "mail";
   const label = mail ? "Gmail" : "Google Calendar";
+  const environment = useEnvironment(environmentId);
+  const reviewed = mail && environment?.serverConfig?.environment.capabilities.botReviewedMail;
+  const replacing = saved && found && found.key !== saved.key;
+  const existing = !!granted && !replacing;
+  const savedGrant = existing ? saved?.mail?.find((item) => item.id === bot.id) : undefined;
+  const available = account?.found?.mail;
+  const [selection, setSelection] = useState<{
+    version: string;
+    key: string;
+    permissions: GmailPermissions;
+  } | null>(null);
+  const permissions =
+    selection && selection.version === version && selection.key === found?.key
+      ? selection.permissions
+      : { saveDraft: !!savedGrant?.saveDraft, send: !!savedGrant?.send };
+  const changed =
+    permissions.saveDraft !== !!savedGrant?.saveDraft || permissions.send !== !!savedGrant?.send;
+  const canEdit = !!reviewed && !!account?.found;
+  function toggle(action: keyof GmailPermissions, on: boolean) {
+    if (!version || !found || !canEdit) return;
+    setSelection({ version, key: found.key, permissions: { ...permissions, [action]: on } });
+  }
   const issues = {
     offline: gt("Codex didn’t respond. Check that it’s installed and signed in on this host."),
     limited: gt("Rate limited. Try again later."),
@@ -54,9 +78,11 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
     setError(result._tag !== "Success");
     if (result._tag !== "Success") {
       setChecked(null);
+      setSelection(null);
       return;
     }
     if (input.action !== "check") return back();
+    setSelection(null);
     const match = result.value.find((item) => item.kind === kind);
     if (match) setChecked({ account: match, version });
     else setError(true);
@@ -64,8 +90,13 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
   function apply() {
     if (!version) return;
     const grant = { id: bot.id, revision: bot.revision, version };
-    if (granted && saved) return send({ action: "revoke", key: saved.key, grant });
-    if (found) return send({ action: "connect", keys: [found.key], grant });
+    if (reviewed && existing && !canEdit) return send({ action: "check", kind });
+    if (found)
+      return send({
+        action: "connect",
+        keys: [found.key],
+        grant: { ...grant, ...(canEdit && changed && { mail: permissions }) },
+      });
     return send({ action: "check", kind });
   }
   return (
@@ -78,22 +109,30 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
             name={label}
             tip={mail ? gt("Summarize mail and draft replies.") : gt("See what’s coming up.")}
           />
-          <div className="messenger-field wrap-anywhere">
-            {gt("Account")} · Codex · {host}
+          <div className={saved ? "profile-card" : "messenger-field wrap-anywhere"}>
+            {!saved && gt("Account")}
             <button
               type="button"
-              className="messenger-list-item mt-1.5 min-h-10 bg-(--chat-field) disabled:cursor-default"
-              disabled={disabled || granted || !found}
+              className={
+                saved
+                  ? "flex min-h-8.5 w-full cursor-pointer items-center gap-2.25 rounded-xl px-2.5 py-2 text-start hover:bg-(--chat-soft) disabled:cursor-default"
+                  : "messenger-list-item mt-1.5 min-h-10 bg-(--chat-field) disabled:cursor-default"
+              }
+              disabled={disabled || !found}
               onClick={() => void send({ action: "check", kind })}
             >
+              {saved && <UserRoundIcon size={16} />}
               <span className="min-w-0 flex-1 wrap-anywhere">
                 {found?.account ?? (busy ? gt("Checking…") : gt("Not connected"))}
               </span>
-              {!granted && found && <RefreshCwIcon size={14} className="text-(--chat-sub)" />}
+              <span className="max-w-[40%] text-xs wrap-anywhere text-(--chat-sub)">
+                Codex · {host}
+              </span>
+              {found && <RefreshCwIcon size={14} className="text-(--chat-sub)" />}
             </button>
           </div>
           <div>
-            <p className="mt-0.75 mb-1.75 px-2.5 text-xs font-semibold text-(--chat-faint)">
+            <p className="mt-0.75 mb-1.75 px-2.5 text-xs font-bold text-(--chat-faint)">
               {gt("Permissions for {name}", { name: bot.name })}
             </p>
             <div className="profile-card">
@@ -102,13 +141,32 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
                 <CheckIcon size={17} />
               </div>
               <div className="pt-1.5">
-                <MessengerSwitch
-                  label={mail ? gt("Send email") : gt("Create events")}
-                  detail={gt("Read only")}
-                  checked={false}
-                  disabled
-                  change={() => {}}
-                />
+                {reviewed && (available || savedGrant) ? (
+                  (["saveDraft", "send"] as const).map((action) => (
+                    <MessengerSwitch
+                      key={action}
+                      label={action === "send" ? gt("Send email") : gt("Save drafts in Gmail")}
+                      detail={
+                        available && !available[action]
+                          ? gt("Unavailable")
+                          : gt("Ask before every action")
+                      }
+                      checked={permissions[action]}
+                      disabled={
+                        disabled || !canEdit || (!available?.[action] && !permissions[action])
+                      }
+                      change={(on) => toggle(action, on)}
+                    />
+                  ))
+                ) : (
+                  <MessengerSwitch
+                    label={mail ? gt("Send email") : gt("Create events")}
+                    detail={reviewed && !account ? gt("Ask before every action") : gt("Read only")}
+                    checked={false}
+                    disabled
+                    change={() => {}}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -119,27 +177,47 @@ export function GoogleAccess({ bot, host, environmentId, kind, access, failed, b
                 ? gt("Could not update Google access. Check it again.")
                 : account?.issue
                   ? issues[account.issue]
-                  : saved && found && found.key !== saved.key
+                  : replacing
                     ? gt("Replacing {account} removes its access for every bot on this host.", {
                         account: saved.account,
                       })
-                    : gt(
-                        "Only {name} can use this permission for briefs. Other bots need their own access.",
-                        { name: bot.name },
-                      )}
+                    : existing
+                      ? gt("Changes apply to all chats with {name}.", { name: bot.name })
+                      : gt(
+                          "Only {name} receives this access. Other bots need their own permission.",
+                          { name: bot.name },
+                        )}
           </p>
+          {existing && saved && version && (
+            <button
+              type="button"
+              className="min-h-8.5 cursor-pointer self-center rounded-full px-3.5 py-1.75 text-caption font-semibold text-(--chat-red) hover:bg-(--chat-press)"
+              disabled={disabled}
+              onClick={() =>
+                void send({
+                  action: "revoke",
+                  key: saved.key,
+                  grant: { id: bot.id, revision: bot.revision, version },
+                })
+              }
+            >
+              {gt("Remove access for {name}", { name: bot.name })}
+            </button>
+          )}
           <div className="messenger-actions -mt-3">
             <button type="button" disabled={busy} onClick={back}>
               {gt("Back")}
             </button>
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || (existing && (!reviewed || (canEdit && !changed)))}
               className="messenger-solid"
               onClick={() => void apply()}
             >
-              {granted
-                ? gt("Remove {source} for {name}", { source: label, name: bot.name })
+              {existing
+                ? reviewed && !canEdit
+                  ? gt("Check Google access")
+                  : gt("Save access")
                 : found
                   ? gt("Allow for {name}", { name: bot.name })
                   : gt("Check Google access")}

@@ -1,4 +1,4 @@
-import type { BriefAccess, EnvironmentId } from "@t3tools/contracts";
+import type { BriefAccess, BriefSource, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
@@ -37,6 +37,14 @@ export function useBriefAccess(environmentId: EnvironmentId, view: "brief" | "pr
     google,
     sourceError: subscribe && !!sourceState.error,
   };
+}
+
+export function hasMailPermission(source: BriefSource, botId: string) {
+  return (
+    source.kind === "mail" &&
+    source.botIds?.includes(botId) &&
+    source.mail?.some((item) => item.id === botId && (item.saveDraft || item.send))
+  );
 }
 
 export function googleSourcesFor(access: BriefAccess | null, id: string) {

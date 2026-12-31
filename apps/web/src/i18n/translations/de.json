@@ -14443,7 +14443,6 @@
   "320f9b68605b8fee": "E-Mails senden",
   "145748122357eddc": "Termine erstellen",
   "3bccbed50fd62cd9": "Wenn du {account} ersetzt, verlieren alle Bots auf diesem Host den Zugriff darauf.",
-  "6cf733023a533e4a": "Diese Berechtigung gilt nur für die Briefings von {name}. Andere Bots brauchen eigenen Zugriff.",
   "a0ed8d55e22b9f24": "Teamgespräche nachlesen.",
   "85425a24d52907ac": "Änderungen und Issues prüfen.",
   "17f93636581e1c59": "Frames und Designnotizen suchen.",
@@ -14559,5 +14558,11 @@
   "ceae125830553b89": "Der gespeicherte Hinweis gilt für künftige Arbeit in diesem Projekt. Er gewährt keine neuen Berechtigungen.",
   "b9e4cc9f654f85fd": "Erinnerung bearbeiten",
   "e2d6c07c2994becf": "Suchbegriffe und Ablaufdatum",
-  "9de51c218c03fbba": "Einstellungen für Erinnerungen"
+  "9de51c218c03fbba": "Einstellungen für Erinnerungen",
+  "de81e0f12147e8a8": "Lesen · Vor Änderungen fragen",
+  "1ed23970e43ac0ea": "Entwürfe in Gmail speichern",
+  "f055deee6e35f2db": "Vor jeder Aktion fragen",
+  "4fd0f2b09287fd15": "Änderungen gelten für alle Chats mit {name}.",
+  "843e62b361f67817": "Nur {name} erhält Zugriff. Andere Bots benötigen eine eigene Freigabe.",
+  "ae0ade056beeee40": "Zugriff für {name} entziehen"
 }

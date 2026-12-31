@@ -14450,7 +14450,6 @@
   "320f9b68605b8fee": "Skicka mejl",
   "145748122357eddc": "Skapa händelser",
   "3bccbed50fd62cd9": "Om du ersätter {account} förlorar alla botar på värden åtkomsten till kontot.",
-  "6cf733023a533e4a": "Endast {name} får använda den här behörigheten för sammanfattningar. Andra botar behöver egen åtkomst.",
   "a0ed8d55e22b9f24": "Läs ikapp i teamets samtal.",
   "85425a24d52907ac": "Granska ändringar och ärenden.",
   "17f93636581e1c59": "Hitta ramar och designanteckningar.",
@@ -14566,5 +14565,11 @@
   "ceae125830553b89": "Den sparade anteckningen vägleder framtida arbete i projektet. Den ger inga nya behörigheter.",
   "b9e4cc9f654f85fd": "Redigera minne",
   "e2d6c07c2994becf": "Alias och utgångsdatum",
-  "9de51c218c03fbba": "Minnesinställningar"
+  "9de51c218c03fbba": "Minnesinställningar",
+  "de81e0f12147e8a8": "Läs · Fråga före ändringar",
+  "1ed23970e43ac0ea": "Spara utkast i Gmail",
+  "f055deee6e35f2db": "Fråga före varje åtgärd",
+  "4fd0f2b09287fd15": "Ändringarna gäller alla chattar med {name}.",
+  "843e62b361f67817": "Bara {name} får åtkomst. Andra bottar behöver eget tillstånd.",
+  "ae0ade056beeee40": "Ta bort åtkomst för {name}"
 }

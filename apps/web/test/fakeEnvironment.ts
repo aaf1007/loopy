@@ -127,6 +127,7 @@ const makeServerConfig = (
     botTeamRequests?: boolean;
     botTeamQuestions?: boolean;
     botTeamReplies?: boolean;
+    botReviewedMail?: boolean;
     botMemorySearch?: boolean;
     botMemoryReplace?: boolean;
     botMemoryDelete?: boolean;
@@ -158,6 +159,7 @@ const makeServerConfig = (
         botTeamRequests: capabilities.botTeamRequests ?? false,
         botTeamQuestions: capabilities.botTeamQuestions ?? false,
         botTeamReplies: capabilities.botTeamReplies ?? false,
+        botReviewedMail: capabilities.botReviewedMail ?? false,
         botMemorySearch: capabilities.botMemorySearch ?? false,
         botMemoryReplace: capabilities.botMemoryReplace ?? false,
         botMemoryDelete: capabilities.botMemoryDelete ?? false,
@@ -707,6 +709,7 @@ export function installFakeEnvironment(
     readonly botTeamRequests?: boolean;
     readonly botTeamQuestions?: boolean;
     readonly botTeamReplies?: boolean;
+    readonly botReviewedMail?: boolean;
     readonly botMemorySearch?: boolean;
     readonly botMemoryReplace?: boolean;
     readonly botMemoryDelete?: boolean;
@@ -751,6 +754,7 @@ export function installFakeEnvironment(
       botTeamRequests: options?.botTeamRequests === true,
       botTeamQuestions: options?.botTeamQuestions === true,
       botTeamReplies: options?.botTeamReplies === true,
+      botReviewedMail: options?.botReviewedMail === true,
       botMemorySearch: options?.botMemorySearch === true,
       botMemoryReplace: options?.botMemoryReplace === true,
       botMemoryDelete: options?.botMemoryDelete === true,

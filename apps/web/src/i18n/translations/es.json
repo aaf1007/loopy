@@ -14438,7 +14438,6 @@
   "320f9b68605b8fee": "Enviar correo",
   "145748122357eddc": "Crear eventos",
   "3bccbed50fd62cd9": "Si sustituyes {account}, todos los bots de este host perderán el acceso a esa cuenta.",
-  "6cf733023a533e4a": "Solo {name} puede usar este permiso para los resúmenes. Los demás bots necesitan su propio acceso.",
   "a0ed8d55e22b9f24": "Ponte al día con las conversaciones del equipo.",
   "85425a24d52907ac": "Revisa cambios e incidencias.",
   "17f93636581e1c59": "Busca marcos y notas de diseño.",
@@ -14554,5 +14553,11 @@
   "ceae125830553b89": "Al guardar, se usará como guía para futuras tareas de este proyecto. No se conceden permisos nuevos.",
   "b9e4cc9f654f85fd": "Editar recuerdo",
   "e2d6c07c2994becf": "Alias y vencimiento",
-  "9de51c218c03fbba": "Ajustes de memoria"
+  "9de51c218c03fbba": "Ajustes de memoria",
+  "de81e0f12147e8a8": "Leer · Preguntar antes de escribir",
+  "1ed23970e43ac0ea": "Guardar borradores en Gmail",
+  "f055deee6e35f2db": "Preguntar antes de cada acción",
+  "4fd0f2b09287fd15": "Los cambios se aplican a todos los chats con {name}.",
+  "843e62b361f67817": "Solo {name} tendrá acceso. Los demás bots necesitan su propio permiso.",
+  "ae0ade056beeee40": "Quitar el acceso a {name}"
 }

@@ -13,7 +13,7 @@ import { GoogleAccess } from "./GoogleAccess";
 import { connectorAppNames } from "./connectorApps";
 import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
-import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
+import { googleSourcesFor, hasMailPermission, useBriefAccess } from "./useBriefAccess";
 
 export function AppCatalog({
   environmentId,
@@ -181,16 +181,17 @@ export function AppCatalog({
         <div className="grid grid-cols-1 gap-x-3.25 gap-y-2.5 @min-[34rem]/catalog:grid-cols-2">
           {results.map((item) => {
             const { id, name, tip } = item;
+            const google = "kind" in item ? grants.find((grant) => grant.kind === item.kind) : null;
             const connected =
-              "kind" in item
-                ? grants.some((grant) => grant.kind === item.kind)
-                : servers.some(
-                    (server) =>
-                      server.app === id &&
-                      profile?.grants.some(
-                        (grant) => grant.id === server.id && grant.revision === server.revision,
-                      ),
-                  );
+              !!google ||
+              (!("kind" in item) &&
+                servers.some(
+                  (server) =>
+                    server.app === id &&
+                    profile?.grants.some(
+                      (grant) => grant.id === server.id && grant.revision === server.revision,
+                    ),
+                ));
             return (
               <button
                 type="button"
@@ -203,7 +204,13 @@ export function AppCatalog({
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <strong>{name}</strong>
                   <span className="mt-0.5 block text-xs text-(--chat-faint)">
-                    {connected ? ("kind" in item ? gt("Read only") : gt("Review access")) : tip}
+                    {!connected
+                      ? tip
+                      : !google
+                        ? gt("Review access")
+                        : hasMailPermission(google, botId)
+                          ? gt("Read · Ask before writing")
+                          : gt("Read only")}
                   </span>
                 </span>
                 {connected ? (
