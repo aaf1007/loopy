@@ -1,4 +1,9 @@
-import type { GoogleAppIssue, GoogleAppReader } from "@t3tools/provider-core/server/driver";
+import { GmailMessage } from "@t3tools/contracts";
+import type {
+  GoogleAppConnection,
+  GoogleAppIssue,
+  GoogleAppReader,
+} from "@t3tools/provider-core/server/driver";
 import type { CodexAppServerClient } from "effect-codex-app-server/client";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -7,7 +12,7 @@ import * as Schema from "effect/Schema";
 const SERVER = "codex_apps";
 const OPEN_TIMEOUT = "45 seconds";
 const CALL_TIMEOUT = "30 seconds";
-// The account's connected apps can also send mail and edit events. Nothing else is callable here.
+// Briefs never get a write tool, even when the account supports one.
 const READS: ReadonlySet<string> = new Set([
   "gmail.get_profile",
   "gmail.search_emails",
@@ -33,11 +38,36 @@ function issueOf(content: readonly unknown[]): GoogleAppIssue {
   return "offline";
 }
 
-/** Opens Google reads on a throwaway Codex thread. It never starts a turn. */
+const isMessage = Schema.is(GmailMessage);
+const isWriter = Schema.is(
+  Schema.Struct({
+    annotations: Schema.Struct({ readOnlyHint: Schema.Literal(false) }),
+    inputSchema: Schema.Struct({
+      type: Schema.Literal("object"),
+      properties: Schema.Struct({
+        from_address: Schema.ObjectKeyword,
+        to: Schema.ObjectKeyword,
+        subject: Schema.ObjectKeyword,
+        payload: Schema.ObjectKeyword,
+      }),
+    }),
+  }),
+);
+const messageId = Schema.NonEmptyString.check(Schema.isTrimmed());
+const receipt = Schema.Struct({
+  id: messageId,
+  label_ids: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+});
+const sent = Schema.is(receipt);
+const saved = Schema.is(
+  Schema.Struct({ id: messageId, message: Schema.optionalKey(Schema.NullOr(receipt)) }),
+);
+
+/** Opens connected apps on a throwaway Codex thread. It never starts a turn. */
 export const openCodexGoogleApps = Effect.fn("openCodexGoogleApps")(function* (
   client: CodexAppServerClient["Service"],
   cwd: string,
-): Effect.fn.Return<GoogleAppReader, GoogleAppIssue> {
+): Effect.fn.Return<GoogleAppConnection, GoogleAppIssue> {
   const tools = yield* Effect.gen(function* () {
     const { config } = yield* client.request("config/read", { includeLayers: false });
     // A new thread otherwise starts every MCP server in the user's own config.
@@ -66,7 +96,7 @@ export const openCodexGoogleApps = Effect.fn("openCodexGoogleApps")(function* (
     Effect.timeout(OPEN_TIMEOUT),
     Effect.mapError(() => "offline" as const),
   );
-  return Effect.fn("CodexGoogleApps.read")(function* (tool, input) {
+  const read: GoogleAppReader = Effect.fn("CodexGoogleApps.read")(function* (tool, input) {
     if (!READS.has(tool) || !isReadOnly(tools.available[tool]?.annotations))
       return yield* Effect.fail("denied" as const);
     const reply = yield* client
@@ -83,4 +113,40 @@ export const openCodexGoogleApps = Effect.fn("openCodexGoogleApps")(function* (
     if (reply.isError) return yield* Effect.fail(issueOf(reply.content));
     return reply.structuredContent;
   });
+  const canUse = (name: string) => {
+    const tool = tools.available[name];
+    return tool?.name === name && isWriter(tool);
+  };
+  const available = { saveDraft: canUse("gmail.create_draft"), send: canUse("gmail.send_email") };
+  if (!available.send && !available.saveDraft) return read;
+  const perform = Effect.fn("CodexGoogleApps.perform")(function* (
+    input: GmailMessage,
+  ): Effect.fn.Return<"confirmed" | "unknown"> {
+    if (!isMessage(input) || !available[input.operation]) return "unknown";
+    const sending = input.operation === "send";
+    const reply = yield* client
+      .request("mcpServer/tool/call", {
+        server: SERVER,
+        threadId: tools.threadId,
+        tool: sending ? "gmail.send_email" : "gmail.create_draft",
+        arguments: {
+          from_address: input.from,
+          to: input.to,
+          subject: input.subject,
+          payload: { mime_type: "text/plain", charset: "utf-8", body: { content: input.text } },
+        },
+      })
+      .pipe(Effect.timeout(CALL_TIMEOUT), Effect.option);
+    if (Option.isNone(reply) || reply.value.isError) return "unknown";
+    const result = reply.value.structuredContent;
+    if (sending)
+      return sent(result) && (!result.label_ids || result.label_ids.includes("SENT"))
+        ? "confirmed"
+        : "unknown";
+    return saved(result) &&
+      (!result.message?.label_ids || result.message.label_ids.includes("DRAFT"))
+      ? "confirmed"
+      : "unknown";
+  });
+  return Object.assign(read, { mail: { available, perform } });
 });

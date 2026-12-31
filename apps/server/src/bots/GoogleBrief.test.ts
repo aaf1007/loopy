@@ -416,7 +416,12 @@ it.effect(
       const writable = yield* GoogleBrief.makeWith(
         host.open.pipe(
           Effect.map((read) =>
-            Object.assign(read, { mail: { available: { saveDraft: true, send: true } } }),
+            Object.assign(read, {
+              mail: {
+                available: { saveDraft: true, send: true },
+                perform: () => Effect.succeed("confirmed" as const),
+              },
+            }),
           ),
         ),
       );

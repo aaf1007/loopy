@@ -10,6 +10,26 @@ export const BriefSourceRef = Schema.Struct({ key, revision: PositiveInt });
 export type BriefSourceRef = typeof BriefSourceRef.Type;
 export const GmailPermissions = Schema.Struct({ saveDraft: Schema.Boolean, send: Schema.Boolean });
 export type GmailPermissions = typeof GmailPermissions.Type;
+// One mailbox, with no display name, group shorthand or header delimiters.
+const mailbox = label.check(
+  Schema.isPattern(
+    /^[a-zA-Z0-9_%+-]+(?:\.[a-zA-Z0-9_%+-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/,
+  ),
+);
+export const GmailEnvelope = Schema.Struct({
+  from: mailbox,
+  to: mailbox,
+  subject: label.check(Schema.isTrimmed(), Schema.isPattern(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u)),
+  operation: Schema.Literals(["saveDraft", "send"]),
+});
+export const GmailMessage = Schema.Struct({
+  ...GmailEnvelope.fields,
+  text: message.check(
+    Schema.isTrimmed(),
+    Schema.isPattern(/^(?:[^\p{Cc}\u202a-\u202e\u2066-\u2069]|\n|\t)+$/u),
+  ),
+});
+export type GmailMessage = typeof GmailMessage.Type;
 export const BriefSource = Schema.Struct({
   ...BriefSourceRef.fields,
   kind: Schema.Literals(["mail", "calendar"]),

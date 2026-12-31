@@ -156,3 +156,86 @@ it.effect.each([
     ]),
   ),
 );
+
+const writer = (name: string) => ({
+  ...tool(name, { readOnlyHint: false }),
+  inputSchema: {
+    type: "object",
+    properties: { from_address: {}, to: {}, subject: {}, payload: {} },
+  },
+});
+const message = {
+  from: "maya@example.invalid",
+  to: "tom+review@example.invalid",
+  subject: "Checking in",
+  text: "Hello,\n\nLet's talk about <Cue>.",
+};
+const plain = {
+  from_address: message.from,
+  to: message.to,
+  subject: message.subject,
+  payload: { mime_type: "text/plain", charset: "utf-8", body: { content: message.text } },
+};
+
+it.effect.each([
+  ["send", "gmail.send_email", { id: "m1", label_ids: ["SENT"] }],
+  ["saveDraft", "gmail.create_draft", { id: "d1", message: { id: "m2", label_ids: ["DRAFT"] } }],
+] as const)(
+  "only executes the reviewed %s on a capable signed-in app",
+  ([operation, name, receipt]) =>
+    Effect.gen(function* () {
+      const read = yield* open;
+      const mail = read.mail!;
+      assert.deepEqual(mail.available, {
+        saveDraft: operation === "saveDraft",
+        send: operation === "send",
+      });
+      for (const change of [
+        { to: "me" },
+        { to: "a@example.invalid,b@example.invalid" },
+        { to: "name <a@example.invalid>" },
+        { subject: "Re:\r\nBcc: new@example.invalid" },
+        { subject: "A\u202Ecb" },
+        { text: "  " },
+        { operation: operation === "send" ? ("saveDraft" as const) : ("send" as const) },
+      ]) {
+        assert.strictEqual(yield* mail.perform({ ...message, operation, ...change }), "unknown");
+      }
+      const reviewed = { ...message, operation, bcc: "unreviewed@example.invalid" };
+      assert.strictEqual(yield* mail.perform(reviewed), "confirmed");
+    }).pipe(
+      replay([
+        ...opening({ [name]: writer(name) }),
+        call(4, name, plain),
+        received({ id: 4, result: { content: [], structuredContent: receipt } }),
+      ]),
+    ),
+);
+it.effect("does not advertise missing, misnamed or incompatible Gmail operations", () =>
+  Effect.gen(function* () {
+    assert.isUndefined((yield* open).mail);
+  }).pipe(
+    replay(
+      opening({
+        "gmail.send_email": writer("other.send_email"),
+        "gmail.create_draft": tool("gmail.create_draft", { readOnlyHint: false }),
+      }),
+    ),
+  ),
+);
+it.effect.each([
+  { isError: true, content: [{ type: "text", text: "private reply" }] },
+  { content: [], structuredContent: { id: "" } },
+  { content: [], structuredContent: { id: "m2", label_ids: ["DRAFT"] } },
+])("leaves unconfirmed delivery unknown without retrying", (result) =>
+  Effect.gen(function* () {
+    const { mail } = yield* open;
+    assert.strictEqual(yield* mail!.perform({ ...message, operation: "send" }), "unknown");
+  }).pipe(
+    replay([
+      ...opening({ "gmail.send_email": writer("gmail.send_email") }),
+      call(4, "gmail.send_email", plain),
+      received({ id: 4, result }),
+    ]),
+  ),
+);
