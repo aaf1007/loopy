@@ -57,14 +57,18 @@ export function showProjects(open: boolean) {
   appAtomRegistry.set(showProjectsAtom, open);
 }
 
-export const messengerDialogAtom = Atom.make<"settings" | "apps" | null>(null).pipe(
+export type MessengerDialog = "settings" | "apps" | "settings-apps";
+export const messengerDialogAtom = Atom.make<MessengerDialog | null>(null).pipe(
   Atom.withLabel("messenger-dialog"),
 );
 export function showMessengerSettings(open: boolean) {
   appAtomRegistry.set(messengerDialogAtom, open ? "settings" : null);
 }
 export function showAppCatalog() {
-  appAtomRegistry.set(messengerDialogAtom, "apps");
+  appAtomRegistry.set(
+    messengerDialogAtom,
+    appAtomRegistry.get(messengerDialogAtom) === "settings" ? "settings-apps" : "apps",
+  );
 }
 
 export const chatListAtom = Atom.make<"activity" | "search" | null>(null).pipe(

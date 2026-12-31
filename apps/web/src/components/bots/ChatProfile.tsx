@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { type Ref, useState } from "react";
 import { useComposerHandleContext } from "~/composerHandleContext";
-import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
@@ -31,7 +30,7 @@ import { BotMemory } from "./BotMemory";
 import { ProfileEmpty } from "./ProfileEmpty";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief, showAppCatalog } from "./botPanel";
-import { closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
+import { closeChatPanel, onPanelEscape, showChatPanel, type TeamChat } from "./chatDock";
 import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 import { useBotWrite } from "./useBots";
 import { useCanFix } from "./usePrivateFix";
@@ -150,13 +149,7 @@ export function ChatProfile({
       data-chat-panel="profile"
       data-overlay={overlay || undefined}
       aria-label={gt("{name} details", { name: lead.name })}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || isStrayEscape(event.nativeEvent))
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeChatPanel();
-      }}
+      onKeyDown={onPanelEscape}
     >
       <div className="messenger-panel-bar justify-between">
         <button

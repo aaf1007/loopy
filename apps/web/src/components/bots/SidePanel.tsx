@@ -3,12 +3,17 @@ import { assignmentChatKey, type AssignmentChat, type Teammate } from "@t3tools/
 import { useGT } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon, NotebookTextIcon, XIcon } from "lucide-react";
 import { useState, type Ref } from "react";
-import { isStrayEscape } from "~/lib/escapeKey";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { SideDirectory, assignmentText, useAssignmentStatus } from "./SideDirectory";
 import { SideConversation } from "./SideConversation";
 import { BotAvatar } from "./BotAvatar";
-import { assignmentTarget, closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
+import {
+  assignmentTarget,
+  closeChatPanel,
+  onPanelEscape,
+  showChatPanel,
+  type TeamChat,
+} from "./chatDock";
 
 export function SidePanel({
   target,
@@ -47,18 +52,7 @@ export function SidePanel({
       data-chat-panel="side"
       data-overlay={overlay || undefined}
       aria-label={label}
-      onKeyDown={(event) => {
-        if (
-          listing ||
-          event.key !== "Escape" ||
-          event.defaultPrevented ||
-          isStrayEscape(event.nativeEvent)
-        )
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeChatPanel();
-      }}
+      onKeyDown={listing ? undefined : onPanelEscape}
     >
       <div className="messenger-panel-bar side-header">
         <button

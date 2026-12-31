@@ -262,7 +262,7 @@ import {
   SquareTerminalIcon,
   XIcon,
 } from "lucide-react";
-import { showChatPanel } from "../bots/chatDock";
+import { showAppCatalog } from "../bots/botPanel";
 import { ProjectComposerTools, type ProjectComposerContext } from "../bots/ProjectComposerTools";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
@@ -4211,14 +4211,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         type="button"
                         className="messenger-icon"
                         data-chat-aux
-                        aria-label={gt("Connect apps")}
+                        aria-label={gt("Manage apps")}
                         onClick={() =>
-                          projectComposer?.personal && projectComposer.botId && activeThreadId
-                            ? showChatPanel(scopeThreadRef(environmentId, activeThreadId), {
-                                kind: "profile",
-                                leadId: projectComposer.botId,
-                                section: "apps",
-                              })
+                          projectComposer?.personal && projectComposer.botId
+                            ? showAppCatalog()
                             : void navigate({ to: "/settings/chat", hash: "bot-profiles" })
                         }
                       >

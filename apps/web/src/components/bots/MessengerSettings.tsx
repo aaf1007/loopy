@@ -3,7 +3,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, EllipsisIcon, PlugIcon, Settings2Icon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { isElectron } from "~/env";
 import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
@@ -14,8 +14,10 @@ import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { BotSidebarFilter } from "./BotSidebarFilter";
 import { MessengerSwitch } from "./MessengerSwitch";
+import type { AppId } from "./AppMark";
 import { AppCatalog } from "./AppCatalog";
 import {
+  type MessengerDialog,
   messengerDialogAtom,
   openBotPanel,
   showAppCatalog,
@@ -29,6 +31,7 @@ type ChatTarget = { environmentId: EnvironmentId; botId: string };
 
 function ChatPreferences({ environmentId, botId }: ChatTarget) {
   const gt = useGT();
+  const popup = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { appearanceMode, setAppearanceMode } = useTheme();
   const layout = useClientSettings((settings) => settings.botSidebar);
@@ -51,7 +54,7 @@ function ChatPreferences({ environmentId, botId }: ChatTarget) {
     openBotPanel({ environmentId, botId: bot.id, tab: "profile" });
   }
   return (
-    <DialogPopup variant="messenger" data-chat-settings>
+    <DialogPopup variant="messenger" data-chat-settings ref={popup} initialFocus={popup}>
       <DialogTitle>{gt("Settings")}</DialogTitle>
       <Tooltip>
         <TooltipTrigger
@@ -148,20 +151,35 @@ function ChatPreferences({ environmentId, botId }: ChatTarget) {
   );
 }
 
-export function MessengerSettings(props: ChatTarget) {
-  const open = useAtomValue(messengerDialogAtom);
-  if (!open) return null;
+function ChatDialog({ view, ...target }: ChatTarget & { view: MessengerDialog }) {
+  const [selected, select] = useState<AppId | null>(null);
   return (
-    <Dialog open onOpenChange={showMessengerSettings}>
-      {open === "apps" ? (
-        <AppCatalog
-          key={JSON.stringify([props.environmentId, props.botId])}
-          {...props}
-          close={close}
-        />
+    <Dialog
+      open
+      onOpenChange={(open, details) => {
+        if (open) return;
+        if (view !== "settings" && selected) {
+          details.cancel();
+          select(null);
+          return;
+        }
+        if (view === "settings-apps") details.cancel();
+        showMessengerSettings(view === "settings-apps");
+      }}
+    >
+      {view === "settings" ? (
+        <ChatPreferences {...target} />
       ) : (
-        <ChatPreferences {...props} />
+        <AppCatalog {...target} selected={selected} select={select} close={close} />
       )}
     </Dialog>
+  );
+}
+
+export function MessengerSettings(props: ChatTarget) {
+  const view = useAtomValue(messengerDialogAtom);
+  if (!view) return null;
+  return (
+    <ChatDialog key={JSON.stringify([props.environmentId, props.botId])} {...props} view={view} />
   );
 }

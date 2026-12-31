@@ -11,6 +11,8 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
+import type { KeyboardEvent } from "react";
+import { isStrayEscape } from "~/lib/escapeKey";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useMessengerShell } from "../ui/sidebar";
 import { useEnvironment } from "~/state/environments";
@@ -97,6 +99,19 @@ export function showChatPanel(thread: ScopedThreadRef, panel: ChatPanel) {
   const workspace = useRightPanelStore.getState();
   if (selectThreadRightPanelState(workspace.byThreadKey, thread).isOpen) workspace.close(thread);
   appAtomRegistry.set(panelAtom, { thread, panel });
+}
+
+export function onPanelEscape(
+  event: KeyboardEvent<HTMLElement>,
+  dismiss: () => void = closeChatPanel,
+) {
+  if (event.key !== "Escape" || event.defaultPrevented || isStrayEscape(event.nativeEvent)) return;
+  // A dialog owns Escape even before focus has moved from its opener.
+  if (event.currentTarget.ownerDocument.querySelector('[data-slot="dialog-popup"][data-open]'))
+    return;
+  event.preventDefault();
+  event.stopPropagation();
+  dismiss();
 }
 
 export function closeChatPanel() {

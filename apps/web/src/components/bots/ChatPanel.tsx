@@ -3,7 +3,6 @@ import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRu
 import { useGT } from "gt-react";
 import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
 import { ChatWorkspace, type Workspace } from "./ChatWorkspace";
 import { ChatProfile } from "./ChatProfile";
@@ -15,6 +14,7 @@ import { openBotPanel } from "./botPanel";
 import {
   activeTeam,
   closeChatPanel,
+  onPanelEscape,
   memberWork,
   useOpenAssignment,
   type TeamChat,
@@ -132,14 +132,7 @@ export function ChatPanel({
       data-chat-panel={panel.kind}
       data-overlay={overlay || undefined}
       aria-label={title}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || isStrayEscape(event.nativeEvent))
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (selected) back();
-        else closeChatPanel();
-      }}
+      onKeyDown={(event) => onPanelEscape(event, selected ? back : closeChatPanel)}
     >
       <div className="messenger-panel-bar">
         {selected && (

@@ -6,7 +6,6 @@ import type { RunId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { FileDiffIcon, GitBranchIcon, MonitorIcon, TerminalSquareIcon, XIcon } from "lucide-react";
 import { useState, type Ref } from "react";
-import { isStrayEscape } from "~/lib/escapeKey";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useAssistantMessageText } from "~/state/entities";
 import { ChatComparison, comparisonFrames } from "./ChatComparison";
@@ -18,7 +17,7 @@ import { BotAvatar } from "./BotAvatar";
 import { WorkspaceEmpty } from "./WorkspaceEmpty";
 import { WorkspaceTests } from "./WorkspaceTests";
 import { TestSummary } from "./ChatResult";
-import { closeChatPanel, type TeamChat } from "./chatDock";
+import { closeChatPanel, onPanelEscape, type TeamChat } from "./chatDock";
 import { WorkspacePatch } from "./WorkspacePatch";
 
 export type Workspace = {
@@ -102,13 +101,7 @@ export function ChatWorkspace({
       data-chat-panel="workspace"
       data-overlay={overlay || undefined}
       aria-label={label}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || isStrayEscape(event.nativeEvent))
-          return;
-        event.stopPropagation();
-        event.preventDefault();
-        closeChatPanel();
-      }}
+      onKeyDown={onPanelEscape}
     >
       <div className="messenger-panel-bar">
         <strong className="flex-1 truncate">{label}</strong>

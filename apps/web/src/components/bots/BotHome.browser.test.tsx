@@ -380,8 +380,15 @@ it("searches available apps by task and grants one account to this chat’s bot"
     keys: ["mail-me"],
     grant: { id: BOT_ID, revision: 1, version: "none" },
   });
+  await catalog.getByRole("button", { name: /Gmail/ }).click();
+  await expect.element(access).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(field).toHaveValue("draft");
   await userEvent.keyboard("{Escape}");
   await expect.element(catalog).not.toBeInTheDocument();
+  await expect.element(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(app.router.state.location.pathname).toBe(homePath);
 });
 
@@ -847,8 +854,29 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
   await userEvent.keyboard("{ArrowLeft}");
   await expect.element(page.getByRole("menuitem", { name: "Brief me" })).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: "Connect apps" }).click();
+  const catalog = page.getByRole("dialog", { name: "Connect apps" });
+  await expect.element(catalog.getByText("Jira Scout")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(catalog).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Manage apps" }).click();
+  await expect.element(catalog).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(catalog).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Jira Scout details" }).click();
   const panel = page.getByRole("complementary", { name: "Jira Scout details" });
+  await panel.getByRole("button", { name: "Apps", exact: true }).click();
   await expect.element(panel.getByText("No apps connected")).toBeVisible();
+  const connect = panel.getByRole("button", { name: "Connect apps" });
+  const opener = connect.element();
+  await connect.click();
+  await expect.element(catalog).toBeVisible();
+  // The dialog has mounted but the Mac can still deliver Escape to its opener.
+  await act(() =>
+    opener.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    ),
+  );
+  await expect.element(catalog).not.toBeInTheDocument();
   await expect
     .element(panel.getByText("Choose an account and what this bot can do."))
     .toBeVisible();

@@ -13,16 +13,19 @@ import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 export function AppCatalog({
   environmentId,
   botId,
+  selected,
+  select,
   close,
 }: {
   environmentId: EnvironmentId;
   botId: string;
+  selected: AppId | null;
+  select: (app: AppId | null) => void;
   close: () => void;
 }) {
   const gt = useGT();
   const popup = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [selected, select] = useState<AppId | null>(null);
   const { data, manage, host, issue } = useBots(environmentId);
   const bot = data?.bots.find((bot) => bot.id === botId && bot.enabled);
   const brief = useBriefAccess(environmentId, "profile");

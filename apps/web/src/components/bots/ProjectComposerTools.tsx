@@ -33,7 +33,7 @@ import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { HomeActions } from "./HomeActions";
-import { openBotPanel, startCodingProject } from "./botPanel";
+import { openBotPanel, showAppCatalog, startCodingProject } from "./botPanel";
 import { useBots } from "./useBots";
 import { requestFix } from "./usePrivateFix";
 
@@ -179,11 +179,7 @@ export function ProjectComposerTools({
           )}
           {project.personal && lead && (
             <>
-              <MenuItem
-                onClick={() =>
-                  showChatPanel(parent, { kind: "profile", leadId: lead.id, section: "apps" })
-                }
-              >
+              <MenuItem onClick={showAppCatalog}>
                 <PlugIcon />
                 {gt("Connect apps")}
               </MenuItem>
