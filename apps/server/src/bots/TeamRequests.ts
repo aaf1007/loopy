@@ -22,6 +22,7 @@ import * as TeamAuthority from "./TeamAuthority.ts";
 import * as TeamSource from "./TeamSource.ts";
 import * as TeamAnswers from "./TeamAnswers.ts";
 import * as TeamHistory from "./TeamHistory.ts";
+import * as TeamQuestions from "./TeamQuestions.ts";
 import * as TeamRunner from "./TeamRunner.ts";
 
 export function feedFor(
@@ -136,6 +137,12 @@ export const make = Effect.fn("TeamRequests.make")(function* (
     preview: (request: TeamRequest) =>
       authority.prepare(request).pipe(Effect.map(({ preview }) => preview)),
     action: runner.action,
+    questions: yield* TeamQuestions.make({
+      history,
+      answers,
+      authority,
+      changes: projects.changes,
+    }),
     directory: directoryFor(history.overview, authority, projects.changes),
     feed: feedFor(history, authority, projects.changes),
   };

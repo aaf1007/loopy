@@ -26,7 +26,7 @@ export const make = Effect.fn("TeamRunner.make")(function* ({
   authority,
 }: {
   history: History;
-  answers: ReturnType<typeof TeamAnswers.make>;
+  answers: Pick<ReturnType<typeof TeamAnswers.make>, "answer" | "review">;
   authority: Pick<Authority, "prepare">;
 }) {
   const scope = yield* Effect.scope;

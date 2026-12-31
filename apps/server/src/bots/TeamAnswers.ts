@@ -1,4 +1,10 @@
-import { BotError, type TeamJob, type TeamPreview, type TeamRequest } from "@t3tools/contracts";
+import {
+  BotError,
+  type TeamJob,
+  type TeamQuestion,
+  type TeamPreview,
+  type TeamRequest,
+} from "@t3tools/contracts";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -77,5 +83,20 @@ export function make(generation: Pick<ProviderTextGeneration, "generateSideReply
       { project: !!job.plan.sourceRevision },
     );
   });
-  return { answer, review };
+  const question = Effect.fn("TeamAnswers.question")(function* (job: TeamJob, input: TeamQuestion) {
+    const { memberId } = input.target;
+    const member = job.plan.members.find((m) => m.id === memberId);
+    const brief = job.request.briefs.find((b) => b.member.id === memberId);
+    const result = input.includeResult
+      ? job.steps.find((s) => s.memberId === memberId)?.result
+      : undefined;
+    if (!member || !brief || (input.includeResult && !result)) return yield* denied();
+    return yield* reply(
+      job.request,
+      "Answer the user's private question about your assigned brief. Explain uncertainty and what you can infer. This conversation cannot change the task or instruct the lead.",
+      { name: member.name, role: member.role, brief: brief.text, result, question: input.text },
+      { project: member.kind === "coding" },
+    );
+  });
+  return { answer, review, question };
 }
