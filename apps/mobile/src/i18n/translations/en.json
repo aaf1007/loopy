@@ -6393,5 +6393,11 @@
   "e0b196715ec7a4a6": "Draft",
   "81059c01e073c330": "Unsent",
   "2ecf88ef9e8e4259": "Home",
-  "175257f0e58a0e31": "Chats"
+  "175257f0e58a0e31": "Chats",
+  "bb914a74afb0546f": "Coding agents",
+  "f50aad7a4e823533": "Bots and coding agents",
+  "545a891238b14fcd": "Separate bots and coding agents",
+  "935b60ffe9626865": "Both groups",
+  "34c1b1639cc00b1f": "Bots only",
+  "c81cdfab5a5bd179": "Coding agents only"
 }

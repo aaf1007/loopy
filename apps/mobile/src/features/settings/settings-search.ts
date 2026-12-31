@@ -36,6 +36,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("input requests", { $context: "settings search keyword" }),
   ],
   SettingsAppearance: [
+    msg("Separate bots and coding agents"),
     msg("theme", { $context: "settings search keyword" }),
     msg("dark mode", { $context: "settings search keyword" }),
     msg("light mode", { $context: "settings search keyword" }),

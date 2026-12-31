@@ -51,6 +51,8 @@ describe("filterSettingsSections", () => {
     { query: "   ", expected: visible("") },
     { query: "appear", expected: [["Interface", ["Appearance"]]] },
     { query: "KEYBOARD", expected: [["Interface", ["Keyboard"]]] },
+    { query: "coding agents", expected: [["Interface", ["Appearance"]]] },
+    { query: "bots", expected: [["Interface", ["Appearance"]]] },
     { query: "dark mode", expected: [["Interface", ["Appearance"]]] },
     { query: "group threads by project", expected: [["Interface", ["General"]]] },
     { query: "microphone", expected: [["Interface", ["Voice"]]] },

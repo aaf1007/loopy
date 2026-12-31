@@ -1,5 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { homeJob, attentionFor, type HomeJobStatus } from "@t3tools/client-runtime/bot-jobs";
+import { AsyncResult } from "effect/reactivity";
+import { mobilePreferencesAtom } from "../../state/preferences";
+import {
+  botGroups,
+  homeJob,
+  attentionFor,
+  type HomeJobStatus,
+} from "@t3tools/client-runtime/bot-jobs";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { useNavigation } from "@react-navigation/native";
@@ -61,39 +68,50 @@ export function BotHomes({
       useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId)) &&
       !!capabilities?.projectWatches,
   };
+  const display = useAtomValue(mobilePreferencesAtom, (prefs) =>
+    AsyncResult.isSuccess(prefs) ? (prefs.value.botSidebar ?? "combined") : "combined",
+  );
   const coding = (bot: BotSummary) => !!capabilities?.botProjectChats && isCodingAgent(bot);
   const bots = data?.bots.filter(
     (bot) =>
       bot.homeThreadId || (bot.enabled && (coding(bot) || (supportsHome && bot.kind !== "coding"))),
   );
-  if (!bots?.length) return null;
-  const active = available && !error && bots.find((bot) => bot.id === selected && coding(bot));
+  const groups = botGroups(bots ?? [], display);
+  if (!groups.length) return null;
+  const active = available && !error && bots?.find((bot) => bot.id === selected && coding(bot));
   return (
     <View className="w-full">
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 18,
-          paddingBottom: 6,
-        }}
-      >
-        <Text textRole="label" className="font-t3-medium text-foreground-muted">
-          {label ?? gt("Bots")}
-        </Text>
-        {bots.map((bot) => (
-          <BotHomeChip
-            key={bot.id}
-            environmentId={environmentId}
-            bot={bot}
-            job={homeJob(bot, visibility)?.status}
-            coding={coding(bot)}
-            onPress={() => (coding(bot) ? setSelected(bot.id) : void launch(bot))}
-          />
-        ))}
-      </ScrollView>
+      {groups.map((group) => (
+        <ScrollView
+          key={group.kind ?? "combined"}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            alignItems: "center",
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingBottom: 6,
+          }}
+        >
+          <Text textRole="label" className="font-t3-medium text-foreground-muted">
+            {group.kind
+              ? [label, group.kind === "bots" ? gt("Bots") : gt("Coding agents")]
+                  .filter(Boolean)
+                  .join(" · ")
+              : (label ?? gt("Bots and coding agents"))}
+          </Text>
+          {group.bots.map((bot) => (
+            <BotHomeChip
+              key={bot.id}
+              environmentId={environmentId}
+              bot={bot}
+              job={homeJob(bot, visibility)?.status}
+              coding={coding(bot)}
+              onPress={() => (coding(bot) ? setSelected(bot.id) : void launch(bot))}
+            />
+          ))}
+        </ScrollView>
+      ))}
       {active && (
         <MobileAgentChats
           environmentId={environmentId}
