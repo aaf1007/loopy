@@ -10,10 +10,12 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAgentChats, useNavigateAgentChat } from "./AgentChats";
+import { MemberNotes } from "./MemberNotes";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel, type BotPanel } from "./botPanel";
 
 export function MemberPanel({
+  lead,
   member,
   team,
   chat,
@@ -21,6 +23,7 @@ export function MemberPanel({
   saving,
   error,
 }: {
+  lead: string;
   member: Teammate;
   team: BotPanel;
   chat: (member: Teammate) => void;
@@ -74,16 +77,7 @@ export function MemberPanel({
             <p className="messenger-note max-h-36 overflow-auto whitespace-pre-wrap" dir="auto">
               {profile.soul}
             </p>
-            <h3>
-              <button
-                type="button"
-                className="flex w-full cursor-pointer items-center justify-between"
-                onClick={() => openBotPanel({ ...target, tab: "memory" })}
-              >
-                {gt("Memory", { $context: "saved bot notes" })}
-                <ChevronRightIcon size={14} />
-              </button>
-            </h3>
+            <MemberNotes team={team} lead={lead} profile={profile} member={member} />
           </>
         ) : (
           <p className="messenger-note" role="status">
@@ -125,7 +119,7 @@ export function MemberPanel({
           type="button"
           disabled={saving}
           onClick={remove}
-          className="mt-3.75 cursor-pointer rounded-full p-1.75 text-caption font-semibold text-destructive-foreground hover:bg-(--chat-hover) disabled:opacity-50"
+          className="mt-3.75 cursor-pointer rounded-full p-1.75 text-caption font-semibold text-(--chat-red) hover:bg-(--chat-hover) disabled:opacity-50"
         >
           {gt("Remove from team")}
         </button>

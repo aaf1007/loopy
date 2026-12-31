@@ -4,6 +4,8 @@
     --chat-nav: light-dark(#f6f6f6, #0b0b0b);
     --chat-ink: light-dark(#202021, #f3f3f3);
     --chat-faint: light-dark(#707073, #969697);
+    --chat-focus: light-dark(#3278cd, #9dc4ff);
+    --chat-red: light-dark(#b83234, #ff998f);
     --chat-sub: light-dark(#606063, #b1b1b2);
     --chat-elev: light-dark(#fefefe, #1a1a1a);
     --chat-tile: light-dark(#efeff0, #212121);
@@ -27,6 +29,8 @@
     --chat-nav: var(--sidebar);
     --chat-ink: var(--foreground);
     --chat-faint: var(--muted-foreground);
+    --chat-focus: var(--ring);
+    --chat-red: var(--destructive-foreground);
     --chat-sub: var(--muted-foreground);
     --chat-elev: var(--card);
     --chat-tile: var(--muted);
@@ -1007,8 +1011,8 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       color: var(--chat-faint);
     }
     &:focus-visible {
-      outline: 1px solid var(--chat-sub);
-      outline-offset: -1px;
+      outline: 2px solid var(--chat-focus);
+      outline-offset: 2px;
     }
   }
   > textarea {

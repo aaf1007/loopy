@@ -14294,5 +14294,16 @@
   "8ee0615709d8c637": "Aucune discussion pour le moment.",
   "c029a2a0cf9106f0": "Aucune application connectée",
   "c8c5a5f07ddd806b": "Retirer de l’équipe",
-  "02af338d7b3c0808": "Écrire à {name}"
+  "02af338d7b3c0808": "Écrire à {name}",
+  "02e8a4862c24ea31": "{name} de {lead}",
+  "5a2c5c8540c845d6": "Retirer la note",
+  "b4f7dbede04e474f": "Annuler le retrait",
+  "cdd1a00b0a81b704": "{owner} conserve ces notes. Les autres équipes ne peuvent pas les lire.",
+  "46ee0ec8f23d945a": "Enregistrer une note",
+  "3fe7e4e417977056": "Mémoire privée de l’équipe",
+  "36c61707506807a5": "Que doit retenir ce membre de l’équipe ?",
+  "cc8e8ffe6af24dc3": "Seul {owner} peut utiliser cette note dans {project}.",
+  "da33dbd573906eaa": "Seul {owner} peut utiliser cette note.",
+  "130156d330186ee1": "Ajoutez d’abord une note.",
+  "59482661ee640193": "Enregistrer"
 }

@@ -391,6 +391,25 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await expect.element(panel.getByText("Check the edges.")).toBeVisible();
   expect(reads).toEqual([{ id: member.id, leadId: lead.id }]);
   await expect.element(panel.getByRole("button", { name: "Message Scout" })).toBeVisible();
+  await panel.getByRole("button", { name: "Add note" }).click();
+  const notes = page.getByRole("dialog", { name: "Save a note" });
+  await expect
+    .element(notes.getByText("Only Bolt’s Scout in render can use this note."))
+    .toBeVisible();
+  await notes.getByRole("textbox").fill("  ");
+  await notes.getByRole("button", { name: "Save note" }).click();
+  await expect.element(notes.getByRole("alert")).toHaveTextContent("Add a note first.");
+  expect(writes).toHaveLength(1);
+  await notes.getByRole("textbox").fill("  Same frame  ");
+  await notes.getByRole("button", { name: "Save note" }).click();
+  await expect.element(notes).not.toBeInTheDocument();
+  expect(writes.at(-1)).toEqual({
+    type: "memory",
+    id: member.id,
+    leadId: lead.id,
+    revision: member.revision,
+    change: { action: "remember", text: "Same frame", projectId: PROJECT_ID, sourceThreadId: null },
+  });
   await panel.getByRole("button", { name: "Back" }).click();
   await expect.element(automatic).toBeVisible();
   await page.viewport(800, 790);

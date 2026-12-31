@@ -14294,5 +14294,16 @@
   "8ee0615709d8c637": "Nenhuma conversa ainda.",
   "c029a2a0cf9106f0": "Nenhum app conectado",
   "c8c5a5f07ddd806b": "Remover da equipe",
-  "02af338d7b3c0808": "Enviar mensagem para {name}"
+  "02af338d7b3c0808": "Enviar mensagem para {name}",
+  "02e8a4862c24ea31": "{name} de {lead}",
+  "5a2c5c8540c845d6": "Remover nota",
+  "b4f7dbede04e474f": "Desfazer remoção",
+  "cdd1a00b0a81b704": "{owner} guarda estas notas. Outras equipes não podem lê-las.",
+  "46ee0ec8f23d945a": "Salvar uma nota",
+  "3fe7e4e417977056": "Memória privada da equipe",
+  "36c61707506807a5": "O que este membro da equipe deve lembrar?",
+  "cc8e8ffe6af24dc3": "Só {owner} pode usar esta nota em {project}.",
+  "da33dbd573906eaa": "Só {owner} pode usar esta nota.",
+  "130156d330186ee1": "Adicione uma nota primeiro.",
+  "59482661ee640193": "Salvar nota"
 }

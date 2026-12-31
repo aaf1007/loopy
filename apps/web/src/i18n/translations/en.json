@@ -14303,5 +14303,16 @@
   "8ee0615709d8c637": "No chats yet.",
   "c029a2a0cf9106f0": "No connected apps",
   "c8c5a5f07ddd806b": "Remove from team",
-  "02af338d7b3c0808": "Message {name}"
+  "02af338d7b3c0808": "Message {name}",
+  "02e8a4862c24ea31": "{lead}’s {name}",
+  "5a2c5c8540c845d6": "Remove note",
+  "b4f7dbede04e474f": "Undo removal",
+  "cdd1a00b0a81b704": "{owner} keeps these notes. Other teams can’t read them.",
+  "46ee0ec8f23d945a": "Save a note",
+  "3fe7e4e417977056": "Private team memory",
+  "36c61707506807a5": "What should this teammate remember?",
+  "cc8e8ffe6af24dc3": "Only {owner} in {project} can use this note.",
+  "da33dbd573906eaa": "Only {owner} can use this note.",
+  "130156d330186ee1": "Add a note first.",
+  "59482661ee640193": "Save note"
 }

@@ -14289,5 +14289,16 @@
   "8ee0615709d8c637": "Aún no hay chats.",
   "c029a2a0cf9106f0": "Sin aplicaciones conectadas",
   "c8c5a5f07ddd806b": "Quitar del equipo",
-  "02af338d7b3c0808": "Escribir a {name}"
+  "02af338d7b3c0808": "Escribir a {name}",
+  "02e8a4862c24ea31": "{name} de {lead}",
+  "5a2c5c8540c845d6": "Quitar nota",
+  "b4f7dbede04e474f": "Deshacer eliminación",
+  "cdd1a00b0a81b704": "{owner} guarda estas notas. Otros equipos no pueden leerlas.",
+  "46ee0ec8f23d945a": "Guardar una nota",
+  "3fe7e4e417977056": "Memoria privada del equipo",
+  "36c61707506807a5": "¿Qué debe recordar este miembro del equipo?",
+  "cc8e8ffe6af24dc3": "Solo {owner} puede usar esta nota en {project}.",
+  "da33dbd573906eaa": "Solo {owner} puede usar esta nota.",
+  "130156d330186ee1": "Primero escribe una nota.",
+  "59482661ee640193": "Guardar nota"
 }

@@ -121,6 +121,7 @@ export function ChatPanel({
       {selected && (
         <MemberPanel
           key={selected.id}
+          lead={lead.name}
           team={team}
           member={selected}
           chat={chat}

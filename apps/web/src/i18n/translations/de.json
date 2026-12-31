@@ -14294,5 +14294,16 @@
   "8ee0615709d8c637": "Noch keine Chats.",
   "c029a2a0cf9106f0": "Keine verbundenen Apps",
   "c8c5a5f07ddd806b": "Aus dem Team entfernen",
-  "02af338d7b3c0808": "Nachricht an {name}"
+  "02af338d7b3c0808": "Nachricht an {name}",
+  "02e8a4862c24ea31": "{name} von {lead}",
+  "5a2c5c8540c845d6": "Notiz entfernen",
+  "b4f7dbede04e474f": "Entfernen rückgängig machen",
+  "cdd1a00b0a81b704": "{owner} speichert diese Notizen. Andere Teams können sie nicht lesen.",
+  "46ee0ec8f23d945a": "Eine Notiz speichern",
+  "3fe7e4e417977056": "Privates Teamgedächtnis",
+  "36c61707506807a5": "Was soll sich dieses Teammitglied merken?",
+  "cc8e8ffe6af24dc3": "Nur {owner} kann diese Notiz in {project} verwenden.",
+  "da33dbd573906eaa": "Nur {owner} kann diese Notiz verwenden.",
+  "130156d330186ee1": "Gib zuerst eine Notiz ein.",
+  "59482661ee640193": "Notiz speichern"
 }

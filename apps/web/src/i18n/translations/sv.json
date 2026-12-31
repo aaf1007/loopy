@@ -14301,5 +14301,16 @@
   "8ee0615709d8c637": "Inga chattar än.",
   "c029a2a0cf9106f0": "Inga anslutna appar",
   "c8c5a5f07ddd806b": "Ta bort från teamet",
-  "02af338d7b3c0808": "Skriv till {name}"
+  "02af338d7b3c0808": "Skriv till {name}",
+  "02e8a4862c24ea31": "{name} i {lead}s team",
+  "5a2c5c8540c845d6": "Ta bort anteckning",
+  "b4f7dbede04e474f": "Ångra borttagning",
+  "cdd1a00b0a81b704": "{owner} sparar anteckningarna. Andra team kan inte läsa dem.",
+  "46ee0ec8f23d945a": "Spara en anteckning",
+  "3fe7e4e417977056": "Privat teamminne",
+  "36c61707506807a5": "Vad ska den här teammedlemmen komma ihåg?",
+  "cc8e8ffe6af24dc3": "Bara {owner} kan använda anteckningen i {project}.",
+  "da33dbd573906eaa": "Bara {owner} kan använda anteckningen.",
+  "130156d330186ee1": "Skriv en anteckning först.",
+  "59482661ee640193": "Spara anteckning"
 }
