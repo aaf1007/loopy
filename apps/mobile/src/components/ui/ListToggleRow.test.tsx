@@ -3,12 +3,22 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   Pressable: (props: {
     readonly children?: ReactNode;
     readonly accessibilityLabel?: string;
     readonly onPress: () => void;
+    readonly accessibilityRole?: "button" | "switch";
+    readonly accessibilityState?: { checked?: boolean };
+    readonly disabled?: boolean;
   }) => (
-    <button aria-label={props.accessibilityLabel} onClick={props.onPress}>
+    <button
+      role={props.accessibilityRole}
+      aria-checked={props.accessibilityState?.checked}
+      aria-label={props.accessibilityLabel}
+      disabled={props.disabled}
+      onClick={props.onPress}
+    >
       {props.children}
     </button>
   ),
@@ -53,3 +63,37 @@ it("sets a mixed row on, then off when an older environment drops it", () => {
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  { value: true, disabled: false, expected: [false] },
+  { value: false, disabled: false, expected: [true] },
+  { value: false, disabled: true, expected: [] },
+])(
+  "uses the full iPhone row for a $value switch with disabled=$disabled",
+  ({ value, disabled, expected }) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const save = vi.fn<(next: boolean) => void>();
+    try {
+      act(() =>
+        root.render(
+          <ListToggleRow
+            label="Separate bots and coding agents"
+            value={value}
+            disabled={disabled}
+            onValueChange={save}
+          />,
+        ),
+      );
+      const row = container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+      expect(row.getAttribute("aria-label")).toBe("Separate bots and coding agents");
+      expect(row.getAttribute("aria-checked")).toBe(String(value));
+      act(() => row.click());
+      expect(save.mock.calls.flat()).toEqual(expected);
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  },
+);

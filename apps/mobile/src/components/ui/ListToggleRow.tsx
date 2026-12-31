@@ -1,6 +1,6 @@
 import { T, useGT } from "gt-react-native";
 import { useState } from "react";
-import { Pressable } from "react-native";
+import { Platform, Pressable } from "react-native";
 
 import { AppText } from "./AppText";
 import { ListRowLayout, type ListRowContentProps } from "./ListRowLayout";
@@ -22,7 +22,7 @@ export function ListToggleRow(
     setPicked(value);
     props.onValueChange(value);
   };
-  return (
+  const row = (
     <ListRowLayout
       icon={props.icon}
       label={props.label}
@@ -59,5 +59,19 @@ export function ListToggleRow(
         )
       }
     />
+  );
+  if (props.value === null || Platform.OS !== "ios") return row;
+
+  return (
+    <Pressable
+      accessibilityLabel={props.label}
+      accessibilityHint={props.description}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: props.value, disabled: Boolean(props.disabled) }}
+      disabled={props.disabled}
+      onPress={() => pick(!props.value)}
+    >
+      {row}
+    </Pressable>
   );
 }
