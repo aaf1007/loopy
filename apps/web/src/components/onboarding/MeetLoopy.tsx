@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isManagedDriverAllowed,
@@ -39,6 +40,7 @@ export function MeetLoopy({
   firstRun?: boolean;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
@@ -56,12 +58,29 @@ export function MeetLoopy({
   if (!directory.data) return null;
   const existing = directory.data.bots.find((bot) => bot.starter === "loopy");
   if (existing && !existing.enabled) return children;
-  const ready = providerInstanceEntriesFor(providers, config.settings, null).filter(
-    (entry) =>
-      isManagedDriverAllowed(config.managedPolicy, entry.driverKind) &&
-      welcomeAgentState(entry.snapshot, config.settings) === "ready",
+  const available = providerInstanceEntriesFor(providers, config.settings, null).filter(
+    (entry) => entry.isAvailable && isManagedDriverAllowed(config.managedPolicy, entry.driverKind),
   );
+  const ready = available.filter(
+    (entry) => welcomeAgentState(entry.snapshot, config.settings) === "ready",
+  );
+  const choices = ready.length
+    ? ready
+    : available.toSorted(
+        (a, b) =>
+          Number(b.enabled) - Number(a.enabled) || Number(b.installed) - Number(a.installed),
+      );
   const selected = picked ? ready.find((entry) => entry.instanceId === picked) : ready[0];
+  const candidate = picked ? choices.find((entry) => entry.instanceId === picked) : choices[0];
+  function proceed() {
+    if (existing || selected) return void start("ready");
+    if (!choosing && choices.length) return setChoosing(true);
+    if (!candidate) return setup();
+    void navigate({
+      to: "/settings/providers",
+      search: { environmentId, instanceId: candidate.instanceId },
+    });
+  }
   async function start(mode: "ready" | "later") {
     if (opening) return;
     setOpening(true);
@@ -125,9 +144,9 @@ export function MeetLoopy({
               : gt("A bot for your day. An agent for your code.")}
           </p>
           <div className="flex w-full max-w-[290px] flex-col items-center">
-            {choosing && (
-              <div className="mb-4 w-full rounded-2xl bg-(--chat-tile) p-1.5">
-                {ready.map((entry) => {
+            {choosing && choices.length > 0 && (
+              <div className="mb-4 max-h-[135px] w-full overflow-y-auto rounded-2xl bg-(--chat-tile) p-1.5">
+                {choices.map((entry) => {
                   const Icon =
                     entry.driverKind === "claudeAgent"
                       ? SunIcon
@@ -139,12 +158,12 @@ export function MeetLoopy({
                       key={entry.instanceId}
                       type="button"
                       className="flex min-h-[41px] w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-caption hover:bg-(--chat-hover) aria-pressed:bg-(--chat-hover)"
-                      aria-pressed={selected === entry}
+                      aria-pressed={candidate === entry}
                       onClick={() => pick(entry.instanceId)}
                     >
                       <Icon size={19} />
                       <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
-                      {selected === entry && <CheckIcon size={16} />}
+                      {candidate === entry && <CheckIcon size={16} />}
                     </button>
                   );
                 })}
@@ -154,15 +173,17 @@ export function MeetLoopy({
               type="button"
               className="messenger-solid min-h-10 w-full text-sm"
               disabled={opening}
-              onClick={() => (!existing && !selected ? setup() : void start("ready"))}
+              onClick={proceed}
             >
               {existing
                 ? gt("Open chat")
-                : selected
-                  ? choosing
+                : !choosing && choices.length
+                  ? gt("Get started")
+                  : selected
                     ? gt("Continue with {provider}", { provider: selected.displayName })
-                    : gt("Get started")
-                  : gt("Set up a provider")}
+                    : candidate
+                      ? gt("Set up {provider}", { provider: candidate.displayName })
+                      : gt("Set up a provider")}
             </button>
             {!existing &&
               (selected && !choosing ? (

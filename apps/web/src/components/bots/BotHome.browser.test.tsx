@@ -71,6 +71,7 @@ import {
   ENVIRONMENT_ID,
   PROJECT_ID,
   SCRATCH_PROJECT_ID,
+  CODEX_PROVIDER,
   answerRpc,
   isThreadSubscribed,
   emitThreadShell,
@@ -223,6 +224,30 @@ it.each([true, false])(
     expect(dispatchedCommands()).toHaveLength(0);
   },
 );
+
+it("keeps an unconfigured provider in Loopy’s chooser and opens its settings on this host", async () => {
+  using _environment = installFakeEnvironment([], {
+    bots: { bots: [], connectors: [] },
+    botProjectChats: true,
+    providers: [{ ...CODEX_PROVIDER, status: "warning", auth: { status: "unauthenticated" } }],
+  });
+  await using app = await renderApp("/welcome");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect
+    .element(page.getByRole("heading", { name: "Choose a model provider" }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Codex", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("button", { name: "Set up later" })).toBeVisible();
+  await page.getByRole("button", { name: "Set up Codex" }).click();
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toBe("/settings/providers"));
+  expect(app.router.state.location.search).toMatchObject({
+    environmentId: ENVIRONMENT_ID,
+    instanceId: "codex",
+  });
+  expect(dispatchedCommands()).toHaveLength(0);
+});
 
 it("reopens a renamed Loopy instead of making another on setup", async () => {
   using _environment = installFakeEnvironment([home], {
