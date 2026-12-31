@@ -1764,7 +1764,10 @@ function CheckoutRow({
   row: Extract<TimelineRow, { kind: "checkout" | "repair" | "daily" | "team" }>;
 }) {
   const { onOpenThread } = use(TimelineRowCtx);
-  if (row.kind === "team") return <TeamRow key={row.id} thread={row.thread} item={row.value} />;
+  if (row.kind === "team")
+    return (
+      <TeamRow key={row.id} thread={row.thread} item={row.value} latest={row.latest === true} />
+    );
   if (row.kind === "daily")
     return (
       row.value.report && (

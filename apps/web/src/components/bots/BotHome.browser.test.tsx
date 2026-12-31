@@ -5482,3 +5482,77 @@ it("marks only the coding chat with active teammates", async () => {
   expect(isWorking("Review the sidebar changes")).toBe(false);
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
+
+it("keeps a Home team reply private and refuses to overwrite a newer edit from another device", async () => {
+  const lead = { ...scout(home.id), kind: "bot" as const, name: "Loopy" };
+  using _env = installFakeEnvironment([home], {
+    bots: { bots: [lead], teammates: [], connectors: [] },
+    botProjectChats: true,
+    botTeams: true,
+    botTeamRequests: true,
+    botTeamReplies: true,
+  });
+  let show = (_: TeamItem) => {};
+  const done = {
+    ...teamJob,
+    phase: "completed" as const,
+    review: "Both finished.",
+    steps: teamJob.steps.map((step) => ({
+      ...step,
+      phase: "completed" as const,
+      result: step.memberId === testEcho.id ? "Thanks for the report." : "Read-only evidence.",
+    })),
+  };
+  using _feed = answerRpc(WS_METHODS.botsTeamFeed, () =>
+    Stream.callback<readonly TeamItem[]>((queue) =>
+      Effect.sync(() => {
+        show = (value) => void Queue.offerUnsafe(queue, [value]);
+        show(done);
+      }),
+    ),
+  );
+  const actions: TeamAction[] = [];
+  using _submit = answerRpc(WS_METHODS.botsTeamAction, (input: TeamAction) => {
+    actions.push(input);
+    return Effect.succeed({ id: teamJob.request.id });
+  });
+  await using app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Draft a reply").click();
+  const base = { action: "reply", id: teamJob.request.id, fingerprint: teamJob.plan.fingerprint };
+  await vi.waitFor(() =>
+    expect(actions).toEqual([
+      { ...base, revision: 0, change: { type: "save", text: "Thanks for the report." } },
+    ]),
+  );
+  const saved = {
+    ...done,
+    replyDraft: { revision: 1, discarded: false, text: "Thanks for the report." },
+  };
+  await act(() => show(saved));
+  await expect.element(page.getByText("Private draft")).toBeVisible();
+  await button("Edit").click();
+  const edit = page.getByRole("dialog", { name: "Edit draft" });
+  await edit.getByRole("textbox").fill("My local edit.");
+  const newer = {
+    ...done,
+    replyDraft: { revision: 2, discarded: false, text: "Edited on my phone." },
+  };
+  await act(() => show(newer));
+  await expect.element(edit.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect.element(edit.getByRole("textbox")).toHaveValue("My local edit.");
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await button("Discard").click();
+  await vi.waitFor(() =>
+    expect(actions[1]).toEqual({ ...base, revision: 2, change: { type: "discard" } }),
+  );
+  await act(() =>
+    show({ ...done, replyDraft: { ...newer.replyDraft, revision: 3, discarded: true } }),
+  );
+  await expect.element(page.getByText("Edited on my phone.")).not.toBeInTheDocument();
+  await button("Restore draft").click();
+  await vi.waitFor(() =>
+    expect(actions[2]).toEqual({ ...base, revision: 3, change: { type: "restore" } }),
+  );
+  expect(app.router.state.location.pathname).toBe(homePath);
+});

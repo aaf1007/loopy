@@ -542,7 +542,14 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
 type Bulletin = Extract<ProjectWatchSnapshot, { kind: "watch" }>;
 
 type MessagesTimelineRowContent =
-  | { kind: "team"; id: string; createdAt: string; thread: ScopedThreadRef; value: TeamItem }
+  | {
+      kind: "team";
+      id: string;
+      createdAt: string;
+      thread: ScopedThreadRef;
+      value: TeamItem;
+      latest?: boolean;
+    }
   | { kind: "daily"; id: string; createdAt: string; thread: ScopedThreadRef; value: Bulletin }
   | {
       kind: "repair";
@@ -2717,6 +2724,8 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
       workerNamedAbove,
     });
   }
+  const last = combined.at(-1);
+  if (last?.kind === "team") combined[combined.length - 1] = { ...last, latest: true };
   return combined;
 }
 

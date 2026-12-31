@@ -1989,3 +1989,72 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-messenger].team-calls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  color: var(--chat-ink);
+  overflow-wrap: anywhere;
+  .team-pill {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    min-height: 33px;
+    line-height: 1.25;
+    font-size: 0.8125rem;
+    font-weight: 510;
+    border-radius: 24px;
+    background: var(--chat-field);
+    cursor: pointer;
+    &.quiet {
+      color: var(--chat-sub);
+      background: none;
+    }
+    &:enabled:hover {
+      color: var(--chat-ink);
+      background: var(--chat-press);
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.42;
+    }
+    svg {
+      flex: none;
+    }
+  }
+  .team-mail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(460px, 100%);
+    background: var(--chat-tile);
+    border-radius: 16px 16px 16px 6px;
+    padding: 15px;
+    font-size: 0.875rem;
+    line-height: 1.48;
+  }
+  .team-mail-body {
+    border-radius: 10px;
+    background: var(--chat-soft);
+    padding: 11px 12px;
+    font-size: 0.8125rem;
+    > div {
+      display: grid;
+      grid-template-columns: minmax(58px, min-content) minmax(0, 1fr);
+      gap: 8px;
+      padding-block: 2px;
+      > span:first-child {
+        color: var(--chat-sub);
+      }
+    }
+    p {
+      margin-top: 9px;
+      white-space: pre-wrap;
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useStopTeam } from "./useTeamConversation";
 import { activeTeam, closeChatPanel, showChatPanel, useChatPanel } from "./chatDock";
 import { SharedQuote } from "./SharedReply";
+import { TeamReplyDraft } from "./TeamReplyDraft";
 import { TeamReceipt } from "./TeamReceipt";
 import { TeamRequestDialog } from "./TeamRequestDialog";
 import { useBots } from "./useBots";
@@ -18,7 +19,15 @@ function revisit(job: TeamJob, memberId?: string) {
   return { projectId: job.request.projectId, briefs };
 }
 
-export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamItem }) {
+export function TeamRow({
+  thread,
+  item,
+  latest,
+}: {
+  thread: ScopedThreadRef;
+  item: TeamItem;
+  latest: boolean;
+}) {
   const gt = useGT();
   const { environmentId } = thread;
   const panel = useChatPanel(thread);
@@ -69,7 +78,7 @@ export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamI
         const member = item.plan.members.find((m) => m.id === excerpt.memberId);
         return (
           member && (
-            <div className="mt-3.5" key={JSON.stringify([member.id, excerpt.id])}>
+            <div className="mt-1.25" key={JSON.stringify([member.id, excerpt.id])}>
               <SharedQuote
                 environmentId={environmentId}
                 memberId={member.id}
@@ -89,6 +98,14 @@ export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamI
           )
         );
       })}
+      {lead &&
+        item.request.threadId === null &&
+        (latest || item.replyDraft) &&
+        (item.phase === "completed" || item.phase === "partial") && (
+          <div className="team-calls" data-messenger="work">
+            <TeamReplyDraft environmentId={environmentId} job={item} />
+          </div>
+        )}
       {again && lead && (
         <TeamRequestDialog
           parent={thread}
