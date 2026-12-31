@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { MobileBriefSheet } from "./brief/MobileBriefSheet";
+import { MobileWeekdayPost } from "./brief/MobileWeekdayPost";
 import { DailyControl, DailyReport } from "./MobileDailyCheck";
 import { MorningControl } from "./MobileMorningPlan";
 import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -6,12 +9,14 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import {
   acceptsWorkRevision,
   type BotSelection,
+  type BotSummary,
+  type WeekdayPlan,
   type EnvironmentId,
   type FixOrigin,
   type ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { View } from "react-native";
+import { Keyboard, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -125,6 +130,34 @@ export function useMobileJobPosts({
     homeName,
   };
   const posts: MobileJobPost[] = [];
+  const [review, setReview] = useState<{
+    environmentId: EnvironmentId;
+    bot: BotSummary;
+    plan: WeekdayPlan;
+  } | null>(null);
+  const weekday = feed.weekday;
+  if (weekday?.brief?.plan.state === "active" && weekday.brief.receipt) {
+    const { plan, receipt } = weekday.brief;
+    const id = `weekday:${plan.version}:${receipt.dueAt}`;
+    posts.push({
+      id,
+      createdAt: receipt.dueAt,
+      workerRun: null,
+      content: (
+        <View className="my-2 w-full" key={id}>
+          <MobileWeekdayPost
+            environmentId={environmentId}
+            brief={weekday.brief}
+            onRefresh={feed.refreshWeekday}
+            onReview={() => {
+              Keyboard.dismiss();
+              setReview({ environmentId, bot: weekday.bot, plan });
+            }}
+          />
+        </View>
+      ),
+    });
+  }
   if (feed.daily?.kind === "watch" && feed.daily.report) {
     const { report, plan } = feed.daily;
     const id = `daily:${plan.id}:${report.deliveredAt}`;
@@ -199,6 +232,23 @@ export function useMobileJobPosts({
         </>
       ) : null,
     posts: orderJobPosts(posts, thread ? "conversation" : "draft"),
+    review:
+      review &&
+      review.environmentId === environmentId &&
+      home?.id === review.bot.id &&
+      home.home &&
+      threadId === review.bot.homeThreadId ? (
+        <MobileBriefSheet
+          environmentId={environmentId}
+          bot={review.bot}
+          weekday={review.plan}
+          onClose={() => setReview(null)}
+          onOpenThread={(id) => {
+            setReview(null);
+            common.onOpenThread(id);
+          }}
+        />
+      ) : null,
     notice: feed.unavailable ? (
       <View className="mx-4 flex-row items-center gap-2">
         <Text accessibilityLiveRegion="polite" className="flex-1 text-sm text-foreground-muted">

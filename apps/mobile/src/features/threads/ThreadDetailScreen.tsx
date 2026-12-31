@@ -1790,6 +1790,7 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}
                     />
+                    {jobs.review}
                     {jobs.notice}
                     {homeSelection?.home || jobs.lead || jobs.daily ? (
                       <View className="mx-4 flex-row flex-wrap items-center gap-x-2">

@@ -7,6 +7,7 @@ import { useMobileJobPosts } from "./useMobileJobPosts";
 
 const test = vi.hoisted(() => ({
   directory: vi.fn(),
+  dismiss: vi.fn(),
   feed: vi.fn(),
   lead: vi.fn(),
   get: vi.fn(),
@@ -16,7 +17,7 @@ const test = vi.hoisted(() => ({
   alert: vi.fn(),
   getState: vi.fn(),
 }));
-vi.mock("react-native", () => ({ View: "div" }));
+vi.mock("react-native", () => ({ View: "div", Keyboard: { dismiss: test.dismiss } }));
 vi.mock("gt-react-native", () => ({ useGT: () => (s: string) => s }));
 vi.mock("@react-navigation/native", () => ({
   StackActions: { pop: () => ({ type: "POP" }) },
@@ -31,6 +32,14 @@ vi.mock("../../state/use-composer-drafts", () => ({ newTaskComposerDraftsAtom: {
 vi.mock("../home/BotHomes", () => ({ useOpenMobileHome: () => test.home }));
 vi.mock("../threads/MobileBots", () => ({ useMobileBots: test.directory }));
 vi.mock("../threads/useOpenLinkedThread", () => ({ useOpenLinkedThread: () => test.open }));
+vi.mock("./brief/MobileWeekdayPost", () => ({
+  MobileWeekdayPost: ({ onReview }: { onReview: () => void }) => (
+    <button onClick={onReview}>Review sources</button>
+  ),
+}));
+vi.mock("./brief/MobileBriefSheet", () => ({
+  MobileBriefSheet: ({ weekday }: { weekday: { version: string } }) => weekday.version,
+}));
 vi.mock("./MobileDailyCheck", () => ({ DailyControl: () => null, DailyReport: () => null }));
 vi.mock("./MobileMorningPlan", () => ({ MorningControl: () => "Morning plan" }));
 vi.mock("./MobileLead", () => ({ useMobileLead: test.lead }));
@@ -116,6 +125,44 @@ it("returns to the exact previous draft or saved Home without opening a similarl
     expect(test.feed).toHaveBeenLastCalledWith(
       expect.objectContaining({ leadRevision: 2, activeLeadRevision: null }),
     );
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("anchors a running brief by its due time and keeps review open when the result leaves", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  const bot = { id: "solo", homeThreadId: null };
+  const plan = { version: "saved-plan", state: "active" };
+  const dueAt = "2026-12-30T16:00:00Z";
+  const render = (state: string | null) => {
+    const brief = state
+      ? { plan, receipt: { state, dueAt, updatedAt: "2026-12-30T16:01:00Z" } }
+      : null;
+    test.feed.mockReturnValue({ items: [], results: [], weekday: { bot, brief } });
+    act(() => root.render(<Home />));
+  };
+  function Home() {
+    const jobs = useMobileJobPosts({
+      environmentId,
+      thread: null,
+      enabled: true,
+      home: { id: bot.id, home: true },
+    });
+    return [jobs.posts?.[0]?.createdAt, jobs.posts?.[0]?.content, jobs.review];
+  }
+  try {
+    render("running");
+    expect(node.textContent).toContain(dueAt);
+    render("ready");
+    expect(node.textContent).toContain(dueAt);
+    act(() => node.querySelector("button")!.click());
+    expect(test.dismiss).toHaveBeenCalled();
+    render(null);
+    expect(node.textContent).toBe(plan.version);
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();

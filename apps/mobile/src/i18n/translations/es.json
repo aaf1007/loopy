@@ -6367,5 +6367,13 @@
   "320f9b68605b8fee": "Enviar correo",
   "500021a7ea2e3f81": "Guardar en Gmail",
   "b5a82e5c5226a92d": "¿Quitar este comprobante de Loopy? No cambiará nada en Gmail.",
-  "ce175dc00b3d9ea7": "Ya revisé Gmail"
+  "ce175dc00b3d9ea7": "Ya revisé Gmail",
+  "d441c6445360eaf0": "{count} en las últimas 24 horas",
+  "8b2f41dc39a719b0": "Siguiente a las {time}",
+  "9b38f14746112284": "Actividad de proyectos",
+  "387ca446240e76aa": "Faltan algunos resultados. Las cifras reales podrían ser mayores.",
+  "0aa3d267b58bb65e": "La preparación se interrumpió. No se volverá a intentar automáticamente.",
+  "4f86ef01ddc4eb29": "Pasó el plazo para esta comprobación.",
+  "a60087220b28cfe5": "No se pudieron leer las fuentes seleccionadas.",
+  "68d178231d79441b": "Revisar fuentes"
 }

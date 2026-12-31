@@ -6375,5 +6375,13 @@
   "320f9b68605b8fee": "Send email",
   "500021a7ea2e3f81": "Save in Gmail",
   "b5a82e5c5226a92d": "Remove this receipt from Loopy? This won’t change anything in Gmail.",
-  "ce175dc00b3d9ea7": "I checked Gmail"
+  "ce175dc00b3d9ea7": "I checked Gmail",
+  "d441c6445360eaf0": "{count} in the last 24 hours",
+  "8b2f41dc39a719b0": "Next at {time}",
+  "9b38f14746112284": "Project activity",
+  "387ca446240e76aa": "Some results are incomplete. Counts may be low.",
+  "0aa3d267b58bb65e": "Preparation was interrupted. No automatic retry.",
+  "4f86ef01ddc4eb29": "This check missed its time window.",
+  "a60087220b28cfe5": "Could not read the selected sources.",
+  "68d178231d79441b": "Review sources"
 }
