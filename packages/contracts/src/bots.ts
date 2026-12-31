@@ -483,6 +483,7 @@ export const BotMemoryChange = Schema.Union([
     action: Schema.Literal("remember"),
     ...noteOptions,
     version: Schema.optionalKey(Id),
+    replaceVersion: Schema.optionalKey(Id),
     text: NoteText,
     projectId: Schema.NullOr(ProjectId),
     sourceThreadId: Schema.NullOr(ThreadId),

@@ -2,7 +2,9 @@ import { assert, it } from "@effect/vitest";
 import {
   BotError,
   MAX_BOT_RULES_PER_SCOPE,
+  MessageId,
   ProjectId,
+  ThreadId,
   type BotNote,
   type BotNoteMetadata,
 } from "@t3tools/contracts";
@@ -130,3 +132,70 @@ it("matches identifier fragments, abbreviations and whole phrases without floodi
     ["rule"],
   );
 });
+
+it("applies one reviewed replacement with the new source and the existing rule settings", () => {
+  const saved = change([], save, "original");
+  const sourceThreadId = ThreadId.make("new-source");
+  const sourceMessageId = MessageId.make("new-message");
+  const suggestion = {
+    action: "suggest",
+    sourceThreadId,
+    sourceMessageId,
+    projectId: cue,
+    text: "Review only the final export.",
+  } as const;
+  const pending = change(saved, suggestion, "proposal");
+  const replace = {
+    action: "remember",
+    text: suggestion.text,
+    projectId: cue,
+    sourceThreadId: null,
+    version: "proposal",
+    replaceVersion: "original",
+  } as const;
+  const accepted = change(pending, replace, "approved");
+  assert.deepEqual(accepted, [
+    { ...saved[0]!, version: "approved", sourceThreadId, sourceMessageId },
+    { ...saved[0]!, status: "archived" },
+  ]);
+  assert.throws(() => change(accepted, replace, "duplicate"), BotError);
+  const undo = change(accepted, { action: "restore", version: "original" }, "restored");
+  assert.deepEqual(eligibleNotes(undo, cue, Date.parse(now)), saved);
+});
+
+it.each(["scope", "not pending", "stale", "archived", "changed scope"])(
+  "refuses a replacement without an active match in its scope (%s)",
+  (reason) => {
+    const saved = change([], { ...save, projectId: reason === "scope" ? null : cue }, "original");
+    const current =
+      reason === "archived"
+        ? change(saved, { action: "forget", version: "original" }, "unused")
+        : saved;
+    const proposal = change(
+      current,
+      {
+        action: reason === "not pending" ? "remember" : "suggest",
+        sourceThreadId: null,
+        text: "Update",
+        projectId: cue,
+      },
+      "proposal",
+    );
+    assert.throws(
+      () =>
+        change(
+          proposal,
+          {
+            action: "remember",
+            text: "Update",
+            projectId: reason === "changed scope" ? null : cue,
+            sourceThreadId: null,
+            version: "proposal",
+            replaceVersion: reason === "stale" ? "missing" : "original",
+          },
+          "new",
+        ),
+      BotError,
+    );
+  },
+);

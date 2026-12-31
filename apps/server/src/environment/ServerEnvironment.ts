@@ -248,6 +248,7 @@ export const make = Effect.gen(function* () {
       botTeamQuestions: true,
       botTeamReplies: true,
       botMemorySearch: true,
+      botMemoryReplace: true,
       botSideChats: true,
       botSessions: true,
       projectWatches: true,

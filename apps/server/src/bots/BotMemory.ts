@@ -15,7 +15,10 @@ import {
 
 import type { MemorySearch } from "./MemoryVectors.ts";
 
-type Suggestion = Omit<Extract<BotMemoryChange, { action: "remember" }>, "action" | "version"> & {
+type Suggestion = Omit<
+  Extract<BotMemoryChange, { action: "remember" }>,
+  "action" | "version" | "replaceVersion"
+> & {
   readonly action: "suggest";
   readonly sourceMessageId?: MessageId;
 };
@@ -102,9 +105,16 @@ export function applyNoteChange(input: {
       message: "Review pending suggestions before proposing more memory.",
     });
   }
-  const use = change.use ?? current?.use;
-  const aliases = change.aliases ?? current?.aliases;
-  const expiresAt = change.expiresAt === undefined ? current?.expiresAt : change.expiresAt;
+  let previous = current;
+  if (change.action === "remember" && change.replaceVersion) {
+    if (current?.status !== "suggested" || current.projectId !== change.projectId) return stale();
+    previous = notes.find((entry) => entry.version === change.replaceVersion);
+    if (!previous || previous.status !== "active" || previous.projectId !== current.projectId)
+      return stale();
+  }
+  const use = change.use ?? previous?.use;
+  const aliases = change.aliases ?? previous?.aliases;
+  const expiresAt = change.expiresAt === undefined ? previous?.expiresAt : change.expiresAt;
   if (use === "always" && change.text.length > MAX_BOT_RULE_LENGTH) {
     return new BotError({
       code: "invalid",
@@ -118,7 +128,7 @@ export function applyNoteChange(input: {
     ...(use && { use }),
     ...(aliases?.length && { aliases }),
     ...(expiresAt && { expiresAt }),
-    id: current?.id ?? version,
+    id: previous?.id ?? version,
     version,
     projectId: change.projectId,
     sourceThreadId: current ? current.sourceThreadId : change.sourceThreadId,
@@ -132,7 +142,7 @@ export function applyNoteChange(input: {
       note,
       ...notes
         .filter((entry) => entry !== current || entry.status === "active")
-        .map((entry) => (entry === current ? { ...entry, status: "archived" as const } : entry)),
+        .map((entry) => (entry === previous ? { ...entry, status: "archived" as const } : entry)),
     ],
     write: { version, text: change.text },
   };
