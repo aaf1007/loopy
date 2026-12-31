@@ -5325,6 +5325,9 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   await expect.element(open).toBeVisible();
   await page.getByRole("button", { name: /Stop · Echo/ }).click();
   await vi.waitFor(() => expect(actions).toEqual([{ action: "stop", id, memberId: testEcho.id }]));
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await vi.waitFor(() => expect(actions).toHaveLength(2));
+  expect(actions[1]).toEqual({ action: "stop", id });
   await open.click();
   const panel = page.getByRole("complementary", { name: "Side chat with Scout" });
   await expect.element(panel.getByText("Check expired invites").last()).toBeVisible();
@@ -5347,6 +5350,7 @@ it("keeps mixed work in its conversation and hides the open side panel result as
   await expect.element(page.getByText("Private result")).not.toBeInTheDocument();
   await expect.element(page.getByText("The invite path was checked.")).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Stop all" }).click();
-  await vi.waitFor(() => expect(actions.at(-1)).toEqual({ action: "stop", id }));
+  await vi.waitFor(() => expect(actions).toHaveLength(3));
+  expect(actions.at(-1)).toEqual({ action: "stop", id });
   expect(app.router.state.location.pathname).toBe(homePath);
 });

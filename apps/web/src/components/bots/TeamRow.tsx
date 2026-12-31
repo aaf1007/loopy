@@ -1,8 +1,7 @@
 import { type ScopedThreadRef, type TeamItem, type TeamJob } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useState } from "react";
-import { serverEnvironment } from "~/state/server";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useStopTeam } from "./useTeamConversation";
 import { activeTeam, closeChatPanel, showChatPanel, useChatPanel } from "./chatDock";
 import { TeamReceipt } from "./TeamReceipt";
 import { TeamRequestDialog } from "./TeamRequestDialog";
@@ -24,26 +23,7 @@ export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamI
   const panel = useChatPanel(thread);
   const { data, manage } = useBots(environmentId);
   const [again, setAgain] = useState<{ memberId?: string } | null>(null);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const submit = useAtomCommand(serverEnvironment.botsTeamAction, { reportFailure: false });
-  const id = item.phase === "restricted" ? item.id : item.request.id;
-  async function stop(memberId?: string) {
-    if (pending) return;
-    setPending(true);
-    setFailed(false);
-    const result = await submit({
-      environmentId,
-      input: { action: "stop", id, ...(memberId && { memberId }) },
-    });
-    setPending(false);
-    setFailed(result._tag === "Failure");
-  }
-  const failure = failed && (
-    <p role="alert" className="messenger-note">
-      {gt("Could not stop subagent")}
-    </p>
-  );
+  const { pending, stop } = useStopTeam(environmentId, item);
   if (item.phase === "restricted" || !manage)
     return (
       <div className="messenger-note">
@@ -62,9 +42,9 @@ export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamI
         ) : (
           gt("Result hidden. Bot or project access changed. Start a new request if needed.")
         )}
-        {failure}
       </div>
     );
+  const id = item.request.id;
   const leadId = item.request.lead.id;
   const selected = panel?.kind === "team-side" && panel.jobId === id ? panel.memberId : null;
   const lead = data?.bots.find((bot) => bot.id === leadId && bot.enabled);
@@ -83,7 +63,7 @@ export function TeamRow({ thread, item }: { thread: ScopedThreadRef; item: TeamI
             : showChatPanel(thread, { kind: "team-side", leadId, jobId: id, memberId })
         }
       />
-      {failure}
+
       {again && lead && (
         <TeamRequestDialog
           parent={thread}

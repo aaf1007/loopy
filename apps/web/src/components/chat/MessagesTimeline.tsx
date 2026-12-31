@@ -1327,16 +1327,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
         </div>
       </div>
     );
-  const datedMessage =
-    (botHome || showChatDate) && firstMessageRow?.kind === "message" ? firstMessageRow : undefined;
+  const firstDate =
+    rows[0]?.kind === "team"
+      ? rows[0].createdAt
+      : firstMessageRow?.kind === "message"
+        ? firstMessageRow.message.createdAt
+        : undefined;
+  const datedMessage = (botHome || showChatDate) && firstDate;
   const listHeader = (
     <>
       {parentThreadLink === null && !datedMessage ? listHeaderLeadingContent : null}
       {historyControls ? <TimelineHistoryControl {...historyControls} /> : null}
       {parentThreadLink !== null ? listHeaderLeadingContent : null}
-      {datedMessage && (
-        <ChatTimestamp createdAt={datedMessage.message.createdAt} format={timestampFormat} />
-      )}
+      {datedMessage && <ChatTimestamp createdAt={datedMessage} format={timestampFormat} />}
     </>
   );
 

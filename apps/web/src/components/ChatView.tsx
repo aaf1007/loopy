@@ -2132,10 +2132,12 @@ export default function ChatView(props: ChatViewProps) {
     });
   const canInterruptRunningThread =
     canOperateThread &&
-    deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime, {
-      canStopTeam: showTeamProgress && serverConfig?.environment.capabilities.threadStop === true,
-    });
+    (!!team.stop ||
+      deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime, {
+        canStopTeam: showTeamProgress && serverConfig?.environment.capabilities.threadStop === true,
+      }));
   const onInterrupt = async () => {
+    if (team.stop && canOperateThread) return team.stop();
     if (
       !activeThread ||
       !readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
