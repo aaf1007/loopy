@@ -15,7 +15,8 @@ test(
     const composer = browser.locator('[data-testid="composer-editor"]');
     await t3.createBotHome("Beacon");
     await composer.fill("Return to this Home draft");
-    await button("Checkout demo").click();
+    await button("Chat tools").click();
+    await screen.getByRole("menuitem", "Checkout demo", { exact: true }).click();
     await screen.getByRole("textbox", "Bug report").fill("Guests pay $55 for a $50 order");
     await screen.getByRole("combobox", "Target project").click();
     await screen.getByRole("option", "Shop").click();
@@ -32,6 +33,7 @@ test(
     const renamed = "Friday shipping threshold";
     await active.waitFor({ timeout: 7000 });
     await composer.fill("Keep worker notes");
+    if (await button("Projects").isVisible()) await button("Projects").click();
     await button("Thread actions for Fix guest checkout").click();
     await menu("Rename thread").click();
     const title = screen.getByRole("textbox", "Thread title");
@@ -50,6 +52,7 @@ test(
     };
     const back = async () => {
       await button("Back to Beacon").click();
+      if (await button("Projects").isVisible()) await button("Projects").click();
       await expect(composer).toContainText("Return to this Home draft");
       await expect(card).toHaveCount(1);
     };
@@ -82,7 +85,9 @@ test(
     await working.click();
     await expect(working).toHaveAttribute("aria-checked", "false");
     await t3.open("/");
+    if (await button("Back to chats").isVisible()) await button("Back to chats").click();
     await button("Open Beacon Home").click();
+    await button("Projects").click();
     await row.press("Enter");
     await verify();
     await actions.click();
@@ -112,6 +117,7 @@ test(
     await working.click();
     await expect(working).toHaveAttribute("aria-checked", "true");
     await t3.open("/");
+    if (await button("Back to chats").isVisible()) await button("Back to chats").click();
     await button("Open Beacon Home").click();
     await button("Open in Code").click();
     await verify();

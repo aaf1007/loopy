@@ -32,9 +32,21 @@ test(
       );
     };
     await t3.createBotHome("Guard");
-    await t3.createBotHome("Trace");
-    await expect(button("Open Trace Home")).toHaveAttribute("aria-current", "page");
-    await button("Open Guard Home").click();
+    await use((client) =>
+      client[WS_METHODS.botsWrite]({
+        type: "create",
+        profile: {
+          kind: "coding",
+          name: "Trace",
+          avatar: "Scout",
+          enabled: true,
+          soul: "Review checkout.",
+          modelSelection: null,
+          memoryMode: "manual",
+          grants: [],
+        },
+      }),
+    );
     await expect(button("Open Guard Home")).toHaveAttribute("aria-current", "page");
     const home = (await directory()).bots.find((bot) => bot.name === "Guard")!;
     const results = () =>
@@ -46,11 +58,12 @@ test(
         ),
       );
     const propose = async () => {
-      await button("Checkout demo").click();
+      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Checkout demo", { exact: true }).click();
       await screen.getByRole("textbox", "Bug report").fill("Review the unexpected $5 charge");
       await screen.getByRole("combobox", "Target project").click();
       await screen.getByRole("option", "Shop").click();
-      await screen.getByRole("combobox", "Coding bot").click();
+      await screen.getByRole("combobox", "Coding agent").click();
       await screen.getByRole("option", "Trace").click();
       await screen.getByRole("checkbox", /Did a guest/).click();
       await button("Review request").click();
@@ -70,7 +83,7 @@ test(
     await expect(card).toHaveCount(0);
     await retry();
     await setWorkerEnabled(true);
-    await button("Open Trace Home").waitFor();
+    await button("New chat with Trace").waitFor();
     await retry();
     expect(await runPromise(data.current)).toHaveLength(0);
     await propose();
