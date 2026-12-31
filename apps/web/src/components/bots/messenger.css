@@ -827,8 +827,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
           color: var(--chat-ink);
         }
         svg {
-          width: 19px;
-          height: 19px;
+          width: 20px;
+          height: 20px;
+          stroke-width: 1.8;
         }
       }
     }
@@ -879,10 +880,6 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
         opacity: 1;
       }
     }
-    [data-chat-primary="send"] svg[width="14"] path {
-      stroke-width: 1.1;
-    }
-    [data-chat-primary="send"] svg[width="14"],
     [data-chat-primary="stop"] svg {
       width: 18px;
       height: 18px;

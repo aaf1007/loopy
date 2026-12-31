@@ -7,7 +7,7 @@ import type {
   Teammate,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { MessageCircleIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
+import { MessageCircleIcon, PlusIcon, UsersIcon, UsersRoundIcon } from "lucide-react";
 import { useEnvironment } from "~/state/environments";
 import { Button } from "../ui/button";
 import { DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
@@ -59,7 +59,7 @@ export function TeamButton({
             ))}
           </span>
         ) : (
-          <UsersRoundIcon size={17} strokeWidth={1.8} />
+          <UsersIcon size={17} strokeWidth={1.8} />
         )}
         <span className="truncate">{gt("Team")}</span>
       </button>

@@ -35,6 +35,31 @@ function setup() {
   } satisfies ComponentProps<typeof ComposerPrimaryActions>;
 }
 
+it("only uses the messenger arrow for ordinary sends", async () => {
+  const props = setup();
+  const actions = (overrides: Partial<ComponentProps<typeof ComposerPrimaryActions>>) => (
+    <ComposerPrimaryActions
+      {...props}
+      isRunning={false}
+      canInterrupt={false}
+      sendIcon={<span aria-hidden="true">↑</span>}
+      {...overrides}
+    />
+  );
+  await using screen = await render(actions({ hasSendableContent: true }));
+  await expect
+    .element(screen.getByRole("button", { name: "Submit message" }))
+    .toHaveTextContent("↑");
+  for (const [label, changes] of [
+    ["Resume thread", { canResume: true }],
+    ["Stop generation", { isRunning: true, canInterrupt: true }],
+    ["Update queued message", { isEditingQueuedMessage: true, hasSendableContent: true }],
+  ] as const) {
+    await screen.rerender(actions(changes));
+    await expect.element(screen.getByRole("button", { name: label })).not.toHaveTextContent("↑");
+  }
+});
+
 it.each(["resume", "draft", "question"] as const)(
   "keeps repeat Stop clicks from reaching the action that replaces it (%s)",
   async (mode) => {

@@ -253,6 +253,7 @@ const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidErro
 import { toastManager } from "../ui/toast";
 import { m as resolveMessage } from "../../i18n/messages";
 import {
+  ArrowUpIcon,
   BuildingIcon,
   GitBranchIcon,
   PlayIcon,
@@ -534,6 +535,7 @@ export interface ChatComposerProps {
   onFileOpen: (attachment: ChatFileAttachment) => void;
 }
 
+const messengerSendIcon = <ArrowUpIcon size={19} strokeWidth={1.8} aria-hidden="true" />;
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 
@@ -4235,7 +4237,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             : void navigate({ to: "/settings/chat", hash: "bot-profiles" })
                         }
                       >
-                        <PlugIcon size={17} strokeWidth={1.65} />
+                        <PlugIcon size={17} strokeWidth={1.8} />
                       </button>
                     )}
                     {props.onToggleChatTerminal && !dictationTakesFooter && (
@@ -4258,6 +4260,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       // Stop state belongs to one thread; the composer stays mounted across threads.
                       key={`${environmentId}:${activeThreadId ?? "new"}`}
                       compact={isComposerPrimaryActionsCompact}
+                      sendIcon={compactPrompt ? messengerSendIcon : undefined}
                       canOperateThread={canOperateThread}
                       pendingAction={pendingPrimaryAction}
                       isRunning={

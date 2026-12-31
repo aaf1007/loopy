@@ -100,7 +100,7 @@ export function MessengerFooter({ openProjects }: { openProjects: () => void }) 
             openChatList("activity");
           }}
         >
-          <BellIcon size={16} strokeWidth={1.65} />
+          <BellIcon size={16} strokeWidth={1.8} />
           {gt("Activity")}
           {waiting > 0 && (
             <span className="ms-auto rounded-full bg-(--chat-tile) px-1.75 py-0.5 text-xs text-(--chat-orange)">
@@ -110,9 +110,9 @@ export function MessengerFooter({ openProjects }: { openProjects: () => void }) 
         </button>
       )}
       <button type="button" className="messenger-utility" onClick={openProjects}>
-        <FolderClosedIcon size={16} strokeWidth={1.65} />
+        <FolderClosedIcon size={16} strokeWidth={1.8} />
         {gt("Projects", { $context: "sidebar layout" })}
-        <ChevronRightIcon size={13} strokeWidth={1.65} className="ms-auto" />
+        <ChevronRightIcon size={13} strokeWidth={1.8} className="ms-auto" />
       </button>
       <div className="flex items-center gap-1.75">
         <button
@@ -142,7 +142,7 @@ export function MessengerFooter({ openProjects }: { openProjects: () => void }) 
             else void navigate({ to: "/settings" });
           }}
         >
-          <SettingsIcon size={18} strokeWidth={1.65} />
+          <SettingsIcon size={18} strokeWidth={1.8} />
         </button>
       </div>
     </div>

@@ -167,7 +167,7 @@ export function ChatProfile({
           onClick={closeChatPanel}
           aria-label={gt("Close profile")}
         >
-          <XIcon size={16} />
+          <XIcon size={17} />
         </button>
       </div>
       <div className="profile-body min-h-0 flex-1 overflow-y-auto overscroll-contain ps-4.5 pb-5.75 wrap-anywhere">
