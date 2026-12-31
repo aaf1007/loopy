@@ -929,6 +929,92 @@ it.each(["enabled", "disabled", "absent"])(
   },
 );
 
+it.each([true, false])(
+  "reviews only the chosen task with an available coding agent (%s)",
+  async (enabled) => {
+    const drafts = useComposerDraftStore.getState();
+    using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+    const lead = { ...scout(home.id), kind: "bot" as const };
+    const modelSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: enabled ? "gpt-5.4" : "removed",
+    };
+    const agent = {
+      ...scout(null),
+      name: "Bolt",
+      id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
+      kind: "coding" as const,
+      revision: 9,
+      toolCount: 3,
+      modelSelection,
+    };
+    using _environment = installFakeEnvironment([home, projectWork], {
+      bots: { bots: [lead, agent], connectors: [] },
+      botProjectChats: true,
+      projectRepairs: true,
+    });
+    using _feed = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+    const actions: RepairAction[] = [];
+    using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+      actions.push(input);
+      return Effect.succeed({ id: "0b2a4104-14e9-481a-8fb3-18b7de070a01" });
+    });
+    await using app = await renderApp(homePath);
+    const editor = page.getByTestId("composer-editor");
+    await editor.click();
+    await userEvent.keyboard("Keep the entire email here");
+    const open = async () => {
+      await chatTools().click();
+      await page.getByRole("menuitem", { name: "Ask a coding agent" }).click();
+    };
+    await open();
+    const dialog = page.getByRole("dialog", { name: "Ask a coding agent" });
+    const field = dialog.getByRole("textbox", { name: "Task", exact: true });
+    const review = dialog.getByRole("button", { name: "Review request" });
+    await expect.element(field).toHaveValue("");
+    await expect.element(review).toBeDisabled();
+    await expect
+      .element(dialog.getByRole("combobox", { name: "Coding agent" }))
+      .toHaveTextContent("Bolt");
+    await expect
+      .element(dialog.getByRole("combobox", { name: "Target project" }))
+      .toHaveTextContent("render");
+    await field.fill("Cancel this");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await open();
+    await expect.element(field).toHaveValue("");
+    const task = "Explain why an expired invite opens a blank screen.";
+    await field.fill(task);
+    expect(actions).toEqual([]);
+    if (enabled) {
+      await review.click();
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(actions).toEqual([
+        {
+          action: "propose",
+          request: {
+            task,
+            projectId: PROJECT_ID,
+            modelSelection,
+            origin: { kind: "home", id: lead.id, revision: 1 },
+            worker: { id: agent.id, revision: 9 },
+            screenshot: null,
+            check: null,
+          },
+        },
+      ]);
+    } else {
+      await expect.element(review).toBeDisabled();
+      await expect.element(dialog.getByText(/Choose a signed-in Codex/)).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      expect(actions).toEqual([]);
+    }
+    await expect.element(editor).toHaveTextContent("Keep the entire email here");
+    expect(app.router.state.location.pathname).toBe(homePath);
+  },
+);
+
 it("keeps personal chat tools with the bot while preserving the draft", async () => {
   const drafts = useComposerDraftStore.getState();
   using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };

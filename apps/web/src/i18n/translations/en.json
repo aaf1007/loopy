@@ -14480,5 +14480,11 @@
   "6daca31bbd263902": "No tools available",
   "7793f796f7db12fa": "Connect a server, then choose which tools to allow. Tool access requires Codex or Claude Code.",
   "12e8a7c288cc4b55": "This changes access for {name} only. Enabled tools may run without further approval.",
-  "503403e2045e503e": "Save access"
+  "503403e2045e503e": "Save access",
+  "b9077ab9991de8d3": "Ask a coding agent",
+  "935534a7a94d55d9": "Share only the task below. This conversation, its private notes and account permissions stay with {name}.",
+  "9f52ea3133da8ea4": "Task",
+  "71be0d2174d883ff": "Describe the work",
+  "cbf773018b39b28b": "Private working copy",
+  "2694183e8e1534cd": "Check that the Git project is available and there’s no request waiting for approval."
 }

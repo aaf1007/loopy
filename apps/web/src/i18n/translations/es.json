@@ -14466,5 +14466,11 @@
   "6daca31bbd263902": "No hay herramientas disponibles",
   "7793f796f7db12fa": "Conecta un servidor y elige las herramientas que quieras permitir. Para usarlas se necesita Codex o Claude Code.",
   "12e8a7c288cc4b55": "El cambio solo afecta a {name}. Las herramientas habilitadas pueden ejecutarse sin pedir más permisos.",
-  "503403e2045e503e": "Guardar permisos"
+  "503403e2045e503e": "Guardar permisos",
+  "b9077ab9991de8d3": "Pedir ayuda a un agente de programación",
+  "935534a7a94d55d9": "Solo se comparte la tarea de abajo. La conversación, las notas privadas y los permisos de la cuenta se quedan con {name}.",
+  "9f52ea3133da8ea4": "Tarea",
+  "71be0d2174d883ff": "Describe la tarea",
+  "cbf773018b39b28b": "Copia de trabajo privada",
+  "2694183e8e1534cd": "Comprueba que el proyecto de Git esté disponible y que no haya otra solicitud pendiente de aprobación."
 }

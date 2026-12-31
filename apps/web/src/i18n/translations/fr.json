@@ -14471,5 +14471,11 @@
   "6daca31bbd263902": "Aucun outil disponible",
   "7793f796f7db12fa": "Connectez un serveur, puis choisissez les outils à autoriser. Leur utilisation nécessite Codex ou Claude Code.",
   "12e8a7c288cc4b55": "Seul l’accès de {name} est modifié. Les outils activés peuvent s’exécuter sans autre confirmation.",
-  "503403e2045e503e": "Enregistrer les droits"
+  "503403e2045e503e": "Enregistrer les droits",
+  "b9077ab9991de8d3": "Demander à un agent de développement",
+  "935534a7a94d55d9": "Seule la tâche ci-dessous sera partagée. La conversation, ses notes privées et les autorisations du compte restent avec {name}.",
+  "9f52ea3133da8ea4": "Tâche",
+  "71be0d2174d883ff": "Décrivez la tâche",
+  "cbf773018b39b28b": "Copie de travail privée",
+  "2694183e8e1534cd": "Vérifiez que le projet Git est disponible et qu’aucune demande n’attend votre accord."
 }

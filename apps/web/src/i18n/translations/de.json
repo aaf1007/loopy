@@ -14471,5 +14471,11 @@
   "6daca31bbd263902": "Keine Werkzeuge verfügbar",
   "7793f796f7db12fa": "Verbinde einen Server und wähle dann die erlaubten Werkzeuge aus. Dafür brauchst du Codex oder Claude Code.",
   "12e8a7c288cc4b55": "Die Änderung gilt nur für {name}. Aktivierte Werkzeuge können ohne weitere Bestätigung ausgeführt werden.",
-  "503403e2045e503e": "Zugriff speichern"
+  "503403e2045e503e": "Zugriff speichern",
+  "b9077ab9991de8d3": "Coding-Agent fragen",
+  "935534a7a94d55d9": "Nur die folgende Aufgabe wird geteilt. Dieser Chat, private Notizen und Kontoberechtigungen bleiben bei {name}.",
+  "9f52ea3133da8ea4": "Aufgabe",
+  "71be0d2174d883ff": "Aufgabe beschreiben",
+  "cbf773018b39b28b": "Private Arbeitskopie",
+  "2694183e8e1534cd": "Prüfe, ob das Git-Projekt verfügbar ist und keine Anfrage auf Freigabe wartet."
 }

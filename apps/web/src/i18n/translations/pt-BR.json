@@ -14471,5 +14471,11 @@
   "6daca31bbd263902": "Nenhuma ferramenta disponível",
   "7793f796f7db12fa": "Conecte um servidor e escolha as ferramentas que quer permitir. Para usá-las, é preciso ter o Codex ou o Claude Code.",
   "12e8a7c288cc4b55": "A mudança vale apenas para {name}. As ferramentas ativadas podem ser executadas sem nova aprovação.",
-  "503403e2045e503e": "Salvar permissões"
+  "503403e2045e503e": "Salvar permissões",
+  "b9077ab9991de8d3": "Pedir a um agente de programação",
+  "935534a7a94d55d9": "Compartilhe apenas a tarefa abaixo. Esta conversa, as notas privadas e as permissões da conta ficam com {name}.",
+  "9f52ea3133da8ea4": "Tarefa",
+  "71be0d2174d883ff": "Descreva a tarefa",
+  "cbf773018b39b28b": "Cópia de trabalho privada",
+  "2694183e8e1534cd": "Verifique se o projeto Git está disponível e se não há pedidos aguardando aprovação."
 }

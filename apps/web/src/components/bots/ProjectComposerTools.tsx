@@ -13,6 +13,7 @@ import {
 import { useGT } from "gt-react";
 import {
   UsersIcon,
+  CornerUpRightIcon,
   CodeXmlIcon,
   PlugIcon,
   ImageIcon,
@@ -32,6 +33,8 @@ import { useState, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { CodingRequest } from "./CodingRequest";
+import { useCanRepair } from "./useProjectRepairs";
 import { HomeActions } from "./HomeActions";
 import { openBotPanel, showAppCatalog, startCodingProject } from "./botPanel";
 import { useBots } from "./useBots";
@@ -78,6 +81,12 @@ export function ProjectComposerTools({
   const parent = scopeThreadRef(environmentId, threadId);
   const sideAccess = useSideAccess(environmentId);
   const assignments = !!lead && !draft && sideAccess && project.hasAssignments;
+  const canRepair = useCanRepair(environmentId);
+  const agents =
+    project.personal && lead && canRepair && capabilities?.botProjectChats
+      ? data?.bots.filter((item) => item.id !== lead.id && item.enabled && isCodingAgent(item))
+      : null;
+  const [request, setRequest] = useState<string | null>(null);
   const [listing, setListing] = useState(false);
   const attach = gt("Attach files");
   if (!bot && !project.offerFix && !controls) {
@@ -171,6 +180,14 @@ export function ProjectComposerTools({
                   : gt("Team")}
               </MenuItem>
             )}
+          {agents?.length ? (
+            <MenuItem
+              onClick={() => setRequest(JSON.stringify([environmentId, lead?.id, threadId]))}
+            >
+              <CornerUpRightIcon />
+              {gt("Ask a coding agent")}
+            </MenuItem>
+          ) : null}
           {project.personal && lead && data && capabilities?.botProjectChats && (
             <MenuItem onClick={() => startCodingProject(environmentId, data)}>
               <CodeXmlIcon />
@@ -234,6 +251,14 @@ export function ProjectComposerTools({
           )}
         </MenuPopup>
       </Menu>
+      {lead && agents && request === JSON.stringify([environmentId, lead.id, threadId]) && (
+        <CodingRequest
+          environmentId={environmentId}
+          lead={lead}
+          agents={agents}
+          close={() => setRequest(null)}
+        />
+      )}
       {assignments && listing && <SideDirectory parent={parent} close={() => setListing(false)} />}
     </>
   );

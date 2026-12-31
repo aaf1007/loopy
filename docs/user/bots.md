@@ -154,6 +154,18 @@ own history. You can choose a different bot or **No bot** for the second thread.
 On mobile, tap Scout under **Bots** on the home screen to open its Home, or choose Scout in
 a new thread. Use desktop or web to create bots, review memory and manage connectors.
 
+### Ask a coding agent
+
+In a personal bot chat, open **+ → Ask a coding agent**. Choose a coding agent
+and a project on the same host, then type just the task you want to share. Your
+conversation, unsent draft, attachments and connected apps stay with your bot.
+The agent uses its own model or the project default. When using the default, you
+can change the model for this request.
+
+Choose **Review request**. Check the agent, project, model and starting commit.
+**Approve once** starts one supervised run in a private working copy. **Decline**
+leaves the project alone. Open the result from either chat to inspect the work.
+
 ### Start project work from Home
 
 Ask “Can we plan the next Loopy release?” and Scout works through the plan with you

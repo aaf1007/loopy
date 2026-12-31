@@ -88,11 +88,15 @@ export function useRepairAction(environmentId: EnvironmentId) {
           ? gt("Couldn’t confirm Stop. Open the worker to check its status.")
           : input.action === "check"
             ? gt("Couldn’t check this file in the original worktree.")
-            : input.action === "propose"
+            : input.action === "propose" && !input.request.check
               ? gt(
-                  "Use a Git project and a tracked text file. Check that the file still matches the starting commit and fails the requested check.",
+                  "Check that the Git project is available and there’s no request waiting for approval.",
                 )
-              : gt("This request changed or is no longer available. Review the current result."),
+              : input.action === "propose"
+                ? gt(
+                    "Use a Git project and a tracked text file. Check that the file still matches the starting commit and fails the requested check.",
+                  )
+                : gt("This request changed or is no longer available. Review the current result."),
     );
     return false;
   };

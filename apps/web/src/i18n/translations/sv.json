@@ -14478,5 +14478,11 @@
   "6daca31bbd263902": "Inga verktyg tillgängliga",
   "7793f796f7db12fa": "Anslut en server och välj vilka verktyg som ska tillåtas. Verktygen kräver Codex eller Claude Code.",
   "12e8a7c288cc4b55": "Det här ändrar bara åtkomsten för {name}. Aktiverade verktyg kan köras utan ytterligare godkännande.",
-  "503403e2045e503e": "Spara behörigheter"
+  "503403e2045e503e": "Spara behörigheter",
+  "b9077ab9991de8d3": "Fråga en kodagent",
+  "935534a7a94d55d9": "Dela bara uppgiften nedan. Konversationen, privata anteckningar och kontobehörigheter stannar hos {name}.",
+  "9f52ea3133da8ea4": "Uppgift",
+  "71be0d2174d883ff": "Beskriv uppgiften",
+  "cbf773018b39b28b": "Privat arbetskopia",
+  "2694183e8e1534cd": "Kontrollera att Git-projektet är tillgängligt och att ingen begäran väntar på godkännande."
 }
