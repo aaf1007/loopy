@@ -75,18 +75,10 @@ export function TeamReplyDraft({
           {gt("Draft a reply")}
         </button>
       ) : draft.discarded ? (
-        <div
-          className="flex w-full flex-wrap items-center gap-1.5 text-xs text-(--chat-sub)"
-          role="status"
-        >
+        <div className="team-discarded" role="status">
           <XIcon size={15} />
           {gt("Email discarded. Nothing sent.")}
-          <button
-            type="button"
-            disabled={pending}
-            className="cursor-pointer underline underline-offset-2"
-            onClick={() => void apply({ type: "restore" })}
-          >
+          <button type="button" disabled={pending} onClick={() => void apply({ type: "restore" })}>
             {gt("Restore draft")}
           </button>
         </div>

@@ -5641,7 +5641,14 @@ it("keeps a Home team reply private and refuses to overwrite a newer edit from a
     show({ ...done, replyDraft: { ...newer.replyDraft, revision: 3, discarded: true } }),
   );
   await expect.element(page.getByText("Edited on my phone.")).not.toBeInTheDocument();
-  await button("Restore draft").click();
+  const restore = button("Restore draft");
+  await expect.element(restore).toBeVisible();
+  const restoreBox = restore.element().getBoundingClientRect();
+  const codingBox = button("Ask a coding agent").element().getBoundingClientRect();
+  expect(codingBox.top).toBeLessThan(restoreBox.bottom);
+  expect(codingBox.left).toBeGreaterThan(restoreBox.right);
+  expect(Number(getComputedStyle(restore.element()).fontWeight)).toBeGreaterThan(500);
+  await restore.click();
   await vi.waitFor(() =>
     expect(actions[2]).toEqual({ ...base, revision: 3, change: { type: "restore" } }),
   );

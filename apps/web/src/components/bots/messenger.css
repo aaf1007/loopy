@@ -2032,6 +2032,25 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       flex: none;
     }
   }
+  .team-discarded {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    color: var(--chat-sub);
+    font-size: 0.78125rem;
+    button {
+      padding: 4px;
+      font-weight: 530;
+      color: var(--chat-ink);
+      cursor: pointer;
+      text-decoration: underline var(--chat-line);
+      text-underline-offset: 3px;
+      &:hover {
+        text-decoration-color: currentColor;
+      }
+    }
+  }
   .team-mail {
     display: flex;
     flex-direction: column;
