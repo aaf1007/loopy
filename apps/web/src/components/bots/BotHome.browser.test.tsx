@@ -630,6 +630,46 @@ it("opens the compact project workspace from a coding chat and restores the head
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
 
+it("keeps personal chat tools with the bot while preserving the draft", async () => {
+  const drafts = useComposerDraftStore.getState();
+  using _drafts = { [Symbol.dispose]: () => useComposerDraftStore.setState(drafts, true) };
+  const lead = { ...scout(home.id), kind: "bot" as const };
+  using _environment = installFakeEnvironment([home], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+    botBrief: true,
+  });
+  using _read = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({
+      ...lead,
+      soul: "Personal plans",
+      memoryMode: "manual" as const,
+      notes: [],
+      grants: [],
+    }),
+  );
+  await using app = await renderApp(homePath);
+  const editor = page.getByTestId("composer-editor");
+  await editor.click();
+  await userEvent.keyboard("Keep this private");
+  expect(editor.element().closest("[data-home-composer]")).not.toBeNull();
+  await expect.element(page.getByRole("button", { name: "Brief me" })).not.toBeInTheDocument();
+  await chatTools().click();
+  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Terminal" })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Connect apps" }).click();
+  const panel = page.getByRole("complementary", { name: "Jira Scout details" });
+  await expect.element(panel.getByText("No apps connected")).toBeVisible();
+  await panel.getByRole("button", { name: "Details", exact: true }).click();
+  await panel.getByRole("button", { name: "More composer controls" }).click();
+  await vi.waitFor(() => expect(editor.element().closest("[data-home-composer]")).toBeNull());
+  await chatTools().click();
+  await page.getByRole("menuitemcheckbox", { name: "More composer controls" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toHaveTextContent("Keep this private");
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("opens the agent profile beside its project and flags stale connector grants", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const id = "eb35fb3a-d29f-47af-ba33-ad198f2e3421";

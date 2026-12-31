@@ -6,22 +6,18 @@ import {
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { useCanRepair } from "./useProjectRepairs";
-import { useCanWatch } from "./useProjectWatch";
-import { requestFix, requestRepair, requestWatch } from "./usePrivateFix";
+import { HomeActions } from "./HomeActions";
+import { requestFix } from "./usePrivateFix";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon, CodeXmlIcon, PlusIcon } from "lucide-react";
 import type { DraftId } from "~/composerDraftStore";
 import { cn } from "~/lib/utils";
-import { useEnvironment } from "~/state/environments";
-import { useEnvironmentScope } from "~/state/session";
-import { AuthOrchestrationReadScope } from "@t3tools/contracts";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { BotAvatar } from "./BotAvatar";
-import { openBotPanel, openBrief } from "./botPanel";
+import { openBotPanel } from "./botPanel";
 import { botChoiceIssue, type BotTarget } from "./botAvailability";
 import { selectDraftBot, useBots } from "./useBots";
 
@@ -88,10 +84,6 @@ export function BotChoice({
   const resolve = useMessages();
   const { environmentId, projectId } = target;
   const { data, host, manage, issue } = useBots(environmentId);
-  const canWatch = useCanWatch(environmentId);
-  const canRepair = useCanRepair(environmentId);
-  const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
-  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const bots =
     data?.bots.filter(
       (item) => item.enabled && item.kind !== "bot" && (item.kind !== "coding" || projectId),
@@ -226,35 +218,13 @@ export function BotChoice({
         ) : !selection && canSelect ? (
           <span>· {gt("Optional bot")}</span>
         ) : null)}
-      {selection?.home && !selection.leadId && bot?.enabled && canRead && brief && (
-        <Button
-          size="sm-pill"
-          variant="outline"
-          onClick={() => {
-            requestFix(null);
-            openBrief({ environmentId, botId: bot.id });
-          }}
-        >
-          {gt("Brief me")}
-        </Button>
-      )}
-      {selection?.home && !selection.leadId && bot?.enabled && canRead && canRepair && (
-        <Button
-          size="sm-pill"
-          variant="outline"
-          onClick={() => requestRepair({ environmentId, threadId })}
-        >
-          {gt("Fix a project")}
-        </Button>
-      )}
-      {selection?.home && !selection.leadId && bot?.enabled && canRead && canWatch && (
-        <Button
-          size="sm-pill"
-          variant="outline"
-          onClick={() => requestWatch({ environmentId, threadId })}
-        >
-          {gt("Daily check")}
-        </Button>
+      {selection?.home && !selection.leadId && bot?.enabled && !inComposer && (
+        <HomeActions
+          environmentId={environmentId}
+          threadId={threadId}
+          botId={bot.id}
+          menu={false}
+        />
       )}
       {fix}
       {warning && (

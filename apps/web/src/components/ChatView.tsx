@@ -1132,7 +1132,7 @@ export default function ChatView(props: ChatViewProps) {
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
   const botSelection = activeThreadShell?.bot ?? draftThread?.bot;
-  const { data: botDirectory } = useBots(environmentId, !!botSelection);
+  const { data: botDirectory, manage: manageBots } = useBots(environmentId, !!botSelection);
   const identity = chatIdentity(botDirectory, botSelection?.id);
   const homeIdentity = botSelection?.home ? (identity ?? null) : null;
   const homeBot = botSelection?.leadId ? null : homeIdentity;
@@ -2033,7 +2033,9 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  const personalChat = messengerShell && !embedded && manageBots && !!homeBot?.enabled;
   const showComposerContextStrip =
+    !personalChat &&
     !embedded &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
@@ -3804,8 +3806,7 @@ export default function ChatView(props: ChatViewProps) {
   const botDraft = isLocalDraftThread && serverConfig?.environment.capabilities.bots;
   const projectComposer =
     conversationLayout &&
-    !botSelection?.home &&
-    !activeProjectIsScratch &&
+    (personalChat || (!botSelection?.home && !activeProjectIsScratch)) &&
     !showProviderSubagentBar;
   const projectTools = projectComposer && (!!botSelection || botDraft);
   const composerContextStrip = showComposerContextStrip ? (
@@ -3884,7 +3885,7 @@ export default function ChatView(props: ChatViewProps) {
         threadId={activeThread.id}
         draftId={isLocalDraftThread ? draftId : null}
         selection={botSelection}
-        showStarters={isDraftHeroState}
+        showStarters={isDraftHeroState && !personalChat}
         namedInHeader={!!messengerAgent && !headerParentThreadLink}
         offerFix={offerFix && (!projectTools || composerAttachmentKind === "image")}
         initialRevision={activeThreadShell?.bot?.revision}
@@ -4468,7 +4469,11 @@ export default function ChatView(props: ChatViewProps) {
                                   projectComposer
                                     ? {
                                         contextStrip: composerContextStrip,
-                                        branch: showComposerContextStrip ? null : checkoutBranch,
+                                        branch:
+                                          personalChat || showComposerContextStrip
+                                            ? null
+                                            : checkoutBranch,
+                                        personal: personalChat,
                                         botId: botSelection?.id,
                                         ...(messengerAgent &&
                                           offerReview && { review: openLatestReview }),

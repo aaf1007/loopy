@@ -13,6 +13,7 @@ import {
 import { useGT } from "gt-react";
 import {
   UsersIcon,
+  PlugIcon,
   ImageIcon,
   NotebookPenIcon,
   FileDiffIcon,
@@ -30,6 +31,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { HomeActions } from "./HomeActions";
 import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
 import { requestFix } from "./usePrivateFix";
@@ -42,6 +44,7 @@ export interface ProjectComposerContext {
   continueFresh?: () => void;
   review?: () => void;
   hasAssignments?: boolean;
+  personal?: boolean;
 }
 
 export function ProjectComposerTools({
@@ -68,8 +71,9 @@ export function ProjectComposerTools({
   const bot = manage && chatIdentity(data, project.botId);
   const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
   const messenger = useMessengerShell();
-  const agent = messenger && bot && isCodingAgent(bot) && bot.enabled ? bot : null;
-  const lead = agent && !agent.membership ? agent : null;
+  const person = messenger && bot && bot.enabled ? bot : null;
+  const agent = person && !project.personal && isCodingAgent(person) ? person : null;
+  const lead = person && !person.membership && (project.personal || agent) ? person : null;
   const parent = scopeThreadRef(environmentId, threadId);
   const sideAccess = useSideAccess(environmentId);
   const assignments = !!lead && !draft && sideAccess && project.hasAssignments;
@@ -108,11 +112,11 @@ export function ProjectComposerTools({
           side="top"
           align="start"
           {...(messenger && bot && { variant: "messenger" as const })}
-          {...(agent && { "data-chat-options": true, sideOffset: 16, alignOffset: -7.5 })}
+          {...(person && { "data-chat-options": true, sideOffset: 16, alignOffset: -7.5 })}
         >
           {onAttach && (
             <MenuItem onClick={onAttach}>
-              {agent ? <ImageIcon /> : <PaperclipIcon />}
+              {person ? <ImageIcon /> : <PaperclipIcon />}
               {attach}
             </MenuItem>
           )}
@@ -131,7 +135,7 @@ export function ProjectComposerTools({
                     })
               }
             >
-              {agent ? <NotebookPenIcon /> : <BrainIcon />}
+              {person ? <NotebookPenIcon /> : <BrainIcon />}
               {gt("Memory", { $context: "saved bot notes" })}
             </MenuItem>
           )}
@@ -166,6 +170,19 @@ export function ProjectComposerTools({
                   : gt("Team")}
               </MenuItem>
             )}
+          {project.personal && lead && (
+            <>
+              <MenuItem
+                onClick={() =>
+                  showChatPanel(parent, { kind: "profile", leadId: lead.id, section: "apps" })
+                }
+              >
+                <PlugIcon />
+                {gt("Connect apps")}
+              </MenuItem>
+              <HomeActions environmentId={environmentId} threadId={threadId} botId={lead.id} menu />
+            </>
+          )}
           {bot && project.continueFresh && (
             <MenuItem onClick={project.continueFresh}>
               <RotateCcwIcon />
@@ -201,7 +218,7 @@ export function ProjectComposerTools({
               {gt("Profile & model")}
             </MenuItem>
           )}
-          {controls && (!lead || draft || controls.expanded) && (
+          {controls && (!lead || (draft && !project.personal) || controls.expanded) && (
             <MenuCheckboxItem checked={controls.expanded} onCheckedChange={controls.toggle}>
               {gt("More composer controls")}
             </MenuCheckboxItem>
