@@ -155,6 +155,7 @@ import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
 import * as SideHistory from "./bots/SideHistory.ts";
 import * as LiveAssignment from "./bots/LiveAssignment.ts";
+import * as AssignmentCheck from "./bots/AssignmentCheck.ts";
 import * as AssignmentChats from "./bots/AssignmentChats.ts";
 import { TextGeneration } from "./textGeneration/TextGeneration.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
@@ -3953,6 +3954,7 @@ export const layer = Layer.unwrap(
       bots: yield* BotService,
       history: sideHistory,
       live: yield* LiveAssignment.make,
+      currentCheck: yield* AssignmentCheck.make,
       settings: yield* ServerSettings.ServerSettingsService,
       generation: yield* TextGeneration,
     });

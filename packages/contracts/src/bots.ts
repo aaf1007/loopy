@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import {
+  CheckpointId,
   IsoDateTime,
   NodeId,
   PositiveInt,
@@ -122,6 +123,13 @@ export const assignmentChatKey = (target: AssignmentChat) =>
 export const SideTurn = Schema.Struct({ runId: RunId, providerTurnId: ProviderTurnId });
 export type SideTurn = typeof SideTurn.Type;
 
+export const AssignmentCheck = Schema.Struct({
+  runId: RunId,
+  checkpointId: CheckpointId,
+  revision: BotAssignment.fields.sourceRevision,
+});
+export type AssignmentCheck = typeof AssignmentCheck.Type;
+
 export const SideInput = Schema.Struct({
   id: Id,
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(1600)),
@@ -163,6 +171,7 @@ export function sideExcerpt({ reply, text }: SideExchange) {
 export const SideAccess = Schema.Struct({
   mode: Schema.Literals(["answer", "progress", "archived"]),
   turn: Schema.NullOr(SideTurn),
+  check: Schema.optionalKey(AssignmentCheck),
 });
 export type SideAccess = typeof SideAccess.Type;
 export const SideSnapshot = Schema.Struct({

@@ -2,12 +2,17 @@ import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as AssignmentCheck from "../bots/AssignmentCheck.ts";
+import { ProjectionStoreV2, layer as projectionLayer } from "./ProjectionStore.ts";
 import * as AssignmentChats from "../bots/AssignmentChats.ts";
 import * as SideHistory from "../bots/SideHistory.ts";
 import * as Bots from "../bots/BotService.ts";
 import { testResolver } from "../bots/fixture.ts";
 import { ServerConfig } from "../config.ts";
 import {
+  CheckpointId,
+  CheckpointScopeId,
+  CheckpointRef,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
@@ -547,7 +552,7 @@ it.effect("both limits hold after a restart", () =>
   }).pipe(Effect.scoped),
 );
 
-const assignmentBots = Bots.layer.pipe(
+const assignmentBots = Layer.merge(Bots.layer, projectionLayer).pipe(
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "bot-assignment-" })),
   Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
@@ -738,6 +743,87 @@ const sideFixture = () =>
       childThreadId,
     };
   });
+
+const finishAssignment = Effect.fnUntraced(function* () {
+  const side = yield* sideFixture();
+  const { threadId, childThreadId, before } = side;
+  yield* endRun(childThreadId, "completed");
+  yield* awaitEnded(threadId, childThreadId);
+  yield* endRun(threadId, "completed");
+  const sink = yield* EventSink.EventSinkV2;
+  const run = before[0]!.runs[0]!;
+  const nodeId = run.rootNodeId!;
+  const checkpointId = CheckpointId.make("completed");
+  const scopeId = CheckpointScopeId.make("root");
+  const now = yield* DateTime.now;
+  const source = { threadId, nodeId, runId: run.id };
+  const event = { ...source, occurredAt: now, providerInstanceId: instanceId };
+  yield* sink.write({
+    commandId: CommandId.make("capture"),
+    events: [
+      {
+        ...event,
+        id: EventId.make("scope"),
+        type: "checkpoint-scope.created",
+        payload: {
+          ...source,
+          id: scopeId,
+          parentScopeId: null,
+          providerThreadId: null,
+          kind: "root_run",
+          ordinalWithinParent: 0,
+          advancesAppRunCount: true,
+          cwd: "/test/cue",
+          createdAt: now,
+        },
+      },
+      {
+        ...event,
+        id: EventId.make("snap"),
+        type: "checkpoint.captured",
+        driver,
+        payload: {
+          ...source,
+          id: checkpointId,
+          scopeId,
+          parentCheckpointId: null,
+          ordinalWithinScope: 1,
+          appRunOrdinal: run.ordinal,
+          ref: CheckpointRef.make("refs/test/snapshot"),
+          status: "ready",
+          files: [],
+          capturedAt: now,
+        },
+      },
+      {
+        ...event,
+        id: EventId.make("settled"),
+        type: "run.updated",
+        payload: { ...run, checkpointId, status: "completed", startedAt: now, completedAt: now },
+      },
+    ],
+  });
+  return { ...side, check: { runId: run.id, checkpointId, revision: "d".repeat(40) } };
+});
+
+it.effect("pins the finished lead checkout until either chat moves on", () =>
+  Effect.gen(function* () {
+    const { target, threadId, check } = yield* finishAssignment();
+    const store = yield* ProjectionStoreV2;
+    const git = {
+      resolveCommit: (input: { cwd: string; revision: string }) => {
+        assert.deepEqual(input, { cwd: "/test/cue", revision: "refs/test/snapshot" });
+        return Effect.succeed({ commitSha: check.revision });
+      },
+    };
+    assert.deepEqual(yield* AssignmentCheck.current(store, git, target), check);
+    assert.isNull(
+      yield* AssignmentCheck.current(store, git, { ...target, runId: RunId.make("wrong-run") }),
+    );
+    yield* send(threadId, "another task");
+    assert.isNull(yield* AssignmentCheck.current(store, git, target));
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
 
 it.effect("keeps questions private to the assignment through retries and teammate removal", () =>
   Effect.gen(function* () {

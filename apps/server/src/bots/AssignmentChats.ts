@@ -22,6 +22,7 @@ import type { OrchestratorV2Shape } from "../orchestration-v2/Orchestrator.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import type { BotService } from "./BotService.ts";
 import { answer, recipient } from "./SideAnswer.ts";
+import type * as AssignmentCheck from "./AssignmentCheck.ts";
 import type * as LiveAssignment from "./LiveAssignment.ts";
 import type * as SideHistory from "./SideHistory.ts";
 
@@ -37,7 +38,9 @@ export function make({
   settings,
   generation,
   live,
+  currentCheck,
 }: {
+  currentCheck?: Effect.Success<typeof AssignmentCheck.make>;
   live?: Effect.Success<typeof LiveAssignment.make>;
   engine: Pick<
     OrchestratorV2Shape,
@@ -208,7 +211,10 @@ export function make({
       target.assignment.projectId,
       task.providerInstanceId,
     );
+    const check =
+      enabled && currentCheck && task.status === "completed" ? yield* currentCheck(target) : null;
     return {
+      ...(check && { check }),
       mode: generation.generateSideReply && recipient(config, task) ? "answer" : "progress",
       turn: enabled && live ? yield* live.current(task) : null,
     };
@@ -218,7 +224,8 @@ export function make({
     const activity = engine.streamDomainEvents.pipe(
       Stream.filter((event) =>
         event.threadId === target.childThreadId
-          ? event.type === "run.updated" ||
+          ? event.type === "run.created" ||
+            event.type === "run.updated" ||
             event.type === "provider-turn.updated" ||
             event.type === "runtime-request.updated" ||
             event.type === "provider-thread.updated" ||
@@ -229,7 +236,11 @@ export function make({
             (event.type === "thread.archived" ||
               event.type === "thread.unarchived" ||
               event.type === "thread.deleted" ||
-              (event.type === "subagent.updated" && event.payload.id === target.taskId)),
+              event.type === "subagent.updated" ||
+              event.type === "checkpoint.captured" ||
+              event.type === "runtime-request.updated" ||
+              event.type === "run.created" ||
+              event.type === "run.updated"),
       ),
       Stream.mapError(denied),
     );
