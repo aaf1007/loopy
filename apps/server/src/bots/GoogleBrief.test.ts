@@ -700,3 +700,108 @@ it.effect(
       assert.deepEqual(calls, []);
     }).pipe(Effect.provide(layer)),
 );
+
+it.effect.each(["confirmed", "unknown"] as const)(
+  "consumes one exact inbox approval and retains its %s receipt across restarts",
+  (status) =>
+    Effect.gen(function* () {
+      const { apps, open, proposal, read, state, host, calls } = yield* inboxDraft();
+      state.switchAfter = status === "unknown";
+      const saved = yield* apps.writeDraft(proposal);
+      const version = saved!.version;
+      const command = {
+        ...proposal,
+        version,
+        change: { ...proposal.change, type: "confirmMail" as const },
+      };
+      const { envelope, text } = command.change;
+      const other = yield* open;
+      for (const change of [
+        { text: text + "unreviewed" },
+        ...[
+          { to: "other@example.invalid" },
+          { subject: "New subject" },
+          { operation: "send" as const },
+        ].map((fields) => ({ envelope: { ...envelope, ...fields } })),
+      ])
+        yield* Effect.flip(
+          other.writeDraft({ ...command, change: { ...command.change, ...change } }),
+        );
+      yield* Effect.flip(other.writeDraft({ ...command, revision: bot.revision + 1 }));
+      assert.isEmpty(calls);
+      const outcomes = yield* Effect.forEach(
+        [apps, other],
+        (instance) => Effect.result(instance.writeDraft(command)),
+        { concurrency: 2 },
+      );
+      assert.lengthOf(
+        outcomes.filter((outcome) => outcome._tag === "Success"),
+        1,
+      );
+      assert.lengthOf(calls, 1);
+      const { key: _key, version: _version, ...message } = envelope;
+      assert.deepEqual(calls[0], { ...message, text });
+      host.profile = maya;
+      const restarted = yield* open;
+      const receipt = (yield* restarted.read(read)).drafts[0]!;
+      assert.strictEqual(receipt.mail?.state, status);
+      for (const change of [
+        command.change,
+        proposal.change,
+        { type: "keep" as const, text: "Stale" },
+        { type: "discard" as const },
+      ])
+        yield* Effect.flip(restarted.writeDraft({ ...command, change }));
+      assert.deepEqual((yield* restarted.read(read)).drafts, [receipt]);
+      yield* restarted.writeDraft({ ...command, change: { type: "dismissMail", state: status } });
+      assert.deepEqual((yield* restarted.read(read)).drafts, []);
+      yield* Effect.flip(apps.writeDraft(command));
+      assert.lengthOf(calls, 1);
+    }).pipe(Effect.provide(layer)),
+);
+it.effect("rechecks the latest inbox message during approval and rejects a late edit", () =>
+  Effect.gen(function* () {
+    const { apps, proposal, open, host, calls } = yield* inboxDraft();
+    const saved = yield* apps.writeDraft(proposal);
+    const command = {
+      ...proposal,
+      version: saved!.version,
+      change: { ...proposal.change, type: "confirmMail" as const },
+    };
+    const original = host.mail;
+    host.onProfile = Effect.sync(() => {
+      host.mail = [{ emails: [mail("m2", "t1", "2026-03-08T15:01:00Z")] }];
+    });
+    yield* Effect.flip(apps.writeDraft(command));
+    host.onProfile = Effect.void;
+    host.mail = original;
+    const other = yield* open;
+    host.onSearch = Effect.gen(function* () {
+      host.onSearch = Effect.void;
+      yield* other.writeDraft({ ...command, change: { type: "discard" } });
+    }).pipe(Effect.orDie);
+    yield* Effect.flip(apps.writeDraft(command));
+    assert.isEmpty(calls);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps an uncertain receipt when the final write fails after Gmail acted", () =>
+  Effect.gen(function* () {
+    const { apps, proposal, read, calls } = yield* inboxDraft();
+    const saved = yield* apps.writeDraft(proposal);
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`CREATE TRIGGER fail_receipt BEFORE UPDATE ON bot_private_drafts
+      WHEN json_extract(NEW.mail_review, '$.state') = 'confirmed'
+      BEGIN SELECT RAISE(FAIL, 'receipt unavailable'); END`;
+    const command = {
+      ...proposal,
+      version: saved!.version,
+      change: { ...proposal.change, type: "confirmMail" as const },
+    };
+    const receipt = yield* apps.writeDraft(command);
+    assert.strictEqual(receipt?.mail?.state, "unknown");
+    assert.deepEqual((yield* apps.read(read)).drafts, [receipt!]);
+    yield* Effect.flip(apps.writeDraft(command));
+    assert.lengthOf(calls, 1);
+  }).pipe(Effect.provide(layer)),
+);

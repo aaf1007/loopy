@@ -225,6 +225,7 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
   const dispatch = Effect.fn("GoogleBrief.dispatch")(function* (
     input: Delivery,
     claim: Effect.Effect<unknown, BotError>,
+    verifySource?: Effect.Effect<void, BotError, Scope.Scope>,
   ): Effect.fn.Return<"confirmed" | "unknown", BotError, Scope.Scope> {
     const message = yield* authorizeMail(input);
     const connection = yield* open.pipe(Effect.mapError(changed));
@@ -240,6 +241,7 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
         changed,
       ),
     );
+    if (verifySource) yield* verifySource;
     yield* checkAccount;
     // The durable claim consumes this approval even if the connection dies before we get a receipt.
     yield* authorizeMail(input).pipe(Effect.andThen(claim), writes.withPermits(1));

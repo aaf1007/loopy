@@ -155,7 +155,11 @@ export const BriefDraftInput = Schema.Struct({
     }),
     Schema.Struct({ type: Schema.Literal("discard") }),
     Schema.Struct({
-      type: Schema.Literal("reviewMail"),
+      type: Schema.Literal("dismissMail"),
+      state: Schema.Literals(["unknown", "confirmed"]),
+    }),
+    Schema.Struct({
+      type: Schema.Literals(["reviewMail", "confirmMail"]),
       text: GmailMessage.fields.text,
       envelope: GmailReview,
     }),

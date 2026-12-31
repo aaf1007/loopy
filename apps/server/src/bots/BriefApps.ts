@@ -296,40 +296,93 @@ export const make = Effect.fn("BriefApps.make")(function* (
     const { change } = input;
     let title = input.entry;
     let mail: BriefMail | undefined;
+    const remove = change.type === "discard" || change.type === "dismissMail";
     if (!isManual) {
       const source = sourceFor(access, ref, input.id);
       if (!source || source.kind !== "mail") return yield* denied();
-      if (change.type === "reviewMail") {
-        if (!google || source.sample || source.key !== change.envelope.key) return yield* denied();
-        yield* google.authorizeMail({ bot: input, envelope: change.envelope, text: change.text });
-        mail = { envelope: change.envelope, state: "review", botRevision: input.revision };
-      }
-      if (change.type !== "discard") {
+      const currentTitle = Effect.gen(function* () {
         const session = yield* openSession(reader, recheck(input, access));
         const [current] = yield* session
           .current(source, [{ entry: input.entry, revision: input.entryRevision }])
           .pipe(Effect.mapError(uncheckable));
-        if (!current) return yield* denied();
+        if (!current || current.source !== source.key || current.id !== input.entry)
+          return yield* denied();
         if (current.revision !== input.entryRevision) return yield* conflict();
-        title = current.title;
+        return current.title;
+      });
+      if (change.type === "reviewMail" || change.type === "confirmMail") {
+        const { envelope, text } = change;
+        if (!google || source.sample || source.key !== envelope.key) return yield* denied();
+        const bot = { id: input.id, revision: input.revision };
+        const request = { bot, envelope, text };
+        mail = { envelope, state: "review", botRevision: bot.revision };
+        if (change.type === "confirmMail") {
+          const { version, entry, entryRevision } = input;
+          const reviewed = yield* encodeMail(mail);
+          const attempted = yield* encodeMail({ ...mail, state: "unknown" });
+          const [row] = yield* sql<{ title: string }>`SELECT title FROM bot_private_drafts
+            WHERE bot_id=${bot.id} AND version=${version} AND source=${ref.key} AND source_revision=${ref.revision}
+            AND entry=${entry} AND entry_revision=${entryRevision} AND body=${text} AND mail_review=${reviewed}`;
+          if (!row) return yield* conflict();
+          // The version is a unique, never-reused row id. Any edit or discard replaces it.
+          const advance = (before: string, after: string) =>
+            sql`UPDATE bot_private_drafts SET mail_review=${after}
+             WHERE version=${version} AND mail_review=${before} RETURNING version`.pipe(
+              Effect.filterOrFail((rows) => rows.length === 1, conflict),
+              Effect.mapError(storageError),
+            );
+          const claim = advance(reviewed, attempted).pipe(
+            Effect.andThen(recheck(input, access)),
+            sql.withTransaction,
+            Effect.mapError(storageError),
+          );
+          const confirmed = yield* encodeMail({ ...mail, state: "confirmed" });
+          const delivered = yield* google.dispatch(
+            request,
+            claim,
+            currentTitle.pipe(Effect.asVoid),
+          );
+          const recorded =
+            delivered === "confirmed" && (yield* Effect.isSuccess(advance(attempted, confirmed)));
+          return {
+            source: ref,
+            entry,
+            entryRevision,
+            version,
+            title: row.title,
+            text,
+            review: false,
+            mail: { ...mail, state: recorded ? "confirmed" : "unknown" },
+          } satisfies BriefDraft;
+        }
+        yield* google.authorizeMail(request);
       }
-    } else if (change.type === "reviewMail") {
-      return yield* denied();
+      if (!remove) title = yield* currentTitle;
     } else if (change.type === "keep") {
       title = change.text.trim().slice(0, 80);
-    }
+    } else if (change.type !== "discard") return yield* denied();
     const encoded = mail ? yield* encodeMail(mail) : null;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     return yield* sql.withTransaction(
       Effect.gen(function* () {
         // Replacing the row gives recreations a fresh version, even after another device discarded it.
-        if (input.version || change.type === "discard") {
-          const deleted = yield* sql`DELETE FROM bot_private_drafts
+        if (input.version || remove) {
+          const [deleted] = yield* sql<{
+            mail_review: string | null;
+          }>`DELETE FROM bot_private_drafts
             WHERE bot_id=${input.id} AND source=${ref.key} AND source_revision=${ref.revision}
-            AND entry=${input.entry} AND version=${input.version} RETURNING version`;
-          if (!deleted.length) return yield* conflict();
+            AND entry=${input.entry} AND version=${input.version} RETURNING mail_review`;
+          if (!deleted) return yield* conflict();
+          const prior =
+            deleted.mail_review !== null ? yield* decodeMail(deleted.mail_review) : null;
+          if (
+            change.type === "dismissMail"
+              ? prior?.state !== change.state
+              : prior && prior.state !== "review"
+          )
+            return yield* conflict();
         }
-        if (change.type === "discard") {
+        if (remove) {
           yield* recheck(input, access);
           return null;
         }

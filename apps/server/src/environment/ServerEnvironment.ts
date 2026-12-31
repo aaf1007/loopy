@@ -249,6 +249,7 @@ export const make = Effect.gen(function* () {
       botTeamReplies: true,
       botReviewedMail: true,
       botQuickBrief: true,
+      botBriefMail: true,
       botMemorySearch: true,
       botMemoryReplace: true,
       botMemoryDelete: true,
