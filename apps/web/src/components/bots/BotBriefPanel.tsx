@@ -1,6 +1,12 @@
-import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
+import {
+  briefSourcesFor,
+  sameWeekdaySource,
+  weekdayChoices,
+} from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
+  acceptsWorkRevision,
+  type WeekdayPlan,
   type BriefAccess,
   type BriefAppsResult,
   type BotBriefResult,
@@ -30,7 +36,10 @@ import { BotAvatar } from "./BotAvatar";
 import { requestMorning, useCanFix } from "./usePrivateFix";
 import { closeBrief, guardBrief, openBrief } from "./botPanel";
 
+type Selection = WeekdayPlan["sources"][number] | { key: string };
+
 type Props = {
+  weekday?: WeekdayPlan | undefined;
   environmentId: EnvironmentId;
   bot: BotSummary;
   results: readonly FixResult[];
@@ -40,7 +49,11 @@ type Props = {
 
 export function BotBriefPanel(props: Props) {
   const gt = useGT();
-  const { environmentId } = props;
+  const { environmentId, bot, weekday } = props;
+  const eligiblePlan =
+    weekday?.id === bot.id &&
+    weekday.state === "active" &&
+    acceptsWorkRevision(bot, weekday.revision);
   const { host, connected, supported, canRead, canUseApps, access, scoped, google, sourceError } =
     useBriefAccess(environmentId, "brief");
   const edits = useReplyEdits();
@@ -75,9 +88,14 @@ export function BotBriefPanel(props: Props) {
   return (
     <Brief
       {...props}
+      weekday={eligiblePlan ? weekday : undefined}
+      pinGrants={!!host.serverConfig?.environment.capabilities.botWeekdayBrief}
       edits={edits}
       // Connecting Google must not clear the projects already chosen.
-      key={JSON.stringify([access?.sources.filter((source) => source.sample), canUseApps])}
+      key={JSON.stringify([
+        eligiblePlan ? weekday.version : access?.sources.filter((source) => source.sample),
+        canUseApps,
+      ])}
       access={access}
       scoped={scoped}
       google={google}
@@ -89,6 +107,8 @@ export function BotBriefPanel(props: Props) {
 }
 
 function Brief({
+  weekday,
+  pinGrants,
   threadId,
   environmentId,
   bot,
@@ -102,6 +122,7 @@ function Brief({
   scoped,
   sourceError,
 }: Props & {
+  pinGrants: boolean;
   edits: ReturnType<typeof useReplyEdits>;
   access: BriefAccess | null;
   google: boolean;
@@ -116,19 +137,30 @@ function Brief({
   const projects = useProjects().filter(
     (p) => p.environmentId === environmentId && !p.archivedAt && !isScratchProject(p, scratchRoot),
   );
-  const [ids, setIds] = useState<readonly ProjectId[]>([]);
+  const [ids, setIds] = useState<readonly ProjectId[]>(weekday?.projectIds ?? []);
   const [result, setResult] = useState<BotBriefResult | null>(null);
   const [apps, setApps] = useState<BriefAppsResult | null>(null);
-  const [sourceKeys, setSourceKeys] = useState<readonly string[]>([]);
+  const [selection, setSelection] = useState<readonly Selection[]>(weekday?.sources ?? []);
   const [googleKeys, setGoogleKeys] = useState<readonly string[]>([]);
   const [googleBusy, setGoogleBusy] = useState(false);
   const pendingGoogle = googleKeys.length > 0;
   const permitted = briefSourcesFor(access, { botId: bot.id, scoped });
-  const sources = permitted.filter((source) => sourceKeys.includes(source.key));
+  const grants = pinGrants ? weekdayChoices(access, bot.id) : [];
+  const selectSource = ({ key }: { key: string }): Selection =>
+    grants.find(({ ref }) => ref.key === key)?.ref ?? { key };
+  const sources = permitted.filter((source) =>
+    selection.some(
+      (s) =>
+        s.key === source.key &&
+        (!("kind" in s) || grants.some(({ ref }) => sameWeekdaySource(s, ref))),
+    ),
+  );
   const [selectedTextId, setSelectedTextId] = useState<string>();
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
-  const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [timeZone, setTimeZone] = useState(
+    () => weekday?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
   const readApps = useAtomCommand(serverEnvironment.botsBriefApps, { reportFailure: false });
   const requestApps = manual || sources.length > 0;
   const hasSelection = !!ids.length || requestApps;
@@ -137,7 +169,8 @@ function Brief({
   const [sample, setSample] = useState(false);
   const read = useAtomCommand(serverEnvironment.botsBrief, { reportFailure: false });
   const missing = ids.some((id) => !projects.some((p) => p.id === id));
-  const missingSource = sources.length !== sourceKeys.length;
+  const missingSource = sources.length !== selection.length;
+  const lostGrant = missingSource && selection.some((choice) => "kind" in choice);
   const showClearSelection = hasSelection || pendingGoogle || missingSource;
   const canRun =
     hasSelection &&
@@ -156,7 +189,7 @@ function Brief({
   };
   function clear() {
     select([]);
-    setSourceKeys([]);
+    setSelection([]);
     setGoogleKeys([]);
     setManual(false);
     setText("");
@@ -181,7 +214,14 @@ function Brief({
             input: {
               ...botRef,
               timeZone,
-              sources: sources.map(({ key, revision }) => ({ key, revision })),
+              sources: sources.map(({ key, revision }) => {
+                const choice = selectSource({ key });
+                return {
+                  key,
+                  revision,
+                  ...("kind" in choice && { readGrant: choice.grant ?? null }),
+                };
+              }),
               ...(manual && text.trim()
                 ? { selectedText: text.trim(), ...(selectedTextId ? { selectedTextId } : {}) }
                 : {}),
@@ -247,7 +287,7 @@ function Brief({
             {gt("Could not read a selected source. Check access and try again.")}
           </p>
         )}
-        {(apps || result) && !missing ? (
+        {(apps || result) && !missing && !lostGrant ? (
           <>
             <BriefResults
               edits={edits}
@@ -383,9 +423,7 @@ function Brief({
                                 ? item.kind !== source.kind && item.sample === source.sample
                                 : item.key !== source.key,
                             );
-                            setSourceKeys(
-                              [...kept, ...(checked ? [source] : [])].map((item) => item.key),
-                            );
+                            setSelection([...kept, ...(checked ? [source] : [])].map(selectSource));
                             setSample(false);
                           }}
                         />
@@ -410,13 +448,16 @@ function Brief({
                     busy={googleBusy}
                     setBusy={setGoogleBusy}
                     onDisconnected={(key) =>
-                      setSourceKeys((current) => current.filter((id) => id !== key))
+                      setSelection((current) => current.filter((s) => s.key !== key))
                     }
                     onConnected={(keys, kinds) => {
                       const live = sources.filter(
                         (item) => !item.sample && !kinds.includes(item.kind),
                       );
-                      setSourceKeys([...live.map((item) => item.key), ...keys]);
+                      setSelection([
+                        ...live.map(selectSource),
+                        ...keys.map((key) => selectSource({ key })),
+                      ]);
                       setSample(false);
                     }}
                   />

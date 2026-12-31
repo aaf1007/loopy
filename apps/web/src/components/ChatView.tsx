@@ -3768,7 +3768,13 @@ export default function ChatView(props: ChatViewProps) {
             )}
             {briefOpen && homeBot && (
               <BotBriefPanel
-                key={JSON.stringify([environmentId, homeBot.id, homeBot.revision])}
+                key={JSON.stringify([
+                  environmentId,
+                  homeBot.id,
+                  homeBot.revision,
+                  briefTarget.weekday?.version,
+                ])}
+                weekday={briefTarget.weekday}
                 environmentId={environmentId}
                 bot={homeBot}
                 results={privateFix.results}

@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ThreadId,
+  type WeekdayPlan,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import type { DraftId } from "~/composerDraftStore";
@@ -95,7 +96,7 @@ export function openBotPanel(target: BotPanel | null): void {
   appAtomRegistry.set(botPanelAtom, target);
 }
 
-type BriefTarget = { environmentId: EnvironmentId; botId: string } | null;
+type BriefTarget = { environmentId: EnvironmentId; botId: string; weekday?: WeekdayPlan } | null;
 
 export const briefTargetAtom = Atom.make<BriefTarget>(null).pipe(
   Atom.withLabel("bot-brief-target"),
@@ -114,7 +115,12 @@ export function guardBrief(message: string) {
 async function changeBrief(target: BriefTarget, afterClose?: () => void) {
   const current = appAtomRegistry.get(briefTargetAtom);
   const prompt = discardPrompt;
-  if (current && current.environmentId === target?.environmentId && current.botId === target.botId)
+  if (
+    current &&
+    current.environmentId === target?.environmentId &&
+    current.botId === target.botId &&
+    (!target.weekday || current.weekday?.version === target.weekday.version)
+  )
     return true;
   if (prompt && current) {
     const confirmed = await requestConfirmDialog(prompt.message, {
