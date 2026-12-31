@@ -56,35 +56,40 @@ export function botGroups<T extends Pick<BotSummary, "kind" | "starter">>(
   ].filter((group) => group.bots.length);
 }
 
-export type HomeJob = BotSummary["checkout"] | BotSummary["repair"] | BotSummary["dailyCheck"];
+export type HomeJob =
+  | BotSummary["checkout"]
+  | BotSummary["repair"]
+  | BotSummary["dailyCheck"]
+  | BotSummary["weekday"];
 export type HomeJobStatus = NonNullable<HomeJob>["status"];
-export type Visibility = { demo: boolean; repairs: boolean; daily: boolean };
+export type Visibility = { demo: boolean; repairs: boolean; daily: boolean; weekday: boolean };
 
 export function homeJob(
-  bot: Pick<BotSummary, "enabled" | "dailyCheck" | "repair" | "checkout">,
+  bot: Pick<BotSummary, "enabled" | "dailyCheck" | "repair" | "checkout" | "weekday">,
   show: Visibility,
 ): HomeJob {
   if (!bot.enabled) return;
   const checkout = show.demo ? bot.checkout : undefined;
   const repair = show.repairs ? bot.repair : undefined;
-  let job = repair ?? checkout;
-  if (repair && checkout) {
-    const priority =
-      attentionFor(checkout.status) !== attentionFor(repair.status)
-        ? attentionFor(repair.status)
-        : repair.updatedAt >= checkout.updatedAt;
-    job = priority ? repair : checkout;
-  }
+  const job = latestJob(repair, checkout);
+  if (job && (attentionFor(job.status) || job.status === "working")) return job;
   const daily = show.daily ? bot.dailyCheck : undefined;
-  if (!daily || !job) return job ?? daily;
-  if (attentionFor(job.status) || job.status === "working") return job;
-  return attentionFor(daily.status) || daily.updatedAt > job.updatedAt ? daily : job;
+  const weekday = show.weekday ? bot.weekday : undefined;
+  return latestJob(job, latestJob(daily, weekday));
+}
+
+function latestJob(a: HomeJob, b: HomeJob): HomeJob {
+  if (!a || !b) return a ?? b;
+  if (attentionFor(a.status) !== attentionFor(b.status)) return attentionFor(a.status) ? a : b;
+  return a.updatedAt >= b.updatedAt ? a : b;
 }
 
 export function attentionFor(status: HomeJobStatus | undefined) {
   return (
     status === "approval" ||
     status === "waiting" ||
+    status === "briefReview" ||
+    status === "briefBlocked" ||
     status === "dailyReview" ||
     status === "dailyAttention" ||
     status === "repairFailed" ||

@@ -44,6 +44,7 @@ import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { useDailyCheckLabels, useCanWatch } from "./useProjectWatch";
+import { useCanWeekday } from "./useWeekday";
 import { useCanRepair } from "./useProjectRepairs";
 import { useCanFix } from "./usePrivateFix";
 import {
@@ -142,6 +143,7 @@ function HostBots({
   const gt = useGT();
   const { data, manage, available, error: queryError, refresh } = useBots(environmentId);
   const showCheckouts = {
+    weekday: useCanWeekday(environmentId),
     daily: useCanWatch(environmentId),
     demo: useCanFix(environmentId),
     repairs: useCanRepair(environmentId),
@@ -554,6 +556,8 @@ function homeActivity(
       status === "interrupted" ||
       status === "dailyActive" ||
       status === "dailyPaused" ||
+      status === "briefReady" ||
+      status === "briefReading" ||
       status === "dailyReady")
   )
     return home;
@@ -613,6 +617,10 @@ function CheckoutStatus({ value }: { value: HomeJobStatus }) {
       ? gt("{count} checks passed", { count: value.passed })
       : {
           ...daily,
+          briefReady: gt("Morning brief"),
+          briefReview: gt("Morning brief"),
+          briefBlocked: gt("Review access"),
+          briefReading: gt("Checking…"),
           approval: gt("Waiting for approval"),
           working: gt("Working", { $context: "thread status" }),
           failed: gt("Checkout failed"),

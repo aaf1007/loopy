@@ -45,6 +45,9 @@ export function BotHomes({
       ? host.serverConfig?.environment.capabilities
       : null;
   const visibility = {
+    weekday:
+      useAtomValue(serverEnvironment.botsWeekdayChange.permissionAtom(environmentId)) &&
+      !!capabilities?.botWeekdayBrief,
     repairs:
       useAtomValue(serverEnvironment.repairAction.permissionAtom(environmentId)) &&
       !!capabilities?.projectRepairs,
@@ -180,9 +183,11 @@ function BotHomeChip({
           label: gt("Needs you", { $context: "bot Home status: it waits on the user" }),
           className: "bg-warning-foreground",
         }
-      : job === "working" || status === "working"
+      : job === "working" || job === "briefReading" || status === "working"
         ? { label: gt("Working"), className: "bg-adaptive-sky-600-400" }
-        : null;
+        : job === "briefReady"
+          ? { label: gt("Morning brief"), className: "bg-adaptive-sky-600-400" }
+          : null;
   const open = gt("Open {name} at Home", { name: bot.name });
   return (
     <Pressable

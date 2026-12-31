@@ -7152,3 +7152,29 @@ it("anchors a private weekday result without sending it to the model and dismiss
   expect(isThreadSubscribed(projectWork.id)).toBe(false);
   expect(dispatchedCommands().some((item) => item.type === "message.dispatch")).toBe(false);
 });
+
+it.each([true, false])(
+  "shows a weekday update in the bot list without opening private sources, compatible host %s",
+  async (compatible) => {
+    const bot = {
+      ...scout(home.id),
+      weekday: { status: "briefReady", updatedAt: weekdayPlan.nextAt },
+    } as const;
+    using _env = installFakeEnvironment([home, projectWork], {
+      bots: { bots: [bot], connectors: [] },
+      botWeekdayBrief: compatible,
+      botBrief: true,
+      botProjectChats: true,
+    });
+    const read = vi.fn(() => Stream.never);
+    using _feed = answerRpc(WS_METHODS.botsWeekday, read);
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+    const rail = page.getByTestId("sidebar-bots");
+    await expect.element(rail.getByText(bot.name, { exact: true })).toBeVisible();
+    const label = rail.getByText("Morning brief", { exact: true });
+    if (compatible) await expect.element(label).toBeVisible();
+    else await expect.element(label).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+    expect(isThreadSubscribed(home.id)).toBe(false);
+  },
+);

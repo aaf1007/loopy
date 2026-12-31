@@ -52,7 +52,7 @@ it("looks up a teammate by identity and disables it until its own lead is availa
   }
 });
 
-const visibility = { repairs: true, daily: true, demo: true };
+const visibility = { repairs: true, daily: true, demo: true, weekday: true };
 const bot = {
   enabled: true,
   repair: { status: "waiting", updatedAt: "2026-12-28T08:00:00Z" },
@@ -65,18 +65,40 @@ it("does not bury a worker question under a later success or expose disabled job
   expect(homeJob(bot, { ...visibility, repairs: false })).toEqual(bot.dailyCheck);
   expect(homeJob(bot, { ...visibility, repairs: false, daily: false })).toEqual(bot.checkout);
 });
-it.each(["dailyReview", "dailyAttention", "fileFailed", "approval", "waiting", "stale"] as const)(
-  "marks %s as needing the owner",
-  (status) => {
-    expect(attentionFor(status)).toBe(true);
-  },
-);
-it.each(["repairDone", "filePassed", "dailyReady", "working", "expired"] as const)(
-  "does not interrupt for %s",
-  (status) => {
-    expect(attentionFor(status)).toBe(false);
-  },
-);
+it("shows a private brief only with its capability and keeps pending approvals ahead of it", () => {
+  const weekday = { status: "briefReady", updatedAt: "2026-12-28T09:30:00Z" } as const;
+  const current = { ...bot, weekday };
+  expect(homeJob(current, visibility)).toBe(bot.repair);
+  expect(homeJob(current, { ...visibility, repairs: false })).toBe(weekday);
+  expect(homeJob(current, { ...visibility, repairs: false, weekday: false })).toBe(bot.dailyCheck);
+  const warning = { ...bot.dailyCheck, status: "dailyAttention" } as const;
+  expect(homeJob({ ...current, dailyCheck: warning }, { ...visibility, repairs: false })).toBe(
+    warning,
+  );
+});
+it.each([
+  "briefBlocked",
+  "briefReview",
+  "dailyReview",
+  "dailyAttention",
+  "fileFailed",
+  "approval",
+  "waiting",
+  "stale",
+] as const)("marks %s as needing the owner", (status) => {
+  expect(attentionFor(status)).toBe(true);
+});
+it.each([
+  "briefReading",
+  "briefReady",
+  "repairDone",
+  "filePassed",
+  "dailyReady",
+  "working",
+  "expired",
+] as const)("does not interrupt for %s", (status) => {
+  expect(attentionFor(status)).toBe(false);
+});
 
 it("displays the host's wall time even when the phone has different time-zone rules", () => {
   const at = "2026-12-29T02:09:49.000Z";
