@@ -10,7 +10,7 @@ import * as Bots from "./BotService.ts";
 import * as BriefApps from "./BriefApps.ts";
 import { makeReader } from "./BriefReader.ts";
 import * as GoogleBrief from "./GoogleBrief.ts";
-import { clock, event, googleHost, mail, maya, omar } from "./googleFixture.ts";
+import { clock, event, googleHost, mail, maya, now, omar } from "./googleFixture.ts";
 
 const layer = Layer.mergeAll(
   Sqlite.layerMemory,
@@ -39,7 +39,11 @@ const setup = Effect.fn("test.setup")(function* (host: ReturnType<typeof googleH
   const connect = Effect.gen(function* () {
     const found = yield* service.manage({ action: "check" });
     const keys = found.flatMap((item) => (item.found ? [item.found.key] : []));
-    yield* service.manage({ action: "connect", keys });
+    yield* service.manage({
+      action: "connect",
+      keys,
+      grant: { ...bot, version: (yield* service.access).version },
+    });
     return yield* reader.access;
   });
   const input = ({ sources }: BriefAccess): BriefAppsInput => ({
@@ -49,6 +53,92 @@ const setup = Effect.fn("test.setup")(function* (host: ReturnType<typeof googleH
   });
   return { service, reader, connect, input, apps: yield* BriefApps.make(reader) };
 });
+
+it.effect("does not turn host sign-in into permission for every bot", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { service, reader, input, apps } = yield* setup(host);
+    const [mail] = yield* service.manage({ action: "check" });
+    yield* service.manage({ action: "connect", keys: [mail!.found!.key] });
+    const calls = host.calls.length;
+    const scope = input(yield* reader.access);
+    assert.strictEqual((yield* Effect.flip(apps.read(scope))).code, "denied");
+    assert.strictEqual(host.calls.length, calls);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "shares only the selected account and preserves other grants when a bot loses access",
+  () =>
+    Effect.gen(function* () {
+      const host = googleHost();
+      const { service, reader, input, apps, connect } = yield* setup(host);
+      const other = { ...bot, id: "12fd1903-abab-4360-84a5-abf91f14fed3" };
+      const original = yield* connect;
+      const scope = input(original);
+      const [mail, calendar] = scope.sources;
+      const from = (id: string, source: typeof mail) => ({ ...scope, id, sources: [source!] });
+      const before = host.calls.length;
+      assert.strictEqual((yield* Effect.flip(apps.read(from(other.id, mail)))).code, "denied");
+      assert.strictEqual(host.calls.length, before);
+      const grant = { ...other, version: original.google!.version };
+      yield* service.manage({ action: "connect", keys: [mail!.key], grant });
+      assert.deepEqual(
+        (yield* reader.access).sources.find((item) => item.key === calendar!.key)?.botIds,
+        [bot.id],
+      );
+      assert.strictEqual((yield* apps.read(from(other.id, mail))).entries.length, 1);
+      assert.strictEqual((yield* Effect.flip(apps.read(from(other.id, calendar)))).code, "denied");
+      assert.strictEqual(
+        (yield* Effect.flip(service.manage({ action: "revoke", key: mail!.key, grant }))).code,
+        "conflict",
+      );
+      yield* service.manage({
+        action: "revoke",
+        key: mail!.key,
+        grant: { ...bot, version: (yield* service.access).version },
+      });
+      const calls = host.calls.length;
+      assert.strictEqual((yield* Effect.flip(apps.read(from(bot.id, mail)))).code, "denied");
+      const reply = yield* Effect.flip(
+        apps.writeDraft({
+          ...bot,
+          source: mail!,
+          entry: "t1",
+          entryRevision: Date.parse(now),
+          version: 0,
+          change: { type: "keep", text: "Unapproved" },
+        }),
+      );
+      assert.strictEqual(reply.code, "denied");
+      assert.strictEqual(host.calls.length, calls);
+      yield* apps.read(from(bot.id, calendar));
+      yield* apps.read(from(other.id, mail));
+      const restarted = yield* GoogleBrief.makeWith(host.open);
+      const stored = (yield* restarted.access).sources;
+      assert.deepEqual(stored.find((item) => item.key === mail!.key)?.botIds, [other.id]);
+      assert.deepEqual(stored.find((item) => item.key === calendar!.key)?.botIds, [bot.id]);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("rechecks a per-bot revocation before requesting another page", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { service, connect, apps, input } = yield* setup(host);
+    const access = yield* connect;
+    const key = access.sources.find((source) => source.kind === "mail")!.key;
+    host.mail.unshift({ emails: [], next_page_token: "1" });
+    host.onSearch = service
+      .manage({ action: "revoke", key, grant: { ...bot, version: access.google!.version } })
+      .pipe(Effect.ignore);
+    host.calls.length = 0;
+    assert.strictEqual((yield* Effect.flip(apps.read(input(access)))).code, "denied");
+    assert.deepEqual(
+      host.calls.map(([name]) => name),
+      ["gmail.get_profile", "gmail.search_emails"],
+    );
+  }).pipe(Effect.provide(layer)),
+);
 
 it.effect("connects only the accounts a check found and remembers them without asking again", () =>
   Effect.gen(function* () {

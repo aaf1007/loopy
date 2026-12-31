@@ -14,6 +14,8 @@ export const BriefSource = Schema.Struct({
   account: label,
   label,
   sample: Schema.Boolean,
+  /** A connected host account starts with no access for bots, including on upgrade. */
+  botIds: Schema.optionalKey(Schema.Array(BotGet.fields.id)),
 });
 export type BriefSource = typeof BriefSource.Type;
 
@@ -25,13 +27,19 @@ export const BriefAccess = Schema.Struct({
   google: Schema.optionalKey(Schema.Struct({ version: label, unavailable: Schema.Boolean })),
 });
 export type BriefAccess = typeof BriefAccess.Type;
+const BotAccess = Schema.Struct({ ...scope, version: label });
 export const BriefGoogleInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal("check") }),
+  Schema.Struct({
+    action: Schema.Literal("check"),
+    kind: Schema.optionalKey(BriefSource.fields.kind),
+  }),
   /** Keys come from a check, so a different account cannot be connected by mistake. */
   Schema.Struct({
     action: Schema.Literal("connect"),
+    grant: Schema.optionalKey(BotAccess),
     keys: Schema.Array(key).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
   }),
+  Schema.Struct({ action: Schema.Literal("revoke"), key, grant: BotAccess }),
   Schema.Struct({ action: Schema.Literal("disconnect"), key }),
 ]);
 export type BriefGoogleInput = typeof BriefGoogleInput.Type;

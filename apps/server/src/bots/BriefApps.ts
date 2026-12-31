@@ -46,8 +46,13 @@ const uncheckable = (issue: BriefReadIssue) =>
         message: "Could not check the original message. Try again.",
       });
 const manual = { key: "manual", revision: 1 } as const;
-const sourceFor = (access: BriefAccess, ref: BriefSourceRef) =>
-  access.sources.find((source) => source.key === ref.key && source.revision === ref.revision);
+const sourceFor = (access: BriefAccess, ref: BriefSourceRef, botId: string) =>
+  access.sources.find(
+    (source) =>
+      source.key === ref.key &&
+      source.revision === ref.revision &&
+      (source.sample || source.botIds?.includes(botId)),
+  );
 const dayMs = 24 * 60 * 60 * 1000;
 
 type StoredDraft = {
@@ -168,7 +173,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const access = yield* reader.access;
     const selected: BriefSource[] = [];
     for (const ref of input.sources) {
-      const source = sourceFor(access, ref);
+      const source = sourceFor(access, ref, input.id);
       if (!source) return yield* denied();
       if (selected.some((item) => item.kind === source.kind || item.sample !== source.sample))
         return yield* invalid();
@@ -264,7 +269,7 @@ export const make = Effect.fn("BriefApps.make")(function* (reader: BriefReader) 
     const isManual = ref.key === "manual" && ref.revision === 1;
     let title = input.entry;
     if (!isManual) {
-      const source = sourceFor(access, ref);
+      const source = sourceFor(access, ref, input.id);
       if (!source || source.kind !== "mail") return yield* denied();
       if (input.change.type === "keep") {
         const session = yield* openSession(reader, recheck(input, access));

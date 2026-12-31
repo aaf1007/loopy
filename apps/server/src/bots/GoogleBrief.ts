@@ -22,12 +22,13 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { openSession, type BriefReadIssue, type BriefReader } from "./BriefReader.ts";
+import { BotService } from "./BotService.ts";
 import * as GoogleReader from "./GoogleReader.ts";
 
 const STORE = "brief-google-sources";
 const labels = { mail: "Gmail", calendar: "Google Calendar" } as const;
 const kinds = ["mail", "calendar"] as const;
-// Identity and email only. Codex keeps the sign-in.
+// The host keeps account identities and bot permissions. Codex keeps the sign-in.
 const Saved = Schema.fromJsonString(
   Schema.Struct({
     version: Schema.String.check(Schema.isMaxLength(64)),
@@ -50,6 +51,7 @@ export const unsupported: Service["manage"] = () =>
 export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
   open: Effect.Effect<GoogleAppReader, BriefReadIssue, Scope.Scope>,
 ) {
+  const bots = yield* BotService;
   const store = yield* ServerSecretStore.ServerSecretStore;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
@@ -109,6 +111,7 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
       expectedVersion?: string,
     ) {
       const current = yield* access;
+      if (current.unavailable) return yield* unsaved();
       if (expectedVersion !== undefined && current.version !== expectedVersion)
         return yield* changed();
       const next = { version: yield* random.uuidV4(), sources: update(current.sources) };
@@ -128,18 +131,36 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
       yield* save((sources) => sources.filter((source) => source.key !== input.key));
       return [];
     }
-    if (input.action === "check") return yield* check(kinds);
-    const { version } = yield* access;
+    if (input.action === "check") return yield* check(input.kind ? [input.kind] : kinds);
+    const { version, sources } = yield* access;
+    const { grant } = input;
+    if (grant) {
+      if (grant.version !== version) return yield* changed();
+      yield* bots.requireRevision(grant);
+    }
+    if (input.action === "revoke") {
+      const source = sources.find((item) => item.key === input.key);
+      if (!source?.botIds?.includes(input.grant.id)) return yield* changed();
+      const botIds = source.botIds.filter((id) => id !== input.grant.id);
+      yield* save(
+        (items) => items.map((item) => (item.key === source.key ? { ...item, botIds } : item)),
+        version,
+      );
+      return [];
+    }
     const selected = kinds.filter((kind) =>
       input.keys.some((key) => key.startsWith(GoogleReader.profilePrefix(kind))),
     );
     const accounts = yield* check(selected);
-    const chosen = accounts.flatMap(({ kind, found }): BriefSource[] =>
-      found && input.keys.includes(found.key)
-        ? [{ ...found, kind, revision: 1, label: labels[kind], sample: false }]
-        : [],
-    );
+    const chosen = accounts.flatMap(({ kind, found }): BriefSource[] => {
+      if (!found || !input.keys.includes(found.key)) return [];
+      const existing = sources.find((source) => source.key === found.key);
+      const ids = existing?.botIds ?? [];
+      const botIds = grant && !ids.includes(grant.id) ? [...ids, grant.id] : ids;
+      return [{ ...found, kind, revision: 1, label: labels[kind], sample: false, botIds }];
+    });
     if (chosen.length !== new Set(input.keys).size) return yield* changed();
+    if (grant) yield* bots.requireRevision(grant);
     yield* save(
       (sources) => [
         ...sources.filter((source) => !chosen.some((item) => item.kind === source.kind)),

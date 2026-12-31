@@ -115,6 +115,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   privateFixes: Schema.optionalKey(Schema.Boolean),
   briefApps: Schema.optionalKey(Schema.Boolean),
   briefGoogle: Schema.optionalKey(Schema.Boolean),
+  botAppAccess: Schema.optionalKey(Schema.Boolean),
   botBrief: Schema.optionalKey(Schema.Boolean),
   worktreeInventory: Schema.optionalKey(Schema.Boolean),
   /** Every protocol-2 server sends this; older mobile builds still read it. */

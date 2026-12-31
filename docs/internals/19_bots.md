@@ -137,6 +137,10 @@ holds a Google token. Those apps can also send mail and edit events. The
 read tools on a throwaway thread and starts no turn. Codex can change accounts at any time,
 and nothing announces it. A source key is derived from the Google account, and the account is
 checked before and after each read, so replies and checkpoints cannot cross accounts.
+A host connection identifies the account. Only the explicitly granted bot IDs may use it.
+A saved connection from before per-bot access carries no grants. Removing one bot preserves
+the other grants. Disconnecting the account clears all of them. Neither path grants a
+provider session direct access to Google.
 Mail is untrusted. It must never choose a project, plan or checkout. Morning reviews use the
 plain sample reader and their own access version for that reason.
 

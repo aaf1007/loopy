@@ -23,7 +23,14 @@ const read = Effect.fn("test.read")(function* (
   yield* clock;
   const digest = yield* Digest.Digest;
   const { identify } = yield* makeSession(host.open, () => Effect.fail("denied"));
-  const source = { ...(yield* identify(kind)), revision: 1, label: kind, sample: false };
+  const id = "0b9e22a7-47f1-4351-b4e2-674b527ea0ca";
+  const source = {
+    ...(yield* identify(kind)),
+    revision: 1,
+    label: kind,
+    sample: false,
+    botIds: [id],
+  };
   const apps = yield* BriefApps.make({
     ...makeReader(Effect.succeed(null)),
     access: Effect.succeed({ sources: [source], version: "one", unavailable: false }),
@@ -33,7 +40,7 @@ const read = Effect.fn("test.read")(function* (
       ),
   });
   return yield* apps.read({
-    id: "0b9e22a7-47f1-4351-b4e2-674b527ea0ca",
+    id,
     revision: 1,
     sources: [source],
     timeZone: "America/Los_Angeles",
