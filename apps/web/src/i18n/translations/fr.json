@@ -14279,5 +14279,8 @@
   "306614bf42a0836b": "Cette discussion aura son propre historique et sa copie de travail. Le travail commencera à l’envoi d’un message.",
   "e0b5c8fbd9c4304b": "Créer la discussion",
   "e71fa7008ab9f344": "Renommer cette discussion",
-  "a6d5c017219b660f": "Renommer la discussion"
+  "a6d5c017219b660f": "Renommer la discussion",
+  "5cc34d69151829fc": "{count, plural, one {{count} sous-agent actif} other {{count} sous-agents actifs}}",
+  "198bc797ded08065": "Discussions avec {name}",
+  "b04d9d446bf1a009": "Continuer dans une nouvelle session"
 }

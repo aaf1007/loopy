@@ -416,6 +416,10 @@ it("opens independent project drafts for one coding agent without starting work"
   expect(document.querySelector("[data-terminal-owner=drawer]")).toBeNull();
   const switcher = page.getByRole("button", { name: /Switch chats · render/ });
   await switcher.click();
+  await expect.element(page.getByText("Chats with Bolt", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: /Caption export.*Ready to start/ }))
+    .toHaveAttribute("aria-current", "page");
   await page.getByRole("menuitem", { name: "Rename this chat" }).click();
   const name = dialog.getByRole("textbox", { name: "Chat name" });
   await expect.element(name).toHaveValue("Caption export");

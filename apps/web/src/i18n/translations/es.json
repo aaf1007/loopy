@@ -14274,5 +14274,8 @@
   "306614bf42a0836b": "Este chat tendrá su propio historial y copia de trabajo. El trabajo empezará cuando envíes un mensaje.",
   "e0b5c8fbd9c4304b": "Crear chat",
   "e71fa7008ab9f344": "Cambiar el nombre de este chat",
-  "a6d5c017219b660f": "Cambiar nombre del chat"
+  "a6d5c017219b660f": "Cambiar nombre del chat",
+  "5cc34d69151829fc": "{count, plural, one {{count} subagente trabajando} other {{count} subagentes trabajando}}",
+  "198bc797ded08065": "Chats con {name}",
+  "b04d9d446bf1a009": "Continuar en una sesión nueva"
 }

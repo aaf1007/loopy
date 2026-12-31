@@ -110,13 +110,7 @@ export function useOpenAgentChat() {
   };
 }
 
-export function AgentStatus({
-  chats,
-  row = false,
-}: {
-  chats: readonly AgentChat[];
-  row?: boolean;
-}) {
+export function useAgentStatus(chats: readonly AgentChat[]) {
   const gt = useGT();
   const dot = useUiStateStore((state) => {
     let result = null;
@@ -133,10 +127,6 @@ export function AgentStatus({
     }
     return result;
   });
-  if (!dot)
-    return row ? (
-      <MessageCircleIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
-    ) : null;
   const label =
     dot === "attention"
       ? gt("Needs you")
@@ -145,6 +135,21 @@ export function AgentStatus({
         : dot === "failed"
           ? gt("Chat failed")
           : gt("Done", { $context: "thread status" });
+  return { dot, label };
+}
+
+export function AgentStatus({
+  chats,
+  row = false,
+}: {
+  chats: readonly AgentChat[];
+  row?: boolean;
+}) {
+  const { dot, label } = useAgentStatus(chats);
+  if (!dot)
+    return row ? (
+      <MessageCircleIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
+    ) : null;
   return (
     <Tooltip>
       <TooltipTrigger render={<span data-chat-status={dot} role="img" aria-label={label} />} />

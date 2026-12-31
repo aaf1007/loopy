@@ -1060,3 +1060,67 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     padding-top: 11px;
   }
 }
+
+[data-messenger="menu"] {
+  width: 324px;
+  border-radius: 18px;
+  color: var(--chat-ink);
+  border: 1px solid var(--chat-line);
+  background: var(--chat-field);
+  backdrop-filter: none;
+  box-shadow:
+    0 14px 60px #0005,
+    0 2px 8px #0002;
+  > div {
+    padding: 7px;
+  }
+  [data-slot="menu-item"] {
+    padding: 9px 10px;
+    min-height: 36px;
+    font-size: 0.875rem;
+    color: inherit;
+    line-height: 1.35;
+    gap: 10px;
+    border-radius: 11px;
+    > svg {
+      color: inherit;
+      width: 16px;
+      height: 16px;
+      opacity: 1;
+      margin: 0;
+    }
+    &:is([data-highlighted], [aria-current]) {
+      background: var(--chat-hover);
+    }
+    &[aria-current] svg {
+      color: var(--chat-faint);
+    }
+  }
+  [data-slot="menu-separator"] {
+    margin: 6px 0;
+    background: var(--chat-line);
+  }
+  .messenger-menu-options {
+    overflow: auto;
+    overscroll-behavior: contain;
+    max-height: min(270px, max(100px, 100dvh - 240px));
+    scrollbar-width: thin;
+    scrollbar-color: var(--chat-line) transparent;
+  }
+  .messenger-menu-label,
+  .messenger-menu-detail {
+    display: block;
+    color: var(--chat-faint);
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .messenger-menu-label {
+    font-weight: 600;
+    margin: 6px 10px 7px;
+  }
+  .messenger-menu-detail {
+    margin-top: 2px;
+  }
+}

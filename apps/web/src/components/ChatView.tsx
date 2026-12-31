@@ -122,6 +122,7 @@ import {
   limitRecoveryOwnsSnooze,
 } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  isActiveSubagentStatus,
   resolveWorkflowOpening,
   workflowOpeningParentThreadId,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -4004,7 +4005,18 @@ export default function ChatView(props: ChatViewProps) {
                 homeBot={homeIdentity}
                 codingAgent={messengerAgent}
                 {...(messengerHeader && {
-                  messenger: { toggle: toggleRightPanelStable, open: rightPanelOpen },
+                  messenger: {
+                    toggle: toggleRightPanelStable,
+                    open: rightPanelOpen,
+                    activeWorkers:
+                      serverProjection?.subagents.filter(
+                        (agent) =>
+                          agent.threadId === activeThread.id &&
+                          isActiveSubagentStatus(agent.status),
+                      ).length ?? 0,
+                    ...(freshSessionCommandAvailable &&
+                      canOperateThread && { onFresh: armFreshSessionStable }),
+                  },
                 })}
                 {...(offerReview && { onReview: addDiffSurfaceStable })}
                 parentThreadLink={headerParentThreadLink}

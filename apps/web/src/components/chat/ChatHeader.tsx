@@ -78,7 +78,7 @@ interface ChatHeaderProps {
   showThreadTools?: boolean;
   codingAgent?: BotSummary | null;
   onReview?: () => void;
-  messenger?: { toggle: () => void; open: boolean };
+  messenger?: { toggle: () => void; open: boolean; activeWorkers: number; onFresh?: () => void };
   activeProject: EnvironmentProject | null;
   /** The bot whose Home this is: the header names the bot in place of a project and title. */
   homeBot?: Pick<BotSummary, "id" | "name" | "avatar" | "character"> | null | undefined;
@@ -342,6 +342,8 @@ export const ChatHeader = memo(function ChatHeader({
             active={activeThreadRef}
             title={isServerThread ? activeThreadTitle : null}
             project={activeProject.title}
+            activeWorkers={messenger.activeWorkers}
+            {...(messenger.onFresh && { onFresh: messenger.onFresh })}
             {...(canOperateThread && { onRename: startRename })}
             {...(renamingTitle !== null && {
               edit: { initial: renamingTitle, save: commitRename, cancel: () => setRenaming(null) },

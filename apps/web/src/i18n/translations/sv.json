@@ -14286,5 +14286,8 @@
   "306614bf42a0836b": "Chatten får en egen historik och arbetskopia. Arbetet börjar när du skickar ett meddelande.",
   "e0b5c8fbd9c4304b": "Skapa chatt",
   "e71fa7008ab9f344": "Byt namn på den här chatten",
-  "a6d5c017219b660f": "Byt namn på chatt"
+  "a6d5c017219b660f": "Byt namn på chatt",
+  "5cc34d69151829fc": "{count, plural, one {{count} underagent arbetar} other {{count} underagenter arbetar}}",
+  "198bc797ded08065": "Chattar med {name}",
+  "b04d9d446bf1a009": "Fortsätt i en ny session"
 }

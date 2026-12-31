@@ -14279,5 +14279,8 @@
   "306614bf42a0836b": "Dieser Chat hat einen eigenen Verlauf und eine eigene Arbeitskopie. Die Arbeit beginnt mit deiner ersten Nachricht.",
   "e0b5c8fbd9c4304b": "Chat erstellen",
   "e71fa7008ab9f344": "Diesen Chat umbenennen",
-  "a6d5c017219b660f": "Chat umbenennen"
+  "a6d5c017219b660f": "Chat umbenennen",
+  "5cc34d69151829fc": "{count, plural, one {{count} Unteragent arbeitet} other {{count} Unteragenten arbeiten}}",
+  "198bc797ded08065": "Chats mit {name}",
+  "b04d9d446bf1a009": "In neuer Sitzung fortfahren"
 }

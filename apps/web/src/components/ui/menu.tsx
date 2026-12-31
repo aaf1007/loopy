@@ -29,6 +29,7 @@ function MenuPopup({
   anchor,
   keepMounted = false,
   width = "default",
+  variant,
   ...props
 }: MenuPrimitive.Popup.Props & {
   align?: MenuPrimitive.Positioner.Props["align"];
@@ -39,6 +40,7 @@ function MenuPopup({
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
   keepMounted?: boolean;
   width?: "default" | "content";
+  variant?: "messenger";
 }) {
   return (
     <MenuPrimitive.Portal keepMounted={keepMounted}>
@@ -64,6 +66,7 @@ function MenuPopup({
             className,
           )}
           data-slot="menu-popup"
+          data-messenger={variant === "messenger" ? "menu" : undefined}
           {...props}
         >
           <div className="max-h-(--available-height) w-full overflow-y-auto p-1">{children}</div>

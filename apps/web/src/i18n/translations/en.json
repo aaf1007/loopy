@@ -14288,5 +14288,8 @@
   "306614bf42a0836b": "This chat will have its own history and working copy. Work starts when you send a message.",
   "e0b5c8fbd9c4304b": "Create chat",
   "e71fa7008ab9f344": "Rename this chat",
-  "a6d5c017219b660f": "Rename chat"
+  "a6d5c017219b660f": "Rename chat",
+  "5cc34d69151829fc": "{count, plural, one {{count} subagent working} other {{count} subagents working}}",
+  "198bc797ded08065": "Chats with {name}",
+  "b04d9d446bf1a009": "Continue fresh"
 }

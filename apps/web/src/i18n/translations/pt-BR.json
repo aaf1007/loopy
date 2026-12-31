@@ -14279,5 +14279,8 @@
   "306614bf42a0836b": "Esta conversa terá histórico e cópia de trabalho próprios. O trabalho começa quando você envia uma mensagem.",
   "e0b5c8fbd9c4304b": "Criar conversa",
   "e71fa7008ab9f344": "Renomear esta conversa",
-  "a6d5c017219b660f": "Renomear conversa"
+  "a6d5c017219b660f": "Renomear conversa",
+  "5cc34d69151829fc": "{count, plural, one {{count} subagente trabalhando} other {{count} subagentes trabalhando}}",
+  "198bc797ded08065": "Conversas com {name}",
+  "b04d9d446bf1a009": "Continuar em nova sessão"
 }
