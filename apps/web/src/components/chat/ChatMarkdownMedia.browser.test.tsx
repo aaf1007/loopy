@@ -1,6 +1,8 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import "~/index.css";
 import { markdownTree } from "~/markdown/wordsHast";
+import { page } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { ChatComparison, comparisonFrames } from "../bots/ChatComparison";
@@ -119,24 +121,47 @@ describe("a coding chat's comparison", () => {
   });
 
   it("shows After first and expands the selected image alongside the other revision", async () => {
-    const comparison = comparisonFrames("Fixed.\n\n" + pair, cwd);
+    const comparison = comparisonFrames(
+      "Fixed.\n\n" + pair.replace("new.png)", 'new.png "Captions fixed.")'),
+      cwd,
+    );
     if (!comparison) throw new Error("Missing frame pair");
     expect(comparison.text).toBe("Fixed.");
     const onImageExpand = vi.fn();
+    const open = vi.fn();
     await using screen = await render(
-      <ChatComparison
-        comparison={comparison}
-        threadRef={{
-          environmentId: EnvironmentId.make("environment-1"),
-          threadId: ThreadId.make("cue"),
-        }}
-        onImageExpand={onImageExpand}
-      />,
+      <div data-messenger="shell" style={{ width: 380 }}>
+        <ChatComparison
+          result={{
+            title: "Cue · Frame",
+            totals: { count: 2, additions: 7, deletions: 1 },
+            checks: { status: "passed", count: 8 },
+            open,
+          }}
+          comparison={comparison}
+          threadRef={{
+            environmentId: EnvironmentId.make("environment-1"),
+            threadId: ThreadId.make("cue"),
+          }}
+          onImageExpand={onImageExpand}
+        />
+      </div>,
     );
     await expect
       .element(screen.getByRole("button", { name: "After", exact: true }))
       .toHaveAttribute("aria-pressed", "true");
     await screen.getByRole("button", { name: "Preview After" }).click();
+    const modal = page.getByRole("dialog", { name: "Cue · Frame" });
+    await expect.element(modal.getByText("After · Captions fixed.")).toBeVisible();
+    const image = modal.getByRole("button", { name: "Preview After" });
+    await expect.element(image).toBeVisible();
+    const scene = image.element().closest(".chat-comparison")!;
+    expect(image.element().getBoundingClientRect().width).toBeCloseTo(
+      scene.getBoundingClientRect().width,
+      0,
+    );
+    expect(onImageExpand).not.toHaveBeenCalled();
+    await modal.getByRole("button", { name: "Preview After" }).click();
     expect(onImageExpand).toHaveBeenCalledWith({
       index: 1,
       images: [
@@ -144,8 +169,12 @@ describe("a coding chat's comparison", () => {
         expect.objectContaining({ name: "After" }),
       ],
     });
-    await screen.getByRole("button", { name: "Before", exact: true }).click();
-    await screen.getByRole("button", { name: "Preview Before" }).click();
+    await modal.getByRole("button", { name: "Before", exact: true }).click();
+    await expect.element(modal.getByText("Before · old.png")).toBeVisible();
+    await modal.getByRole("button", { name: "Preview Before" }).click();
     expect(onImageExpand).toHaveBeenLastCalledWith({ index: 0, images: expect.any(Array) });
+    await modal.getByRole("button", { name: /Review changes.*8 passed/ }).click();
+    expect(open).toHaveBeenCalledOnce();
+    await expect.element(modal).not.toBeInTheDocument();
   });
 });

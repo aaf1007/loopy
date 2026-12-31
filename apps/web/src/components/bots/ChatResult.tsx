@@ -7,7 +7,8 @@ import { useGT } from "gt-react";
 import { ChevronRightIcon, CircleCheckIcon, CircleXIcon, FileDiffIcon } from "lucide-react";
 import type { ChatMessage, TurnDiffSummary } from "../../types";
 
-type Result = {
+export type ChatResultInfo = {
+  title: string;
   totals: TurnChanges["totals"];
   checks: ReturnType<typeof summarizeChecks>;
   open: () => void;
@@ -15,12 +16,14 @@ type Result = {
 
 export function chatResults({
   threadId,
+  title,
   runs,
   items,
   summaries,
   open,
 }: {
   threadId: ThreadId;
+  title: string;
   runs: ReadonlyArray<Pick<ThreadStructure["runs"][number], "status" | "id" | "threadId">>;
   items: ThreadStructure["visibleTurnItems"];
   summaries: ReadonlyArray<TurnDiffSummary>;
@@ -52,6 +55,7 @@ export function chatResults({
     if (!totals.count) return;
     const review = commands.get(summary.runId);
     return {
+      title,
       totals,
       checks: review ? summarizeChecks(review) : null,
       open: () => open(summary.runId),
@@ -61,7 +65,7 @@ export function chatResults({
 
 export type ChatResults = ReturnType<typeof chatResults>;
 
-function TestSummary({ checks }: { checks: NonNullable<Result["checks"]> }) {
+function TestSummary({ checks }: { checks: NonNullable<ChatResultInfo["checks"]> }) {
   const gt = useGT();
   const { status, count } = checks;
   switch (status) {
@@ -88,34 +92,40 @@ function TestSummary({ checks }: { checks: NonNullable<Result["checks"]> }) {
   }
 }
 
-export function ChatResult({ result, children }: { result: Result; children?: ReactNode }) {
-  const gt = useGT();
-  const { totals, checks } = result;
+export function ChatResult({ result, children }: { result: ChatResultInfo; children?: ReactNode }) {
   return (
     <div className="mt-1.75 w-full">
       <div className="chat-result">
         {children}
-        <button
-          type="button"
-          onClick={result.open}
-          className="flex w-full flex-wrap items-center gap-1.75 px-3.25 py-3 text-(--chat-sub) tabular-nums hover:bg-(--chat-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <span className="sr-only">{gt("Review changes")}</span>
-          <span className="flex flex-wrap items-center gap-1.5">
-            <FileDiffIcon size={15} />
-            {gt("{count, plural, one {{count} file} other {{count} files}}", {
-              count: totals.count,
-            })}
-            <span className="whitespace-nowrap">
-              <span className="text-(--chat-green)">+{totals.additions}</span>{" "}
-              <span className="text-(--chat-red)">−{totals.deletions}</span>
-            </span>
-          </span>
-          <span className="grow" />
-          {checks && <TestSummary checks={checks} />}
-          <ChevronRightIcon size={14} className="rtl:rotate-180" />
-        </button>
+        <ChatResultButton result={result} />
       </div>
     </div>
+  );
+}
+
+export function ChatResultButton({ result }: { result: ChatResultInfo }) {
+  const gt = useGT();
+  const { totals, checks } = result;
+  return (
+    <button
+      type="button"
+      onClick={result.open}
+      className="flex w-full flex-wrap items-center gap-1.75 px-3.25 py-3 text-(--chat-sub) tabular-nums hover:bg-(--chat-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <span className="sr-only">{gt("Review changes")}</span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <FileDiffIcon size={15} />
+        {gt("{count, plural, one {{count} file} other {{count} files}}", {
+          count: totals.count,
+        })}
+        <span className="whitespace-nowrap">
+          <span className="text-(--chat-green)">+{totals.additions}</span>{" "}
+          <span className="text-(--chat-red)">−{totals.deletions}</span>
+        </span>
+      </span>
+      <span className="grow" />
+      {checks && <TestSummary checks={checks} />}
+      <ChevronRightIcon size={14} className="rtl:rotate-180" />
+    </button>
   );
 }

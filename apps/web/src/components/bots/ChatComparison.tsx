@@ -1,11 +1,13 @@
 import { classifyMarkdownImageSource } from "@t3tools/shared/markdownLinks";
 import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
-import { workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { fileDisplayName, workspaceRelativeFilePath } from "@t3tools/shared/path";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ExpandIcon } from "lucide-react";
 import { useState } from "react";
 import { markdownTree } from "~/markdown/wordsHast";
+import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
+import { ChatResultButton, type ChatResultInfo } from "./ChatResult";
 import { ChatMarkdownAssetImage } from "../chat/ChatMarkdownMedia";
 import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
 
@@ -22,7 +24,10 @@ function frame(value: string, cwd: string) {
 
 export function comparisonFrames(text: string, cwd: string | undefined) {
   if (!cwd || text.length > 100_000) return;
-  const pair = /\n!\[before\]\(([^()\r\n]+)\)\s+!\[after\]\(([^()\r\n]+)\)\s*$/i.exec(text);
+  const pair =
+    /\n!\[before\]\(([^()\s]+)(?: "[^"\r\n]+")?\)\s+!\[after\]\(([^()\s]+)(?: "[^"\r\n]+")?\)\s*$/i.exec(
+      text,
+    );
   if (!pair || !text.slice(0, pair.index).trim()) return;
   const before = frame(pair[1]!, cwd);
   const after = frame(pair[2]!, cwd);
@@ -39,28 +44,35 @@ export function comparisonFrames(text: string, cwd: string | undefined) {
     images.some(
       (node, index) =>
         node.type !== "element" ||
-        node.properties.title ||
         node.properties.src !== pair[index + 1] ||
         String(node.properties.alt).toLowerCase() !== (index === 0 ? "before" : "after"),
     )
   )
     return;
-  return { text: text.slice(0, pair.index).trimEnd(), cwd, frames: [before, after] };
+  const captions = images.map((node) =>
+    node.type === "element" && typeof node.properties.title === "string"
+      ? node.properties.title
+      : null,
+  );
+  return { text: text.slice(0, pair.index).trimEnd(), cwd, frames: [before, after], captions };
 }
 
 export function ChatComparison({
   comparison,
+  result,
   threadRef,
   onImageExpand,
 }: {
+  result: ChatResultInfo;
   comparison: NonNullable<ReturnType<typeof comparisonFrames>>;
   threadRef: ScopedThreadRef;
   onImageExpand: (preview: ExpandedImagePreview) => void;
 }) {
   const gt = useGT();
   const [selected, setSelected] = useState(1);
+  const [open, setOpen] = useState(false);
   const labels = [gt("Before"), gt("After")];
-  return (
+  const scene = (large: boolean) => (
     <div data-image-gallery className="chat-comparison">
       {comparison.frames.map((source, index) => (
         <div
@@ -75,8 +87,8 @@ export function ChatComparison({
             alt={labels[index]!}
             workspaceRoot={comparison.cwd}
             framed={false}
-            style={{ width: "100%", height: "100%" }}
-            onImageExpand={onImageExpand}
+            style={{ width: "100%", height: "100%", maxWidth: "100%", maxHeight: "100%" }}
+            onImageExpand={large ? onImageExpand : () => setOpen(true)}
           />
         </div>
       ))}
@@ -99,5 +111,33 @@ export function ChatComparison({
         <ExpandIcon size={15} />
       </span>
     </div>
+  );
+  return (
+    <>
+      {scene(false)}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup variant="messenger" data-comparison="">
+          <DialogTitle>
+            <span className="block truncate">{result.title || gt("Preview")}</span>
+          </DialogTitle>
+          <div className="messenger-dialog-body">
+            {scene(true)}
+            <p aria-live="polite" className="my-3 break-words text-(--chat-sub)">
+              {labels[selected]} ·{" "}
+              {comparison.captions[selected] ?? fileDisplayName(comparison.frames[selected]!.path)}
+            </p>
+            <ChatResultButton
+              result={{
+                ...result,
+                open: () => {
+                  setOpen(false);
+                  result.open();
+                },
+              }}
+            />
+          </div>
+        </DialogPopup>
+      </Dialog>
+    </>
   );
 }

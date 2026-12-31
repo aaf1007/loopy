@@ -96,6 +96,7 @@ it("opens the final response’s own checkpoint with its full totals and verifie
   const opened: RunId[] = [];
   const run = { id: runId, threadId, status: "completed" as const };
   const context = {
+    title: "Cue · Captions",
     threadId,
     runs: [run, { ...run, id: RunId.make("later") }],
     summaries: [summary],

@@ -585,6 +585,27 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       max-width: 100%;
     }
   }
+}
+[data-messenger="dialog"][data-comparison] {
+  max-width: 820px;
+  .messenger-dialog-body {
+    font-size: 0.78125rem;
+  }
+  .chat-comparison {
+    border-radius: 14px;
+  }
+  .chat-comparison > span {
+    display: none;
+  }
+  .messenger-dialog-body > button {
+    background: var(--chat-tile);
+    border-radius: 13px;
+    &:hover {
+      background: var(--chat-press);
+    }
+  }
+}
+[data-messenger] {
   .chat-comparison {
     position: relative;
     aspect-ratio: 320/154;
@@ -643,8 +664,11 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       }
     }
   }
+}
+[data-messenger="shell"] [data-chat-column][data-bot-chat] {
   .chat-result {
     width: min(86%, 416px);
+    margin-bottom: 3px;
     overflow: hidden;
     background: var(--chat-tile);
     box-shadow: 0 0 0 1px var(--chat-soft);
@@ -653,9 +677,6 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     line-height: 1.4;
     @container messenger (width < 590px) {
       width: min(92%, 380px);
-      > button {
-        padding-block: 11px;
-      }
     }
   }
   [data-grouped-previous] [data-chat-reply] {

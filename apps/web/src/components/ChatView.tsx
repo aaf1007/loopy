@@ -4225,6 +4225,9 @@ export default function ChatView(props: ChatViewProps) {
                   chatResults={
                     offerReview && messengerAgent && activeThreadId
                       ? chatResults({
+                          title: [activeProject?.title, activeThread.title]
+                            .filter(Boolean)
+                            .join(" · "),
                           threadId: activeThreadId,
                           items: serverVisibleTurnItems,
                           runs: serverProjection?.runs ?? EMPTY_RUNS,

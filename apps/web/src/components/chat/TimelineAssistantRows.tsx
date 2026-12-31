@@ -116,6 +116,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           <ChatResult result={result}>
             {comparison && ctx.threadRef && (
               <ChatComparison
+                result={result}
                 key={row.id}
                 comparison={comparison}
                 threadRef={ctx.threadRef}
