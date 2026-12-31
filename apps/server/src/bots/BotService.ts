@@ -617,9 +617,10 @@ const make = Effect.gen(function* () {
     const hasBotTools = supportsBotConnectors(input.driver);
     if (profile.grants.length > 0 && !hasBotTools) return yield* unsupported();
     const soul = yield* store.readSoul(profile);
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
     const notes = recallNotes(
       [
-        ...(yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId))),
+        ...(yield* store.readNotes(profile.id, eligibleNotes(profile.notes, projectId, now))),
         ...(projectId && !profile.membership ? yield* learned.recall(profile.id, projectId) : []),
       ],
       input.query,

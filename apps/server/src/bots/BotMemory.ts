@@ -1,6 +1,8 @@
 import {
   BotError,
   MAX_AUTOMATIC_ASSIGNMENTS,
+  MAX_BOT_RULES_PER_SCOPE,
+  MAX_BOT_RULE_LENGTH,
   type BotAssignmentMember,
   type BotMemoryChange,
   type BotNote,
@@ -13,6 +15,32 @@ type Suggestion = Omit<Extract<BotMemoryChange, { action: "remember" }>, "action
   readonly action: "suggest";
 };
 export type NoteChange = BotMemoryChange | Suggestion;
+
+function currentAt(note: Pick<BotNoteMetadata, "expiresAt">, now: number) {
+  return !note.expiresAt || Date.parse(note.expiresAt) > now;
+}
+
+function validateNote(notes: readonly BotNoteMetadata[], next: BotNoteMetadata, now: string) {
+  const time = Date.parse(now);
+  if (!currentAt(next, time)) {
+    return new BotError({ code: "invalid", message: "Choose a future expiration date." });
+  }
+  if (next.use !== "always") return;
+  const rules = notes.filter(
+    (n) =>
+      n.id !== next.id &&
+      n.projectId === next.projectId &&
+      n.status === "active" &&
+      n.use === "always" &&
+      currentAt(n, time),
+  );
+  if (rules.length >= MAX_BOT_RULES_PER_SCOPE) {
+    return new BotError({
+      code: "invalid",
+      message: "Change another standing rule to relevant first.",
+    });
+  }
+}
 
 export function applyNoteChange(input: {
   readonly notes: readonly BotNoteMetadata[];
@@ -43,6 +71,10 @@ export function applyNoteChange(input: {
   }
   if (change.action === "restore") {
     if (current?.status !== "archived") return stale();
+    if (currentAt(current, Date.parse(now))) {
+      const error = validateNote(notes, current, now);
+      if (error) return error;
+    }
     return {
       notes: [
         { ...current, status: "active", updatedAt: now },
@@ -65,7 +97,19 @@ export function applyNoteChange(input: {
       message: "Review pending suggestions before proposing more memory.",
     });
   }
+  const use = change.use ?? current?.use;
+  const aliases = change.aliases ?? current?.aliases;
+  const expiresAt = change.expiresAt === undefined ? current?.expiresAt : change.expiresAt;
+  if (use === "always" && change.text.length > MAX_BOT_RULE_LENGTH) {
+    return new BotError({
+      code: "invalid",
+      message: "Standing rules can have up to 600 characters.",
+    });
+  }
   const note: BotNoteMetadata = {
+    ...(use && { use }),
+    ...(aliases?.length && { aliases }),
+    ...(expiresAt && { expiresAt }),
     id: current?.id ?? version,
     version,
     projectId: change.projectId,
@@ -73,6 +117,8 @@ export function applyNoteChange(input: {
     status: change.action === "suggest" ? "suggested" : "active",
     updatedAt: now,
   };
+  const error = validateNote(notes, note, now);
+  if (error) return error;
   return {
     notes: [
       note,
@@ -84,9 +130,16 @@ export function applyNoteChange(input: {
   };
 }
 
-export function eligibleNotes(notes: readonly BotNoteMetadata[], projectId: ProjectId | null) {
+export function eligibleNotes(
+  notes: readonly BotNoteMetadata[],
+  projectId: ProjectId | null,
+  now: number,
+) {
   return notes.filter(
-    (note) => note.status === "active" && (note.projectId === null || note.projectId === projectId),
+    (note) =>
+      note.status === "active" &&
+      currentAt(note, now) &&
+      (note.projectId === null || note.projectId === projectId),
   );
 }
 

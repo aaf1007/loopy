@@ -328,7 +328,15 @@ export const BotProfile = Schema.Struct({
 });
 export type BotProfile = typeof BotProfile.Type;
 
+export const MAX_BOT_RULES_PER_SCOPE = 4;
+export const MAX_BOT_RULE_LENGTH = 600;
+const noteOptions = {
+  use: Schema.optionalKey(Schema.Literals(["always", "relevant"])),
+  aliases: Schema.optionalKey(Schema.Array(Label).check(Schema.isMaxLength(6))),
+  expiresAt: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
+};
 export const BotNoteMetadata = Schema.Struct({
+  ...noteOptions,
   id: Id,
   version: Id,
   projectId: Schema.NullOr(ProjectId),
@@ -465,6 +473,7 @@ export const BotGet = Schema.Struct({ id: Id });
 export const BotMemoryChange = Schema.Union([
   Schema.Struct({
     action: Schema.Literal("remember"),
+    ...noteOptions,
     version: Schema.optionalKey(Id),
     text: NoteText,
     projectId: Schema.NullOr(ProjectId),
