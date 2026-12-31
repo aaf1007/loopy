@@ -41,10 +41,7 @@ export const make = Effect.gen(function* () {
   const providers = yield* ProviderRegistry;
   const dev = (yield* Config.ServerConfig).devUrl !== undefined;
 
-  const scope = Effect.fn("RepairAuthority.scope")(function* (
-    origin: FixOrigin,
-    projectId: ProjectId,
-  ) {
+  const readProject = Effect.fn("RepairAuthority.project")(function* (projectId: ProjectId) {
     const project = Option.getOrNull(yield* projects.get(projectId));
     if (
       !project ||
@@ -53,6 +50,14 @@ export const make = Effect.gen(function* () {
       (yield* folders.isScratchProject(projectId))
     )
       return yield* denied();
+    return { workspaceRoot: project.workspaceRoot, projectTitle: project.title };
+  }, Effect.mapError(scopeFailure));
+
+  const scope = Effect.fn("RepairAuthority.scope")(function* (
+    origin: FixOrigin,
+    projectId: ProjectId,
+  ) {
+    const project = yield* readProject(projectId);
     if (origin.kind === "home") yield* bots.requireRevision(origin, "work");
     else if (origin.kind === "thread") {
       const lead = (yield* leads.read).leads.find(
@@ -60,7 +65,7 @@ export const make = Effect.gen(function* () {
       );
       if (!lead || lead.completed || lead.revision !== origin.leadRevision) return yield* denied();
     } else return yield* denied();
-    return { workspaceRoot: project.workspaceRoot, projectTitle: project.title };
+    return project;
   }, Effect.mapError(scopeFailure));
 
   const access = Effect.fn("RepairAuthority.access")(function* (input: RepairProposal) {
@@ -120,6 +125,7 @@ export const make = Effect.gen(function* () {
   });
   return {
     scope,
+    project: readProject,
     access,
     visible,
     conditions: bots.learnedConditions,

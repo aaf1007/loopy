@@ -30,6 +30,7 @@ const job: TeamJob = {
     sourceRevision: null,
     projectTitle: null,
     fingerprint: "b".repeat(64),
+    workspace: "d".repeat(64),
   },
   steps: [{ memberId: member.id, phase: "queued", result: null }],
   phase: "running",

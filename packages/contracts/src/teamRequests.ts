@@ -50,6 +50,7 @@ export type TeamRequest = typeof TeamRequest.Type;
 
 const TeamPlan = Schema.Struct({
   fingerprint: Digest,
+  workspace: Digest,
   leadName: BotAssignmentMember.fields.name,
   host: TrimmedNonEmptyString,
   projectTitle: Schema.NullOr(TrimmedNonEmptyString),
