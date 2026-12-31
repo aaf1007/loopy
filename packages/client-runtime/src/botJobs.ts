@@ -17,6 +17,7 @@ import {
   type MorningItem,
   type MorningReview,
   type ProjectWatch,
+  type WeekdayPlan,
   type RepairItem,
 } from "@t3tools/contracts";
 
@@ -190,6 +191,33 @@ export function briefSourcesFor(
       (source) => source.sample || (source.botIds ? source.botIds.includes(botId) : !scoped),
     ) ?? []
   );
+}
+
+type WeekdaySource = WeekdayPlan["sources"][number];
+
+export function weekdayChoices(access: BriefAccess | null, botId: string) {
+  if (!access?.google || access.google.unavailable) return [];
+  return briefSourcesFor(access, { botId, scoped: true })
+    .filter((item) => !item.sample)
+    .map(({ key, kind, account, revision, readGrants }) => {
+      const grant = readGrants?.find((g) => g.id === botId)?.version;
+      const ref: WeekdaySource = { key, kind, revision, ...(grant && { grant }) };
+      return { account, ref };
+    })
+    .sort((a, b) => Number(a.ref.kind === "calendar") - Number(b.ref.kind === "calendar"));
+}
+
+export function sameWeekdaySource(a: WeekdaySource, b: WeekdaySource) {
+  return a.key === b.key && a.kind === b.kind && a.revision === b.revision && a.grant === b.grant;
+}
+
+export function weekdayTime(hour: WeekdayPlan["hour"]) {
+  // A chosen wall-clock hour is independent of the viewing device's time zone.
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(hour * 3_600_000);
 }
 
 export type GmailAccount = Pick<GmailReview, "from" | "key" | "version"> & GmailPermissions;

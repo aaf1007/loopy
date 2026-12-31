@@ -3,6 +3,9 @@ import {
   attentionFor,
   botGroups,
   briefSourcesFor,
+  weekdayChoices,
+  sameWeekdaySource,
+  weekdayTime,
   gmailFor,
   canDeliver,
   chatIdentity,
@@ -244,3 +247,46 @@ it.each([
     expect(briefSourcesFor(access, { botId, scoped }).map((item) => item.key)).toEqual(expected);
   },
 );
+
+it("binds a weekday selection to a single continuous bot grant without copying send access", () => {
+  const source = {
+    key: "mail",
+    account: "sam@example.test",
+    label: "Gmail",
+    sample: false,
+    kind: "mail",
+    revision: 1,
+    botIds: ["loopy"],
+    mail: [{ id: "loopy", send: true, saveDraft: true }],
+    readGrants: [{ id: "loopy", version: "one" }],
+  } as const;
+  const access = {
+    version: "one",
+    unavailable: false,
+    google: { version: "one", unavailable: false },
+    sources: [
+      { ...source, key: "calendar", kind: "calendar" as const, readGrants: [] },
+      source,
+      { ...source, sample: true, key: "test" },
+    ],
+  };
+  const choices = weekdayChoices(access, "loopy");
+  expect(choices).toEqual([
+    { account: source.account, ref: { key: "mail", kind: "mail", revision: 1, grant: "one" } },
+    { account: source.account, ref: { key: "calendar", kind: "calendar", revision: 1 } },
+  ]);
+  expect(weekdayChoices(access, "bolt")).toEqual([]);
+  expect(
+    weekdayChoices({ ...access, google: { ...access.google, unavailable: true } }, "loopy"),
+  ).toEqual([]);
+  const mail = choices[0]!.ref;
+  expect(sameWeekdaySource(mail, { ...mail, grant: "new" })).toBe(false);
+  expect(sameWeekdaySource(mail, { ...mail })).toBe(true);
+  expect(weekdayTime(8)).toBe(
+    new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    }).format(Date.parse("2026-12-31T08:00:00Z")),
+  );
+});
