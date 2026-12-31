@@ -13,20 +13,20 @@ import { useBotWrite, useOpenBotHome } from "./useBots";
 
 export function CreateAssistant({
   environmentId,
-  initialCoding,
+  agent,
   close,
 }: {
   environmentId: EnvironmentId;
-  initialCoding: boolean;
+  agent: { name: string } | undefined;
   close: () => void;
 }) {
   const gt = useGT();
   const write = useBotWrite(environmentId);
   const openHome = useOpenBotHome(environmentId);
   const target = useAgentProject(environmentId);
-  const [coding, setCoding] = useState(initialCoding);
+  const [coding, setCoding] = useState(!!agent);
   const [projectStep, setProjectStep] = useState(false);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(agent?.name ?? "");
   const [soul, setSoul] = useState("");
   const [appearance, setAppearance] = useState<Appearance>();
   const [opening, setOpening] = useState(false);
@@ -74,7 +74,9 @@ export function CreateAssistant({
       }}
     >
       <DialogPopup variant="messenger" initialFocus={false}>
-        <DialogTitle>{projectStep ? gt("Choose a project") : gt("Create")}</DialogTitle>
+        <DialogTitle>
+          {projectStep ? gt("Choose a project") : agent ? gt("Create coding agent") : gt("Create")}
+        </DialogTitle>
         <form
           className="messenger-dialog-body"
           onSubmit={(event) => {
@@ -104,32 +106,34 @@ export function CreateAssistant({
               </div>
             ) : (
               <div className="messenger-creation">
-                <div
-                  className="messenger-segments"
-                  role="group"
-                  aria-label={gt("New bot or agent")}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={!coding}
-                    onClick={() => {
-                      write.reset();
-                      setCoding(false);
-                    }}
+                {!agent && (
+                  <div
+                    className="messenger-segments"
+                    role="group"
+                    aria-label={gt("New bot or agent")}
                   >
-                    {gt("Bot")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={coding}
-                    onClick={() => {
-                      write.reset();
-                      setCoding(true);
-                    }}
-                  >
-                    {gt("Coding agent")}
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      aria-pressed={!coding}
+                      onClick={() => {
+                        write.reset();
+                        setCoding(false);
+                      }}
+                    >
+                      {gt("Bot")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={coding}
+                      onClick={() => {
+                        write.reset();
+                        setCoding(true);
+                      }}
+                    >
+                      {gt("Coding agent")}
+                    </button>
+                  </div>
+                )}
                 <p className="messenger-note text-center">
                   {coding
                     ? gt("Work on code in one or more project chats.")

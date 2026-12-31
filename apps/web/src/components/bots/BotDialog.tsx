@@ -95,11 +95,7 @@ export default function BotDialog({ target: requested, close }: Props) {
     host.environment.capabilities.botProjectChats
   )
     return (
-      <CreateAssistant
-        environmentId={environmentId}
-        close={close}
-        initialCoding={!!target.createAgent}
-      />
+      <CreateAssistant environmentId={environmentId} close={close} agent={target.createAgent} />
     );
   return (
     <Dialog

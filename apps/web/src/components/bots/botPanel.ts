@@ -35,7 +35,7 @@ export type BotPanel = {
   environmentId: EnvironmentId;
   botId?: string;
   newChatFor?: string;
-  createAgent?: boolean;
+  createAgent?: { name: string };
   teamFor?: string;
   memberOf?: string;
   docked?: boolean;
@@ -68,9 +68,9 @@ export const botPanelAtom = Atom.make<BotPanel | null>(null).pipe(Atom.withLabel
 
 export function startCodingProject(environmentId: EnvironmentId, directory: BotDirectory) {
   const agent = directory.bots.find((bot) => bot.enabled && isCodingAgent(bot));
-  openBotPanel(
-    agent ? { environmentId, newChatFor: agent.id } : { environmentId, createAgent: true },
-  );
+  if (agent) return openBotPanel({ environmentId, newChatFor: agent.id });
+  const taken = directory.bots.some((bot) => bot.name.toLowerCase() === "bolt");
+  openBotPanel({ environmentId, createAgent: { name: taken ? "" : "Bolt" } });
 }
 
 export function openBotPanel(target: BotPanel | null): void {

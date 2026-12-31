@@ -630,9 +630,10 @@ it("opens the compact project workspace from a coding chat and restores the head
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
 
-it.each([true, false])(
-  "starts a coding project outside personal chat with an existing agent = %s",
-  async (enabled) => {
+it.each(["enabled", "disabled", "absent"])(
+  "starts a coding project outside personal chat when Bolt is %s",
+  async (state) => {
+    const enabled = state === "enabled";
     const agent = {
       ...scout(null),
       id: "5eaa16c9-aa62-4918-8352-248e53024fe7",
@@ -641,7 +642,10 @@ it.each([true, false])(
       enabled,
     };
     using _environment = installFakeEnvironment([home, projectWork], {
-      bots: { bots: [scout(home.id), agent], connectors: [] },
+      bots: {
+        bots: state === "absent" ? [scout(home.id)] : [scout(home.id), agent],
+        connectors: [],
+      },
       botProjectChats: true,
     });
     await using app = await renderApp(homePath);
@@ -653,9 +657,14 @@ it.each([true, false])(
       await expect.element(dialog.getByRole("heading", { name: "New chat" })).toBeVisible();
     } else {
       await expect
-        .element(dialog.getByRole("button", { name: "Coding agent" }))
-        .toHaveAttribute("aria-pressed", "true");
-      await expect.element(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("");
+        .element(dialog.getByRole("heading", { name: "Create coding agent" }))
+        .toBeVisible();
+      await expect
+        .element(dialog.getByRole("group", { name: "New bot or agent" }))
+        .not.toBeInTheDocument();
+      await expect
+        .element(dialog.getByRole("textbox", { name: "Name" }))
+        .toHaveValue(state === "absent" ? "Bolt" : "");
     }
     await userEvent.keyboard("{Escape}");
     expect(app.router.state.location.pathname).toBe(homePath);
@@ -1504,6 +1513,49 @@ it("opens Home from an empty scratch draft and still recovers a missing draft li
   await expect.element(chooseBot).toBeVisible();
   expect(app.router.state.location.pathname).not.toBe(blank);
 });
+
+it.each(["typed", "attached"])(
+  "keeps %s private material unsent when using a starter",
+  async (kind) => {
+    using _environment = installFakeEnvironment([], {
+      bots: directory(null),
+      botProjectChats: true,
+    });
+    const store = useComposerDraftStore.getState();
+    using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(store, true) };
+    useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+    const id = DraftId.make("first-week");
+    store.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, SCRATCH_PROJECT_ID), id, {
+      threadId: ThreadId.make("first-week-draft"),
+      bot: { id: BOT_ID, home: true },
+    });
+    if (kind === "typed") store.setPrompt(id, "Private plans.");
+    else {
+      const png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+      const file = new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "private.png", {
+        type: "image/png",
+      });
+      store.addImage(id, {
+        id: "private",
+        name: file.name,
+        type: "image",
+        file,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        previewUrl: "data:image/png;base64," + png,
+      });
+    }
+    await using app = await renderApp(`/draft/${id}`);
+    await page.getByRole("button", { name: "Help me plan my week" }).click();
+    const prompt =
+      kind === "typed" ? "Private plans. Help me plan my week" : "Help me plan my week";
+    await expect.element(page.getByTestId("composer-editor")).toHaveTextContent(prompt);
+    if (kind === "attached") expect(store.getComposerDraft(id)?.images[0]?.id).toBe("private");
+    expect(app.router.state.location.pathname).toBe(`/draft/${id}`);
+    expect(dispatchedCommands()).toHaveLength(0);
+  },
+);
 
 it("keeps an unsent Home draft behind its bot across a reload", async () => {
   using _environment = installFakeEnvironment([], {
