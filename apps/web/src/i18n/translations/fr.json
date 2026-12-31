@@ -14564,5 +14564,10 @@
   "f055deee6e35f2db": "Demander avant chaque action",
   "4fd0f2b09287fd15": "Les modifications s’appliquent à toutes les discussions avec {name}.",
   "843e62b361f67817": "Seul {name} obtient cet accès. Les autres bots ont besoin de leur propre autorisation.",
-  "ae0ade056beeee40": "Retirer l’accès à {name}"
+  "ae0ade056beeee40": "Retirer l’accès à {name}",
+  "500021a7ea2e3f81": "Enregistrer dans Gmail",
+  "9e2b80d5721fc87e": "Objet",
+  "8c3df496d952745d": "L’accès a changé. Vérifiez le compte et relisez le brouillon.",
+  "20085f3509631df2": "Vous pourrez relire le message avant l’envoi.",
+  "d85a8e194c0ac5b1": "Vous pourrez relire le brouillon avant de l’enregistrer dans Gmail."
 }

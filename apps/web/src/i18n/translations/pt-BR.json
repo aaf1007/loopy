@@ -14564,5 +14564,10 @@
   "f055deee6e35f2db": "Perguntar antes de cada ação",
   "4fd0f2b09287fd15": "As alterações se aplicam a todas as conversas com {name}.",
   "843e62b361f67817": "Só {name} recebe este acesso. Outros bots precisam de permissão própria.",
-  "ae0ade056beeee40": "Remover o acesso de {name}"
+  "ae0ade056beeee40": "Remover o acesso de {name}",
+  "500021a7ea2e3f81": "Salvar no Gmail",
+  "9e2b80d5721fc87e": "Assunto",
+  "8c3df496d952745d": "O acesso mudou. Confira a conta e revise o rascunho novamente.",
+  "20085f3509631df2": "Você poderá revisar mais uma vez antes de enviar.",
+  "d85a8e194c0ac5b1": "Você poderá revisar mais uma vez antes de salvar no Gmail."
 }

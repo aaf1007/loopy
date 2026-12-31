@@ -14564,5 +14564,10 @@
   "f055deee6e35f2db": "Vor jeder Aktion fragen",
   "4fd0f2b09287fd15": "Änderungen gelten für alle Chats mit {name}.",
   "843e62b361f67817": "Nur {name} erhält Zugriff. Andere Bots benötigen eine eigene Freigabe.",
-  "ae0ade056beeee40": "Zugriff für {name} entziehen"
+  "ae0ade056beeee40": "Zugriff für {name} entziehen",
+  "500021a7ea2e3f81": "In Gmail speichern",
+  "9e2b80d5721fc87e": "Betreff",
+  "8c3df496d952745d": "Der Zugriff hat sich geändert. Prüfe das Konto und den Entwurf erneut.",
+  "20085f3509631df2": "Vor dem Senden kannst du die Nachricht noch einmal prüfen.",
+  "d85a8e194c0ac5b1": "Vor dem Speichern in Gmail kannst du den Entwurf noch einmal prüfen."
 }

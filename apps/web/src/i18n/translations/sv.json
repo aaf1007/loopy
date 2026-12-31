@@ -14571,5 +14571,10 @@
   "f055deee6e35f2db": "Fråga före varje åtgärd",
   "4fd0f2b09287fd15": "Ändringarna gäller alla chattar med {name}.",
   "843e62b361f67817": "Bara {name} får åtkomst. Andra bottar behöver eget tillstånd.",
-  "ae0ade056beeee40": "Ta bort åtkomst för {name}"
+  "ae0ade056beeee40": "Ta bort åtkomst för {name}",
+  "500021a7ea2e3f81": "Spara i Gmail",
+  "9e2b80d5721fc87e": "Ämne",
+  "8c3df496d952745d": "Åtkomsten har ändrats. Kontrollera kontot och granska utkastet igen.",
+  "20085f3509631df2": "Du kan granska meddelandet igen innan du skickar det.",
+  "d85a8e194c0ac5b1": "Du kan granska utkastet igen innan du sparar det i Gmail."
 }

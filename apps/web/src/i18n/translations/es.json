@@ -14559,5 +14559,10 @@
   "f055deee6e35f2db": "Preguntar antes de cada acción",
   "4fd0f2b09287fd15": "Los cambios se aplican a todos los chats con {name}.",
   "843e62b361f67817": "Solo {name} tendrá acceso. Los demás bots necesitan su propio permiso.",
-  "ae0ade056beeee40": "Quitar el acceso a {name}"
+  "ae0ade056beeee40": "Quitar el acceso a {name}",
+  "500021a7ea2e3f81": "Guardar en Gmail",
+  "9e2b80d5721fc87e": "Asunto",
+  "8c3df496d952745d": "El acceso cambió. Comprueba la cuenta y vuelve a revisar el borrador.",
+  "20085f3509631df2": "Podrás revisar el mensaje de nuevo antes de enviarlo.",
+  "d85a8e194c0ac5b1": "Podrás revisar el borrador de nuevo antes de guardarlo en Gmail."
 }

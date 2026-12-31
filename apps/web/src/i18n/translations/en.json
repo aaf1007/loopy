@@ -14573,5 +14573,10 @@
   "f055deee6e35f2db": "Ask before every action",
   "4fd0f2b09287fd15": "Changes apply to all chats with {name}.",
   "843e62b361f67817": "Only {name} receives this access. Other bots need their own permission.",
-  "ae0ade056beeee40": "Remove access for {name}"
+  "ae0ade056beeee40": "Remove access for {name}",
+  "500021a7ea2e3f81": "Save in Gmail",
+  "9e2b80d5721fc87e": "Subject",
+  "8c3df496d952745d": "Access changed. Check the account and review again.",
+  "20085f3509631df2": "You can review once more before sending.",
+  "d85a8e194c0ac5b1": "You can review once more before saving to Gmail."
 }
