@@ -36,7 +36,7 @@ function concise(text: string | undefined, limit: number) {
   );
 }
 
-function userRequest(message: Message) {
+export function userRequest(message: Message) {
   return (
     message.role === "user" &&
     message.createdBy === "user" &&

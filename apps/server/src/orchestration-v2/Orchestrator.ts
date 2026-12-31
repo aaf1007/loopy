@@ -215,6 +215,7 @@ import { codingLead, planCodingSession } from "./CodingSession.ts";
 import { completedAssignment, pausedAssignment } from "../bots/AssignmentCheck.ts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { BotService } from "../bots/BotService.ts";
+import { userRequest } from "../bots/SessionBrief.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
@@ -17749,11 +17750,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const threadId = stored.event.threadId;
       const run = stored.event.payload;
       if (run.botSession && run.status === "completed" && !(yield* awaitsCheckpointCapture(run))) {
-        yield* threadDispatch
+        const projection = yield* threadDispatch
           .withLock(
             threadId,
             readCommandProjection(threadId).pipe(
-              Effect.flatMap((projection) =>
+              Effect.tap((projection) =>
                 recordSession(projection, { kind: "completed", sourceRunId: run.id }),
               ),
             ),
@@ -17766,6 +17767,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               }),
             ),
           );
+        if (
+          projection &&
+          Option.isSome(bots) &&
+          codingLead(projection.thread) === run.botSession.leadId
+        ) {
+          const prompt = projection.messages.find((message) => message.id === run.userMessageId);
+          if (
+            prompt &&
+            (prompt.creationSource === "web" || prompt.creationSource === "mobile") &&
+            userRequest(prompt)
+          )
+            yield* bots.value.observePractice(projection.thread, run.id).pipe(
+              Effect.catchCause(() =>
+                Effect.logWarning("Skipped a project memory suggestion", {
+                  threadId,
+                  runId: run.id,
+                }),
+              ),
+            );
+        }
       }
       if (run.delegatedCompletion?.delivery && !isLiveRun(run)) {
         yield* threadDispatch

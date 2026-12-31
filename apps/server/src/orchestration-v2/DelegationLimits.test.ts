@@ -30,6 +30,7 @@ import {
   ProviderInstanceId,
   RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
@@ -1423,5 +1424,110 @@ it.effect("rechecks a disabled coding lead when saving a coding session", () =>
     yield* bots.write({ ...lead, type: "enable", enabled: false });
     assert.equal((yield* Effect.flip(botSession({ ...request, text: "Stale" }))).code, "disabled");
     assert.deepEqual(yield* snapshot(), before);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
+it.effect("reviews a repeated coding workflow before using it on the next request", () =>
+  Effect.gen(function* () {
+    const bots = yield* Bots.BotService;
+    const engine = yield* Orchestrator.OrchestratorV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const lead = yield* bots.write({
+      type: "create",
+      profile: {
+        name: "Bolt",
+        avatar: "Bolt",
+        enabled: true,
+        soul: "Lead.",
+        kind: "coding",
+        memoryMode: "ask",
+        grants: [],
+        modelSelection: null,
+      },
+    });
+    const projectId = ProjectId.make("project:delegation-limits");
+    const start = Effect.fnUntraced(function* (name: string) {
+      const threadId = yield* startParent(name, undefined, { ...lead, projectId, home: false });
+      const { thread, runs } = yield* engine.getThreadProjection(threadId);
+      const run = runs[0]!;
+      const input = yield* bots.prepareTurn({
+        thread,
+        runId: run.id,
+        query: "Update the banner",
+        driver: "codex",
+      });
+      return { threadId, run, input };
+    });
+    for (const name of ["title", "caption", "footer"]) {
+      const { threadId, run } = yield* start(name);
+      const now = yield* DateTime.now;
+      const common = { threadId, runId: run.id };
+      const event = { ...common, occurredAt: now, providerInstanceId: instanceId };
+      const item = {
+        ...common,
+        nodeId: null,
+        providerThreadId: run.providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        status: "completed" as const,
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+      };
+      yield* sink.write({
+        events: [
+          {
+            ...event,
+            id: EventId.make("edit:" + name),
+            type: "turn-item.updated",
+            payload: {
+              ...item,
+              id: TurnItemId.make("patch:" + name),
+              type: "file_change",
+              fileName: "view.tsx",
+              ordinal: 2,
+            },
+          },
+          {
+            ...event,
+            id: EventId.make("test:" + name),
+            type: "turn-item.updated",
+            payload: {
+              ...item,
+              id: TurnItemId.make("pass:" + name),
+              type: "command_execution",
+              input: "vp test run view",
+              ordinal: 3,
+              exitCode: 0,
+              output: "Tests 4 passed (4)\nStart at 12:00:00\nDuration 1.2s",
+            },
+          },
+          {
+            ...event,
+            id: EventId.make("end:" + name),
+            type: "run.updated",
+            payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+          },
+        ],
+      });
+    }
+    yield* bots.subscribe.pipe(
+      Stream.filter((directory) => directory.bots.some((b) => b.pending === 1)),
+      Stream.runHead,
+    );
+    const { notes, revision } = yield* bots.get(lead.id);
+    const note = notes[0]!;
+    assert.equal(note.procedure?.runner, "Vitest");
+    assert.notInclude((yield* start("pending")).input, note.text);
+    const text = "Check changed components with Vitest, then inspect the layout.";
+    yield* bots.write({
+      type: "memory",
+      id: lead.id,
+      revision,
+      change: { action: "remember", version: note.version, text, sourceThreadId: null, projectId },
+    });
+    assert.include((yield* start("approved")).input, text);
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
