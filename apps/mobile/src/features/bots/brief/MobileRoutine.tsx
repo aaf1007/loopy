@@ -281,6 +281,7 @@ function Editor({ environmentId, snapshot, close, onRefresh }: Props & { close: 
         )}
         {active && (
           <Button
+            tone={unchanged ? "contrast" : "secondary"}
             label={gt("Pause")}
             disabled={disabled}
             onPress={() => void save({ action: "pause", id: bot.id, version: plan.version })}
@@ -289,7 +290,8 @@ function Editor({ environmentId, snapshot, close, onRefresh }: Props & { close: 
         {plan && (
           <Button
             label={gt("Remove")}
-            tone="outline"
+            tone="text"
+            size="inline"
             disabled={disabled}
             onPress={() =>
               Dialog.confirm({

@@ -75,10 +75,16 @@ export function MobileWeekdayPost({
       {state === "failed" && <Text>{gt("Could not read the selected sources.")}</Text>}
       {state !== "running" && (
         <Actions>
-          <Button label={gt("Review sources")} disabled={pending} onPress={onReview} />
+          <Button
+            tone="contrast"
+            label={gt("Review sources")}
+            disabled={pending}
+            onPress={onReview}
+          />
           <Button
             label={gt("Dismiss")}
-            tone="outline"
+            tone="text"
+            size="inline"
             disabled={pending}
             onPress={() => void dismiss()}
           />
