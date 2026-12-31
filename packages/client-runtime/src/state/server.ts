@@ -2093,6 +2093,15 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:write",
       tag: WS_METHODS.botsWrite,
     }),
+    botsSideFeed: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:bots:sideFeed",
+      tag: WS_METHODS.botsSideFeed,
+      idleTtlMs: 0,
+    }),
+    botsSidePost: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:sidePost",
+      tag: WS_METHODS.botsSidePost,
+    }),
     botsLastTurn: createEnvironmentRpcQueryAtomFamily(runtime, {
       staleTimeMs: 0,
       label: "environment-data:bots:lastturn",

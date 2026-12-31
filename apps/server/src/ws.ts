@@ -154,6 +154,8 @@ import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
 import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
 import * as SideHistory from "./bots/SideHistory.ts";
+import * as AssignmentChats from "./bots/AssignmentChats.ts";
+import { TextGeneration } from "./textGeneration/TextGeneration.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
 import * as StudioRuns from "./project/StudioRuns.ts";
 import * as StudioAutomations from "./project/StudioAutomations.ts";
@@ -1482,6 +1484,8 @@ const watchUnavailable = () =>
   new BotError({ code: "unsupported", message: "Assignments are unavailable." });
 const repairUnavailable = () =>
   new BotError({ code: "unsupported", message: "This host cannot start project repairs." });
+const sideUnavailable = () =>
+  new BotError({ code: "unsupported", message: "Side chats are unavailable on this host." });
 const learnedUnavailable = () =>
   new BotError({ code: "unsupported", message: "This host cannot save reusable checks." });
 
@@ -1497,6 +1501,7 @@ export const layerWsRpc = (
   google?: GoogleBrief.Service,
   watches?: Effect.Success<ReturnType<typeof ProjectWatches.make>>,
   learned?: Effect.Success<ReturnType<typeof LearnedChecks.make>>,
+  sideChats?: ReturnType<typeof AssignmentChats.make>,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -2503,6 +2508,10 @@ export const layerWsRpc = (
         [WS_METHODS.botsGetConnector]: ({ id }) => bots.getConnector(id),
         [WS_METHODS.botsTestConnector]: (input) => bots.testConnector(input),
         [WS_METHODS.botsWrite]: (input) => bots.write(input),
+        [WS_METHODS.botsSideFeed]: (target) =>
+          sideChats?.observe(target) ?? Stream.fail(sideUnavailable()),
+        [WS_METHODS.botsSidePost]: ({ target, input }) =>
+          sideChats?.post(target, input) ?? Effect.fail(sideUnavailable()),
         [WS_METHODS.botsLastTurn]: ({ threadId }) => bots.lastTurn(threadId),
         [WS_METHODS.workflowBatchPreview]: (input) => batches.preview(input, workflowPermissions),
         [WS_METHODS.workflowBatchStart]: (input) => batches.start(input, workflowPermissions),
@@ -3932,6 +3941,13 @@ export const layer = Layer.unwrap(
     const authority = yield* RepairAuthority.make;
     const sideHistory = yield* SideHistory.make;
     yield* sideHistory.recover.pipe(Effect.orDie);
+    const sideChats = AssignmentChats.make({
+      engine: yield* Orchestrator.OrchestratorV2,
+      bots: yield* BotService,
+      history: sideHistory,
+      settings: (yield* ServerSettings.ServerSettingsService).getSettings,
+      generation: yield* TextGeneration,
+    });
     const watches = yield* ProjectWatches.make({ checks, authority, brief: yield* BotBrief.make });
     const repairs = yield* ProjectRepairs.make({
       checks,
@@ -4024,6 +4040,7 @@ export const layer = Layer.unwrap(
               googleBrief,
               watches,
               learned,
+              sideChats,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

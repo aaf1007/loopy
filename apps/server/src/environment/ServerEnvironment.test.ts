@@ -121,6 +121,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
           botProjectChats: true,
           botTeams: true,
           botDelegationPolicy: true,
+          botSideChats: true,
           settledWorktreeCleanup: true,
           storageCleanupRun: true,
           projectWorktreeCleanup: true,

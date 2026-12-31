@@ -24,6 +24,7 @@ import {
   AuthTerminalOperateScope,
   CommandId,
   MessageId,
+  NodeId,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
   WS_METHODS,
@@ -1083,6 +1084,62 @@ it.effect.each([
       requiredPermission: missing,
     });
   }),
+);
+
+it.effect(
+  "limits side transcripts and questions to operators who manage bots and can read threads",
+  () =>
+    Effect.gen(function* () {
+      const methods = [WS_METHODS.botsSidePost, WS_METHODS.botsSideFeed] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof methods)[number]> =>
+            !(methods as readonly string[]).includes(tag),
+        ),
+      );
+      const target = {
+        threadId: ThreadId.make("main"),
+        taskId: NodeId.make("verify"),
+        childThreadId: ThreadId.make("child"),
+        runId: RunId.make("active"),
+        assignment: {
+          lead: { id: "48537038-fc9f-4c29-ad44-2a8dd42738d0", revision: 1 },
+          projectId: ProjectId.make("project"),
+          sourceRevision: "b".repeat(40),
+          automatic: true,
+        },
+      };
+      const input = {
+        id: "a5ecf05b-b19c-4202-9dd6-22b577d504fc",
+        action: "ask" as const,
+        text: "What did you find?",
+      };
+      const row = { ...input, sentAt: "2026-12-31T00:00:00.000Z", reply: null };
+      const handlers = Layer.merge(
+        group.toLayerHandler(WS_METHODS.botsSidePost, () => Effect.succeed(row)),
+        group.toLayerHandler(WS_METHODS.botsSideFeed, () => Stream.succeed([row])),
+      );
+      const required = [
+        AuthProvidersManageScope,
+        AuthOrchestrationReadScope,
+        AuthOrchestrationOperateScope,
+      ];
+      for (const missing of [...required, null]) {
+        const scopes = required.filter((value) => value !== missing);
+        const client = yield* RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+        const feed = client[WS_METHODS.botsSideFeed](target).pipe(Stream.runCollect);
+        const post = client[WS_METHODS.botsSidePost]({ target, input });
+        if (missing === null) {
+          expect(yield* post).toEqual(row);
+          expect(yield* feed).toEqual([[row]]);
+        } else {
+          expect(yield* post.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
+          expect(yield* feed.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
+        }
+      }
+    }),
 );
 
 it.effect("keeps Lead records private and requires both thread grants for changes", () =>

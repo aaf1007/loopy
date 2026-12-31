@@ -111,6 +111,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsBriefGoogle]: AuthProvidersManageScope,
   [WS_METHODS.botsBrief]: AuthOrchestrationReadScope,
   [WS_METHODS.botsWrite]: AuthProvidersManageScope,
+  [WS_METHODS.botsSideFeed]: AuthProvidersManageScope,
+  [WS_METHODS.botsSidePost]: AuthProvidersManageScope,
   [WS_METHODS.workflowBatchPreview]: AuthOrchestrationOperateScope,
   [WS_METHODS.workflowBatchStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.workflowBatchRetry]: AuthOrchestrationOperateScope,
@@ -184,6 +186,8 @@ export function clientRpcRequiredScopes(
     ];
   }
   if (
+    method === WS_METHODS.botsSideFeed ||
+    method === WS_METHODS.botsSidePost ||
     method === WS_METHODS.botsBriefAccess ||
     method === WS_METHODS.botsBriefApps ||
     method === WS_METHODS.botsBriefDraft ||

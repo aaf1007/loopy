@@ -24,6 +24,9 @@ import { LearnedCheckAction, LearnedCheckReceipt, LearnedChecks } from "./learne
 import { BotBriefInput, BotBriefResult } from "./botBrief.ts";
 import { ThreadLeadWrite, ThreadLeadSnapshot, ThreadLeadError } from "./threadLeads.ts";
 import {
+  AssignmentChat,
+  SideInput,
+  SideExchange,
   BotConnector,
   BotConnectorTest,
   BotDirectory,
@@ -769,6 +772,8 @@ export const WS_METHODS = {
   botsTestConnector: "bots.testConnector",
   botsWrite: "bots.write",
   botsLastTurn: "bots.lastTurn",
+  botsSideFeed: "bots.sideFeed",
+  botsSidePost: "bots.sidePost",
   studioList: "studio.list",
   studioGet: "studio.get",
   studioAsk: "studio.ask",
@@ -2731,6 +2736,17 @@ const WsBotsWriteRpc = Rpc.make(WS_METHODS.botsWrite, {
   success: BotWriteResult,
   error: BotRpcError,
 });
+const WsBotsSideFeedRpc = Rpc.make(WS_METHODS.botsSideFeed, {
+  payload: AssignmentChat,
+  success: Schema.Array(SideExchange),
+  stream: true,
+  error: BotRpcError,
+});
+const WsBotsSidePostRpc = Rpc.make(WS_METHODS.botsSidePost, {
+  payload: Schema.Struct({ target: AssignmentChat, input: SideInput }),
+  success: SideExchange,
+  error: BotRpcError,
+});
 const WsBotsLastTurnRpc = Rpc.make(WS_METHODS.botsLastTurn, {
   payload: BotTurnQuery,
   success: Schema.NullOr(BotTurnInfo),
@@ -3043,6 +3059,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsTestConnectorRpc,
   WsBotsWriteRpc,
   WsBotsLastTurnRpc,
+  WsBotsSideFeedRpc,
+  WsBotsSidePostRpc,
   WsStudioListRpc,
   WsStudioGetRpc,
   WsStudioAskRpc,
