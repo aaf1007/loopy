@@ -57,7 +57,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         ) : (
           <MessageAuthorHeading>{ctx.speaker}</MessageAuthorHeading>
         )}
-        <div data-thread-find-text="true" className={messageText ? HOME_REPLY_CLASSES : undefined}>
+        <div
+          data-thread-find-text="true"
+          data-chat-reply={!!messageText || undefined}
+          className={messageText ? HOME_REPLY_CLASSES : undefined}
+        >
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
@@ -229,6 +233,7 @@ function AssistantMessageMeta({
   return (
     <div
       className={cn(
+        (!projectedItem || projectedItem.item.status === "completed") && "chat-reply-actions",
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
         alwaysVisible
           ? "opacity-100 pointer-fine:in-data-bot-chat:opacity-0 pointer-fine:in-data-bot-chat:focus-within:opacity-100 pointer-fine:in-data-bot-chat:group-hover/assistant:opacity-100"

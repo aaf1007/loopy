@@ -487,3 +487,87 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     display: none;
   }
 }
+
+:root:not([data-chat-width="wide"], [data-chat-width="full"])
+  [data-messenger="shell"]
+  [data-chat-column][data-bot-chat] {
+  --chat-content-max-width: calc(1060px - 2 * var(--chat-pane-gutter));
+}
+[data-messenger="shell"] [data-chat-column][data-bot-chat] {
+  --chat-pane-gutter: clamp(16px, 2.05cqw, 28px);
+  --chat-limit: min(77%, 580px);
+  --chat-size: var(--text-chat);
+  [data-chat-stamp] {
+    font-weight: 460;
+    line-height: 20px;
+    padding-block: 9px 19px;
+    color: var(--chat-faint);
+  }
+  [data-message-role] > div {
+    padding-block: 0 14px;
+  }
+  [data-grouped-next] > div {
+    padding-bottom: 5px;
+  }
+  [data-chat-text],
+  [data-chat-reply] {
+    border-radius: 18px;
+    max-width: var(--chat-limit);
+    padding: 9px 13.5px;
+    .chat-markdown {
+      font-size: var(--chat-size);
+      line-height: 1.37;
+      letter-spacing: -0.005em;
+      color: inherit;
+      text-wrap: pretty;
+    }
+  }
+  [data-chat-text] {
+    --contrast-message-foreground: white;
+    --message-surface: var(--chat-sender);
+    border-end-end-radius: 6px;
+    background: var(--chat-sender);
+    color: white;
+  }
+  [data-chat-reply] {
+    border-end-start-radius: 6px;
+    color: var(--chat-ink);
+    background: var(--chat-tile);
+    &:has(pre, table, video) {
+      max-width: 100%;
+    }
+  }
+  [data-grouped-previous] [data-chat-reply] {
+    border-start-start-radius: 6px;
+  }
+  [data-grouped-previous] [data-chat-text] {
+    border-start-end-radius: 6px;
+  }
+  [data-timeline-row-kind="turn-fold"] > div {
+    padding: 0;
+    border: 0;
+    button[aria-expanded] {
+      font-size: 0.75rem;
+      color: var(--chat-faint);
+    }
+  }
+  @media (pointer: fine) {
+    [data-message-role] > div:has(> [data-chat-reply] + .chat-reply-actions) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 8px;
+      > :first-child:not([data-chat-reply]) {
+        flex-basis: 100%;
+      }
+    }
+  }
+  @container messenger (width < 590px) {
+    .messages-timeline-scroll,
+    .chat-composer-lane {
+      --chat-pane-gutter: 14px;
+      --chat-limit: 87%;
+      --chat-size: 0.875rem;
+    }
+  }
+}

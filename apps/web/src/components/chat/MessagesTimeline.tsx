@@ -171,14 +171,17 @@ function timelineListStateFor(identity: string): {
   };
 }
 
-function HomeTimestamp({ createdAt, format }: { createdAt: string; format: TimestampFormat }) {
+function ChatTimestamp({ createdAt, format }: { createdAt: string; format: TimestampFormat }) {
   const gt = useGT();
   const m = useMessages();
   const now = new Date(`${useNowMinute()}:00Z`);
   const time = formatDayAwareTimestamp(createdAt, format, now.getTime(), undefined, m);
   return (
     <div className="messages-timeline-row-frame">
-      <div className="chat-content-lane pt-1.5 pb-3 text-center text-xs text-muted-foreground sm:pt-2.5 sm:pb-3.5">
+      <div
+        data-chat-stamp
+        className="chat-content-lane pt-1.5 pb-3 text-center text-xs text-muted-foreground sm:pt-2.5 sm:pb-3.5"
+      >
         <time dateTime={createdAt}>
           {new Date(createdAt).toDateString() === now.toDateString()
             ? gt("Today {time}", { time })
@@ -339,6 +342,7 @@ interface MessagesTimelineProps {
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   botHome?: boolean;
+  showChatDate?: boolean;
   speaker?: string;
   conversationLayout?: boolean;
   timestampFormat: TimestampFormat;
@@ -446,6 +450,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   markdownCwd,
   resolvedTheme,
   botHome = false,
+  showChatDate = false,
   speaker = "Loopy",
   conversationLayout = false,
   timestampFormat,
@@ -1298,15 +1303,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
         </div>
       </div>
     );
-  const firstHomeMessage =
-    botHome && firstMessageRow?.kind === "message" ? firstMessageRow : undefined;
+  const datedMessage =
+    (botHome || showChatDate) && firstMessageRow?.kind === "message" ? firstMessageRow : undefined;
   const listHeader = (
     <>
-      {parentThreadLink === null && !firstHomeMessage ? listHeaderLeadingContent : null}
+      {parentThreadLink === null && !datedMessage ? listHeaderLeadingContent : null}
       {historyControls ? <TimelineHistoryControl {...historyControls} /> : null}
       {parentThreadLink !== null ? listHeaderLeadingContent : null}
-      {firstHomeMessage && (
-        <HomeTimestamp createdAt={firstHomeMessage.message.createdAt} format={timestampFormat} />
+      {datedMessage && (
+        <ChatTimestamp createdAt={datedMessage.message.createdAt} format={timestampFormat} />
       )}
     </>
   );
@@ -1787,6 +1792,8 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       data-message-id={
         row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
       }
+      data-grouped-next={(row.kind === "message" && row.groupedWithNext) || undefined}
+      data-grouped-previous={(row.kind === "message" && row.groupedWithPrevious) || undefined}
       data-message-role={row.kind === "message" ? row.message.role : undefined}
     >
       {isWorkLogRow ? (

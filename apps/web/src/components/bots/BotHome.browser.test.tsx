@@ -304,6 +304,9 @@ it("changes bot grouping in Appearance and keeps a hidden chat open", async () =
   expect(document.querySelector("[data-thread-window-bar]")).toBeNull();
   await expect.element(page.getByRole("button", { name: "Bot details" })).toBeVisible();
   expect(document.querySelector("[data-messenger-header]")).not.toBeNull();
+  await expect.element(page.getByText("Answer 0 for bot-home.")).toBeVisible();
+  expect(document.querySelector("[data-chat-stamp] time")).not.toBeNull();
+  expect(document.querySelector("[data-chat-reply]")).not.toBeNull();
   await expect
     .element(sidebar.getByRole("heading", { name: "Coding agents" }))
     .not.toBeInTheDocument();

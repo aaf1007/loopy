@@ -957,6 +957,10 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
+        data-chat-text={
+          (!mediaOnly && !fileCardsOnly && !audioOnly && userMessage.attribution !== "guest") ||
+          undefined
+        }
       >
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
         {mediaAboveText ? null : (

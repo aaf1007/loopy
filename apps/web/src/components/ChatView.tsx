@@ -4150,6 +4150,7 @@ export default function ChatView(props: ChatViewProps) {
                   markdownCwd={gitCwd ?? undefined}
                   resolvedTheme={resolvedTheme}
                   botHome={!!botSelection?.home}
+                  showChatDate={messengerHeader}
                   speaker={identity?.name ?? "Loopy"}
                   conversationLayout={conversationLayout}
                   timestampFormat={timestampFormat}
