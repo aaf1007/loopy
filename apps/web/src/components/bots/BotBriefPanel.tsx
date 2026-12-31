@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   type BriefAccess,
@@ -15,12 +14,11 @@ import { useGT } from "gt-react";
 import { RefreshCwIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useProjects } from "~/state/entities";
-import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useEnvironmentQuery } from "~/state/query";
 import { HiddenReplyNotice, useReplyEdits } from "./BriefReply";
 import { BriefResults } from "./BriefResults";
+import { useBriefAccess } from "./useBriefAccess";
 import { GoogleSources } from "./GoogleSources";
 import { Input } from "../ui/input";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
@@ -42,24 +40,8 @@ type Props = {
 export function BotBriefPanel(props: Props) {
   const gt = useGT();
   const { environmentId } = props;
-  const host = useEnvironment(environmentId);
-  const canRead = useAtomValue(serverEnvironment.botsBrief.permissionAtom(environmentId));
-  const connected = host?.connection.phase === "connected" && host.entry.enabled;
-  const supported = host?.serverConfig?.environment.capabilities.botBrief;
-  const canReadApps = useAtomValue(serverEnvironment.botsBriefApps.permissionAtom(environmentId));
-  const canUseApps = !!(
-    connected &&
-    supported &&
-    canRead &&
-    canReadApps &&
-    host?.serverConfig?.environment.capabilities.briefApps
-  );
-  const canConnect = useAtomValue(serverEnvironment.botsBriefGoogle.permissionAtom(environmentId));
-  const sourceState = useEnvironmentQuery(
-    canUseApps ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
-  );
-  const access =
-    canUseApps && sourceState.isSuccess && !sourceState.error ? sourceState.data : null;
+  const { host, connected, supported, canRead, canUseApps, access, scoped, google, sourceError } =
+    useBriefAccess(environmentId, "brief");
   const edits = useReplyEdits();
   const discard = gt("Discard unsaved replies? Kept replies stay on this host.");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register a discard prompt for panel changes triggered outside the mounted brief
@@ -72,7 +54,7 @@ export function BotBriefPanel(props: Props) {
     shouldBlockFn: async ({ current, next }) =>
       current.pathname !== next.pathname && !(await closeBrief()),
   });
-  if (!connected || !supported || !canRead)
+  if (!host || !connected || !supported || !canRead)
     return (
       <div
         role="status"
@@ -96,9 +78,9 @@ export function BotBriefPanel(props: Props) {
       // Connecting Google must not clear the projects already chosen.
       key={JSON.stringify([access?.sources.filter((source) => source.sample), canUseApps])}
       access={access}
-      scoped={host.serverConfig?.environment.capabilities.botAppAccess === true}
-      google={canConnect && !!host.serverConfig?.environment.capabilities.briefGoogle}
-      sourceError={canUseApps && !!sourceState.error}
+      scoped={scoped}
+      google={google}
+      sourceError={sourceError}
       host={host.label}
       scratchRoot={host.serverConfig?.scratchWorkspaceRoot}
     />

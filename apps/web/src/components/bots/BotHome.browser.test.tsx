@@ -876,7 +876,38 @@ it("opens the agent profile beside its project and flags stale connector grants"
     bots: { bots: [lead], connectors: [{ id, revision: 2, name: "Calendar", type: "http" }] },
     botProjectChats: true,
     botDelegationPolicy: true,
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
   });
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.make({
+      version: "samples",
+      unavailable: false,
+      google: { version: "one", unavailable: false },
+      sources: [
+        {
+          key: "one",
+          revision: 1,
+          kind: "mail" as const,
+          account: "grant@example.invalid",
+          label: "Gmail",
+          sample: false,
+          botIds: [lead.id],
+        },
+        {
+          key: "two",
+          revision: 1,
+          kind: "calendar" as const,
+          account: "other@example.invalid",
+          label: "Another calendar",
+          sample: false,
+          botIds: [],
+        },
+      ],
+    }),
+  );
   using _read = answerRpc(WS_METHODS.botsGet, () => Effect.succeed(profile));
   using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
   await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
@@ -891,6 +922,8 @@ it("opens the agent profile beside its project and flags stale connector grants"
   await expect
     .element(panel.getByRole("paragraph").filter({ hasText: "Review connector access" }))
     .toBeVisible();
+  await expect.element(panel.getByText("grant@example.invalid · Read only")).toBeVisible();
+  await expect.element(panel.getByText(/other@example/)).not.toBeInTheDocument();
   await expect.element(panel.getByText("read_calendar")).not.toBeInTheDocument();
   await expect.element(panel.getByText("No apps connected")).not.toBeInTheDocument();
   await expect

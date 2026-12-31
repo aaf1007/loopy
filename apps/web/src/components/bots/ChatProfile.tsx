@@ -30,6 +30,7 @@ import { ProfileEmpty } from "./ProfileEmpty";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief } from "./botPanel";
 import { closeChatPanel, showChatPanel, type TeamChat } from "./chatDock";
+import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 import { useBotWrite } from "./useBots";
 import { useCanFix } from "./usePrivateFix";
 
@@ -107,6 +108,10 @@ export function ChatProfile({
       const item = connectors.find((app) => app.id === grant.id && app.revision === grant.revision);
       return item ? [{ name: item.name, ...grant }] : [];
     }) ?? [];
+  const { access, sourceError, scoped, canUseApps } = useBriefAccess(environmentId, "profile");
+  const googleSources = googleSourcesFor(access, lead.id);
+  const checking = scoped && canUseApps && !access && !sourceError;
+  const unavailable = sourceError || access?.google?.unavailable;
   const count = profile?.notes.filter(
     (note) => note.status === "active" && (!note.projectId || note.projectId === projectId),
   ).length;
@@ -129,7 +134,7 @@ export function ChatProfile({
     {
       icon: PlugIcon,
       label: gt("Connected apps"),
-      value: grants.length,
+      value: checking || unavailable ? undefined : grants.length + googleSources.length,
       click: () => select("apps"),
     },
   ];
@@ -195,6 +200,21 @@ export function ChatProfile({
                   { name: lead.name },
                 )}
               </p>
+              {googleSources.map((source) => (
+                <div className="profile-card wrap-anywhere" key={source.key}>
+                  <strong>{source.label}</strong>
+                  <div className="messenger-note">
+                    {source.account} · {gt("Read only")}
+                  </div>
+                </div>
+              ))}
+              {(checking || unavailable) && (
+                <p className="messenger-note" role="status">
+                  {checking
+                    ? gt("Checking…")
+                    : gt("Saved Google access could not be read. Check access and connect again.")}
+                </p>
+              )}
               {grants.map((grant) => (
                 <div className="profile-card" key={grant.id}>
                   <strong>{grant.name}</strong>
@@ -204,7 +224,7 @@ export function ChatProfile({
               {grants.length < profile.grants.length && (
                 <p className="messenger-note">{gt("Review connector access")}</p>
               )}
-              {!profile.grants.length && (
+              {!checking && !unavailable && !googleSources.length && !profile.grants.length && (
                 <ProfileEmpty
                   icon={PlugIcon}
                   title={gt("No apps connected")}

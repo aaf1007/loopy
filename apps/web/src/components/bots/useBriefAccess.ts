@@ -1,0 +1,44 @@
+import type { BriefAccess, EnvironmentId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { useEnvironment } from "~/state/environments";
+import { serverEnvironment } from "~/state/server";
+import { useEnvironmentQuery } from "~/state/query";
+
+export function useBriefAccess(environmentId: EnvironmentId, view: "brief" | "profile") {
+  const host = useEnvironment(environmentId);
+  const canRead = useAtomValue(serverEnvironment.botsBrief.permissionAtom(environmentId));
+  const connected = host?.connection.phase === "connected" && host.entry.enabled;
+  const supported = host?.serverConfig?.environment.capabilities.botBrief;
+  const canReadApps = useAtomValue(serverEnvironment.botsBriefApps.permissionAtom(environmentId));
+  const canUseApps = !!(
+    connected &&
+    supported &&
+    canRead &&
+    canReadApps &&
+    host?.serverConfig?.environment.capabilities.briefApps
+  );
+  const canConnect = useAtomValue(serverEnvironment.botsBriefGoogle.permissionAtom(environmentId));
+  const caps = host?.serverConfig?.environment.capabilities;
+  const scoped = caps?.botAppAccess === true;
+  const google = canConnect && !!caps?.briefGoogle;
+  const subscribe = canUseApps && (view === "brief" || scoped);
+  const sourceState = useEnvironmentQuery(
+    subscribe ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
+  );
+  const access = subscribe && sourceState.isSuccess && !sourceState.error ? sourceState.data : null;
+  return {
+    host,
+    connected,
+    supported,
+    canRead,
+    canUseApps,
+    access,
+    scoped,
+    google,
+    sourceError: subscribe && !!sourceState.error,
+  };
+}
+
+export function googleSourcesFor(access: BriefAccess | null, id: string) {
+  return access?.sources.filter((source) => !source.sample && source.botIds?.includes(id)) ?? [];
+}
