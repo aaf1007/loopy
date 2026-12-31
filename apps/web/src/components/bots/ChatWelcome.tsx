@@ -6,6 +6,7 @@ import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ChatBrief, type Preview } from "./ChatBrief";
 import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
+import { LeadActions } from "./TeamFollowUps";
 import { AppMark } from "./AppMark";
 import { openBotPanel, showAppCatalog, startCodingProject } from "./botPanel";
 
@@ -13,6 +14,7 @@ type Props = {
   thread: ScopedThreadRef;
   bot: BotSummary;
   directory: BotDirectory;
+  ask: (() => void) | undefined;
   start: (text: string) => void;
 };
 
@@ -35,6 +37,7 @@ function Welcome({
   thread,
   bot,
   directory,
+  ask,
   start,
   version,
   sources,
@@ -72,6 +75,9 @@ function Welcome({
     return (
       <ChatBrief
         preview={preview}
+        actions={
+          <LeadActions environmentId={environmentId} lead={bot} directory={directory} ask={ask} />
+        }
         back={() => show(null)}
         refresh={() => void check(preview.source)}
       />

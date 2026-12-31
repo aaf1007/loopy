@@ -4452,6 +4452,7 @@ export default function ChatView(props: ChatViewProps) {
                             bot={homeBot}
                             directory={botDirectory}
                             start={startConversation}
+                            ask={team.ask}
                           />
                         ) : messengerAgent && activeProject ? (
                           <BotHomeHeading

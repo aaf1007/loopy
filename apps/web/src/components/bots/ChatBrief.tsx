@@ -2,7 +2,7 @@ import { formatHostTime } from "@t3tools/client-runtime/bot-jobs";
 import type { BriefAppsResult, BriefSource } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useBriefCoverageLabels } from "./useBriefAccess";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { AppMark } from "./AppMark";
@@ -15,10 +15,12 @@ export type Preview = {
 };
 
 export function ChatBrief({
+  actions,
   preview,
   back,
   refresh,
 }: {
+  actions: ReactNode;
   preview: Preview;
   back: () => void;
   refresh: () => void;
@@ -167,6 +169,11 @@ export function ChatBrief({
             </div>
           )}
         </article>
+      )}
+      {mail && entry && (
+        <div data-messenger="work" className="team-calls">
+          {actions}
+        </div>
       )}
     </section>
   );

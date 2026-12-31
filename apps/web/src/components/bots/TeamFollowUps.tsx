@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CornerUpRightIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useEnvironment } from "~/state/environments";
 import { BotAvatar } from "./BotAvatar";
 import { startCodingProject } from "./botPanel";
@@ -16,6 +16,13 @@ import { CodingRequest } from "./CodingRequest";
 import { TeamReplyDraft } from "./TeamReplyDraft";
 import { useCanRepair } from "./useProjectRepairs";
 
+type Lead = {
+  environmentId: EnvironmentId;
+  lead: BotSummary;
+  directory: BotDirectory;
+  ask: (() => void) | undefined;
+};
+
 export function TeamFollowUps({
   environmentId,
   job,
@@ -23,13 +30,37 @@ export function TeamFollowUps({
   directory,
   latest,
   ask,
-}: {
-  environmentId: EnvironmentId;
-  job: TeamJob;
-  lead: BotSummary;
-  directory: BotDirectory;
-  latest: boolean;
-  ask: () => void;
+}: Lead & { job: TeamJob; latest: boolean }) {
+  const coding = job.plan.members.find((member) => member.kind === "coding");
+  const actions = latest && (
+    <LeadActions
+      environmentId={environmentId}
+      lead={lead}
+      directory={directory}
+      ask={job.replyDraft ? undefined : ask}
+      initial={{
+        projectId: job.request.projectId,
+        task: job.request.briefs.find((brief) => brief.member.id === coding?.id)?.text ?? "",
+      }}
+    />
+  );
+  return (
+    <div className="team-calls" data-messenger="work">
+      {!job.replyDraft && actions}
+      <TeamReplyDraft environmentId={environmentId} job={job} lead={lead} />
+      {job.replyDraft && actions}
+    </div>
+  );
+}
+
+export function LeadActions({
+  environmentId,
+  lead,
+  directory,
+  ask,
+  initial,
+}: Lead & {
+  initial?: ComponentProps<typeof CodingRequest>["initial"];
 }) {
   const gt = useGT();
   const canRepair = useCanRepair(environmentId);
@@ -40,7 +71,7 @@ export function TeamFollowUps({
   const agents = directory.bots.filter(
     (bot) => bot.id !== lead.id && bot.enabled && isCodingAgent(bot),
   );
-  const showHandoff = latest && projects && (canRepair || !agents.length);
+  const showHandoff = projects && (canRepair || !agents.length);
   const handoff = showHandoff && (
     <button
       type="button"
@@ -51,13 +82,12 @@ export function TeamFollowUps({
       }}
     >
       <CornerUpRightIcon size={14} />
-      {agents.length ? gt("Ask a coding agent") : gt("Create coding agent")}
+      {agents.length ? gt("Ask a coding agent") : gt("Create a coding agent")}
     </button>
   );
-  const coding = job.plan.members.find((member) => member.kind === "coding");
   return (
-    <div className="team-calls" data-messenger="work">
-      {latest && !job.replyDraft && members.length > 0 && (
+    <>
+      {ask && members.length > 0 && (
         <button type="button" className="team-pill" onClick={ask}>
           <span className="flex -space-x-0.5">
             {members.slice(0, 3).map((member) => (
@@ -67,21 +97,16 @@ export function TeamFollowUps({
           {gt("Ask the team")}
         </button>
       )}
-      {!job.replyDraft && handoff}
-      <TeamReplyDraft environmentId={environmentId} job={job} lead={lead} />
-      {job.replyDraft && handoff}
+      {handoff}
       {request && showHandoff && agents.length > 0 && (
         <CodingRequest
           environmentId={environmentId}
           lead={lead}
           agents={agents}
           close={() => open(false)}
-          initial={{
-            projectId: job.request.projectId,
-            task: job.request.briefs.find((brief) => brief.member.id === coding?.id)?.text ?? "",
-          }}
+          {...(initial && { initial })}
         />
       )}
-    </div>
+    </>
   );
 }

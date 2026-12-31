@@ -2466,8 +2466,26 @@ it("opens Home from an empty scratch draft and still recovers a missing draft li
 });
 
 it("previews only the granted starter, forgets it on revocation and preserves the composer", async () => {
-  using _env = installFakeEnvironment([], {
-    bots: directory(null),
+  const lead = { ...scout(null), kind: "bot" as const };
+  const member = {
+    ...scout(null),
+    id: testScout.id,
+    kind: testScout.kind,
+    membership: { leadId: BOT_ID, role: testScout.role },
+  };
+  const coder = {
+    ...scout(null),
+    id: "7f61d9ae-f81d-4d76-989a-3446c8e44e9d",
+    name: "Bolt",
+    kind: "coding" as const,
+  };
+  using _feed = answerRpc(WS_METHODS.botsTeamFeed, () => Stream.make([]));
+  using _repairs = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+  using _env = installFakeEnvironment([projectWork], {
+    bots: { bots: [lead, coder], teammates: [member], connectors: [] },
+    botTeams: true,
+    botTeamRequests: true,
+    projectRepairs: true,
     botProjectChats: true,
     botBrief: true,
     briefApps: true,
@@ -2541,12 +2559,24 @@ it("previews only the granted starter, forgets it on revocation and preserves th
   expect(reads).toMatchObject([
     { id: BOT_ID, previewGoogleVersion: "one", sources: [{ key: "mail", revision: 1 }] },
   ]);
+  for (const label of ["Ask a coding agent", "Ask the team"]) {
+    await button(label).click();
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.element().textContent).not.toMatch(
+      /Inbox only|Do not send|My own message|sam@example/,
+    );
+    for (const box of dialog.element().querySelectorAll("textarea")) expect(box.value).toBe("");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+  }
   await act(() => update(grant("two", false)));
   await expect.element(page.getByText("Inbox only", { exact: true })).not.toBeInTheDocument();
   await expect.element(button("Summarize my inbox")).not.toBeInTheDocument();
   await expect.element(button("Help me research something")).toBeVisible();
   await button("What’s on my calendar").click();
   await expect.element(page.getByText("Gym", { exact: true })).toBeVisible();
+  await expect.element(button("Ask a coding agent")).not.toBeInTheDocument();
   expect(reads.at(-1)).toMatchObject({
     id: BOT_ID,
     previewGoogleVersion: "two",
