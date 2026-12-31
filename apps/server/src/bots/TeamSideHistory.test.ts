@@ -57,3 +57,28 @@ it.effect(
       assert.strictEqual((yield* Effect.flip(chats.reserve(other))).code, "conflict");
     }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
+
+it.effect("deleting Home removes its team and private replies without touching a second lead", () =>
+  Effect.gen(function* () {
+    const jobs = yield* History.make;
+    const chats = yield* Side.make;
+    const sql = yield* SqlClient.SqlClient;
+    const lead = teamJob.request.lead;
+    const other = {
+      ...teamJob,
+      request: { ...teamJob.request, id: input.id, lead: { ...lead, id: input.target.memberId } },
+    };
+    yield* jobs.reserve(teamJob);
+    yield* jobs.reserve(other);
+    yield* chats.reserve(input);
+    yield* chats.finish(input, "Private answer");
+    const payload = JSON.stringify({ bot: { ...lead, home: true } });
+    yield* sql`INSERT INTO orchestration_v2_projection_threads
+      (thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json)
+      VALUES ('first-home','scratch','test','codex','full-access','default','2026-12-30','2026-12-30',${payload})`;
+    yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at='2026-12-31' WHERE thread_id='first-home'`;
+    assert.deepEqual(yield* jobs.recent({ leadId: lead.id, threadId: null }), []);
+    assert.deepEqual(yield* chats.recent(input.target), []);
+    assert.deepEqual(yield* jobs.get(other.request.id), other);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
