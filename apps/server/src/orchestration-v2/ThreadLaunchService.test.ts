@@ -3438,16 +3438,26 @@ it.effect("names a new worktree thread's branch while its worktree is being crea
   }),
 );
 
-it.effect("tells the thread when its worktree branch could not be renamed", () =>
+it.effect.each([
+  {
+    skip: false,
+    error: new TextGenerationError({
+      operation: "generateBranchName",
+      detail: "Failed to spawn Codex CLI process",
+    }),
+  },
+  {
+    skip: true,
+    error: new TextGenerationError({
+      operation: "generateBranchName",
+      reason: "noProvider",
+      detail: "No provider enabled",
+    }),
+  },
+])("skips branch naming only when no provider is enabled (skip=$skip)", ({ skip, error }) =>
   Effect.gen(function* () {
     const harness = makeHarness({
-      generateBranchName: () =>
-        Effect.fail(
-          new TextGenerationError({
-            operation: "generateBranchName",
-            detail: "Failed to spawn Codex CLI process",
-          }),
-        ),
+      generateBranchName: () => Effect.fail(error),
     });
     yield* Effect.gen(function* () {
       const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -3467,6 +3477,9 @@ it.effect("tells the thread when its worktree branch could not be renamed", () =
       );
       const projection = yield* threads.getThreadProjection(launched.threadId);
       const notice = projection.turnItems.find((item) => item.type === "system_notice");
+      assert.equal(harness.renameBranch.mock.calls.length, 0);
+      assert.equal(projection.thread.branch, harness.createWorktree.mock.calls[0]?.[0]?.newRefName);
+      if (skip) return assert.isUndefined(notice);
       assert.equal(notice?.type === "system_notice" ? notice.runId : null, projection.runs[0]?.id);
       assert.include(
         notice?.type === "system_notice" ? notice.message : "",

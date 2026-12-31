@@ -174,6 +174,7 @@ export const make = Effect.gen(function* () {
     if (selectedDisabled && selection.instanceId === selected.instanceId) {
       return yield* new TextGenerationError({
         operation,
+        reason: "noProvider",
         detail:
           "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
       });

@@ -285,6 +285,7 @@ export class ThreadLaunchService extends Context.Service<
 >()("t3/orchestration-v2/ThreadLaunchService") {}
 
 const isBotError = Schema.is(BotError);
+const isTextGenerationError = Schema.is(TextGenerationError);
 const isThreadLaunchError = Schema.is(ThreadLaunchError);
 
 function failureDetail(error: unknown): string {
@@ -1015,6 +1016,10 @@ const make = Effect.gen(function* () {
                 }
               }
             }),
+          ),
+          Effect.catchIf(
+            (error) => isTextGenerationError(error) && error.reason === "noProvider",
+            () => Effect.void,
           ),
           Effect.catchCause((cause) =>
             Effect.logWarning("Thread worktree branch rename failed", {

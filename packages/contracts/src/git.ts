@@ -417,6 +417,7 @@ export class TextGenerationError extends Schema.TaggedError<TextGenerationError>
   "TextGenerationError",
   {
     operation: Schema.String,
+    reason: Schema.optionalKey(Schema.Literal("noProvider")),
     detail: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   },
