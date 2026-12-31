@@ -210,7 +210,7 @@ export function RepairCard({
           {running ? (
             <Clock3Icon size={16} />
           ) : (
-            <CheckCircle2Icon size={16} className="text-(--chat-green)" />
+            <CheckCircle2Icon size={16} className="text-(--chat-ink)" />
           )}
         </button>
       </section>
@@ -223,6 +223,7 @@ export function RepairCard({
         "grid min-w-0 gap-2 text-sm wrap-anywhere",
         !here &&
           "w-full max-w-[24.375rem] rounded-bubble bg-(--conversation-bubble) p-3 sm:px-4.25 sm:py-4",
+        !here && messenger && "rounded-bl-md bg-(--chat-tile)",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
