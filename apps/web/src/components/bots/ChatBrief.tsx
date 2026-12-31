@@ -4,6 +4,7 @@ import { useGT } from "gt-react";
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 import { useBriefCoverageLabels } from "./useBriefAccess";
+import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import { AppMark } from "./AppMark";
 
 export type Preview = {
@@ -56,13 +57,54 @@ export function ChatBrief({
       className="flex flex-col items-start text-(--chat-ink) wrap-anywhere"
       aria-label={source.account}
     >
-      <div data-chat-stamp className="w-full text-center text-xs">
-        {gt("Today")}
-        {result && " " + time(result.observedAt)}
+      <div data-chat-stamp className="sticky top-0 z-1 w-full bg-(--chat-wall) text-xs">
+        <div className="flex h-5 items-center justify-between gap-1.5">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-(--chat-hover) hover:text-(--chat-ink)"
+                />
+              }
+              aria-label={gt("Back")}
+              onClick={back}
+            >
+              <ArrowLeftIcon size={15} />
+            </TooltipTrigger>
+            <TooltipPopup>{gt("Back")}</TooltipPopup>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger render={<span className="truncate" />}>
+              {gt("Today")}
+              {result && " " + time(result.observedAt)} · <bdi>{source.account}</bdi>
+            </TooltipTrigger>
+            <TooltipPopup>{source.account}</TooltipPopup>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-(--chat-hover) hover:text-(--chat-ink) disabled:opacity-40"
+                />
+              }
+              aria-label={gt("Refresh")}
+              disabled={pending}
+              onClick={() => {
+                select(0);
+                refresh();
+              }}
+            >
+              <RefreshCwIcon size={14} />
+            </TooltipTrigger>
+            <TooltipPopup>{gt("Refresh")}</TooltipPopup>
+          </Tooltip>
+        </div>
       </div>
       <div data-chat-text="" className="mb-3.5 self-end">
         <span className="chat-markdown">
-          {mail ? gt("Summarize my inbox") : gt("What’s on my calendar?")}
+          {mail ? gt("Summarize my inbox.") : gt("What’s on my calendar?")}
         </span>
       </div>
       <div data-chat-reply="" role="status">
@@ -79,8 +121,11 @@ export function ChatBrief({
         )}
       </div>
       {entry && (
-        <article className="mt-1.25 w-[min(358px,90%)] rounded-2xl rounded-es-md bg-(--chat-tile) px-3.75 py-3.25 text-sm">
-          <div className="flex items-center gap-2.25 text-xs text-(--chat-sub)">
+        <article
+          className="mt-1.25 w-[min(358px,90%)] rounded-2xl rounded-es-md bg-(--chat-tile) px-3.75 py-3.25 text-sm"
+          data-brief-entry=""
+        >
+          <div className="messenger-note flex items-center gap-2.25">
             <AppMark app={mail ? "gmail" : "calendar"} size={16} />
             <span>
               <bdi>{author || source.account}</bdi> ·{" "}
@@ -123,27 +168,6 @@ export function ChatBrief({
           )}
         </article>
       )}
-      <div data-messenger="work" className="team-calls">
-        <button type="button" className="team-pill" onClick={back}>
-          <ArrowLeftIcon size={14} />
-          {gt("Back")}
-        </button>
-        <button
-          type="button"
-          className="team-pill"
-          disabled={pending}
-          onClick={() => {
-            select(0);
-            refresh();
-          }}
-        >
-          <RefreshCwIcon size={14} />
-          {gt("Refresh")}
-        </button>
-        <span className="messenger-note" dir="ltr">
-          {source.account}
-        </span>
-      </div>
     </section>
   );
 }
