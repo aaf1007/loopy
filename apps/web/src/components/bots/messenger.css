@@ -306,7 +306,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     padding: 15px 52px 12px 23px;
     font-size: 1rem;
     font-weight: 500;
-    line-height: 34px;
+    line-height: 32px;
   }
   .messenger-dialog-body {
     padding: 2px 23px 22px;
@@ -926,5 +926,117 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       width: 23px;
       height: 23px;
     }
+  }
+}
+
+.messenger-creation {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.messenger-character-preview {
+  display: grid;
+  place-items: center;
+  min-height: 77px;
+}
+.messenger-segments {
+  display: flex;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 22px;
+  background: var(--chat-tile);
+  button {
+    flex: 1;
+    border-radius: 20px;
+    min-height: 31px;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    font-weight: 500;
+    padding: 6px 9px;
+    color: var(--chat-sub);
+    cursor: pointer;
+    &[aria-pressed="true"] {
+      color: var(--chat-ink);
+      background: var(--chat-press);
+    }
+    &[aria-pressed="false"]:hover {
+      color: var(--chat-ink);
+      background: var(--chat-soft);
+    }
+  }
+}
+.messenger-field {
+  > span {
+    font-weight: 400;
+    font-size: 0.75rem;
+    color: var(--chat-sub);
+  }
+  > :is(input, textarea) {
+    margin-top: 6px;
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.42;
+    background: var(--chat-field);
+    min-height: 40px;
+    border-radius: 12px;
+    &::placeholder {
+      color: var(--chat-faint);
+    }
+    &:focus-visible {
+      outline: 1px solid var(--chat-sub);
+      outline-offset: -1px;
+    }
+  }
+  > textarea {
+    min-height: 59px;
+    max-height: 215px;
+    resize: vertical;
+  }
+}
+.messenger-note {
+  font-size: 0.78125rem;
+  line-height: 1.45;
+  color: var(--chat-sub);
+  overflow-wrap: anywhere;
+}
+.messenger-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding-top: 20px;
+  button {
+    min-height: 35px;
+    overflow-wrap: anywhere;
+    &:not(.messenger-solid) {
+      font-size: 0.8125rem;
+      font-weight: 510;
+      color: var(--chat-sub);
+      padding: 7px 14px;
+      border-radius: 24px;
+      cursor: pointer;
+      &:hover {
+        background: var(--chat-press);
+        color: var(--chat-ink);
+      }
+    }
+  }
+}
+@media (height <= 690px) {
+  .messenger-creation {
+    gap: 9px;
+  }
+  .messenger-character-preview {
+    min-height: 52px;
+    svg {
+      width: 52px;
+      height: 52px;
+    }
+  }
+  .messenger-actions {
+    padding-top: 11px;
   }
 }

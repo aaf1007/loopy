@@ -14269,5 +14269,16 @@
   "720b6a82502c2595": "Berry",
   "a758649202959c20": "Iris",
   "bb0c0f0bf5d58e6e": "Character",
-  "277f9201ab7601a2": "Character color"
+  "277f9201ab7601a2": "Character color",
+  "9384fe7d95403133": "No additional instructions.",
+  "351897e1e6885c74": "This is the first chat’s project. {name} can work on other projects in separate chats.",
+  "ff108d85303f2638": "Work on code in one or more project chats.",
+  "f62c294d851d7c31": "One ongoing chat for everyday tasks and routines.",
+  "fb6ef6e73e5dd91b": "e.g. Bolt",
+  "5566a1a4921905f5": "e.g. Sunny",
+  "e20d0fadb6b65d00": "(optional)",
+  "4c970feee29e96bf": "What should your agent do when it changes code?",
+  "942137b54c98970f": "What should your bot help you with?",
+  "29c52571a4e2c16d": "Create agent",
+  "d226ec7eb6c63131": "Choose project"
 }

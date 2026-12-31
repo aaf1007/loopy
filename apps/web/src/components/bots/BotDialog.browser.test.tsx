@@ -25,8 +25,21 @@ const state = vi.hoisted(() => ({
   document: null as BotDocument | null,
   directory: null as BotDirectory | null,
   save: vi.fn(),
+  openDraft: vi.fn(),
 }));
 
+vi.mock(import("../../state/entities"), async (original) => ({
+  ...(await original()),
+  useProjects: () =>
+    [
+      { environmentId: "laptop", id: "cue", title: "Cue", workspaceRoot: "/repo/cue" },
+      { environmentId: "other", id: "shop", title: "Shop", workspaceRoot: "/repo/shop" },
+    ] as never,
+}));
+vi.mock(import("../../hooks/useHandleNewThread"), async (original) => ({
+  ...(await original()),
+  useNewThreadHandler: () => state.openDraft,
+}));
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
@@ -143,6 +156,7 @@ const bot: BotDocument = {
 
 async function setup(document: BotDocument | null) {
   state.document = document;
+  state.openDraft.mockReset().mockResolvedValue({ draftId: "draft" });
   state.directory = { connectors: [], bots: [] };
   state.save.mockReset().mockImplementation(async (input: BotWrite) => ({
     id: input.type === "update" ? input.id : "0b6f8a51-27a4-4f3e-8c2d-5e9a7b1c4d20",
@@ -263,20 +277,44 @@ it.each(["bot", "coding"] as const)("creates a %s in the same form", async (kind
   await using _screen = await renderDialog({ environmentId });
   const form = dialog();
   await form.getByLabelText("Name").fill("Scout");
-  await form.getByLabelText("Soul").fill("Find relevant details.");
-  await form.getByText("Coding agent", { exact: true }).click();
-  const automatic = form.getByRole("switch", { name: "Delegate independent work automatically" });
-  await expect.element(automatic).toBeChecked();
-  await automatic.click();
-  if (kind === "bot") {
-    await form.getByText("Bot", { exact: true }).click();
-    await expect.element(automatic).not.toBeInTheDocument();
+  const button = (name: string) => form.getByRole("button", { name, exact: true });
+  await button("Coding agent").click();
+  await expect.element(button("Bolt")).toHaveAttribute("aria-pressed", "true");
+  await button("Dot").click();
+  await button("Berry").click();
+  await button("Bot").click();
+  if (kind === "coding") {
+    await form.getByLabelText(/Instructions/).fill("Find relevant details.");
+    await button("Coding agent").click();
+    await button("Choose project").click();
+    await expect.element(form.getByRole("combobox")).toHaveTextContent("Cue");
+    await button("Back").click();
+    await expect.element(form.getByLabelText(/Instructions/)).toHaveValue("Find relevant details.");
+    await button("Choose project").click();
+    expect(state.save).not.toHaveBeenCalled();
   }
-  await save(kind === "coding" ? "Create coding agent" : "Create bot");
+  await save(kind === "coding" ? "Create agent" : "Create bot");
   expect(state.save.mock.lastCall![0]).toMatchObject({
     type: "create",
-    profile: { name: "Scout", kind, ...(kind === "coding" && { autoDelegate: false }) },
+    profile: {
+      name: "Scout",
+      kind,
+      character: { face: "Dot", color: "#ed67b2" },
+      soul: kind === "bot" ? "No additional instructions." : "Find relevant details.",
+      ...(kind === "coding" && { autoDelegate: true }),
+    },
   });
+  if (kind === "bot") return expect(state.openDraft).not.toHaveBeenCalled();
+  await vi.waitFor(() =>
+    expect(state.openDraft).toHaveBeenCalledWith(
+      scopeProjectRef(environmentId, ProjectId.make("cue")),
+      expect.objectContaining({
+        envMode: "worktree",
+        branch: "HEAD",
+        bot: expect.objectContaining({ connectorAccess: "none" }),
+      }),
+    ),
+  );
 });
 
 it("starts the new bot's chat with its saved effort", async () => {

@@ -14267,5 +14267,16 @@
   "720b6a82502c2595": "Bärrosa",
   "a758649202959c20": "Irisblå",
   "bb0c0f0bf5d58e6e": "Figur",
-  "277f9201ab7601a2": "Figurens färg"
+  "277f9201ab7601a2": "Figurens färg",
+  "9384fe7d95403133": "Inga ytterligare instruktioner.",
+  "351897e1e6885c74": "Det här är projektet för den första chatten. {name} kan arbeta med andra projekt i separata chattar.",
+  "ff108d85303f2638": "Arbeta med kod i en eller flera projektchattar.",
+  "f62c294d851d7c31": "En löpande chatt för vardagssysslor och rutiner.",
+  "fb6ef6e73e5dd91b": "t.ex. Bolt",
+  "5566a1a4921905f5": "t.ex. Sunny",
+  "e20d0fadb6b65d00": "(valfritt)",
+  "4c970feee29e96bf": "Vad ska agenten göra när den ändrar kod?",
+  "942137b54c98970f": "Vad ska boten hjälpa dig med?",
+  "29c52571a4e2c16d": "Skapa agent",
+  "d226ec7eb6c63131": "Välj projekt"
 }

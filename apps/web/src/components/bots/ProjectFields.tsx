@@ -47,7 +47,7 @@ export function TargetProject({
     >
       <SelectTrigger
         variant={messenger ? "messenger" : "default"}
-        size={messenger ? "lg" : "sm"}
+        size={messenger ? "messenger" : "sm"}
         className="min-w-0 w-full"
         aria-label={gt("Target project")}
       >

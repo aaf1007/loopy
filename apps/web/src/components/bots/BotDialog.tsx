@@ -23,6 +23,7 @@ import {
 } from "../ui/dialog";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
+import { CreateAssistant } from "./CreateAssistant";
 import { BotTeam } from "./BotTeam";
 import { Switch } from "../ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
@@ -58,6 +59,7 @@ export default function BotDialog({ target: requested, close }: Props) {
   const gt = useGT();
   const { botId, environmentId } = requested;
   const directory = useBots(environmentId);
+  const host = useEnvironment(environmentId)?.serverConfig;
   const openHome = useOpenBotHome(environmentId);
   const choices = directory.data?.bots.filter((bot) => bot.enabled && bot.kind !== "coding") ?? [];
   const member = requested.details && directory.data?.teammates?.find((item) => item.id === botId);
@@ -78,6 +80,20 @@ export default function BotDialog({ target: requested, close }: Props) {
   const unavailable = !directory.manage
     ? gt("Bot settings are unavailable on this host.")
     : directory.error || detail.error;
+  if (
+    !botId &&
+    !leadId &&
+    !target.details &&
+    !target.brief &&
+    !target.starter &&
+    !target.draftId &&
+    !target.tab &&
+    directory.manage &&
+    directory.data &&
+    host?.scratchWorkspaceRoot &&
+    host.environment.capabilities.botProjectChats
+  )
+    return <CreateAssistant environmentId={environmentId} close={close} />;
   return (
     <Dialog
       open

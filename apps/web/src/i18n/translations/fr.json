@@ -14260,5 +14260,16 @@
   "720b6a82502c2595": "Framboise",
   "a758649202959c20": "Iris",
   "bb0c0f0bf5d58e6e": "Personnage",
-  "277f9201ab7601a2": "Couleur du personnage"
+  "277f9201ab7601a2": "Couleur du personnage",
+  "9384fe7d95403133": "Aucune instruction supplémentaire.",
+  "351897e1e6885c74": "Voici le projet du premier chat. {name} peut travailler sur d’autres projets dans des chats distincts.",
+  "ff108d85303f2638": "Travaillez sur le code dans un ou plusieurs chats de projet.",
+  "f62c294d851d7c31": "Un seul chat pour les tâches et routines du quotidien.",
+  "fb6ef6e73e5dd91b": "p. ex. Bolt",
+  "5566a1a4921905f5": "p. ex. Sunny",
+  "e20d0fadb6b65d00": "(facultatif)",
+  "4c970feee29e96bf": "Que doit faire votre agent lorsqu’il modifie le code ?",
+  "942137b54c98970f": "Comment votre bot doit-il vous aider ?",
+  "29c52571a4e2c16d": "Créer l’agent",
+  "d226ec7eb6c63131": "Choisir le projet"
 }

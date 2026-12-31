@@ -14260,5 +14260,16 @@
   "720b6a82502c2595": "Framboesa",
   "a758649202959c20": "Íris",
   "bb0c0f0bf5d58e6e": "Personagem",
-  "277f9201ab7601a2": "Cor do personagem"
+  "277f9201ab7601a2": "Cor do personagem",
+  "9384fe7d95403133": "Sem instruções adicionais.",
+  "351897e1e6885c74": "Este é o projeto da primeira conversa. {name} pode trabalhar em outros projetos em conversas separadas.",
+  "ff108d85303f2638": "Trabalhe no código em uma ou mais conversas de projeto.",
+  "f62c294d851d7c31": "Uma conversa contínua para tarefas e rotinas diárias.",
+  "fb6ef6e73e5dd91b": "Ex.: Bolt",
+  "5566a1a4921905f5": "Ex.: Sunny",
+  "e20d0fadb6b65d00": "(opcional)",
+  "4c970feee29e96bf": "O que o agente deve fazer ao alterar o código?",
+  "942137b54c98970f": "Em que o bot deve ajudar?",
+  "29c52571a4e2c16d": "Criar agente",
+  "d226ec7eb6c63131": "Escolher projeto"
 }

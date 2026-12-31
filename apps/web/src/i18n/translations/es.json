@@ -14255,5 +14255,16 @@
   "720b6a82502c2595": "Frambuesa",
   "a758649202959c20": "Lirio",
   "bb0c0f0bf5d58e6e": "Personaje",
-  "277f9201ab7601a2": "Color del personaje"
+  "277f9201ab7601a2": "Color del personaje",
+  "9384fe7d95403133": "Sin instrucciones adicionales.",
+  "351897e1e6885c74": "Este es el proyecto del primer chat. {name} puede trabajar en otros proyectos en chats separados.",
+  "ff108d85303f2638": "Trabaja en el código en uno o varios chats de proyecto.",
+  "f62c294d851d7c31": "Un chat continuo para tareas y rutinas diarias.",
+  "fb6ef6e73e5dd91b": "p. ej., Bolt",
+  "5566a1a4921905f5": "p. ej., Sunny",
+  "e20d0fadb6b65d00": "(opcional)",
+  "4c970feee29e96bf": "¿Qué debe hacer tu agente al cambiar el código?",
+  "942137b54c98970f": "¿En qué te ayudará tu bot?",
+  "29c52571a4e2c16d": "Crear agente",
+  "d226ec7eb6c63131": "Elegir proyecto"
 }
