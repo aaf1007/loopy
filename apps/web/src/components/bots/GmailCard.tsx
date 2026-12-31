@@ -2,6 +2,7 @@ import { canDeliver, type GmailAccount } from "@t3tools/client-runtime/bot-jobs"
 import type { GmailDelivery } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckCheckIcon, ChevronDownIcon, CircleAlertIcon, ClockIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { AppMark } from "./AppMark";
 
 type Content = { delivery: GmailDelivery; text: string };
@@ -26,7 +27,12 @@ function EmailBody({ delivery: { envelope }, text }: Content) {
   );
 }
 
-export function GmailReceipt({ delivery, text, pending = false }: Content & { pending?: boolean }) {
+export function GmailReceipt({
+  delivery,
+  text,
+  pending = false,
+  children,
+}: Content & { pending?: boolean; children?: ReactNode }) {
   const gt = useGT();
   const { state, envelope } = delivery;
   const sending = envelope.operation === "send";
@@ -46,6 +52,7 @@ export function GmailReceipt({ delivery, text, pending = false }: Content & { pe
           </strong>
         </div>
         {body}
+        {children}
       </div>
     );
   }
@@ -60,7 +67,10 @@ export function GmailReceipt({ delivery, text, pending = false }: Content & { pe
           {sending ? gt("Email sent.") : gt("Draft saved in Gmail.")}
           <ChevronDownIcon className="text-(--chat-sub) group-open:rotate-180" size={13} />
         </summary>
-        <div className="mt-2 w-115 max-w-full">{body}</div>
+        <div className="mt-2 w-115 max-w-full space-y-2">
+          {body}
+          {children}
+        </div>
       </details>
     );
   }

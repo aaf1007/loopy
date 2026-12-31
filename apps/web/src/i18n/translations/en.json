@@ -14597,5 +14597,7 @@
   "06f1defa53ce3368": "I can help with a reply or ask a coding agent to take a look.",
   "e5fe420a5ae69a33": "{sender} wrote about “{subject}”.",
   "1088710ce688af02": "This brief reads Gmail and Calendar through Codex on {host}. Saving a draft in Gmail or sending an email requires your approval.",
-  "a7ce97fdfdedd28c": "Unsaved reply"
+  "a7ce97fdfdedd28c": "Unsaved reply",
+  "b5a82e5c5226a92d": "Remove this receipt from Loopy? This won’t change anything in Gmail.",
+  "ce175dc00b3d9ea7": "I checked Gmail"
 }

@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { dismissMailReceipt } from "@t3tools/client-runtime/bot-jobs";
 import { useState, type ReactNode } from "react";
 import type {
   BriefDraft,
@@ -8,10 +10,81 @@ import type {
   EnvironmentId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { GmailReceipt } from "./GmailCard";
 import { ReplyDraft } from "./TeamReplyDraft";
 import { openBrief } from "./botPanel";
+
+type InboxOwner = {
+  environmentId: EnvironmentId;
+  lead: BotSummary;
+  onChange: (draft: BriefDraft | null) => void;
+};
+
+export function InboxReceipt({
+  environmentId,
+  lead,
+  saved,
+  onChange,
+}: InboxOwner & { saved: BriefDraft }) {
+  const gt = useGT();
+  const host = useEnvironment(environmentId);
+  const canEdit = useAtomValue(serverEnvironment.botsBriefDraft.permissionAtom(environmentId));
+  const save = useAtomCommand(serverEnvironment.botsBriefDraft, { reportFailure: false });
+  const [phase, setPhase] = useState<"idle" | "confirm" | "pending" | "error">("idle");
+  const input = dismissMailReceipt(lead, saved);
+  if (!input || !saved.mail) return null;
+  const enabled =
+    host?.connection.phase === "connected" &&
+    host.entry.enabled &&
+    host.serverConfig?.environment.capabilities.botBriefMail &&
+    canEdit;
+  const pending = phase === "pending";
+  return (
+    <GmailReceipt delivery={saved.mail} text={saved.text}>
+      {enabled && (
+        <div className="flex flex-wrap items-center justify-end gap-2 text-caption">
+          {phase === "idle" ? (
+            <button type="button" className="team-pill quiet" onClick={() => setPhase("confirm")}>
+              {gt("Dismiss")}
+            </button>
+          ) : (
+            <>
+              <p className="w-full" role="status">
+                {phase === "error"
+                  ? gt("This request changed or is no longer available. Review the current result.")
+                  : gt("Remove this receipt from Loopy? This won’t change anything in Gmail.")}
+              </p>
+              <button
+                type="button"
+                className="team-pill quiet"
+                disabled={pending}
+                onClick={() => setPhase("idle")}
+              >
+                {gt("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="team-pill"
+                disabled={pending || phase === "error"}
+                onClick={async () => {
+                  setPhase("pending");
+                  const result = await save({ environmentId, input });
+                  if (result._tag !== "Success") return setPhase("error");
+                  onChange(null);
+                }}
+              >
+                {saved.mail.state === "unknown" ? gt("I checked Gmail") : gt("Remove")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </GmailReceipt>
+  );
+}
 
 export function InboxReply({
   environmentId,
@@ -21,27 +94,35 @@ export function InboxReply({
   saved,
   onChange,
   children,
-}: {
+}: InboxOwner & {
   children?: ReactNode;
-  environmentId: EnvironmentId;
-  lead: BotSummary;
   entry: BriefEntry;
   source: BriefSource;
   saved: BriefDraft | undefined;
-  onChange: (draft: BriefDraft | null) => void;
 }) {
   const gt = useGT();
   const save = useAtomCommand(serverEnvironment.botsBriefDraft, { reportFailure: false });
   const [discarded, restore] = useState<string | null>(null);
   const mail = saved?.mail;
-  const receipt = mail && mail.state !== "review";
+  if (mail && mail.state !== "review" && saved)
+    return (
+      <>
+        <InboxReceipt
+          key={saved.version + ":" + mail.state}
+          environmentId={environmentId}
+          lead={lead}
+          saved={saved}
+          onChange={onChange}
+        />
+        {children}
+      </>
+    );
   if (
-    !receipt &&
-    (saved?.review ||
-      saved?.missing ||
-      saved?.calendarContext ||
-      saved?.checkoutChecked ||
-      (saved && saved.entryRevision !== entry.revision))
+    saved?.review ||
+    saved?.missing ||
+    saved?.calendarContext ||
+    saved?.checkoutChecked ||
+    (saved && saved.entryRevision !== entry.revision)
   )
     return (
       <>

@@ -14,6 +14,7 @@ import type {
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
+import { InboxReceipt } from "./InboxReply";
 import { GmailReceipt } from "./GmailCard";
 import { Textarea } from "../ui/textarea";
 
@@ -254,7 +255,17 @@ export function BriefReply({
         ))}
         {receipt && saved && (
           <div data-messenger="work" className="team-calls">
-            <GmailReceipt delivery={receipt} text={saved.text} />
+            {edit ? (
+              <GmailReceipt delivery={receipt} text={saved.text} />
+            ) : (
+              <InboxReceipt
+                key={saved.version + ":" + receipt.state}
+                environmentId={environmentId}
+                lead={bot}
+                saved={saved}
+                onChange={onChange}
+              />
+            )}
             {edit && (
               <div className="space-y-2 text-xs">
                 <strong>{gt("Unsaved reply")}</strong>

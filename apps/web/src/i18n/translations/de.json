@@ -14588,5 +14588,7 @@
   "06f1defa53ce3368": "Ich kann dir beim Antworten helfen oder einen Coding-Agenten bitten, sich das anzusehen.",
   "e5fe420a5ae69a33": "{sender} hat zu „{subject}“ geschrieben.",
   "1088710ce688af02": "Dieser Überblick liest Gmail und Kalender über Codex auf {host}. Um einen Entwurf in Gmail zu speichern oder eine E-Mail zu senden, ist deine Zustimmung erforderlich.",
-  "a7ce97fdfdedd28c": "Ungespeicherte Antwort"
+  "a7ce97fdfdedd28c": "Ungespeicherte Antwort",
+  "b5a82e5c5226a92d": "Diesen Beleg aus Loopy entfernen? In Gmail ändert sich dadurch nichts.",
+  "ce175dc00b3d9ea7": "Ich habe Gmail geprüft"
 }

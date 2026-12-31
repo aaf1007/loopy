@@ -2660,6 +2660,19 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     change: { type: "confirmMail", envelope, text: "I can take a look." },
   });
   expect(writes).toHaveLength(6);
+  await page.getByText("Email sent.").click();
+  await exact("Dismiss").click();
+  await expect.element(page.getByText(/This won’t change anything in Gmail/)).toBeVisible();
+  await exact("Cancel").click();
+  expect(writes).toHaveLength(6);
+  await exact("Dismiss").click();
+  await exact("Remove").click();
+  await expect.element(exact("Draft a reply")).toBeVisible();
+  expect(writes).toHaveLength(7);
+  expect(writes.at(-1)).toEqual({
+    ...writes[5],
+    change: { type: "dismissMail", state: "confirmed" },
+  });
   await expect.element(reviewFlag).not.toBeInTheDocument();
   await expect.element(sidebar.getByText(/I can help with a reply/)).toBeVisible();
   await act(() => update(grant("two", false)));
