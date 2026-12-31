@@ -19,6 +19,7 @@ import {
   type BotSelection,
   type BotWrite,
   type BotWriteResult,
+  type MessageId,
   type OrchestrationV2AppThread,
   type ProjectId,
   type RunId,
@@ -45,6 +46,7 @@ import {
 } from "./BotMemory.ts";
 import { conflict, makeBotStore, type StoredProfile } from "./BotStore.ts";
 import * as MemoryModel from "./MemoryModel.ts";
+import { sensitiveSuggestion } from "./MemoryRequest.ts";
 import * as TeamQuotes from "./TeamQuotes.ts";
 import { makeLearnedNotes } from "./LearnedNotes.ts";
 
@@ -762,13 +764,25 @@ const make = Effect.gen(function* () {
     });
   });
   const suggest = Effect.fn("BotService.suggest")(
-    function* (thread: BotThread, input: { text: string; scope: "project" | "bot" }) {
+    function* (
+      thread: BotThread,
+      input: { text: string; scope: "project" | "bot"; sourceMessageId?: MessageId },
+    ) {
       const { profile, projectId } = yield* forThread(thread);
-      if (profile.memoryMode !== "ask" || (input.scope === "project" && !projectId))
+      if (
+        profile.memoryMode !== "ask" ||
+        profile.membership ||
+        thread.botAssignment ||
+        thread.lineage.sideChat ||
+        (input.scope === "project" && !projectId) ||
+        (yield* store.isPrivateWorker(thread.id))
+      )
         return yield* denied();
       const text = input.text.trim();
       if (!text || text.length > 600)
         return yield* invalid("Keep the proposed memory under 600 characters.");
+      if (sensitiveSuggestion(text))
+        return yield* invalid("Keep credentials out of proposed notes.");
       const scope = input.scope === "project" ? projectId : null;
       const sameScope = profile.notes.filter((note) => note.projectId === scope);
       const pending = sameScope.filter((note) => note.status === "suggested");
@@ -783,6 +797,7 @@ const make = Effect.gen(function* () {
       yield* saveMemory(profile, {
         action: "suggest",
         text,
+        ...(input.sourceMessageId && { sourceMessageId: input.sourceMessageId }),
         sourceThreadId: thread.id,
         projectId: scope,
       });

@@ -1,6 +1,7 @@
 import { codexBotContext } from "../provider/CodexDeveloperInstructions.ts";
 import { handoffItemId } from "../bots/SessionBrief.ts";
 import { BotService } from "../bots/BotService.ts";
+import { userMemoryRequest } from "../bots/MemoryRequest.ts";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -2552,6 +2553,26 @@ export const layerWithOptions = (
           const failure = (detail: string) =>
             new ProviderAdapter.ProviderAdapterProtocolError({ driver: runtime.driver, detail });
           if (Option.isNone(bots)) return yield* failure("Bots are unavailable on this host");
+          if (
+            "message" in input &&
+            !input.resume &&
+            !input.inlineContextLength &&
+            !input.restartContinuationOfRunId &&
+            input.appThread.bot &&
+            !input.appThread.botAssignment &&
+            !input.appThread.lineage.sideChat
+          ) {
+            const text = userMemoryRequest(input.message);
+            // A full review queue or a manual notebook must not block the user's message.
+            if (text)
+              yield* bots.value
+                .suggest(input.appThread, {
+                  text,
+                  sourceMessageId: input.message.messageId,
+                  scope: input.appThread.bot.projectId ? "project" : "bot",
+                })
+                .pipe(Effect.ignore);
+          }
           const context = yield* bots.value
             .prepareTurn({
               thread: input.appThread,

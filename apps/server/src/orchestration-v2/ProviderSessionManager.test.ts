@@ -2826,7 +2826,7 @@ it.effect(
           providerSessionId,
           nativeThreadId: "native-bot",
         });
-        const send = (ordinal: number) =>
+        const send = (ordinal: number, text = "My tickets") =>
           Effect.gen(function* () {
             const runId = idAllocator.derive.run({ threadId, ordinal });
             return yield* runtime.startTurn({
@@ -2842,7 +2842,7 @@ it.effect(
                 createdBy: "user",
                 creationSource: "web",
                 messageId: yield* idAllocator.allocate.message({ threadId, ordinal }),
-                text: "My tickets",
+                text,
                 attachments: [],
               },
               appContext: [{ key: "existing", text: "A note" }],
@@ -2990,9 +2990,28 @@ it.effect(
           (yield* fresh(4, TurnItemId.make("side-share:1")).pipe(Effect.flip)).message,
           "handoff",
         );
-        yield* service.write({ type: "enable", ...updated, enabled: false });
-        assert.include((yield* send(5).pipe(Effect.flip)).message, "disabled");
-        assert.lengthOf(turns, 3);
+        const request = "Remember that the ticket prefix is APP.";
+        yield* send(5, request);
+        yield* send(6, request);
+        const pending = yield* service.get(updated.id);
+        assert.lengthOf(pending.notes, 1);
+        assert.equal(pending.notes[0]!.sourceThreadId, threadId);
+        assert.equal(pending.notes[0]!.sourceMessageId, turns[3]!.message.messageId);
+        assert.equal(pending.notes[0]!.status, "suggested");
+        assert.equal(pending.notes[0]!.projectId, appThread.projectId);
+        assert.equal(pending.notes[0]!.text, "the ticket prefix is APP.");
+        assert.notInclude(
+          turns[4]!.appContext!.map((item) => item.text).join("\n"),
+          "the ticket prefix is APP.",
+        );
+        yield* service.write({
+          type: "enable",
+          id: pending.id,
+          revision: pending.revision,
+          enabled: false,
+        });
+        assert.include((yield* send(7).pipe(Effect.flip)).message, "disabled");
+        assert.lengthOf(turns, 5);
         yield* manager.close(providerSessionId);
       }).pipe(
         Effect.provide(layerTest({ state, mcpConfigs, turns }).pipe(Layer.provideMerge(bots))),

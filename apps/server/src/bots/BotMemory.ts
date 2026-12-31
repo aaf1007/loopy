@@ -9,6 +9,7 @@ import {
   type BotNoteMetadata,
   type BotRecallReason,
   type BotProfile,
+  type MessageId,
   type ProjectId,
 } from "@t3tools/contracts";
 
@@ -16,6 +17,7 @@ import type { MemorySearch } from "./MemoryVectors.ts";
 
 type Suggestion = Omit<Extract<BotMemoryChange, { action: "remember" }>, "action" | "version"> & {
   readonly action: "suggest";
+  readonly sourceMessageId?: MessageId;
 };
 export type NoteChange = BotMemoryChange | Suggestion;
 
@@ -109,7 +111,10 @@ export function applyNoteChange(input: {
       message: "Standing rules can have up to 600 characters.",
     });
   }
+  const sourceMessageId =
+    change.action === "suggest" ? change.sourceMessageId : current?.sourceMessageId;
   const note: BotNoteMetadata = {
+    ...(sourceMessageId && { sourceMessageId }),
     ...(use && { use }),
     ...(aliases?.length && { aliases }),
     ...(expiresAt && { expiresAt }),

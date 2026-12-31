@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import {
   CheckpointId,
   IsoDateTime,
+  MessageId,
   NodeId,
   PositiveInt,
   ProjectId,
@@ -346,6 +347,7 @@ export const BotNoteMetadata = Schema.Struct({
   version: Id,
   projectId: Schema.NullOr(ProjectId),
   sourceThreadId: Schema.NullOr(ThreadId),
+  sourceMessageId: Schema.optionalKey(MessageId),
   status: Schema.Literals(["active", "suggested", "archived"]),
   updatedAt: IsoDateTime,
 });
