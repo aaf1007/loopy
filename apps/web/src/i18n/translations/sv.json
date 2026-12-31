@@ -14546,5 +14546,6 @@
   "3e0882a9847fac41": "Lägg till upp till {limit} fraser, en per rad. Varje fras får vara högst {length} tecken.",
   "ab8176c4303a3518": "Upphör {date}",
   "e2c63cc9f5bfa2be": "Upphör (lokal tid, valfritt)",
-  "e315a8b8e4778766": "Välj en tid i framtiden eller rensa datumet."
+  "e315a8b8e4778766": "Välj en tid i framtiden eller rensa datumet.",
+  "c7271e3b222d5b51": "Minne återställt"
 }

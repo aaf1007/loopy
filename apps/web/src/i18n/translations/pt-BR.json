@@ -14539,5 +14539,6 @@
   "3e0882a9847fac41": "Adicione até {limit} expressões, uma por linha. Cada uma pode ter até {length} caracteres.",
   "ab8176c4303a3518": "Expira em {date}",
   "e2c63cc9f5bfa2be": "Expira em (hora local, opcional)",
-  "e315a8b8e4778766": "Escolha um horário futuro ou apague a data."
+  "e315a8b8e4778766": "Escolha um horário futuro ou apague a data.",
+  "c7271e3b222d5b51": "Memória restaurada"
 }

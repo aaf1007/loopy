@@ -14534,5 +14534,6 @@
   "3e0882a9847fac41": "Añade hasta {limit} frases, una por línea. Cada una puede tener hasta {length} caracteres.",
   "ab8176c4303a3518": "Caduca el {date}",
   "e2c63cc9f5bfa2be": "Caduca el (hora local, opcional)",
-  "e315a8b8e4778766": "Elige una hora futura o borra la fecha."
+  "e315a8b8e4778766": "Elige una hora futura o borra la fecha.",
+  "c7271e3b222d5b51": "Recuerdo restaurado"
 }

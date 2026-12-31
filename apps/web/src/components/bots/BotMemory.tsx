@@ -61,7 +61,9 @@ export function BotMemory({
     });
     if (!result) return;
     if (change.action === "remember" && !change.version && result.noteVersion)
-      conversation?.recordNote?.(result.noteVersion);
+      conversation?.recordNote?.(result.noteVersion, "remember");
+    else if (change.action === "forget" || change.action === "restore")
+      conversation?.recordNote?.(change.version, change.action);
     setRemoved(change.action === "forget" ? change.version : null);
     setDraft(null);
   }

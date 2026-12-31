@@ -26,10 +26,11 @@ export function activeTeam(members: readonly Teammate[] | undefined, leadId: str
     .sort((a, b) => Number(b.kind === "coding") - Number(a.kind === "coding"));
 }
 
+export type MemoryAction = "remember" | "forget" | "restore";
 export type TeamChat = {
   teamItems?: readonly TeamItem[];
   teamRequest?: { ask: (() => void) | undefined };
-  recordNote?: (version: string) => void;
+  recordNote?: (version: string, action: MemoryAction) => void;
   ref: ScopedThreadRef;
   title: string;
   draft: boolean;

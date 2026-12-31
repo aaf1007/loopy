@@ -1111,20 +1111,41 @@ it.each(["project", "personal", "all chats"])(
       bots: { bots: [lead], connectors: [] },
       botProjectChats: true,
     });
+    const writes: BotWrite[] = [];
+    const noteVersion = "fe0111ac-83fb-4fdf-aaf5-3754d9efdf2a";
+    const updated = Promise.withResolvers<BotDirectory>();
+    using _directory = answerRpc(WS_METHODS.botsSubscribe, () =>
+      Stream.succeed({ bots: [lead], connectors: [] } satisfies BotDirectory).pipe(
+        Stream.concat(Stream.fromEffect(Effect.promise(() => updated.promise))),
+        Stream.concat(Stream.never),
+      ),
+    );
     using _read = answerRpc(WS_METHODS.botsGet, () =>
       Effect.succeed({
         ...lead,
+        revision: lead.revision + writes.length,
         soul: "Keep scope",
         memoryMode: "manual" as const,
-        notes: [],
+        notes: writes.length
+          ? [
+              {
+                id: noteVersion,
+                version: noteVersion,
+                projectId: scope === "project" ? PROJECT_ID : null,
+                status: "active" as const,
+                sourceThreadId: thread.id,
+                text: "Check captions first.",
+                updatedAt: "2026-12-30T11:00:00Z",
+              },
+            ]
+          : [],
         grants: [],
       }),
     );
     using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
-    const writes: BotWrite[] = [];
     using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
       writes.push(input);
-      return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
+      return Effect.succeed({ id: lead.id, revision: lead.revision + 1, noteVersion });
     });
     await using _app = await renderApp(`/${ENVIRONMENT_ID}/${thread.id}`);
     await chatTools().click();
@@ -1140,6 +1161,14 @@ it.each(["project", "personal", "all chats"])(
     await form.getByRole("textbox").fill("  Check captions first.  ");
     await form.getByRole("button", { name: "Save memory" }).click();
     await expect.element(form).not.toBeInTheDocument();
+    await act(() =>
+      updated.resolve({ bots: [{ ...lead, revision: lead.revision + 1 }], connectors: [] }),
+    );
+    await vi.waitFor(() => {
+      const message = document.querySelector('[data-messenger="chat-notice"]')?.textContent;
+      expect(message).toMatch(/^Saved for .+/);
+      if (scope !== "project") expect(message).toBe("Saved for Jira Scout");
+    });
     expect(writes).toEqual([
       {
         type: "memory",

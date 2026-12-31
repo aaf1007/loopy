@@ -14539,5 +14539,6 @@
   "3e0882a9847fac41": "Ajoutez jusqu’à {limit} expressions, une par ligne. Chaque expression peut contenir jusqu’à {length} caractères.",
   "ab8176c4303a3518": "Expire le {date}",
   "e2c63cc9f5bfa2be": "Expire le (heure locale, facultatif)",
-  "e315a8b8e4778766": "Choisissez une date et une heure à venir ou effacez la date."
+  "e315a8b8e4778766": "Choisissez une date et une heure à venir ou effacez la date.",
+  "c7271e3b222d5b51": "Souvenir restauré"
 }

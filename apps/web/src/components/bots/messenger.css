@@ -1201,6 +1201,15 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   color: var(--chat-sub);
   overflow-wrap: anywhere;
 }
+.memory-receipt button {
+  cursor: pointer;
+  padding: 4px;
+  font-weight: 530;
+  color: var(--chat-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--chat-line);
+}
 .messenger-actions {
   display: flex;
   align-items: center;
@@ -2083,7 +2092,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
 }
 
-[data-messenger="share-notice"] {
+[data-messenger="chat-notice"] {
   position: fixed;
   inset-block-end: 84px;
   inset-inline: 0;

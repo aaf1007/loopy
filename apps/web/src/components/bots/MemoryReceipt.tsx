@@ -5,16 +5,24 @@ import { NotebookTextIcon } from "lucide-react";
 import { useState } from "react";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
-import { showChatPanel } from "./chatDock";
+import { showChatPanel, type MemoryAction } from "./chatDock";
+import { useChatNotice } from "./useChatNotice";
 import { receiptNote } from "./receiptNote";
 import { useBotWrite } from "./useBots";
+
+type RecordNote = (version: string, action: MemoryAction) => void;
 
 export function useMemoryReceipt(
   thread: ScopedThreadRef,
   botId: string | undefined,
   project: { id: ProjectId; title: string } | null,
 ) {
-  const [saved, setSaved] = useState<{ key: string; version: string } | null>(null);
+  const gt = useGT();
+  const [saved, setSaved] = useState<{
+    key: string;
+    version: string;
+    action: MemoryAction;
+  } | null>(null);
   const key = botId && JSON.stringify([scopedThreadKey(thread), botId]);
   const version = key && saved?.key === key ? saved.version : null;
   const query = useEnvironmentQuery(
@@ -27,19 +35,36 @@ export function useMemoryReceipt(
     profile && profile.enabled && !profile.membership && profile.id === botId
       ? receiptNote(profile.notes, version, project?.id)
       : null;
+  const name = note?.projectId && project ? project.title : profile?.name;
+  const { announce, notice } = useChatNotice(
+    !note || !name
+      ? null
+      : saved?.action === "restore"
+        ? gt("Memory restored")
+        : saved?.action === "forget"
+          ? gt("Memory removed")
+          : gt("Saved for {name}", { name }),
+  );
+  const record: RecordNote = (version, action) => {
+    if (!key) return;
+    setSaved({ key, version, action });
+    announce(version + action);
+  };
   return {
-    record: (version: string) => {
-      if (key) setSaved({ key, version });
-    },
+    record,
     receipt:
-      profile && note ? (
-        <MemoryReceipt
-          key={note.version}
-          profile={profile}
-          note={note}
-          thread={thread}
-          name={note.projectId && project ? project.title : profile.name}
-        />
+      profile && note && name ? (
+        <>
+          <MemoryReceipt
+            key={note.version}
+            profile={profile}
+            note={note}
+            thread={thread}
+            name={name}
+            record={record}
+          />
+          {notice}
+        </>
       ) : null,
   };
 }
@@ -49,30 +74,34 @@ function MemoryReceipt({
   note,
   thread,
   name,
+  record,
 }: {
   profile: BotDocument;
   note: BotNote;
   thread: ScopedThreadRef;
   name: string;
+  record: RecordNote;
 }) {
   const gt = useGT();
   const { save, saving, error } = useBotWrite(thread.environmentId);
   const active = note.status === "active";
   return (
-    <div className="messenger-note flex flex-wrap items-center gap-1.75 px-2 py-1 [&_button]:cursor-pointer [&_button]:font-semibold [&_button]:text-(--chat-ink) [&_button]:underline [&_button]:underline-offset-2">
+    <div className="messenger-note memory-receipt flex flex-wrap items-center gap-1.75 px-2">
       <NotebookTextIcon size={14} />
       <span role="status">{active ? gt("Saved for {name}", { name }) : gt("Memory removed")}</span>
       <button
         type="button"
         disabled={saving}
-        onClick={() =>
-          void save({
+        onClick={async () => {
+          const action = active ? "forget" : "restore";
+          const result = await save({
             type: "memory",
             id: profile.id,
             revision: profile.revision,
-            change: { action: active ? "forget" : "restore", version: note.version },
-          })
-        }
+            change: { action, version: note.version },
+          });
+          if (result) record(note.version, action);
+        }}
       >
         {active ? gt("Undo") : gt("Restore")}
       </button>
