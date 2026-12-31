@@ -109,7 +109,7 @@ export function MemberPanel({
           </button>
         ))}
         {!history.length && <p className="messenger-note">{gt("No chats yet.")}</p>}
-        <div className="messenger-note mt-4 border-t border-(--chat-line) pt-4">
+        <div className="messenger-note mt-4.25 border-t border-(--chat-line) pt-4.25">
           <div className="flex items-center gap-2">
             <Settings2Icon size={15} />
             {member.modelSelection?.model ?? gt("Default model")}

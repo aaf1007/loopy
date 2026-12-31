@@ -162,11 +162,9 @@ export function SideConversation({
           follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 28;
         }}
       >
-        {!messages.some(({ reply }) => reply?.type === "progress" && reply.text === opening) && (
-          <div className="side-bubble" dir="auto">
-            {opening}
-          </div>
-        )}
+        <div className="side-bubble" dir="auto">
+          {opening}
+        </div>
         {messages.map((message) => {
           const excerpt = sideExcerpt(message);
           return (

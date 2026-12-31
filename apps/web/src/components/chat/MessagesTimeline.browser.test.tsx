@@ -7,6 +7,7 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunAttemptId,
@@ -34,6 +35,8 @@ import "~/index.css";
 
 import { environmentThreadDetails } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { closeChatPanel, showChatPanel } from "../bots/chatDock";
 import { MessagesTimeline } from "./MessagesTimeline";
 import { TimelineMinimap } from "./TimelineMinimap";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -391,8 +394,9 @@ describe("MessagesTimeline work rows", () => {
         childThreadId: ThreadId.make(`child-${name}`),
         status: "completed",
         botAssignment: {
-          lead: { id: "bolt" },
-          member: { id: name, name },
+          lead: { id: "bolt", revision: 1 },
+          member: { id: name, name, role: "test", revision: 1 },
+          projectId: ProjectId.make("cue"),
           automatic: true,
           sourceRevision: "a".repeat(40),
         },
@@ -416,23 +420,48 @@ describe("MessagesTimeline work rows", () => {
             summary: label,
           }),
         });
-      await using screen = await renderTimeline(
-        [
-          ...subagents.map(({ id, childThreadId, title }) => ({
-            id,
-            kind: "event" as const,
-            createdAt: CREATED_AT,
-            projectedItem: v2Item("subagent", { id, childThreadId, title, subagentId: id }),
-          })),
-          notice("Duplicate result", ids),
-          notice("Another result", [...ids, NodeId.make("other")]),
-        ],
-        { onOpenThread, teamTaskIds: new Set(ids) },
+      const entries = [
+        ...subagents.map(({ id, childThreadId, title }) => ({
+          id,
+          kind: "event" as const,
+          createdAt: CREATED_AT,
+          projectedItem: v2Item("subagent", { id, childThreadId, title, subagentId: id }),
+        })),
+        notice("Duplicate result", ids),
+        notice("Another result", [...ids, NodeId.make("other")]),
+      ];
+      await using screen = await renderElement(
+        <AppAtomRegistryProvider>
+          <MessagesTimeline
+            {...baseProps()}
+            timelineEntries={entries}
+            onOpenThread={onOpenThread}
+            teamTaskIds={new Set(ids)}
+          />
+        </AppAtomRegistryProvider>,
       );
       const summary = count === 1 ? "1 subagent finished" : "2 subagents finished";
       await vi.waitFor(() => expect(screen.text()).toContain(summary));
       expect(screen.text()).not.toContain("Duplicate result");
       expect(screen.text()).toContain("Another result");
+      const thread = { environmentId: ENVIRONMENT_ID, threadId: ThreadId.make("thread-1") };
+      const task = subagents[0]!;
+      onTestFinished(closeChatPanel);
+      await act(async () =>
+        showChatPanel(thread, {
+          kind: "side",
+          leadId: "bolt",
+          target: {
+            threadId: thread.threadId,
+            childThreadId: task.childThreadId,
+            taskId: task.id,
+            runId: RunId.make("run-1"),
+            assignment: task.botAssignment,
+          },
+        }),
+      );
+      await vi.waitFor(() => expect(screen.buttons("Collapse")).toHaveLength(1));
+      await click(screen.button("Collapse"));
       await click(screen.button(summary));
       expect(screen.text()).not.toContain("Check only");
       expect(screen.buttons(/^Open side chat/)).toHaveLength(count);

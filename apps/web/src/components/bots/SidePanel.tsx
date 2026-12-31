@@ -195,7 +195,7 @@ export function SidePanel({
             name={name}
             label={label}
             destination={[projectName, conversation.title].filter(Boolean).join(" · ")}
-            opening={current.result || current.progress || assignmentText(current.prompt)}
+            opening={assignmentText(current.prompt) || current.title || name}
           />
         </>
       )}

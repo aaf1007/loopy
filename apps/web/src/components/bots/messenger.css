@@ -558,6 +558,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   [data-grouped-previous] [data-chat-text] {
     border-start-end-radius: 6px;
   }
+  [data-timeline-row-kind="event"]:has([data-team-work="expanded"]) {
+    padding-bottom: 5px;
+  }
   [data-timeline-row-kind="turn-fold"] > div {
     padding: 0;
     border: 0;
@@ -724,7 +727,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     gap: 12px;
     height: 42px;
     flex: none;
-    padding-inline: 18px;
+    padding-inline: calc(clamp(14px, 3.3cqw, 24px) - 6px);
     color: var(--chat-faint);
     font-size: 0.78125rem;
     button {
@@ -1226,7 +1229,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     border-top: 1px solid var(--chat-line);
     margin: 16px 0 1px;
     padding: 14px 0 6px;
-    font-weight: 650;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-weight: 700;
     letter-spacing: -0.15px;
     span {
       margin-inline-start: 2px;

@@ -404,6 +404,7 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     childThreadId: ThreadId.make("child-" + title),
     nativeTaskRef: null,
     prompt: "Act as the test sub-agent for this task.\n\nReproduce the problem",
+    progress: "Checking the renderer.",
     title,
     model: null,
     status: "running",
@@ -560,7 +561,14 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     sentAt: "2026-03-17T19:15:12Z",
     reply: { type: "answer" as const, text: "I tried a hidden caption." },
   };
+  transcript([{ ...reply, reply: { type: "progress", text: "Checking the renderer." } }]);
+  await expect.element(side.getByText("Recorded progress")).toBeVisible();
+  expect(side.getByRole("log").element().textContent).toMatch(
+    /Reproduce the problem.*What have you tried\?.*Checking the renderer\./s,
+  );
+  await expect.element(side.getByRole("button", { name: "Check another edge case" })).toBeVisible();
   transcript([reply]);
+  await expect.element(side.getByText(reply.reply.text)).toBeVisible();
   const share = side.getByRole("button", { name: "Share with Bolt" });
   await share.click();
   const preview = page.getByRole("dialog", { name: "Share with Bolt" });

@@ -45,7 +45,7 @@ export function TeamWork({
   const canOpen = use(SideThreadsOpenContext);
   const [pending, setPending] = useState(false);
   const [scope, setScope] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState<boolean>();
   const active = agents.filter((agent) => isActiveSubagentStatus(agent.status));
   const done = agents.every((agent) => agent.status === "completed");
   const label = gt("{count, plural, one {{count} subagent} other {{count} subagents}}", {
@@ -84,7 +84,8 @@ export function TeamWork({
       toastManager.add({ type: "error", title: gt("Could not stop subagent") });
   }
 
-  if (done && !expanded) {
+  const following = agents.some((agent) => agent.id === selected);
+  if (done && !(expanded ?? following)) {
     return (
       <div
         data-team-work="finished"
