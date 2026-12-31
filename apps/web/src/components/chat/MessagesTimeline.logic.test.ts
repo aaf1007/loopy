@@ -38,7 +38,23 @@ import {
   workEntryDisplayLabel,
   workEntryReadOutput,
 } from "./MessagesTimeline.logic";
+import { teamJob } from "../../../test/teamJob";
 import { workEntryIconName } from "./TimelineWorkEntryRow.logic";
+
+it("updates team follow-ups when the same receipt becomes or stops being the latest row", () => {
+  const old = {
+    kind: "team",
+    id: "team",
+    createdAt: teamJob.createdAt,
+    value: teamJob,
+    thread: { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("home") },
+  } as const;
+  const latest = { ...old, latest: true };
+  const before = computeStableMessagesTimelineRows([old], { result: [], byId: new Map() });
+  const after = computeStableMessagesTimelineRows([latest], before);
+  expect(after.result[0]).toBe(latest);
+  expect(computeStableMessagesTimelineRows([old], after).result[0]).toBe(old);
+});
 
 it("places memory changes in their own turn and leaves paged-out turns out of sight", () => {
   const at = "2026-12-31T00:00:00Z";

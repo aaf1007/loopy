@@ -3036,6 +3036,7 @@ export function computeStableMessagesTimelineRows(
 
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
   if (a.kind !== b.kind || a.id !== b.id) return false;
+  if (a.kind === "team" && b.kind === "team" && a.latest !== b.latest) return false;
 
   switch (a.kind) {
     case "working":
