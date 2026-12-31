@@ -515,12 +515,8 @@ function AssistantForkButton(props: {
           })
           .finally(() => setBusy(false));
       }}
-      className="h-7 w-7 items-center justify-center disabled:opacity-40"
-      style={
-        Platform.OS === "android"
-          ? { width: props.buttonSize, height: props.buttonSize }
-          : undefined
-      }
+      className="items-center justify-center disabled:opacity-40"
+      style={{ width: props.buttonSize, height: props.buttonSize }}
     >
       {busy ? (
         <AppActivityIndicator size="small" />
@@ -561,12 +557,8 @@ function AssistantShareButton(props: {
           console.error("Failed to share response.", cause),
         );
       }}
-      className="h-7 w-7 items-center justify-center"
-      style={
-        Platform.OS === "android"
-          ? { width: props.buttonSize, height: props.buttonSize }
-          : undefined
-      }
+      className="items-center justify-center"
+      style={{ width: props.buttonSize, height: props.buttonSize }}
     >
       <SymbolView
         name="square.and.arrow.up"
@@ -3496,7 +3488,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     () =>
       Platform.OS === "android"
         ? { button: androidButtonSize, icon: androidIconSize }
-        : { button: 28, icon: 13 },
+        : { button: 44, icon: 15 },
     [androidButtonSize, androidIconSize],
   );
   const screenColor = theme["--color-screen"];
