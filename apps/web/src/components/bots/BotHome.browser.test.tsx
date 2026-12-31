@@ -1211,7 +1211,12 @@ it.each(["project", "personal", "all chats"])(
     );
     await act(() => restored.resolve({ bots: [{ ...lead, revision: 4 }], connectors: [] }));
     await expect.element(undo).not.toBeInTheDocument();
-    await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+    const inline = page.getByRole("button", { name: "Undo", exact: true });
+    await expect.element(inline).toBeVisible();
+    const followUp = runningRun(thread.id, "fresh-question", 2, "another-question");
+    await act(() => emitThreadEvent(thread.id, { type: "run.created", payload: followUp }));
+    await expect.element(inline).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Remove note" })).toBeVisible();
   },
 );
 

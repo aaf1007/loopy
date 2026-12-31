@@ -3683,6 +3683,7 @@ export default function ChatView(props: ChatViewProps) {
       ? botSelection?.id
       : undefined,
     messengerAgent ? activeProject : null,
+    activeLatestRun?.runId ?? null,
   );
   const timelineFooter =
     !memory.receipt &&

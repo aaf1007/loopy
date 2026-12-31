@@ -1,5 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { BotDocument, BotNote, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotDocument, BotNote, ProjectId, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { NotebookTextIcon } from "lucide-react";
 import { useState } from "react";
@@ -16,6 +16,7 @@ export function useMemoryReceipt(
   thread: ScopedThreadRef,
   botId: string | undefined,
   project: { id: ProjectId; title: string } | null,
+  runId: RunId | null,
 ) {
   const gt = useGT();
   const [saved, setSaved] = useState<{
@@ -23,7 +24,7 @@ export function useMemoryReceipt(
     version: string;
     action: MemoryAction;
   } | null>(null);
-  const key = botId && JSON.stringify([scopedThreadKey(thread), botId]);
+  const key = botId && JSON.stringify([scopedThreadKey(thread), botId, runId]);
   const version = key && saved?.key === key ? saved.version : null;
   const query = useEnvironmentQuery(
     botId && version
