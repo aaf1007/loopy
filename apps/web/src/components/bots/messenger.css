@@ -1429,6 +1429,37 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     color: white;
     background: var(--chat-sender);
   }
+  .side-actions {
+    display: flex;
+    padding: 3px 0 0 4px;
+    gap: 4px;
+    align-items: center;
+    :is(button, span) {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--chat-sub);
+      font-size: 0.71875rem;
+      line-height: 1.25;
+      padding: 6px 7px;
+      border-radius: 9px;
+      overflow-wrap: anywhere;
+      svg {
+        flex: none;
+      }
+    }
+    button {
+      cursor: pointer;
+      &:hover {
+        color: var(--chat-ink);
+        background: var(--chat-hover);
+      }
+    }
+    span {
+      color: light-dark(#157946, #73d8a1);
+    }
+  }
+  .side-actions + .side-mine,
   .side-bubble + .side-bubble,
   .side-receipt + .side-mine {
     margin-top: 14px;

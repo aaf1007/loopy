@@ -10,6 +10,8 @@ import {
   ProviderTurnId,
   type AssignmentChat,
   type SideInput,
+  type SideSnapshot,
+  type ShareSideMessage,
   NodeId,
   ProviderInstanceId,
   ProviderDriverKind,
@@ -489,11 +491,21 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
       reply: { type: "sent" as const },
     });
   });
+  let transcript = (_: SideSnapshot["messages"]) => {};
   using _side = answerRpc(WS_METHODS.botsSideFeed, () =>
-    Stream.succeed({ messages: [], access: { mode: "answer", turn } }).pipe(
-      Stream.concat(Stream.never),
+    Stream.callback<SideSnapshot>((queue) =>
+      Effect.sync(() => {
+        transcript = (messages) =>
+          void Queue.offerUnsafe(queue, { messages, access: { mode: "answer", turn } });
+        transcript([]);
+      }),
     ),
   );
+  const shared: ShareSideMessage[] = [];
+  using _shares = answerRpc(WS_METHODS.botsSideShare, (selection: ShareSideMessage) => {
+    shared.push(selection);
+    return Effect.void;
+  });
   await panel.getByText("Write a regression test").click();
   const side = page.getByRole("complementary", { name: "Side chat with Scout" });
   await expect.element(side.getByRole("log")).toHaveTextContent("Reproduce the problem");
@@ -532,6 +544,33 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     { action: "guide", turn },
   ]);
   expect(new Set(posts.map(({ input }) => input.id)).size).toEqual(3);
+  const { target, input: question } = posts[0]!;
+  const reply = {
+    ...question,
+    sentAt: "2026-03-17T19:15:12Z",
+    reply: { type: "answer" as const, text: "I tried a hidden caption." },
+  };
+  transcript([reply]);
+  const share = side.getByRole("button", { name: "Share with Bolt" });
+  await share.click();
+  const preview = page.getByRole("dialog", { name: "Share with Bolt" });
+  await expect.element(preview.getByRole("textbox")).toHaveValue(reply.reply.text);
+  await expect
+    .element(preview.getByText(/Only this message goes to render · Review the sidebar changes/))
+    .toBeVisible();
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  expect(shared).toHaveLength(0);
+  await share.click();
+  await preview.getByRole("textbox").fill("  ");
+  const approve = preview.getByRole("button", { name: "Share message" });
+  await expect.element(approve).toBeDisabled();
+  await preview.getByRole("textbox").fill("  Try all hidden tracks. ");
+  await approve.click();
+  await expect.element(preview).not.toBeInTheDocument();
+  expect(shared).toEqual([{ target, id: question.id, text: "Try all hidden tracks." }]);
+  transcript([{ ...reply, shared: true }]);
+  await expect.element(side.getByText("Shared with Bolt")).toBeVisible();
+  await expect.element(share).not.toBeInTheDocument();
   await side.getByRole("button", { name: "Memory" }).click();
   await expect.element(panel.getByText("Write a regression test")).toBeVisible();
   await expect.element(panel.getByText("render · Review the sidebar changes")).toBeVisible();

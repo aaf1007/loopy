@@ -180,6 +180,7 @@ export function SidePanel({
             lead={lead}
             name={name}
             label={label}
+            destination={[projectName, conversation.title].filter(Boolean).join(" · ")}
             opening={current.result || current.progress || assignmentText(current.prompt)}
           />
         </>

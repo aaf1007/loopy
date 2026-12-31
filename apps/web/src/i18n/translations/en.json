@@ -14341,5 +14341,10 @@
   "8cc3a55d1f81c9a0": "Check another edge case",
   "b51fe924b26156c3": "What have you found?",
   "fcb763c6993d21f0": "{name} gets the result. This chat stays here.",
-  "43483a6275dc2a81": "Side message to {name}"
+  "43483a6275dc2a81": "Side message to {name}",
+  "4bab0b65fb678f6a": "Shared with {name}",
+  "00b2dc793b0fa247": "Share with {name}",
+  "ee25ee2babbb31dd": "Only this message goes to {chat}. Sharing it won’t restart work or change the assignment.",
+  "65a896b402c595aa": "Could not share message.",
+  "0d2ba311874f9150": "Share message"
 }

@@ -14332,5 +14332,10 @@
   "8cc3a55d1f81c9a0": "Vérifier un autre cas limite",
   "b51fe924b26156c3": "Qu’as-tu trouvé ?",
   "fcb763c6993d21f0": "{name} reçoit le résultat. Cette discussion reste ici.",
-  "43483a6275dc2a81": "Message en aparté à {name}"
+  "43483a6275dc2a81": "Message en aparté à {name}",
+  "4bab0b65fb678f6a": "Partagé avec {name}",
+  "00b2dc793b0fa247": "Partager avec {name}",
+  "ee25ee2babbb31dd": "Seul ce message sera partagé dans {chat}. Le partage ne relancera pas le travail et ne modifiera pas la tâche.",
+  "65a896b402c595aa": "Impossible de partager le message.",
+  "0d2ba311874f9150": "Partager le message"
 }

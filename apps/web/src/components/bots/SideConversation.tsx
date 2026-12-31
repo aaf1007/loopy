@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   assignmentChatKey,
+  sideExcerpt,
   SideTurn,
   type SideExchange,
   type EnvironmentId,
@@ -10,13 +11,21 @@ import {
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import { ArrowUpIcon, FlaskConicalIcon, LockKeyholeIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  CheckIcon,
+  CornerUpRightIcon,
+  ArrowUpIcon,
+  FlaskConicalIcon,
+  LockKeyholeIcon,
+} from "lucide-react";
+import { Fragment, useRef, useState } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { randomUUID } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
+
+import { SideReview } from "./SideReview";
 
 const extraCheck = "Check another edge case";
 const Draft = Schema.NullOr(
@@ -69,6 +78,7 @@ export function SideConversation({
   lead,
   name,
   label,
+  destination,
   opening,
 }: {
   target: AssignmentChat;
@@ -76,16 +86,19 @@ export function SideConversation({
   lead: string;
   name: string;
   label: string;
+  destination: string;
   opening: string;
 }) {
   const gt = useGT();
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
+  const canShare = useAtomValue(serverEnvironment.botsSideShare.permissionAtom(environmentId));
   const feed = useEnvironmentQuery(
     allowed ? serverEnvironment.botsSideFeed({ environmentId, input: target }) : null,
   );
   const post = useAtomCommand(serverEnvironment.botsSidePost, { reportFailure: false });
   const key = `loopy:side-draft:${JSON.stringify([environmentId, assignmentChatKey(target)])}`;
   const [draft, save] = useLocalStorage(key, null, Draft);
+  const [selection, select] = useState<{ id: string; text: string } | null>(null);
   const [posting, setPosting] = useState(false);
   const [failed, setFailed] = useState(false);
   const follow = useRef(true);
@@ -121,6 +134,14 @@ export function SideConversation({
     else setFailed(true);
   }
   const latest = messages.at(-1);
+  const offerCheck =
+    turn &&
+    !messages.some(
+      (message) =>
+        message.reply?.type === "sent" &&
+        message.turn?.runId === turn.runId &&
+        message.turn?.providerTurnId === turn.providerTurnId,
+    );
   const question = gt("What have you found?");
   return (
     <>
@@ -139,9 +160,33 @@ export function SideConversation({
             {opening}
           </div>
         )}
-        {messages.map((message) => (
-          <Exchange key={message.id} message={message} />
-        ))}
+        {messages.map((message) => {
+          const excerpt = sideExcerpt(message);
+          return (
+            <Fragment key={message.id}>
+              <Exchange message={message} />
+              {excerpt && !readOnly && canShare && (
+                <div className="side-actions">
+                  {message.shared ? (
+                    <span role="status">
+                      <CheckIcon size={13} />
+                      {gt("Shared with {name}", { name: lead })}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!ready}
+                      onClick={() => select({ id: message.id, text: excerpt })}
+                    >
+                      <CornerUpRightIcon size={13} />
+                      {gt("Share with {name}", { name: lead })}
+                    </button>
+                  )}
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
         <div
           key={latest ? `${latest.id}:${latest.reply?.type}` : opening}
           ref={(end) => {
@@ -150,13 +195,24 @@ export function SideConversation({
           }}
         />
       </div>
+      {selection && !readOnly && canShare && (
+        <SideReview
+          environmentId={environmentId}
+          target={target}
+          lead={lead}
+          name={name}
+          destination={destination}
+          selection={selection}
+          close={() => select(null)}
+        />
+      )}
       {readOnly ? (
         <p className="messenger-note p-4">{gt("Archived")}</p>
       ) : (
         <div className="side-footer">
-          {ready && !messages.length && !text && (
+          {ready && (!messages.length || offerCheck) && !text && (
             <div className="side-hints">
-              {turn && (
+              {offerCheck && (
                 <button
                   type="button"
                   className="side-check"
@@ -166,12 +222,14 @@ export function SideConversation({
                   {gt("Check another edge case")}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => void send({ id: randomUUID(), text: question, turn })}
-              >
-                {question}
-              </button>
+              {!messages.length && (
+                <button
+                  type="button"
+                  onClick={() => void send({ id: randomUUID(), text: question, turn })}
+                >
+                  {question}
+                </button>
+              )}
             </div>
           )}
           <div className="side-notice">

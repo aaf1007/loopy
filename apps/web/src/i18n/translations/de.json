@@ -14332,5 +14332,10 @@
   "8cc3a55d1f81c9a0": "Einen weiteren Grenzfall prüfen",
   "b51fe924b26156c3": "Was hast du herausgefunden?",
   "fcb763c6993d21f0": "{name} erhält das Ergebnis. Dieser Chat bleibt hier.",
-  "43483a6275dc2a81": "Seitennachricht an {name}"
+  "43483a6275dc2a81": "Seitennachricht an {name}",
+  "4bab0b65fb678f6a": "Mit {name} geteilt",
+  "00b2dc793b0fa247": "Mit {name} teilen",
+  "ee25ee2babbb31dd": "Nur diese Nachricht geht an {chat}. Die Arbeit wird dadurch weder neu gestartet noch geändert.",
+  "65a896b402c595aa": "Nachricht konnte nicht geteilt werden.",
+  "0d2ba311874f9150": "Nachricht teilen"
 }
