@@ -80,6 +80,22 @@ export const BotHandoff = Schema.Struct({
 });
 export type BotHandoff = typeof BotHandoff.Type;
 
+export const BotSessionRequest = Schema.Struct({
+  threadId: ThreadId,
+  sourceRunId: RunId,
+  leadId: Id,
+  projectId: ProjectId,
+  branch: Schema.NullOr(Schema.String),
+  // A missing brief only previews what the host would carry.
+  text: Schema.optionalKey(HandoffText),
+});
+export type BotSessionRequest = typeof BotSessionRequest.Type;
+export const BotSessionResult = Schema.Struct({
+  brief: BotHandoff,
+  recorded: Schema.Boolean,
+});
+export type BotSessionResult = typeof BotSessionResult.Type;
+
 export const AssignmentChat = Schema.Struct({
   threadId: ThreadId,
   taskId: NodeId,

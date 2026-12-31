@@ -2518,6 +2518,7 @@ export const layerWsRpc = (
           sideChats?.post(target, input) ?? Effect.fail(sideUnavailable()),
         [WS_METHODS.botsSideShare]: (request) =>
           sideChats?.share(request) ?? Effect.fail(sideUnavailable()),
+        [WS_METHODS.botsSession]: orchestrationEngine.botSession,
         [WS_METHODS.botsLastTurn]: ({ threadId }) => bots.lastTurn(threadId),
         [WS_METHODS.workflowBatchPreview]: (input) => batches.preview(input, workflowPermissions),
         [WS_METHODS.workflowBatchStart]: (input) => batches.start(input, workflowPermissions),

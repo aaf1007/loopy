@@ -2106,6 +2106,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:bots:sideShare",
       tag: WS_METHODS.botsSideShare,
     }),
+    botsSession: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:bots:session",
+      tag: WS_METHODS.botsSession,
+    }),
     botsLastTurn: createEnvironmentRpcQueryAtomFamily(runtime, {
       staleTimeMs: 0,
       label: "environment-data:bots:lastturn",

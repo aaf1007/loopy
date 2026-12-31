@@ -1087,13 +1087,14 @@ it.effect.each([
 );
 
 it.effect(
-  "limits side transcripts, questions and sharing to operators who manage bots and can read threads",
+  "limits side transcripts, questions, sharing and session changes to operators who manage bots and can read threads",
   () =>
     Effect.gen(function* () {
       const methods = [
         WS_METHODS.botsSidePost,
         WS_METHODS.botsSideFeed,
         WS_METHODS.botsSideShare,
+        WS_METHODS.botsSession,
       ] as const;
       const group = WsRpcGroup.omit(
         ...[...WsRpcGroup.requests.keys()].filter(
@@ -1120,6 +1121,21 @@ it.effect(
       };
       const row = { ...input, sentAt: "2026-12-31T00:00:00.000Z", reply: null };
       const handlers = Layer.mergeAll(
+        group.toLayerHandler(WS_METHODS.botsSession, (request) =>
+          Effect.succeed({
+            recorded: false,
+            brief: {
+              sourceRunId: request.sourceRunId,
+              projectId: request.projectId,
+              leadId: request.leadId,
+              method: "automatic" as const,
+              next: "wait" as const,
+              goal: "Fix",
+              jobs: [],
+              files: [],
+            },
+          }),
+        ),
         group.toLayerHandler(WS_METHODS.botsSideShare, () => Effect.void),
         group.toLayerHandler(WS_METHODS.botsSidePost, () => Effect.succeed(row)),
         group.toLayerHandler(WS_METHODS.botsSideFeed, () =>
@@ -1143,13 +1159,22 @@ it.effect(
           id: input.id,
           text: "Send this.",
         });
+        const session = client[WS_METHODS.botsSession]({
+          threadId: target.threadId,
+          leadId: target.assignment.lead.id,
+          projectId: target.assignment.projectId,
+          branch: null,
+          sourceRunId: target.runId,
+        });
         if (missing === null) {
+          expect((yield* session).brief.goal).toEqual("Fix");
           yield* share;
           expect(yield* post).toEqual(row);
           expect(yield* feed).toEqual([
             { messages: [row], access: { mode: "progress", turn: null } },
           ]);
         } else {
+          expect(yield* session.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
           expect(yield* share.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
           expect(yield* post.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });
           expect(yield* feed.pipe(Effect.flip)).toMatchObject({ requiredPermission: missing });

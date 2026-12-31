@@ -938,3 +938,87 @@ it.effect.each(["direct", "queued"] as const)(
       assert.deepEqual(child, before[1]);
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
+
+it.effect(
+  "previews the coding session without changing it and saves the reviewed handoff once",
+  () =>
+    Effect.gen(function* () {
+      const { before, threadId, snapshot, target, lead, scout, childThreadId } =
+        yield* sideFixture();
+      const { botSession } = yield* Orchestrator.OrchestratorV2;
+      const request = {
+        threadId,
+        leadId: lead.id,
+        sourceRunId: target.runId,
+        projectId: target.assignment.projectId,
+        branch: before[0]!.thread.branch,
+      };
+      const text = "Preserve caption timing.\nCheck the same frame.";
+      assert.equal((yield* Effect.flip(botSession({ ...request, text }))).code, "conflict");
+      yield* endRun(threadId, "completed");
+      const settled = yield* snapshot();
+      const draft = yield* botSession(request);
+      assert.isFalse(draft.recorded);
+      assert.equal(draft.brief.goal, "start");
+      for (const change of [
+        { leadId: scout.id },
+        { threadId: childThreadId },
+        { projectId: ProjectId.make("other") },
+        { branch: "unexpected" },
+        { sourceRunId: RunId.make("earlier") },
+      ]) {
+        const stale = botSession({ ...request, text, ...change });
+        assert.equal((yield* Effect.flip(stale)).code, "conflict");
+      }
+      assert.deepEqual(yield* snapshot(), settled);
+      const changes = yield* Effect.all(
+        [botSession({ ...request, text }), botSession({ ...request, text })],
+        { concurrency: 2 },
+      );
+      assert.deepEqual(changes[0], changes[1]);
+      const { brief, recorded } = changes[0];
+      assert.isTrue(recorded);
+      assert.equal(brief.method, "manual");
+      assert.equal(brief.goal, text);
+      assert.equal(brief.jobs[0]?.id, target.taskId);
+      assert.isUndefined(brief.request);
+      assert.isUndefined(brief.result);
+      assert.deepEqual(yield* botSession(request), changes[0]);
+      assert.equal(
+        (yield* Effect.flip(botSession({ ...request, text: "Replace it" }))).code,
+        "conflict",
+      );
+      const [leadChat, child] = yield* snapshot();
+      assert.deepEqual(leadChat!.runs, settled[0]!.runs);
+      assert.deepEqual(child, before[1]);
+      const dividers = leadChat!.turnItems.filter(
+        (item) => item.type === "system_notice" && item.botHandoff,
+      );
+      assert.lengthOf(dividers, 1);
+      yield* send(threadId, "Now test it.");
+      const run = (yield* snapshot())[0]!.runs.at(-1)!;
+      assert.isTrue(run.freshContext);
+      assert.equal(run.botSession?.handoffId, dividers[0]!.id);
+      assert.equal((yield* Effect.flip(botSession(request))).code, "conflict");
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
+it.effect("rechecks a disabled coding lead when saving a coding session", () =>
+  Effect.gen(function* () {
+    const { bots, lead, threadId, snapshot, target } = yield* sideFixture();
+    const { botSession } = yield* Orchestrator.OrchestratorV2;
+    yield* endRun(threadId, "completed");
+    const before = yield* snapshot();
+    const request = {
+      leadId: lead.id,
+      threadId,
+      sourceRunId: target.runId,
+      branch: before[0]!.thread.branch,
+      projectId: target.assignment.projectId,
+    };
+    yield* botSession(request);
+    yield* bots.write({ ...lead, type: "enable", enabled: false });
+    assert.equal((yield* Effect.flip(botSession({ ...request, text: "Stale" }))).code, "disabled");
+    assert.deepEqual(yield* snapshot(), before);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);

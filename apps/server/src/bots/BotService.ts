@@ -503,6 +503,13 @@ const make = Effect.gen(function* () {
       projectId: thread.bot.projectId,
     };
   });
+  const requireCodingLead = Effect.fn("BotService.requireCodingLead")(function* (
+    thread: BotThread,
+  ) {
+    const { profile, projectId } = yield* forThread(thread);
+    if (!projectId || profile.kind !== "coding" || thread.bot?.leadId || thread.botAssignment)
+      return yield* denied();
+  });
   const requireAssignment = Effect.fn("BotService.requireAssignment")(function* (
     thread: BotThread,
   ) {
@@ -647,6 +654,7 @@ const make = Effect.gen(function* () {
     assign,
     automaticTarget,
     requireAssignment,
+    requireCodingLead,
     prepareTurn,
     tools,
     call,

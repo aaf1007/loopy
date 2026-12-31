@@ -13,7 +13,12 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadIssueKeysEqual } from "@t3tools/contracts";
+import {
+  BotError,
+  type BotSessionRequest,
+  type BotSessionResult,
+  threadIssueKeysEqual,
+} from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -481,6 +486,7 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: OrchestrationV2ServerCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  readonly botSession: (request: BotSessionRequest) => Effect.Effect<BotSessionResult, BotError>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -2077,7 +2083,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* eventSink.writeWithEffects({ events: withIds, effects, ...options });
     });
 
-  // All three callers hold the thread lock. A handoff survives a failed start, so a retry
+  // Callers hold the thread lock. A handoff survives a failed start, so a retry
   // or a late worker completion reuses the same snapshot.
   const recordSession = Effect.fn("Orchestrator.recordSession")(function* (
     projection: OrchestrationV2ThreadProjection,
@@ -2091,7 +2097,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
     if (!planned) return;
     const { notice, recorded } = planned;
-    if (!recorded)
+    if (!recorded && !(trigger.kind === "manual" && trigger.text === undefined))
       yield* writeSystemEvents([
         {
           type: "turn-item.updated",
@@ -2101,7 +2107,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           payload: notice,
         },
       ]);
-    return notice.id;
+    return planned;
   });
 
   const sessionForStart = Effect.fn("Orchestrator.sessionForStart")(function* (
@@ -2115,11 +2121,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const leadId = codingLead(projection.thread);
     if (!leadId || message.scheduledTaskId || message.idleCompaction || message.workflowScript)
       return;
-    const handoffId =
+    const planned =
       clear || projection.runs.some(isActiveRun)
         ? undefined
         : yield* recordSession(projection, { kind: "next", message });
-    return { leadId, ...(handoffId && { handoffId }) };
+    return { leadId, ...(planned && { handoffId: planned.notice.id }) };
   });
 
   const completionDeliveryRun = (
@@ -3678,6 +3684,54 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
     (effect) => Effect.ignore(effect),
   );
+
+  const botSession = Effect.fn("Orchestrator.botSession")(function* (request: BotSessionRequest) {
+    const { threadId, leadId, projectId, branch, sourceRunId, text } = request;
+    const changed = () =>
+      new BotError({
+        code: "conflict",
+        message: "This chat has changed. Reopen Continue fresh to review it.",
+      });
+    if (Option.isNone(bots))
+      return yield* new BotError({
+        code: "unsupported",
+        message: "Bots are unavailable on this host.",
+      });
+    const service = bots.value;
+    yield* awaitLatestRunCapture(threadId);
+    return yield* threadDispatch.withLock(
+      threadId,
+      Effect.gen(function* () {
+        const projection = yield* readCommandProjection(threadId).pipe(Effect.mapError(changed));
+        const { thread } = projection;
+        if (
+          codingLead(thread) !== leadId ||
+          thread.projectId !== projectId ||
+          thread.branch !== branch ||
+          projection.runs.some(isActiveRun)
+        )
+          return yield* changed();
+        yield* service.requireCodingLead(thread);
+        const planned = yield* recordSession(projection, {
+          kind: "manual",
+          sourceRunId,
+          ...(text !== undefined && { text }),
+        }).pipe(
+          Effect.mapError(
+            () =>
+              new BotError({
+                code: "storage",
+                message: "Couldn’t save the handoff. Try again.",
+              }),
+          ),
+        );
+        const brief = planned?.notice.botHandoff;
+        if (!brief || (text !== undefined && (brief.method !== "manual" || brief.goal !== text)))
+          return yield* changed();
+        return { brief, recorded: planned.recorded || text !== undefined };
+      }),
+    );
+  });
 
   const requeueUnreadSteers = Effect.fn("Orchestrator.requeueUnreadSteers")(function* (
     threadId: ThreadId,
@@ -18030,6 +18084,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    botSession,
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,
