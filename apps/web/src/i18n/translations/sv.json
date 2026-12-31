@@ -14347,5 +14347,18 @@
   "0d2ba311874f9150": "Dela meddelande",
   "c207b6cc6f4544a7": "Delat från {name} · redigerat av dig",
   "5c81f6df6b37e4f4": "Delat från {name}",
-  "633449ffb7582ba2": "Spara en anteckning åt {name}"
+  "633449ffb7582ba2": "Spara en anteckning åt {name}",
+  "75b708138aa98270": "Ny session · Automatisk",
+  "c47ed994962cf634": "Ny session · Manuell",
+  "9bff6a9bddb761b6": "Kontrollera uppgifterna tillsammans innan du svarar.",
+  "4bac4961b31df0b1": "Gör ändringarna redo för granskning.",
+  "ae738f204599a8ad": "Vänta tills arbetet återupptas.",
+  "93d16bfb44dd9f30": "Vänta på nästa förfrågan.",
+  "d83cace50e3e192e": "Förfrågan",
+  "4c1d398ba00992a9": "Delat",
+  "4316e11fa1b5031e": "Klar · {task}",
+  "04e11eaa262fffa2": "Pausad · {task}",
+  "3ecd61da62498632": "Arbetade med ”{task}”",
+  "37f9ff436def6989": "Resultat",
+  "145ac96c90bd04d3": "Utkast och meddelanden i sidotrådar som inte delades förblev privata."
 }

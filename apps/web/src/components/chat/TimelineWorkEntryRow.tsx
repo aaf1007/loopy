@@ -54,6 +54,8 @@ import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { FetchedToolOutput, V2ItemInspector } from "./V2ItemInspector";
+import { formatShortTimestamp } from "~/timestampFormat";
+import { SessionDivider } from "../bots/SessionDivider";
 import { SharedReply } from "../bots/SharedReply";
 import { SubagentNotificationLink } from "./V2LifecycleRow";
 import {
@@ -232,6 +234,15 @@ type WorkEntryRowProps = {
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const ctx = use(TimelineRowCtx);
   const item = props.workEntry.projectedItem?.item;
+  if (item?.type === "system_notice" && item.botHandoff) {
+    return (
+      <SessionDivider
+        parent={scopeThreadRef(ctx.activeThreadEnvironmentId, item.threadId)}
+        brief={item.botHandoff}
+        time={formatShortTimestamp(DateTime.formatIso(item.updatedAt), ctx.timestampFormat)}
+      />
+    );
+  }
   if (item?.type === "system_notice" && item.sideShare) {
     return (
       <SharedReply

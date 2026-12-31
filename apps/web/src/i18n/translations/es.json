@@ -14335,5 +14335,18 @@
   "0d2ba311874f9150": "Compartir mensaje",
   "c207b6cc6f4544a7": "Compartido desde {name} · editado por ti",
   "5c81f6df6b37e4f4": "Compartido desde {name}",
-  "633449ffb7582ba2": "Guardar una nota para {name}"
+  "633449ffb7582ba2": "Guardar una nota para {name}",
+  "75b708138aa98270": "Sesión nueva · Automática",
+  "c47ed994962cf634": "Sesión nueva · Manual",
+  "9bff6a9bddb761b6": "Verifica las tareas en conjunto antes de responder.",
+  "4bac4961b31df0b1": "Deja los cambios listos para revisión.",
+  "ae738f204599a8ad": "Espera a que se reanude el trabajo detenido.",
+  "93d16bfb44dd9f30": "Espera la siguiente solicitud.",
+  "d83cace50e3e192e": "Solicitud",
+  "4c1d398ba00992a9": "Compartido",
+  "4316e11fa1b5031e": "Terminada · {task}",
+  "04e11eaa262fffa2": "En pausa · {task}",
+  "3ecd61da62498632": "Estaba trabajando en «{task}»",
+  "37f9ff436def6989": "Resultado",
+  "145ac96c90bd04d3": "Los borradores y los mensajes secundarios sin compartir se mantuvieron privados."
 }

@@ -379,6 +379,60 @@ it.each([
   },
 );
 
+it.each(["automatic", "manual"] as const)(
+  "keeps the %s handoff readable in the original chat",
+  async (method) => {
+    const run = projectWork.runs[0]!;
+    const checkpoint = {
+      ...assistantItem(projectWork.id, run.id, "boundary", 3, ""),
+      type: "system_notice" as const,
+      level: "info" as const,
+      message: "Fresh session",
+      botHandoff: {
+        sourceRunId: run.id,
+        method,
+        leadId: BOT_ID,
+        projectId: PROJECT_ID,
+        branch: "fix/hidden",
+        goal: "Keep caption timing.",
+        request: "Show the same frame.",
+        next: "check" as const,
+        files: ["src/frames.ts"],
+        jobs: [
+          {
+            id: NodeId.make("worker"),
+            name: "Patch",
+            title: "Fix export",
+            state: "working" as const,
+            revision: "c".repeat(40),
+          },
+        ],
+      },
+    };
+    using _environment = installFakeEnvironment(
+      [{ ...projectWork, items: [...projectWork.items, checkpoint] }],
+      {
+        bots: { bots: [{ ...scout(null), kind: "coding" }], connectors: [] },
+        botProjectChats: true,
+      },
+    );
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+    const divider = page.getByRole("button", {
+      name: method === "automatic" ? "Fresh session · Automatic" : "Fresh session · Manual",
+    });
+    await expect.element(divider).toHaveAttribute("aria-expanded", "false");
+    const goal = page.getByText("Keep caption timing.");
+    await expect.element(goal).not.toBeInTheDocument();
+    await divider.click();
+    await expect.element(goal).toBeVisible();
+    await expect.element(page.getByText("render · fix/hidden")).toBeVisible();
+    await expect.element(page.getByText("Was working on “Fix export”")).toBeVisible();
+    await expect.element(page.getByText("src/frames.ts")).toBeVisible();
+    await divider.click();
+    await expect.element(goal).not.toBeInTheDocument();
+  },
+);
+
 it("keeps a private team beside its chat and covers only the narrow layout", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const member = {
