@@ -14558,5 +14558,6 @@
   "d090d8a95e1bfb9f": "Den sparade versionen tas bort från den här värden. Tidigare meddelanden finns kvar i dina chattar. Du kan inte ångra detta.",
   "3944b0464262e774": "Ta bort permanent",
   "949fa1d54e05ff46": "Minnet har uppdaterats",
-  "45ebacb2add2c67e": "Minnesförslag ({count})"
+  "45ebacb2add2c67e": "Minnesförslag ({count})",
+  "d041b4c8f63b06b7": "Utkast · {text}"
 }

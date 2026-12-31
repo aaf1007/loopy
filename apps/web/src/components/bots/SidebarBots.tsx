@@ -25,7 +25,8 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type { DraftSessionState } from "~/composerDraftStore";
+import { composerTargetKey, type DraftSessionState } from "~/composerDraftStore";
+import { useDraftPreview } from "./draftPreview";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
@@ -156,7 +157,7 @@ function HostBots({
     Schema.Boolean,
   );
   const expanded = branded || savedExpanded;
-  const chatsFor = useAgentChats(environmentId);
+  const chatsFor = useAgentChats(environmentId, { includeHomes: true });
   const display = useClientSettings((settings) => settings.botSidebar);
   const groups = botGroups(data?.bots ?? [], display);
   const bots = groups.flatMap((group) => group.bots);
@@ -304,7 +305,7 @@ function HostBots({
 
 function SidebarBot({
   bot,
-  chats,
+  chats: conversations,
   checkout,
   environmentId,
   active,
@@ -330,6 +331,7 @@ function SidebarBot({
       : active?.environmentId === environmentId
         ? active.threadId
         : null;
+  const chats = conversations.filter((chat) => !chat.home);
   const activeChat = chats.find((chat) => chat.ref.threadId === current);
   const selected =
     (isCodingAgent(bot) && !!activeChat) ||
@@ -342,6 +344,16 @@ function SidebarBot({
   const progress = coding ? undefined : homeTeamProgress(bot);
   const teamActive = progress && teamJobActive(progress);
   const last = coding ? (activeChat ?? chats[0]) : undefined;
+  const preview = coding
+    ? selected
+      ? undefined
+      : last
+    : conversations.find(
+        (chat) => chat.home && (!bot.homeThreadId || bot.homeThreadId === chat.ref.threadId),
+      );
+  const previewKey = preview ? composerTargetKey(preview.draftId ?? preview.ref) : null;
+  const snippet = useDraftPreview(previewKey);
+  const draftLabel = snippet ? gt("Draft · {text}", { text: snippet }) : null;
   const canOpen = !!last || !!bot.homeThreadId || (bot.enabled && (homeAvailable || coding));
   const target = { environmentId, botId: bot.id };
   const launch = async () => {
@@ -391,14 +403,16 @@ function SidebarBot({
               <span id={hintId} className="flex min-w-0 flex-col">
                 {last ? (
                   <span className="truncate text-xs text-sidebar-muted-foreground">
-                    {gt("{count, plural, one {{count} chat} other {{count} chats}}", {
-                      count: chats.length,
-                    })}
+                    {draftLabel ??
+                      gt("{count, plural, one {{count} chat} other {{count} chats}}", {
+                        count: chats.length,
+                      })}
                   </span>
                 ) : bot.homeThreadId ? (
                   <HomeStatus
                     environmentId={environmentId}
                     threadId={bot.homeThreadId}
+                    draftLabel={draftLabel}
                     checkout={checkout}
                     progress={progress}
                   />
@@ -408,11 +422,12 @@ function SidebarBot({
                   <CheckoutStatus value={checkout.status} />
                 ) : (
                   <span className="truncate text-xs text-sidebar-muted-foreground">
-                    {bot.starter === "loopy"
-                      ? gt("Start a conversation")
-                      : coding || bot.starter === "bolt"
-                        ? gt("Coding agent")
-                        : gt("Ask {name}…", { name: bot.name })}
+                    {draftLabel ??
+                      (bot.starter === "loopy"
+                        ? gt("Start a conversation")
+                        : coding || bot.starter === "bolt"
+                          ? gt("Coding agent")
+                          : gt("Ask {name}…", { name: bot.name }))}
                   </span>
                 )}
               </span>
@@ -659,11 +674,13 @@ function HomeTeamStatus({ progress }: { progress: HomeTeam }) {
 
 /** What the bot's Home needs, marked as a Projects layout thread row would mark it. */
 function HomeStatus({
+  draftLabel,
   environmentId,
   threadId,
   checkout,
   progress,
 }: {
+  draftLabel: string | null;
   progress: HomeTeam | undefined;
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -689,7 +706,11 @@ function HomeStatus({
     const preview = last
       ? gt("Chat · {time}", { time: formatDayAwareTimestamp(last, timestampFormat) })
       : gt("Continue chatting");
-    return <span className="truncate text-xs text-sidebar-muted-foreground">{preview}</span>;
+    return (
+      <span className="truncate text-xs text-sidebar-muted-foreground">
+        {draftLabel ?? preview}
+      </span>
+    );
   }
   const label =
     dot === "working"

@@ -536,6 +536,8 @@ it("keeps the current chat and draft visible while changing groups in messenger 
   const filter = dialog.getByRole("combobox", { name: "Show in sidebar" });
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Keep this draft");
   await expect.element(sidebar.getByText("Jira Scout", { exact: true })).toBeVisible();
+  const preview = sidebar.getByText("Draft · Keep this draft", { exact: true });
+  await expect.element(preview).toBeVisible();
   await settings.click();
   await expect.element(grouping).toHaveAttribute("aria-checked", "false");
   await expect.element(filter).not.toBeInTheDocument();
@@ -547,6 +549,7 @@ it("keeps the current chat and draft visible while changing groups in messenger 
   await expect.element(sidebar.getByText("Bolt", { exact: true })).toBeVisible();
   await expect.element(sidebar.getByText("Jira Scout", { exact: true })).not.toBeInTheDocument();
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Keep this draft");
+  await expect.element(preview).not.toBeInTheDocument();
   await settings.click();
   await expect.element(filter).toHaveTextContent("Coding agents only");
   await grouping.click();
@@ -555,6 +558,9 @@ it("keeps the current chat and draft visible while changing groups in messenger 
   await expect.element(sidebar.getByText("Jira Scout", { exact: true })).toBeVisible();
   expect(app.router.state.location.pathname).toBe(homePath);
   expect(drafts.getComposerDraft(ref)?.prompt).toBe("Keep this draft");
+  await expect.element(preview).toBeVisible();
+  await act(() => drafts.setPrompt(ref, ""));
+  await expect.element(preview).not.toBeInTheDocument();
 });
 
 it.each(["agents", "bots"] as const)(
@@ -1051,11 +1057,14 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
   await editor.click();
   await vi.waitFor(() => expect(outline()).not.toBe(rest));
   await userEvent.keyboard("Keep this private");
+  const preview = page.getByTestId("sidebar-bots").getByText("Draft · Keep this private");
+  await expect.element(preview).not.toBeInTheDocument();
   expect(editor.element().closest("[data-home-composer]")).not.toBeNull();
   await expect.element(page.getByRole("button", { name: "Brief me" })).not.toBeInTheDocument();
   await chatTools().click();
   const routine = page.getByRole("menuitem", { name: "Routine" });
   await vi.waitFor(() => expect(outline()).toBe(rest));
+  await expect.element(preview).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Brief me" })).not.toBeInTheDocument();
   await userEvent.keyboard("{End}{ArrowUp}");
   await expect.element(routine).toHaveFocus();
@@ -2497,6 +2506,8 @@ it("keeps an unsent Home draft behind its bot across a reload", async () => {
   expect(projectComposer.element().closest("[data-home-composer]")).toBeNull();
   const openHome = page.getByRole("button", { name: "Open Jira Scout Home" });
   await expect.element(openHome).toBeVisible();
+  await expect.element(openHome.getByText("Draft · Plan my week")).toBeVisible();
+  await expect.element(openHome.getByText("Fix the flaky login test")).not.toBeInTheDocument();
   const drafts = page.getByTestId("sidebar-draft-row");
   await expect.element(drafts).toHaveAccessibleName(/^Fix the flaky login test, Unsent draft/);
   expect(drafts.elements()).toHaveLength(1);

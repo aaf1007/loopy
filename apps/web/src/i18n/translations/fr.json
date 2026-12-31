@@ -14551,5 +14551,6 @@
   "d090d8a95e1bfb9f": "La version enregistrée sera supprimée de cet hôte. Les messages précédents resteront dans vos conversations. Cette action est irréversible.",
   "3944b0464262e774": "Supprimer définitivement",
   "949fa1d54e05ff46": "Mémoire mise à jour",
-  "45ebacb2add2c67e": "Suggestions de mémorisation ({count})"
+  "45ebacb2add2c67e": "Suggestions de mémorisation ({count})",
+  "d041b4c8f63b06b7": "Brouillon · {text}"
 }

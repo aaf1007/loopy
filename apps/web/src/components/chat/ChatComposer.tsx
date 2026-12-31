@@ -262,6 +262,7 @@ import {
   SquareTerminalIcon,
   XIcon,
 } from "lucide-react";
+import { useDraftPreviewFocus } from "../bots/draftPreview";
 import { showAppCatalog } from "../bots/botPanel";
 import { ProjectComposerTools, type ProjectComposerContext } from "../bots/ProjectComposerTools";
 import { useNavigate } from "@tanstack/react-router";
@@ -1122,6 +1123,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Opening a chat puts the caret in the editor before the user interacts with it.
   const [editingChat, setEditingChat] = useState<string | null>(null);
   const recipient = homeBotName ?? props.agentName;
+  const draftPreview = useDraftPreviewFocus(recipient ? composerDraftTargetKey : null);
   const chatKey = recipient ? JSON.stringify([environmentId, activeThreadId, draftId]) : null;
   const homePlaceholder = recipient ? gt("Message {name}…", { name: recipient }) : null;
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
@@ -3753,6 +3755,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             event.currentTarget.contains(event.relatedTarget)
           )
             setEditingChat(chatKey);
+          draftPreview.hold();
           onTypingGuardFocus();
         }
         if (composerControlsCollapsed && isInsideRestingComposerControlScope(activeElement)) {
@@ -3773,6 +3776,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           event.target.closest('[data-testid="composer-editor"]')
         ) {
           if (editingChat) setEditingChat(null);
+          draftPreview.release();
           onTypingGuardBlur();
         }
         scheduleComposerCollapseCheck();

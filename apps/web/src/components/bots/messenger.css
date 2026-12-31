@@ -840,7 +840,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       box-shadow: none;
       color: var(--chat-inverse);
       background: var(--chat-primary);
-      transition-property: opacity, color, background-color;
+      transition-property: opacity;
       scale: none;
       &:enabled:hover {
         opacity: 0.9;
