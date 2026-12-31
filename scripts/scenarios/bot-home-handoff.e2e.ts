@@ -92,13 +92,18 @@ test(
       );
       await button("Open Scout Home").click();
       await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Profile & model").click();
+      await screen.getByRole("button", /^Provider/).click();
+      await screen.getByRole("menuitem", "More composer controls").click();
       await button("Home test").waitFor();
       await button("Scout details").waitFor();
       await submit("Plan a launch in Home.");
       await screen
         .getByText("Planning stays in Home.", { exact: true })
         .waitFor({ timeout: 15000 });
+      await button("Projects").click();
       await expect(rows).toHaveCount(0);
+      await button("Back to chats").click();
       const homeId = await locationId();
       await submit(request);
       await button("Decline").waitFor({ timeout: 15000 });
@@ -117,7 +122,9 @@ test(
       await decline.click();
       await browser.setViewport({ width: 1370, height: 860 });
       await screen.getByText("Review declined.", { exact: true }).waitFor({ timeout: 10000 });
+      await button("Projects").click();
       await expect(rows).toHaveCount(0);
+      await button("Back to chats").click();
       await expect(button("Open in Code")).toHaveCount(0);
       await submit(request);
       await button("Start thread").waitFor({ timeout: 15000 });
@@ -159,7 +166,9 @@ test(
       expect(await locationId()).toBe(target);
       await back.click();
       await expect(link).toHaveCount(1);
+      await button("Projects").click();
       await expect(rows).toHaveCount(1);
+      await button("Back to chats").click();
       await app.screenshot("returned");
     } finally {
       await runPromise(state.restore);

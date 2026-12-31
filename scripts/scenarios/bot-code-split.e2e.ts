@@ -31,6 +31,7 @@ test(
       }, selector);
     const row = `[data-sidebar-row$=":${second.threadId}"]`;
     await editor(first.threadId).fill("First pane notes");
+    await button("Projects").click();
     await browser.locator(row).waitFor();
     const origin = await box(row),
       target = await box(pane(first.threadId));
@@ -44,6 +45,7 @@ test(
     await browser.mouse.up();
     await editor(second.threadId).fill("Focused pane notes");
     await active(second.threadId).waitFor();
+    await button("Back to chats").click();
     await t3.createBotHome("Maple");
     await composer.fill("Can we plan the release?");
     await composer.press("Enter");
@@ -58,7 +60,7 @@ test(
     await button("Open Maple Home").click();
     await expect(editor(home)).toContainText("Private Home notes");
     await button("Chat tools").click();
-    await button("Checkout demo").click();
+    await screen.getByRole("menuitem", "Checkout demo", { exact: true }).click();
     await screen.getByRole("textbox", "Bug report").fill("Guest checkout at $50");
     await screen.getByRole("combobox", "Target project").click();
     await screen.getByRole("option", "Shop").click();
@@ -66,7 +68,9 @@ test(
     await button("Review request").click();
     await button("Approve once").click();
     await editor(home).fill("Keep typing while it runs");
+    await button("Projects").click();
     await expect(splits).toHaveCount(1);
+    await button("Back to chats").click();
     await expect(panes).toHaveCount(1);
     await button("Open Finch Home").click();
     await expect(composer).toContainText("Finch notes");
@@ -94,6 +98,7 @@ test(
     await expect(editor(home)).toContainText("Keep typing while it runs");
     await browser.setViewport({ width: 1500, height: 896 });
     await button("Open beside").click();
+    await button("Projects").click();
     await expect(splits).toHaveCount(2);
     await active(worker!).waitFor();
     await expect(editor(home)).toContainText("Keep typing while it runs");
