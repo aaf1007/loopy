@@ -3,6 +3,7 @@ import {
   EMPTY_TERMINAL_SESSION_STATE,
 } from "@t3tools/client-runtime/state/terminal";
 import {
+  AuthTerminalOperateScope,
   EnvironmentId,
   ThreadId,
   type ScopedThreadRef,
@@ -23,6 +24,7 @@ import { act, fakeTimers, render } from "../../test/render";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 
 const fixture = vi.hoisted(() => ({
+  canOperate: true,
   statusByThreadId: new Map<string, "starting" | "running" | "exited">(),
   pendingSurfaces: [] as Array<() => void>,
   typeIntoSurface: null as ((data: string) => void) | null,
@@ -153,8 +155,10 @@ vi.mock("../state/terminalSessions", async () => {
   };
 });
 vi.mock("../state/session", () => ({
-  useEnvironmentScope: () => true,
-  readEnvironmentScope: () => true,
+  useEnvironmentScope: (_id: EnvironmentId, scope: string) =>
+    scope !== AuthTerminalOperateScope || fixture.canOperate,
+  readEnvironmentScope: (_id: EnvironmentId, scope: string) =>
+    scope !== AuthTerminalOperateScope || fixture.canOperate,
 }));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand:
@@ -247,6 +251,7 @@ function Drawer(props: {
 
 function setup(originalStatus: "starting" | "exited" = "exited") {
   fixture.resetSessions();
+  fixture.canOperate = true;
   const original: ScopedThreadRef = {
     environmentId: EnvironmentId.make(`environment-a-${expect.getState().currentTestName}`),
     threadId: ThreadId.make("thread-a"),
@@ -483,6 +488,41 @@ it("only activates terminal paths confirmed to exist on their environment", asyn
   expect(await validate("~/notes.ts:5:2")).toBe(true);
   await hover("~/notes.ts:5:2");
   expect(canActivate("~/notes.ts:5:2")).toBe(true);
+});
+
+it("discards queued chat terminal input when operation access is revoked", async () => {
+  const { other: threadRef } = setup();
+  const first = Promise.withResolvers<{ _tag: "Success" }>();
+  fixture.runWrite = () => first.promise;
+  await using screen = await render(
+    <Drawer threadRef={threadRef} onCloseTerminal={() => {}} hide={() => {}} />,
+  );
+  await act(async () => {
+    fixture.pendingSurfaces.shift()?.();
+  });
+  fixture.typeIntoSurface?.("p".repeat(70_000));
+  fixture.typeIntoSurface?.("queued");
+  expect(fixture.writes).toHaveLength(1);
+  await act(async () => {
+    fixture.canOperate = false;
+    first.resolve({ _tag: "Success" });
+  });
+  fixture.typeIntoSurface?.("denied");
+  await screen.rerender(
+    <Drawer threadRef={threadRef} onCloseTerminal={() => {}} hide={() => {}} />,
+  );
+  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "New Terminal" }))
+    .toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Escape}");
+  expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536]);
+  fixture.canOperate = true;
+  await screen.rerender(
+    <Drawer threadRef={threadRef} onCloseTerminal={() => {}} hide={() => {}} />,
+  );
+  fixture.typeIntoSurface?.("resumed");
+  expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536, 7]);
 });
 
 it("drops the rest of a split paste when the shell restarts mid-paste", async () => {
