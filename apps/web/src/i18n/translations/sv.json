@@ -14605,5 +14605,12 @@
   "7e7f8a9fe7bd0026": "Ta bort den här morgonöversikten och dess senaste uppdatering?",
   "cb20c68e6e02963f": "Vardagsmorgnar",
   "f3959077d8a55b18": "Ett privat meddelande från {name}",
-  "5014086cc31595cc": "Endast läsning · Inga modellanrop · {zone}"
+  "5014086cc31595cc": "Endast läsning · Inga modellanrop · {zone}",
+  "a0ca910f51953231": "Schemalagd översikt",
+  "d441c6445360eaf0": "{count} det senaste dygnet",
+  "8b2f41dc39a719b0": "Nästa kl. {time}",
+  "387ca446240e76aa": "Vissa resultat saknas. Antalet kan vara högre.",
+  "4f86ef01ddc4eb29": "Tidsfönstret för kontrollen har passerat.",
+  "a60087220b28cfe5": "Det gick inte att läsa de valda källorna.",
+  "68d178231d79441b": "Granska källor"
 }

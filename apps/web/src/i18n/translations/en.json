@@ -14607,5 +14607,12 @@
   "7e7f8a9fe7bd0026": "Remove this morning brief and its latest update?",
   "cb20c68e6e02963f": "Weekday mornings",
   "f3959077d8a55b18": "A private message from {name}",
-  "5014086cc31595cc": "Read only · No model calls · {zone}"
+  "5014086cc31595cc": "Read only · No model calls · {zone}",
+  "a0ca910f51953231": "Scheduled brief",
+  "d441c6445360eaf0": "{count} in the last 24 hours",
+  "8b2f41dc39a719b0": "Next at {time}",
+  "387ca446240e76aa": "Some results are incomplete. Counts may be low.",
+  "4f86ef01ddc4eb29": "This check missed its time window.",
+  "a60087220b28cfe5": "Could not read the selected sources.",
+  "68d178231d79441b": "Review sources"
 }

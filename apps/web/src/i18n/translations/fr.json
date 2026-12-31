@@ -14598,5 +14598,12 @@
   "7e7f8a9fe7bd0026": "Supprimer ce résumé du matin et sa dernière mise à jour ?",
   "cb20c68e6e02963f": "Du lundi au vendredi matin",
   "f3959077d8a55b18": "Un message privé de {name}",
-  "5014086cc31595cc": "Lecture seule · Aucun appel au modèle · {zone}"
+  "5014086cc31595cc": "Lecture seule · Aucun appel au modèle · {zone}",
+  "a0ca910f51953231": "Résumé programmé",
+  "d441c6445360eaf0": "{count} ces dernières 24 heures",
+  "8b2f41dc39a719b0": "Prochain à {time}",
+  "387ca446240e76aa": "Certains résultats sont incomplets. Les chiffres réels peuvent être plus élevés.",
+  "4f86ef01ddc4eb29": "Le créneau de cette vérification est passé.",
+  "a60087220b28cfe5": "Impossible de lire les sources sélectionnées.",
+  "68d178231d79441b": "Vérifier les sources"
 }

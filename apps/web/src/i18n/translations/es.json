@@ -14593,5 +14593,12 @@
   "7e7f8a9fe7bd0026": "¿Eliminar este resumen matutino y su última actualización?",
   "cb20c68e6e02963f": "De lunes a viernes por la mañana",
   "f3959077d8a55b18": "Un mensaje privado de {name}",
-  "5014086cc31595cc": "Solo lectura · Sin llamadas al modelo · {zone}"
+  "5014086cc31595cc": "Solo lectura · Sin llamadas al modelo · {zone}",
+  "a0ca910f51953231": "Resumen programado",
+  "d441c6445360eaf0": "{count} en las últimas 24 horas",
+  "8b2f41dc39a719b0": "Siguiente a las {time}",
+  "387ca446240e76aa": "Faltan algunos resultados. Las cifras reales podrían ser mayores.",
+  "4f86ef01ddc4eb29": "Pasó el plazo para esta comprobación.",
+  "a60087220b28cfe5": "No se pudieron leer las fuentes seleccionadas.",
+  "68d178231d79441b": "Revisar fuentes"
 }

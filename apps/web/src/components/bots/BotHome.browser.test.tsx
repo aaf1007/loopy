@@ -7085,3 +7085,70 @@ it("opens the exact weekday choices for a fresh read without starting one or fol
   await expect.element(run).toBeDisabled();
   expect(apps).toHaveBeenCalledTimes(1);
 });
+
+it("anchors a private weekday result without sending it to the model and dismisses just that delivery", async () => {
+  using _env = installFakeEnvironment([home, projectWork], {
+    bots: directory(home.id),
+    botBrief: true,
+    botProjectChats: true,
+    botWeekdayBrief: true,
+  });
+  const dueAt = "2026-03-17T08:00:00.000Z";
+  const slot = { dueAt, updatedAt: dueAt };
+  const receipt = { ...slot, state: "running" } as const;
+  using feed = weekdayFeed({ plan: weekdayPlan, receipt });
+  const dismiss = vi.fn(() => Effect.void);
+  using _change = answerRpc(WS_METHODS.botsWeekdayChange, dismiss);
+  await using _app = await renderApp(homePath);
+  const row = page.getByRole("region", { name: "Scheduled brief" });
+  const action = (name: string) => row.getByRole("button", { name });
+  const shows = (text: string) =>
+    vi.waitFor(() => expect(row.element().textContent).toContain(text));
+  await expect.element(row).toBeVisible();
+  await shows("Checking…");
+  await expect.element(action("Dismiss")).not.toBeInTheDocument();
+  const reply = page.getByText("Answer 0 for bot-home.");
+  await expect.element(reply).toBeVisible();
+  expect(
+    row.element().compareDocumentPosition(reply.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  const complete = {
+    ...slot,
+    state: "ready",
+    mail: 0,
+    calendar: { total: 3, next: "2026-03-17T10:30:00.000Z" },
+    projects: { total: 2, working: 1 },
+  } as const;
+  await act(() => feed.publish({ plan: weekdayPlan, receipt: complete }));
+  await shows("0 in the last 24 hours");
+  await shows("Next at 10:30");
+  await shows("2 need attention · 1 working");
+  await action("Review sources").click();
+  const panel = page.getByRole("region", { name: "Morning brief" });
+  await expect.element(panel.getByRole("checkbox", { name: /render/ })).toBeChecked();
+  await panel.getByRole("button", { name: "Close brief" }).click();
+  await action("Routine").click();
+  await expect.element(page.getByRole("switch", { name: "Weekday mornings" })).toBeChecked();
+  await userEvent.keyboard("{Escape}");
+  for (const [state, message] of [
+    ["partial", "incomplete"],
+    ["missed", "missed"],
+    ["interrupted", "interrupted"],
+    ["failed", "Could not read"],
+  ] as const) {
+    await act(() => feed.publish({ plan: weekdayPlan, receipt: { ...slot, state } }));
+    await shows(message);
+    expect(row.element().textContent).not.toContain("Next at");
+  }
+  await action("Dismiss").click();
+  expect(dismiss).toHaveBeenCalledExactlyOnceWith({
+    action: "dismiss",
+    id: BOT_ID,
+    version: weekdayPlan.version,
+    dueAt,
+  });
+  await act(() => feed.publish({ plan: weekdayPlan, receipt: null }));
+  await expect.element(row).not.toBeInTheDocument();
+  expect(isThreadSubscribed(projectWork.id)).toBe(false);
+  expect(dispatchedCommands().some((item) => item.type === "message.dispatch")).toBe(false);
+});

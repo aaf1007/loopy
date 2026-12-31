@@ -63,6 +63,7 @@ import {
   type TeamItem,
   type BotMemoryActivity,
   type ProjectWatchSnapshot,
+  type WeekdayBrief,
   type ScopedThreadRef,
   type OrchestrationV2IdleCompaction,
   type WorktreeSetupSnapshot,
@@ -552,6 +553,7 @@ type MessagesTimelineRowContent =
       latest?: boolean;
     }
   | { kind: "memory-change"; id: string; createdAt: string; value: BotMemoryActivity }
+  | { kind: "weekday"; id: string; createdAt: string; thread: ScopedThreadRef; value: WeekdayBrief }
   | { kind: "daily"; id: string; createdAt: string; thread: ScopedThreadRef; value: Bulletin }
   | {
       kind: "repair";
@@ -1399,6 +1401,7 @@ function attachTrailingToolGroupsToAssistant(
         candidate.kind === "team" ||
         candidate.kind === "repair" ||
         candidate.kind === "daily" ||
+        candidate.kind === "weekday" ||
         (candidate.kind === "event" &&
           candidate.resourceSummary &&
           candidate.projectedItem.item.runId === runId)
@@ -2631,6 +2634,7 @@ export type TimelineCheckouts = {
   repairs?: readonly RepairItem[];
   refreshRepairs?: () => void;
   bulletin?: Bulletin | null;
+  weekday?: WeekdayBrief | null;
 };
 
 // A proposal stays in the turn where it was made, even if a recheck finishes much later.
@@ -2642,12 +2646,22 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
       !checkouts.team?.length &&
       !checkouts.memoryChanges?.length &&
       !checkouts.repairs?.length &&
-      !checkouts.bulletin?.report)
+      !checkouts.bulletin?.report &&
+      !checkouts.weekday?.receipt)
   )
     return rows;
-  const { thread, results, repairs = [], team = [], memoryChanges = [], bulletin } = checkouts;
+  const {
+    thread,
+    results,
+    repairs = [],
+    team = [],
+    memoryChanges = [],
+    bulletin,
+    weekday,
+  } = checkouts;
   const ordered = [
     ...results.map((value) => ({ value, createdAt: value.job.createdAt ?? value.job.updatedAt })),
+    ...(weekday?.receipt ? [{ weekday, createdAt: weekday.receipt.dueAt }] : []),
     ...(bulletin?.report ? [{ bulletin, createdAt: bulletin.report.deliveredAt }] : []),
     ...team.map((item) => ({ team: item, createdAt: item.createdAt })),
     ...memoryChanges.map((memory) => ({ memory, createdAt: memory.createdAt })),
@@ -2659,7 +2673,7 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
   for (const row of ordered) {
     const { createdAt } = row;
     const job =
-      "bulletin" in row || "team" in row || "memory" in row
+      "weekday" in row || "bulletin" in row || "team" in row || "memory" in row
         ? null
         : "repair" in row
           ? row.repair.job
@@ -2695,6 +2709,16 @@ function withCheckoutRows(rows: MessagesTimelineRow[], checkouts?: TimelineCheck
       const value = row.team;
       const jobId = value.phase === "restricted" ? value.id : value.request.id;
       combined.splice(position, 0, { kind: "team", id: "team:" + jobId, thread, createdAt, value });
+      continue;
+    }
+    if ("weekday" in row) {
+      combined.splice(position, 0, {
+        kind: "weekday",
+        id: `weekday:${row.weekday.plan.version}:${createdAt}`,
+        thread,
+        createdAt,
+        value: row.weekday,
+      });
       continue;
     }
     if ("bulletin" in row) {
@@ -3029,6 +3053,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     }
     case "memory-change":
       return a.value === (b as typeof a).value;
+    case "weekday":
     case "daily":
     case "team":
     case "repair": {

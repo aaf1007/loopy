@@ -104,6 +104,7 @@ import {
 import { type ThreadFindMatch } from "@t3tools/client-runtime/state/thread-find";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { WeekdayMessage } from "../bots/WeekdayMessage";
 import { WatchReport } from "../bots/WatchReport";
 import { TeamRow } from "../bots/TeamRow";
 import { RepairCard } from "../bots/RepairCard";
@@ -1762,12 +1763,16 @@ function getItemType(item: MessagesTimelineRow) {
 function CheckoutRow({
   row,
 }: {
-  row: Extract<TimelineRow, { kind: "checkout" | "repair" | "daily" | "team" }>;
+  row: Extract<TimelineRow, { kind: "checkout" | "repair" | "daily" | "weekday" | "team" }>;
 }) {
   const { onOpenThread } = use(TimelineRowCtx);
   if (row.kind === "team")
     return (
       <TeamRow key={row.id} thread={row.thread} item={row.value} latest={row.latest === true} />
+    );
+  if (row.kind === "weekday")
+    return (
+      <WeekdayMessage key={row.id} environmentId={row.thread.environmentId} brief={row.value} />
     );
   if (row.kind === "daily")
     return (
@@ -1842,6 +1847,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           row.kind === "team" ||
           row.kind === "repair" ||
           row.kind === "daily" ||
+          row.kind === "weekday" ||
           (row.kind === "event" && row.resourceSummary)) &&
           "in-data-bot-chat:pt-1.25 in-data-bot-chat:pb-1",
         (row.kind === "message" && row.message.role === "assistant") ||
@@ -1885,6 +1891,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "checkout" ||
       row.kind === "team" ||
       row.kind === "repair" ||
+      row.kind === "weekday" ||
       row.kind === "daily" ? (
         <CheckoutRow row={row} />
       ) : null}

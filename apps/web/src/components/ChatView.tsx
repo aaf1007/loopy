@@ -17,6 +17,7 @@ import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";
 import { WatchPanel } from "./bots/WatchPanel";
+import { useWeekday } from "./bots/useWeekday";
 import { useProjectWatch } from "./bots/useProjectWatch";
 import { useTeamConversation } from "./bots/useTeamConversation";
 import { useProjectRepairs } from "./bots/useProjectRepairs";
@@ -102,6 +103,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
+  acceptsWorkRevision,
   isCodingAgent,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
@@ -1824,6 +1826,19 @@ export default function ChatView(props: ChatViewProps) {
           : null;
   const watch = useProjectWatch(environmentId, watchOwner);
   const bulletin = watch.data?.kind === "watch" && watch.data.report ? watch.data : null;
+  const weekday = useWeekday(
+    environmentId,
+    watchOwner?.kind === "home" && homeBot && !isCodingAgent(homeBot) && manageBots
+      ? homeBot.id
+      : undefined,
+  ).data?.brief;
+  const delivered =
+    homeBot &&
+    weekday?.plan.state === "active" &&
+    weekday.receipt &&
+    acceptsWorkRevision(homeBot, weekday.plan.revision)
+      ? weekday
+      : null;
   const watchOpen = privateFix.watchRequested && !briefOpen && !!watchOwner;
   const repairs = useProjectRepairs({
     environmentId,
@@ -1876,6 +1891,7 @@ export default function ChatView(props: ChatViewProps) {
     !team.items.length &&
     !watchOpen &&
     !bulletin &&
+    !delivered &&
     !briefOpen &&
     resolveDraftHeroState({
       isLocalDraftThread,
@@ -4300,7 +4316,8 @@ export default function ChatView(props: ChatViewProps) {
                     repairs.items.length > 0 ||
                     team.items.length > 0 ||
                     memory.changes?.length ||
-                    bulletin
+                    bulletin ||
+                    delivered
                       ? {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
@@ -4309,6 +4326,7 @@ export default function ChatView(props: ChatViewProps) {
                           ...(memory.changes && { memoryChanges: memory.changes }),
                           refreshRepairs: repairs.retry,
                           bulletin,
+                          weekday: delivered,
                         }
                       : null
                   }
@@ -4385,6 +4403,7 @@ export default function ChatView(props: ChatViewProps) {
                     team.items.length > 0 ||
                     watchOpen ||
                     !!bulletin ||
+                    !!delivered ||
                     threadDetailLoading
                   }
                   emptyPlaceholderInset={composerReservedHeight}

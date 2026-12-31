@@ -14598,5 +14598,12 @@
   "7e7f8a9fe7bd0026": "Remover este resumo da manhã e a última atualização?",
   "cb20c68e6e02963f": "Manhãs de segunda a sexta",
   "f3959077d8a55b18": "Uma mensagem privada de {name}",
-  "5014086cc31595cc": "Só leitura · Sem chamadas ao modelo · {zone}"
+  "5014086cc31595cc": "Só leitura · Sem chamadas ao modelo · {zone}",
+  "a0ca910f51953231": "Resumo agendado",
+  "d441c6445360eaf0": "{count} nas últimas 24 horas",
+  "8b2f41dc39a719b0": "Próximo às {time}",
+  "387ca446240e76aa": "Alguns resultados estão incompletos. Os números reais podem ser maiores.",
+  "4f86ef01ddc4eb29": "O prazo para esta verificação passou.",
+  "a60087220b28cfe5": "Não foi possível ler as fontes selecionadas.",
+  "68d178231d79441b": "Revisar fontes"
 }
