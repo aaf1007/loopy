@@ -2,11 +2,14 @@ import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as AssignmentChats from "../bots/AssignmentChats.ts";
+import * as SideHistory from "../bots/SideHistory.ts";
 import * as Bots from "../bots/BotService.ts";
 import { testResolver } from "../bots/fixture.ts";
 import { ServerConfig } from "../config.ts";
 import {
   CommandId,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   EventId,
   MessageId,
@@ -544,15 +547,16 @@ it.effect("both limits hold after a restart", () =>
   }).pipe(Effect.scoped),
 );
 
+const assignmentBots = Bots.layer.pipe(
+  Layer.provideMerge(SqlitePersistence.layerMemory),
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "bot-assignment-" })),
+  Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+  Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+);
+
 it.effect(
   "pins a fresh assignment to this lead, worker, source and project and rejects stale authority",
   () => {
-    const bots = Bots.layer.pipe(
-      Layer.provide(SqlitePersistence.layerMemory),
-      Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "bot-assignment-" })),
-      Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
-      Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
-    );
     return Effect.gen(function* () {
       const service = yield* Bots.BotService;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -662,6 +666,85 @@ it.effect(
       const reload = (yield* orchestrator.getThreadProjection(parent)).thread;
       assert.include((yield* Effect.flip(service.automaticTarget(reload))).message, "off");
       assert.equal(yield* refusal(delegate(parent, "off", { sha })), "OrchestratorDispatchError");
-    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(bots))));
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots))));
   },
+);
+
+it.effect("keeps questions private to the assignment through retries and teammate removal", () =>
+  Effect.gen(function* () {
+    const bots = yield* Bots.BotService;
+    const engine = yield* Orchestrator.OrchestratorV2;
+    const profile: BotProfile = {
+      name: "Bolt",
+      avatar: "Bolt",
+      enabled: true,
+      soul: "Lead.",
+      kind: "coding",
+      memoryMode: "manual",
+      grants: [],
+      modelSelection: null,
+    };
+    const lead = yield* bots.write({ type: "create", profile });
+    const scout = yield* bots.write({
+      type: "addTeammate",
+      lead,
+      role: "Tester",
+      profile: { ...profile, name: "Scout" },
+    });
+    const projectId = ProjectId.make("project:delegation-limits");
+    const threadId = yield* startParent("bolt", undefined, { ...lead, home: false, projectId });
+    const { childThreadId } = yield* delegate(threadId, "check", {
+      teammate: scout,
+      sha: "b".repeat(40),
+    });
+    const snapshot = () =>
+      Effect.forEach([threadId, childThreadId], (id) => engine.getThreadProjection(id));
+    const before = yield* snapshot();
+    const task = before[0]!.subagents[0]!;
+    const target = {
+      threadId,
+      childThreadId,
+      taskId: task.id,
+      runId: task.runId!,
+      assignment: task.botAssignment!,
+    };
+    const history = yield* SideHistory.make;
+    const chats = AssignmentChats.make({
+      history,
+      bots,
+      engine,
+      settings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+      generation: {},
+    });
+    const input = {
+      id: "76b4876d-d28b-45df-b346-8b789ebfe52e",
+      action: "ask" as const,
+      text: "What happened?",
+    };
+    const first = yield* chats.post(target, input);
+    assert.deepEqual(first.reply, { type: "unavailable" });
+    assert.deepEqual(yield* chats.post(target, input), first);
+    for (const changed of [
+      { childThreadId: threadId },
+      { threadId: childThreadId },
+      { runId: RunId.make("replacement") },
+      ...[
+        { lead: scout },
+        { projectId: ProjectId.make("other") },
+        { sourceRevision: "a".repeat(40) },
+      ].map((change) => ({ assignment: { ...target.assignment, ...change } })),
+    ]) {
+      const wrong = { ...target, ...changed };
+      assert.strictEqual((yield* chats.post(wrong, input).pipe(Effect.flip)).code, "denied");
+      assert.strictEqual(
+        (yield* chats.observe(wrong).pipe(Stream.runHead, Effect.flip)).code,
+        "denied",
+      );
+    }
+    yield* bots.write({ ...scout, type: "enable", enabled: false, leadId: lead.id });
+    assert.strictEqual((yield* chats.post(target, input).pipe(Effect.flip)).code, "disabled");
+    const historyOnly = yield* chats.observe(target).pipe(Stream.take(1), Stream.runCollect);
+    assert.deepEqual(Array.from(historyOnly), [[first]]);
+    assert.deepEqual(yield* snapshot(), before);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );

@@ -503,6 +503,13 @@ const make = Effect.gen(function* () {
       projectId: thread.bot.projectId,
     };
   });
+  const requireAssignment = Effect.fn("BotService.requireAssignment")(function* (
+    thread: BotThread,
+  ) {
+    if (!thread.botAssignment) return yield* denied();
+    if (thread.bot) yield* forThread(thread);
+    else yield* checkAssignment(thread);
+  });
   const prepareTurn = Effect.fn("BotService.prepareTurn")(function* (input: {
     readonly thread: BotThread;
     readonly runId: RunId;
@@ -638,6 +645,7 @@ const make = Effect.gen(function* () {
     bind,
     assign,
     automaticTarget,
+    requireAssignment,
     prepareTurn,
     tools,
     call,
