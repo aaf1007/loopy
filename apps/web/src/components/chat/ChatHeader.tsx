@@ -321,7 +321,7 @@ export const ChatHeader = memo(function ChatHeader({
         ? messenger.toggle
         : (onReview ?? messenger.toggle)
       : messenger.toggleProfile;
-    const PanelIcon = panelOpen ? PanelRightCloseIcon : PanelRightIcon;
+    const PanelIcon = codingAgent && panelOpen ? PanelRightCloseIcon : PanelRightIcon;
     return (
       <div
         className="messenger-header @container/agent-header"

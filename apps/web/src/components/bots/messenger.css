@@ -1249,7 +1249,8 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   > div {
     padding: 7px;
   }
-  [data-slot="menu-item"] {
+  [data-slot="menu-item"],
+  [data-slot="menu-sub-trigger"] {
     padding: 9px 10px;
     min-height: 36px;
     font-size: 0.875rem;
@@ -1264,7 +1265,11 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       opacity: 1;
       margin: 0;
     }
-    &:is([data-highlighted], [aria-current]) {
+    &[data-slot="menu-sub-trigger"] > svg:last-child {
+      margin-inline-start: auto;
+      color: var(--chat-faint);
+    }
+    &:is([data-highlighted], [aria-current], [data-popup-open]) {
       background: var(--chat-hover);
     }
     &[aria-current] svg {

@@ -1,10 +1,11 @@
 import { AuthOrchestrationReadScope, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { AlarmClockIcon, ListChecksIcon, WrenchIcon, type LucideIcon } from "lucide-react";
+import { useRef } from "react";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentScope } from "~/state/session";
 import { Button } from "../ui/button";
-import { MenuItem } from "../ui/menu";
+import { MenuItem, MenuPopup, MenuSub, MenuSubTrigger } from "../ui/menu";
 import { openBrief } from "./botPanel";
 import { requestFix, requestRepair, requestWatch } from "./usePrivateFix";
 import { useCanRepair } from "./useProjectRepairs";
@@ -22,11 +23,12 @@ export function HomeActions({
   menu: boolean;
 }) {
   const gt = useGT();
+  const popup = useRef<HTMLDivElement>(null);
   const canWatch = useCanWatch(environmentId);
   const canRepair = useCanRepair(environmentId);
   const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
-  if (!canRead) return null;
+  if (!canRead || (!canWatch && !canRepair && !brief)) return null;
 
   function action(label: string, Icon: LucideIcon, run: () => void) {
     return menu ? (
@@ -40,7 +42,7 @@ export function HomeActions({
       </Button>
     );
   }
-  return (
+  const actions = (
     <>
       {brief &&
         action(gt("Brief me"), ListChecksIcon, () => {
@@ -52,5 +54,30 @@ export function HomeActions({
       {canWatch &&
         action(gt("Daily check"), AlarmClockIcon, () => requestWatch({ environmentId, threadId }))}
     </>
+  );
+  if (!menu) return actions;
+  return (
+    <MenuSub
+      onOpenChangeComplete={(open) => {
+        const list = popup.current;
+        if (open && list && !list.contains(document.activeElement))
+          list.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      }}
+    >
+      <MenuSubTrigger openOnHover={false}>
+        <AlarmClockIcon />
+        {gt("Routine")}
+      </MenuSubTrigger>
+      <MenuPopup
+        ref={popup}
+        variant="messenger"
+        data-chat-options
+        side="inline-end"
+        align="start"
+        alignOffset={-8}
+      >
+        {actions}
+      </MenuPopup>
+    </MenuSub>
   );
 }

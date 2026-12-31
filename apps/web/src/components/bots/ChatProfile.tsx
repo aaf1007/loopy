@@ -21,6 +21,7 @@ import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ChatRow, useAgentChats, useNavigateAgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
 import { BotMemory } from "./BotMemory";
@@ -89,13 +90,21 @@ export function ChatProfile({
   const count = profile?.notes.filter(
     (note) => note.status === "active" && (!note.projectId || note.projectId === projectId),
   ).length;
+  const controls = () => {
+    closeChatPanel();
+    composer?.current?.showControls();
+  };
+  const provider = (
+    <>
+      <Settings2Icon size={16} />
+      <span className="flex-1">{gt("Provider")}</span>
+      <span className="max-w-1/2 truncate text-(--chat-sub)">
+        {lead.modelSelection?.model ?? gt("Default model")}
+      </span>
+      <ChevronRightIcon size={14} />
+    </>
+  );
   const details = [
-    {
-      icon: Settings2Icon,
-      label: gt("Provider"),
-      value: lead.modelSelection?.model ?? gt("Default model"),
-      click: edit,
-    },
     { icon: NotebookTextIcon, label: memory, value: count, click: () => select("memory") },
     {
       icon: PlugIcon,
@@ -295,6 +304,21 @@ export function ChatProfile({
                 </div>
               )}
               <div className="profile-card">
+                {!coding && composer ? (
+                  <Menu>
+                    <MenuTrigger render={<button type="button" className="messenger-list-item" />}>
+                      {provider}
+                    </MenuTrigger>
+                    <MenuPopup variant="messenger" data-chat-options align="center">
+                      <MenuItem onClick={edit}>{gt("Profile & model")}</MenuItem>
+                      <MenuItem onClick={controls}>{gt("More composer controls")}</MenuItem>
+                    </MenuPopup>
+                  </Menu>
+                ) : (
+                  <button type="button" className="messenger-list-item" onClick={edit}>
+                    {provider}
+                  </button>
+                )}
                 {details.map(({ icon: Icon, label, value, click }) => (
                   <button key={label} type="button" className="messenger-list-item" onClick={click}>
                     <Icon size={16} />
@@ -304,15 +328,8 @@ export function ChatProfile({
                   </button>
                 ))}
               </div>
-              {composer && (
-                <button
-                  className="profile-action"
-                  type="button"
-                  onClick={() => {
-                    closeChatPanel();
-                    composer.current?.showControls();
-                  }}
-                >
+              {coding && composer && (
+                <button className="profile-action" type="button" onClick={controls}>
                   {gt("More composer controls")}
                 </button>
               )}

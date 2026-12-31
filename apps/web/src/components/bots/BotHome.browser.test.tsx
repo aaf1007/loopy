@@ -697,8 +697,19 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
   expect(editor.element().closest("[data-home-composer]")).not.toBeNull();
   await expect.element(page.getByRole("button", { name: "Brief me" })).not.toBeInTheDocument();
   await chatTools().click();
-  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).toBeVisible();
+  const routine = page.getByRole("menuitem", { name: "Routine" });
+  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).not.toBeInTheDocument();
+  await userEvent.keyboard("{End}{ArrowUp}");
+  await expect.element(routine).toHaveFocus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).not.toBeInTheDocument();
   await expect.element(page.getByRole("menuitem", { name: "Terminal" })).not.toBeInTheDocument();
+  await routine.click();
+  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(page.getByRole("menuitem", { name: "Brief me" })).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: "Connect apps" }).click();
   const panel = page.getByRole("complementary", { name: "Jira Scout details" });
   await expect.element(panel.getByText("No apps connected")).toBeVisible();
@@ -706,7 +717,8 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
     .element(panel.getByText("Choose an account and what this bot can do."))
     .toBeVisible();
   await panel.getByRole("button", { name: "Details", exact: true }).click();
-  await panel.getByRole("button", { name: "More composer controls" }).click();
+  await panel.getByRole("button", { name: /Provider/ }).click();
+  await page.getByRole("menuitem", { name: "More composer controls" }).click();
   await vi.waitFor(() => expect(editor.element().closest("[data-home-composer]")).toBeNull());
   await chatTools().click();
   await page.getByRole("menuitemcheckbox", { name: "More composer controls" }).click();
