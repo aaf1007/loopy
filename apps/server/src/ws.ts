@@ -154,6 +154,7 @@ import * as PrivateFixes from "./bots/checkout/PrivateFixes.ts";
 import * as BotBrief from "./bots/BotBrief.ts";
 import { BotService } from "./bots/BotService.ts";
 import * as SideHistory from "./bots/SideHistory.ts";
+import * as LiveAssignment from "./bots/LiveAssignment.ts";
 import * as AssignmentChats from "./bots/AssignmentChats.ts";
 import { TextGeneration } from "./textGeneration/TextGeneration.ts";
 import * as StudioLibrary from "./project/StudioLibrary.ts";
@@ -184,7 +185,10 @@ import {
   toShellApplicationEvent,
   type ShellApplicationEvent,
 } from "./orchestration-v2/ShellStream.ts";
-import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "./orchestration-v2/ProjectionStore.ts";
+import {
+  ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION,
+  layer as projectionLayer,
+} from "./orchestration-v2/ProjectionStore.ts";
 import {
   coalesceLiveUpdatedEvents,
   coalesceThreadLiveStream,
@@ -3945,6 +3949,7 @@ export const layer = Layer.unwrap(
       engine: yield* Orchestrator.OrchestratorV2,
       bots: yield* BotService,
       history: sideHistory,
+      live: yield* LiveAssignment.make,
       settings: (yield* ServerSettings.ServerSettingsService).getSettings,
       generation: yield* TextGeneration,
     });
@@ -4130,4 +4135,4 @@ export const layer = Layer.unwrap(
       ),
     );
   }),
-).pipe(Layer.provide(NpmRelease.layer));
+).pipe(Layer.provide(Layer.merge(NpmRelease.layer, projectionLayer)));

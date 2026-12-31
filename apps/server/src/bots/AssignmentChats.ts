@@ -1,4 +1,5 @@
 import {
+  resolveProjectProviderInstanceEnabled,
   BotAssignment,
   BotError,
   type AssignmentChat,
@@ -15,6 +16,7 @@ import type { OrchestratorV2Shape } from "../orchestration-v2/Orchestrator.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import type { BotService } from "./BotService.ts";
 import { answer } from "./SideAnswer.ts";
+import type * as LiveAssignment from "./LiveAssignment.ts";
 import type * as SideHistory from "./SideHistory.ts";
 
 const same = Schema.toEquivalence(BotAssignment);
@@ -26,7 +28,9 @@ export function make({
   history,
   settings,
   generation,
+  live,
 }: {
+  live?: Effect.Success<typeof LiveAssignment.make>;
   engine: Pick<OrchestratorV2Shape, "getThreadRecords">;
   bots: Pick<BotService["Service"], "requireAssignment">;
   history: Effect.Success<typeof SideHistory.make>;
@@ -91,7 +95,18 @@ export function make({
       input.action !== sideMessageIntent(input.text, target.assignment.member?.name)
     )
       return { type: "review" };
-    if (input.action === "guide") return { type: "unavailable" };
+    if (input.action === "guide") {
+      if (
+        !live ||
+        !resolveProjectProviderInstanceEnabled(
+          config,
+          target.assignment.projectId,
+          task.providerInstanceId,
+        )
+      )
+        return { type: "unavailable" };
+      return yield* live.send(task, input);
+    }
     return yield* answer(config, generation, task, input.text);
   });
 

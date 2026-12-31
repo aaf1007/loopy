@@ -30,6 +30,7 @@ import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as LiveAssignment from "../bots/LiveAssignment.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 
 const driver = ProviderDriverKind.make("codex");
@@ -466,4 +467,137 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
       { key: "mcp_app_turn-item_call-1", text: "Pressed: blue" },
     ]);
   }),
+);
+
+it.effect(
+  "expires side checks with their live assignment without restarting or redirecting them",
+  () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("child");
+      const taskId = NodeId.make("task");
+      const providerSessionId = ProviderSessionId.make("live");
+      const providerTurnId = ProviderTurnId.make("review");
+      const attemptId = RunAttemptId.make("attempt");
+      const providerThread = {
+        id: ProviderThreadId.make("scout"),
+        driver,
+        providerInstanceId,
+        providerSessionId,
+        appThreadId: threadId,
+      } as OrchestrationV2ProviderThread;
+      const source = makeProjection({
+        now: yield* DateTime.now,
+        threadId,
+        providerThread,
+        providerTurnId,
+        attemptId,
+      });
+      const turn = source.providerTurns[0]!;
+      const assignment = {
+        lead: { id: "bolt", revision: 1 },
+        projectId: source.thread.projectId,
+        sourceRevision: "b".repeat(40),
+        automatic: true,
+      };
+      const run = {
+        id: RunId.make("active"),
+        threadId,
+        status: "running",
+        modelSelection,
+        providerInstanceId,
+        activeAttemptId: attemptId,
+        rootNodeId: turn.nodeId,
+        providerThreadId: providerThread.id,
+      } as OrchestrationV2Run;
+      const task = {
+        id: taskId,
+        childThreadId: threadId,
+        providerInstanceId,
+        driver,
+        status: "running" as const,
+        result: null,
+        model: modelSelection.model,
+        botAssignment: assignment,
+      };
+      const input = {
+        action: "guide" as const,
+        id: "check",
+        turn: { runId: run.id, providerTurnId },
+        text: "Test when both tracks are hidden.",
+      };
+      let stopped = false;
+      const turns = { supportsActiveSteering: true, activeSteeringInterruptsTools: false };
+      const steered: ProviderAdapter.ProviderAdapterV2SteerInput[] = [];
+      const runtime = {
+        instanceId: providerInstanceId,
+        driver,
+        providerSessionId,
+        providerSession: { cwd: source.thread.worktreePath, capabilities: { turns } },
+        steerTurn: (request: ProviderAdapter.ProviderAdapterV2SteerInput) =>
+          Effect.sync(() => void steered.push(request)),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      let projection: OrchestrationV2ThreadProjection = {
+        ...source,
+        thread: {
+          ...source.thread,
+          botAssignment: assignment,
+          forkedFrom: { type: "node", nodeId: taskId },
+        },
+        runs: [run],
+      };
+      const live = yield* LiveAssignment.make.pipe(
+        Effect.provide(
+          Layer.merge(
+            layerSessions(providerSessionId, runtime),
+            Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getThreadRecords: () => Effect.sync(() => projection),
+              hasRunInterruptRequest: () => Effect.sync(() => stopped),
+            }),
+          ),
+        ),
+      );
+      assert.deepEqual(yield* live.current(task), input.turn);
+      assert.deepEqual(yield* live.send(task, input), { type: "sent" });
+      const [delivered] = steered;
+      assert.strictEqual(delivered?.threadId, threadId);
+      assert.strictEqual(delivered?.providerTurnId, providerTurnId);
+      assert.strictEqual(delivered?.runId, run.id);
+      assert.include(delivered!.message.text, input.text);
+      assert.isUndefined(delivered?.appContext);
+      assert.isUndefined(delivered?.modelSelection);
+      for (const change of [
+        { runId: RunId.make("next") },
+        { providerTurnId: ProviderTurnId.make("next") },
+      ]) {
+        assert.deepEqual(yield* live.send(task, { ...input, turn: { ...input.turn, ...change } }), {
+          type: "unavailable",
+        });
+      }
+      assert.isNull(yield* live.current({ ...task, status: "completed" }));
+      assert.isNull(yield* live.current({ ...task, status: "cancelled" }));
+      assert.isNull(yield* live.current({ ...task, id: NodeId.make("other-task") }));
+      stopped = true;
+      assert.deepEqual(yield* live.send(task, input), { type: "unavailable" });
+      stopped = false;
+      turns.supportsActiveSteering = false;
+      assert.isNull(yield* live.current(task));
+      turns.supportsActiveSteering = true;
+      turns.activeSteeringInterruptsTools = true;
+      assert.isNull(yield* live.current(task));
+      turns.activeSteeringInterruptsTools = false;
+      const activeProjection = projection;
+      projection = {
+        ...projection,
+        thread: { ...projection.thread, worktreePath: "/wrong-project" },
+      };
+      assert.isNull(yield* live.current(task));
+      projection = {
+        ...activeProjection,
+        runs: [{ ...run, delegatedTaskId: NodeId.make("replacement") }],
+      };
+      assert.isNull(yield* live.current(task));
+      projection = { ...activeProjection, providerTurns: [{ ...turn, status: "completed" }] };
+      assert.deepEqual(yield* live.send(task, input), { type: "unavailable" });
+      assert.lengthOf(steered, 1);
+    }),
 );
