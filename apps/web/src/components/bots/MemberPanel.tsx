@@ -7,8 +7,7 @@ import {
   PencilIcon,
   Settings2Icon,
 } from "lucide-react";
-import { useEnvironmentQuery } from "~/state/query";
-import { serverEnvironment } from "~/state/server";
+import { useMemberProfile } from "./useBots";
 import { useAgentChats, useNavigateAgentChat } from "./AgentChats";
 import { memberWork, useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNotes } from "./MemberNotes";
@@ -37,20 +36,7 @@ export function MemberPanel({
   const gt = useGT();
   const { environmentId } = team;
   const openAssignment = useOpenAssignment(conversation.ref);
-  const query = useEnvironmentQuery(
-    serverEnvironment.botsGet({
-      environmentId,
-      input: { id: member.id, leadId: member.membership.leadId },
-    }),
-  );
-  const profile =
-    query.isSuccess &&
-    !query.error &&
-    query.data?.id === member.id &&
-    query.data.membership?.leadId === member.membership.leadId &&
-    query.data.enabled
-      ? query.data
-      : null;
+  const { profile, error: readError } = useMemberProfile(environmentId, member);
   const chats = useAgentChats(environmentId, { includeHomes: true }).get(member.id) ?? [];
   const open = useNavigateAgentChat();
   const history = [
@@ -99,7 +85,7 @@ export function MemberPanel({
           </>
         ) : (
           <p className="messenger-note" role="status">
-            {query.error ? gt("Bot unavailable") : gt("Loading…")}
+            {readError ? gt("Bot unavailable") : gt("Loading…")}
           </p>
         )}
         <h3>{gt("Chats")}</h3>

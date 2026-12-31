@@ -6,6 +6,7 @@ import {
   type BotSelection,
   type BotSummary,
   type BotMembership,
+  type Teammate,
   type BotWrite,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -50,6 +51,24 @@ export function useHomeBot(environmentId: EnvironmentId, selection: BotSelection
   const { data } = useBots(environmentId, selection?.home === true);
   if (!selection?.home) return null;
   return data?.bots.find((bot) => bot.id === selection.id) ?? null;
+}
+
+export function useMemberProfile(environmentId: EnvironmentId, member: Teammate) {
+  const query = useEnvironmentQuery(
+    serverEnvironment.botsGet({
+      environmentId,
+      input: { id: member.id, leadId: member.membership.leadId },
+    }),
+  );
+  const profile =
+    query.isSuccess &&
+    !query.error &&
+    query.data?.id === member.id &&
+    query.data.membership?.leadId === member.membership.leadId &&
+    query.data.enabled
+      ? query.data
+      : null;
+  return { profile, error: query.error };
 }
 
 export function useBotWrite(environmentId: EnvironmentId) {
