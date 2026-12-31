@@ -816,7 +816,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const stableRows = useStableRows(rawRows, listIdentityKey);
+  const rows =
+    chatResults && citationThreadRef
+      ? placeResultActions(stableRows, citationThreadRef.threadId, chatResults)
+      : stableRows;
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
     const entries =
@@ -1646,6 +1650,34 @@ function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {
       </div>
     </div>
   );
+}
+
+function placeResultActions(
+  rows: MessagesTimelineRow[],
+  threadId: ThreadId,
+  result: NonNullable<ChatResults>,
+) {
+  let placed: MessagesTimelineRow[] | undefined;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const next = rows[i + 1];
+    if (
+      row.kind === "turn-fold" &&
+      !row.expanded &&
+      next?.kind === "message" &&
+      next.showAssistantMeta &&
+      next.message.runId === row.runId &&
+      next.projectedItem?.visibility === "local" &&
+      next.projectedItem.sourceThreadId === threadId &&
+      next.projectedItem.item.status === "completed" &&
+      result(next.message)
+    ) {
+      placed ??= rows.slice(0, i);
+      placed.push({ ...next, collapsedWork: { runId: row.runId, label: row.label } });
+      i++;
+    } else placed?.push(row);
+  }
+  return placed ?? rows;
 }
 
 function isMessageRow(row: MessagesTimelineRow) {

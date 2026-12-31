@@ -303,6 +303,51 @@ describe("MessagesTimeline work rows", () => {
     });
   });
 
+  it("expands completed work from the matching change card’s reply actions and folds it again", async () => {
+    const props = baseProps();
+    const runId = RunId.make("run-1");
+    const final = message("Done", { role: "assistant", runId }, "final");
+    if (final.kind !== "message") throw new Error("Expected a message");
+    const container = document.createElement("div");
+    container.style.cssText = "height:500px;width:720px;display:flex;flex-direction:column";
+    await using screen = await render(
+      <MessagesTimeline
+        {...props}
+        routeThreadKey="environment-local:thread-1"
+        conversationLayout
+        chatResults={(message) =>
+          message.id === final.message.id
+            ? {
+                title: "Cue · Export",
+                totals: { count: 2, additions: 7, deletions: 1 },
+                checks: { status: "passed", count: 8 },
+                open: () => {},
+              }
+            : undefined
+        }
+        timelineEntries={[
+          message("Earlier commands", { role: "assistant", runId }, "progress"),
+          {
+            ...final,
+            projectedItem: v2Item("assistant_message", { messageId: "final", text: "Done" }),
+          },
+        ]}
+      />,
+      { container },
+    );
+    const history = screen.getByRole("button", { name: /^Worked for/ });
+    const details = screen.getByText("Earlier commands");
+    await expect.element(screen.getByText("8 passed")).toBeVisible();
+    await expect.element(details).not.toBeInTheDocument();
+    expect(history.element().closest(".chat-reply-actions")).not.toBeNull();
+    await history.click();
+    await expect.element(details).toBeVisible();
+    const fold = screen.getByRole("button", { name: /^Worked for/, expanded: true });
+    await fold.click();
+    await expect.element(details).not.toBeInTheDocument();
+    expect(history.element().closest(".chat-reply-actions")).not.toBeNull();
+  });
+
   it("keeps the worked-for heading in place when expanded at the bottom", async () => {
     const props = baseProps();
     const runId = RunId.make("completed-run");

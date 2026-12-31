@@ -657,6 +657,7 @@ type MessagesTimelineRowContent =
       checkoutWorker?: { id: string; name: string };
       projectedItem?: OrchestrationV2ProjectedTurnItem;
       showAssistantMeta: boolean;
+      collapsedWork?: { runId: RunId; label: string };
       suppressEmptyResponse?: boolean;
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
@@ -3114,6 +3115,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.checkoutWorker?.id === bm.checkoutWorker?.id &&
         a.checkoutWorker?.name === bm.checkoutWorker?.name &&
         a.showAssistantMeta === bm.showAssistantMeta &&
+        a.collapsedWork?.runId === bm.collapsedWork?.runId &&
+        a.collapsedWork?.label === bm.collapsedWork?.label &&
         a.suppressEmptyResponse === bm.suppressEmptyResponse &&
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&
         a.assistantCopyStreaming === bm.assistantCopyStreaming &&

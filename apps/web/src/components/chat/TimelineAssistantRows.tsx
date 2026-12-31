@@ -6,7 +6,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { EllipsisIcon, GitForkIcon, ReplyIcon } from "lucide-react";
+import { EllipsisIcon, GitForkIcon, HistoryIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { ChatComparison, comparisonFrames } from "../bots/ChatComparison";
@@ -106,6 +106,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         {row.showAssistantMeta ? (
           <AssistantMessageMeta
             className="mt-1.5 in-data-bot-chat:mt-0"
+            collapsedWork={row.collapsedWork}
             projectedItem={row.projectedItem}
             message={row.message}
             showCopyButton={row.showAssistantCopyButton}
@@ -240,6 +241,7 @@ function AssistantMessageMeta({
   message,
   showCopyButton,
   copyStreaming,
+  collapsedWork,
   alwaysVisible = false,
 }: {
   className?: string;
@@ -247,6 +249,7 @@ function AssistantMessageMeta({
   message: ChatMessage;
   showCopyButton: boolean;
   copyStreaming: boolean;
+  collapsedWork?: Extract<TimelineRow, { kind: "message" }>["collapsedWork"];
   alwaysVisible?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
@@ -257,6 +260,25 @@ function AssistantMessageMeta({
       {projectedItem && projectedItem.item.status !== "completed" ? (
         <AssistantStatusBadge status={projectedItem.item.status} />
       ) : null}
+      {collapsedWork && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-expanded={false}
+                aria-label={collapsedWork.label}
+                onClick={() => ctx.onToggleTurnFold(collapsedWork.runId)}
+              />
+            }
+          >
+            <HistoryIcon className="size-3.5" />
+          </TooltipTrigger>
+          <TooltipPopup side="top">{collapsedWork.label}</TooltipPopup>
+        </Tooltip>
+      )}
       <AssistantCopyButton
         message={message}
         showCopyButton={showCopyButton}
