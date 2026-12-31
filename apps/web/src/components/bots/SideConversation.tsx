@@ -5,6 +5,7 @@ import {
   type Teammate,
   type AssignmentChat,
   type SideInput,
+  type RunId,
 } from "@t3tools/contracts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { useGT } from "gt-react";
@@ -15,8 +16,10 @@ import {
   ArrowUpIcon,
   FlaskConicalIcon,
   LockKeyholeIcon,
+  PlayIcon,
 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import { useResumeAssignment } from "./useResumeAssignment";
 import { randomUUID } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
@@ -74,7 +77,9 @@ export function SideConversation({
   label,
   destination,
   opening,
+  pausedRunId,
 }: {
+  pausedRunId: RunId | undefined;
   target: AssignmentChat;
   member: Teammate | undefined;
   conversation: TeamChat;
@@ -87,6 +92,7 @@ export function SideConversation({
   const gt = useGT();
   const { environmentId } = conversation.ref;
   const open = useOpenAssignment(conversation.ref);
+  const restart = useResumeAssignment(environmentId);
   const canCheck = useAtomValue(serverEnvironment.botsSideCheck.permissionAtom(environmentId));
   const startCheck = useAtomCommand(serverEnvironment.botsSideCheck, { reportFailure: false });
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
@@ -108,7 +114,7 @@ export function SideConversation({
   const text = sent ? "" : (draft?.text ?? "");
   const readOnly = !allowed || access?.mode === "archived";
   const ready = !!access && !readOnly && !feed.error && !posting;
-  const turn = access?.turn ?? null;
+  const turn = pausedRunId ? null : (access?.turn ?? null);
   const check = canCheck && !turn ? access?.check : undefined;
   function edit(value: string) {
     setFailed(false);
@@ -155,6 +161,7 @@ export function SideConversation({
         message.check?.runId === check.runId &&
         (!message.reply || message.reply.type === "sent" || message.reply.type === "interrupted"),
     );
+  const canResume = ready && pausedRunId && member && restart.allowed;
   const question = check ? gt("What did you leave untested?") : gt("What have you found?");
   return (
     <>
@@ -169,7 +176,9 @@ export function SideConversation({
         }}
       >
         <div className="side-bubble" dir="auto">
-          {opening}
+          {pausedRunId && !messages.length
+            ? gt("I’m paused. My assignment was “{task}”", { task: opening })
+            : opening}
         </div>
         {messages.map((message) => {
           const excerpt = sideExcerpt(message);
@@ -260,9 +269,20 @@ export function SideConversation({
         <p className="messenger-note p-4">{gt("Archived")}</p>
       ) : (
         <div className="side-footer">
-          {ready && (!messages.length || offerCheck || offerFollowUp) && !text && (
+          {ready && (canResume || !messages.length || offerCheck || offerFollowUp) && !text && (
             <div className="side-hints">
-              {(offerCheck || offerFollowUp) && (
+              {canResume && (
+                <button
+                  type="button"
+                  className="side-check"
+                  disabled={restart.pending}
+                  onClick={() => void restart.resume([{ target, pausedRunId }])}
+                >
+                  <PlayIcon size={14} />
+                  {gt("Resume")}
+                </button>
+              )}
+              {!canResume && (offerCheck || offerFollowUp) && (
                 <button
                   type="button"
                   className="side-check"

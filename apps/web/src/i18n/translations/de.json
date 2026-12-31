@@ -14394,5 +14394,7 @@
   "c19f3062792ed171": "Für {project} speichern",
   "46625f4b45149898": "Frames vergleichen",
   "4840344bf48dfa53": "Noch keine Änderungen",
-  "b528259ec5fdd44f": "Hier siehst du die Änderungen, sobald {name} in diesem Chat Dateien bearbeitet."
+  "b528259ec5fdd44f": "Hier siehst du die Änderungen, sobald {name} in diesem Chat Dateien bearbeitet.",
+  "77b4e6020957541d": "Ich pausiere gerade. Meine Aufgabe war „{task}“",
+  "7efec74ecc00eca3": "Öffne die Aufgabe, um Teammitglied, Branch und Berechtigungen zu prüfen."
 }

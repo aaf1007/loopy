@@ -14389,5 +14389,7 @@
   "c19f3062792ed171": "Guardar para {project}",
   "46625f4b45149898": "Comparar fotogramas",
   "4840344bf48dfa53": "Aún no hay cambios",
-  "b528259ec5fdd44f": "Los cambios aparecerán aquí cuando {name} edite archivos en este chat."
+  "b528259ec5fdd44f": "Los cambios aparecerán aquí cuando {name} edite archivos en este chat.",
+  "77b4e6020957541d": "Estoy en pausa. Mi tarea era «{task}»",
+  "7efec74ecc00eca3": "Abre la tarea para comprobar el miembro del equipo, la rama y los permisos."
 }

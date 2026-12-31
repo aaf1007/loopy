@@ -14403,5 +14403,7 @@
   "c19f3062792ed171": "Save for {project}",
   "46625f4b45149898": "Compare frames",
   "4840344bf48dfa53": "No changes yet",
-  "b528259ec5fdd44f": "Changes will appear here when {name} edits files in this chat."
+  "b528259ec5fdd44f": "Changes will appear here when {name} edits files in this chat.",
+  "77b4e6020957541d": "I’m paused. My assignment was “{task}”",
+  "7efec74ecc00eca3": "Open the task to check the teammate, branch and permissions."
 }

@@ -14394,5 +14394,7 @@
   "c19f3062792ed171": "Enregistrer pour {project}",
   "46625f4b45149898": "Comparer les images",
   "4840344bf48dfa53": "Aucune modification pour le moment",
-  "b528259ec5fdd44f": "Les modifications apparaîtront ici quand {name} modifiera des fichiers dans cette discussion."
+  "b528259ec5fdd44f": "Les modifications apparaîtront ici quand {name} modifiera des fichiers dans cette discussion.",
+  "77b4e6020957541d": "Je suis en pause. Ma tâche était « {task} »",
+  "7efec74ecc00eca3": "Ouvrez la tâche pour vérifier le membre de l’équipe, la branche et les autorisations."
 }

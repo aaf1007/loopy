@@ -14,6 +14,7 @@ import {
   LockKeyholeIcon,
   MessageCircleIcon,
   MessagesSquareIcon,
+  PlayIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { toastManager } from "../ui/toast";
 import { BotAvatar } from "./BotAvatar";
+import { useResumeAssignment } from "./useResumeAssignment";
 import { useBots } from "./useBots";
 
 export function TeamWork({
@@ -52,7 +54,9 @@ export function TeamWork({
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn);
   const canStop = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOpen = use(SideThreadsOpenContext);
-  const [pending, setPending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const { allowed, resume, pending: resuming } = useResumeAssignment(environmentId);
+  const pending = resuming || stopping;
   const [scope, setScope] = useState(false);
   const [expanded, setExpanded] = useState<boolean>();
   const active = agents.filter((agent) => isActiveSubagentStatus(agent.status));
@@ -66,7 +70,10 @@ export function TeamWork({
     const face = data?.teammates?.find(
       (item) => item.id === member?.id && item.membership.leadId === assignment?.lead.id,
     );
+    const target =
+      allowed && sideAccess && face?.enabled && agent.botPause && assignmentTarget(agent);
     return {
+      restart: target && agent.botPause ? { target, pausedRunId: agent.botPause.runId } : null,
       agent,
       avatar: face ?? "Sunny",
       name: member?.name ?? gt("Subagent"),
@@ -74,12 +81,14 @@ export function TeamWork({
       task: agent.title || agent.prompt,
     };
   });
+  const paused = participants.flatMap(({ restart }) => (restart ? [restart] : []));
+  const stopped = !active.length && agents.some((agent) => agent.botPause);
   const panel = useChatPanel(parentRef);
   const selected = panel?.kind === "side" ? panel.target.taskId : null;
   const chat = useOpenAssignment(parentRef);
   async function stop(tasks: readonly OrchestrationV2Subagent[]) {
     if (!canStop || pending) return;
-    setPending(true);
+    setStopping(true);
     const results = await Promise.all(
       tasks.map((agent) =>
         interrupt({
@@ -88,7 +97,7 @@ export function TeamWork({
         }),
       ),
     );
-    setPending(false);
+    setStopping(false);
     if (results.some((result) => result._tag === "Failure"))
       toastManager.add({ type: "error", title: gt("Could not stop subagent") });
   }
@@ -156,24 +165,31 @@ export function TeamWork({
     >
       <div className="flex min-h-8 items-center gap-2 pe-1 pb-0.75 ps-2 font-medium team-work-heading">
         <GitBranchIcon size={14} />
-        <span className="flex-1">{done ? gt("Finished") : label}</span>
+        <span className="flex-1">{done ? gt("Finished") : stopped ? gt("Stopped") : label}</span>
         {done ? (
           <button type="button" aria-expanded onClick={() => setExpanded(false)}>
             {gt("Collapse")}
           </button>
+        ) : stopped && paused.length ? (
+          <button type="button" disabled={pending} onClick={() => void resume(paused)}>
+            <PlayIcon size={13} />
+            {gt("Resume")}
+          </button>
         ) : (
           canStop &&
-          active.length > 1 && (
+          active.length > 0 && (
             <button type="button" disabled={pending} onClick={() => void stop(active)}>
-              {gt("Stop all")}
+              {agents.length > 1 ? gt("Stop all") : gt("Stop")}
             </button>
           )
         )}
       </div>
-      {participants.map(({ agent, name, avatar, child, task }) => {
+      {participants.map(({ agent, name, avatar, child, task, restart }) => {
         const running = isActiveSubagentStatus(agent.status);
         const finished = agent.status === "completed";
-        const status = summarizeSubagentStatuses([agent.status], m);
+        const status = agent.botPause
+          ? gt("Stopped")
+          : summarizeSubagentStatuses([agent.status], m);
         return (
           <div key={agent.id} className="flex items-center gap-1 pe-1.25">
             <button
@@ -189,14 +205,14 @@ export function TeamWork({
                   {finished ? (
                     <CheckIcon size={9} strokeWidth={3} />
                   ) : (
-                    !running && <XIcon size={9} />
+                    !running && !agent.botPause && <XIcon size={9} />
                   )}
                 </span>
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate team-work-name">{name}</span>
                 <span className="mt-0.5 block truncate team-work-task text-(--chat-sub)">
-                  {running || finished ? task : status}
+                  {running || finished || agent.botPause ? task : status}
                 </span>
               </span>
             </button>
@@ -210,6 +226,17 @@ export function TeamWork({
               >
                 <MessageCircleIcon size={15} />
                 <span>{gt("Chat")}</span>
+              </button>
+            )}
+            {restart && (
+              <button
+                type="button"
+                className="team-work-stop"
+                disabled={pending}
+                onClick={() => void resume([restart])}
+                aria-label={gt("Resume {title}", { title: task })}
+              >
+                <PlayIcon size={14} />
               </button>
             )}
             {canStop && running && (

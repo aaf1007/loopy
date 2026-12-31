@@ -12,6 +12,7 @@ import {
   type BotSessionRequest,
   CheckpointId,
   type FollowUpCheck,
+  type ResumeAssignment,
   type SideInput,
   type SideSnapshot,
   type ShareSideMessage,
@@ -866,6 +867,53 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await input.fill("Scout only");
   await expect.element(hint).not.toBeInTheDocument();
   await expect.element(questionHint).not.toBeInTheDocument();
+  const resumes: ResumeAssignment[] = [];
+  using _resume = answerRpc(WS_METHODS.botsResumeAssignment, (request: ResumeAssignment) => {
+    resumes.push(request);
+    return Effect.void;
+  });
+  const pausedRunId = RunId.make("paused-scout");
+  const resume = side.getByRole("button", { name: "Resume", exact: true });
+  await expect.element(resume).not.toBeInTheDocument();
+  await act(() =>
+    emitThreadEvent(projectWork.id, {
+      type: "subagent.updated",
+      payload: {
+        ...subagents[0]!,
+        status: "interrupted",
+        botPause: {
+          runId: pausedRunId,
+          branch: "check",
+          worktreePath: "/test/check",
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+        },
+      },
+    }),
+  );
+  await expect.element(side.getByText(/I’m paused/)).toBeVisible();
+  await expect.element(resume).not.toBeInTheDocument();
+  await expect.element(input).toHaveValue("Scout only");
+  await input.fill("");
+  await expect.element(resume).toBeVisible();
+  await expect.element(hint).not.toBeInTheDocument();
+  expect(resumes).toEqual([]);
+  await resume.click();
+  await vi.waitFor(() =>
+    expect(resumes).toMatchObject([
+      {
+        pausedRunId,
+        target: { taskId: subagents[0]!.id, childThreadId: subagents[0]!.childThreadId },
+      },
+    ]),
+  );
+  expect(posts).toEqual([]);
+  await input.fill("Scout only");
+  await act(() =>
+    emitThreadEvent(projectWork.id, { type: "subagent.updated", payload: subagents[0]! }),
+  );
+  await expect.element(resume).not.toBeInTheDocument();
+  await expect.element(input).toHaveValue("Scout only");
   await input.fill("");
   await expect.element(hint).toBeVisible();
   await expect.element(questionHint).toBeVisible();

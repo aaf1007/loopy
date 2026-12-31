@@ -14401,5 +14401,7 @@
   "c19f3062792ed171": "Spara för {project}",
   "46625f4b45149898": "Jämför bildrutor",
   "4840344bf48dfa53": "Inga ändringar ännu",
-  "b528259ec5fdd44f": "Ändringar visas här när {name} redigerar filer i den här chatten."
+  "b528259ec5fdd44f": "Ändringar visas här när {name} redigerar filer i den här chatten.",
+  "77b4e6020957541d": "Jag har pausat. Min uppgift var ”{task}”",
+  "7efec74ecc00eca3": "Öppna uppgiften för att kontrollera teammedlem, gren och behörigheter."
 }
