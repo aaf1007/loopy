@@ -10,7 +10,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as History from "./TeamHistory.ts";
-import { directoryFor, feedFor, replyTo } from "./TeamRequests.ts";
+import { directoryFor, feedFor, replyTo, mailFor } from "./TeamRequests.ts";
 import { teamJob } from "./team.testkit.ts";
 
 it.effect("hides restricted results immediately while preserving the live group Stop target", () =>
@@ -167,4 +167,86 @@ it.effect("edits only the reviewed Home reply and rejects a stale, hidden or dis
       replyDraft: { revision: 4, text: edit.change.text, discarded: false },
     });
   }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect.each(["confirmed", "unknown"] as const)(
+  "only an explicit, current confirmation can dispatch a team reply (%s)",
+  (expected) =>
+    Effect.gen(function* () {
+      const history = yield* History.make;
+      const { request, plan } = teamJob;
+      let stale = true;
+      let allowed = false;
+      let calls = 0;
+      let grants = 0;
+      const act = mailFor(
+        history,
+        {
+          prepare: () =>
+            Effect.succeed({
+              preview: { plan: stale ? { ...plan, fingerprint: "b".repeat(64) } : plan, files: [] },
+              verify: Effect.suspend(() =>
+                allowed
+                  ? Effect.undefined
+                  : Effect.fail(new BotError({ code: "denied", message: "hidden" })),
+              ),
+            }),
+        },
+        {
+          authorizeMail: ({ bot, envelope, text }) =>
+            Effect.sync(() => {
+              assert.deepEqual(bot, request.lead);
+              grants++;
+              return { ...envelope, text };
+            }),
+          dispatch: ({ bot, envelope, text }, claim) =>
+            Effect.gen(function* () {
+              assert.deepEqual(bot, request.lead);
+              yield* claim;
+              calls++;
+              assert.strictEqual(envelope.to, "sam@example.invalid");
+              assert.strictEqual(text, "Thanks!");
+              return expected;
+            }),
+        },
+      );
+      const review = {
+        id: request.id,
+        fingerprint: plan.fingerprint,
+        action: "mail" as const,
+        command: "review" as const,
+        revision: 1,
+        envelope: {
+          key: "mail-01",
+          version: "a",
+          operation: "send" as const,
+          subject: "Snoodle invite",
+          from: "maya@example.invalid",
+          to: "sam@example.invalid",
+        },
+        text: "Thanks!",
+      };
+      yield* history.reserve(teamJob);
+      yield* history.update(request.id, (job) => ({
+        ...job,
+        phase: "partial",
+        replyDraft: { text: "Private reply", revision: 1, discarded: false },
+      }));
+      yield* Effect.flip(act(review));
+      stale = false;
+      allowed = true;
+      yield* act(review);
+      assert.strictEqual(grants, 1);
+      assert.strictEqual(calls, 0);
+      const confirm = { ...review, command: "confirm" as const, revision: 2 };
+      allowed = false;
+      yield* Effect.flip(act(confirm));
+      allowed = true;
+      yield* Effect.flip(act({ ...confirm, text: "Do something else." }));
+      assert.strictEqual(calls, 0);
+      yield* act(confirm);
+      yield* Effect.flip(act(confirm));
+      assert.strictEqual(calls, 1);
+      assert.strictEqual((yield* history.get(request.id)).replyDraft?.mail?.state, expected);
+    }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

@@ -3962,7 +3962,8 @@ export const layer = Layer.unwrap(
     const studioUpdates = yield* Reactivity.make;
     const checks = yield* ProjectChecks.make;
     const authority = yield* RepairAuthority.make;
-    const teams = yield* TeamRequests.make(authority);
+    const googleBrief = yield* GoogleBrief.make;
+    const teams = yield* TeamRequests.make(authority, googleBrief);
     const sideHistory = yield* SideHistory.make;
     yield* sideHistory.recover.pipe(Effect.orDie);
     const sideChats = AssignmentChats.make({
@@ -3990,7 +3991,6 @@ export const layer = Layer.unwrap(
         ? PrivateFixes.unavailableService
         : yield* PrivateFixes.make;
     const learned = yield* LearnedChecks.make({ authority, checks, fixes: privateFixes, repairs });
-    const googleBrief = yield* GoogleBrief.make;
     return HttpRouter.add(
       "GET",
       "/ws",

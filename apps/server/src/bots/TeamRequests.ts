@@ -2,6 +2,7 @@ import {
   teamJobActive,
   type TeamRequest,
   type TeamAction,
+  type TeamMailAction,
   type TeamJob,
   type BotDirectory,
   type AuthEnvironmentScope,
@@ -19,6 +20,8 @@ import { ServerSettingsService } from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { BotService } from "./BotService.ts";
 import type * as RepairAuthority from "./RepairAuthority.ts";
+import type * as GoogleBrief from "./GoogleBrief.ts";
+import { conflict } from "./checkout/FixStore.ts";
 import * as TeamAuthority from "./TeamAuthority.ts";
 import * as TeamSource from "./TeamSource.ts";
 import * as TeamAnswers from "./TeamAnswers.ts";
@@ -91,7 +94,10 @@ export function directoryFor(
                             count: job.steps.length,
                             phase: job.phase,
                             ...(job.replyDraft &&
-                              !job.replyDraft.discarded && { reviewDraft: true as const }),
+                              !job.replyDraft.discarded &&
+                              job.replyDraft.mail?.state !== "confirmed" && {
+                                reviewDraft: true as const,
+                              }),
                             createdAt: job.createdAt,
                           },
                         }),
@@ -135,8 +141,39 @@ export function replyTo(
   });
 }
 
+export function mailFor(
+  history: Pick<Effect.Success<typeof TeamHistory.make>, "get" | "mail" | "delivered">,
+  authority: Pick<ReturnType<typeof TeamAuthority.make>, "prepare">,
+  google: Pick<GoogleBrief.Service, "authorizeMail" | "dispatch">,
+) {
+  return Effect.fn("TeamRequests.mail")(function* (input: TeamMailAction) {
+    const job = yield* history.get(input.id);
+    if (
+      job.request.threadId !== null ||
+      job.plan.fingerprint !== input.fingerprint ||
+      job.replyDraft?.revision !== input.revision ||
+      job.replyDraft.discarded ||
+      (input.command === "confirm" && job.replyDraft.mail?.state !== "review")
+    )
+      return yield* conflict();
+    const { preview, verify } = yield* authority.prepare(job.request);
+    if (preview.plan.fingerprint !== input.fingerprint) return yield* conflict();
+    const delivery = { bot: job.request.lead, envelope: input.envelope, text: input.text };
+    if (input.command === "review") {
+      yield* google.authorizeMail(delivery);
+      yield* history.mail(input);
+    } else {
+      const claim = verify.pipe(Effect.andThen(history.mail(input)));
+      const result = yield* google.dispatch(delivery, claim);
+      if (result === "confirmed") yield* history.delivered(input);
+    }
+    return { id: input.id };
+  });
+}
+
 export const make = Effect.fn("TeamRequests.make")(function* (
   projects: Pick<Effect.Success<typeof RepairAuthority.make>, "project" | "changes">,
+  google: GoogleBrief.Service,
 ) {
   const history = yield* TeamHistory.make;
   yield* history.recover.pipe(Effect.orDie);
@@ -150,6 +187,7 @@ export const make = Effect.fn("TeamRequests.make")(function* (
   });
   const answers = TeamAnswers.make(yield* TextGeneration);
   const reply = replyTo(history, authority);
+  const mail = mailFor(history, authority, google);
   const runner = yield* TeamRunner.make({ authority, history, answers });
   const questions = yield* TeamQuestions.make({
     history,
@@ -162,6 +200,7 @@ export const make = Effect.fn("TeamRequests.make")(function* (
       authority.prepare(request).pipe(Effect.map(({ preview }) => preview)),
     action: (input: TeamAction) => {
       if (input.action === "reply") return reply(input);
+      if (input.action === "mail") return mail(input);
       if (input.action === "share") return questions.share(input);
       return runner.action(input);
     },

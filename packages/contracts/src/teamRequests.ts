@@ -171,6 +171,7 @@ export const TeamExchange = Schema.Struct({
 export type TeamExchange = typeof TeamExchange.Type;
 
 export const TeamAction = Schema.Union([
+  TeamMailAction,
   Schema.Struct({
     action: Schema.Literal("reply"),
     id: Id,
