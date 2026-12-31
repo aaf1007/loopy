@@ -324,7 +324,8 @@ it.live("checks connector and profile revisions for every call in open conversat
       connection: jiraConnection,
       allowCommand: true,
     };
-    const server = yield* bots.write({ ...connect, previous: null });
+    const server = yield* bots.write({ ...connect, previous: null, app: "jira" });
+    assert.strictEqual((yield* bots.getConnector(server.id)).app, "jira");
     const profile = { ...base, grants: [{ ...server, tools: ["search", "read"] }] };
     const saved = yield* bots.write({ type: "create", profile });
     const selection = { id: saved.id, home: false };
@@ -383,6 +384,7 @@ it.live("checks connector and profile revisions for every call in open conversat
     assert.isTrue(directory.bots[0]?.needsReview);
     assert.notProperty(directory.bots[0]!, "soul");
     assert.notProperty(directory.connectors[0]!, "connection");
+    assert.strictEqual(directory.connectors[0]?.app, "jira");
     yield* bots.write({
       ...enabled,
       type: "update",
@@ -391,7 +393,10 @@ it.live("checks connector and profile revisions for every call in open conversat
     assert.include(yield* bots.call(chat, input), "APP-42");
     assert.isEmpty(yield* bots.tools(isolated));
     assert.strictEqual((yield* bots.call(isolated, input).pipe(Effect.flip)).code, "denied");
-    yield* bots.write({ ...refreshed, type: "disconnect" });
+    const ungrouped = yield* bots.write({ ...connect, previous: refreshed, app: null });
+    assert.isNull((yield* bots.getConnector(server.id)).app);
+    assert.isEmpty(yield* bots.tools(chat));
+    yield* bots.write({ ...ungrouped, type: "disconnect" });
     assert.strictEqual((yield* bots.call(chat, input).pipe(Effect.flip)).code, "denied");
   }).pipe(
     Effect.provide(

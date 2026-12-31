@@ -284,13 +284,8 @@ const make = Effect.gen(function* () {
     if (input.type === "connect") {
       const { previous, name, connection } = input;
       const connectors = yield* store.connectors();
-      if (
-        previous &&
-        !connectors.some(
-          (saved) => saved.id === previous.id && saved.revision === previous.revision,
-        )
-      )
-        return yield* conflict();
+      const current = previous && connectors.find((saved) => saved.id === previous.id);
+      if (previous && current?.revision !== previous.revision) return yield* conflict();
       if (
         connectors.some(
           (saved) => saved.name.toLowerCase() === name.toLowerCase() && saved.id !== previous?.id,
@@ -303,6 +298,7 @@ const make = Effect.gen(function* () {
         id: previous?.id ?? (yield* random.uuidV4()),
         revision: (previous?.revision ?? 0) + 1,
         name,
+        app: input.app === undefined ? (current?.app ?? null) : input.app,
         type: connection.type,
         connection,
         tools,

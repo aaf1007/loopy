@@ -161,7 +161,8 @@ export const makeBotStore = Effect.gen(function* () {
   }, Effect.mapError(storageError));
   const connectors = Effect.fn("BotStore.connectors")(function* () {
     return yield* sql<BotConnectorSummary>`
-      SELECT id, revision, json_extract(connector_json, '$.name') AS name, json_extract(connector_json, '$.type') AS type
+      SELECT id, revision, json_extract(connector_json, '$.name') AS name,
+        json_extract(connector_json, '$.type') AS type, json_extract(connector_json, '$.app') AS app
       FROM bot_connectors ORDER BY name COLLATE NOCASE
     `;
   }, Effect.mapError(storageError));

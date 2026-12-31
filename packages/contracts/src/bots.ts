@@ -277,7 +277,12 @@ export const BotConnectorTest = Schema.Struct({
   allowCommand: Schema.Boolean,
 });
 export type BotConnectorTest = typeof BotConnectorTest.Type;
+export const BotConnectorApp = Schema.Literals(["slack", "github", "figma", "jira"]);
+export type BotConnectorApp = typeof BotConnectorApp.Type;
+// This groups a user-configured server in the picker. Only a revision-bound tool grant authorizes use.
+const connectorApp = Schema.optionalKey(Schema.NullOr(BotConnectorApp));
 export const BotConnectorSummary = Schema.Struct({
+  app: connectorApp,
   ...Revision,
   name: Label,
   type: Schema.Literals(["http", "stdio"]),
@@ -488,6 +493,7 @@ export const BotWrite = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("connect"),
+    app: connectorApp,
     previous: Schema.NullOr(Schema.Struct(Revision)),
     name: Label,
     ...BotConnectorTest.fields,
