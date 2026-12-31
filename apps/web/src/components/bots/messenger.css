@@ -1244,3 +1244,54 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+.messenger-setting {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 4px;
+  cursor: pointer;
+  font-size: 0.84375rem;
+  font-weight: 650;
+  text-align: start;
+  border-radius: 13px;
+  overflow-wrap: anywhere;
+  span > span {
+    font-size: 0.75rem;
+    margin-top: 4px;
+    font-weight: 400;
+    color: var(--chat-sub);
+    line-height: 1.45;
+  }
+  &:hover {
+    background: var(--chat-soft);
+  }
+  &:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+  .messenger-toggle {
+    flex: none;
+    width: 35px;
+    height: 21px;
+    padding: 2.5px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--chat-ink) 24%, transparent);
+    &::after {
+      content: "";
+      display: block;
+      width: 16px;
+      height: 16px;
+      background: white;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px #0002;
+    }
+  }
+  &[aria-checked="true"] .messenger-toggle {
+    background: #237bf6;
+    &::after {
+      margin-inline-start: auto;
+    }
+  }
+}

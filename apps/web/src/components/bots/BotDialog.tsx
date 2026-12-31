@@ -297,7 +297,7 @@ function BotEditor({
             name: "Scout",
             appearance: { avatar: "Scout" },
             kind: "coding",
-            role: gt("Tests"),
+            role: gt("Testing"),
             soul: gt(
               "Check the change independently. Report what you tested, what failed and what you could not verify.",
             ),
@@ -306,7 +306,7 @@ function BotEditor({
             name: "Patch",
             appearance: { avatar: "Sunny", character: { face: "Comet", color: "#f55d69" } },
             kind: "coding",
-            role: gt("Implementation"),
+            role: gt("Builds"),
             soul: gt(
               "Make the requested change in the assigned files. Run relevant checks and summarize the patch.",
             ),

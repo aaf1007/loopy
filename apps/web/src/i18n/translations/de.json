@@ -14233,7 +14233,6 @@
   "261ef4dd4b4d0788": "Team",
   "21183d16bcf629ef": "Jedes Teammitglied hat ein eigenes Gedächtnis und arbeitet nur für {name}.",
   "85a1cdb3d03b6ec5": "Prüfe die Änderung unabhängig. Berichte, was du getestet hast, was fehlschlug und was du nicht prüfen konntest.",
-  "8da6072f5854cc90": "Umsetzung",
   "029afc4fdbd009d1": "Nimm die gewünschte Änderung in den zugewiesenen Dateien vor. Führe passende Prüfungen aus und fasse die Änderung zusammen.",
   "e7a225120ae1b58b": "Schreiben",
   "f9ced661ccff5962": "Verfasse eine kurze Antwort anhand der Vorgaben. Speichere sie zur Prüfung, ohne sie zu versenden.",
@@ -14286,5 +14285,9 @@
   "ef62c2d0687209e8": "Team von {name}",
   "a882288fa121f633": "Leitung",
   "f15b04c19bc55659": "Diese Teammitglieder arbeiten nur für {name}. Jedes hat einen eigenen privaten Speicher und eigene Chats.",
-  "da9a6504317439bc": "Teammitglieder"
+  "da9a6504317439bc": "Teammitglieder",
+  "119f85abd1a42c19": "Tests",
+  "54cda760d1f771d6": "Entwicklung",
+  "76548917ae66979a": "Automatische Delegation",
+  "ef98cb7e0fc40b92": "Dieses Team nutzen oder einen temporären Unteragenten starten."
 }

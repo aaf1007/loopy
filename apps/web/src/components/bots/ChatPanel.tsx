@@ -3,10 +3,12 @@ import { useGT } from "gt-react";
 import { ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
+import { useEnvironment } from "~/state/environments";
+import { MessengerSwitch } from "./MessengerSwitch";
 import { BotAvatar } from "./BotAvatar";
 import { openBotPanel } from "./botPanel";
 import { activeTeam, closeChatPanel, type useChatPanel } from "./chatDock";
-import { useBots, useOpenBotHome } from "./useBots";
+import { useBots, useOpenBotHome, useBotWrite } from "./useBots";
 
 export function ChatPanel({
   panel,
@@ -22,6 +24,9 @@ export function ChatPanel({
   const gt = useGT();
   const { data, manage } = useBots(environmentId);
   const openHome = useOpenBotHome(environmentId);
+  const policy =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botDelegationPolicy;
+  const write = useBotWrite(environmentId);
   const close = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move keyboard focus out of the covered conversation and return it to the opener.
   useEffect(() => {
@@ -134,6 +139,29 @@ export function ChatPanel({
               <PlusIcon size={15} />
               {gt("Add teammate")}
             </button>
+            {policy && isCodingAgent(lead) && (
+              <div className="mt-2.5 border-t border-(--chat-line) pt-3.25">
+                <MessengerSwitch
+                  label={gt("Automatic delegation")}
+                  detail={gt("Use this team or start a temporary subagent.")}
+                  checked={lead.autoDelegate !== false}
+                  disabled={write.saving}
+                  change={(automatic) =>
+                    void write.save({
+                      type: "delegation",
+                      id: lead.id,
+                      revision: lead.revision,
+                      automatic,
+                    })
+                  }
+                />
+                {write.error && (
+                  <p className="messenger-note" role="alert">
+                    {write.error}
+                  </p>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

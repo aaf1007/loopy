@@ -353,6 +353,12 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     },
     botProjectChats: true,
     botTeams: true,
+    botDelegationPolicy: true,
+  });
+  const writes: BotWrite[] = [];
+  using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+    writes.push(input);
+    return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
   });
   await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
   const toggle = page.getByRole("button", { name: "Team", exact: true });
@@ -361,6 +367,14 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await expect.element(panel.getByRole("button", { name: "Manage Scout" })).toBeVisible();
   await expect.element(panel.getByText("Other")).not.toBeInTheDocument();
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  const automatic = panel.getByRole("switch", { name: "Automatic delegation" });
+  await expect.element(automatic).toBeChecked();
+  await automatic.click();
+  await vi.waitFor(() =>
+    expect(writes).toEqual([
+      { type: "delegation", id: lead.id, revision: lead.revision, automatic: false },
+    ]),
+  );
   await page.viewport(800, 790);
   await expect.element(panel).not.toHaveAttribute("data-overlay");
   await page.viewport(480, 790);

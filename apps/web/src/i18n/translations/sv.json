@@ -14240,7 +14240,6 @@
   "261ef4dd4b4d0788": "Team",
   "21183d16bcf629ef": "Varje teammedlem har eget minne och arbetar bara för {name}.",
   "85a1cdb3d03b6ec5": "Granska ändringen självständigt. Berätta vad du testade, vad som misslyckades och vad du inte kunde verifiera.",
-  "8da6072f5854cc90": "Implementering",
   "029afc4fdbd009d1": "Gör den begärda ändringen i de tilldelade filerna. Kör relevanta kontroller och sammanfatta ändringen.",
   "e7a225120ae1b58b": "Skriva",
   "f9ced661ccff5962": "Skriv ett kort svar utifrån underlaget. Lämna det för granskning utan att skicka det.",
@@ -14293,5 +14292,9 @@
   "ef62c2d0687209e8": "Teamet för {name}",
   "a882288fa121f633": "Ledare",
   "f15b04c19bc55659": "Teammedlemmarna arbetar bara för {name}. Var och en har ett eget privat minne och egna chattar.",
-  "da9a6504317439bc": "Teammedlemmar"
+  "da9a6504317439bc": "Teammedlemmar",
+  "119f85abd1a42c19": "Tester",
+  "54cda760d1f771d6": "Utveckling",
+  "76548917ae66979a": "Automatisk delegering",
+  "ef98cb7e0fc40b92": "Använd det här teamet eller starta en tillfällig underagent."
 }

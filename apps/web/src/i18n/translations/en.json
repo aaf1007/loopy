@@ -14242,7 +14242,6 @@
   "261ef4dd4b4d0788": "Team",
   "21183d16bcf629ef": "Each teammate has a private memory and works only for {name}.",
   "85a1cdb3d03b6ec5": "Check the change independently. Report what you tested, what failed and what you could not verify.",
-  "8da6072f5854cc90": "Implementation",
   "029afc4fdbd009d1": "Make the requested change in the assigned files. Run relevant checks and summarize the patch.",
   "e7a225120ae1b58b": "Writing",
   "f9ced661ccff5962": "Draft a concise reply from the supplied brief. Leave it for review without sending it.",
@@ -14295,5 +14294,9 @@
   "ef62c2d0687209e8": "{name}’s team",
   "a882288fa121f633": "Lead",
   "f15b04c19bc55659": "These teammates work only for {name}. Each has private memory and chats.",
-  "da9a6504317439bc": "Teammates"
+  "da9a6504317439bc": "Teammates",
+  "119f85abd1a42c19": "Testing",
+  "54cda760d1f771d6": "Builds",
+  "76548917ae66979a": "Automatic delegation",
+  "ef98cb7e0fc40b92": "Use this team or start a temporary subagent."
 }
