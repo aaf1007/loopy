@@ -158,6 +158,7 @@ function DialogPopup({
                 : DIALOG_POPUP_CLASS,
           variant !== "workspace" && "row-start-2 text-popover-foreground",
           variant === "default" && "max-h-full max-w-lg",
+          variant === "messenger" && "will-change-auto",
           variant !== "workspace" && bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
           className,
         )}
@@ -172,10 +173,20 @@ function DialogPopup({
         {showCloseButton && (
           <DialogPrimitive.Close
             aria-label={gt("Close", { $context: "button, closes the dialog" })}
-            className={variant === "messenger" ? "absolute end-4 top-3.5" : "absolute end-2 top-2"}
-            render={<Button size="icon" variant="ghost" />}
+            className={
+              variant === "messenger"
+                ? "messenger-icon absolute end-4 top-3.75"
+                : "absolute end-2 top-2"
+            }
+            render={
+              variant === "messenger" ? (
+                <button type="button" />
+              ) : (
+                <Button size="icon" variant="ghost" />
+              )
+            }
           >
-            <XIcon />
+            {variant === "messenger" ? <XIcon size={17} strokeWidth={1.8} /> : <XIcon />}
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>

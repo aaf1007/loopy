@@ -155,6 +155,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     align-items: center;
     gap: 1px;
     height: 66px;
+    @media (height < 660px) {
+      height: 56px;
+    }
     background: var(--chat-nav);
     padding-inline-start: max(
       calc(var(--workspace-controls-left) - var(--rail-inset)),
@@ -196,6 +199,17 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       min-height: 60px;
       border-radius: inherit;
       padding: 10px 11px 10px 10px;
+      @media (height < 660px) {
+        min-height: 55px;
+        padding-block: 8px;
+      }
+      @media (648px <= width <= 800px) {
+        padding-inline-start: 8px;
+        > :first-child {
+          width: 29px;
+          height: 29px;
+        }
+      }
     }
     &:has(> button[aria-current]) {
       background: var(--chat-tile);
@@ -217,6 +231,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     @media (648px <= width <= 860px) {
       > button {
         gap: 9px;
+        @media (width <= 800px) {
+          gap: 8px;
+        }
       }
     }
   }
@@ -285,6 +302,14 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     &:hover {
       background: var(--chat-soft);
       color: var(--chat-ink);
+    }
+  }
+  @media (height < 660px) {
+    gap: 6px;
+    padding-bottom: 12px;
+    .messenger-utility {
+      min-height: 32px;
+      padding-block: 6px;
     }
   }
   container: rail-footer / inline-size;
@@ -838,6 +863,20 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 [data-messenger="shell"] [data-chat-column][data-bot-chat] {
   [data-chat-bottom] {
     height: calc(env(safe-area-inset-bottom) + 19px);
+  }
+  @media (height < 660px) {
+    --workspace-topbar-height: 57px;
+    [data-chat-bottom] {
+      height: calc(env(safe-area-inset-bottom) + 12px);
+    }
+    .chat-welcome {
+      [data-chat-stamp] {
+        padding-block: 3px 14px;
+      }
+      p {
+        padding: 8px 13px;
+      }
+    }
   }
   [data-slot="composer-shell"]:has([data-home-composer]) {
     --chat-composer-glass-surface: var(--chat-tile);
@@ -1568,7 +1607,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   text-align: start;
   border-radius: 13px;
   overflow-wrap: anywhere;
-  span > span {
+  > span > span {
     font-size: 0.75rem;
     margin-top: 4px;
     font-weight: 400;
@@ -1929,7 +1968,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       padding-block: 9px;
     }
     > button:last-child {
-      top: 8px;
+      top: 9px;
     }
     .messenger-dialog-body {
       padding-bottom: 16px;
@@ -1951,7 +1990,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       padding-block: 9px;
     }
     > button:last-child {
-      top: 8px;
+      top: 9px;
     }
   }
   .messenger-list-item {
@@ -2073,7 +2112,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       padding: var(--setting-padding, 8px);
       gap: 15px;
       align-items: center;
-      span > span {
+      > span > span {
         font-size: 0.78125rem;
       }
     }
@@ -2253,22 +2292,33 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
 }
 
 [data-messenger="dialog"][data-weekday] {
+  .messenger-setting {
+    font-weight: 520;
+  }
+  .weekday-time {
+    font-weight: 420;
+  }
   .weekday-sources {
     line-height: 1.4;
     > span:first-child {
       line-height: inherit;
       margin-block: 3px 7px;
+      font-weight: 540;
     }
   }
   .messenger-actions {
     padding-top: 20px;
+    button {
+      font-weight: 510;
+      line-height: 1.25;
+    }
   }
   @media (height < 660px) {
     [data-slot="dialog-title"] {
       padding-block: 9px;
     }
     > button:last-child {
-      top: 8px;
+      top: 9px;
     }
   }
 }

@@ -55,11 +55,12 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon data-slot="select-icon">
-        {icon ?? (
-          <ChevronDownIcon
-            className={cn("size-3.5 opacity-70", variant !== "messenger" && "-me-1")}
-          />
-        )}
+        {icon ??
+          (variant === "messenger" ? (
+            <ChevronDownIcon className="size-3.75 text-(--chat-sub)" strokeWidth={1.8} />
+          ) : (
+            <ChevronDownIcon className="size-3.5 -me-1 opacity-70" />
+          ))}
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

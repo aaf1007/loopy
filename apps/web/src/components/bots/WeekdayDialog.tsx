@@ -22,6 +22,7 @@ import { isElectron } from "~/env";
 import { isMacPlatform } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { MiddleTruncate } from "../ui/middle-truncate";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { BotAvatar } from "./BotAvatar";
@@ -244,7 +245,12 @@ function Settings({
                 <MessengerSwitch
                   key={p.id}
                   label={p.title}
-                  detail={p.workspaceRoot}
+                  detail={
+                    <>
+                      <span className="sr-only">{p.workspaceRoot}</span>
+                      <MiddleTruncate value={p.workspaceRoot} className="flex" aria-hidden="true" />
+                    </>
+                  }
                   checked={projectIds.includes(p.id)}
                   disabled={projectIds.length >= 12 && !projectIds.includes(p.id)}
                   change={(enabled) =>
@@ -289,8 +295,8 @@ function Settings({
               />
             </div>
             {on && (
-              <div className="messenger-field">
-                {timeLabel}
+              <div className="messenger-field weekday-time">
+                <strong className="font-medium">{timeLabel}</strong>
                 <Select
                   value={hour}
                   onValueChange={(value) => {
@@ -316,9 +322,7 @@ function Settings({
               className="weekday-sources group cursor-pointer text-start text-sm"
               onClick={() => setChoose(true)}
             >
-              <span className="mx-2.5 block text-xs font-medium text-(--chat-faint)">
-                {gt("Sources")}
-              </span>
+              <span className="mx-2.5 block text-xs text-(--chat-faint)">{gt("Sources")}</span>
               <span className="underline-offset-4 group-hover:underline">
                 {names.join(" · ") || gt("Change sources")}
               </span>

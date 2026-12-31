@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 export function MessengerSwitch({
   label,
@@ -8,7 +8,7 @@ export function MessengerSwitch({
   change,
 }: {
   label: string;
-  detail: string;
+  detail: ReactNode;
   checked: boolean;
   disabled?: boolean;
   change: (on: boolean) => void;
