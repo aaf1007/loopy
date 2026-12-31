@@ -833,3 +833,39 @@ it.each(["confirmed", "unknown"] as const)(
     expect(view.model.items[0]?.saved).toBeUndefined();
   },
 );
+
+it("reviews a scheduled brief in the host zone and submits only its pinned references on demand", async () => {
+  using view = setup();
+  const account = {
+    ...source,
+    sample: false,
+    readGrant: "read-one",
+    account: "private@test.invalid",
+  };
+  view.request.hostZone = "Pacific/Kiritimati";
+  view.request.sources = [account];
+  view.request.access = {
+    sources: [account],
+    version: "a",
+    unavailable: false,
+    google: { version: "one", unavailable: false },
+  };
+  view.render();
+  expect(host.botsBriefApps).not.toHaveBeenCalled();
+  await act(async () => {
+    await view.model.run();
+  });
+  expect(host.botsBriefApps.mock.lastCall?.[0].input).toEqual({
+    id: bot.id,
+    revision: bot.revision,
+    timeZone: view.request.hostZone,
+    editing: [],
+    sources: [{ key: account.key, revision: 1, readGrant: "read-one" }],
+  });
+  expect(host.botsBrief.mock.lastCall?.[0].input).toMatchObject({
+    timeZone: view.request.hostZone,
+    projectIds: [projectId],
+  });
+  expect(view.model.zone).toBe(view.request.hostZone);
+  expect(host.botsBriefDraft).not.toHaveBeenCalled();
+});

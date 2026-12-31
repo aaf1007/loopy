@@ -1,7 +1,16 @@
 import type { BriefAccess, BriefAppsResult, BriefSource } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { appItems, editingIds, sameSource, toggleSource, type ReplyEdit } from "./briefSources";
+import {
+  appItems,
+  currentSources,
+  editingIds,
+  sameSource,
+  toggleSource,
+  type ReplyEdit,
+  withGrant,
+  reviewedSources,
+} from "./briefSources";
 
 const mail: BriefSource = {
   kind: "mail",
@@ -101,4 +110,37 @@ describe("brief sources", () => {
       { source: mail, id: "1", edit, entry: undefined, related: [] },
     ]);
   });
+});
+
+it("keeps a weekday selection and private edits on the original bot grant", () => {
+  const granted = (version: string) =>
+    withGrant(
+      {
+        ...mail,
+        readGrants: [
+          { id: "other", version: "else" },
+          { id: "loopy", version },
+        ],
+      },
+      "loopy",
+    );
+  const old = granted("one");
+  const fresh = granted("two");
+  const plan = {
+    id: "loopy",
+    revision: 1,
+    version: "routine",
+    sources: [{ key: mail.key, revision: 1, kind: "mail", grant: "one" }],
+    projectIds: [],
+    hour: 8,
+    timeZone: "UTC",
+    state: "active",
+    nextAt: at,
+  } as const;
+  expect(reviewedSources(plan, [old])).toEqual([old]);
+  expect(reviewedSources(plan, [fresh])).toBeNull();
+  expect(reviewedSources(plan, [{ ...old, sample: true }])).toBeNull();
+  expect(currentSources({ ...access, sources: [fresh] }, [old])).toBe(false);
+  expect(editingIds([{ ...edit, source: old }], [fresh])).toEqual([]);
+  expect(toggleSource([old], fresh)).toEqual([fresh]);
 });

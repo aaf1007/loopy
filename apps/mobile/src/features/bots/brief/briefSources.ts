@@ -5,20 +5,49 @@ import type {
   BriefDraft,
   BriefEntry,
   BriefSource,
+  WeekdayPlan,
 } from "@t3tools/contracts";
 
-export function sameSource(a: BriefSource, b: BriefSource) {
+export type SelectedSource = BriefSource & { readGrant?: string | null };
+
+export function withGrant(source: BriefSource, botId: string): SelectedSource {
+  if (source.sample) return source;
+  return {
+    ...source,
+    readGrant: source.readGrants?.find((grant) => grant.id === botId)?.version ?? null,
+  };
+}
+
+export function reviewedSources(plan: WeekdayPlan, available: readonly SelectedSource[]) {
+  const selected: SelectedSource[] = [];
+  for (const ref of plan.sources) {
+    const source = available.find(
+      (item) =>
+        !item.sample &&
+        item.key === ref.key &&
+        item.kind === ref.kind &&
+        item.revision === ref.revision &&
+        item.readGrant === (ref.grant ?? null),
+    );
+    if (!source) return null;
+    selected.push(source);
+  }
+  return selected;
+}
+
+export function sameSource(a: SelectedSource, b: SelectedSource) {
   return (
     a.key === b.key &&
     a.revision === b.revision &&
     a.kind === b.kind &&
     a.account === b.account &&
     a.label === b.label &&
+    a.readGrant === b.readGrant &&
     a.sample === b.sample
   );
 }
 
-export function toggleSource(selected: readonly BriefSource[], source: BriefSource) {
+export function toggleSource(selected: readonly SelectedSource[], source: SelectedSource) {
   if (selected.some((item) => sameSource(item, source)))
     return selected.filter((item) => item.key !== source.key);
   return [

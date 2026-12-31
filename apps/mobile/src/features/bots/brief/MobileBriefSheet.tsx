@@ -1,7 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import type { BotSummary, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  acceptsWorkRevision,
+  type BotSummary,
+  type EnvironmentId,
+  type ProjectId,
+  type ThreadId,
+  type WeekdayPlan,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Keyboard, Modal, ScrollView, View } from "react-native";
@@ -19,10 +26,18 @@ import { serverEnvironment } from "../../../state/server";
 import { useRetryEnvironment } from "../../connection/useRetryEnvironment";
 import { MobileBotAvatar, useMobileBots } from "../../threads/MobileBots";
 import { BriefResults } from "./BriefResults";
-import { currentSources, sameSource, toggleSource, type ReplyEdit } from "./briefSources";
+import {
+  currentSources,
+  sameSource,
+  toggleSource,
+  withGrant,
+  reviewedSources,
+  type ReplyEdit,
+} from "./briefSources";
 import { useBrief, type BriefRequest, type Selection } from "./useBrief";
 
 type Props = {
+  weekday?: WeekdayPlan;
   environmentId: EnvironmentId;
   bot: BotSummary;
   onClose: () => void;
@@ -32,10 +47,15 @@ type Props = {
 const empty: Selection = { projectIds: [], sources: [] };
 
 export function MobileBriefSheet(props: Props) {
-  return <HomeBrief key={JSON.stringify([props.environmentId, props.bot.id])} {...props} />;
+  return (
+    <HomeBrief
+      key={JSON.stringify([props.environmentId, props.bot.id, props.weekday?.version])}
+      {...props}
+    />
+  );
 }
 
-function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
+function HomeBrief({ environmentId, bot, weekday, onClose, onOpenThread }: Props) {
   const gt = useGT();
   const active = useAppActive();
   const retry = useRetryEnvironment();
@@ -58,7 +78,12 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
     capabilities?.botBrief &&
     current?.enabled &&
     current.homeThreadId === bot.homeThreadId &&
-    current.revision === bot.revision;
+    current.revision === bot.revision &&
+    (!weekday ||
+      (capabilities.botWeekdayBrief &&
+        weekday.state === "active" &&
+        weekday.id === bot.id &&
+        acceptsWorkRevision(bot, weekday.revision)));
   const canUseApps = ready && canRead && canEdit && capabilities.briefApps;
   const accounts = useEnvironmentQuery(
     canUseApps ? serverEnvironment.botsBriefAccess({ environmentId, input: {} }) : null,
@@ -70,7 +95,7 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
           sources: briefSourcesFor(accounts.data, {
             botId: bot.id,
             scoped: capabilities.botAppAccess === true,
-          }),
+          }).map((source) => (capabilities.botWeekdayBrief ? withGrant(source, bot.id) : source)),
         }
       : null;
   const projects = useProjects().filter(
@@ -79,7 +104,10 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
       !project.archivedAt &&
       !isScratchProject(project, config?.scratchWorkspaceRoot),
   );
-  const [selection, select] = useState<Selection>(empty);
+  const [override, select] = useState<Selection | null>(null);
+  const original = weekday && !override ? reviewedSources(weekday, access?.sources ?? []) : [];
+  const selection =
+    override ?? (weekday ? { projectIds: weekday.projectIds, sources: original ?? [] } : empty);
   const [edits, setEdits] = useState<readonly ReplyEdit[]>([]);
   const [confirm, setConfirm] = useState(false);
   const close = () => {
@@ -88,6 +116,7 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
     else onClose();
   };
   const missing =
+    !original ||
     !currentSources(access, selection.sources) ||
     selection.projectIds.some((id) => !projects.some((project) => project.id === id));
   const warning = !connected
@@ -147,6 +176,8 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
                     />
                   )}
                 </>
+              ) : !original && canUseApps && !accounts.error && !access ? (
+                <Text accessibilityLiveRegion="polite">{gt("Checking…")}</Text>
               ) : missing ? (
                 <>
                   <Text accessibilityRole="alert">
@@ -162,6 +193,7 @@ function HomeBrief({ environmentId, bot, onClose, onOpenThread }: Props) {
                     selection.sources.length && access?.google?.version,
                   ])}
                   {...selection}
+                  {...(weekday && { hostZone: weekday.timeZone })}
                   select={select}
                   projects={projects}
                   environmentId={environmentId}

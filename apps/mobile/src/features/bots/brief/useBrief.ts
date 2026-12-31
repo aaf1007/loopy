@@ -6,7 +6,6 @@ import type {
   BotSummary,
   BriefAccess,
   BriefAppsResult,
-  BriefSource,
   EnvironmentId,
   ProjectId,
   ThreadId,
@@ -19,15 +18,16 @@ import { useEnvironmentQuery } from "../../../state/query";
 import { serverEnvironment } from "../../../state/server";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import type { ReplyActions } from "./BriefAppCard";
-import { appItems, editingIds, type ReplyEdit } from "./briefSources";
+import { appItems, editingIds, type ReplyEdit, type SelectedSource } from "./briefSources";
 import { replyState } from "./replyState";
 
-export type Selection = { projectIds: readonly ProjectId[]; sources: readonly BriefSource[] };
+export type Selection = { projectIds: readonly ProjectId[]; sources: readonly SelectedSource[] };
 export type BriefRequest = Selection & {
   environmentId: EnvironmentId;
   bot: BotSummary;
   access: BriefAccess | null;
   checkFixes: boolean;
+  hostZone?: string;
   canReviewMail?: boolean;
   edits: readonly ReplyEdit[];
   onEdit: ReplyActions["onEdit"];
@@ -43,7 +43,7 @@ export function useBrief(request: BriefRequest) {
   const owner = { id: bot.id, revision: bot.revision };
   const [projects, setProjects] = useState<BotBriefResult | null>(null);
   const [apps, setApps] = useState<BriefAppsResult | null>(null);
-  const [zone, setZone] = useState(timeZone);
+  const [zone, setZone] = useState(() => request.hostZone ?? timeZone());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const pending = useRef<AbortController | null>(null);
@@ -93,7 +93,11 @@ export function useBrief(request: BriefRequest) {
         input: {
           ...owner,
           timeZone: zone,
-          sources: sources.map(({ key, revision }) => ({ key, revision })),
+          sources: sources.map(({ key, revision, readGrant }) => ({
+            key,
+            revision,
+            ...(readGrant !== undefined && { readGrant }),
+          })),
           editing,
         },
       },
@@ -104,7 +108,7 @@ export function useBrief(request: BriefRequest) {
 
   const run = () =>
     perform(async (signal) => {
-      const nextZone = timeZone();
+      const nextZone = request.hostZone ?? timeZone();
       setApps(null);
       setProjects(null);
       const [work, records] = await Promise.all([
@@ -167,7 +171,7 @@ export function useBrief(request: BriefRequest) {
       for (const row of items ?? []) {
         if (row.source.kind === "mail" && !row.saved) ids.add(row.id);
       }
-      const nextZone = timeZone();
+      const nextZone = request.hostZone ?? timeZone();
       const [fresh, work] = await Promise.all([
         fetchApps(signal, nextZone, [...ids].slice(0, 100)),
         // The host's offsets only fit the zone they were read for.
