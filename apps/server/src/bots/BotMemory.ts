@@ -12,6 +12,8 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 
+import type { MemorySearch } from "./MemoryVectors.ts";
+
 type Suggestion = Omit<Extract<BotMemoryChange, { action: "remember" }>, "action" | "version"> & {
   readonly action: "suggest";
 };
@@ -215,6 +217,7 @@ export function recallNotes(
   notes: readonly BotNote[],
   query: string,
   checks: readonly BotNote[] = [],
+  search?: MemorySearch,
 ) {
   const text = " " + phrase(query.slice(0, 4000)).join(" ") + " ";
   const keywords = terms(text);
@@ -228,6 +231,20 @@ export function recallNotes(
       return score ? [{ note, score, reason: "keyword" as const }] : [];
     })
     .sort((a, b) => b.score - a.score);
+  if (search && !matched.length && keywords.size) {
+    const compare = search(query);
+    let best: BotNote | undefined;
+    let score = 0;
+    for (const note of notes) {
+      if (note.use === "always") continue;
+      const similarity = compare(note.text);
+      if (similarity > score) {
+        best = note;
+        score = similarity;
+      }
+    }
+    if (best) matched.push({ note: best, score, reason: "semantic" });
+  }
   const strongest = matched.find((item) => item.reason === "keyword")?.score ?? 0;
   const ranked = [
     ...notes
