@@ -503,7 +503,9 @@ function ThreadDetailBody(
     }
   };
   const windowHeight = useWindowDimensions().height;
-  const navigationHeaderHeight = useBarOverlap() + useConversationBarOverhang();
+  const navigationHeaderHeight =
+    useBarOverlap() +
+    useConversationBarOverhang(!!props.selectedThread.bot && !props.selectedThread.bot.home);
   const [screenMetrics, setScreenMetrics] = useState<NativeLayoutMetrics | null>(null);
   const columnMetrics = useNativeColumnLayoutMetrics();
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
@@ -1561,7 +1563,7 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <ThreadFeed
-                  botChat={!!homeSelection}
+                  botChat={homeSelection ? (homeSelection.home ? "home" : "project") : null}
                   jobPosts={jobs.posts}
                   toolCallVisibility={toolCallVisibility}
                   environmentId={props.environmentId}

@@ -1,6 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { BotSummary } from "@t3tools/contracts";
-import { View } from "react-native";
+import type { ReactElement } from "react";
+import { Pressable, View } from "react-native";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import type { AppBarMenu } from "../../components/ui/AppBar.types";
@@ -32,6 +33,13 @@ export function useConversationProvider(thread: EnvironmentThreadShell) {
  * most iPhones.
  */
 export function ConversationName(props: {
+  readonly picker: {
+    agent: BotSummary;
+    project: string;
+    task: string;
+    label: string;
+    open: () => void;
+  } | null;
   readonly provider: ReturnType<typeof useConversationProvider>;
   readonly bot: BotSummary | null;
   readonly name: string;
@@ -42,6 +50,85 @@ export function ConversationName(props: {
 }) {
   const barInset = useBarInset();
   const items = props.menu?.items ?? [];
+  const withMenu = (target: ReactElement) =>
+    props.menu ? (
+      <Menu
+        title={props.detail || undefined}
+        actions={menuActionsFromAppBarItems(items)}
+        onPressAction={({ nativeEvent }) => findAppBarMenuItem(items, nativeEvent.event)?.onPress()}
+      >
+        {target}
+      </Menu>
+    ) : (
+      target
+    );
+  const picker = props.picker;
+  if (picker) {
+    return (
+      <View
+        pointerEvents="box-none"
+        className="absolute inset-x-10 z-20 items-center"
+        style={{ top: barInset - 3 }}
+      >
+        <View className="max-w-full flex-row items-center rounded-full bg-card px-1">
+          {withMenu(
+            <View
+              className="min-h-[44px] flex-row items-center gap-1.5 pl-2 pr-1"
+              accessible
+              accessibilityRole={props.menu ? "button" : "header"}
+              accessibilityLabel={[picker.agent.name, props.menu?.title, props.detail]
+                .filter(Boolean)
+                .join(", ")}
+            >
+              <MobileBotAvatar bot={picker.agent} size={22} />
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={NAME_MAX_FONT_SCALE}
+                className="max-w-[82px] font-t3-medium text-sm"
+              >
+                {picker.agent.name}
+              </Text>
+              {props.menu && (
+                <SymbolView
+                  name="chevron.right"
+                  size={10}
+                  tintColorClassName="accent-foreground-muted"
+                />
+              )}
+            </View>,
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={[picker.label, props.status].filter(Boolean).join(", ")}
+            className="min-h-[44px] min-w-[44px] shrink flex-row items-center gap-1.5 pl-1 pr-2 active:opacity-60"
+            onPress={picker.open}
+          >
+            <View className="max-w-40 shrink">
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={NAME_MAX_FONT_SCALE}
+                className="text-[11px] text-foreground-muted"
+              >
+                {picker.project}
+              </Text>
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={NAME_MAX_FONT_SCALE}
+                className="text-[13px] text-foreground"
+              >
+                {props.status || picker.task}
+              </Text>
+            </View>
+            <SymbolView
+              name="chevron.down"
+              size={11}
+              tintColorClassName="accent-foreground-muted"
+            />
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
   const name = (
     <View
       accessible
@@ -95,19 +182,7 @@ export function ConversationName(props: {
       className="absolute inset-x-16 z-20 items-center"
       style={{ top: barInset - 4 }}
     >
-      {props.menu ? (
-        <Menu
-          title={props.detail || undefined}
-          actions={menuActionsFromAppBarItems(items)}
-          onPressAction={({ nativeEvent }) =>
-            findAppBarMenuItem(items, nativeEvent.event)?.onPress()
-          }
-        >
-          {name}
-        </Menu>
-      ) : (
-        name
-      )}
+      {withMenu(name)}
     </View>
   );
 }

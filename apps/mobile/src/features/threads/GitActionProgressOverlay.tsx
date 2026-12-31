@@ -8,6 +8,7 @@ import { MOBILE_MOTION } from "../../lib/designTokens";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 
 export function GitActionProgressOverlay(props: {
+  readonly projectChat?: boolean;
   readonly progress: GitActionProgress;
   readonly onDismiss: () => void;
   readonly onOpenPullRequest?: (url: string) => Promise<boolean>;
@@ -15,7 +16,7 @@ export function GitActionProgressOverlay(props: {
   const gt = useGT();
   const { progress, onDismiss } = props;
   const openPullRequest = props.onOpenPullRequest;
-  const top = useBarInset() + useConversationBarOverhang() + 8;
+  const top = useBarInset() + useConversationBarOverhang(props.projectChat) + 8;
   const handlePress = () => {
     if (progress.prUrl) {
       void (openPullRequest

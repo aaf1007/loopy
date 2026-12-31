@@ -1,5 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { BotSummary } from "@t3tools/contracts";
+import { useState } from "react";
+import { MobileAgentChats } from "../home/MobileAgentChats";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -26,6 +28,11 @@ export function ThreadHeader(props: {
   readonly threadCwd: string | null;
   readonly title: string;
   readonly bot: BotSummary | null;
+  readonly projectChat?: {
+    title: string;
+    host: string | undefined;
+    scratchRoot: string | undefined;
+  } | null;
   readonly subtitle: string;
   /** What the thread is waiting on, such as a reconnect. */
   readonly status?: string | null;
@@ -68,7 +75,31 @@ export function ThreadHeader(props: {
       ? `${props.bot.name} · ${props.title}`
       : props.title;
   const nameUnderBar = useConversationBarOverhang() > 0;
-  const menus = [gitMenu, terminalMenu, nameUnderBar ? null : threadMenu.menu].filter(
+  const [switching, setSwitching] = useState<string | null>(null);
+  const context = props.projectChat;
+  const chatKey = JSON.stringify([props.thread.environmentId, props.thread.id, props.bot?.id]);
+  const picker =
+    context && props.bot
+      ? {
+          agent: props.bot,
+          project: context.title,
+          task: props.title,
+          label: gt("Switch chats · {project} · {title}", {
+            project: context.title,
+            title: props.title,
+          }),
+          open: () => setSwitching(chatKey),
+        }
+      : null;
+  const menu = threadMenu.menu;
+  const commands =
+    menu && picker && !nameUnderBar
+      ? {
+          ...menu,
+          items: [{ id: "agent-chats", title: gt("Chats"), onPress: picker.open }, ...menu.items],
+        }
+      : menu;
+  const menus = [gitMenu, terminalMenu, nameUnderBar ? null : commands].filter(
     (menu): menu is AppBarMenu => menu !== null,
   );
 
@@ -95,6 +126,7 @@ export function ThreadHeader(props: {
       />
       {nameUnderBar ? (
         <ConversationName
+          picker={picker}
           provider={provider}
           bot={props.bot}
           name={props.bot && (props.draft || props.thread.bot?.home) ? props.bot.name : title}
@@ -105,6 +137,16 @@ export function ThreadHeader(props: {
         />
       ) : null}
       {threadMenu.sheet}
+      {context && picker && switching === chatKey && (
+        <MobileAgentChats
+          bot={picker.agent}
+          environmentId={props.thread.environmentId}
+          host={context.host}
+          scratchRoot={context.scratchRoot}
+          current={props.thread.id}
+          close={() => setSwitching(null)}
+        />
+      )}
     </>
   );
 }

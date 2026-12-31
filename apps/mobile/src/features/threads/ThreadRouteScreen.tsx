@@ -32,6 +32,7 @@ import {
   AuthTerminalReadScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  isCodingAgent,
   isProviderNativeSubagentThread,
   MessageId,
   ThreadId,
@@ -1082,9 +1083,25 @@ function ThreadRouteContent(
   }
 
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const projectChat =
+    chatBot &&
+    isCodingAgent(chatBot) &&
+    !homeBot &&
+    !selectedThread.bot?.leadId &&
+    selectedThreadProject &&
+    canOperateThread &&
+    routeConnectionState === "connected" &&
+    serverConfig?.environment.capabilities.botProjectChats
+      ? {
+          title: selectedThreadProject.title,
+          host: selectedEnvironmentConnection?.environmentLabel,
+          scratchRoot: serverConfig.scratchWorkspaceRoot,
+        }
+      : null;
   const renderThreadRouteBody = () => (
     <>
       <GitActionProgressOverlay
+        projectChat={!!projectChat}
         progress={gitActionProgress}
         onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
         onOpenPullRequest={openPullRequest}
@@ -1100,6 +1117,7 @@ function ThreadRouteContent(
                 threadCwd={selectedThreadCwd}
                 title={homeBot ? gt("{name} · Home", { name: homeBot.name }) : selectedThread.title}
                 bot={chatBot}
+                projectChat={projectChat}
                 subtitle={headerSubtitle}
                 status={threadStatusLabel}
                 gitControls={threadGitControlProps}
