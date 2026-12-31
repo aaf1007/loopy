@@ -14413,5 +14413,11 @@
   "b84c62a92f307bd1": "Skapa en bot eller agent",
   "fbae7459dcde0930": "Bara de här apparna är tillgängliga för {name}. Granska vad varje app får göra.",
   "f3331faf5b547cfc": "Välj ett konto och vad agenten får göra.",
-  "a04fcb07f37bf138": "Välj ett konto och vad boten får göra."
+  "a04fcb07f37bf138": "Välj ett konto och vad boten får göra.",
+  "b86d1fc542760652": "Lägg till minne",
+  "5909d3bfc6018124": "Vad ska {name} komma ihåg?",
+  "87122573e9332a2d": "Lägg till en regel eller en inställning",
+  "52a6f43ae9a121e7": "Använd i",
+  "16c1ea7b4fdaf063": "Sparade anteckningar ger sammanhang. De ger inga nya behörigheter.",
+  "1105db011b10183e": "Spara minne"
 }

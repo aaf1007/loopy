@@ -14406,5 +14406,11 @@
   "b84c62a92f307bd1": "Créer un bot ou un agent",
   "fbae7459dcde0930": "{name} a accès uniquement à ces applications. Vérifiez les actions autorisées pour chacune.",
   "f3331faf5b547cfc": "Choisissez un compte et les droits de cet agent.",
-  "a04fcb07f37bf138": "Choisissez un compte et les droits de ce bot."
+  "a04fcb07f37bf138": "Choisissez un compte et les droits de ce bot.",
+  "b86d1fc542760652": "Ajouter un souvenir",
+  "5909d3bfc6018124": "Que doit retenir {name} ?",
+  "87122573e9332a2d": "Ajoutez une règle ou une préférence",
+  "52a6f43ae9a121e7": "Utiliser dans",
+  "16c1ea7b4fdaf063": "Les notes enregistrées ajoutent du contexte sans accorder de nouveaux droits.",
+  "1105db011b10183e": "Enregistrer le souvenir"
 }

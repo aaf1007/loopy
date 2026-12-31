@@ -715,6 +715,64 @@ it("keeps personal chat tools with the bot while preserving the draft", async ()
   expect(app.router.state.location.pathname).toBe(homePath);
 });
 
+it.each(["project", "personal", "all chats"])(
+  "saves a %s note with the chosen bot, scope and source",
+  async (scope) => {
+    const personal = scope === "personal";
+    const thread = personal ? home : projectWork;
+    const lead = {
+      ...scout(personal ? home.id : null),
+      kind: personal ? ("bot" as const) : ("coding" as const),
+    };
+    using _environment = installFakeEnvironment([thread], {
+      bots: { bots: [lead], connectors: [] },
+      botProjectChats: true,
+    });
+    using _read = answerRpc(WS_METHODS.botsGet, () =>
+      Effect.succeed({
+        ...lead,
+        soul: "Keep scope",
+        memoryMode: "manual" as const,
+        notes: [],
+        grants: [],
+      }),
+    );
+    using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
+    const writes: BotWrite[] = [];
+    using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+      writes.push(input);
+      return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
+    });
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+    await chatTools().click();
+    await page.getByRole("menuitem", { name: "Memory" }).click();
+    await page.getByRole("button", { name: "Add memory" }).click();
+    const form = page.getByRole("dialog", { name: "Add memory" });
+    const target = form.getByRole("combobox", { name: "Use in" });
+    if (personal) await expect.element(target).not.toBeInTheDocument();
+    if (scope === "all chats") {
+      await target.click();
+      await page.getByRole("option", { name: "All chats with this bot" }).click();
+    }
+    await form.getByRole("textbox").fill("  Check captions first.  ");
+    await form.getByRole("button", { name: "Save memory" }).click();
+    await expect.element(form).not.toBeInTheDocument();
+    expect(writes).toEqual([
+      {
+        type: "memory",
+        id: lead.id,
+        revision: lead.revision,
+        change: {
+          action: "remember",
+          text: "Check captions first.",
+          projectId: scope === "project" ? PROJECT_ID : null,
+          sourceThreadId: thread.id,
+        },
+      },
+    ]);
+  },
+);
+
 it("opens the agent profile beside its project and flags stale connector grants", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const id = "eb35fb3a-d29f-47af-ba33-ad198f2e3421";

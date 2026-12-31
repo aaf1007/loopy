@@ -14,11 +14,21 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { openBotPanel, type BotPanel } from "./botPanel";
 import { BotChecks } from "./LearnedChecks";
+import { ProfileNoteDialog } from "./ProfileNoteDialog";
+import type { TeamChat } from "./chatDock";
 import { useBotWrite } from "./useBots";
 
 type NoteDraft = { text: string; projectId: ProjectId | null; version?: string };
 
-export function BotMemory({ target, document }: { target: BotPanel; document: BotDocument }) {
+export function BotMemory({
+  target,
+  document,
+  conversation,
+}: {
+  target: BotPanel;
+  document: BotDocument;
+  conversation?: TeamChat;
+}) {
   const gt = useGT();
   const { environmentId, threadId } = target;
   const projectOnly = !!document.membership && document.kind === "coding";
@@ -31,6 +41,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
     threadId ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } }) : null,
   );
   const [draft, setDraft] = useState<NoteDraft | null>(null);
+  const adding = conversation && draft && !draft.version;
   const { save, saving, error } = useBotWrite(environmentId);
   async function apply(change: BotMemoryChange) {
     const result = await save({
@@ -140,11 +151,21 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
               setDraft({ text: "", projectId: personalOnly ? null : (target.projectId ?? null) })
             }
           >
-            {gt("Add note")}
+            {conversation ? gt("Add memory") : gt("Add note")}
           </Button>
         )}
       </div>
-      {draft && (
+      {adding && (
+        <ProfileNoteDialog
+          conversation={conversation}
+          name={document.name}
+          error={error}
+          saving={saving}
+          submit={remember}
+          close={() => setDraft(null)}
+        />
+      )}
+      {draft && !adding && (
         <div className="space-y-2">
           <Label htmlFor="bot-note">{gt("What should this bot remember?")}</Label>
           <Textarea
@@ -203,7 +224,7 @@ export function BotMemory({ target, document }: { target: BotPanel; document: Bo
           </div>
         </div>
       )}
-      {error && (
+      {error && !adding && (
         <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>

@@ -14406,5 +14406,11 @@
   "b84c62a92f307bd1": "Bot oder Agent erstellen",
   "fbae7459dcde0930": "Nur diese Apps sind für {name} verfügbar. Prüfe die Berechtigungen jeder App.",
   "f3331faf5b547cfc": "Wähle ein Konto und die Rechte des Agenten.",
-  "a04fcb07f37bf138": "Wähle ein Konto und die Rechte des Bots."
+  "a04fcb07f37bf138": "Wähle ein Konto und die Rechte des Bots.",
+  "b86d1fc542760652": "Erinnerung hinzufügen",
+  "5909d3bfc6018124": "Was soll sich {name} merken?",
+  "87122573e9332a2d": "Regel oder Vorliebe hinzufügen",
+  "52a6f43ae9a121e7": "Verwenden in",
+  "16c1ea7b4fdaf063": "Gespeicherte Notizen ergänzen den Kontext. Sie vergeben keine zusätzlichen Rechte.",
+  "1105db011b10183e": "Erinnerung speichern"
 }

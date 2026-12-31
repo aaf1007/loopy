@@ -14401,5 +14401,11 @@
   "b84c62a92f307bd1": "Crear un bot o agente",
   "fbae7459dcde0930": "Solo estas aplicaciones están disponibles para {name}. Revisa qué puede hacer cada una.",
   "f3331faf5b547cfc": "Elige una cuenta y los permisos del agente.",
-  "a04fcb07f37bf138": "Elige una cuenta y los permisos del bot."
+  "a04fcb07f37bf138": "Elige una cuenta y los permisos del bot.",
+  "b86d1fc542760652": "Añadir recuerdo",
+  "5909d3bfc6018124": "¿Qué debe recordar {name}?",
+  "87122573e9332a2d": "Añade una regla o una preferencia",
+  "52a6f43ae9a121e7": "Usar en",
+  "16c1ea7b4fdaf063": "Las notas guardadas aportan contexto. No conceden nuevos permisos.",
+  "1105db011b10183e": "Guardar recuerdo"
 }

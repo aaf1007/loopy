@@ -157,7 +157,7 @@ export function ChatProfile({
               {query.error || query.isSuccess ? gt("Bot unavailable") : gt("Loading…")}
             </p>
           ) : section === "memory" ? (
-            <BotMemory target={target} document={profile} />
+            <BotMemory target={target} document={profile} conversation={conversation} />
           ) : section === "apps" ? (
             <>
               <p className="messenger-note">

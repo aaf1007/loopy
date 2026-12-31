@@ -14406,5 +14406,11 @@
   "b84c62a92f307bd1": "Criar um bot ou agente",
   "fbae7459dcde0930": "Somente estes apps estão disponíveis para {name}. Confira o que cada um pode fazer.",
   "f3331faf5b547cfc": "Escolha uma conta e o que este agente pode fazer.",
-  "a04fcb07f37bf138": "Escolha uma conta e o que este bot pode fazer."
+  "a04fcb07f37bf138": "Escolha uma conta e o que este bot pode fazer.",
+  "b86d1fc542760652": "Adicionar memória",
+  "5909d3bfc6018124": "O que {name} deve lembrar?",
+  "87122573e9332a2d": "Adicione uma regra ou preferência",
+  "52a6f43ae9a121e7": "Usar em",
+  "16c1ea7b4fdaf063": "As notas salvas adicionam contexto. Elas não concedem novas permissões.",
+  "1105db011b10183e": "Salvar memória"
 }
