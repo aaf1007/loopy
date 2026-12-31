@@ -25,6 +25,7 @@ import {
   selectHistory,
   historicalMessage,
 } from "@t3tools/provider-core/server/handoffBudget";
+import { needsFreshSession } from "../bots/SessionBudget.ts";
 import { projectContextHandoffForWire } from "./WireProjection.ts";
 import { deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
 
@@ -92,6 +93,72 @@ const handoff: OrchestrationV2ContextHandoff = {
   createdAt: now,
   updatedAt: now,
 };
+
+describe("coding agent session boundary", () => {
+  const input = {
+    provider: providerThread,
+    startedAt: now,
+    footprint: { bytes: 1_400, attachments: 0, compactedAt: null },
+    measured: {
+      usage: { usedTokens: 13_000, maxTokens: 32_000 },
+      reportedAt: DateTime.formatIso(now),
+    },
+  };
+  it("uses native usage and reserves space for work and the incoming message", () => {
+    assert.isFalse(needsFreshSession(input));
+    assert.isTrue(
+      needsFreshSession({ ...input, upcoming: { text: "字".repeat(1_000), attachments: [] } }),
+    );
+    assert.isTrue(needsFreshSession({ ...input, modelWindow: 24_000 }));
+    assert.isTrue(
+      needsFreshSession({
+        ...input,
+        provider: {
+          ...providerThread,
+          contextUsage: { usedTokens: 0, autoCompactThreshold: 20_000 },
+        },
+      }),
+    );
+  });
+  it("drops stale counts after compaction or a new turn, but keeps accepted usage at the boundary", () => {
+    const full = {
+      ...input,
+      measured: { ...input.measured, usage: { usedTokens: 31_000, maxTokens: 32_000 } },
+    };
+    assert.isTrue(needsFreshSession(full));
+    const after = DateTime.add(now, { seconds: 1 });
+    assert.isFalse(needsFreshSession({ ...full, startedAt: after }));
+    assert.isFalse(
+      needsFreshSession({
+        ...full,
+        footprint: { ...input.footprint, compactedAt: DateTime.formatIso(after) },
+      }),
+    );
+    assert.isTrue(
+      needsFreshSession({
+        ...full,
+        footprint: { ...input.footprint, compactedAt: DateTime.formatIso(now) },
+      }),
+    );
+  });
+  it("uses a conservative byte and attachment estimate only in the absence of a current count", () => {
+    const heavy = {
+      ...input,
+      footprint: { ...input.footprint, bytes: 30_000, attachments: 1 },
+      modelWindow: 32_000,
+    };
+    assert.isFalse(needsFreshSession(heavy));
+    assert.isTrue(needsFreshSession({ ...heavy, measured: undefined }));
+    assert.isFalse(needsFreshSession({ ...heavy, measured: undefined, modelWindow: 128_000 }));
+    assert.isTrue(
+      needsFreshSession({
+        ...heavy,
+        measured: undefined,
+        provider: { ...providerThread, contextUsage: { usedTokens: 26_000 } },
+      }),
+    );
+  });
+});
 
 describe("handoff budget", () => {
   it("keeps old preview handoffs readable and delivery history off the wire", () => {
