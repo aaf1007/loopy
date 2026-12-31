@@ -14436,5 +14436,15 @@
   "0e73ad55ce06004b": "Ajouter un agent de code",
   "45e426b372083853": "Ajouter un bot",
   "a8f6665f95354551": "Autoriser pour {name}",
-  "980164ffb019ef21": "Retirer {source} pour {name}"
+  "980164ffb019ef21": "Retirer {source} pour {name}",
+  "e1780e5cad37fbc0": "Accès aux applications",
+  "532ac4dd0d63ea0c": "Résumez vos e-mails et préparez des réponses.",
+  "681d718417285d6b": "Consultez les prochains événements.",
+  "00d02cb22741fe1d": "Autorisations pour {name}",
+  "17835ac44d902c70": "Lire les messages",
+  "d77b3d7232204806": "Lire les événements",
+  "320f9b68605b8fee": "Envoyer des e-mails",
+  "145748122357eddc": "Créer des événements",
+  "3bccbed50fd62cd9": "Si vous remplacez {account}, tous les bots de cet hôte en perdront l’accès.",
+  "6cf733023a533e4a": "Seul {name} peut utiliser cette autorisation pour les résumés. Chaque autre bot doit avoir son propre accès."
 }

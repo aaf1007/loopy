@@ -14436,5 +14436,15 @@
   "0e73ad55ce06004b": "Coding-Agent hinzufügen",
   "45e426b372083853": "Bot hinzufügen",
   "a8f6665f95354551": "Für {name} erlauben",
-  "980164ffb019ef21": "{source} für {name} entfernen"
+  "980164ffb019ef21": "{source} für {name} entfernen",
+  "e1780e5cad37fbc0": "App-Zugriff",
+  "532ac4dd0d63ea0c": "E-Mails zusammenfassen und Antworten entwerfen.",
+  "681d718417285d6b": "Anstehende Termine ansehen.",
+  "00d02cb22741fe1d": "Berechtigungen für {name}",
+  "17835ac44d902c70": "Nachrichten lesen",
+  "d77b3d7232204806": "Termine lesen",
+  "320f9b68605b8fee": "E-Mails senden",
+  "145748122357eddc": "Termine erstellen",
+  "3bccbed50fd62cd9": "Wenn du {account} ersetzt, verlieren alle Bots auf diesem Host den Zugriff darauf.",
+  "6cf733023a533e4a": "Diese Berechtigung gilt nur für die Briefings von {name}. Andere Bots brauchen eigenen Zugriff."
 }

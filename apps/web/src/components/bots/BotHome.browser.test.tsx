@@ -924,6 +924,25 @@ it("opens the agent profile beside its project and flags stale connector grants"
     .toBeVisible();
   await expect.element(panel.getByText("grant@example.invalid · Read only")).toBeVisible();
   await expect.element(panel.getByText(/other@example/)).not.toBeInTheDocument();
+  const calls: BriefGoogleInput[] = [];
+  using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
+    calls.push(input);
+    return Effect.succeed([]);
+  });
+  await panel.getByRole("button", { name: /Gmail grant@example/ }).click();
+  const access = page.getByRole("dialog", { name: "App access" });
+  await expect.element(access.getByText("Permissions for Bolt")).toBeVisible();
+  await expect.element(access.getByRole("switch", { name: "Send email" })).toBeDisabled();
+  expect(calls).toEqual([]);
+  await access.getByRole("button", { name: "Remove Gmail for Bolt" }).click();
+  await expect.element(access).not.toBeInTheDocument();
+  expect(calls).toEqual([
+    {
+      action: "revoke",
+      key: "one",
+      grant: { id: lead.id, revision: lead.revision, version: "one" },
+    },
+  ]);
   await expect.element(panel.getByText("read_calendar")).not.toBeInTheDocument();
   await expect.element(panel.getByText("No apps connected")).not.toBeInTheDocument();
   await expect

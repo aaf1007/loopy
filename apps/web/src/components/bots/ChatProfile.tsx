@@ -16,12 +16,14 @@ import {
   Settings2Icon,
   XIcon,
 } from "lucide-react";
-import { type Ref } from "react";
+import { type Ref, useState } from "react";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { Dialog } from "../ui/dialog";
+import { GoogleAccess } from "./GoogleAccess";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ChatRow, useAgentChats, useNavigateAgentChat } from "./AgentChats";
 import { BotAvatar } from "./BotAvatar";
@@ -108,8 +110,13 @@ export function ChatProfile({
       const item = connectors.find((app) => app.id === grant.id && app.revision === grant.revision);
       return item ? [{ name: item.name, ...grant }] : [];
     }) ?? [];
-  const { access, sourceError, scoped, canUseApps } = useBriefAccess(environmentId, "profile");
+  const [reviewKey, review] = useState<string | null>(null);
+  const { access, sourceError, scoped, canUseApps, host, google } = useBriefAccess(
+    environmentId,
+    "profile",
+  );
   const googleSources = googleSourcesFor(access, lead.id);
+  const activeSource = googleSources.find((source) => source.key === reviewKey);
   const checking = scoped && canUseApps && !access && !sourceError;
   const unavailable = sourceError || access?.google?.unavailable;
   const count = profile?.notes.filter(
@@ -201,13 +208,41 @@ export function ChatProfile({
                 )}
               </p>
               {googleSources.map((source) => (
-                <div className="profile-card wrap-anywhere" key={source.key}>
-                  <strong>{source.label}</strong>
-                  <div className="messenger-note">
-                    {source.account} · {gt("Read only")}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  disabled={!google}
+                  key={source.key}
+                  className="profile-card flex w-full items-center gap-2 text-start enabled:cursor-pointer enabled:hover:bg-(--chat-hover)"
+                  onClick={() => review(source.key)}
+                >
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    <strong>{source.label}</strong>
+                    <span className="messenger-note block">
+                      {source.account} · {gt("Read only")}
+                    </span>
+                  </span>
+                  {google && <ChevronRightIcon size={15} />}
+                </button>
               ))}
+              {activeSource && google && host && (
+                <Dialog
+                  open
+                  onOpenChange={(open) => {
+                    if (!open) review(null);
+                  }}
+                >
+                  <GoogleAccess
+                    key={JSON.stringify([environmentId, lead.id, lead.revision, activeSource.key])}
+                    bot={lead}
+                    environmentId={environmentId}
+                    host={host.label}
+                    kind={activeSource.kind}
+                    access={access}
+                    failed={sourceError}
+                    back={() => review(null)}
+                  />
+                </Dialog>
+              )}
               {(checking || unavailable) && (
                 <p className="messenger-note" role="status">
                   {checking

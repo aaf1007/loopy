@@ -14445,5 +14445,15 @@
   "0e73ad55ce06004b": "Add a coding agent",
   "45e426b372083853": "Add a bot",
   "a8f6665f95354551": "Allow for {name}",
-  "980164ffb019ef21": "Remove {source} for {name}"
+  "980164ffb019ef21": "Remove {source} for {name}",
+  "e1780e5cad37fbc0": "App access",
+  "532ac4dd0d63ea0c": "Summarize mail and draft replies.",
+  "681d718417285d6b": "See what’s coming up.",
+  "00d02cb22741fe1d": "Permissions for {name}",
+  "17835ac44d902c70": "Read messages",
+  "d77b3d7232204806": "Read events",
+  "320f9b68605b8fee": "Send email",
+  "145748122357eddc": "Create events",
+  "3bccbed50fd62cd9": "Replacing {account} removes its access for every bot on this host.",
+  "6cf733023a533e4a": "Only {name} can use this permission for briefs. Other bots need their own access."
 }

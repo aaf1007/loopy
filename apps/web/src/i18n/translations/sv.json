@@ -14443,5 +14443,15 @@
   "0e73ad55ce06004b": "Lägg till en kodagent",
   "45e426b372083853": "Lägg till en bot",
   "a8f6665f95354551": "Tillåt för {name}",
-  "980164ffb019ef21": "Ta bort {source} för {name}"
+  "980164ffb019ef21": "Ta bort {source} för {name}",
+  "e1780e5cad37fbc0": "Appåtkomst",
+  "532ac4dd0d63ea0c": "Sammanfatta mejl och skriv svarsutkast.",
+  "681d718417285d6b": "Se vad som är på gång.",
+  "00d02cb22741fe1d": "Behörigheter för {name}",
+  "17835ac44d902c70": "Läs meddelanden",
+  "d77b3d7232204806": "Läs händelser",
+  "320f9b68605b8fee": "Skicka mejl",
+  "145748122357eddc": "Skapa händelser",
+  "3bccbed50fd62cd9": "Om du ersätter {account} förlorar alla botar på värden åtkomsten till kontot.",
+  "6cf733023a533e4a": "Endast {name} får använda den här behörigheten för sammanfattningar. Andra botar behöver egen åtkomst."
 }
