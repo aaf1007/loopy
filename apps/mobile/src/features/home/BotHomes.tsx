@@ -5,9 +5,9 @@ import { serverEnvironment } from "../../state/server";
 import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type { BotSummary, EnvironmentId } from "@t3tools/contracts";
+import { isCodingAgent, type BotSummary, type EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -27,17 +27,20 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { MobileBotAvatar, useMobileBots } from "../threads/MobileBots";
 import { resolveThreadListV2Status } from "../threads/threadListV2";
 
+import { MobileAgentChats, type MobileAgentHistory } from "./MobileAgentChats";
+
 export function BotHomes({
+  history,
   environmentId,
   label,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly history: MobileAgentHistory;
   readonly label?: string | undefined;
 }) {
   const gt = useGT();
-  const { data, supportsHome } = useMobileBots(environmentId);
-  // A disabled bot keeps its Home here: lists leave Homes out, so this is the way back to it.
-  const bots = data?.bots.filter((bot) => bot.homeThreadId || (bot.enabled && supportsHome));
+  const { data, supportsHome, available, error } = useMobileBots(environmentId);
+  const [selected, setSelected] = useState<string | null>(null);
   const launch = useOpenMobileHome(environmentId);
   const { presentation: host } = useEnvironmentPresentation(environmentId);
   const capabilities =
@@ -58,7 +61,13 @@ export function BotHomes({
       useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId)) &&
       !!capabilities?.projectWatches,
   };
+  const coding = (bot: BotSummary) => !!capabilities?.botProjectChats && isCodingAgent(bot);
+  const bots = data?.bots.filter(
+    (bot) =>
+      bot.homeThreadId || (bot.enabled && (coding(bot) || (supportsHome && bot.kind !== "coding"))),
+  );
   if (!bots?.length) return null;
+  const active = available && !error && bots.find((bot) => bot.id === selected && coding(bot));
   return (
     <View className="w-full">
       <ScrollView
@@ -80,10 +89,21 @@ export function BotHomes({
             environmentId={environmentId}
             bot={bot}
             job={homeJob(bot, visibility)?.status}
-            onPress={() => void launch(bot)}
+            coding={coding(bot)}
+            onPress={() => (coding(bot) ? setSelected(bot.id) : void launch(bot))}
           />
         ))}
       </ScrollView>
+      {active && (
+        <MobileAgentChats
+          environmentId={environmentId}
+          bot={active}
+          host={label}
+          scratchRoot={host?.serverConfig?.scratchWorkspaceRoot}
+          history={history}
+          close={() => setSelected(null)}
+        />
+      )}
     </View>
   );
 }
@@ -157,6 +177,7 @@ export function useOpenMobileHome(environmentId: EnvironmentId) {
 }
 
 function BotHomeChip({
+  coding,
   environmentId,
   bot,
   job,
@@ -164,6 +185,7 @@ function BotHomeChip({
 }: {
   readonly environmentId: EnvironmentId;
   readonly bot: BotSummary;
+  readonly coding: boolean;
   readonly job: HomeJobStatus | undefined;
   readonly onPress: () => void;
 }) {
@@ -188,7 +210,9 @@ function BotHomeChip({
         : job === "briefReady"
           ? { label: gt("Morning brief"), className: "bg-adaptive-sky-600-400" }
           : null;
-  const open = gt("Open {name} at Home", { name: bot.name });
+  const open = coding
+    ? `${gt("Open chat")}, ${bot.name}`
+    : gt("Open {name} at Home", { name: bot.name });
   return (
     <Pressable
       className="min-h-[44px] max-w-48 flex-row items-center gap-2 rounded-xl px-1.5 active:bg-foreground/5 android:min-h-[48px]"

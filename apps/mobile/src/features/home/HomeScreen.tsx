@@ -794,6 +794,7 @@ export function HomeScreen(props: HomeScreenProps) {
           )
           .map(({ environmentId, label }) => (
             <BotHomes
+              history={props}
               key={environmentId}
               environmentId={environmentId}
               label={props.environments.length > 1 && !selectedEnvironmentId ? label : undefined}
