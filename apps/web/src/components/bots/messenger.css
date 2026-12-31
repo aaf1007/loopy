@@ -730,3 +730,108 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
   }
 }
+
+[data-team-work] {
+  color: var(--chat-sub);
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    &:enabled {
+      cursor: pointer;
+    }
+    &:enabled:hover {
+      background: var(--chat-hover);
+    }
+  }
+  .team-work-fold {
+    padding: 7px 8px;
+    gap: 6px;
+  }
+  &.team-work {
+    width: min(375px, 96%);
+    border-radius: 17px 17px 17px 6px;
+    background: var(--chat-tile);
+    padding: 8px;
+    .team-work-heading {
+      font-size: 0.78125rem;
+      button {
+        color: var(--chat-ink);
+        padding-inline: 8px;
+        min-height: 28px;
+        font-weight: 420;
+      }
+    }
+    .team-work-detail {
+      flex: 1;
+      min-width: 0;
+      gap: 10px;
+      min-height: 54px;
+      padding: 9px 7px;
+      text-align: start;
+      font-size: 0.84375rem;
+      line-height: 1.35;
+      color: var(--chat-ink);
+      .team-work-name {
+        font-weight: 570;
+        letter-spacing: -0.005em;
+      }
+    }
+    .team-work-signal {
+      position: absolute;
+      right: -2px;
+      bottom: 0;
+      display: grid;
+      place-items: center;
+      background: var(--chat-orange);
+      color: var(--chat-nav);
+      outline: 2px solid var(--chat-tile);
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      &[data-state="running"],
+      &[data-state="completed"] {
+        background: light-dark(#278052, #7ad89f);
+      }
+      &[data-state="completed"] {
+        width: 13px;
+        height: 13px;
+      }
+    }
+    .team-work-chat {
+      margin-inline: 1px 3px;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 19px;
+    }
+    .team-work-stop {
+      width: 28px;
+      height: 28px;
+      justify-content: center;
+      border-radius: 50%;
+      background: var(--chat-soft);
+      &:enabled:hover {
+        background: var(--chat-press);
+      }
+    }
+    .team-work-footer {
+      font-size: 0.71875rem;
+    }
+    .team-work-scope {
+      min-height: 27px;
+      color: var(--chat-sub);
+      &:hover {
+        color: var(--chat-ink);
+        background: none;
+      }
+    }
+    @container messenger (width < 380px) {
+      width: 100%;
+      .team-work-chat span {
+        display: none;
+      }
+    }
+  }
+}

@@ -14243,5 +14243,11 @@
   "47c191801087bbbe": "Non lu",
   "89ab225abb34285d": "Aucun résultat.",
   "c2fb25a50b7b4a49": "Questions, brouillons et résultats récents",
-  "6dc9d7e91638a36c": "Noms, projets ou messages"
+  "6dc9d7e91638a36c": "Noms, projets ou messages",
+  "898812d3d7e068ec": "{count, plural, one {{count} sous-agent a terminé} other {{count} sous-agents ont terminé}}",
+  "4364e40e7a3081eb": "Terminé",
+  "e75b75e17ca1e0e7": "Tout arrêter",
+  "7cfe78874c964939": "Qu’est-ce qui est partagé ?",
+  "8798df68c27f238b": "Attribué par vous",
+  "be947d07e41d3b82": "Chaque sous-agent reçoit sa tâche, ses propres notes de projet et une copie de travail distincte. Le résultat s’affiche ici."
 }

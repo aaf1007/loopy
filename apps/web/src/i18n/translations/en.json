@@ -14252,5 +14252,11 @@
   "47c191801087bbbe": "Unread",
   "89ab225abb34285d": "No matches.",
   "c2fb25a50b7b4a49": "Questions, drafts and recent results",
-  "6dc9d7e91638a36c": "Names, projects or messages"
+  "6dc9d7e91638a36c": "Names, projects or messages",
+  "898812d3d7e068ec": "{count, plural, one {{count} subagent finished} other {{count} subagents finished}}",
+  "4364e40e7a3081eb": "Finished",
+  "e75b75e17ca1e0e7": "Stop all",
+  "7cfe78874c964939": "What’s shared?",
+  "8798df68c27f238b": "Assigned by you",
+  "be947d07e41d3b82": "Each subagent gets its assignment, its own project notes and a separate working copy. The result returns here."
 }

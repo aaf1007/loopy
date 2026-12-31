@@ -14250,5 +14250,11 @@
   "47c191801087bbbe": "Oläst",
   "89ab225abb34285d": "Inga träffar.",
   "c2fb25a50b7b4a49": "Frågor, utkast och senaste resultat",
-  "6dc9d7e91638a36c": "Namn, projekt eller meddelanden"
+  "6dc9d7e91638a36c": "Namn, projekt eller meddelanden",
+  "898812d3d7e068ec": "{count, plural, one {{count} underagent klar} other {{count} underagenter klara}}",
+  "4364e40e7a3081eb": "Klart",
+  "e75b75e17ca1e0e7": "Stoppa alla",
+  "7cfe78874c964939": "Vad delas?",
+  "8798df68c27f238b": "Tilldelat av dig",
+  "be947d07e41d3b82": "Varje underagent får sitt uppdrag, sina egna projektanteckningar och en separat arbetskopia. Resultatet visas här."
 }

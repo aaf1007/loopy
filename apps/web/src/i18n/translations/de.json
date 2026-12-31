@@ -14243,5 +14243,11 @@
   "47c191801087bbbe": "Ungelesen",
   "89ab225abb34285d": "Keine Treffer.",
   "c2fb25a50b7b4a49": "Fragen, Entwürfe und aktuelle Ergebnisse",
-  "6dc9d7e91638a36c": "Namen, Projekte oder Nachrichten"
+  "6dc9d7e91638a36c": "Namen, Projekte oder Nachrichten",
+  "898812d3d7e068ec": "{count, plural, one {{count} Unteragent fertig} other {{count} Unteragenten fertig}}",
+  "4364e40e7a3081eb": "Abgeschlossen",
+  "e75b75e17ca1e0e7": "Alle stoppen",
+  "7cfe78874c964939": "Was wird geteilt?",
+  "8798df68c27f238b": "Von dir zugewiesen",
+  "be947d07e41d3b82": "Jeder Unteragent erhält seinen Auftrag, seine eigenen Projektnotizen und eine separate Arbeitskopie. Das Ergebnis erscheint hier."
 }

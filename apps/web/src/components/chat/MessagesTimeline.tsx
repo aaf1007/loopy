@@ -289,6 +289,7 @@ interface MessagesTimelineProps {
 
   listRef: React.RefObject<LegendListRef | null>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
+  teamTaskIds?: ReadonlySet<string> | undefined;
   latestRun: TimelineLatestRun | null;
   usageLimitRunId?: RunId | null;
   /** The run the screen reader announcer follows; see announcedRun. */
@@ -451,6 +452,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   resolvedTheme,
   botHome = false,
   showChatDate = false,
+  teamTaskIds,
   speaker = "Loopy",
   conversationLayout = false,
   timestampFormat,
@@ -695,6 +697,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const findFoldRunIds = findActive
     ? timelineTurnFoldRunIdsByEntryId({
         timelineEntries,
+        teamTaskIds,
         latestRun,
         runningRunId,
         isWorking,
@@ -739,6 +742,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       findFoldRunIds ??
       timelineTurnFoldRunIdsByEntryId({
         timelineEntries,
+        teamTaskIds,
         latestRun,
         runningRunId,
         isWorking,
@@ -789,6 +793,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
     timelineEntries,
+    teamTaskIds,
     checkouts,
     pendingApprovalRequestIds,
     latestRun,

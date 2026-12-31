@@ -1,3 +1,4 @@
+import { TeamWork } from "../bots/TeamWork";
 import { WorkLogBlock } from "./WorkLog";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
@@ -78,21 +79,25 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   const members = (row.subagents ?? [row.projectedItem]).flatMap(({ item }) =>
     item.type === "subagent" ? [item] : [],
   );
+  const parentRef = scopeThreadRef(ctx.activeThreadEnvironmentId, row.projectedItem.item.threadId);
   const liveAgents = useAtomValue(
-    environmentThreadDetails.threadAtom(
-      scopeThreadRef(ctx.activeThreadEnvironmentId, row.projectedItem.item.threadId),
-    ),
+    environmentThreadDetails.threadAtom(parentRef),
     (thread) => thread?.projection.subagents,
   );
   const agents = members.map((item) => {
     const live = liveAgents?.find((agent) => agent.id === item.subagentId);
     return {
       item,
+      live,
       status: live?.status ?? item.status,
       startedAt: live?.startedAt ?? item.startedAt,
       completedAt: live?.completedAt ?? item.completedAt,
     };
   });
+  const team = agents.flatMap(({ live }) => (live?.botAssignment ? [live] : []));
+  if (team.length && team.length === members.length) {
+    return <TeamWork parentRef={parentRef} agents={team} open={ctx.onOpenThread} />;
+  }
   const summary = subagentGroupSummary(agents, m);
   const label = gt("{count, plural, one {{count} subagent} other {{count} subagents}}", {
     count: members.length,

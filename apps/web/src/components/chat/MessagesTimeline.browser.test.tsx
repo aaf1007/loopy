@@ -380,6 +380,53 @@ describe("MessagesTimeline work rows", () => {
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
   });
 
+  it.each([1, 2])(
+    "shows the saved assignment and correct chat for %i private teammates",
+    async (count) => {
+      setup();
+      const subagents = ["Patch", "Scout"].slice(0, count).map((name) => ({
+        id: NodeId.make(name),
+        title: `Fix ${name}`,
+        prompt: `Check only ${name}`,
+        childThreadId: ThreadId.make(`child-${name}`),
+        status: "completed",
+        botAssignment: {
+          lead: { id: "bolt" },
+          member: { id: name, name },
+          automatic: true,
+          sourceRevision: "a".repeat(40),
+        },
+      }));
+      using _threadAtom = vi
+        .spyOn(environmentThreadDetails, "threadAtom")
+        .mockReturnValue(
+          Atom.make({ projection: { subagents, turnItems: [], visibleTurnItems: [] } }) as never,
+        );
+      const onOpenThread = vi.fn();
+      await using screen = await renderTimeline(
+        subagents.map(({ id, childThreadId, title }) => ({
+          id,
+          kind: "event",
+          createdAt: CREATED_AT,
+          projectedItem: v2Item("subagent", { id, childThreadId, title, subagentId: id }),
+        })),
+        { onOpenThread, teamTaskIds: new Set(subagents.map((agent) => agent.id)) },
+      );
+      const summary = count === 1 ? "1 subagent finished" : "2 subagents finished";
+      await vi.waitFor(() => expect(screen.text()).toContain(summary));
+      await click(screen.button(summary));
+      expect(screen.text()).not.toContain("Check only");
+      expect(screen.buttons(/^Open side chat/)).toHaveLength(count);
+      await click(screen.button("What’s shared?"));
+      expect(screen.text()).toContain("Check only Patch");
+      expect(screen.text()).toContain("aaaaaaaa");
+      await click(screen.button(/^Patch · Fix Patch/));
+      expect(onOpenThread).toHaveBeenCalledWith(ThreadId.make("child-Patch"));
+      await click(screen.button("Collapse"));
+      expect(screen.buttons(summary)).toHaveLength(1);
+    },
+  );
+
   it.each(["delegated", "legacy", "missing"] as const)(
     "uses the reported task for %s completion notifications",
     async (source) => {

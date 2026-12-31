@@ -69,6 +69,7 @@ import { InlineButton } from "../ui/button";
 import { LoopyMark } from "../LoopyMark";
 import type { HomeReportOutcome } from "./MessagesTimeline.logic";
 import { CreatedThreadSummary } from "./BotProjectThreadCard";
+import { TeamWork } from "../bots/TeamWork";
 import { ImplementationReviewControl } from "./ImplementationReviewControl";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
@@ -452,6 +453,9 @@ function SubagentTimelineLink(props: {
       : remoteOpener
         ? trigger(remoteOpener.open, { panel: remoteOpener.mode === "linked" })
         : null;
+  if (agent?.botAssignment && !props.event) {
+    return <TeamWork parentRef={props.parentRef} agents={[agent]} open={props.onOpenThread} />;
+  }
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
   const statusLabel = props.event?.label ?? m(subagentStatusVisual(liveStatus).label);

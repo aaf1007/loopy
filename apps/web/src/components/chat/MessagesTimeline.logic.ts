@@ -937,13 +937,22 @@ function deriveUnsettledRunId(
   return isSettled ? null : latestRun.runId;
 }
 
-// Children can outlive their launching turn; keep cards visible while the footer counts them.
-function liveSubagentCardEntryIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
+// Active children can outlive a turn. A team's side chats also have to remain reachable after it.
+function visibleSubagentCardEntryIds(
+  entries: ReadonlyArray<TimelineEntry>,
+  teamTaskIds?: ReadonlySet<string>,
+): ReadonlySet<string> {
   const visible = new Set<string>();
   let batch: Array<Extract<TimelineEntry, { kind: "event" }>> = [];
   const flush = () => {
     if (batch.length === 0) return;
-    if (batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))) {
+    if (
+      batch.some(
+        ({ projectedItem: { item } }) =>
+          isLiveSubagentTurnItem(item) ||
+          (item.type === "subagent" && teamTaskIds?.has(item.subagentId)),
+      )
+    ) {
       for (const entry of batch) visible.add(entry.id);
     }
     batch = [];
@@ -1603,6 +1612,7 @@ function deriveTimelineTurnFolds(
   input: Pick<
     MessagesTimelineRowsInput,
     | "timelineEntries"
+    | "teamTaskIds"
     | "latestRun"
     | "isWorking"
     | "runlessWorkActive"
@@ -1626,7 +1636,7 @@ function deriveTimelineTurnFolds(
     latestRun: input.latestRun ?? null,
     unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
-    liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
+    liveSubagentEntryIds: visibleSubagentCardEntryIds(timelineEntries, input.teamTaskIds),
     retainedAssistantReplyEntryIds: retainedAssistantReplyEntryIds(timelineEntries),
     resolve: m,
   });
@@ -1635,6 +1645,7 @@ function deriveTimelineTurnFolds(
 export function deriveMessagesTimelineRows(
   input: {
     timelineEntries: ReadonlyArray<TimelineEntry>;
+    teamTaskIds?: ReadonlySet<string> | undefined;
     checkouts?: TimelineCheckouts | null;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
     latestRun?: TimelineLatestRun | null;
@@ -1690,7 +1701,7 @@ export function deriveMessagesTimelineRows(
     failedRunIds,
     input.usageLimitRunId ?? null,
   );
-  const liveSubagentEntryIds = liveSubagentCardEntryIds(timelineEntries);
+  const liveSubagentEntryIds = visibleSubagentCardEntryIds(timelineEntries, input.teamTaskIds);
   const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(timelineEntries);
   const supersededFoldsByAnchorEntryId = deriveSupersededAttemptFolds(
     timelineEntries,
@@ -2676,6 +2687,7 @@ export function timelineTurnFoldRunIdsByEntryId(
   input: Pick<
     MessagesTimelineRowsInput,
     | "timelineEntries"
+    | "teamTaskIds"
     | "latestRun"
     | "isWorking"
     | "runlessWorkActive"
@@ -2711,6 +2723,7 @@ function replaceStreamingMessageRows(
     timelineEntries: previousEntries,
     latestRun: previousRun,
     turnDiffSummaries: previousCheckpoints,
+    teamTaskIds: previousTeamTaskIds,
     expandedRunIds: previousExpandedRuns,
     expandedAttemptIds: previousExpandedAttempts,
     expandedWorkGroupIds: previousExpandedGroups,
@@ -2722,6 +2735,7 @@ function replaceStreamingMessageRows(
     timelineEntries,
     latestRun,
     turnDiffSummaries,
+    teamTaskIds,
     expandedRunIds,
     expandedAttemptIds,
     expandedWorkGroupIds,
@@ -2734,6 +2748,7 @@ function replaceStreamingMessageRows(
     timelineEntries.length !== previousEntries.length ||
     !shallow(previousContext, context) ||
     !shallow(previousRun, latestRun) ||
+    !shallow(previousTeamTaskIds, teamTaskIds) ||
     !shallow(previousExpandedRuns, expandedRunIds) ||
     !shallow(previousExpandedAttempts, expandedAttemptIds) ||
     !shallow(previousExpandedGroups, expandedWorkGroupIds) ||
