@@ -126,6 +126,7 @@ const makeServerConfig = (
     botSideChats?: boolean;
     botTeamRequests?: boolean;
     botTeamQuestions?: boolean;
+    botTeamReplies?: boolean;
     botSessions?: boolean;
     threadLeads?: boolean;
     botBrief?: boolean;
@@ -152,6 +153,7 @@ const makeServerConfig = (
         botSideChats: capabilities.botSideChats ?? false,
         botTeamRequests: capabilities.botTeamRequests ?? false,
         botTeamQuestions: capabilities.botTeamQuestions ?? false,
+        botTeamReplies: capabilities.botTeamReplies ?? false,
         botSessions: capabilities.botSessions ?? false,
         threadLeads: capabilities.threadLeads ?? false,
         botBrief: capabilities.botBrief ?? false,
@@ -696,6 +698,7 @@ export function installFakeEnvironment(
     readonly botSideChats?: boolean;
     readonly botTeamRequests?: boolean;
     readonly botTeamQuestions?: boolean;
+    readonly botTeamReplies?: boolean;
     readonly botSessions?: boolean;
     readonly botBrief?: boolean;
     readonly briefApps?: boolean;
@@ -735,6 +738,7 @@ export function installFakeEnvironment(
       botSideChats: options?.botSideChats === true,
       botTeamRequests: options?.botTeamRequests === true,
       botTeamQuestions: options?.botTeamQuestions === true,
+      botTeamReplies: options?.botTeamReplies === true,
       botSessions: options?.botSessions === true,
       threadLeads: options?.leads !== undefined,
       botBrief: options?.botBrief === true,

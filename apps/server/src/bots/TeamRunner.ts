@@ -144,7 +144,7 @@ export const make = Effect.fn("TeamRunner.make")(function* ({
     return { id };
   }, Effect.uninterruptible);
   return {
-    action: (input: Exclude<TeamAction, { action: "share" }>) =>
+    action: (input: Extract<TeamAction, { action: "start" | "stop" }>) =>
       input.action === "start" ? start(input) : stop(input),
   };
 });

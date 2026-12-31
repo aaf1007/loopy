@@ -246,6 +246,7 @@ export const make = Effect.gen(function* () {
       botDelegationPolicy: true,
       botTeamRequests: true,
       botTeamQuestions: true,
+      botTeamReplies: true,
       botSideChats: true,
       botSessions: true,
       projectWatches: true,

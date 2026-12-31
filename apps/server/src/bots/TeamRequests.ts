@@ -119,6 +119,20 @@ export function directoryFor(
   };
 }
 
+export function replyTo(
+  history: Pick<Effect.Success<typeof TeamHistory.make>, "get" | "reply">,
+  authority: Pick<ReturnType<typeof TeamAuthority.make>, "visible">,
+) {
+  return Effect.fn("TeamRequests.reply")(function* (
+    input: Extract<TeamAction, { action: "reply" }>,
+  ) {
+    const job = yield* history.get(input.id);
+    yield* authority.visible(job);
+    yield* history.reply(input);
+    return { id: input.id };
+  });
+}
+
 export const make = Effect.fn("TeamRequests.make")(function* (
   projects: Pick<Effect.Success<typeof RepairAuthority.make>, "project" | "changes">,
 ) {
@@ -133,6 +147,7 @@ export const make = Effect.fn("TeamRequests.make")(function* (
     providers: yield* ProviderRegistry,
   });
   const answers = TeamAnswers.make(yield* TextGeneration);
+  const reply = replyTo(history, authority);
   const runner = yield* TeamRunner.make({ authority, history, answers });
   const questions = yield* TeamQuestions.make({
     history,
@@ -143,8 +158,11 @@ export const make = Effect.fn("TeamRequests.make")(function* (
   return {
     preview: (request: TeamRequest) =>
       authority.prepare(request).pipe(Effect.map(({ preview }) => preview)),
-    action: (input: TeamAction) =>
-      input.action === "share" ? questions.share(input) : runner.action(input),
+    action: (input: TeamAction) => {
+      if (input.action === "reply") return reply(input);
+      if (input.action === "share") return questions.share(input);
+      return runner.action(input);
+    },
     questions,
     directory: directoryFor(history.overview, authority, projects.changes),
     feed: feedFor(history, authority, projects.changes),

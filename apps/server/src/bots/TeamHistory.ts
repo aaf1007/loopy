@@ -6,6 +6,7 @@ import {
   teamLocationKey,
   teamJobActive,
   type TeamLocation,
+  type TeamAction,
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Effect from "effect/Effect";
@@ -85,6 +86,27 @@ export const make = Effect.gen(function* () {
       if (items.length >= MAX_TEAM_EXCERPTS) return null;
       return { ...current, excerpts: [...items, excerpt] };
     });
+  const reply = ({ id, revision, change, fingerprint }: Extract<TeamAction, { action: "reply" }>) =>
+    revise(id, (current) => {
+      if (
+        current.plan.fingerprint !== fingerprint ||
+        current.request.threadId !== null ||
+        (current.phase !== "completed" && current.phase !== "partial")
+      )
+        return null;
+      const draft = current.replyDraft;
+      if ((draft?.revision ?? 0) !== revision) return null;
+      if (change.type === "save") {
+        if (draft?.discarded) return null;
+        return {
+          ...current,
+          replyDraft: { revision: revision + 1, text: change.text, discarded: false },
+        };
+      }
+      const discarded = change.type === "discard";
+      if (!draft || draft.discarded === discarded) return null;
+      return { ...current, replyDraft: { ...draft, revision: revision + 1, discarded } };
+    });
   const overview = Effect.gen(function* () {
     const rows = yield* sql<{
       payload: string;
@@ -112,6 +134,7 @@ export const make = Effect.gen(function* () {
     reserve,
     update,
     share,
+    reply,
     recent,
     recover,
     overview: updates.stream([directoryKey], overview),

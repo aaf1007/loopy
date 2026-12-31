@@ -8,7 +8,9 @@ import {
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { directoryFor, feedFor } from "./TeamRequests.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as History from "./TeamHistory.ts";
+import { directoryFor, feedFor, replyTo } from "./TeamRequests.ts";
 import { teamJob } from "./team.testkit.ts";
 
 it.effect("hides restricted results immediately while preserving the live group Stop target", () =>
@@ -114,4 +116,48 @@ it.effect("only advertises a visible team count to sessions with full feed acces
       data,
     ]);
   }),
+);
+
+it.effect("edits only the reviewed Home reply and rejects a stale, hidden or discarded edit", () =>
+  Effect.gen(function* () {
+    const history = yield* History.make;
+    let enabled = true;
+    const update = replyTo(history, {
+      visible: () =>
+        enabled
+          ? Effect.undefined
+          : Effect.fail(new BotError({ code: "denied", message: "hidden" })),
+    });
+    const save = {
+      action: "reply" as const,
+      id: teamJob.request.id,
+      fingerprint: teamJob.plan.fingerprint,
+      revision: 0,
+      change: { type: "save" as const, text: "First draft." },
+    };
+    yield* history.reserve(teamJob);
+    assert.isTrue(yield* Effect.isFailure(update(save)));
+    const completed = yield* history.update(save.id, (job) => ({ ...job, phase: "completed" }));
+    assert.isTrue(yield* Effect.isFailure(update({ ...save, fingerprint: "b".repeat(64) })));
+    yield* update(save);
+    const edit = {
+      ...save,
+      revision: 1,
+      change: { type: "save" as const, text: "Only the reviewed edit." },
+    };
+    enabled = false;
+    assert.isTrue(yield* Effect.isFailure(update(edit)));
+    enabled = true;
+    yield* update(edit);
+    assert.isTrue(yield* Effect.isFailure(update(edit)));
+    yield* update({ ...save, revision: 2, change: { type: "discard" } });
+    assert.isTrue(yield* Effect.isFailure(update({ ...edit, revision: 3 })));
+    const reloaded = yield* History.make;
+    assert.isTrue((yield* reloaded.get(save.id)).replyDraft?.discarded);
+    yield* update({ ...save, revision: 3, change: { type: "restore" } });
+    assert.deepEqual(yield* history.get(save.id), {
+      ...completed,
+      replyDraft: { revision: 4, text: edit.change.text, discarded: false },
+    });
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

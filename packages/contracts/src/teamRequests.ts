@@ -1,5 +1,12 @@
 import * as Schema from "effect/Schema";
-import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  IsoDateTime,
+  NonNegativeInt,
+  PositiveInt,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import {
   BotAssignmentMember,
   BotKind,
@@ -100,6 +107,13 @@ export const TeamJob = Schema.Struct({
   phase: TeamWorkPhase,
   steps: Schema.Array(TeamStep),
   review: Schema.NullOr(Reply),
+  replyDraft: Schema.optionalKey(
+    Schema.Struct({
+      revision: PositiveInt,
+      text: Reply,
+      discarded: Schema.Boolean,
+    }),
+  ),
   excerpts: Schema.optionalKey(Schema.Array(Excerpt).check(Schema.isMaxLength(MAX_TEAM_EXCERPTS))),
 });
 export type TeamJob = typeof TeamJob.Type;
@@ -139,6 +153,16 @@ export const TeamExchange = Schema.Struct({
 export type TeamExchange = typeof TeamExchange.Type;
 
 export const TeamAction = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("reply"),
+    id: Id,
+    fingerprint: Digest,
+    revision: NonNegativeInt,
+    change: Schema.Union([
+      Schema.Struct({ type: Schema.Literal("save"), text: Reply }),
+      Schema.Struct({ type: Schema.Literals(["discard", "restore"]) }),
+    ]),
+  }),
   Schema.Struct({
     action: Schema.Literal("share"),
     target: TeamQuestionTarget,
