@@ -14389,5 +14389,9 @@
   "ac0f2c6106edc44d": "Follow-up started in a separate working copy.",
   "23978c79a2500f02": "What did you leave untested?",
   "00257c1773f10aa9": "Open follow-up",
-  "d182e4a5d900b825": "Follow-up · Test edge case"
+  "d182e4a5d900b825": "Follow-up · Test edge case",
+  "26fb0aaa32253a36": "{project} workspace",
+  "a172cf762ca3c1eb": "Close workspace",
+  "fe5df58305dcbf0b": "{count, plural, one {# file changed} other {# files changed}}",
+  "afaf1bc8535e0adf": "Open diff"
 }

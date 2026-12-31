@@ -105,6 +105,7 @@ import {
   type PreviewAnnotationPayload,
   ProviderInstanceId,
   type ServerProvider,
+  type RunId,
   type ScopedThreadRef,
   type ThreadId,
   ProviderInteractionMode,
@@ -3085,6 +3086,27 @@ export default function ChatView(props: ChatViewProps) {
     (canOperateTerminal || canReadTerminal)
   );
   const offerReview = isServerThread && diffAvailable && !checkoutPending && !embedded;
+  const workspaceEnabled = !!(
+    messengerShell &&
+    messengerAgent &&
+    !headerParentThreadLink &&
+    offerReview
+  );
+  const openReview = useStableCallback((runId?: RunId) => {
+    if (!workspaceEnabled || !messengerAgent)
+      return runId ? openTurnDiffStable(runId) : addDiffSurfaceStable();
+    showChatPanel(routeThreadRef, {
+      kind: "workspace",
+      leadId: botSelection?.leadId ?? messengerAgent.id,
+      ...(runId && { runId }),
+    });
+  });
+  const openLatestReview = useStableCallback(() => openReview());
+  const toggleWorkspace = useStableCallback(() => {
+    if (!workspaceEnabled || rightPanelOpen) return toggleRightPanelStable();
+    if (dock?.kind === "workspace") return closeChatPanel();
+    openLatestReview();
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes the focused chat's live panel controls to the command palette
   useEffect(() => {
     if (!activeThreadKey || !codingAgent || embedded || backgroundThread) return;
@@ -3093,7 +3115,7 @@ export default function ChatView(props: ChatViewProps) {
       ...(codingAgent.enabled && { agent: { id: codingAgent.id, name: codingAgent.name } }),
       ...(offerChatTerminal && { toggleTerminal: toggleTerminalVisibilityStable }),
       ...(canContinueFresh && { continueFresh: openFresh }),
-      ...(offerReview && { review: addDiffSurfaceStable }),
+      ...(offerReview && { review: openLatestReview }),
     });
   }, [
     activeThreadKey,
@@ -3105,7 +3127,7 @@ export default function ChatView(props: ChatViewProps) {
     canContinueFresh,
     openFresh,
     offerReview,
-    addDiffSurfaceStable,
+    openLatestReview,
   ]);
 
   const getShortcutContext = (eventTarget: EventTarget | null = document.activeElement) => ({
@@ -3160,6 +3182,12 @@ export default function ChatView(props: ChatViewProps) {
     commands: {
       ...terminalShortcuts,
       ...rightPanelShortcuts,
+      "rightPanel.toggle": () => toggleWorkspace(),
+      "rightPanel.close": (context) => {
+        if (!workspaceEnabled || dock?.kind !== "workspace")
+          return rightPanelShortcuts["rightPanel.close"](context);
+        if (!context.event.repeat) closeChatPanel();
+      },
       ...threadLifecycleShortcuts,
       "thread.copyReference": ({ event }) => {
         if (!event.repeat) copyActiveThreadReference();
@@ -3199,6 +3227,7 @@ export default function ChatView(props: ChatViewProps) {
   });
 
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
+    if (workspaceEnabled && dock?.kind === "workspace") return closeChatPanel();
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
   });
 
@@ -3207,14 +3236,14 @@ export default function ChatView(props: ChatViewProps) {
   useEffect(() => {
     if (embedded || backgroundThread) return;
     return window.desktopBridge?.onMenuAction((action) => {
-      if (action === "rightPanel.toggle") toggleRightPanelStable();
+      if (action === "rightPanel.toggle") toggleWorkspace();
       else if (action === "rightPanel.toggleMaximized") toggleRightPanelMaximizedStable();
       else if (action === "rightPanel.close") closeActiveRightPanelSurfaceStable();
     });
   }, [
     embedded,
     backgroundThread,
-    toggleRightPanelStable,
+    toggleWorkspace,
     toggleRightPanelMaximizedStable,
     closeActiveRightPanelSurfaceStable,
   ]);
@@ -3924,6 +3953,7 @@ export default function ChatView(props: ChatViewProps) {
   const chatPanel =
     messengerHeader &&
     !backgroundThread &&
+    (dock?.kind !== "workspace" || workspaceEnabled) &&
     dock?.leadId === (botSelection?.leadId ?? botSelection?.id)
       ? dock
       : null;
@@ -4069,8 +4099,8 @@ export default function ChatView(props: ChatViewProps) {
                   messenger: {
                     profileOpen,
                     toggleProfile,
-                    toggle: toggleRightPanelStable,
-                    open: rightPanelOpen,
+                    toggle: toggleWorkspace,
+                    open: rightPanelOpen || chatPanel?.kind === "workspace",
                     activeWorkers:
                       serverProjection?.subagents.filter(
                         (agent) =>
@@ -4080,7 +4110,7 @@ export default function ChatView(props: ChatViewProps) {
                     ...(canContinueFresh && { onFresh: openFresh }),
                   },
                 })}
-                {...(offerReview && { onReview: addDiffSurfaceStable })}
+                {...(offerReview && { onReview: openLatestReview })}
                 parentThreadLink={headerParentThreadLink}
                 onOpenThread={onOpenRelatedThreadStable}
                 rightPanelOpen={inlineRightPanelOwnsTitleBar}
@@ -4232,7 +4262,7 @@ export default function ChatView(props: ChatViewProps) {
                           items: serverVisibleTurnItems,
                           runs: serverProjection?.runs ?? EMPTY_RUNS,
                           summaries: turnDiffSummaries,
-                          open: openTurnDiffStable,
+                          open: openReview,
                         })
                       : undefined
                   }
@@ -4441,7 +4471,7 @@ export default function ChatView(props: ChatViewProps) {
                                         branch: showComposerContextStrip ? null : checkoutBranch,
                                         botId: botSelection?.id,
                                         ...(messengerAgent &&
-                                          offerReview && { review: addDiffSurfaceStable }),
+                                          offerReview && { review: openLatestReview }),
                                         ...(messengerAgent &&
                                           serverProjection?.subagents.some((agent) => {
                                             const target = assignmentTarget(agent);
@@ -4783,6 +4813,24 @@ export default function ChatView(props: ChatViewProps) {
           key={`${routeThreadKey}:${chatPanel.kind}:${chatPanel.kind === "side" ? chatPanel.target.taskId : (chatPanel.kind === "team" && chatPanel.memberId) || chatPanel.leadId}`}
           panel={chatPanel}
           overlay={dockOverlay}
+          {...(chatPanel.kind === "workspace" &&
+            messengerAgent && {
+              workspace: {
+                agent: messengerAgent,
+                branch: checkoutBranch,
+                host: activeEnvironment?.label,
+                separate: !!activeWorktreePath,
+                items: serverVisibleTurnItems,
+                runs: serverProjection?.runs ?? EMPTY_RUNS,
+                summaries: turnDiffSummaries,
+                open: (id?: RunId) => {
+                  closeChatPanel();
+                  if (id) openTurnDiffStable(id);
+                  else addDiffSurfaceStable();
+                },
+                ...(offerChatTerminal && { terminal: toggleTerminalVisibilityStable }),
+              },
+            })}
           conversation={{
             ref: routeThreadRef,
             title: activeThread.title,

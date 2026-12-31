@@ -14387,5 +14387,9 @@
   "ac0f2c6106edc44d": "Uppföljningen startade i en separat arbetskopia.",
   "23978c79a2500f02": "Vad återstår att testa?",
   "00257c1773f10aa9": "Öppna uppföljningen",
-  "d182e4a5d900b825": "Följ upp · Testa gränsfall"
+  "d182e4a5d900b825": "Följ upp · Testa gränsfall",
+  "26fb0aaa32253a36": "Arbetsyta för {project}",
+  "a172cf762ca3c1eb": "Stäng arbetsyta",
+  "fe5df58305dcbf0b": "{count, plural, one {# fil ändrad} other {# filer ändrade}}",
+  "afaf1bc8535e0adf": "Öppna diff"
 }

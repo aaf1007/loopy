@@ -14380,5 +14380,9 @@
   "ac0f2c6106edc44d": "Verificação adicional iniciada em uma cópia de trabalho separada.",
   "23978c79a2500f02": "O que faltou testar?",
   "00257c1773f10aa9": "Abrir verificação adicional",
-  "d182e4a5d900b825": "Continuar · Testar caso limite"
+  "d182e4a5d900b825": "Continuar · Testar caso limite",
+  "26fb0aaa32253a36": "Espaço de trabalho de {project}",
+  "a172cf762ca3c1eb": "Fechar espaço de trabalho",
+  "fe5df58305dcbf0b": "{count, plural, one {# arquivo alterado} other {# arquivos alterados}}",
+  "afaf1bc8535e0adf": "Abrir diff"
 }

@@ -543,6 +543,31 @@ it.each(["automatic", "manual"] as const)(
   },
 );
 
+it("opens the compact project workspace from a coding chat and restores the header on Escape", async () => {
+  const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
+  using _environment = installFakeEnvironment([projectWork], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+  });
+  await using app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+  const opener = page.getByRole("button", { name: "Review changes", exact: true }).first();
+  await opener.click();
+  const panel = page.getByRole("complementary", { name: "render workspace" });
+  await expect
+    .element(panel.getByRole("heading", { name: "Review the sidebar changes" }))
+    .toBeVisible();
+  const changes = panel.getByRole("button", { name: "Changes", exact: true });
+  await expect.element(changes).toHaveAttribute("aria-pressed", "true");
+  const tests = panel.getByRole("button", { name: "Tests", exact: true });
+  await tests.click();
+  await expect.element(changes).toHaveAttribute("aria-pressed", "false");
+  await expect.element(tests).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(opener).toBeVisible();
+  expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+});
+
 it("opens the agent profile beside its project and flags stale connector grants", async () => {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const id = "eb35fb3a-d29f-47af-ba33-ad198f2e3421";

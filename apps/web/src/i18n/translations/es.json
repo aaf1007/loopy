@@ -14375,5 +14375,9 @@
   "ac0f2c6106edc44d": "La comprobación adicional se inició en una copia de trabajo independiente.",
   "23978c79a2500f02": "¿Qué te faltó probar?",
   "00257c1773f10aa9": "Abrir comprobación adicional",
-  "d182e4a5d900b825": "Seguimiento · Probar caso límite"
+  "d182e4a5d900b825": "Seguimiento · Probar caso límite",
+  "26fb0aaa32253a36": "Espacio de trabajo de {project}",
+  "a172cf762ca3c1eb": "Cerrar espacio de trabajo",
+  "fe5df58305dcbf0b": "{count, plural, one {# archivo modificado} other {# archivos modificados}}",
+  "afaf1bc8535e0adf": "Abrir diferencias"
 }

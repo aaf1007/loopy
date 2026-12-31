@@ -43,3 +43,25 @@
     overflow-wrap: anywhere;
   }
 }
+
+[data-messenger="shell"] [data-chat-panel="workspace"] {
+  &:not([data-overlay]) {
+    width: clamp(338px, 32vw, 570px);
+  }
+  .messenger-panel-bar {
+    padding-inline: 20px 16px;
+    gap: 12px;
+    font-size: 0.9375rem;
+    strong {
+      font-weight: 560;
+    }
+    .messenger-icon {
+      width: 33px;
+      height: 33px;
+    }
+  }
+  h2 {
+    font-size: 1.1875rem;
+    font-weight: 570;
+  }
+}

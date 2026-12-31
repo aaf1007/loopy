@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ChevronRightIcon, MessageCircleIcon, PlusIcon, XIcon } f
 import { useEffect, useRef, useState } from "react";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { useEnvironment } from "~/state/environments";
+import { ChatWorkspace, type Workspace } from "./ChatWorkspace";
 import { ChatProfile } from "./ChatProfile";
 import { SidePanel } from "./SidePanel";
 import { MemberPanel } from "./MemberPanel";
@@ -25,7 +26,9 @@ export function ChatPanel({
   panel,
   overlay,
   conversation,
+  workspace,
 }: {
+  workspace?: Workspace;
   panel: NonNullable<ReturnType<typeof useChatPanel>>;
   overlay: boolean;
   conversation: TeamChat;
@@ -89,6 +92,16 @@ export function ChatPanel({
     docked: true,
     ...(projectId && { projectId }),
   };
+  if (panel.kind === "workspace")
+    return workspace ? (
+      <ChatWorkspace
+        data={workspace}
+        conversation={conversation}
+        selected={panel.runId}
+        overlay={overlay}
+        close={close}
+      />
+    ) : null;
   if (panel.kind === "side")
     return (
       <SidePanel

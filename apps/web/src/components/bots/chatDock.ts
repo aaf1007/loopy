@@ -5,6 +5,7 @@ import type {
   EnvironmentId,
   OrchestrationV2Subagent,
   ProjectId,
+  RunId,
   ScopedThreadRef,
   Teammate,
   ThreadId,
@@ -73,6 +74,7 @@ export function useOpenAssignment(thread: ScopedThreadRef) {
 }
 
 type ChatPanel =
+  | { kind: "workspace"; leadId: string; runId?: RunId }
   | { kind: "profile"; leadId: string; section?: "details" | "memory" | "apps" }
   | { kind: "team"; leadId: string; memberId?: string }
   | { kind: "side"; leadId: string; target: AssignmentChat };

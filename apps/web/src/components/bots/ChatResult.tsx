@@ -65,7 +65,7 @@ export function chatResults({
 
 export type ChatResults = ReturnType<typeof chatResults>;
 
-function TestSummary({ checks }: { checks: NonNullable<ChatResultInfo["checks"]> }) {
+export function TestSummary({ checks }: { checks: NonNullable<ChatResultInfo["checks"]> }) {
   const gt = useGT();
   const { status, count } = checks;
   switch (status) {
