@@ -1,5 +1,5 @@
 import { threadBubbleLooks as chatBubbleLooks } from "./message-bubble-colors";
-import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import type { MobileThemeId, MobileThemeVariables } from "../../lib/mobileTheme";
 import type {
   MarkdownStyleSet,
   MessageBubbleLook,
@@ -40,9 +40,9 @@ export function threadBubbleLooks(
   theme: MobileThemeVariables,
   user: MessageBubbleLook,
   assistant: MarkdownStyleSet,
-  surface: "home" | "thread" = "thread",
+  botTheme?: MobileThemeId,
 ): ThreadBubbleLooks {
-  if (surface === "home") return chatBubbleLooks(theme, user, assistant, surface);
+  if (botTheme) return chatBubbleLooks(theme, user, assistant, botTheme);
   return {
     own: user,
     reply: {

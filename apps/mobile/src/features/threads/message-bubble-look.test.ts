@@ -74,27 +74,43 @@ describe("thread bubble colors", () => {
     }
   });
 
-  it.each(themes)("uses the same readable bot Home bubbles in $themeId $appearance", (input) => {
-    const { theme, user, base } = looksFor(input);
-    const mobile = threadBubbleLooks(theme, user, { nativeTextStyle: base }, "home");
-    const android = androidThreadBubbleLooks(theme, user, { nativeTextStyle: base }, "home");
-    expect(android).toEqual(mobile);
-    const { own, reply } = mobile;
-    expect(own.bubbleColor).toBe(theme["--color-foreground"]);
-    expect(contrast(own.bubbleColor, reply.bubbleColor)).toBeGreaterThanOrEqual(4.5);
-    for (const bubble of [own, reply]) {
-      const style = bubble.nativeTextStyle;
-      for (const color of [
-        style.color,
-        style.strongColor,
-        style.linkColor,
-        style.inlineCodeColor,
-      ]) {
-        expect(contrast(color, bubble.bubbleColor)).toBeGreaterThanOrEqual(4.5);
+  it.each(themes)(
+    "uses the same readable bot and coding agent bubbles in $themeId $appearance",
+    (input) => {
+      const { theme, user, base } = looksFor(input);
+      const mobile = threadBubbleLooks(theme, user, { nativeTextStyle: base }, input.themeId);
+      const android = androidThreadBubbleLooks(
+        theme,
+        user,
+        { nativeTextStyle: base },
+        input.themeId,
+      );
+      expect(android).toEqual(mobile);
+      const { own, reply } = mobile;
+      if (input.themeId === "t3-code") {
+        const dark = input.appearance === "dark";
+        expect(own.bubbleColor).toBe(dark ? "#39393b" : "#272729");
+        expect(reply.bubbleColor).toBe(dark ? "#212121" : "#efeff0");
+      } else {
+        expect(own.bubbleColor).toBe(theme["--color-foreground"]);
+        expect(contrast(own.bubbleColor, reply.bubbleColor)).toBeGreaterThanOrEqual(4.5);
       }
-      expect(contrast(style.codeColor, style.codeBlockBackgroundColor)).toBeGreaterThanOrEqual(4.5);
-    }
-  });
+      for (const bubble of [own, reply]) {
+        const style = bubble.nativeTextStyle;
+        for (const color of [
+          style.color,
+          style.strongColor,
+          style.linkColor,
+          style.inlineCodeColor,
+        ]) {
+          expect(contrast(color, bubble.bubbleColor)).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(contrast(style.codeColor, style.codeBlockBackgroundColor)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    },
+  );
 
   it("paints only the default theme's own messages blue", () => {
     for (const input of themes) {

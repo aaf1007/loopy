@@ -1,5 +1,8 @@
 import {
+  DEFAULT_MOBILE_THEME_ID,
   flattenThemeColor,
+  themeColorWithContrast,
+  type MobileThemeId,
   isDarkThemeColor,
   themeColorWithAlpha,
   type MobileThemeVariables,
@@ -14,18 +17,35 @@ export function threadBubbleLooks(
   theme: MobileThemeVariables,
   user: MessageBubbleLook,
   assistant: MarkdownStyleSet,
-  surface: "home" | "thread" = "thread",
+  botTheme?: MobileThemeId,
 ): ThreadBubbleLooks {
-  const home = surface === "home";
-  const own = home ? theme["--color-foreground"] : theme["--color-own-bubble"];
-  const ownText = home ? theme["--color-screen"] : theme["--color-own-bubble-foreground"];
-  const ownMuted = home ? ownText : theme["--color-own-bubble-foreground-muted"];
-  const ownFence = home
+  const branded = botTheme === DEFAULT_MOBILE_THEME_ID;
+  const dark = isDarkThemeColor(theme["--color-screen"]);
+  const own = branded
+    ? dark
+      ? "#39393b"
+      : "#272729"
+    : botTheme
+      ? theme["--color-foreground"]
+      : theme["--color-own-bubble"];
+  const ownText = branded
+    ? "#ffffff"
+    : botTheme
+      ? theme["--color-screen"]
+      : theme["--color-own-bubble-foreground"];
+  const ownMuted = botTheme ? ownText : theme["--color-own-bubble-foreground-muted"];
+  const ownFence = botTheme
     ? flattenThemeColor(themeColorWithAlpha(ownText, 0.08), own)
     : theme["--color-own-bubble-fence-bg"];
-  const agent = theme["--color-agent-bubble"];
-  const agentText = theme["--color-agent-bubble-foreground"];
-  const agentMuted = theme["--color-agent-bubble-foreground-muted"];
+  const agent = branded ? (dark ? "#212121" : "#efeff0") : theme["--color-agent-bubble"];
+  const agentText = branded
+    ? dark
+      ? "#f3f3f3"
+      : "#202021"
+    : theme["--color-agent-bubble-foreground"];
+  const agentMuted = branded
+    ? themeColorWithContrast(theme["--color-agent-bubble-foreground-muted"], agent)
+    : theme["--color-agent-bubble-foreground-muted"];
   const agentBorder = theme["--color-agent-bubble-border"];
   return {
     own: {
@@ -37,7 +57,7 @@ export function threadBubbleLooks(
         color: ownText,
         strongColor: ownText,
         mutedColor: ownText,
-        linkColor: home ? ownText : theme["--color-own-bubble-link"],
+        linkColor: botTheme ? ownText : theme["--color-own-bubble-link"],
         linkUnderline: true,
         inlineCodeColor: ownMuted,
         codeColor: isDarkThemeColor(ownFence) ? "#ffffff" : "#000000",
@@ -61,7 +81,7 @@ export function threadBubbleLooks(
         color: agentText,
         strongColor: agentText,
         mutedColor: agentText,
-        linkColor: theme["--color-agent-bubble-link"],
+        linkColor: branded ? (dark ? "#92bdff" : "#2162ba") : theme["--color-agent-bubble-link"],
         inlineCodeColor: agentMuted,
         codeColor: theme["--color-foreground"],
         codeBlockBackgroundColor: theme["--color-screen"],

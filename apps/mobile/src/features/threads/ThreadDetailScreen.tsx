@@ -1561,7 +1561,7 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <ThreadFeed
-                  botHome={homeSelection?.home === true}
+                  botChat={!!homeSelection}
                   jobPosts={jobs.posts}
                   toolCallVisibility={toolCallVisibility}
                   environmentId={props.environmentId}

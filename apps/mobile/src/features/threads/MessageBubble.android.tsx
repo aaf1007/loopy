@@ -30,7 +30,7 @@ export function ReplyPieces(props: { readonly children: ReactNode }) {
 }
 
 export function ReplyBubble(props: ReplyBubbleProps) {
-  return props.home ? <ReplyBubbleSurface {...props} /> : props.children;
+  return props.botChat ? <ReplyBubbleSurface {...props} /> : props.children;
 }
 
 export function ReplyCard(props: Pick<ReplyBubbleProps, "children" | "percentWidth">) {
