@@ -96,6 +96,7 @@ export function BotBriefPanel(props: Props) {
       // Connecting Google must not clear the projects already chosen.
       key={JSON.stringify([access?.sources.filter((source) => source.sample), canUseApps])}
       access={access}
+      scoped={host.serverConfig?.environment.capabilities.botAppAccess === true}
       google={canConnect && !!host.serverConfig?.environment.capabilities.briefGoogle}
       sourceError={canUseApps && !!sourceState.error}
       host={host.label}
@@ -115,11 +116,13 @@ function Brief({
   edits,
   access,
   google,
+  scoped,
   sourceError,
 }: Props & {
   edits: ReturnType<typeof useReplyEdits>;
   access: BriefAccess | null;
   google: boolean;
+  scoped: boolean;
   sourceError: boolean;
   host: string;
   scratchRoot: string | null | undefined;
@@ -137,7 +140,11 @@ function Brief({
   const [googleKeys, setGoogleKeys] = useState<readonly string[]>([]);
   const [googleBusy, setGoogleBusy] = useState(false);
   const pendingGoogle = googleKeys.length > 0;
-  const sources = access?.sources.filter((source) => sourceKeys.includes(source.key)) ?? [];
+  const permitted =
+    access?.sources.filter(
+      (source) => !scoped || source.sample || source.botIds?.includes(bot.id),
+    ) ?? [];
+  const sources = permitted.filter((source) => sourceKeys.includes(source.key));
   const [selectedTextId, setSelectedTextId] = useState<string>();
   const [manual, setManual] = useState(false);
   const [text, setText] = useState("");
@@ -362,7 +369,7 @@ function Brief({
             )}
             {access && (
               <>
-                {access.sources.length > 0 && (
+                {permitted.length > 0 && (
                   <div className="my-2 space-y-1 border-t pt-2">
                     <p className="text-xs text-muted-foreground">
                       {gt(
@@ -382,7 +389,7 @@ function Brief({
                         maxLength={100}
                       />
                     </label>
-                    {access.sources.map((source) => (
+                    {permitted.map((source) => (
                       <label
                         key={source.key}
                         className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-1 hover:bg-background"
@@ -413,6 +420,7 @@ function Brief({
                 )}
                 {google && (
                   <GoogleSources
+                    owner={scoped ? bot : null}
                     environmentId={environmentId}
                     host={host}
                     access={access}

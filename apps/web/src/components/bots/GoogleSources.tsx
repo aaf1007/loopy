@@ -1,4 +1,5 @@
 import type {
+  BotSummary,
   BriefAccess,
   BriefGoogleAccount,
   BriefGoogleInput,
@@ -13,6 +14,7 @@ import { Checkbox } from "../ui/checkbox";
 
 export function GoogleSources({
   environmentId,
+  owner,
   host,
   access,
   disabled,
@@ -24,6 +26,7 @@ export function GoogleSources({
   onDisconnected,
 }: {
   environmentId: EnvironmentId;
+  owner: BotSummary | null;
   host: string;
   access: BriefAccess;
   disabled: boolean;
@@ -36,7 +39,20 @@ export function GoogleSources({
 }) {
   const gt = useGT();
   const manage = useAtomCommand(serverEnvironment.botsBriefGoogle, { reportFailure: false });
-  const [accounts, setAccounts] = useState<readonly BriefGoogleAccount[]>([]);
+  const [checked, setChecked] = useState<{
+    accounts: readonly BriefGoogleAccount[];
+    version?: string | undefined;
+    revision?: number | undefined;
+  } | null>(null);
+  const accounts = checked?.accounts ?? [];
+  const grant =
+    owner && access.google && !access.google.unavailable
+      ? { id: owner.id, revision: owner.revision, version: access.google.version }
+      : null;
+  const changed =
+    owner &&
+    checked &&
+    (checked.version !== grant?.version || checked.revision !== grant?.revision);
   const [failed, setFailed] = useState(false);
   const connected = access.sources.filter((source) => !source.sample);
   const issues = {
@@ -51,8 +67,12 @@ export function GoogleSources({
     setBusy(false);
     setFailed(!ok);
     if (!ok) return;
-    setAccounts(input.action === "check" ? reply.value : []);
-    if (input.action === "disconnect") onDisconnected(input.key);
+    setChecked(
+      input.action === "check"
+        ? { accounts: reply.value, version: grant?.version, revision: grant?.revision }
+        : null,
+    );
+    if (input.action === "disconnect" || input.action === "revoke") onDisconnected(input.key);
     if (input.action === "connect") {
       const kinds = accounts.flatMap(({ kind, found }) =>
         found && input.keys.includes(found.key) ? [kind] : [],
@@ -69,9 +89,9 @@ export function GoogleSources({
           { host },
         )}
       </p>
-      {(failed || access.google?.unavailable) && (
+      {(changed || failed || access.google?.unavailable) && (
         <p role="alert" className="text-xs text-warning-foreground">
-          {failed
+          {changed || failed
             ? gt("Could not update Google access. Check it again.")
             : gt("Saved Google access could not be read. Check access and connect again.")}
         </p>
@@ -79,7 +99,8 @@ export function GoogleSources({
       {accounts.map(({ kind, found, issue }) => {
         const name = kind === "mail" ? gt("Gmail Inbox") : gt("Primary Google Calendar");
         const current = connected.find((source) => source.kind === kind);
-        if (!found || current?.key === found.key)
+        const granted = current && (!owner || current.botIds?.includes(owner.id));
+        if (!found || (current?.key === found.key && granted))
           return (
             <p key={kind} className="px-1">
               {name}{" "}
@@ -106,7 +127,7 @@ export function GoogleSources({
             />
             <span className="shrink-0">{name}</span>
             <small className="truncate text-muted-foreground">
-              {current
+              {current && current.key !== found.key
                 ? gt("{account} · Replaces {previous}", {
                     account: found.account,
                     previous: current.account,
@@ -121,10 +142,10 @@ export function GoogleSources({
           <Button
             size="pill"
             variant="inverse"
-            disabled={disabled || busy}
-            onClick={() => void send({ action: "connect", keys })}
+            disabled={disabled || busy || !!changed || (!!owner && !grant)}
+            onClick={() => void send({ action: "connect", keys, ...(grant && { grant }) })}
           >
-            {gt("Connect selected")}
+            {owner ? gt("Allow for {name}", { name: owner.name }) : gt("Connect selected")}
           </Button>
         )}
         <Button
@@ -135,17 +156,23 @@ export function GoogleSources({
         >
           {busy ? gt("Checking…") : gt("Check Google access")}
         </Button>
-        {connected.map(({ key, label }) => (
-          <Button
-            key={key}
-            size="pill"
-            variant="ghost-muted"
-            disabled={disabled || busy || keys.length > 0}
-            onClick={() => void send({ action: "disconnect", key })}
-          >
-            {gt("Disconnect {source}", { source: label })}
-          </Button>
-        ))}
+        {connected
+          .filter((source) => !owner || source.botIds?.includes(owner.id))
+          .map(({ key, label }) => (
+            <Button
+              key={key}
+              size="pill"
+              variant="ghost-muted"
+              disabled={disabled || busy || keys.length > 0 || (!!owner && !grant)}
+              onClick={() =>
+                void send(grant ? { action: "revoke", key, grant } : { action: "disconnect", key })
+              }
+            >
+              {owner
+                ? gt("Remove {source} for {name}", { source: label, name: owner.name })
+                : gt("Disconnect {source}", { source: label })}
+            </Button>
+          ))}
       </div>
       {connected.some((source) => source.kind === "mail") && (
         <p className="text-xs text-muted-foreground">

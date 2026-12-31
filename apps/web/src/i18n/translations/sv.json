@@ -14441,5 +14441,7 @@
   "f8822350bcd5da06": "⌘, för inställningar",
   "847891c2f589cb20": "Esc för att stänga",
   "0e73ad55ce06004b": "Lägg till en kodagent",
-  "45e426b372083853": "Lägg till en bot"
+  "45e426b372083853": "Lägg till en bot",
+  "a8f6665f95354551": "Tillåt för {name}",
+  "980164ffb019ef21": "Ta bort {source} för {name}"
 }

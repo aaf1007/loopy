@@ -14434,5 +14434,7 @@
   "f8822350bcd5da06": "⌘, pour les réglages",
   "847891c2f589cb20": "Échap pour fermer",
   "0e73ad55ce06004b": "Ajouter un agent de code",
-  "45e426b372083853": "Ajouter un bot"
+  "45e426b372083853": "Ajouter un bot",
+  "a8f6665f95354551": "Autoriser pour {name}",
+  "980164ffb019ef21": "Retirer {source} pour {name}"
 }

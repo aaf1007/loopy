@@ -2257,6 +2257,67 @@ it("shows brief times with the host's clock rules and reviews a reply when they 
   expect(new Set(zones)).toEqual(new Set([timeZone]));
 });
 
+it("keeps the host account connected while allowing and revoking a single bot", async () => {
+  using _environment = installFakeEnvironment([home], {
+    bots: directory(home.id),
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+  });
+  const gmail = {
+    key: "mail-1",
+    revision: 1,
+    kind: "mail",
+    account: "maya@example.invalid",
+    label: "Gmail",
+    sample: false,
+  } as const;
+  const state = (version: string, botIds: string[]): BriefAccess => ({
+    sources: [{ ...gmail, botIds }],
+    version: "samples",
+    unavailable: false,
+    google: { version, unavailable: false },
+  });
+  let publish = (_: BriefAccess) => {};
+  using _access = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.callback<BriefAccess>((queue) =>
+      Effect.sync(() => {
+        publish = (next) => void Queue.offerUnsafe(queue, next);
+        publish(state("one", []));
+      }),
+    ),
+  );
+  const writes: BriefGoogleInput[] = [];
+  using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
+    writes.push(input);
+    if (input.action === "check")
+      return Effect.succeed([
+        { kind: "mail" as const, found: { key: gmail.key, account: gmail.account }, issue: null },
+      ]);
+    publish(input.action === "connect" ? state("two", [BOT_ID]) : state("three", []));
+    return Effect.succeed([]);
+  });
+  await using _app = await renderApp(homePath);
+  await revealHomeTools();
+  await page.getByRole("button", { name: "Brief me" }).click();
+  const source = page.getByRole("checkbox", { name: /^Gmail Mail/ });
+  const check = page.getByRole("button", { name: "Check Google access" });
+  await expect.element(check).toBeEnabled();
+  await expect.element(source).not.toBeInTheDocument();
+  await check.click();
+  await page.getByRole("checkbox", { name: /Gmail Inbox/ }).click();
+  await page.getByRole("button", { name: "Allow for Jira Scout" }).click();
+  await expect.element(source).toBeChecked();
+  await page.getByRole("button", { name: "Remove Gmail for Jira Scout" }).click();
+  await expect.element(source).not.toBeInTheDocument();
+  expect(writes).toEqual([
+    { action: "check" },
+    { action: "connect", keys: [gmail.key], grant: { id: BOT_ID, revision: 1, version: "one" } },
+    { action: "revoke", key: gmail.key, grant: { id: BOT_ID, revision: 1, version: "two" } },
+  ]);
+});
+
 it("connects Google only when asked and keeps the chosen project", async () => {
   using _environment = installFakeEnvironment([home, projectWork], {
     bots: directory(home.id),

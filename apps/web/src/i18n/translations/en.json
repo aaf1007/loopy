@@ -14443,5 +14443,7 @@
   "f8822350bcd5da06": "⌘, for Settings",
   "847891c2f589cb20": "Esc to close",
   "0e73ad55ce06004b": "Add a coding agent",
-  "45e426b372083853": "Add a bot"
+  "45e426b372083853": "Add a bot",
+  "a8f6665f95354551": "Allow for {name}",
+  "980164ffb019ef21": "Remove {source} for {name}"
 }
