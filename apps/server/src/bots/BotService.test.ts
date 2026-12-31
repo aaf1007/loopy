@@ -699,9 +699,14 @@ it.live("creates each starter once per host while leaving custom profiles indepe
         "loopy",
       );
       assert.strictEqual(yield* bots.enabledRevision(saved.id), edited.revision);
+      yield* bots.requireRevision(saved, "routine");
       assert.strictEqual((yield* bots.requireRevision(saved).pipe(Effect.flip)).code, "conflict");
       yield* bots.write({ type: "create", profile: base });
       const bolt = yield* bots.write({ type: "create", starter: "bolt", profile: base });
+      assert.strictEqual(
+        (yield* bots.requireRevision(bolt, "routine").pipe(Effect.flip)).code,
+        "denied",
+      );
       const all = Option.getOrThrow(yield* Stream.runHead(bots.subscribe)).bots;
       assert.deepEqual(
         all.filter(isCodingAgent).map((row) => row.id),

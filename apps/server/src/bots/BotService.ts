@@ -166,11 +166,12 @@ const make = Effect.gen(function* () {
       id: string;
       revision: number;
     },
-    purpose: "edit" | "work" = "edit",
+    purpose: "edit" | "work" | "routine" = "edit",
   ) {
     const profile = yield* scopedProfile(input.id);
     yield* requireEnabled(profile);
-    if (purpose === "work" && acceptsWorkRevision(profile, input.revision)) return;
+    if (purpose === "routine" && isCodingAgent(profile)) return yield* denied();
+    if (purpose !== "edit" && acceptsWorkRevision(profile, input.revision)) return;
     if (profile.revision !== input.revision) return yield* conflict();
   });
   const get = Effect.fn("BotService.get")(function* (
