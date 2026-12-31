@@ -14553,5 +14553,9 @@
   "1a555271bc054fdd": "Jämför med den här sparade anteckningen",
   "a5e3ee0315383b77": "Inställningarna behålls vid ersättning. Du kan återställa föregående version.",
   "2231812264559e86": "Ersätt sparad anteckning",
-  "2d95b380fe1609e6": "Behåll båda"
+  "2d95b380fe1609e6": "Behåll båda",
+  "da49b8271b9dffa0": "Ta bort",
+  "22f7cb61a66f0398": "Ta bort den här versionen?",
+  "d090d8a95e1bfb9f": "Den sparade versionen tas bort från den här värden. Tidigare meddelanden finns kvar i dina chattar. Du kan inte ångra detta.",
+  "3944b0464262e774": "Ta bort permanent"
 }

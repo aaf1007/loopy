@@ -298,8 +298,10 @@ The first download on that host is about 30 MB. Search runs on the host. Bots ca
 the downloaded model, but each one searches only its own notes. If the model is unavailable,
 Loopy still searches by text. Turn the setting off to use text alone.
 
-**Forget** removes a note from future
-recall. You can restore it or an earlier version from **Forgotten notes and earlier versions**.
+**Forget** removes a note from future recall. You can restore it or an earlier version
+from **Forgotten notes and earlier versions**. To discard one version permanently, open
+that list on desktop or web and choose **Delete** beside the version. Check its text
+and scope before confirming. This deletes only that saved version on the selected host.
 Previous messages and information already sent to a provider remain in those conversations.
 Start a new chat if you need a clean history.
 

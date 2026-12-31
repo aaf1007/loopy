@@ -11,6 +11,15 @@ import { useProjects, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -48,6 +57,8 @@ export function BotMemory({
   const last = useEnvironmentQuery(
     threadId ? serverEnvironment.botsLastTurn({ environmentId, input: { threadId } }) : null,
   );
+  const [deletion, setDeletion] = useState<{ version: string; revision: number } | null>(null);
+  const canDelete = config?.environment.capabilities.botMemoryDelete;
   const [quickNote, setQuickNote] = useState<NoteDraft | null>(null);
   const { draft, setDraft } = editor ?? { draft: quickNote, setDraft: setQuickNote };
   const { save, saving, error } = useBotWrite(environmentId);
@@ -85,6 +96,10 @@ export function BotMemory({
   const now = Date.parse(useNowMinute() + ":00Z");
   const limits = draft && noteLimits(draft, active, now);
   const archived = document.notes.filter((note) => note.status === "archived");
+  const deleting =
+    canDelete && deletion?.revision === document.revision
+      ? archived.find((note) => note.version === deletion.version)
+      : undefined;
   const turn = last.data?.id === document.id ? last.data : null;
   function row(note: BotNote) {
     const pending = note.status === "suggested";
@@ -159,14 +174,26 @@ export function BotMemory({
           </div>
         )}
         {note.status === "archived" ? (
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={saving || !!draft}
-            onClick={() => void apply({ action: "restore", version })}
-          >
-            {gt("Restore")}
-          </Button>
+          <div className="flex flex-wrap gap-1">
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={saving || !!draft}
+              onClick={() => void apply({ action: "restore", version })}
+            >
+              {gt("Restore")}
+            </Button>
+            {canDelete && (
+              <Button
+                size="xs"
+                variant="destructive-outline"
+                disabled={saving}
+                onClick={() => setDeletion({ version, revision: document.revision })}
+              >
+                {gt("Delete")}
+              </Button>
+            )}
+          </div>
         ) : (
           <div className="flex flex-wrap gap-1">
             {canReplace && (
@@ -380,6 +407,47 @@ export function BotMemory({
           </p>
           <ul>{archived.map(row)}</ul>
         </details>
+      )}
+      {deleting && (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeletion(null);
+          }}
+        >
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{gt("Delete this version?")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {gt(
+                  "This removes the saved version from this host. Earlier messages stay in your chats. You can’t undo this.",
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="mx-6 mb-6 max-h-[min(8rem,24dvh)] overflow-auto rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere">
+              <div className="mb-1 text-xs text-muted-foreground">
+                {projectName(deleting.projectId)}
+              </div>
+              <p>{deleting.text}</p>
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogClose render={<Button variant="outline" size="pill" />}>
+                {gt("Cancel")}
+              </AlertDialogClose>
+              <Button
+                variant="destructive"
+                size="pill"
+                disabled={saving}
+                onClick={() => {
+                  setDeletion(null);
+                  void apply({ action: "delete", version: deleting.version });
+                }}
+              >
+                {gt("Delete permanently")}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
       )}
       {!document.membership && (
         <BotChecks environmentId={environmentId} profile={document} projects={projects} />

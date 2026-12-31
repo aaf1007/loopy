@@ -1299,6 +1299,79 @@ it.each([false, true])(
   },
 );
 
+it.each([true, false])(
+  "requires confirmation before deleting an archived version (host support %s)",
+  async (supported) => {
+    const lead = { ...scout(home.id), kind: "bot" as const };
+    using _env = installFakeEnvironment([home], {
+      bots: { bots: [lead], connectors: [] },
+      botProjectChats: true,
+      botMemoryDelete: supported,
+    });
+    const note = {
+      id: "c3520027-daeb-46b7-a66c-e04dfe8ee432",
+      version: "938df8c4-179f-4623-bc0d-2016170e9eb5",
+      text: "The previous prefix was APP.",
+      status: "archived" as const,
+      projectId: null,
+      sourceThreadId: null,
+      updatedAt: "2026-12-31T00:00:00Z",
+    };
+    using _read = answerRpc(WS_METHODS.botsGet, () =>
+      Effect.succeed({
+        ...lead,
+        soul: "Review releases.",
+        grants: [],
+        notes: [note],
+        memoryMode: "ask" as const,
+      }),
+    );
+    using _turn = answerRpc(WS_METHODS.botsLastTurn, () => Effect.succeed(null));
+    const writes: BotWrite[] = [];
+    using _write = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+      writes.push(input);
+      return Effect.succeed({ id: lead.id, revision: lead.revision + 1 });
+    });
+    await using _app = await renderApp(homePath);
+    await act(() =>
+      openBotPanel({
+        environmentId: ENVIRONMENT_ID,
+        botId: lead.id,
+        threadId: home.id,
+        tab: "memory",
+      }),
+    );
+    const panel = page.getByRole("dialog", { name: lead.name });
+    await panel.getByText("Forgotten notes and earlier versions (1)").click();
+    const remove = panel.getByRole("button", { name: "Delete", exact: true });
+    await expect.element(panel.getByRole("button", { name: "Restore" })).toBeVisible();
+    if (supported) {
+      await remove.click();
+      const dialog = page.getByRole("alertdialog");
+      await expect.element(dialog.getByText(note.text)).toBeVisible();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(writes).toHaveLength(0);
+      await remove.click();
+      await dialog.getByRole("button", { name: "Delete permanently" }).click();
+      await vi.waitFor(() =>
+        expect(writes).toEqual([
+          {
+            type: "memory",
+            id: lead.id,
+            revision: lead.revision,
+            change: { action: "delete", version: note.version },
+          },
+        ]),
+      );
+    } else {
+      await expect.element(remove).not.toBeInTheDocument();
+      expect(writes).toHaveLength(0);
+    }
+    await act(() => openBotPanel(null));
+  },
+);
+
 it.each(["Replace saved note", "Keep both", "Dismiss", "legacy host"])(
   "reviews a conflicting request without changing it first (%s)",
   async (action) => {

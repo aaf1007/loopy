@@ -14546,5 +14546,9 @@
   "1a555271bc054fdd": "Comparez avec cette note enregistrée",
   "a5e3ee0315383b77": "Le remplacement conserve les réglages. Vous pouvez restaurer la version précédente.",
   "2231812264559e86": "Remplacer la note enregistrée",
-  "2d95b380fe1609e6": "Conserver les deux"
+  "2d95b380fe1609e6": "Conserver les deux",
+  "da49b8271b9dffa0": "Supprimer",
+  "22f7cb61a66f0398": "Supprimer cette version ?",
+  "d090d8a95e1bfb9f": "La version enregistrée sera supprimée de cet hôte. Les messages précédents resteront dans vos conversations. Cette action est irréversible.",
+  "3944b0464262e774": "Supprimer définitivement"
 }

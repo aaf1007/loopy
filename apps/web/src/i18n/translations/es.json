@@ -14541,5 +14541,9 @@
   "1a555271bc054fdd": "Compara con esta nota guardada",
   "a5e3ee0315383b77": "El reemplazo conserva sus ajustes. Puedes restaurar la versión anterior.",
   "2231812264559e86": "Reemplazar nota guardada",
-  "2d95b380fe1609e6": "Conservar ambas"
+  "2d95b380fe1609e6": "Conservar ambas",
+  "da49b8271b9dffa0": "Eliminar",
+  "22f7cb61a66f0398": "¿Eliminar esta versión?",
+  "d090d8a95e1bfb9f": "Se eliminará la versión guardada en este servidor. Los mensajes anteriores permanecerán en tus chats. No podrás deshacer esta acción.",
+  "3944b0464262e774": "Eliminar permanentemente"
 }
