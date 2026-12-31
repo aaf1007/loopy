@@ -4,6 +4,7 @@ import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import type { ChatResults } from "../bots/ChatResult";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import { AudioPreviewUnmountContext } from "../files/AudioPreview";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
@@ -302,6 +303,7 @@ interface MessagesTimelineProps {
   displayThreadKey?: string;
   /** Off where another region already speaks the thread's status, like a subagent's bar. */
   announceTurnStatus?: boolean;
+  chatResults?: ChatResults;
   onOpenToolDiff?: (target: ToolCallDiffTarget) => void;
   onOpenThread: (
     threadId: OrchestrationV2TurnItem["threadId"],
@@ -429,6 +431,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   routeThreadKey,
   displayThreadKey,
   announceTurnStatus = true,
+  chatResults,
   onOpenToolDiff,
   onOpenThread,
   renderHtmlRender,
@@ -1195,6 +1198,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onAppFullscreenChange,
     onFileDownload,
     openPullRequest,
+    chatResults,
     onOpenToolDiff,
     onOpenThread,
     renderHtmlRender,

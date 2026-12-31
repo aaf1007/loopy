@@ -5,6 +5,7 @@
     --chat-ink: light-dark(#202021, #f3f3f3);
     --chat-faint: light-dark(#707073, #969697);
     --chat-focus: light-dark(#3278cd, #9dc4ff);
+    --chat-green: light-dark(#087443, #7ad89f);
     --chat-red: light-dark(#b83234, #ff998f);
     --chat-sub: light-dark(#606063, #b1b1b2);
     --chat-elev: light-dark(#fefefe, #1a1a1a);
@@ -582,6 +583,21 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     background: var(--chat-tile);
     &:has(pre, table, video) {
       max-width: 100%;
+    }
+  }
+  .chat-result {
+    width: min(86%, 416px);
+    overflow: hidden;
+    background: var(--chat-tile);
+    box-shadow: 0 0 0 1px var(--chat-soft);
+    border-radius: 17px 17px 17px 6px;
+    font-size: 0.78125rem;
+    line-height: 1.4;
+    @container messenger (width < 590px) {
+      width: min(92%, 380px);
+      > button {
+        padding-block: 11px;
+      }
     }
   }
   [data-grouped-previous] [data-chat-reply] {

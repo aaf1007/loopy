@@ -9,6 +9,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { EllipsisIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
+import { ChatResult } from "../bots/ChatResult";
 import { BotBadge } from "../bots/BotAvatar";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -39,6 +40,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.projectedItem?.item.id,
   );
   const text = liveText ?? row.message.text;
+  const result =
+    row.projectedItem?.visibility === "local" &&
+    row.projectedItem.sourceThreadId === ctx.threadRef?.threadId
+      ? ctx.chatResults?.(row.message)
+      : undefined;
   const messageText =
     text || (row.message.streaming || row.suppressEmptyResponse ? "" : gt("(empty response)"));
 
@@ -104,6 +110,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             copyStreaming={row.assistantCopyStreaming}
           />
         ) : null}
+        {result && <ChatResult result={result} />}
       </div>
     </>
   );

@@ -1,4 +1,6 @@
 import {
+  CheckpointRef,
+  MessageId,
   EnvironmentId,
   RunId,
   ThreadId,
@@ -8,6 +10,7 @@ import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { assistantItem } from "../../../test/fakeEnvironment";
 import { render } from "../../../test/render";
+import { ChatResult, chatResults } from "./ChatResult";
 import { ChatChecks } from "./ChatChecks";
 
 const threadId = ThreadId.make("cue");
@@ -73,4 +76,47 @@ it("leaves the list empty until a local command is recorded", async () => {
   );
   await page.getByRole("button", { name: /Tests.*0.*Latest turn/ }).click();
   await expect.element(page.getByText("No test command found in this turn.")).toBeVisible();
+});
+
+it("opens the final response’s own checkpoint with its full totals and verified test count", async () => {
+  const id = MessageId.make("answer");
+  const message = { id, runId, streaming: false };
+  const summary = {
+    runId,
+    checkpointTurnCount: 1,
+    checkpointRef: CheckpointRef.make("captions"),
+    status: "ready" as const,
+    assistantMessageId: id,
+    files: [{ path: "captions.ts", kind: "modified", additions: 3, deletions: 1 }],
+    filesTotal: { count: 2, additions: 7, deletions: 1 },
+    completedAt: "2026-07-25T11:00:00Z",
+  };
+  const passed = command("node --test", 0);
+  if (passed.item.type !== "command_execution") throw new Error("Expected a command");
+  const opened: RunId[] = [];
+  const run = { id: runId, threadId, status: "completed" as const };
+  const context = {
+    threadId,
+    runs: [run, { ...run, id: RunId.make("later") }],
+    summaries: [summary],
+    items: [{ ...passed, item: { ...passed.item, reportedPassingTests: 8 } }],
+    open: (id: RunId) => opened.push(id),
+  };
+  const results = chatResults(context);
+  expect(results?.({ ...message, id: MessageId.make("progress") })).toBeUndefined();
+  expect(results?.({ ...message, streaming: true })).toBeUndefined();
+  expect(
+    chatResults({ ...context, runs: [{ ...run, status: "failed" }] })?.(message),
+  ).toBeUndefined();
+  expect(
+    chatResults({ ...context, threadId: ThreadId.make("sibling") })?.(message),
+  ).toBeUndefined();
+  expect(
+    chatResults({ ...context, summaries: [{ ...summary, status: "stale" }] })?.(message),
+  ).toBeUndefined();
+  const result = results?.(message);
+  if (!result) throw new Error("Missing checkpoint");
+  await using _screen = await render(<ChatResult result={result} />);
+  await page.getByRole("button", { name: /Review changes.*2 files.*\+7.*−1.*8 passed/ }).click();
+  expect(opened).toEqual([runId]);
 });
