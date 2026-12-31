@@ -20,7 +20,11 @@ export function SessionDivider(props: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div data-messenger="work" data-chat-session="" className="w-full pt-1.5">
+    <div
+      data-messenger="work"
+      data-chat-session=""
+      className={open ? "w-full pt-1.5" : "w-full pt-1.5 pb-5.25"}
+    >
       <div className="flex items-center gap-2.25 before:h-px before:flex-1 before:bg-(--chat-line) after:h-px after:flex-1 after:bg-(--chat-line)">
         <button
           type="button"
@@ -67,7 +71,7 @@ function SessionDetails({ parent, brief, time }: Props) {
   };
   return (
     <div className="session-brief">
-      <div className="flex items-center gap-1.5 text-xs text-(--chat-sub)">
+      <div className="session-scope flex items-center gap-1.5 text-(--chat-sub)">
         <GitBranchIcon size={14} />
         <span className="flex-1 truncate">
           {[project?.title, brief.branch].filter(Boolean).join(" · ")}

@@ -4263,7 +4263,7 @@ export default function ChatView(props: ChatViewProps) {
                     threadDetailLoading
                   }
                   emptyPlaceholderInset={composerReservedHeight}
-                  topFadeEnabled={!hasTimelineTopBanner}
+                  topFadeEnabled={!messengerHeader && !hasTimelineTopBanner}
                   {...(threadHistoryControls === undefined
                     ? {}
                     : { historyControls: threadHistoryControls })}

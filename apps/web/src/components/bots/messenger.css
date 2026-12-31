@@ -508,8 +508,11 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   --chat-limit: min(77%, 580px);
   --chat-size: var(--text-chat);
   .messages-timeline-scroll {
-    scrollbar-color: var(--chat-line) transparent;
+    scrollbar-color: transparent transparent;
     scrollbar-width: thin;
+    &:hover {
+      scrollbar-color: var(--chat-line) transparent;
+    }
   }
   [data-timeline-end-gap] {
     height: 5px;
@@ -522,6 +525,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   }
   [data-message-role] > div {
     padding-block: 0 14px;
+  }
+  [data-message-role="user"] > div {
+    padding-bottom: 13.5px;
   }
   [data-grouped-next] > div {
     padding-bottom: 5px;
@@ -1599,6 +1605,9 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     border-radius: 10px;
     line-height: 1.4;
   }
+  .session-scope {
+    font-size: 0.75rem;
+  }
   .session-privacy {
     font-size: 0.71875rem;
   }
@@ -1705,6 +1714,7 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     }
     .messenger-setting {
       padding: 8px;
+      gap: 15px;
       align-items: center;
       span > span {
         font-size: 0.78125rem;

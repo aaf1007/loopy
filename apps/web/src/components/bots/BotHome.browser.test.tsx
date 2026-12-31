@@ -490,6 +490,15 @@ it.each(["automatic", "manual"] as const)(
       name: method === "automatic" ? "Fresh session · Automatic" : "Fresh session · Manual",
     });
     await expect.element(divider).toHaveAttribute("aria-expanded", "false");
+    expect(divider.element().closest(".messages-timeline-scroll")).not.toHaveClass(
+      "topbar-scroll-fade",
+    );
+    const gap = () => {
+      const button = divider.element();
+      const row = button.closest("[data-chat-session]")!;
+      return row.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom;
+    };
+    expect(gap()).toBeGreaterThanOrEqual(20);
     const goal = page.getByText("Keep caption timing.");
     await expect.element(goal).not.toBeInTheDocument();
     await divider.click();
@@ -497,6 +506,11 @@ it.each(["automatic", "manual"] as const)(
     await expect.element(page.getByText("render · fix/hidden")).toBeVisible();
     await expect.element(page.getByText("Was working on “Fix export”")).toBeVisible();
     await expect.element(page.getByText("src/frames.ts")).toBeVisible();
+    const card = goal.element().closest(".session-brief")!;
+    const row = card.closest("[data-chat-session]")!;
+    expect(row.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom).toBeLessThan(
+      5,
+    );
     await divider.click();
     await expect.element(goal).not.toBeInTheDocument();
   },
