@@ -216,6 +216,39 @@ export function sameWeekdaySource(a: WeekdaySource, b: WeekdaySource) {
   return a.key === b.key && a.kind === b.kind && a.revision === b.revision && a.grant === b.grant;
 }
 
+type WeekdayOptions = ReturnType<typeof weekdayChoices>;
+
+export function defaultWeekdaySources(options: WeekdayOptions) {
+  return options
+    .map((o) => o.ref)
+    .filter((s) => options.filter((o) => o.ref.kind === s.kind).length === 1);
+}
+
+export function weekdaySelection({
+  plan,
+  hour,
+  projectIds,
+  sources,
+  projects,
+  options,
+}: Pick<WeekdayPlan, "projectIds" | "sources" | "hour"> & {
+  plan: WeekdayPlan | undefined;
+  projects: readonly { id: string }[];
+  options: WeekdayOptions;
+}) {
+  const missing =
+    sources.some((s) => !options.some((o) => sameWeekdaySource(o.ref, s))) ||
+    projectIds.some((id) => !projects.some((p) => p.id === id));
+  const unchanged =
+    plan?.state === "active" &&
+    hour === plan.hour &&
+    projectIds.length === plan.projectIds.length &&
+    projectIds.every((id) => plan.projectIds.includes(id)) &&
+    sources.length === plan.sources.length &&
+    sources.every((s) => plan.sources.some((ref) => sameWeekdaySource(ref, s)));
+  return { missing, unchanged, canSave: !missing && projectIds.length + sources.length > 0 };
+}
+
 export function weekdayTime(hour: WeekdayPlan["hour"]) {
   // A chosen wall-clock hour is independent of the viewing device's time zone.
   return new Intl.DateTimeFormat(undefined, {

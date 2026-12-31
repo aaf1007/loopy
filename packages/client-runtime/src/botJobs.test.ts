@@ -1,8 +1,11 @@
+import { ProjectId, type WeekdayPlan } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import {
   attentionFor,
   botGroups,
   briefSourcesFor,
+  defaultWeekdaySources,
+  weekdaySelection,
   weekdayChoices,
   sameWeekdaySource,
   weekdayTime,
@@ -302,6 +305,9 @@ it("binds a weekday selection to a single continuous bot grant without copying s
     weekdayChoices({ ...access, google: { ...access.google, unavailable: true } }, "loopy"),
   ).toEqual([]);
   const mail = choices[0]!.ref;
+  expect(defaultWeekdaySources(choices)).toEqual(choices.map((o) => o.ref));
+  const other = { account: "other@example.test", ref: { ...mail, key: "mail-2" } };
+  expect(defaultWeekdaySources([...choices, other])).toEqual([choices[1]!.ref]);
   expect(sameWeekdaySource(mail, { ...mail, grant: "new" })).toBe(false);
   expect(sameWeekdaySource(mail, { ...mail })).toBe(true);
   expect(weekdayTime(8)).toBe(
@@ -311,4 +317,46 @@ it("binds a weekday selection to a single continuous bot grant without copying s
       timeZone: "UTC",
     }).format(Date.parse("2026-12-31T08:00:00Z")),
   );
+});
+
+it("keeps a saved routine distinct from an empty, stale or changed selection", () => {
+  const id = ProjectId.make("p");
+  const plan: WeekdayPlan = {
+    id: "loopy",
+    revision: 1,
+    version: "one",
+    hour: 8,
+    timeZone: "UTC",
+    nextAt: "2027-01-04T08:00:00Z",
+    state: "active",
+    projectIds: [id],
+    sources: [{ key: "mail", kind: "mail", grant: "read", revision: 1 }],
+  };
+  const options = [{ account: "test@example.test", ref: plan.sources[0]! }];
+  const draft = {
+    plan,
+    hour: plan.hour,
+    projectIds: plan.projectIds,
+    sources: plan.sources,
+    options,
+    projects: [{ id }],
+  };
+  expect(weekdaySelection(draft)).toEqual({ canSave: true, missing: false, unchanged: true });
+  for (const change of [
+    { projects: [] },
+    { options: [{ account: "test@example.test", ref: { ...plan.sources[0]!, grant: "new" } }] },
+  ]) {
+    expect(weekdaySelection({ ...draft, ...change })).toMatchObject({
+      canSave: false,
+      missing: true,
+    });
+  }
+  expect(weekdaySelection({ ...draft, projectIds: [], sources: [] })).toMatchObject({
+    canSave: false,
+    missing: false,
+  });
+  expect(weekdaySelection({ ...draft, hour: 9 }).unchanged).toBe(false);
+  for (const state of ["blocked", "paused"] as const) {
+    expect(weekdaySelection({ ...draft, plan: { ...plan, state } }).unchanged).toBe(false);
+  }
 });

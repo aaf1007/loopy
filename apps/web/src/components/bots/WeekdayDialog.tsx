@@ -1,6 +1,7 @@
 import {
   formatHostTime,
-  sameWeekdaySource,
+  defaultWeekdaySources,
+  weekdaySelection,
   weekdayChoices,
   weekdayTime,
 } from "@t3tools/client-runtime/bot-jobs";
@@ -151,13 +152,7 @@ function Settings({
   const { plan, zone, revision } = initial;
   const [on, toggle] = useState(plan?.state === "active");
   const [hour, setHour] = useState(plan?.hour ?? 8);
-  const [sources, setSources] = useState(
-    () =>
-      plan?.sources ??
-      options
-        .map((o) => o.ref)
-        .filter((s) => options.filter((o) => o.ref.kind === s.kind).length === 1),
-  );
+  const [sources, setSources] = useState(() => plan?.sources ?? defaultWeekdaySources(options));
   const [projectIds, setProjects] = useState(plan?.projectIds ?? []);
   const [choose, setChoose] = useState(false);
   const [error, setError] = useState("");
@@ -165,22 +160,20 @@ function Settings({
     plan?.version !== snapshot.brief?.plan.version ||
     zone !== snapshot.timeZone ||
     revision !== bot.revision;
-  const missing =
-    sources.some((s) => !options.some((o) => sameWeekdaySource(o.ref, s))) ||
-    projectIds.some((id) => !projects.some((p) => p.id === id));
+  const { missing, unchanged, canSave } = weekdaySelection({
+    plan,
+    hour,
+    projectIds,
+    sources,
+    projects,
+    options,
+  });
   const names = [
     sources.some((s) => s.kind === "mail") && weekdayAppName("mail"),
     sources.some((s) => s.kind === "calendar") && weekdayAppName("calendar"),
     projectIds.length > 0 && gt("Project activity"),
   ].filter(Boolean);
   const active = plan?.state === "active";
-  const unchanged =
-    active &&
-    hour === plan.hour &&
-    projectIds.length === plan.projectIds.length &&
-    projectIds.every((id) => plan.projectIds.includes(id)) &&
-    sources.length === plan.sources.length &&
-    sources.every((s) => plan.sources.some((ref) => sameWeekdaySource(ref, s)));
   const save = async (input: WeekdayChange) => {
     if (saving || changed) return;
     setSaving(true);
@@ -194,7 +187,7 @@ function Settings({
   function submit() {
     if (!on) return active ? save({ action: "pause", id: bot.id, version: plan.version }) : close();
     if (unchanged) return close();
-    if (!names.length || missing) return;
+    if (!canSave) return;
     return save({
       action: "save",
       id: bot.id,
@@ -352,7 +345,7 @@ function Settings({
             <button
               type="button"
               className="messenger-solid"
-              disabled={saving || changed || (on && (!names.length || missing))}
+              disabled={saving || changed || (on && !canSave)}
               onClick={submit}
             >
               {gt("Save")}
