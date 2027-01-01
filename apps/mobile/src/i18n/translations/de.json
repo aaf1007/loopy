@@ -6398,5 +6398,7 @@
   "935b60ffe9626865": "Beide Gruppen",
   "34c1b1639cc00b1f": "Nur Bots",
   "c81cdfab5a5bd179": "Nur Programmieragenten",
-  "ca6865832489f602": "Chat wechseln · {project} · {title}"
+  "ca6865832489f602": "Chat wechseln · {project} · {title}",
+  "c8bf5f6a3fa462bb": "Deine Projektchats und Suchergebnisse bleiben gleich.",
+  "e9e352dd12710b6e": "Profile oben in Chats nach Typ gruppieren."
 }

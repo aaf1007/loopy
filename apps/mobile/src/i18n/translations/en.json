@@ -6400,5 +6400,7 @@
   "935b60ffe9626865": "Both groups",
   "34c1b1639cc00b1f": "Bots only",
   "c81cdfab5a5bd179": "Coding agents only",
-  "ca6865832489f602": "Switch chats · {project} · {title}"
+  "ca6865832489f602": "Switch chats · {project} · {title}",
+  "c8bf5f6a3fa462bb": "Your project chats and search results stay the same.",
+  "e9e352dd12710b6e": "Group profiles at the top of Chats by type."
 }

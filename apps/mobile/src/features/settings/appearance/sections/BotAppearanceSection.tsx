@@ -21,9 +21,13 @@ export function BotAppearanceSection() {
     ["agents", gt("Coding agents only")],
   ] as const;
   return (
-    <SettingsSection title={gt("Bots and coding agents")}>
+    <SettingsSection
+      title={gt("Bots and coding agents")}
+      footer={gt("Your project chats and search results stay the same.")}
+    >
       <SettingsSwitchRow
         label={gt("Separate bots and coding agents")}
+        subtitle={gt("Group profiles at the top of Chats by type.")}
         value={separate}
         disabled={display === null}
         onValueChange={(on) => {

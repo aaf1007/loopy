@@ -6392,5 +6392,7 @@
   "935b60ffe9626865": "Les deux groupes",
   "34c1b1639cc00b1f": "Bots uniquement",
   "c81cdfab5a5bd179": "Agents de développement uniquement",
-  "ca6865832489f602": "Changer de discussion · {project} · {title}"
+  "ca6865832489f602": "Changer de discussion · {project} · {title}",
+  "c8bf5f6a3fa462bb": "Les discussions de vos projets et les résultats de recherche restent inchangés.",
+  "e9e352dd12710b6e": "Regroupez les profils par type en haut des discussions."
 }

@@ -6392,5 +6392,7 @@
   "935b60ffe9626865": "Ambos os grupos",
   "34c1b1639cc00b1f": "Somente bots",
   "c81cdfab5a5bd179": "Somente agentes de programação",
-  "ca6865832489f602": "Alternar conversas · {project} · {title}"
+  "ca6865832489f602": "Alternar conversas · {project} · {title}",
+  "c8bf5f6a3fa462bb": "As conversas dos projetos e os resultados da busca permanecem iguais.",
+  "e9e352dd12710b6e": "Agrupe por tipo os perfis no topo de Conversas."
 }

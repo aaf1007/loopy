@@ -6392,5 +6392,7 @@
   "935b60ffe9626865": "Ambos grupos",
   "34c1b1639cc00b1f": "Solo bots",
   "c81cdfab5a5bd179": "Solo agentes de programación",
-  "ca6865832489f602": "Cambiar de chat · {project} · {title}"
+  "ca6865832489f602": "Cambiar de chat · {project} · {title}",
+  "c8bf5f6a3fa462bb": "Tus chats de proyecto y los resultados de búsqueda no cambian.",
+  "e9e352dd12710b6e": "Agrupa por tipo los perfiles de la parte superior de Chats."
 }
