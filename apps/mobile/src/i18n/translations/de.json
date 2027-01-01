@@ -6445,5 +6445,7 @@
   "ee25ee2babbb31dd": "Nur diese Nachricht geht an {chat}. Die Arbeit wird dadurch weder neu gestartet noch geändert.",
   "6b26e0d70f47917c": "Nachricht",
   "65a896b402c595aa": "Nachricht konnte nicht geteilt werden.",
-  "0d2ba311874f9150": "Nachricht teilen"
+  "0d2ba311874f9150": "Nachricht teilen",
+  "c207b6cc6f4544a7": "Geteilt von {name} · von dir bearbeitet",
+  "5c81f6df6b37e4f4": "Geteilt von {name}"
 }

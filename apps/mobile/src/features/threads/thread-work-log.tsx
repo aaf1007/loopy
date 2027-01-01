@@ -1,5 +1,6 @@
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
+import { SharedReply } from "../bots/SharedReply";
 import { BotSessionNotice } from "./BotSessionNotice";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -521,6 +522,11 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
   }
 
   const item = props.activities[0]?.projectedItem.item;
+  if (item?.type === "system_notice" && item.sideShare) {
+    return (
+      <SharedReply environmentId={props.environmentId} notice={item} source={item.sideShare} />
+    );
+  }
   if (item?.type === "system_notice" && item.botHandoff) {
     const rowId = props.activities[0]!.id;
     return (
