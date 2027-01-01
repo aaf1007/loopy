@@ -1779,12 +1779,21 @@ function privateTeam() {
   return { lead, member, subagents };
 }
 
-it.each([false, true])(
-  "keeps the work visible with side chat support set to %s",
-  async (supported) => {
+it.each(["old host", "current host", "different lead", "different project"])(
+  "opens the saved assignment and checks side chat support on a %s",
+  async (scenario) => {
     const { lead, member, subagents } = privateTeam();
     const runId = projectWork.runs[0]!.id;
-    const completed = { ...subagents[0]!, runId, status: "completed" as const };
+    const task = subagents[scenario === "different lead" ? 1 : 0]!;
+    const completed = {
+      ...task,
+      runId,
+      status: "completed" as const,
+      ...(scenario === "different project" && {
+        botAssignment: { ...task.botAssignment!, projectId: ProjectId.make("elsewhere") },
+      }),
+    };
+    const supported = scenario === "current host";
     const item = {
       ...assistantItem(projectWork.id, runId, "assignment", 2, ""),
       type: "subagent" as const,
@@ -1803,7 +1812,7 @@ it.each([false, true])(
         bots: { bots: [lead], connectors: [], teammates: [member] },
         botProjectChats: true,
         botTeams: true,
-        botSideChats: supported,
+        botSideChats: scenario !== "old host",
       },
     );
     await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
@@ -1814,7 +1823,7 @@ it.each([false, true])(
     else await expect.element(shortcut).not.toBeInTheDocument();
     await summary.click();
     await expect
-      .element(page.getByRole("button", { name: /^Scout · Write a regression test/ }))
+      .element(page.getByRole("button", { name: `Scout · ${task.title} · Finished` }))
       .toBeEnabled();
     const chat = page.getByRole("button", { name: /^Open side chat · Scout/ });
     if (supported) await expect.element(chat).toBeVisible();

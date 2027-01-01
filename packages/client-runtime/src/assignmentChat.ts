@@ -13,6 +13,7 @@ import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import * as Schema from "effect/Schema";
 import { msg, mFallback } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
+import type { EnvironmentThreadShell } from "./state/models.ts";
 import { subagentCardDetail, subagentDetailPreview } from "./state/subagentDisplay.ts";
 
 type AssignmentTask = Pick<
@@ -25,6 +26,24 @@ export function assignmentTarget(task: AssignmentTask): AssignmentChat | undefin
   if (!childThreadId || !runId || !assignment || task.origin !== "app_owned" || task.remoteChild)
     return;
   return { threadId, taskId: task.id, childThreadId, runId, assignment };
+}
+
+export function assignmentInChat(
+  task: AssignmentTask,
+  parent:
+    | Pick<EnvironmentThreadShell, "id" | "projectId" | "bot" | "botAssignment">
+    | null
+    | undefined,
+) {
+  if (!parent?.bot || parent.bot.leadId || parent.botAssignment) return;
+  const target = assignmentTarget(task);
+  if (
+    target &&
+    target.threadId === parent.id &&
+    target.assignment.projectId === parent.projectId &&
+    target.assignment.lead.id === parent.bot.id
+  )
+    return target;
 }
 
 export function assignmentText(prompt: string) {

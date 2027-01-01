@@ -1,4 +1,3 @@
-import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   AuthOrchestrationOperateScope,
@@ -17,7 +16,7 @@ import {
 import { use, useState } from "react";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
 import { SideDirectory, useAssignmentStatus } from "./SideDirectory";
-import { useSideAccess, useChatPanel, useOpenAssignment, closeChatPanel } from "./chatDock";
+import { useAssignmentActions, useChatPanel, closeChatPanel } from "./chatDock";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -40,7 +39,7 @@ export function TeamWork({
   const status = useAssignmentStatus();
   const { environmentId } = parentRef;
   const { data, manage } = useBots(environmentId, true);
-  const sideAccess = useSideAccess(environmentId);
+  const { chatTarget, open: chat } = useAssignmentActions(parentRef);
   const [listing, setListing] = useState(false);
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn);
   const canStop = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -61,12 +60,7 @@ export function TeamWork({
     const face = data?.teammates?.find(
       (item) => item.id === member?.id && item.membership.leadId === assignment?.lead.id,
     );
-    const target =
-      canOpen &&
-      manage &&
-      sideAccess &&
-      agent.threadId === parentRef.threadId &&
-      assignmentTarget(agent);
+    const target = canOpen && manage && chatTarget(agent);
     return {
       canChat: !!target,
       restart:
@@ -84,7 +78,6 @@ export function TeamWork({
   const stopped = !active.length && agents.some((agent) => agent.botPause);
   const panel = useChatPanel(parentRef);
   const selected = panel?.kind === "side" ? panel.target.taskId : null;
-  const chat = useOpenAssignment(parentRef);
   async function stop(tasks: readonly OrchestrationV2Subagent[]) {
     if (!canStop || pending) return;
     setStopping(true);

@@ -48,7 +48,7 @@ vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => ({
     environment: { capabilities: { botSideChats: state.supported } },
   }),
-  useQuietThreadShell: () => ({ bot: { id: "bolt" }, projectId: "cue" }),
+  useQuietThreadShell: () => ({ id: "parent", bot: { id: "bolt" }, projectId: "cue" }),
 }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ isPending: true }) }));
 vi.mock("../../state/server", () => ({
@@ -132,6 +132,15 @@ it("distinguishes the same worker’s assignments and disables offline chat entr
     renderToStaticMarkup(
       <SideChatButton environmentId={environmentId} task={{ ...task, title }} />,
     );
+  const elsewhere = { ...task.botAssignment, projectId: ProjectId.make("elsewhere") };
+  expect(
+    renderToStaticMarkup(
+      <SideChatButton
+        environmentId={environmentId}
+        task={{ ...task, title: "Wrong project", botAssignment: elsewhere }}
+      />,
+    ),
+  ).toBe("");
   expect(entry("First check")).toContain("Side chat with Scout · First check");
   expect(entry("Follow-up")).toContain("Side chat with Scout · Follow-up");
   state.live = false;

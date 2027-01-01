@@ -1,4 +1,4 @@
-import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
+import { assignmentInChat } from "@t3tools/client-runtime/assignment-chat";
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -4603,15 +4603,11 @@ export default function ChatView(props: ChatViewProps) {
                                         ...(messengerAgent &&
                                           offerReview && { review: openLatestReview }),
                                         ...(messengerAgent &&
-                                          serverProjection?.subagents.some((agent) => {
-                                            const target = assignmentTarget(agent);
-                                            return (
-                                              target &&
-                                              target.threadId === activeThreadId &&
-                                              target.assignment.lead.id === messengerAgent.id &&
-                                              target.assignment.projectId === activeProject?.id
-                                            );
-                                          }) && { hasAssignments: true }),
+                                          serverThreadShell?.bot?.id === messengerAgent.id &&
+                                          serverThreadShell.projectId === activeProject?.id &&
+                                          serverProjection?.subagents.some((agent) =>
+                                            assignmentInChat(agent, serverThreadShell),
+                                          ) && { hasAssignments: true }),
                                         ...(canContinueFresh && { continueFresh: openFresh }),
                                         offerFix:
                                           !!projectTools &&

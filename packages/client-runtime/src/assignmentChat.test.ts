@@ -10,6 +10,7 @@ import {
 import { expect, it } from "vite-plus/test";
 import {
   assignmentFollowUp,
+  assignmentInChat,
   assignmentResult,
   sideExchangeStatus,
   sideReplyText,
@@ -50,6 +51,25 @@ it("only addresses a run with an assigned local child on its owning host", () =>
   expect(assignmentTarget({ ...task, runId: null })).toBeUndefined();
   const { botAssignment: _, ...unassigned } = task;
   expect(assignmentTarget(unassigned)).toBeUndefined();
+});
+
+it("keeps assignment chats with the owning lead, thread and project across profile edits", () => {
+  const { projectId, lead } = task.botAssignment;
+  const parent = {
+    id: task.threadId,
+    projectId,
+    bot: { ...lead, projectId, home: false, revision: 3 },
+  };
+  expect(assignmentInChat(task, parent)).toEqual(target);
+  for (const other of [
+    null,
+    { ...parent, id: ThreadId.make("unrelated") },
+    { ...parent, projectId: ProjectId.make("elsewhere") },
+    { ...parent, bot: { ...parent.bot, id: "someone-else" } },
+    { ...parent, bot: { ...parent.bot, leadId: "another-lead" } },
+    { ...parent, botAssignment: task.botAssignment },
+  ])
+    expect(assignmentInChat(task, other)).toBeUndefined();
 });
 
 it("previews one accessible result without substituting stale progress or echoing a reply", () => {

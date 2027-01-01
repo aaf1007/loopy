@@ -1,4 +1,4 @@
-import { assignmentTarget, assignmentText } from "@t3tools/client-runtime/assignment-chat";
+import { assignmentInChat, assignmentText } from "@t3tools/client-runtime/assignment-chat";
 import { useAtomValue } from "@effect/atom-react";
 import {
   assignmentChatKey,
@@ -128,13 +128,8 @@ export function SideDirectory({
   const groups = new Map<string, Entry[]>();
   for (const task of state?.subagents ?? []) {
     if (!lead || task.threadId !== parent.threadId || (group && !group.includes(task.id))) continue;
-    const target = assignmentTarget(task);
-    if (
-      !target ||
-      target.assignment.lead.id !== lead.id ||
-      target.assignment.projectId !== chat?.projectId
-    )
-      continue;
+    const target = assignmentInChat(task, chat);
+    if (!target) continue;
     const entries = groups.get(target.runId) ?? [];
     entries.push({ task, target });
     groups.set(target.runId, entries);

@@ -1,4 +1,4 @@
-import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
+import { assignmentInChat } from "@t3tools/client-runtime/assignment-chat";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
@@ -18,6 +18,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { isStrayEscape } from "~/lib/escapeKey";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useMessengerShell } from "../ui/sidebar";
+import { useQuietThreadShell } from "~/state/entities";
 import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -69,17 +70,24 @@ export function useSideAccess(environmentId: EnvironmentId) {
   );
 }
 
-export function useOpenAssignment(thread: ScopedThreadRef) {
+export function useAssignmentActions(thread: ScopedThreadRef) {
   const access = useSideAccess(thread.environmentId);
-  return (task: OrchestrationV2Subagent) => {
+  const parent = useQuietThreadShell(access ? thread : null);
+  const chatTarget = (task: OrchestrationV2Subagent) => assignmentInChat(task, parent);
+  function open(task: OrchestrationV2Subagent) {
     if (!task.childThreadId || task.threadId !== thread.threadId) return;
-    const target = assignmentTarget(task);
-    if (!access || !target) {
+    const target = chatTarget(task);
+    if (!target) {
       useRightPanelStore.getState().openThread(thread, task.childThreadId);
       return;
     }
     showChatPanel(thread, { kind: "side", leadId: target.assignment.lead.id, target });
-  };
+  }
+  return { open, chatTarget };
+}
+
+export function useOpenAssignment(thread: ScopedThreadRef) {
+  return useAssignmentActions(thread).open;
 }
 
 type ChatPanel =

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
   assignmentFollowUp,
+  assignmentInChat,
   assignmentResult,
   assignmentTarget,
   assignmentText,
@@ -67,7 +68,10 @@ export function SideChatButton({
   const gt = useGT();
   const navigation = useNavigation();
   const { available, live } = useSideAccess(environmentId);
-  const target = assignmentTarget(task);
+  const parent = useQuietThreadShell(
+    available ? scopeThreadRef(environmentId, task.threadId) : null,
+  );
+  const target = assignmentInChat(task, parent);
   if (!available || !target) return null;
   const name = target.assignment.member?.name ?? gt("Subagent");
   return (
@@ -103,17 +107,8 @@ export function MobileSideChatSheet({ route: { params } }: StaticScreenProps<Sid
   const task = useAtomValue(environmentThreadDetails.threadAtom(ref), (detail) =>
     detail?.projection.subagents.find((agent) => agent.id === taskId),
   );
-  const link = task && assignmentTarget(task);
-  const target =
-    available &&
-    live &&
-    link &&
-    link.threadId === threadId &&
-    parent?.projectId === link.assignment.projectId &&
-    parent.bot?.id === link.assignment.lead.id &&
-    assignmentChatKey(link) === assignmentKey
-      ? link
-      : null;
+  const link = available && live && task && assignmentInChat(task, parent);
+  const target = link && assignmentChatKey(link) === assignmentKey ? link : null;
   const feed = useEnvironmentQuery(
     target ? serverEnvironment.botsSideFeed({ environmentId, input: target }) : null,
   );
