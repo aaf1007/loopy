@@ -6,7 +6,10 @@ import {
   type BriefAppsInput,
   type GmailMessage,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -108,6 +111,74 @@ it.effect.each(["mail", "calendar"] as const)(
       assert.strictEqual((yield* Effect.flip(apps.read(request))).code, "denied");
       assert.strictEqual(host.calls.length, count);
     }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "shares a failed sign-in check without changing grants or revealing the replacement account",
+  () =>
+    Effect.gen(function* () {
+      const host = googleHost();
+      const { service, reader, connect } = yield* setup(host);
+      const before = yield* connect;
+      const [mail, calendar] = before.sources;
+      const subscribed = yield* Deferred.make<void>();
+      const feed = yield* reader.changes.pipe(
+        Stream.tap(() => Deferred.succeed(subscribed, undefined)),
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+      yield* Deferred.await(subscribed);
+      host.profile = omar;
+      yield* service.manage({ action: "check", kind: "mail" });
+      const changed = yield* reader.access;
+      assert.deepEqual(yield* Fiber.join(feed), [before, changed]);
+      assert.deepEqual(changed.google?.checks, [{ key: mail!.key, denied: true }]);
+      assert.strictEqual(changed.google?.version, before.google?.version);
+      assert.deepEqual(changed.sources, before.sources);
+      assert.isFalse(JSON.stringify(changed).includes(omar.email));
+      host.calendarIssue = "denied";
+      yield* service.manage({ action: "check", kind: "calendar" });
+      assert.lengthOf((yield* reader.access).google!.checks!, 2);
+      host.profile = maya;
+      yield* service.manage({ action: "check", kind: "mail" });
+      const remaining = (yield* reader.access).google!.checks!;
+      assert.deepEqual(
+        remaining.find((entry) => entry.key === calendar!.key),
+        { key: calendar!.key, denied: true },
+      );
+      assert.deepEqual(
+        remaining.find((entry) => entry.key === mail!.key),
+        {
+          key: mail!.key,
+          denied: false,
+          mail: { saveDraft: false, send: false },
+        },
+      );
+      yield* service.manage({ action: "disconnect", key: calendar!.key });
+      assert.lengthOf((yield* reader.access).google!.checks!, 1);
+      const restarted = yield* GoogleBrief.makeWith(host.open);
+      assert.deepEqual((yield* restarted.access).sources, [mail!]);
+      assert.deepEqual((yield* restarted.access).checks, []);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("propagates sign-in failures found during a brief and clears them after recovery", () =>
+  Effect.gen(function* () {
+    const host = googleHost();
+    const { reader, apps, connect, input } = yield* setup(host);
+    const before = yield* connect;
+    const key = before.sources.find((source) => source.kind === "calendar")!.key;
+    host.calendarIssue = "denied";
+    yield* apps.read(input(before));
+    const check = Effect.map(reader.access, (access) =>
+      access.google?.checks?.find((item) => item.key === key),
+    );
+    assert.deepEqual(yield* check, { key, denied: true });
+    host.calendarIssue = null;
+    yield* apps.read(input(before));
+    assert.deepEqual(yield* check, { key, denied: false });
+  }).pipe(Effect.provide(layer)),
 );
 
 it.effect("does not turn host sign-in into permission for every bot", () =>

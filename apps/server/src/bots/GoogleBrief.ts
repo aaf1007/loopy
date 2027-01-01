@@ -8,9 +8,11 @@ import {
   ProviderDriverKind,
   type BriefGoogleAccount,
   type BriefGoogleInput,
+  type BriefGoogleCheck,
 } from "@t3tools/contracts";
 import type { GoogleAppConnection } from "@t3tools/provider-core/server/driver";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -74,21 +76,55 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
     ),
     Effect.orElseSucceed(() => ({ ...none, unavailable: true })),
   );
-  const state = yield* SubscriptionRef.make(saved);
+  const state = yield* SubscriptionRef.make({
+    ...saved,
+    checks: [] as readonly BriefGoogleCheck[],
+  });
   const access = SubscriptionRef.get(state);
-  const session = (authorize: Effect.Effect<void, BotError>) =>
-    GoogleReader.makeSession(open, (ref) =>
-      authorize.pipe(
-        Effect.mapError(() => "denied" as const),
-        Effect.andThen(access),
-        Effect.flatMap(({ sources }) => {
-          const source = sources.find(
-            (item) => item.key === ref.key && item.revision === ref.revision,
-          );
-          return source ? Effect.succeed(source) : Effect.fail("denied" as const);
-        }),
-      ),
+  const observe =
+    (version: string): GoogleReader.ObserveProfile =>
+    (kind, profile) =>
+      SubscriptionRef.update(state, (current) => {
+        if (current.version !== version) return current;
+        const source = current.sources.find((source) => source.kind === kind);
+        if (!source) return current;
+        const key = source.key;
+        const denied = profile?.key !== key;
+        const check = {
+          key,
+          denied,
+          ...(kind === "mail" &&
+            !denied && {
+              mail: profile.available ?? { saveDraft: false, send: false },
+            }),
+        };
+        const previous = current.checks.find((item) => item.key === key);
+        if (Equal.equals(previous, check)) return current;
+        return {
+          ...current,
+          checks: [...current.checks.filter((item) => item.key !== key), check],
+        };
+      });
+  const session = Effect.fn("GoogleBrief.openSession")(function* (
+    authorize: Effect.Effect<void, BotError>,
+  ) {
+    const { version } = yield* access;
+    return yield* GoogleReader.makeSession(
+      open,
+      (ref) =>
+        authorize.pipe(
+          Effect.mapError(() => "denied" as const),
+          Effect.andThen(access),
+          Effect.flatMap(({ sources }) => {
+            const source = sources.find(
+              (item) => item.key === ref.key && item.revision === ref.revision,
+            );
+            return source ? Effect.succeed(source) : Effect.fail("denied" as const);
+          }),
+        ),
+      observe(version),
     ).pipe(Effect.provideService(Digest.Digest, digest));
+  });
   const check = Effect.fn("GoogleBrief.check")(function* (
     selected: readonly BriefSource["kind"][],
   ) {
@@ -124,7 +160,11 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
         Effect.flatMap((value) => store.set(STORE, new TextEncoder().encode(value))),
         Effect.mapError(unsaved),
       );
-      yield* SubscriptionRef.set(state, { ...next, unavailable: false });
+      yield* SubscriptionRef.update(state, ({ checks }) => ({
+        ...next,
+        unavailable: false,
+        checks: checks.filter((item) => next.sources.some((source) => source.key === item.key)),
+      }));
     },
     Effect.uninterruptible,
     writes.withPermits(1),
@@ -242,8 +282,10 @@ export const makeWith = Effect.fn("GoogleBrief.makeWith")(function* (
     const connection = yield* open.pipe(Effect.mapError(changed));
     const writer = connection.mail;
     if (!writer?.available[message.operation]) return yield* changed();
-    const { identify } = yield* GoogleReader.makeSession(Effect.succeed(connection), () =>
-      Effect.fail("denied"),
+    const { identify } = yield* GoogleReader.makeSession(
+      Effect.succeed(connection),
+      () => Effect.fail("denied"),
+      observe(input.envelope.version),
     ).pipe(Effect.provideService(Digest.Digest, digest));
     const checkAccount = identify("mail").pipe(
       Effect.mapError(changed),
@@ -299,7 +341,7 @@ export const withGoogle = (base: BriefReader, google: Service): BriefReader => {
   const access = Effect.zipWith(base.access, google.access, (sample, live) => ({
     ...sample,
     sources: [...sample.sources, ...live.sources],
-    google: { version: live.version, unavailable: live.unavailable },
+    google: { version: live.version, unavailable: live.unavailable, checks: live.checks },
   }));
   return {
     ...base,
@@ -310,7 +352,8 @@ export const withGoogle = (base: BriefReader, google: Service): BriefReader => {
         (a, b) =>
           a.version === b.version &&
           a.unavailable === b.unavailable &&
-          a.google.version === b.google.version,
+          a.google.version === b.google.version &&
+          a.google.checks === b.google.checks,
       ),
     ),
     session: Effect.fn("GoogleBrief.session")(function* (authorize: Effect.Effect<void, BotError>) {

@@ -1,4 +1,9 @@
-import { BriefEntry, type BriefSource, type BriefSourceRef } from "@t3tools/contracts";
+import {
+  BriefEntry,
+  type BriefSource,
+  type BriefSourceRef,
+  type GmailPermissions,
+} from "@t3tools/contracts";
 import type { GoogleAppConnection, GoogleAppReader } from "@t3tools/provider-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -112,9 +117,15 @@ function eventTimes(
   return end >= start ? { start, end, allDay } : null;
 }
 
+export type ObserveProfile = (
+  kind: BriefSource["kind"],
+  profile: { key: string; available?: GmailPermissions } | null,
+) => Effect.Effect<void>;
+
 export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
   open: Effect.Effect<GoogleAppConnection, BriefReadIssue, Scope.Scope>,
   find: (ref: BriefSourceRef) => Effect.Effect<BriefSource, BriefReadIssue>,
+  observe: ObserveProfile = () => Effect.void,
 ) {
   const digest = yield* Digest.Digest;
   const scope = yield* Effect.scope;
@@ -126,7 +137,7 @@ export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
   const pages = new Map<string, string>();
   const seen = new Map<string, BriefEntry>();
 
-  const identify = Effect.fn("GoogleReader.identify")(function* (kind: BriefSource["kind"]) {
+  const lookup = Effect.fn("GoogleReader.identify")(function* (kind: BriefSource["kind"]) {
     const read = yield* connect;
     const reply = yield* read(
       kind === "mail" ? "gmail.get_profile" : "google_calendar.get_profile",
@@ -144,6 +155,11 @@ export const makeSession = Effect.fn("GoogleReader.makeSession")(function* (
       ...(kind === "mail" && read.mail && { available: read.mail.available }),
     };
   });
+  const identify = (kind: BriefSource["kind"]) =>
+    lookup(kind).pipe(
+      Effect.tap((profile) => observe(kind, profile)),
+      Effect.tapError((issue) => (issue === "denied" ? observe(kind, null) : Effect.void)),
+    );
   const verified = Effect.fn("GoogleReader.verified")(function* <A>(
     ref: BriefSourceRef,
     work: (read: GoogleAppReader, source: BriefSource) => Effect.Effect<A, BriefReadIssue>,

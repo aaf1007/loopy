@@ -55,12 +55,26 @@ export const BriefSource = Schema.Struct({
 });
 export type BriefSource = typeof BriefSource.Type;
 
+/** A host observation about a saved account. It can narrow a grant, never authorize a call. */
+export const BriefGoogleCheck = Schema.Struct({
+  key,
+  denied: Schema.Boolean,
+  mail: Schema.optionalKey(GmailPermissions),
+});
+export type BriefGoogleCheck = typeof BriefGoogleCheck.Type;
+
 export const BriefAccess = Schema.Struct({
   sources: Schema.Array(BriefSource),
   version: label,
   unavailable: Schema.Boolean,
   /** Separate from `version`, which a morning review compares with its own sources. */
-  google: Schema.optionalKey(Schema.Struct({ version: label, unavailable: Schema.Boolean })),
+  google: Schema.optionalKey(
+    Schema.Struct({
+      version: label,
+      unavailable: Schema.Boolean,
+      checks: Schema.optionalKey(Schema.Array(BriefGoogleCheck).check(Schema.isMaxLength(2))),
+    }),
+  ),
 });
 export type BriefAccess = typeof BriefAccess.Type;
 const BotAccess = Schema.Struct({ ...scope, version: label });
