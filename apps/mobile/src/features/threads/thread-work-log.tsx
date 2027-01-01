@@ -1,5 +1,6 @@
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
+import { BotSessionNotice } from "./BotSessionNotice";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { CreatedThreadSummary } from "./BotProjectThreadCard";
@@ -520,6 +521,17 @@ export function ThreadWorkLog(props: ThreadWorkLogProps) {
   }
 
   const item = props.activities[0]?.projectedItem.item;
+  if (item?.type === "system_notice" && item.botHandoff) {
+    const rowId = props.activities[0]!.id;
+    return (
+      <BotSessionNotice
+        environmentId={props.environmentId}
+        brief={item.botHandoff}
+        expanded={props.expandedRows[rowId] ?? false}
+        onToggle={() => props.onToggleRow(rowId, props.anchorKey)}
+      />
+    );
+  }
   if (item?.type === "proposed_plan") {
     return (
       <ProposedPlanCard

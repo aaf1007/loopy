@@ -6407,5 +6407,21 @@
   "3e37bf59864846ca": "Continue chatting",
   "cb9e98870179d6e0": "Coding agent",
   "8a7432faf27d731e": "Start a conversation",
-  "3e26c34aad969b6a": "New chat with {name}"
+  "3e26c34aad969b6a": "New chat with {name}",
+  "75b708138aa98270": "Fresh session · Automatic",
+  "c47ed994962cf634": "Fresh session · Manual",
+  "9bff6a9bddb761b6": "Check the assignments together before reporting back.",
+  "4bac4961b31df0b1": "Leave the changes ready for review.",
+  "ae738f204599a8ad": "Wait for the stopped work to be resumed.",
+  "93d16bfb44dd9f30": "Wait for the next request.",
+  "d83cace50e3e192e": "Request",
+  "4c1d398ba00992a9": "Shared",
+  "4316e11fa1b5031e": "Finished · {task}",
+  "04e11eaa262fffa2": "Paused · {task}",
+  "3ecd61da62498632": "Was working on “{task}”",
+  "37f9ff436def6989": "Result",
+  "42cce71308122e86": "Tests",
+  "621e91705ae1e354": "{count} passed",
+  "7f8cb8174c6d288f": "Next",
+  "145ac96c90bd04d3": "Drafts and unshared side messages stayed private."
 }

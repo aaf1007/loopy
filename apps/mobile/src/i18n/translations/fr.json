@@ -6399,5 +6399,21 @@
   "3e37bf59864846ca": "Poursuivre la discussion",
   "cb9e98870179d6e0": "Agent de programmation",
   "8a7432faf27d731e": "Démarrer une conversation",
-  "3e26c34aad969b6a": "Nouvelle discussion avec {name}"
+  "3e26c34aad969b6a": "Nouvelle discussion avec {name}",
+  "75b708138aa98270": "Nouvelle session · Automatique",
+  "c47ed994962cf634": "Nouvelle session · Manuelle",
+  "9bff6a9bddb761b6": "Vérifiez les tâches ensemble avant de répondre.",
+  "4bac4961b31df0b1": "Préparez les modifications pour la révision.",
+  "ae738f204599a8ad": "Attendez la reprise du travail interrompu.",
+  "93d16bfb44dd9f30": "Attendez la prochaine demande.",
+  "d83cace50e3e192e": "Demande",
+  "4c1d398ba00992a9": "Partagé",
+  "4316e11fa1b5031e": "Terminé · {task}",
+  "04e11eaa262fffa2": "En pause · {task}",
+  "3ecd61da62498632": "Travaillait sur « {task} »",
+  "37f9ff436def6989": "Résultat",
+  "42cce71308122e86": "Tests",
+  "621e91705ae1e354": "{count} réussis",
+  "7f8cb8174c6d288f": "Suivant",
+  "145ac96c90bd04d3": "Les brouillons et les messages annexes non partagés sont restés privés."
 }

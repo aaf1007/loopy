@@ -6399,5 +6399,21 @@
   "3e37bf59864846ca": "Seguir conversando",
   "cb9e98870179d6e0": "Agente de programación",
   "8a7432faf27d731e": "Iniciar una conversación",
-  "3e26c34aad969b6a": "Nuevo chat con {name}"
+  "3e26c34aad969b6a": "Nuevo chat con {name}",
+  "75b708138aa98270": "Sesión nueva · Automática",
+  "c47ed994962cf634": "Sesión nueva · Manual",
+  "9bff6a9bddb761b6": "Verifica las tareas en conjunto antes de responder.",
+  "4bac4961b31df0b1": "Deja los cambios listos para revisión.",
+  "ae738f204599a8ad": "Espera a que se reanude el trabajo detenido.",
+  "93d16bfb44dd9f30": "Espera la siguiente solicitud.",
+  "d83cace50e3e192e": "Solicitud",
+  "4c1d398ba00992a9": "Compartido",
+  "4316e11fa1b5031e": "Terminada · {task}",
+  "04e11eaa262fffa2": "En pausa · {task}",
+  "3ecd61da62498632": "Estaba trabajando en «{task}»",
+  "37f9ff436def6989": "Resultado",
+  "42cce71308122e86": "Pruebas",
+  "621e91705ae1e354": "{count} superadas",
+  "7f8cb8174c6d288f": "Siguiente",
+  "145ac96c90bd04d3": "Los borradores y los mensajes secundarios sin compartir se mantuvieron privados."
 }

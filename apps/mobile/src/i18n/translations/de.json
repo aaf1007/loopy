@@ -6405,5 +6405,21 @@
   "3e37bf59864846ca": "Weiterchatten",
   "cb9e98870179d6e0": "Programmieragent",
   "8a7432faf27d731e": "Unterhaltung beginnen",
-  "3e26c34aad969b6a": "Neuer Chat mit {name}"
+  "3e26c34aad969b6a": "Neuer Chat mit {name}",
+  "75b708138aa98270": "Neue Sitzung · Automatisch",
+  "c47ed994962cf634": "Neue Sitzung · Manuell",
+  "9bff6a9bddb761b6": "Prüfe alle Aufgaben zusammen, bevor du berichtest.",
+  "4bac4961b31df0b1": "Halte die Änderungen zur Prüfung bereit.",
+  "ae738f204599a8ad": "Warte, bis die angehaltene Arbeit fortgesetzt wird.",
+  "93d16bfb44dd9f30": "Warte auf die nächste Anfrage.",
+  "d83cace50e3e192e": "Anfrage",
+  "4c1d398ba00992a9": "Geteilt",
+  "4316e11fa1b5031e": "Erledigt · {task}",
+  "04e11eaa262fffa2": "Pausiert · {task}",
+  "3ecd61da62498632": "Arbeitete an „{task}“",
+  "37f9ff436def6989": "Ergebnis",
+  "42cce71308122e86": "Tests",
+  "621e91705ae1e354": "{count} bestanden",
+  "7f8cb8174c6d288f": "Weiter",
+  "145ac96c90bd04d3": "Entwürfe und nicht geteilte Nebennachrichten blieben privat."
 }

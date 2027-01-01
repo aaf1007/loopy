@@ -4322,7 +4322,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
   };
 
-  const handleItemSizeChanged = () => {
+  const openingSession = useRef<string | null>(null);
+  const handleItemSizeChanged = ({ itemKey, index }: { itemKey: string; index: number }) => {
+    if (openingSession.current === itemKey) {
+      openingSession.current = null;
+      void listRef.current?.scrollToIndex({
+        index,
+        viewPosition: 0,
+        viewOffset: anchorTopInset + 12,
+        animated: false,
+      });
+    }
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
@@ -4358,7 +4368,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
 
   // Lone rows share their group's disclosure state so opened details survive a second call joining.
   const onToggleWorkRow = (rowId: string, anchorKey?: string, groupId?: string) => {
-    preserveDisclosurePosition(anchorKey ?? null);
+    const index = anchorKey ? listRef.current?.getState().indexByKey(anchorKey) : undefined;
+    const entry = index !== undefined ? groupedFeed[index] : undefined;
+    const item = entry?.type === "activity-group" ? entry.activities[0]?.projectedItem.item : null;
+    if (!expandedWorkRows[rowId] && item?.type === "system_notice" && item.botHandoff) {
+      openingSession.current = anchorKey ?? null;
+    } else {
+      openingSession.current = null;
+      preserveDisclosurePosition(anchorKey ?? null);
+    }
     setInteractionState((current) => {
       const expanded = !(current.expandedWorkRows[rowId] ?? false);
       return {
