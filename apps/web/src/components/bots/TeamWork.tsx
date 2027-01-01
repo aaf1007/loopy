@@ -62,9 +62,17 @@ export function TeamWork({
       (item) => item.id === member?.id && item.membership.leadId === assignment?.lead.id,
     );
     const target =
-      allowed && sideAccess && face?.enabled && agent.botPause && assignmentTarget(agent);
+      canOpen &&
+      manage &&
+      sideAccess &&
+      agent.threadId === parentRef.threadId &&
+      assignmentTarget(agent);
     return {
-      restart: target && agent.botPause ? { target, pausedRunId: agent.botPause.runId } : null,
+      canChat: !!target,
+      restart:
+        allowed && face?.enabled && target && agent.botPause
+          ? { target, pausedRunId: agent.botPause.runId }
+          : null,
       agent,
       avatar: face ?? "Sunny",
       name: member?.name ?? gt("Subagent"),
@@ -95,8 +103,7 @@ export function TeamWork({
 
   const following = agents.some((agent) => agent.id === selected);
   if (done && !(expanded ?? following)) {
-    const canList =
-      canOpen && manage && sideAccess && agents.every((agent) => !!assignmentTarget(agent));
+    const canList = participants.every(({ canChat }) => canChat);
     return (
       <div
         data-team-work="finished"
@@ -120,16 +127,14 @@ export function TeamWork({
           )}
           <ChevronDownIcon size={13} />
         </button>
-        {canOpen && (
+        {canList && (
           <button
             type="button"
             className="team-work-fold"
             onClick={() =>
-              participants.length === 1 && participants[0]?.child
+              participants.length === 1 && participants[0]
                 ? chat(participants[0].agent)
-                : canList
-                  ? setListing(true)
-                  : setExpanded(true)
+                : setListing(true)
             }
           >
             <MessagesSquareIcon size={14} />
@@ -175,7 +180,7 @@ export function TeamWork({
           )
         )}
       </div>
-      {participants.map(({ agent, name, avatar, child, task, restart }) => {
+      {participants.map(({ agent, name, avatar, child, canChat, task, restart }) => {
         const running = isActiveSubagentStatus(agent.status);
         const finished = agent.status === "completed";
         return (
@@ -199,7 +204,7 @@ export function TeamWork({
             pending={pending}
             open={child ? () => open(child) : undefined}
             chat={
-              child
+              canChat
                 ? {
                     selected: selected === agent.id,
                     toggle: () => (selected === agent.id ? closeChatPanel() : chat(agent)),

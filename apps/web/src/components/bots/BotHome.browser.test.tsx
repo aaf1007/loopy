@@ -1730,7 +1730,7 @@ it("opens the agent profile beside its project and flags stale connector grants"
   expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${projectWork.id}`);
 });
 
-it("keeps a private team beside its chat and covers only the narrow layout", async () => {
+function privateTeam() {
   const lead = { ...scout(null), kind: "coding" as const, name: "Bolt" };
   const member = {
     ...lead,
@@ -1776,6 +1776,54 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     assignment("Other lead work", member.id, member.id),
     assignment("Other Scout work", lead.id, lead.id),
   ];
+  return { lead, member, subagents };
+}
+
+it.each([false, true])(
+  "keeps the work visible with side chat support set to %s",
+  async (supported) => {
+    const { lead, member, subagents } = privateTeam();
+    const runId = projectWork.runs[0]!.id;
+    const completed = { ...subagents[0]!, runId, status: "completed" as const };
+    const item = {
+      ...assistantItem(projectWork.id, runId, "assignment", 2, ""),
+      type: "subagent" as const,
+      subagentId: completed.id,
+      origin: completed.origin,
+      driver: completed.driver,
+      providerInstanceId: completed.providerInstanceId,
+      childThreadId: completed.childThreadId,
+      title: completed.title,
+      prompt: completed.prompt,
+      result: "Checked both frames.",
+    };
+    using _environment = installFakeEnvironment(
+      [{ ...projectWork, subagents: [completed], items: [...projectWork.items, item] }],
+      {
+        bots: { bots: [lead], connectors: [], teammates: [member] },
+        botProjectChats: true,
+        botTeams: true,
+        botSideChats: supported,
+      },
+    );
+    await using _app = await renderApp(`/${ENVIRONMENT_ID}/${projectWork.id}`);
+    const summary = page.getByRole("button", { name: "1 subagent finished" });
+    await expect.element(summary).toBeVisible();
+    const shortcut = page.getByRole("button", { name: "Side chat", exact: true });
+    if (supported) await expect.element(shortcut).toBeVisible();
+    else await expect.element(shortcut).not.toBeInTheDocument();
+    await summary.click();
+    await expect
+      .element(page.getByRole("button", { name: /^Scout · Write a regression test/ }))
+      .toBeEnabled();
+    const chat = page.getByRole("button", { name: /^Open side chat · Scout/ });
+    if (supported) await expect.element(chat).toBeVisible();
+    else await expect.element(chat).not.toBeInTheDocument();
+  },
+);
+
+it("keeps a private team beside its chat and covers only the narrow layout", async () => {
+  const { lead, member, subagents } = privateTeam();
   const note = {
     ...assistantItem(projectWork.id, projectWork.runs[0]!.id, "shared", 3, ""),
     type: "system_notice" as const,

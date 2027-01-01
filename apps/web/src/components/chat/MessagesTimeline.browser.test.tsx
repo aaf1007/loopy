@@ -429,7 +429,7 @@ describe("MessagesTimeline work rows", () => {
   });
 
   it.each([1, 2])(
-    "shows the saved assignment and correct chat for %i private teammates",
+    "opens saved work for %i teammates without offering an unavailable side chat",
     async (count) => {
       setup();
       const subagents = ["Patch", "Scout"].slice(0, count).map((name) => ({
@@ -509,7 +509,7 @@ describe("MessagesTimeline work rows", () => {
       await click(screen.button("Collapse"));
       await click(screen.button(summary));
       expect(screen.text()).not.toContain("Check only");
-      expect(screen.buttons(/^Open side chat/)).toHaveLength(count);
+      expect(screen.buttons(/^Open side chat/)).toHaveLength(0);
       await click(screen.button("What’s shared?"));
       expect(screen.text()).toContain("Check only Patch");
       expect(screen.text()).toContain("aaaaaaaa");
@@ -517,6 +517,7 @@ describe("MessagesTimeline work rows", () => {
       expect(onOpenThread).toHaveBeenCalledWith(ThreadId.make("child-Patch"));
       await click(screen.button("Collapse"));
       expect(screen.buttons(summary)).toHaveLength(1);
+      expect(screen.buttons(/^Side chats?$/)).toHaveLength(0);
     },
   );
 
