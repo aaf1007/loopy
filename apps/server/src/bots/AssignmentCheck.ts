@@ -221,11 +221,11 @@ export const make = Effect.gen(function* () {
   return (target: AssignmentChat) => current(store, git, target);
 });
 
-export const resumeGuard = Effect.gen(function* () {
+export const checkoutMatches = Effect.gen(function* () {
   const git = yield* GitVcsDriver.pipe(Effect.provide(gitLayer));
-  return Effect.fn("AssignmentCheck.resumeGuard")(
+  return Effect.fn("AssignmentCheck.checkoutMatches")(
     function* (cwd: string, branch: string, base: string) {
-      const operation = "AssignmentCheck.resume";
+      const operation = "AssignmentCheck.checkoutMatches";
       const current = yield* git.execute({
         operation,
         cwd,

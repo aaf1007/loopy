@@ -11,6 +11,7 @@ import {
   BotAssignment,
   BotError,
   type AssignmentChat,
+  type OrchestrationV2AppThread,
   SideAccess,
   type SideInput,
   type SideReply,
@@ -43,11 +44,11 @@ export function make({
   generation,
   live,
   currentCheck,
-  resumeGuard,
+  checkoutMatches,
   launcher,
 }: {
   launcher?: AssignmentCheck.Launcher;
-  resumeGuard?: Effect.Success<typeof AssignmentCheck.resumeGuard>;
+  checkoutMatches?: Effect.Success<typeof AssignmentCheck.checkoutMatches>;
   currentCheck?: Effect.Success<typeof AssignmentCheck.make>;
   live?: Effect.Success<typeof LiveAssignment.make>;
   engine: Pick<
@@ -106,20 +107,39 @@ export function make({
     return current;
   });
 
+  type Checkout = Pick<OrchestrationV2AppThread, "branch" | "worktreePath">;
+
   const respond = Effect.fn("AssignmentChats.respond")(function* (
     target: AssignmentChat,
     input: SideInput,
+    checkout: Checkout,
   ): Effect.fn.Return<SideReply, BotError> {
-    const config = yield* settings.getSettings.pipe(Effect.mapError(denied));
-    const { task } = yield* verify(target);
     if (
       input.action === "review" ||
       input.action !== sideMessageIntent(input.text, target.assignment.member?.name)
     )
       return { type: "review" };
+    if (
+      input.action === "guide" &&
+      (!live ||
+        !input.turn ||
+        !checkoutMatches ||
+        !checkout.worktreePath ||
+        !checkout.branch ||
+        !(yield* checkoutMatches(
+          checkout.worktreePath,
+          checkout.branch,
+          target.assignment.sourceRevision,
+        )))
+    )
+      return { type: "unavailable" };
+    const config = yield* settings.getSettings.pipe(Effect.mapError(denied));
+    const { task, child } = yield* verify(target);
     if (input.action === "guide") {
       if (
         !live ||
+        child.worktreePath !== checkout.worktreePath ||
+        child.branch !== checkout.branch ||
         !resolveProjectProviderInstanceEnabled(
           config,
           target.assignment.projectId,
@@ -139,14 +159,15 @@ export function make({
   const record = Effect.fn("AssignmentChats.record")(function* (
     target: AssignmentChat,
     input: SideInput & Pick<SideExchange, "check">,
-    send: Effect.Effect<SideReply, BotError>,
+    deliver: (checkout: Checkout) => Effect.Effect<SideReply, BotError>,
   ) {
-    yield* verify(target);
+    const { child } = yield* verify(target);
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         const claim = yield* history.reserve(target, input);
         if (!claim.created) return claim.exchange;
         // Once claimed, a launch must finish preparing its worktree even on disconnect.
+        const send = deliver(child);
         const reply = yield* (input.check ? send : restore(send)).pipe(
           Effect.onError((cause) =>
             history
@@ -162,13 +183,11 @@ export function make({
   });
 
   const post = (target: AssignmentChat, input: SideInput) =>
-    record(target, input, respond(target, input));
+    record(target, input, (checkout) => respond(target, input, checkout));
 
   const check = (request: FollowUpCheck) => {
     const { target, id, text, check } = request;
-    return record(
-      target,
-      { id, text, check, action: "guide" },
+    return record(target, { id, text, check, action: "guide" }, () =>
       Effect.gen(function* (): Effect.fn.Return<SideReply, BotError> {
         if (sideMessageIntent(text, target.assignment.member?.name) !== "guide")
           return { type: "review" };
@@ -197,9 +216,13 @@ export function make({
       });
     if (
       pause.worktreePath &&
-      (!resumeGuard ||
+      (!checkoutMatches ||
         !pause.branch ||
-        !(yield* resumeGuard(pause.worktreePath, pause.branch, target.assignment.sourceRevision)))
+        !(yield* checkoutMatches(
+          pause.worktreePath,
+          pause.branch,
+          target.assignment.sourceRevision,
+        )))
     )
       return yield* conflict();
     const commandId = CommandId.make("resume:" + assignmentChatKey(target) + ":" + pausedRunId);

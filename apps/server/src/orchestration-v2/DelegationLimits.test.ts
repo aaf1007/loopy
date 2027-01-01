@@ -28,6 +28,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderTurnId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -901,7 +902,7 @@ it.effect.each(["ready", "preparing", "disabled"] as const)(
           streamChanges: Stream.empty,
         },
         generation: {},
-        resumeGuard: (cwd, branch, base) => {
+        checkoutMatches: (cwd, branch, base) => {
           assert.equal(cwd, "/test/scout");
           assert.equal(branch, "loopy/check");
           assert.equal(base, target.assignment.sourceRevision);
@@ -1140,6 +1141,78 @@ it.effect(
       );
       assert.deepEqual(prepared, [followUp.childThreadId]);
       assert.lengthOf(yield* history.recent(target), 2);
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
+it.effect(
+  "checks the working copy before each new side instruction and never replays a rejected one",
+  () =>
+    Effect.gen(function* () {
+      const { bots, history, target, childThreadId, before, input, lead, scout } =
+        yield* sideFixture();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const runId = before[1]!.runs[0]!.id;
+      const turn = { runId, providerTurnId: ProviderTurnId.make("worker") };
+      yield* engine.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("branch"),
+        threadId: childThreadId,
+        worktreePath: "/test/scout",
+        branch: "loopy/check",
+      });
+      yield* engine.dispatch({
+        type: "prepared-run.release",
+        commandId: CommandId.make("ready"),
+        threadId: childThreadId,
+        runId,
+      });
+      let matching = false;
+      let retire = false;
+      let delivered = 0;
+      const chats = AssignmentChats.make({
+        history,
+        bots,
+        engine,
+        settings: {
+          getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+          streamChanges: Stream.empty,
+        },
+        generation: {},
+        live: {
+          current: () => Effect.succeed(turn),
+          progress: () => Effect.succeed(null),
+          send: () =>
+            Effect.sync(() => {
+              delivered++;
+              return { type: "sent" as const };
+            }),
+        },
+        checkoutMatches: (path, branch, base) =>
+          Effect.gen(function* () {
+            assert.equal(path, "/test/scout");
+            assert.equal(branch, "loopy/check");
+            assert.equal(base, target.assignment.sourceRevision);
+            if (retire)
+              yield* bots
+                .write({ ...scout, type: "enable", enabled: false, leadId: lead.id })
+                .pipe(Effect.orDie);
+            return matching;
+          }),
+      });
+      const message = { ...input, action: "guide" as const, text: "Check another edge case", turn };
+      const rejected = yield* chats.post(target, message);
+      assert.deepEqual(rejected.reply, { type: "unavailable" });
+      matching = true;
+      assert.deepEqual(yield* chats.post(target, message), rejected);
+      assert.equal(delivered, 0);
+      const approved = { ...message, id: "8f960abb-e497-4ae4-9d13-ea9c98060b22" };
+      const sent = yield* chats.post(target, approved);
+      assert.deepEqual(sent.reply, { type: "sent" });
+      assert.deepEqual(yield* chats.post(target, approved), sent);
+      retire = true;
+      const stale = chats.post(target, { ...message, id: "23f80d7c-8150-453f-b2f3-af1117d1a472" });
+      assert.equal((yield* Effect.flip(stale)).code, "disabled");
+      assert.equal(delivered, 1);
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
