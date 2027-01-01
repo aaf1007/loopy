@@ -1,3 +1,5 @@
+import { AppText as Text } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { HomeConversation } from "../home/HomeThreadAgents";
 import { useGT, useMessages } from "gt-react-native";
 
@@ -126,6 +128,7 @@ import {
   useDismissedImages,
 } from "../sharing/IncomingShareProvider";
 import { BotHomes } from "./BotHomes";
+import { useHomeProfiles } from "./useHomeProfiles";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import { useThreadsSelecting } from "./thread-selection";
@@ -298,7 +301,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const selectedThreadKey = useSidebarRowThreadKey(openThreadKey);
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
-  const selectionClearance = useThreadsSelecting() ? THREAD_SELECTION_BAR_CLEARANCE : 0;
+  const selectingThreads = useThreadsSelecting();
+  const selectionClearance = selectingThreads ? THREAD_SELECTION_BAR_CLEARANCE : 0;
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const homeScrollGesture = useNativeGesture();
   const insets = useSafeAreaInsets();
@@ -546,7 +550,7 @@ export function HomeScreen(props: HomeScreenProps) {
     }),
   );
   const {
-    items: threadListV2Items,
+    items: projectItems,
     showProjects,
     toggleProject,
     toggleCheckout,
@@ -556,6 +560,15 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedProject: v2ScopedProjectGroup,
     searchQuery: props.searchQuery,
   });
+  const profiles = useHomeProfiles(
+    props.environments,
+    selectedEnvironmentId,
+    props.visible && !hasSearchQuery && !v2ScopedProjectGroup,
+  );
+  const [expandedProjects, setExpandedProjects] = useState(false);
+  const hasProfiles = profiles.length > 0;
+  const hideProjects = hasProfiles && !expandedProjects && !selectingThreads;
+  const threadListV2Items = hideProjects ? [] : projectItems;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
   const { onSelectThread } = props;
@@ -768,6 +781,7 @@ export function HomeScreen(props: HomeScreenProps) {
   };
 
   const hasAnyThreads =
+    hasProfiles ||
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListV2Layout.settledCount > 0 ||
@@ -785,21 +799,7 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
-  const bots =
-    props.visible && !hasSearchQuery && !v2ScopedProjectGroup
-      ? props.environments
-          .filter(
-            ({ environmentId }) =>
-              !selectedEnvironmentId || selectedEnvironmentId === environmentId,
-          )
-          .map(({ environmentId, label }) => (
-            <BotHomes
-              key={environmentId}
-              environmentId={environmentId}
-              label={props.environments.length > 1 && !selectedEnvironmentId ? label : undefined}
-            />
-          ))
-      : null;
+  const bots = profiles.map((profile) => <BotHomes key={profile.environmentId} {...profile} />);
   if (!hasAnyThreads) {
     return (
       <View className={containerClassName}>
@@ -837,7 +837,6 @@ export function HomeScreen(props: HomeScreenProps) {
                 variant="plain"
               />
               {props.visible && !hasSearchQuery ? <PendingImage /> : null}
-              {bots}
               {emptyState.loading ? (
                 <View className="mt-4 items-center">
                   <AppActivityIndicator colorClassName="accent-icon-muted" />
@@ -872,7 +871,28 @@ export function HomeScreen(props: HomeScreenProps) {
       ) : null}
       {props.visible && !hasSearchQuery ? <PendingImage /> : null}
       {bots}
-      <HomeWorktreeHeader worktrees={worktrees} onStart={props.onNewThreadInProject} />
+      {hasProfiles && !selectingThreads ? (
+        <Pressable
+          className="min-h-12 flex-row items-center gap-3 px-5 active:bg-foreground/5"
+          accessibilityRole="button"
+          accessibilityLabel={gt("Projects")}
+          accessibilityState={{ expanded: !hideProjects }}
+          onPress={() => setExpandedProjects(!expandedProjects)}
+        >
+          <SymbolView name="folder" size={18} tintColorClassName="accent-icon-muted" />
+          <Text textRole="body" className="flex-1 text-foreground-muted">
+            {gt("Projects")}
+          </Text>
+          <SymbolView
+            name={hideProjects ? "chevron.right" : "chevron.down"}
+            size={14}
+            tintColorClassName="accent-icon-muted"
+          />
+        </Pressable>
+      ) : null}
+      {!hideProjects && (
+        <HomeWorktreeHeader worktrees={worktrees} onStart={props.onNewThreadInProject} />
+      )}
     </>
   );
 
@@ -918,7 +938,12 @@ export function HomeScreen(props: HomeScreenProps) {
     );
 
   const selectionBar = <ThreadSelectionBar items={threadListV2Items} visible={props.visible} />;
-  if (Platform.OS === "android" && threadListV2Items.length === 0 && !worktrees.available) {
+  if (
+    Platform.OS === "android" &&
+    !hasProfiles &&
+    threadListV2Items.length === 0 &&
+    !worktrees.available
+  ) {
     return (
       <ScreenContent surface="screen">
         <View
@@ -962,7 +987,9 @@ export function HomeScreen(props: HomeScreenProps) {
                 // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
                 ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
-                  settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0 ? (
+                  !hideProjects &&
+                  settledShelfExpanded &&
+                  threadListV2Layout.hiddenSettledCount > 0 ? (
                     <ThreadListV2ShowMoreRow
                       hiddenCount={threadListV2Layout.hiddenSettledCount}
                       {...(olderSettledShelf.loading
@@ -977,7 +1004,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     />
                   ) : null
                 }
-                ListEmptyComponent={v2ListEmpty}
+                ListEmptyComponent={hideProjects ? null : v2ListEmpty}
                 style={{ flex: 1 }}
                 automaticallyAdjustsScrollIndicatorInsets={Platform.OS === "ios"}
                 contentInsetAdjustmentBehavior="never"

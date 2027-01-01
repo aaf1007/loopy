@@ -1,12 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
-import { mobilePreferencesAtom } from "../../state/preferences";
-import {
-  botGroups,
-  homeJob,
-  attentionFor,
-  type HomeJobStatus,
-} from "@t3tools/client-runtime/bot-jobs";
+import { homeJob, attentionFor, type HomeJobStatus } from "@t3tools/client-runtime/bot-jobs";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { useNavigation } from "@react-navigation/native";
@@ -31,20 +24,14 @@ import {
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { MobileBotAvatar, useMobileBots } from "../threads/MobileBots";
+import type { HomeProfiles } from "./useHomeProfiles";
+import { MobileBotAvatar } from "../threads/MobileBots";
 import { resolveThreadListV2Status } from "../threads/threadListV2";
 
 import { MobileAgentChats } from "./MobileAgentChats";
 
-export function BotHomes({
-  environmentId,
-  label,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly label?: string | undefined;
-}) {
+export function BotHomes({ environmentId, label, groups }: HomeProfiles) {
   const gt = useGT();
-  const { data, supportsHome, available, error } = useMobileBots(environmentId);
   const [selected, setSelected] = useState<string | null>(null);
   const launch = useOpenMobileHome(environmentId);
   const { presentation: host } = useEnvironmentPresentation(environmentId);
@@ -66,17 +53,10 @@ export function BotHomes({
       useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId)) &&
       !!capabilities?.projectWatches,
   };
-  const display = useAtomValue(mobilePreferencesAtom, (prefs) =>
-    AsyncResult.isSuccess(prefs) ? (prefs.value.botSidebar ?? "combined") : "combined",
-  );
   const coding = (bot: BotSummary) => !!capabilities?.botProjectChats && isCodingAgent(bot);
-  const bots = data?.bots.filter(
-    (bot) =>
-      bot.homeThreadId || (bot.enabled && (coding(bot) || (supportsHome && bot.kind !== "coding"))),
-  );
-  const groups = botGroups(bots ?? [], display);
-  if (!groups.length) return null;
-  const active = available && !error && bots?.find((bot) => bot.id === selected && coding(bot));
+  const active =
+    selected &&
+    groups.flatMap((group) => group.bots).find((bot) => bot.id === selected && coding(bot));
   return (
     <View className="w-full">
       {groups.map((group) => (
