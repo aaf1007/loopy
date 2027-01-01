@@ -14,6 +14,7 @@ import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { AgentProject, useAgentProject } from "./AgentProject";
+import { ResearchEditor } from "./ResearchEditor";
 import { TeamBriefEditor } from "./TeamBriefEditor";
 import { TeamModelPicker, TeamReview } from "./TeamReview";
 
@@ -26,6 +27,7 @@ export function TeamRequestDialog({
   projectName,
   draft,
   revisit,
+  research = false,
   close,
 }: {
   parent: ScopedThreadRef;
@@ -35,7 +37,8 @@ export function TeamRequestDialog({
   projectId: ProjectId | null;
   projectName: string | undefined;
   draft: boolean;
-  revisit?: Pick<TeamRequest, "briefs" | "projectId">;
+  research?: boolean;
+  revisit?: Pick<TeamRequest, "briefs" | "projectId" | "research">;
   close: () => void;
 }) {
   const gt = useGT();
@@ -60,8 +63,8 @@ export function TeamRequestDialog({
     else setProposal(null);
   }
 
-  async function next() {
-    if (!proposal || pending || !model) return;
+  async function next(candidate = proposal) {
+    if (!candidate || pending || !model) return;
     setPending(true);
     setError(null);
     if (checked) {
@@ -80,9 +83,9 @@ export function TeamRequestDialog({
       return;
     }
     const request = {
-      ...proposal,
+      ...candidate,
       model,
-      briefs: proposal.briefs.map((brief) => {
+      briefs: candidate.briefs.map((brief) => {
         const file = paths[brief.member.id]?.trim();
         return file ? { ...brief, file } : brief;
       }),
@@ -110,69 +113,94 @@ export function TeamRequestDialog({
     >
       <DialogPopup variant="messenger">
         <DialogTitle>
-          {proposal ? gt("Review request") : gt("Ask {name}’s team", { name: lead.name })}
+          {proposal || checked
+            ? gt("Review request")
+            : research
+              ? gt("Research")
+              : gt("Ask {name}’s team", { name: lead.name })}
         </DialogTitle>
         <div className="messenger-dialog-body">
-          <div hidden={!!proposal}>
-            <TeamBriefEditor
-              lead={lead.name}
-              {...(revisit && { initial: revisit.briefs })}
-              members={members}
-              close={close}
-              projectPicker={home && <AgentProject target={target} />}
-              projectName={home ? target.selected?.title : projectName}
-              review={(briefs, needsProject) => {
-                const selected = home
-                  ? needsProject
-                    ? (target.selected?.id ?? null)
-                    : null
-                  : projectId;
-                setProposal({
-                  id: randomUUID(),
-                  lead: { id: lead.id, revision: lead.revision },
-                  threadId: home ? null : threadId,
-                  draft: !home && draft,
-                  projectId: selected,
-                  briefs,
-                });
-                setModel(null);
-              }}
-            />
+          <div hidden={!!proposal || !!checked}>
+            {research ? (
+              <ResearchEditor
+                lead={lead}
+                initial={revisit}
+                ready={!!model}
+                close={close}
+                pending={pending}
+                error={error}
+                preview={(request) => void next(request)}
+              >
+                <TeamModelPicker
+                  environmentId={environmentId}
+                  projectId={null}
+                  model={model}
+                  choose={setModel}
+                />
+              </ResearchEditor>
+            ) : (
+              <TeamBriefEditor
+                lead={lead.name}
+                {...(revisit && { initial: revisit.briefs })}
+                members={members}
+                close={close}
+                projectPicker={home && <AgentProject target={target} />}
+                projectName={home ? target.selected?.title : projectName}
+                review={(briefs, needsProject) => {
+                  const selected = home
+                    ? needsProject
+                      ? (target.selected?.id ?? null)
+                      : null
+                    : projectId;
+                  setProposal({
+                    id: randomUUID(),
+                    lead: { id: lead.id, revision: lead.revision },
+                    threadId: home ? null : threadId,
+                    draft: !home && draft,
+                    projectId: selected,
+                    briefs,
+                  });
+                  setModel(null);
+                }}
+              />
+            )}
           </div>
-          {proposal && (
+          {(proposal || checked) && (
             <>
               {checked ? (
                 <TeamReview {...checked} />
               ) : (
-                <fieldset className="flex flex-col gap-3" disabled={pending}>
-                  <TeamModelPicker
-                    environmentId={environmentId}
-                    projectId={proposal.projectId}
-                    model={model}
-                    choose={setModel}
-                  />
-                  {proposal.briefs.map(({ member: { id } }) => {
-                    const member = members.find((m) => m.id === id);
-                    return (
-                      member?.kind === "coding" && (
-                        <label className="messenger-field" key={id}>
-                          {member.name} · {gt("File path")}
-                          <input
-                            placeholder={gt("Suggest from brief")}
-                            maxLength={384}
-                            value={paths[id] ?? ""}
-                            onChange={(event) => setPaths({ ...paths, [id]: event.target.value })}
-                          />
-                        </label>
-                      )
-                    );
-                  })}
-                  <p className="messenger-note">
-                    {gt(
-                      "Preview what will be shared. The model won’t receive anything until you approve.",
-                    )}
-                  </p>
-                </fieldset>
+                proposal && (
+                  <fieldset className="flex flex-col gap-3" disabled={pending}>
+                    <TeamModelPicker
+                      environmentId={environmentId}
+                      projectId={proposal.projectId}
+                      model={model}
+                      choose={setModel}
+                    />
+                    {proposal.briefs.map(({ member: { id } }) => {
+                      const member = members.find((m) => m.id === id);
+                      return (
+                        member?.kind === "coding" && (
+                          <label className="messenger-field" key={id}>
+                            {member.name} · {gt("File path")}
+                            <input
+                              placeholder={gt("Suggest from brief")}
+                              maxLength={384}
+                              value={paths[id] ?? ""}
+                              onChange={(event) => setPaths({ ...paths, [id]: event.target.value })}
+                            />
+                          </label>
+                        )
+                      );
+                    })}
+                    <p className="messenger-note">
+                      {gt(
+                        "Preview what will be shared. The model won’t receive anything until you approve.",
+                      )}
+                    </p>
+                  </fieldset>
+                )
               )}
               {error && (
                 <p className="messenger-note mt-2" role="alert">
@@ -187,7 +215,7 @@ export function TeamRequestDialog({
                   type="button"
                   className="messenger-solid"
                   disabled={pending || !model}
-                  onClick={next}
+                  onClick={() => void next(checked?.request)}
                   aria-busy={pending}
                 >
                   {checked ? gt("Share & start") : gt("Preview")}

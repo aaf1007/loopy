@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId, TeamPreview, TeamRequest } from "@t3tools/contracts";
+import {
+  numberedSources,
+  type EnvironmentId,
+  type ProjectId,
+  type TeamPreview,
+  type TeamRequest,
+} from "@t3tools/contracts";
 import { pickModelSelection } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
@@ -75,13 +81,42 @@ export function TeamReview({ request, preview }: { request: TeamRequest; preview
         <p className="font-medium wrap-anywhere" dir="auto">
           {request.model.model} · {plan.host} ({request.model.destination.slice(0, 8)})
         </p>
-        <p className="messenger-note">
-          {gt(
-            "Up to {count} model calls. {name} gets the briefs and replies for review. No tools, file edits or sends.",
-            { count: plan.members.length + 1, name: plan.leadName },
-          )}
-        </p>
+        {request.research ? (
+          <p className="messenger-note">
+            {gt("One model request. {name} saves the question, sources and answer in Home.", {
+              name: plan.leadName,
+            })}
+          </p>
+        ) : (
+          <p className="messenger-note">
+            {gt(
+              "Up to {count} model calls. {name} gets the briefs and replies for review. No tools, file edits or sends.",
+              { count: plan.members.length + 1, name: plan.leadName },
+            )}
+          </p>
+        )}
       </div>
+      {request.research && (
+        <>
+          <p className="font-medium whitespace-pre-wrap wrap-anywhere" dir="auto">
+            {request.briefs[0]?.text}
+          </p>
+          {numberedSources(request.research).map(({ title, text, label }) => (
+            <div key={label} className="rounded-xl bg-(--chat-field) p-3 wrap-anywhere">
+              <strong>
+                {label} <bdi>{title}</bdi>
+              </strong>
+              <p
+                className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap select-text"
+                tabIndex={0}
+                dir="auto"
+              >
+                {text}
+              </p>
+            </div>
+          ))}
+        </>
+      )}
       {plan.members.map((member) => {
         const excerpt = files.find((file) => file.memberId === member.id);
         const brief = request.briefs.find((brief) => brief.member.id === member.id);

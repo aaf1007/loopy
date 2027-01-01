@@ -14623,5 +14623,12 @@
   "2b490fda060ac56a": "Öppna bredvid",
   "04beabd3358255c7": "Inget svar med giltiga källhänvisningar. Kontrollera modellen och källorna innan du försöker igen.",
   "5f5ce4a2bfc174e2": "{used} av {total} källor citerade",
-  "8e0fd554d23e05c3": "Inte citerad"
+  "8e0fd554d23e05c3": "Inte citerad",
+  "2f04584d4ddbc96a": "En förfrågan till modellen. Bara frågan och källorna du lägger till här delas. Ingen åtkomst till webben eller appar.",
+  "8421d21e0dfc3ed1": "Vad vill du undersöka?",
+  "ab2c0a5f77b8ace1": "Källa {number}",
+  "2aa4fe08f872a391": "Utdrag {number}",
+  "86dfd9e1a0f93feb": "Klistra in ett utdrag",
+  "0ad12619c7b2ca99": "Lägg till källa",
+  "c0f096a5fed77d50": "En förfrågan till modellen. {name} sparar frågan, källorna och svaret i Hem."
 }

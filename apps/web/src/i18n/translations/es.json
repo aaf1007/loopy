@@ -14611,5 +14611,12 @@
   "2b490fda060ac56a": "Abrir al lado",
   "04beabd3358255c7": "No se obtuvo una respuesta con citas válidas. Revisa el modelo y las fuentes antes de volver a intentarlo.",
   "5f5ce4a2bfc174e2": "Fuentes citadas: {used} de {total}",
-  "8e0fd554d23e05c3": "Sin citar"
+  "8e0fd554d23e05c3": "Sin citar",
+  "2f04584d4ddbc96a": "Una consulta al modelo. Solo se comparten la pregunta y las fuentes que añadas aquí. Sin acceso a internet ni a las apps.",
+  "8421d21e0dfc3ed1": "¿Qué quieres investigar?",
+  "ab2c0a5f77b8ace1": "Fuente {number}",
+  "2aa4fe08f872a391": "Fragmento {number}",
+  "86dfd9e1a0f93feb": "Pega un fragmento",
+  "0ad12619c7b2ca99": "Añadir fuente",
+  "c0f096a5fed77d50": "Una consulta al modelo. {name} guarda la pregunta, las fuentes y la respuesta en Inicio."
 }

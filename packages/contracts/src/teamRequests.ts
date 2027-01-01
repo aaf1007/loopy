@@ -49,9 +49,9 @@ const model = Schema.Struct({
   destination: Digest,
 });
 
-const MAX_RESEARCH_SOURCES = 3;
-const MAX_RESEARCH_TITLE = 80;
-const MAX_RESEARCH_EXCERPT = 3000;
+export const MAX_RESEARCH_SOURCES = 3;
+export const MAX_RESEARCH_TITLE = 80;
+export const MAX_RESEARCH_EXCERPT = 3000;
 
 const ResearchSources = Schema.Array(
   Schema.Struct({
@@ -60,6 +60,10 @@ const ResearchSources = Schema.Array(
   }),
 ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_RESEARCH_SOURCES));
 export type ResearchSources = typeof ResearchSources.Type;
+
+export function numberedSources(sources: ResearchSources) {
+  return sources.map(({ title, text }, i) => ({ label: `[${i + 1}]`, title, text }));
+}
 
 export function isHomeResearch(request: {
   lead: TeamMemberRef;

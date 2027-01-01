@@ -14616,5 +14616,12 @@
   "2b490fda060ac56a": "Ouvrir à côté",
   "04beabd3358255c7": "Aucune réponse avec des références valides. Vérifiez le modèle et les sources avant de réessayer.",
   "5f5ce4a2bfc174e2": "Sources citées : {used} sur {total}",
-  "8e0fd554d23e05c3": "Non citée"
+  "8e0fd554d23e05c3": "Non citée",
+  "2f04584d4ddbc96a": "Une requête au modèle. Seules la question et les sources ajoutées ici sont partagées. Aucun accès au Web ni aux applis.",
+  "8421d21e0dfc3ed1": "Que cherchez-vous à savoir ?",
+  "ab2c0a5f77b8ace1": "Source {number}",
+  "2aa4fe08f872a391": "Extrait {number}",
+  "86dfd9e1a0f93feb": "Collez un extrait",
+  "0ad12619c7b2ca99": "Ajouter une source",
+  "c0f096a5fed77d50": "Une requête au modèle. {name} enregistre la question, les sources et la réponse dans Accueil."
 }

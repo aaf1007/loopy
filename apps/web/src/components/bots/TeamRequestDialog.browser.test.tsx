@@ -106,3 +106,92 @@ it("only shares an approved preview once and rechecks file changes on Back", asy
   finish.resolve({ _tag: "Success" });
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
+
+it("previews one private Home question, keeps excerpts on Back, and shares only the revised version", async () => {
+  const parent = { environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("home") };
+  const lead = {
+    id: "home",
+    revision: 4,
+    kind: "bot" as const,
+    name: "Loopy",
+    avatar: "Sunny" as const,
+    enabled: true,
+    modelSelection: null,
+    toolCount: 0,
+    homeThreadId: parent.threadId,
+    pending: 0,
+    needsReview: false,
+  };
+  rpc.preview.mockReset().mockImplementation(({ input }: { input: TeamRequest }) => ({
+    _tag: "Success",
+    value: {
+      plan: {
+        members: [],
+        host: "localhost",
+        leadName: lead.name,
+        fingerprint: input.research?.[0]?.title,
+      },
+      files: [],
+    },
+  }));
+  const close = vi.fn();
+  rpc.submit.mockReset().mockResolvedValue({ _tag: "Success" });
+  await using _screen = await render(
+    <TeamRequestDialog
+      parent={parent}
+      lead={lead}
+      home
+      members={[]}
+      draft={false}
+      projectId={null}
+      projectName={undefined}
+      close={close}
+      research
+    />,
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await field("Question").fill("When?");
+  await field("Source 1").fill("Calendar");
+  await field("Excerpt 1").fill("x".repeat(3001));
+  await button("Choose Mine").click();
+  await expect.element(button("Preview")).toBeDisabled();
+  await expect.element(page.getByText("3001 / 3000")).toBeVisible();
+  await field("Excerpt 1").fill("Originally May");
+  await button("Add source").click();
+  await expect.element(button("Preview")).toBeDisabled();
+  await field("Source 2").fill("Revised");
+  await field("Excerpt 2").fill("Now June");
+  await button("Add source").click();
+  await expect.element(button("Add source")).not.toBeInTheDocument();
+  await button("Remove Source 3").click();
+  await button("Remove Source 1").click();
+  await button("Preview").click();
+  await expect.element(page.getByRole("paragraph").filter({ hasText: "Now June" })).toBeVisible();
+  await expect.element(page.getByText("Originally May")).not.toBeInTheDocument();
+  expect(rpc.submit).not.toHaveBeenCalled();
+  await button("Back").click();
+  await expect.element(field("Excerpt 1")).toHaveValue("Now June");
+  await field("Source 1").fill("Corrected");
+  await button("Preview").click();
+  await button("Share & start").click();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  const { id, revision } = lead;
+  expect(rpc.submit).toHaveBeenCalledExactlyOnceWith({
+    environmentId: parent.environmentId,
+    input: {
+      action: "start",
+      fingerprint: "Corrected",
+      request: {
+        id: expect.any(String),
+        threadId: null,
+        draft: false,
+        lead: { id, revision },
+        projectId: null,
+        model: { instanceId: "local", model: "Mine", destination: "d".repeat(64) },
+        research: [{ title: "Corrected", text: "Now June" }],
+        briefs: [{ member: { id, revision }, text: "When?" }],
+      },
+    },
+  });
+});

@@ -2,6 +2,7 @@ import {
   fixRunning,
   isCodingAgent,
   isHomeResearch,
+  numberedSources,
   type TeamJob,
   type ClientSettings,
   MAX_BOT_HANDOFF_LENGTH,
@@ -51,10 +52,10 @@ export function researchResult(job: TeamJob) {
     (phase === "completed" || phase === "partial") && step?.phase === "completed"
       ? step.result
       : null;
-  const sources = request.research.map((source, i) => {
-    const label = `[${i + 1}]`;
-    return { ...source, label, cited: answer?.includes(label) ?? false };
-  });
+  const sources = numberedSources(request.research).map((source) => ({
+    ...source,
+    cited: answer?.includes(source.label) ?? false,
+  }));
   return {
     question: request.briefs[0]!.text,
     answer,

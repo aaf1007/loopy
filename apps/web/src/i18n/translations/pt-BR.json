@@ -14616,5 +14616,12 @@
   "2b490fda060ac56a": "Abrir ao lado",
   "04beabd3358255c7": "Nenhuma resposta com citações válidas. Confira o modelo e as fontes antes de tentar de novo.",
   "5f5ce4a2bfc174e2": "Fontes citadas: {used} de {total}",
-  "8e0fd554d23e05c3": "Não citada"
+  "8e0fd554d23e05c3": "Não citada",
+  "2f04584d4ddbc96a": "Uma solicitação ao modelo. Apenas a pergunta e as fontes que você adicionar aqui serão compartilhadas. Sem acesso à web ou a apps.",
+  "8421d21e0dfc3ed1": "O que você quer pesquisar?",
+  "ab2c0a5f77b8ace1": "Fonte {number}",
+  "2aa4fe08f872a391": "Trecho {number}",
+  "86dfd9e1a0f93feb": "Cole um trecho",
+  "0ad12619c7b2ca99": "Adicionar fonte",
+  "c0f096a5fed77d50": "Uma solicitação ao modelo. {name} salva a pergunta, as fontes e a resposta no Início."
 }

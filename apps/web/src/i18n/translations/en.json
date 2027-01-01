@@ -14625,5 +14625,12 @@
   "2b490fda060ac56a": "Open beside",
   "04beabd3358255c7": "No answer with valid citations. Check the model and sources before trying again.",
   "5f5ce4a2bfc174e2": "{used} of {total} sources cited",
-  "8e0fd554d23e05c3": "Not cited"
+  "8e0fd554d23e05c3": "Not cited",
+  "2f04584d4ddbc96a": "One model request. Only the question and sources you add here are shared. No web or app access.",
+  "8421d21e0dfc3ed1": "What are you looking into?",
+  "ab2c0a5f77b8ace1": "Source {number}",
+  "2aa4fe08f872a391": "Excerpt {number}",
+  "86dfd9e1a0f93feb": "Paste an excerpt",
+  "0ad12619c7b2ca99": "Add source",
+  "c0f096a5fed77d50": "One model request. {name} saves the question, sources and answer in Home."
 }
