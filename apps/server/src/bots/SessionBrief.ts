@@ -69,10 +69,21 @@ export function sessionBrief(
   const earlier =
     previous?.leadId === leadId && previous.projectId === projectId ? previous : undefined;
   const first = input.messages.find(userRequest);
-  const last = input.messages.findLast(userRequest);
   const goal =
     concise(manual, 920) || earlier?.goal || concise(first?.text, 240) || concise(input.title, 240);
-  const request = concise(last?.text ?? earlier?.request, 220);
+  // Keep one line per user turn. Repeated rotations should not grow the brief
+  // or drop a decision as soon as the user sends their next message.
+  let recent = (earlier?.request?.split("\n") ?? [])
+    .slice(-3)
+    .map((line) => concise(line, 220))
+    .filter(Boolean);
+  for (const message of input.messages) {
+    if ((!earlier && message === first) || !userRequest(message)) continue;
+    const line = concise(message.text, 220).replace(/[\n\r]+/g, " ");
+    if (line === goal) continue;
+    recent = [...recent.filter((prior) => prior !== line).slice(-2), line];
+  }
+  const request = recent.join("\n");
   const jobs = input.tasks.flatMap((task): BotHandoff["jobs"] => {
     const assignment = task.botAssignment;
     if (
@@ -99,7 +110,11 @@ export function sessionBrief(
     ];
   });
   const working = jobs.some((job) => job.state === "working");
-  const files = [...new Set(input.files)]
+  const previousFiles =
+    manual === undefined && earlier?.branch === (input.branch ?? undefined)
+      ? earlier?.files
+      : undefined;
+  const files = [...new Set([...input.files, ...(previousFiles ?? [])])]
     .filter((path) => path.trim() === path && !!path && path.length <= 920)
     .slice(0, 8);
   const result = concise(input.result, 220);
@@ -111,7 +126,7 @@ export function sessionBrief(
     method: manual === undefined ? "automatic" : "manual",
     goal,
     ...(manual === undefined && {
-      ...(request && request !== goal && (earlier || last !== first) && { request }),
+      ...(request && { request }),
       ...(shared && { shared }),
       ...(!working && result && { result }),
     }),

@@ -1266,7 +1266,6 @@ it.effect.each(["direct", "queued"] as const)(
       const sink = yield* EventSink.EventSinkV2;
       const initial = before[0]!;
       const run = initial.runs[0]!;
-      const provider = initial.providerThreads.find((row) => row.id === run.providerThreadId)!;
       assert.equal(run.botSession?.leadId, target.assignment.lead.id);
       yield* history.reserve(target, input);
       yield* history.finish(target, input.id, { type: "answer", text: "Private answer." });
@@ -1276,42 +1275,48 @@ it.effect.each(["direct", "queued"] as const)(
           creationSource: "web",
           dispatchMode: { type: "queue_after_active" },
         });
-      const now = yield* DateTime.now;
-      yield* sink.write({
-        events: [
-          {
-            id: EventId.make("usage"),
-            type: "provider-thread.updated",
-            threadId,
-            occurredAt: now,
-            providerInstanceId: instanceId,
-            payload: {
-              ...provider,
-              contextUsage: { usedTokens: 31_000, maxTokens: 32_000 },
-              updatedAt: now,
-            },
-          },
-          {
-            id: EventId.make("end"),
-            type: "run.updated",
-            threadId,
-            occurredAt: now,
-            runId: run.id,
-            providerInstanceId: instanceId,
-            payload: { ...run, status: "completed", startedAt: now, completedAt: now },
-          },
-        ],
-      });
       const stream = engine.streamStoredEventsFrom({ threadId, afterSequence: 0 });
-      yield* stream.pipe(
-        Stream.filter(
-          ({ event }) =>
-            event.type === "turn-item.updated" &&
-            event.payload.type === "system_notice" &&
-            !!event.payload.botHandoff,
-        ),
-        Stream.runHead,
-      );
+      const fillSession = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+        const lead = (yield* snapshot())[0]!;
+        const provider = lead.providerThreads.find((row) => row.id === run.providerThreadId)!;
+        const now = yield* DateTime.now;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make("usage:" + run.id),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              providerInstanceId: instanceId,
+              payload: {
+                ...provider,
+                contextUsage: { usedTokens: 31_000, maxTokens: 32_000 },
+                updatedAt: now,
+              },
+            },
+            {
+              id: EventId.make("end:" + run.id),
+              type: "run.updated",
+              threadId,
+              occurredAt: now,
+              runId: run.id,
+              providerInstanceId: instanceId,
+              payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+            },
+          ],
+        });
+        yield* stream.pipe(
+          Stream.filter(
+            ({ event }) =>
+              event.type === "turn-item.updated" &&
+              event.payload.type === "system_notice" &&
+              event.payload.runId === run.id &&
+              !!event.payload.botHandoff,
+          ),
+          Stream.runHead,
+        );
+      });
+      yield* fillSession(run);
       if (mode === "direct") yield* send(threadId, "Next");
       else
         yield* stream.pipe(
@@ -1340,6 +1345,25 @@ it.effect.each(["direct", "queued"] as const)(
       assert.equal(next.botSession?.handoffId, notice.id);
       assert.notEqual(next.providerThreadId, run.providerThreadId);
       assert.deepEqual(child, before[1]);
+
+      yield* fillSession(next);
+      yield* send(threadId, "Keep the original timestamps.");
+      const third = (yield* snapshot())[0]!.runs.at(-1)!;
+      yield* fillSession(third);
+      const [continued, worker] = yield* snapshot();
+      const switches = continued!.turnItems.flatMap((item) =>
+        item.type === "system_notice" && item.botHandoff ? [item.botHandoff] : [],
+      );
+      assert.lengthOf(switches, 3);
+      assert.equal(switches[2]?.goal, "start");
+      assert.equal(
+        switches[2]?.request,
+        (mode === "direct" ? "Next" : "queued") + "\nKeep the original timestamps.",
+      );
+      assert.deepEqual(switches[2]?.jobs, handoff?.jobs);
+      assert.notInclude(JSON.stringify(switches), "Private answer.");
+      assert.notInclude(JSON.stringify(switches), input.text);
+      assert.deepEqual(worker, before[1]);
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
