@@ -1,4 +1,4 @@
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId, ThreadId, ProjectId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { act } from "react";
@@ -105,6 +105,20 @@ it.each([
     expect(respond).toHaveBeenLastCalledWith(requestId, "decline");
   },
 );
+
+it("reviews an outgoing task from a coding chat bound to its current project", async () => {
+  const projectId = ProjectId.make("cue");
+  const respond = vi.fn(async () => AsyncResult.success(undefined));
+  using card = mount(
+    render(respond, {
+      thread: { ...thread, projectId, bot: { ...thread.bot, home: false, projectId } },
+    }),
+  );
+  expect(card.text()).toContain("Needs approval");
+  expect(card.text()).toContain(task);
+  await card.tap("Decline");
+  expect(respond).toHaveBeenCalledExactlyOnceWith(approval.requestId, "decline");
+});
 
 it("keeps both choices disabled without access or while responding, and allows an explicit retry after failure", async () => {
   const respond = vi

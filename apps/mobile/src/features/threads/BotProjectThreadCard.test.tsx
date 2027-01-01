@@ -58,16 +58,22 @@ const shell = { environmentId, projectId, title: "Fix the sidebar", deletedAt: n
 const shellAtom = Atom.family((_threadId: string) => Atom.make<unknown>(null));
 function renderCard({
   home = true,
+  sourceProject = projectId,
   outcome,
   launched = { ...shell, runtime: { status: "running" } },
 }: {
   readonly home?: boolean;
+  readonly sourceProject?: ProjectId;
   readonly outcome?: "completed" | "failed";
   readonly launched?: object;
 } = {}) {
   const container = document.createElement("div");
   const registry = AtomRegistry.make();
-  registry.set(shellAtom(threadId), { bot: { home } });
+  registry.set(shellAtom(threadId), {
+    id: threadId,
+    projectId: sourceProject,
+    bot: { home, projectId: home ? null : sourceProject },
+  });
   registry.set(shellAtom(targetThreadId), launched);
   const root = createRoot(container);
   act(() =>
@@ -151,6 +157,12 @@ it("shows only the current public approval and never subscribes for a private re
   expect(fixture.requests).toHaveBeenCalledWith(target);
   expect(card.container.textContent).toContain("Install dependencies?");
   expect(card.container.textContent).not.toContain("Old question");
+});
+
+it("shows the linked result for a job in another project", () => {
+  using card = renderCard({ home: false, sourceProject: ProjectId.make("other") });
+  expect(card.container.textContent).toContain("Fix the sidebar");
+  expect(card.container.textContent).toContain("Open in Code");
 });
 
 it("keeps a bot's ordinary project conversations on the standard row", () => {

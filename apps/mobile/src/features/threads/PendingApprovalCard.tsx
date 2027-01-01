@@ -8,6 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   homeLaunchPrompt,
+  launchSourceBot,
   homeLaunchSections,
 } from "@t3tools/client-runtime/state/home-launch-approval";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -33,7 +34,8 @@ import { useMobileBotAccess } from "../bots/useMobileBotAccess";
 import { MobileBotAvatar } from "./MobileBots";
 
 export interface PendingApprovalCardProps {
-  readonly thread?: Pick<EnvironmentThreadShell, "id" | "environmentId" | "bot">;
+  readonly thread?: Pick<EnvironmentThreadShell, "id" | "environmentId" | "bot"> &
+    Partial<Pick<EnvironmentThreadShell, "projectId">>;
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
@@ -42,7 +44,7 @@ export interface PendingApprovalCardProps {
 
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const { thread, approval } = props;
-  const prompt = homeLaunchPrompt(approval, thread?.bot?.home === true);
+  const prompt = homeLaunchPrompt(approval, !!launchSourceBot(thread));
   if (!thread?.bot || !prompt) return <GenericApprovalCard {...props} />;
   return (
     <HomeLaunchApproval
@@ -77,7 +79,12 @@ function HomeLaunchApproval(
 ) {
   const gt = useGT();
   const { approval, environmentId } = props;
-  const access = useMobileBotAccess(environmentId, props.selection, props.threadId);
+  const access = useMobileBotAccess(
+    environmentId,
+    props.selection,
+    props.threadId,
+    props.thread?.projectId,
+  );
   const sections = homeLaunchSections(props.prompt, useProjects(), environmentId);
   const sending = useRef(false);
   const [pending, setPending] = useState<ProviderApprovalDecision | null>(null);

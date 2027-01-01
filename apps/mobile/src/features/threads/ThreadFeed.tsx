@@ -1774,8 +1774,8 @@ function AgentMessageFoldHeader(props: {
           : gt("Double tap to show the message.")
       }
       accessibilityState={{ expanded: props.expanded }}
-      hitSlop={4}
-      className="min-h-10 flex-row items-center gap-1.5 px-3.5 py-2"
+      className="flex-row items-center gap-1.5 px-3.5 py-2"
+      style={{ minHeight: 46 }}
       onPress={() => {
         void Haptics.selectionAsync();
         props.onToggle();

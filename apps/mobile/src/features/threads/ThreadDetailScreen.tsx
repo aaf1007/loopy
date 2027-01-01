@@ -1,3 +1,4 @@
+import { launchSourceBot } from "@t3tools/client-runtime/state/home-launch-approval";
 import { useMobileJobPosts } from "../bots/useMobileJobPosts";
 import { MobileHomeTools } from "../bots/MobileHomeTools";
 import { MobileLeadControl } from "../bots/MobileLead";
@@ -967,7 +968,7 @@ function ThreadDetailBody(
   const selectedThreadFeed = feedWithoutHomeApproval(
     props.selectedThreadFeed,
     props.activePendingApproval,
-    props.selectedThread.bot?.home === true,
+    !!launchSourceBot(props.selectedThread),
   );
   const homeSelection = props.draftMode ? props.draftMode.home : props.selectedThread.bot;
   const jumpEntryId = useThreadMessageJump({

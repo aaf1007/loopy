@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { launchSourceBot } from "@t3tools/client-runtime/state/home-launch-approval";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/turn-item-presentation";
 import type {
   BotSelection,
+  ProjectId,
   EnvironmentId,
   RunId,
   ThreadId,
@@ -52,11 +54,17 @@ export function CreatedThreadSummary(props: {
   readonly outcome?: HomeReportOutcome | undefined;
 }) {
   const source = useQuietThreadShell(scopeThreadRef(props.environmentId, props.item.threadId));
-  if (!source?.bot?.home) return props.children;
+  const selection = launchSourceBot(source);
+  const target = scopeThreadRef(props.environmentId, props.item.targetThreadId);
+  const destination = useQuietThreadShell(target);
+  if (!source || !selection || (!selection.home && source.projectId === destination?.projectId))
+    return props.children;
   return (
     <BotProjectThreadCard
-      target={scopeThreadRef(props.environmentId, props.item.targetThreadId)}
-      selection={source.bot}
+      target={target}
+      destination={destination}
+      sourceProjectId={source.projectId}
+      selection={selection}
       homeThreadId={props.item.threadId}
       launchRunId={props.item.targetRunId}
       outcome={props.outcome}
@@ -66,6 +74,8 @@ export function CreatedThreadSummary(props: {
 
 function BotProjectThreadCard(props: {
   readonly target: ScopedThreadRef;
+  readonly sourceProjectId: ProjectId;
+  readonly destination: EnvironmentThreadShell | null;
   readonly selection: BotSelection;
   readonly homeThreadId: ThreadId;
   readonly launchRunId: RunId | null;
@@ -78,8 +88,9 @@ function BotProjectThreadCard(props: {
     props.target.environmentId,
     props.selection,
     props.homeThreadId,
+    props.sourceProjectId,
   );
-  const target = useQuietThreadShell(props.target);
+  const target = props.destination;
   const shell =
     access.current &&
     target &&

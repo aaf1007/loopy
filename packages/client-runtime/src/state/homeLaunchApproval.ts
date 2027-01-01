@@ -1,14 +1,47 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type {
+  BotDirectory,
+  BotSelection,
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { isExplicitRelativePath, isHostPath } from "@t3tools/shared/path";
 import type { EnvironmentProject } from "./models.ts";
 import type { ThreadPendingApproval } from "./threadRequests.ts";
 
 const launchPrefix = "bot-home-launch:";
 
-export function homeLaunchPrompt(approval: ThreadPendingApproval, botHome: boolean) {
+export type LaunchSource = {
+  readonly id: ThreadId | null;
+  readonly projectId?: ProjectId | undefined;
+  readonly bot?: (BotSelection & { readonly projectId?: ProjectId | null }) | undefined;
+};
+
+export function launchSourceBot(source: LaunchSource | null | undefined) {
+  if (!source?.bot) return;
+  const bot = source.bot;
+  if (bot.home || (source.id !== null && source.projectId && source.projectId === bot.projectId))
+    return bot;
+}
+
+export function activeLaunchBot(
+  directory: BotDirectory | null | undefined,
+  source: BotSelection | undefined,
+  threadId: ThreadId | null,
+) {
+  if (!source || !directory) return null;
+  const bot = source.leadId
+    ? directory.teammates?.find(
+        (member) => member.id === source.id && member.membership.leadId === source.leadId,
+      )
+    : directory.bots.find((row) => row.id === source.id);
+  return bot?.enabled && (!source.home || bot.homeThreadId === threadId) ? bot : null;
+}
+
+export function homeLaunchPrompt(approval: ThreadPendingApproval, botChat: boolean) {
   const { options } = approval;
   if (
-    !botHome ||
+    !botChat ||
     approval.requestKind !== "permission" ||
     !approval.requestId.startsWith(launchPrefix) ||
     approval.requestId.length === launchPrefix.length ||
@@ -32,7 +65,7 @@ export function homeLaunchSections(
   projects: ReadonlyArray<Pick<EnvironmentProject, "environmentId" | "title" | "workspaceRoot">>,
   environmentId: EnvironmentId,
 ) {
-  // Home sends one prompt. Match the complete destination against this host and leave
+  // The host sends one prompt. Match the complete destination against this host and leave
   // the optional branch, title, message and attachments together as literal proposal text.
   const [question, limits, workspace, ...rest] = prompt.split("\n\n");
   const project = projects.find(

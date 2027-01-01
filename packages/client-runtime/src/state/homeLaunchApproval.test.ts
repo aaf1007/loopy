@@ -1,7 +1,7 @@
-import { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId, ThreadId, ProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import type { ThreadPendingApproval } from "./threadRequests.ts";
-import { homeLaunchPrompt, homeLaunchSections } from "./homeLaunchApproval.ts";
+import { homeLaunchPrompt, homeLaunchSections, launchSourceBot } from "./homeLaunchApproval.ts";
 
 const environmentId = EnvironmentId.make("host");
 const project = { environmentId, title: "Shop (US)", workspaceRoot: "/work/Shop (US)" };
@@ -20,7 +20,18 @@ const approval = {
   ],
 } satisfies ThreadPendingApproval;
 
-it("requires Home and a live launch request even when the prompt and button labels match", () => {
+it("keeps coding approvals on the bot's actual project chat", () => {
+  const projectId = ProjectId.make("cue");
+  const bot = { id: "bolt", home: false, projectId };
+  const source = { id: ThreadId.make("export"), projectId, bot };
+  expect(launchSourceBot(source)).toBe(bot);
+  expect(launchSourceBot({ ...source, projectId: ProjectId.make("other") })).toBeUndefined();
+  expect(launchSourceBot({ ...source, id: null })).toBeUndefined();
+  expect(launchSourceBot({ id: source.id, bot: { id: "bolt", home: false } })).toBeUndefined();
+  expect(launchSourceBot({ id: source.id })).toBeUndefined();
+});
+
+it("requires a bot chat and a live launch request even when the prompt and button labels match", () => {
   expect(homeLaunchPrompt(approval, true)).toBe(detail);
   expect(homeLaunchPrompt(approval, false)).toBeUndefined();
   for (const change of [
