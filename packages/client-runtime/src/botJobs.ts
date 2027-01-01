@@ -9,6 +9,7 @@ import {
   type BotMembership,
   type BriefSourceRef,
   type BriefAccess,
+  type BriefAppsResult,
   type BriefDraft,
   type BriefDraftInput,
   type GmailReview,
@@ -225,6 +226,23 @@ export function googleCheckFor(access: BriefAccess | null, key: string) {
   return access?.google?.checks?.find((check) => check.key === key);
 }
 
+export function hasInaccessibleBriefContent(access: BriefAccess | null, result: BriefAppsResult) {
+  if (!result.googleVersion) return false;
+  return (
+    !!access?.google?.unavailable ||
+    !!access?.google?.checks?.some(
+      ({ key, denied }) =>
+        denied &&
+        (result.coverage.some(
+          (record) =>
+            record.key === key && (record.state === "checked" || record.state === "truncated"),
+        ) ||
+          result.entries.some((entry) => entry.source === key) ||
+          result.drafts.some((draft) => draft.source.key === key)),
+    )
+  );
+}
+
 export function briefSourcesFor(
   access: BriefAccess | null,
   { botId, scoped }: { botId: string; scoped: boolean },
@@ -240,16 +258,20 @@ export function briefSourcesFor(
 
 type WeekdaySource = WeekdayPlan["sources"][number];
 
-export function weekdayChoices(access: BriefAccess | null, botId: string) {
+export function briefGrants(access: BriefAccess | null, botId: string) {
   if (!access?.google || access.google.unavailable) return [];
   return briefSourcesFor(access, { botId, scoped: true })
-    .filter((item) => !item.sample && !googleCheckFor(access, item.key)?.denied)
+    .filter((item) => !item.sample)
     .map(({ key, kind, account, revision, readGrants }) => {
       const grant = readGrants?.find((g) => g.id === botId)?.version;
       const ref: WeekdaySource = { key, kind, revision, ...(grant && { grant }) };
       return { account, ref };
     })
     .sort((a, b) => Number(a.ref.kind === "calendar") - Number(b.ref.kind === "calendar"));
+}
+
+export function weekdayChoices(access: BriefAccess | null, botId: string) {
+  return briefGrants(access, botId).filter(({ ref }) => !googleCheckFor(access, ref.key)?.denied);
 }
 
 export function sameWeekdaySource(a: WeekdaySource, b: WeekdaySource) {

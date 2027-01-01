@@ -242,9 +242,8 @@ function Panel(
   const gt = useGT();
   const brief = useBrief(props);
   const { access, projectIds, sources, select, projects } = props;
-  const { busy } = brief;
+  const { busy, hasResult } = brief;
   const selected = !!(projectIds.length || sources.length);
-  const hasResult = !!(brief.projects || brief.context);
   return (
     <>
       {brief.notice ? <Text accessibilityLiveRegion="polite">{brief.notice}</Text> : null}

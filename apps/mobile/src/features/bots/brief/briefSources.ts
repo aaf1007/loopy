@@ -1,3 +1,4 @@
+import { hasInaccessibleBriefContent } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BriefAccess,
   BriefAppsResult,
@@ -100,6 +101,7 @@ export function appItems(
     !access ||
     !currentSources(access, selected) ||
     result.version !== access.version ||
+    hasInaccessibleBriefContent(access, result) ||
     result.googleVersion !==
       (selected.some((item) => !item.sample) ? access.google?.version : undefined)
   )

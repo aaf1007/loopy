@@ -2,7 +2,7 @@ import {
   briefSourcesFor,
   googleCheckFor,
   sameWeekdaySource,
-  weekdayChoices,
+  briefGrants,
 } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
@@ -151,7 +151,7 @@ function Brief({
   const [googleBusy, setGoogleBusy] = useState(false);
   const pendingGoogle = googleKeys.length > 0;
   const permitted = briefSourcesFor(access, { botId: bot.id, scoped });
-  const grants = pinGrants ? weekdayChoices(access, bot.id) : [];
+  const grants = pinGrants ? briefGrants(access, bot.id) : [];
   const selectSource = ({ key }: { key: string }): Selection =>
     grants.find(({ ref }) => ref.key === key)?.ref ?? { key };
   const sources = permitted.filter((source) =>

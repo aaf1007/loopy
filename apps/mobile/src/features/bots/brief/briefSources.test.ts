@@ -67,6 +67,29 @@ const result: BriefAppsResult = {
 };
 
 describe("brief sources", () => {
+  it("hides cached results and edits when the host reports lost access without a grant change", () => {
+    const changed = {
+      ...access,
+      google: { ...access.google!, checks: [{ key: mail.key, denied: true }] },
+    };
+    expect(appItems(result, changed, access.sources, [edit])).toBeNull();
+    expect(currentSources(changed, access.sources)).toBe(true);
+    expect(
+      appItems(
+        {
+          ...result,
+          coverage: [{ key: mail.key, state: "denied", since: at, lastSuccess: null }],
+          entries: [],
+          decisions: [],
+        },
+        changed,
+        [mail],
+        [edit],
+      ),
+    ).toEqual([]);
+    expect(appItems(result, access, access.sources, [edit])?.[0]?.edit).toBe(edit);
+  });
+
   it("keeps one source of each kind and separates samples", () => {
     expect(toggleSource(access.sources, mail)).toEqual([calendar]);
     const replacement = { ...mail, key: "other" };

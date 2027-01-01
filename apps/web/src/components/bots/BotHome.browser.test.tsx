@@ -3698,6 +3698,7 @@ it("keeps the host account connected while allowing and revoking a single bot", 
     briefApps: true,
     briefGoogle: true,
     botAppAccess: true,
+    botWeekdayBrief: true,
   });
   const gmail = {
     key: "mail-1",
@@ -3743,6 +3744,17 @@ it("keeps the host account connected while allowing and revoking a single bot", 
   await page.getByRole("checkbox", { name: /Gmail Inbox/ }).click();
   await page.getByRole("button", { name: "Allow for Jira Scout" }).click();
   await expect.element(source).toBeChecked();
+  await source.click();
+  await source.click();
+  await act(() =>
+    publish({
+      ...state("two", [BOT_ID]),
+      google: { version: "two", unavailable: false, checks: [{ key: gmail.key, denied: true }] },
+    }),
+  );
+  await expect.element(page.getByText("Access denied", { exact: true })).toBeVisible();
+  await expect.element(source).toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Run once" })).toBeEnabled();
   await page.getByRole("button", { name: "Remove Gmail for Jira Scout" }).click();
   await expect.element(source).not.toBeInTheDocument();
   expect(writes).toEqual([
@@ -3993,6 +4005,20 @@ it("connects Google only when asked and keeps the chosen project", async () => {
   const event = page.getByText("Office closed").first();
   await expect.element(event).toBeVisible();
   await expect.element(page.getByText(/· All day/).first()).toBeVisible();
+  const denied = (key: string) =>
+    act(() =>
+      set({
+        ...state("two", gmail, calendar),
+        google: { version: "two", unavailable: false, checks: [{ key, denied: true }] },
+      }),
+    );
+  await denied(gmail.key);
+  await expect.element(event).toBeVisible();
+  await denied(calendar.key);
+  await expect.element(event).not.toBeInTheDocument();
+  await expect.element(page.getByText(/Sources changed/)).toBeVisible();
+  await act(() => set(state("two", gmail, calendar)));
+  await expect.element(event).toBeVisible();
   expect(reads.map((input) => input.sources.map(({ key }) => key))).toEqual([
     [gmail.key, calendar.key],
   ]);
@@ -4003,6 +4029,12 @@ it("connects Google only when asked and keeps the chosen project", async () => {
   const reply = page.getByRole("textbox", { name: "Private reply" });
   await reply.fill("I can check this today.");
   const hidden = page.getByText(/unsaved replies are hidden/i);
+  await denied(gmail.key);
+  await expect.element(reply).not.toBeInTheDocument();
+  await expect.element(hidden).toBeVisible();
+  await act(() => set(state("two", gmail, calendar)));
+  await page.getByText("Question about shipping").first().click();
+  await expect.element(reply).toHaveValue("I can check this today.");
   const changeSources = page.getByRole("button", { name: "Change sources" });
   await changeSources.click();
   await box(/^Gmail Mail/).click();

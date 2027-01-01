@@ -236,6 +236,7 @@ export function useBrief(request: BriefRequest) {
     open,
     context,
     items: items ?? [],
+    hasResult: !!(projects || apps),
     projects,
     unavailableProjects: projects?.unavailable ?? projectIds,
     busy,

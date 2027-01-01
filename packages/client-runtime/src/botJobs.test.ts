@@ -6,6 +6,7 @@ import {
   botGroups,
   projectBotChoices,
   briefSourcesFor,
+  briefGrants,
   defaultWeekdaySources,
   weekdaySelection,
   weekdayChoices,
@@ -351,6 +352,7 @@ it("binds a weekday selection to a single continuous bot grant without copying s
     ...access,
     google: { ...access.google, checks: [{ key: "mail", denied: true }] },
   };
+  expect(briefGrants(denied, "loopy")).toEqual(choices);
   expect(weekdayChoices(denied, "loopy")).toEqual([choices[1]]);
   const mail = choices[0]!.ref;
   expect(defaultWeekdaySources(choices)).toEqual(choices.map((o) => o.ref));

@@ -1,6 +1,6 @@
 import { useGT } from "gt-react";
 import { useState } from "react";
-import { formatHostTime } from "@t3tools/client-runtime/bot-jobs";
+import { formatHostTime, hasInaccessibleBriefContent } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotBriefItem,
   BotBriefResult,
@@ -130,6 +130,7 @@ export function BriefResults({
   if (
     apps &&
     (apps.version !== access?.version ||
+      hasInaccessibleBriefContent(access, apps) ||
       (apps.googleVersion && apps.googleVersion !== access.google?.version))
   ) {
     return (
