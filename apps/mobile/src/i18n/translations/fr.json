@@ -6394,5 +6394,9 @@
   "c81cdfab5a5bd179": "Agents de développement uniquement",
   "ca6865832489f602": "Changer de discussion · {project} · {title}",
   "c8bf5f6a3fa462bb": "Les discussions de vos projets et les résultats de recherche restent inchangés.",
-  "e9e352dd12710b6e": "Regroupez les profils par type en haut des discussions."
+  "e9e352dd12710b6e": "Regroupez les profils par type en haut des discussions.",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} discussion} other {{count} discussions}}",
+  "3e37bf59864846ca": "Poursuivre la discussion",
+  "cb9e98870179d6e0": "Agent de programmation",
+  "8a7432faf27d731e": "Démarrer une conversation"
 }

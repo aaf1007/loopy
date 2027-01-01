@@ -6394,5 +6394,9 @@
   "c81cdfab5a5bd179": "Solo agentes de programación",
   "ca6865832489f602": "Cambiar de chat · {project} · {title}",
   "c8bf5f6a3fa462bb": "Tus chats de proyecto y los resultados de búsqueda no cambian.",
-  "e9e352dd12710b6e": "Agrupa por tipo los perfiles de la parte superior de Chats."
+  "e9e352dd12710b6e": "Agrupa por tipo los perfiles de la parte superior de Chats.",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chat} other {{count} chats}}",
+  "3e37bf59864846ca": "Seguir conversando",
+  "cb9e98870179d6e0": "Agente de programación",
+  "8a7432faf27d731e": "Iniciar una conversación"
 }

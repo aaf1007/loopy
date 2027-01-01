@@ -6400,5 +6400,9 @@
   "c81cdfab5a5bd179": "Endast kodagenter",
   "ca6865832489f602": "Byt chatt · {project} · {title}",
   "c8bf5f6a3fa462bb": "Projektchattar och sökresultat ändras inte.",
-  "e9e352dd12710b6e": "Gruppera profiler högst upp i Chattar efter typ."
+  "e9e352dd12710b6e": "Gruppera profiler högst upp i Chattar efter typ.",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chatt} other {{count} chattar}}",
+  "3e37bf59864846ca": "Fortsätt chatta",
+  "cb9e98870179d6e0": "Kodagent",
+  "8a7432faf27d731e": "Starta en konversation"
 }

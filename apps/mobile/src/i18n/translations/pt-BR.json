@@ -6394,5 +6394,9 @@
   "c81cdfab5a5bd179": "Somente agentes de programação",
   "ca6865832489f602": "Alternar conversas · {project} · {title}",
   "c8bf5f6a3fa462bb": "As conversas dos projetos e os resultados da busca permanecem iguais.",
-  "e9e352dd12710b6e": "Agrupe por tipo os perfis no topo de Conversas."
+  "e9e352dd12710b6e": "Agrupe por tipo os perfis no topo de Conversas.",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} conversa} other {{count} conversas}}",
+  "3e37bf59864846ca": "Continuar conversa",
+  "cb9e98870179d6e0": "Agente de programação",
+  "8a7432faf27d731e": "Iniciar uma conversa"
 }

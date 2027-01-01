@@ -6402,5 +6402,9 @@
   "c81cdfab5a5bd179": "Coding agents only",
   "ca6865832489f602": "Switch chats · {project} · {title}",
   "c8bf5f6a3fa462bb": "Your project chats and search results stay the same.",
-  "e9e352dd12710b6e": "Group profiles at the top of Chats by type."
+  "e9e352dd12710b6e": "Group profiles at the top of Chats by type.",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} chat} other {{count} chats}}",
+  "3e37bf59864846ca": "Continue chatting",
+  "cb9e98870179d6e0": "Coding agent",
+  "8a7432faf27d731e": "Start a conversation"
 }

@@ -6400,5 +6400,9 @@
   "c81cdfab5a5bd179": "Nur Programmieragenten",
   "ca6865832489f602": "Chat wechseln · {project} · {title}",
   "c8bf5f6a3fa462bb": "Deine Projektchats und Suchergebnisse bleiben gleich.",
-  "e9e352dd12710b6e": "Profile oben in Chats nach Typ gruppieren."
+  "e9e352dd12710b6e": "Profile oben in Chats nach Typ gruppieren.",
+  "0ccf1eea943a6d1b": "{count, plural, one {{count} Chat} other {{count} Chats}}",
+  "3e37bf59864846ca": "Weiterchatten",
+  "cb9e98870179d6e0": "Programmieragent",
+  "8a7432faf27d731e": "Unterhaltung beginnen"
 }

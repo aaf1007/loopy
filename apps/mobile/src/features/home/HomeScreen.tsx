@@ -799,7 +799,17 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
-  const bots = profiles.map((profile) => <BotHomes key={profile.environmentId} {...profile} />);
+  const bots = profiles.map((profile) => (
+    <BotHomes
+      key={profile.environmentId}
+      {...profile}
+      history={{
+        projects: props.projects,
+        threads: props.threads,
+        pendingTasks: props.pendingTasks,
+      }}
+    />
+  ));
   if (!hasAnyThreads) {
     return (
       <View className={containerClassName}>

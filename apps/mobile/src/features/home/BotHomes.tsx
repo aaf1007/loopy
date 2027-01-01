@@ -8,7 +8,7 @@ import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime"
 import { isCodingAgent, type BotSummary, type EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -24,13 +24,19 @@ import {
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { agentProjectChats, type AgentChat, type AgentHistory } from "./agentProjectChats";
 import type { HomeProfiles } from "./useHomeProfiles";
 import { MobileBotAvatar } from "../threads/MobileBots";
 import { resolveThreadListV2Status } from "../threads/threadListV2";
 
 import { MobileAgentChats } from "./MobileAgentChats";
 
-export function BotHomes({ environmentId, label, groups }: HomeProfiles) {
+export function BotHomes({
+  environmentId,
+  label,
+  groups,
+  history,
+}: HomeProfiles & { history: AgentHistory }) {
   const gt = useGT();
   const [selected, setSelected] = useState<string | null>(null);
   const launch = useOpenMobileHome(environmentId);
@@ -57,39 +63,53 @@ export function BotHomes({ environmentId, label, groups }: HomeProfiles) {
   const active =
     selected &&
     groups.flatMap((group) => group.bots).find((bot) => bot.id === selected && coding(bot));
+  const [all, setAll] = useState(false);
+  const index = capabilities?.botProjectChats
+    ? agentProjectChats(history, environmentId, host?.serverConfig?.scratchWorkspaceRoot)
+    : null;
   return (
-    <View className="w-full">
-      {groups.map((group) => (
-        <ScrollView
-          key={group.kind ?? "combined"}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 18,
-            paddingBottom: 6,
-          }}
+    <View className="w-full gap-1 px-3 py-1">
+      {groups.map((group) => {
+        const heading = group.kind
+          ? [label, group.kind === "bots" ? gt("Bots") : gt("Coding agents")]
+              .filter(Boolean)
+              .join(" · ")
+          : label;
+        return (
+          <View key={group.kind ?? "combined"} className="gap-1">
+            {heading && (
+              <Text
+                textRole="label"
+                className="px-2 pb-1 pt-2 font-t3-medium text-foreground-muted"
+              >
+                {heading}
+              </Text>
+            )}
+            {(all ? group.bots : group.bots.slice(0, 6)).map((bot) => (
+              <BotHomeRow
+                key={bot.id}
+                environmentId={environmentId}
+                bot={bot}
+                job={homeJob(bot, visibility)?.status}
+                coding={coding(bot)}
+                chats={coding(bot) ? index?.forAgent(bot.id) : undefined}
+                onPress={() => (coding(bot) ? setSelected(bot.id) : void launch(bot))}
+              />
+            ))}
+          </View>
+        );
+      })}
+      {groups.some((group) => group.bots.length > 6) && (
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-12 justify-center px-3 active:bg-foreground/5"
+          onPress={() => setAll(!all)}
         >
-          <Text textRole="label" className="font-t3-medium text-foreground-muted">
-            {group.kind
-              ? [label, group.kind === "bots" ? gt("Bots") : gt("Coding agents")]
-                  .filter(Boolean)
-                  .join(" · ")
-              : (label ?? gt("Bots and coding agents"))}
+          <Text textRole="label" className="text-foreground-muted">
+            {all ? gt("Show less") : gt("Show more")}
           </Text>
-          {group.bots.map((bot) => (
-            <BotHomeChip
-              key={bot.id}
-              environmentId={environmentId}
-              bot={bot}
-              job={homeJob(bot, visibility)?.status}
-              coding={coding(bot)}
-              onPress={() => (coding(bot) ? setSelected(bot.id) : void launch(bot))}
-            />
-          ))}
-        </ScrollView>
-      ))}
+        </Pressable>
+      )}
       {active && (
         <MobileAgentChats
           environmentId={environmentId}
@@ -171,8 +191,9 @@ export function useOpenMobileHome(environmentId: EnvironmentId) {
   return launch;
 }
 
-function BotHomeChip({
+function BotHomeRow({
   coding,
+  chats,
   environmentId,
   bot,
   job,
@@ -181,6 +202,7 @@ function BotHomeChip({
   readonly environmentId: EnvironmentId;
   readonly bot: BotSummary;
   readonly coding: boolean;
+  readonly chats: readonly AgentChat[] | undefined;
   readonly job: HomeJobStatus | undefined;
   readonly onPress: () => void;
 }) {
@@ -188,37 +210,54 @@ function BotHomeChip({
   const home = useThreadShell(
     bot.homeThreadId ? scopeThreadRef(environmentId, bot.homeThreadId) : null,
   );
-  const status = home ? resolveThreadListV2Status(home) : "ready";
+  const states = new Set(
+    chats?.map((chat) => (chat.thread ? resolveThreadListV2Status(chat.thread) : "ready")),
+  );
+  if (home) states.add(resolveThreadListV2Status(home));
   const mark =
     attentionFor(job) ||
-    status === "approval" ||
-    status === "input" ||
-    status === "request" ||
-    status === "limited" ||
-    status === "failed"
+    states.has("approval") ||
+    states.has("input") ||
+    states.has("request") ||
+    states.has("limited") ||
+    states.has("failed")
       ? {
           label: gt("Needs you", { $context: "bot Home status: it waits on the user" }),
           className: "bg-warning-foreground",
         }
-      : job === "working" || job === "briefReading" || status === "working"
+      : job === "working" || job === "briefReading" || states.has("working")
         ? { label: gt("Working"), className: "bg-adaptive-sky-600-400" }
         : job === "briefReady"
           ? { label: gt("Morning brief"), className: "bg-adaptive-sky-600-400" }
           : null;
+  const detail =
+    mark?.label ??
+    (chats?.length
+      ? gt("{count, plural, one {{count} chat} other {{count} chats}}", { count: chats.length })
+      : home
+        ? gt("Continue chatting")
+        : coding
+          ? gt("Coding agent")
+          : gt("Start a conversation"));
   const open = coding
     ? `${gt("Open chat")}, ${bot.name}`
     : gt("Open {name} at Home", { name: bot.name });
   return (
     <Pressable
-      className="min-h-[44px] max-w-48 flex-row items-center gap-2 rounded-xl px-1.5 active:bg-foreground/5 android:min-h-[48px]"
+      className="min-h-16 flex-row items-center gap-3 rounded-2xl px-2.5 py-2 active:bg-foreground/5"
       accessibilityRole="button"
-      accessibilityLabel={mark ? `${open}, ${mark.label}` : open}
+      accessibilityLabel={`${open}, ${detail}`}
       onPress={onPress}
     >
-      <MobileBotAvatar bot={bot} size={27} />
-      <Text textRole="footnote" numberOfLines={1} className="shrink font-t3-medium">
-        {bot.name}
-      </Text>
+      <MobileBotAvatar bot={bot} size={36} />
+      <View className="flex-1 gap-0.5">
+        <Text textRole="body" numberOfLines={1} className="font-t3-medium">
+          {bot.name}
+        </Text>
+        <Text textRole="footnote" numberOfLines={1} className="text-foreground-muted">
+          {detail}
+        </Text>
+      </View>
       {mark && <View className={cn("h-1.5 w-1.5 shrink-0 rounded-full", mark.className)} />}
     </Pressable>
   );
