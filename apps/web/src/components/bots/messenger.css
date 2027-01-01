@@ -2055,8 +2055,16 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
     margin-top: 4px;
   }
   --setting-padding: 10px;
-  &:not([data-app-access], [data-weekday]) .messenger-field {
-    --chat-field: var(--chat-press);
+  &:not([data-app-access], [data-weekday]) {
+    .messenger-setting {
+      font-weight: 520;
+    }
+    .messenger-field {
+      --chat-field: var(--chat-press);
+    }
+    .messenger-solid {
+      font-weight: 510;
+    }
   }
 }
 [data-messenger="shell"] [data-chat-panel="profile"] {

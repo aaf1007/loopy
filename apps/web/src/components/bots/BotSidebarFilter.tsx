@@ -27,7 +27,7 @@ export function BotSidebarFilter({
       }}
     >
       <SelectTrigger
-        size={compact ? "messenger" : "sm"}
+        size={compact ? "messenger-compact" : "sm"}
         variant={compact ? "messenger" : "default"}
         className={compact ? "w-full" : "w-full sm:w-48"}
         aria-label={gt("Show in sidebar")}
