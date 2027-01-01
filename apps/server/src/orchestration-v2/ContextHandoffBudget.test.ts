@@ -174,6 +174,27 @@ describe("coding agent session boundary", () => {
     );
   });
 
+  it("does not assume a large context window follows an unknown model change", () => {
+    const measured = { ...input.measured, usage: { usedTokens: 110_000, maxTokens: 1_000_000 } };
+    const model = { previous: standard, target: { ...standard, model: "unknown" }, cwd: null };
+    assert.isTrue(needsFreshSession({ ...input, measured, model }));
+    assert.isFalse(needsFreshSession({ ...input, measured }));
+    assert.isFalse(
+      needsFreshSession({
+        ...input,
+        measured,
+        model: { ...model, session: { canReuseContextUsage: () => true } },
+      }),
+    );
+    assert.isTrue(
+      needsFreshSession({
+        ...input,
+        model,
+        measured: { ...measured, usage: { usedTokens: 21_000, maxTokens: 32_000 } },
+      }),
+    );
+  });
+
   it("never asks the previous provider to size an unrelated model", () => {
     const previous = { instanceId: providerThread.providerInstanceId, model: "standard" };
     const target = { ...previous, instanceId: ProviderInstanceId.make("other") };

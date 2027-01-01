@@ -14,6 +14,7 @@ import * as Config from "effect/Config";
 
 export const DEFAULT_HANDOFF_TOKEN_CAP = 16_000;
 const HANDOFF_BYTE_CAP = 64_000;
+const FALLBACK_CONTEXT_WINDOW = 128_000;
 export const handoffTokenCapConfig = Config.Int("T3CODE_CONTEXT_HANDOFF_TOKEN_CAP").pipe(
   Config.withDefault(DEFAULT_HANDOFF_TOKEN_CAP),
   Config.map((value) => Math.max(1_024, Math.min(HANDOFF_BYTE_CAP, value))),
@@ -101,6 +102,19 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(Buffer.byteLength(text) / 4);
 }
 
+// Capacity is a budgeting assumption. Keep the provider's actual measurement intact for retries.
+export function handoffContextWindow(input: {
+  readonly knownModelWindow: number | undefined;
+  readonly reuseTelemetry: boolean;
+  readonly previousUsage: ThreadTokenUsageSnapshot | null | undefined;
+}) {
+  return (
+    input.knownModelWindow ??
+    (input.reuseTelemetry ? input.previousUsage?.maxTokens : undefined) ??
+    FALLBACK_CONTEXT_WINDOW
+  );
+}
+
 // One UTF-8 byte per token keeps the new turn and imported history pessimistic.
 export function handoffBudget(input: {
   readonly tokenCap: number;
@@ -112,7 +126,7 @@ export function handoffBudget(input: {
 }): number {
   const usage = input.providerThread.contextUsage;
   const window = Math.min(
-    input.modelContextWindow ?? usage?.maxTokens ?? 128_000,
+    input.modelContextWindow ?? usage?.maxTokens ?? FALLBACK_CONTEXT_WINDOW,
     usage?.maxTokens ?? Infinity,
     usage?.autoCompactThreshold ?? Infinity,
   );

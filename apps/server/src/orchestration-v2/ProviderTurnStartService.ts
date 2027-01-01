@@ -56,6 +56,7 @@ import {
   DEFAULT_HANDOFF_TOKEN_CAP,
   handoffTokenCapConfig,
   handoffBudget,
+  handoffContextWindow,
   attachmentTokenAllowance,
   estimateTextTokens,
   contextUsageForHandoff,
@@ -1148,12 +1149,11 @@ export const layer: Layer.Layer<
           run.modelSelection,
           resolvedRuntimePolicy.cwd,
         );
+        const telemetry = { reuseTelemetry, previousUsage, knownModelWindow };
         const handoffUsage = contextUsageForHandoff({
+          ...telemetry,
           sameNativeThread,
           sameSelection,
-          reuseTelemetry,
-          previousUsage,
-          knownModelWindow,
         });
         const settledHandoffs = projection.contextHandoffs.filter(
           (handoff) =>
@@ -1235,9 +1235,7 @@ export const layer: Layer.Layer<
               }, 0)
             : 0;
         });
-        const modelContextWindow =
-          knownModelWindow ??
-          (handoffUsage !== null || reuseTelemetry ? previousUsage?.maxTokens : undefined);
+        const modelContextWindow = handoffContextWindow(telemetry);
         const budgetProviderThread = {
           ...loadedProviderThread,
           contextUsage: handoffUsage,

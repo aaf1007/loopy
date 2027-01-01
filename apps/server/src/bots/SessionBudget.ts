@@ -6,7 +6,11 @@ import type {
 } from "@t3tools/contracts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import type { ProviderAdapterV2SessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
-import { contextUsageForHandoff, handoffBudget } from "@t3tools/provider-core/server/handoffBudget";
+import {
+  contextUsageForHandoff,
+  handoffBudget,
+  handoffContextWindow,
+} from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 
 export function needsFreshSession(input: {
@@ -44,17 +48,20 @@ export function needsFreshSession(input: {
   if (!usedTokens) return false;
   const modelWindow = session?.getModelContextWindow?.(target, model.cwd);
   const sameSelection = modelSelectionsEqual(previous, target);
-  const contextUsage = contextUsageForHandoff({
-    sameNativeThread: true,
-    sameSelection,
+  const telemetry = {
     previousUsage: { ...usage, usedTokens },
     reuseTelemetry: sameSelection || session?.canReuseContextUsage?.(previous, target) === true,
     knownModelWindow: modelWindow,
+  };
+  const contextUsage = contextUsageForHandoff({
+    ...telemetry,
+    sameNativeThread: true,
+    sameSelection,
   });
   return (
     handoffBudget({
       tokenCap: 1,
-      modelContextWindow: modelWindow,
+      modelContextWindow: handoffContextWindow(telemetry),
       providerThread: { ...provider, contextUsage },
       userText: upcoming?.text ?? "",
       attachments: upcoming?.attachments ?? [],
