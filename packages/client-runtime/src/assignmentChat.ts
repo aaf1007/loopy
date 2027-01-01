@@ -78,6 +78,14 @@ export function sideComposer({
     offerCheck,
     offerFollowUp,
     text: sent ? "" : (draft?.text ?? ""),
+    placeholder(name: string, completed: boolean, resolve: MFunctionType = mFallback) {
+      if (!access || access.mode === "archived") return "";
+      if (turn) return resolve(msg("Message {name}…", { name }));
+      if (access.mode === "progress") return resolve(msg("Ask for recorded progress…"));
+      return completed || check
+        ? resolve(msg("Ask about the result…"))
+        : resolve(msg("Ask about this task…"));
+    },
     edit: (text: string, id: string): SideDraft => (text ? { ...pin, text, id } : null),
   };
 }

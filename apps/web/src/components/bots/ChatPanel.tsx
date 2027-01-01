@@ -1,6 +1,6 @@
 import { isCodingAgent, type Teammate } from "@t3tools/contracts";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   ArrowLeftIcon,
   ChevronRightIcon,
@@ -25,6 +25,7 @@ import {
   onPanelEscape,
   memberWork,
   useOpenAssignment,
+  useSideAccess,
   type TeamChat,
   type useChatPanel,
 } from "./chatDock";
@@ -46,7 +47,9 @@ export function ChatPanel({
     ref: { environmentId },
     projectId,
   } = conversation;
-  const { data, manage } = useBots(environmentId);
+  const { data, manage, issue } = useBots(environmentId);
+  const resolve = useMessages();
+  const sideAccess = useSideAccess(environmentId);
   const openAssignment = useOpenAssignment(conversation.ref);
   const openHome = useOpenBotHome(environmentId);
   const policy =
@@ -129,7 +132,8 @@ export function ChatPanel({
         conversation={conversation}
         overlay={overlay}
         close={close}
-        lead={lead ? lead.name : ""}
+        lead={lead && sideAccess ? lead.name : ""}
+        issue={issue ? resolve(issue) : null}
         members={manage ? (data?.teammates ?? []) : []}
       />
     );

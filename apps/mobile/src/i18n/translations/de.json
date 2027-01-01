@@ -6447,5 +6447,9 @@
   "65a896b402c595aa": "Nachricht konnte nicht geteilt werden.",
   "0d2ba311874f9150": "Nachricht teilen",
   "c207b6cc6f4544a7": "Geteilt von {name} · von dir bearbeitet",
-  "5c81f6df6b37e4f4": "Geteilt von {name}"
+  "5c81f6df6b37e4f4": "Geteilt von {name}",
+  "0d3ea84f2ca937e3": "Erfassten Fortschritt abrufen…",
+  "ed4362c817789ea9": "Nach dem Ergebnis fragen…",
+  "3d6e5397a412e405": "Zu dieser Aufgabe fragen…",
+  "43483a6275dc2a81": "Seitennachricht an {name}"
 }

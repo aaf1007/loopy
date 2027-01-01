@@ -8,7 +8,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -29,12 +29,14 @@ export function SideComposer({
   target,
   feed,
   pausedRunId,
+  completed,
   onSend,
 }: {
   environmentId: EnvironmentId;
   target: AssignmentChat;
   feed: SideSnapshot;
   pausedRunId: RunId | undefined;
+  completed: boolean;
   onSend: () => void;
 }) {
   const gt = useGT();
@@ -63,7 +65,7 @@ export function SideComposer({
   const pending = useRef(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { text, edit, check, offerCheck, offerFollowUp } = sideComposer({
+  const { text, edit, check, offerCheck, offerFollowUp, placeholder } = sideComposer({
     ...feed,
     draft,
     canCheck,
@@ -102,7 +104,7 @@ export function SideComposer({
     save(next);
     void send(next);
   }
-  const placeholder = gt("Message {name}…", { name });
+  const resolve = useMessages();
   return (
     <View className="gap-1 px-4">
       {!text && !posting && (
@@ -135,8 +137,8 @@ export function SideComposer({
           multiline
           maxLength={1600}
           editable={!posting}
-          accessibilityLabel={placeholder}
-          placeholder={placeholder}
+          accessibilityLabel={gt("Side message to {name}", { name })}
+          placeholder={placeholder(name, completed, resolve)}
           placeholderTextColorClassName="accent-foreground-muted"
           value={text}
           onChangeText={(value) => {

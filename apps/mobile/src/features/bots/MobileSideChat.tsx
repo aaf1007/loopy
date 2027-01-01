@@ -292,6 +292,7 @@ function Conversation({
             target={target}
             feed={feed}
             pausedRunId={task.botPause?.runId}
+            completed={task.status === "completed"}
             onSend={() => {
               following.current = true;
               scrollToLatest();

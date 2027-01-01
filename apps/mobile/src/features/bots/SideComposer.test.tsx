@@ -46,11 +46,19 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   AppTextInput: ({
     value,
+    placeholder,
     onChangeText,
   }: {
     value: string;
+    placeholder: string;
     onChangeText: (value: string) => void;
-  }) => <input value={value} onInput={(event) => onChangeText(event.currentTarget.value)} />,
+  }) => (
+    <input
+      placeholder={placeholder}
+      value={value}
+      onInput={(event) => onChangeText(event.currentTarget.value)}
+    />
+  ),
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
@@ -99,6 +107,7 @@ it("keeps a stopped agent's draft local and retries one private question with th
             environmentId={EnvironmentId.make(host)}
             target={target}
             pausedRunId={RunId.make("paused")}
+            completed={false}
             feed={{ access: { mode: "progress", turn: null }, messages: [] }}
             onSend={() => {}}
           />
@@ -110,6 +119,7 @@ it("keeps a stopped agent's draft local and retries one private question with th
     Array.from(node.querySelectorAll("button")).find((btn) => btn.textContent === "Send")!;
   try {
     render();
+    expect(input().placeholder).toBe("Ask for recorded progress…");
     act(() => {
       input().value = "What did you see?";
       input().dispatchEvent(new Event("input", { bubbles: true }));

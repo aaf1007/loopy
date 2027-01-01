@@ -50,6 +50,20 @@ it("only addresses a run with an assigned local child on its owning host", () =>
   expect(assignmentTarget(unassigned)).toBeUndefined();
 });
 
+it("describes only the actions available for this worker", () => {
+  const prompt = (access: Parameters<typeof sideComposer>[0]["access"], paused = false) =>
+    sideComposer({ access, draft: null, canCheck: false, paused }).placeholder;
+  expect(prompt(undefined)("Scout", false)).toBe("");
+  expect(prompt({ mode: "archived", turn: null })("Scout", false)).toBe("");
+  expect(prompt(active)("Scout", false)).toBe("Message Scout…");
+  expect(prompt(active, true)("Scout", false)).toBe("Ask about this task…");
+  expect(prompt(finished)("Scout", true)).toBe("Ask about the result…");
+  expect(prompt({ mode: "progress", turn: null })("Scout", true)).toBe(
+    "Ask for recorded progress…",
+  );
+  expect(prompt({ mode: "progress", turn })("Scout", false)).toBe("Message Scout…");
+});
+
 it("pins guidance on the first keystroke, even after the worker finishes", () => {
   const initial = sideComposer({ access: active, draft: null, canCheck: true });
   const draft = initial.edit("Check", "first");

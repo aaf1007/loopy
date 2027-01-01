@@ -45,6 +45,7 @@ export function SideLog({
 
 export function SideComposer({
   name,
+  placeholder,
   text,
   edit,
   send,
@@ -52,6 +53,7 @@ export function SideComposer({
   maxLength,
 }: {
   name: string;
+  placeholder?: string;
   text: string;
   edit: (value: string) => void;
   send: () => void;
@@ -66,7 +68,7 @@ export function SideComposer({
         rows={1}
         maxLength={maxLength}
         value={text}
-        placeholder={gt("Message {name}…", { name })}
+        placeholder={placeholder ?? gt("Message {name}…", { name })}
         aria-label={gt("Side message to {name}", { name })}
         onChange={(event) => edit(event.currentTarget.value)}
         onKeyDown={(event) => {

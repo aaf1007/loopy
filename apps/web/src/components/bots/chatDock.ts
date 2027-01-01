@@ -60,7 +60,13 @@ export function useSideAccess(environmentId: EnvironmentId) {
   const host = useEnvironment(environmentId);
   const messenger = useMessengerShell();
   const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
-  return messenger && allowed && !!host?.serverConfig?.environment.capabilities.botSideChats;
+  return (
+    messenger &&
+    allowed &&
+    host?.entry.enabled === true &&
+    host.connection.phase === "connected" &&
+    !!host.serverConfig?.environment.capabilities.botSideChats
+  );
 }
 
 export function useOpenAssignment(thread: ScopedThreadRef) {

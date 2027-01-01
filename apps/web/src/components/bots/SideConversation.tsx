@@ -63,8 +63,10 @@ export function SideConversation({
   opening,
   pausedRunId,
   blocked,
+  completed,
 }: {
   blocked: boolean;
+  completed: boolean;
   pausedRunId: RunId | undefined;
   target: AssignmentChat;
   member: Teammate | undefined;
@@ -76,6 +78,7 @@ export function SideConversation({
   opening: string;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { environmentId } = conversation.ref;
   const status = useAssignmentStatus();
   const open = useOpenAssignment(conversation.ref);
@@ -236,6 +239,7 @@ export function SideConversation({
           )}
           <SideComposer
             name={name}
+            placeholder={composer.placeholder(name, completed, resolve)}
             text={text}
             maxLength={1600}
             edit={edit}

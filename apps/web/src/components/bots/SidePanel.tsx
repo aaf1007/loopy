@@ -15,6 +15,7 @@ export function SidePanel({
   conversation,
   overlay,
   lead,
+  issue,
   members,
   close,
 }: {
@@ -22,6 +23,7 @@ export function SidePanel({
   conversation: TeamChat;
   overlay: boolean;
   lead: string;
+  issue: string | null;
   members: readonly Teammate[];
   close: Ref<HTMLButtonElement>;
 }) {
@@ -99,7 +101,7 @@ export function SidePanel({
       </div>
       {!available ? (
         <p className="messenger-note p-4" role="status">
-          {gt("Bot unavailable")}
+          {issue ?? gt("Bot unavailable")}
         </p>
       ) : (
         <>
@@ -124,6 +126,7 @@ export function SidePanel({
             key={JSON.stringify([ref.environmentId, assignmentChatKey(target)])}
             conversation={conversation}
             target={target}
+            completed={current.status === "completed"}
             blocked={!!current.botResultBlocked}
             pausedRunId={current.botPause?.runId}
             member={member?.enabled ? member : undefined}

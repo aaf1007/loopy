@@ -1939,6 +1939,17 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   const questionHint = side.getByRole("button", { name: "What have you found?" });
   await expect.element(hint).toBeVisible();
   await expect.element(questionHint).toBeVisible();
+  await expect.element(input).toHaveAttribute("placeholder", "Message Scout…");
+  transcript([], { mode: "progress", turn: null });
+  await expect.element(input).toHaveAttribute("placeholder", "Ask for recorded progress…");
+  await expect.element(hint).not.toBeInTheDocument();
+  await expect.element(questionHint).toBeVisible();
+  transcript([], { mode: "archived", turn: null });
+  await expect.element(input).not.toBeInTheDocument();
+  await expect.element(side.getByText("Archived")).toBeVisible();
+  transcript([]);
+  await expect.element(hint).toBeVisible();
+  expect(posts).toEqual([]);
   const accent = getComputedStyle(hint.element()).color;
   await hint.hover();
   expect(getComputedStyle(hint.element()).color).toBe(accent);
@@ -2142,6 +2153,7 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   const follow = side.getByRole("button", { name: "Follow-up · Test edge case" });
   await input.fill("Check the final frame");
   transcript([], done);
+  await expect.element(input).toHaveAttribute("placeholder", "Ask about the result…");
   await expect.element(side.getByText("Shared with Bolt")).not.toBeInTheDocument();
   await side.getByRole("button", { name: "Send message" }).click();
   await vi.waitFor(() => expect(posts.at(-1)?.input.turn).toEqual(turn));
