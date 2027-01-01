@@ -1,4 +1,4 @@
-import type { BotConnectorApp, EnvironmentId } from "@t3tools/contracts";
+import type { BotConnectorApp, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { CircleCheckIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -12,27 +12,30 @@ import { BotAvatar } from "./BotAvatar";
 import { GoogleAccess } from "./GoogleAccess";
 import { connectorAppNames } from "./connectorApps";
 import { openBotPanel } from "./botPanel";
+import { useConnectorIssue } from "./useConnectorIssue";
 import { useBots } from "./useBots";
 import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 
 export function AppCatalog({
-  environmentId,
+  chatRef,
   botId,
   selected,
   select,
   close,
 }: {
-  environmentId: EnvironmentId;
+  chatRef: ScopedThreadRef;
   botId: string;
   selected: AppId | null;
   select: (app: AppId | null) => void;
   close: () => void;
 }) {
   const gt = useGT();
+  const { environmentId } = chatRef;
   const popup = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const { data, manage, host, issue } = useBots(environmentId);
   const bot = data?.bots.find((bot) => bot.id === botId && bot.enabled);
+  const connectorIssue = useConnectorIssue(chatRef, bot);
   const brief = useBriefAccess(environmentId, "profile");
   const grants = googleSourcesFor(brief.access, botId);
   const googleReady = brief.scoped && brief.google && brief.canUseApps;
@@ -105,6 +108,7 @@ export function AppCatalog({
           key={JSON.stringify([environmentId, bot.id, bot.revision, app.id])}
           app={app}
           profile={profile}
+          issue={connectorIssue}
           failed={!!details.error}
           environmentId={environmentId}
           servers={matching}
@@ -157,6 +161,12 @@ export function AppCatalog({
       </DialogPopup>
     );
   }
+  const linked = servers.flatMap((server) => {
+    const grant = profile?.grants.find((grant) => grant.id === server.id);
+    return grant?.tools.length
+      ? [{ app: server.app, name: server.name, stale: grant.revision !== server.revision }]
+      : [];
+  });
   return (
     <DialogPopup variant="messenger" data-app-catalog ref={popup} initialFocus={popup}>
       <DialogTitle>{gt("Connect apps")}</DialogTitle>
@@ -189,21 +199,16 @@ export function AppCatalog({
             const google = "kind" in item ? grants.find((grant) => grant.kind === item.kind) : null;
             const unavailable = "kind" in item && googleUnavailable;
             const loading = "kind" in item && !unavailable && !brief.access;
-            const connected =
-              !!google ||
-              (!("kind" in item) &&
-                servers.some(
-                  (server) =>
-                    server.app === id &&
-                    profile?.grants.some(
-                      (grant) => grant.id === server.id && grant.revision === server.revision,
-                    ),
-                ));
+            const granted = linked.filter((server) => server.app === id);
+            const stale = granted.some((server) => server.stale);
+            const names = granted.map((server) => server.name).join(", ");
+            const connected = !!google || granted.length > 0;
+            const review = google?.denied || (granted.length > 0 && (!!connectorIssue || stale));
             const action = unavailable
               ? gt("Unavailable")
               : loading
                 ? gt("Checking…")
-                : google?.denied
+                : review
                   ? gt("Check access")
                   : connected
                     ? gt("Review access")
@@ -222,7 +227,7 @@ export function AppCatalog({
                 disabled={unavailable || loading}
                 aria-label={name + " · " + action}
                 aria-description={
-                  google && !unavailable ? google.account + " · " + access : undefined
+                  google && !unavailable ? google.account + " · " + access : names || undefined
                 }
               >
                 <AppMark app={id} size={22} />
@@ -234,14 +239,14 @@ export function AppCatalog({
                         <bdi className="block truncate">{google.account}</bdi>
                         <span>{access}</span>
                       </>
-                    ) : connected && !unavailable ? (
-                      gt("Review access")
+                    ) : names ? (
+                      <bdi className="block truncate">{names}</bdi>
                     ) : (
                       tip
                     )}
                   </span>
                 </span>
-                {connected && !unavailable && !google?.denied ? (
+                {connected && !unavailable && !review ? (
                   <CircleCheckIcon size={16} className="text-(--chat-green)" />
                 ) : (
                   <span className="rounded-full bg-(--chat-field) px-2.5 py-1.5 text-xs text-(--chat-sub)">

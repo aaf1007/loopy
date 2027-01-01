@@ -117,7 +117,11 @@ export const CLAUDE_PROVIDER = {
 const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
 const makeServerConfig = (
   providers: ReadonlyArray<unknown>,
-  capabilities: {
+  {
+    settings = {},
+    ...capabilities
+  }: {
+    settings?: Partial<ServerConfig["settings"]> | undefined;
     issues?: boolean;
     bots?: boolean;
     botProjectChats?: boolean;
@@ -197,7 +201,7 @@ const makeServerConfig = (
       otlpTracesEnabled: false,
       otlpMetricsEnabled: false,
     },
-    settings: {},
+    settings,
     threadSnapshotPagination: true,
     threadResumeCompletionMarker: true,
     shellResumeCompletionMarker: true,
@@ -706,6 +710,7 @@ export function installFakeEnvironment(
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
+    readonly settings?: Partial<ServerConfig["settings"]>;
     /** What this session may do. Defaults to everything a paired client gets. */
     readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
     /** Serves these bots, and the No project folder their Homes live in. */
@@ -757,6 +762,7 @@ export function installFakeEnvironment(
   }
   baseServerConfig = {
     ...makeServerConfig(options?.providers ?? [CODEX_PROVIDER], {
+      settings: options?.settings,
       issues: fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       bots: bots !== undefined,
       botProjectChats: options?.botProjectChats === true,

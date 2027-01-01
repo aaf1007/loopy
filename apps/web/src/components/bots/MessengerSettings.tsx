@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, EllipsisIcon, PlugIcon, Settings2Icon } from "lucide-react";
@@ -27,9 +27,9 @@ import { useBots } from "./useBots";
 
 const close = () => showMessengerSettings(false);
 
-type ChatTarget = { environmentId: EnvironmentId; botId: string };
+type ChatTarget = { chatRef: ScopedThreadRef; botId: string };
 
-function ChatPreferences({ environmentId, botId }: ChatTarget) {
+function ChatPreferences({ chatRef: { environmentId }, botId }: ChatTarget) {
   const gt = useGT();
   const popup = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -180,6 +180,10 @@ export function MessengerSettings(props: ChatTarget) {
   const view = useAtomValue(messengerDialogAtom);
   if (!view) return null;
   return (
-    <ChatDialog key={JSON.stringify([props.environmentId, props.botId])} {...props} view={view} />
+    <ChatDialog
+      key={JSON.stringify([props.chatRef.environmentId, props.chatRef.threadId, props.botId])}
+      {...props}
+      view={view}
+    />
   );
 }

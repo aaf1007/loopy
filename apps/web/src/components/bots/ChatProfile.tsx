@@ -33,6 +33,7 @@ import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief, showAppCatalog } from "./botPanel";
 import { closeChatPanel, onPanelEscape, showChatPanel, type TeamChat } from "./chatDock";
 import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
+import { useConnectorIssue } from "./useConnectorIssue";
 import { useBotWrite } from "./useBots";
 import { useCanWeekday, useWeekday } from "./useWeekday";
 import { useCanFix } from "./usePrivateFix";
@@ -119,6 +120,7 @@ export function ChatProfile({
   const edit = () => openBotPanel(target);
   const memory = gt("Memory", { $context: "saved bot notes" });
   const tabs = { details: gt("Details"), memory, apps: gt("Apps") };
+  const connectorIssue = useConnectorIssue(ref, lead);
   const grants =
     profile?.grants.flatMap((grant) => {
       const item = connectors.find((app) => app.id === grant.id && app.revision === grant.revision);
@@ -158,7 +160,8 @@ export function ChatProfile({
       value:
         checking || unavailable
           ? undefined
-          : grants.length + googleSources.filter((item) => !item.denied).length,
+          : (connectorIssue ? 0 : grants.length) +
+            googleSources.filter((item) => !item.denied).length,
       click: () => select("apps"),
     },
   ];
@@ -264,6 +267,11 @@ export function ChatProfile({
                   {checking
                     ? gt("Checking…")
                     : gt("Saved Google access could not be read. Check access and connect again.")}
+                </p>
+              )}
+              {!!grants.length && connectorIssue && (
+                <p className="messenger-note" role="status">
+                  {connectorIssue}
                 </p>
               )}
               {grants.map((grant) => (

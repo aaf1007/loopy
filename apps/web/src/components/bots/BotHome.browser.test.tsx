@@ -533,7 +533,10 @@ it("reviews tools on the chosen server without inheriting another account’s ac
   await using app = await renderApp(homePath);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Manage apps").click();
-  await button("Jira · Review access").click();
+  const jira = button("Jira · Review access");
+  await expect.element(jira.getByText("Team", { exact: true })).toBeVisible();
+  await expect.element(jira.getByText("Personal", { exact: true })).not.toBeInTheDocument();
+  await jira.click();
   const search = page.getByRole("switch", { name: "search" });
   const update = page.getByRole("switch", { name: "update" });
   await expect.element(search).toBeChecked();
@@ -553,6 +556,85 @@ it("reviews tools on the chosen server without inheriting another account’s ac
   await expect.element(button("Jira · Review access")).toBeVisible();
   expect(writes).toEqual([
     { type: "appTools", id: bot.id, revision: 1, connector: personal, tools: ["search"] },
+  ]);
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
+it.each([
+  ["signed out", "This provider is not available."],
+  ["using another provider", "Choose Codex or Claude Code to use this bot’s tools."],
+  ["using a disabled provider", "This provider is not available."],
+  ["isolated", "Connected apps are off for this task."],
+])("can remove access while this chat is %s without adding tools", async (mode, warning) => {
+  const bot = {
+    ...scout(home.id),
+    toolCount: 1,
+    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  };
+  const server = { id: "5622a56f-1f9e-4be4-9bdd-3501a066f83b", revision: 3 };
+  const conn = { ...server, name: "Work", type: "http" as const, app: "github" as const };
+  const cursor = { ...CODEX_PROVIDER, driver: "cursor", instanceId: "cursor" };
+  const chat: FakeThread = {
+    ...home,
+    ...(mode.startsWith("using") && {
+      modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "auto" },
+    }),
+    ...(mode === "isolated" && { bot: { ...home.bot!, connectorAccess: "none" as const } }),
+  };
+  using _env = installFakeEnvironment([chat], {
+    botProjectChats: true,
+    botConnectorApps: true,
+    bots: { bots: [bot], connectors: [conn] },
+    settings: {
+      providerInstances: {
+        [ProviderInstanceId.make("cursor")]: {
+          driver: ProviderDriverKind.make("cursor"),
+          enabled: mode === "using another provider",
+        },
+      },
+    },
+    providers:
+      mode === "signed out"
+        ? [{ ...CODEX_PROVIDER, status: "warning", auth: { status: "unauthenticated" } }]
+        : [CODEX_PROVIDER, cursor],
+  });
+  using _details = answerRpc(WS_METHODS.botsGet, () =>
+    Effect.succeed({
+      ...bot,
+      soul: "Check issues",
+      notes: [],
+      memoryMode: "manual" as const,
+      grants: [{ ...server, tools: ["search"] }],
+    }),
+  );
+  using _server = answerRpc(WS_METHODS.botsGetConnector, () =>
+    Effect.succeed({
+      ...conn,
+      connection: { type: "http" as const, url: "https://example.invalid/tools", secrets: [] },
+      tools: ["search", "publish"].map((name) => ({ name, description: name, inputSchema: {} })),
+    }),
+  );
+  const writes: BotWrite[] = [];
+  using _save = answerRpc(WS_METHODS.botsWrite, (input: BotWrite) => {
+    writes.push(input);
+    return Effect.succeed({ id: bot.id, revision: 2 });
+  });
+  await using app = await renderApp(homePath);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Manage apps").click();
+  const github = button("GitHub · Check access");
+  await expect.element(github.getByText("Work", { exact: true })).toBeVisible();
+  await github.click();
+  const access = page.getByRole("dialog", { name: "App access" });
+  await expect.element(access.getByText(warning)).toBeVisible();
+  const search = access.getByRole("switch", { name: "search", exact: true });
+  await expect.element(search).toBeChecked();
+  await expect.element(access.getByRole("switch", { name: "publish", exact: true })).toBeDisabled();
+  await search.click();
+  await button("Remove GitHub for Jira Scout").click();
+  await expect.element(page.getByRole("dialog", { name: "Connect apps" })).toBeVisible();
+  expect(writes).toEqual([
+    { type: "appTools", id: bot.id, revision: 1, connector: server, tools: [] },
   ]);
   expect(app.router.state.location.pathname).toBe(homePath);
 });

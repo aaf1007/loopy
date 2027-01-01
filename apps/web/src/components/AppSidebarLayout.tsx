@@ -420,13 +420,13 @@ export function AppSidebarLayout({
       ? store.getDraftSession(shownTarget.draftId)
       : shownTarget && store.getDraftSessionByRef(shownTarget.threadRef),
   );
-  const panel = useChatPanel(
+  const chatRef =
     shownTarget?.kind === "server"
       ? shownTarget.threadRef
       : draft
         ? scopeThreadRef(draft.environmentId, draft.threadId)
-        : null,
-  );
+        : null;
+  const panel = useChatPanel(chatRef);
   const tiled = useSplitViews((state) => state.current !== null);
   const covered = useInspectorOverlay(panel) && !tiled;
   const botChat = shell?.bot ? shell : draft;
@@ -528,8 +528,8 @@ export function AppSidebarLayout({
         ) : null}
         {children}
         <ChatDirectory />
-        {messenger && bot && botChat && (
-          <MessengerSettings environmentId={botChat.environmentId} botId={bot.leadId ?? bot.id} />
+        {messenger && bot && chatRef && (
+          <MessengerSettings chatRef={chatRef} botId={bot.leadId ?? bot.id} />
         )}
         <BackgroundThreadAnnouncer />
         <SidebarControl showSidebar={showSidebar} windowBar={windowBar} />

@@ -25,6 +25,18 @@ function botIssue(bot: BotSummary, isolated: boolean) {
   return null;
 }
 
+export function botProviderReady(
+  provider: ProviderInstanceEntry | undefined,
+): provider is ProviderInstanceEntry {
+  return (
+    !!provider?.enabled &&
+    provider.isAvailable &&
+    provider.installed &&
+    provider.status !== "error" &&
+    provider.snapshot.auth.status !== "unauthenticated"
+  );
+}
+
 export interface BotTarget {
   environmentId: EnvironmentId;
   projectId: ProjectId | null;
@@ -46,14 +58,7 @@ export function botChoiceIssue(
   const provider = bot.modelSelection
     ? target.providers.find((entry) => entry.instanceId === bot.modelSelection?.instanceId)
     : target.provider;
-  if (
-    !provider?.enabled ||
-    !provider.isAvailable ||
-    !provider.installed ||
-    provider.status === "error" ||
-    provider.snapshot.auth.status === "unauthenticated"
-  )
-    return msg("Provider unavailable for this project");
+  if (!botProviderReady(provider)) return msg("Provider unavailable for this project");
   if (!isolated && bot.toolCount && !supportsBotConnectors(provider.driverKind))
     return msg("Choose Codex or Claude Code to use this bot’s tools.");
   return null;

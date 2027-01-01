@@ -1,10 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
-import {
-  supportsBotConnectors,
-  type BotConnectorSummary,
-  type BotDocument,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { type BotConnectorSummary, type BotDocument, type EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +15,7 @@ type Props = {
   app: { id: AppId; name: string; tip: string };
   profile: BotDocument | null;
   failed: boolean;
+  issue: string | null;
   environmentId: EnvironmentId;
   servers: readonly BotConnectorSummary[];
   host: string;
@@ -31,6 +26,7 @@ export function AppToolAccess({
   app,
   profile,
   failed,
+  issue,
   environmentId,
   servers,
   host,
@@ -59,11 +55,6 @@ export function AppToolAccess({
     query.data.app === app.id
       ? query.data
       : null;
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
-  const provider = providers?.find(
-    (entry) => entry.instanceId === profile?.modelSelection?.instanceId,
-  );
-  const unsupported = !!profile?.modelSelection && !supportsBotConnectors(provider?.driver);
   const write = useBotWrite(environmentId);
   const [draft, setDraft] = useState<{
     id: string;
@@ -78,8 +69,10 @@ export function AppToolAccess({
     (!!grant && grant.revision !== server?.revision) ||
     tools.length !== allowed.length ||
     tools.some((name) => !allowed.includes(name));
+  const canSave =
+    changed && !write.saving && (!issue || tools.every((tool) => allowed.includes(tool)));
   async function apply() {
-    if (!profile || !server || !changed) return;
+    if (!profile || !server || !canSave) return;
     const result = await write.save({
       type: "appTools",
       id: profile.id,
@@ -149,8 +142,7 @@ export function AppToolAccess({
                       detail={description}
                       checked={tools.includes(name)}
                       disabled={
-                        write.saving ||
-                        (!tools.includes(name) && (unsupported || tools.length >= 128))
+                        write.saving || (!tools.includes(name) && (!!issue || tools.length >= 128))
                       }
                       change={(on) =>
                         setDraft({
@@ -174,12 +166,11 @@ export function AppToolAccess({
                 ? gt("Bot settings are unavailable on this host.")
                 : !profile || !server
                   ? gt("Loading…")
-                  : unsupported
-                    ? gt("Choose Codex or Claude Code to use this bot’s tools.")
-                    : gt(
-                        "This changes access for {name} only. Enabled tools may run without further approval.",
-                        { name: profile.name },
-                      ))}
+                  : (issue ??
+                    gt(
+                      "This changes access for {name} only. Enabled tools may run without further approval.",
+                      { name: profile.name },
+                    )))}
           </p>
           <div className="messenger-actions -mt-3">
             <button type="button" disabled={write.saving} onClick={back}>
@@ -187,7 +178,7 @@ export function AppToolAccess({
             </button>
             <button
               type="button"
-              disabled={!profile || !server || write.saving || !changed}
+              disabled={!profile || !server || !canSave}
               className="messenger-solid"
               onClick={() => void apply()}
             >
