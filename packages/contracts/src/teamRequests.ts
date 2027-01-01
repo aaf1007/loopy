@@ -45,7 +45,37 @@ const model = Schema.Struct({
   destination: Digest,
 });
 
+const MAX_RESEARCH_SOURCES = 3;
+const MAX_RESEARCH_TITLE = 80;
+const MAX_RESEARCH_EXCERPT = 3000;
+
+const ResearchSources = Schema.Array(
+  Schema.Struct({
+    title: TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_RESEARCH_TITLE)),
+    text: TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_RESEARCH_EXCERPT)),
+  }),
+).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_RESEARCH_SOURCES));
+export type ResearchSources = typeof ResearchSources.Type;
+
+export function isHomeResearch(request: {
+  lead: TeamMemberRef;
+  threadId: ThreadId | null;
+  projectId: ProjectId | null;
+  briefs: readonly TeamBrief[];
+}) {
+  const [brief] = request.briefs;
+  return (
+    request.threadId === null &&
+    request.projectId === null &&
+    request.briefs.length === 1 &&
+    brief?.member.id === request.lead.id &&
+    brief.member.revision === request.lead.revision &&
+    !brief.file
+  );
+}
+
 export const TeamRequest = Schema.Struct({
+  research: Schema.optionalKey(ResearchSources),
   id: Id,
   lead: TeamMemberRef,
   ...conversation,
@@ -60,7 +90,11 @@ export const TeamRequest = Schema.Struct({
       { expected: "one brief per teammate" },
     ),
   ),
-});
+}).check(
+  Schema.makeFilter((request) => !request.research || isHomeResearch(request), {
+    expected: "a single research question for the bot in Home",
+  }),
+);
 export type TeamRequest = typeof TeamRequest.Type;
 
 const TeamPlan = Schema.Struct({

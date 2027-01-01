@@ -41,3 +41,10 @@ export const preview: TeamPreview = {
   plan: teamJob.plan,
   files: [{ memberId: scout.id, text: "const marker = 'source-only';" }],
 };
+
+export const research = {
+  ...teamJob.request,
+  projectId: null,
+  briefs: [{ member: teamJob.request.lead, text: "When do captions ship?" }],
+  research: [{ title: "Roadmap", text: "Captions will ship in May." }],
+};

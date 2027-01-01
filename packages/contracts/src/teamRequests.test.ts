@@ -56,3 +56,23 @@ it("keeps Stop available while the lead reviews, including after all replies arr
   for (const phase of ["completed", "stopped", "interrupted", "partial", "failed"] as const)
     expect(teamJobActive({ phase })).toBe(false);
 });
+
+it("restricts research to the lead and up to three supplied excerpts in Home", () => {
+  const source = { title: "Minutes", text: "The release is set for May." };
+  const own = { member: request.lead, text: "When is the release?" };
+  const research = { ...request, projectId: null, briefs: [own], research: [source] };
+  expect(valid(research)).toBe(true);
+  for (const change of [
+    { threadId: "another" },
+    { projectId: "another" },
+    { briefs: [own, brief(2)] },
+    { briefs: [brief(2)] },
+    { briefs: [{ ...own, member: { ...request.lead, revision: 2 } }] },
+    { briefs: [{ ...own, file: "notes.txt" }] },
+    { research: [] },
+    { research: [source, source, source, source] },
+    { research: [{ ...source, title: "" }] },
+    { research: [{ ...source, text: "a".repeat(3001) }] },
+  ])
+    expect(valid({ ...research, ...change })).toBe(false);
+});

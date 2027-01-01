@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { preview, teamJob } from "./team.testkit.ts";
+import { preview, research, teamJob } from "./team.testkit.ts";
 import * as TeamHistory from "./TeamHistory.ts";
 import * as Runner from "./TeamRunner.ts";
 
@@ -21,6 +21,7 @@ const setup = Effect.gen(function* () {
   const stopped = yield* Deferred.make<void>();
   const calls: string[] = [];
   const reviewing = yield* Deferred.make<void>();
+  let blockedMember = memberId;
   let blockReview = false;
   let allowed = true;
   const verify = Effect.suspend(() =>
@@ -33,13 +34,13 @@ const setup = Effect.gen(function* () {
       answer: (_, __, member) =>
         Effect.gen(function* () {
           calls.push(member);
-          if (member === memberId) {
+          if (member === blockedMember) {
             yield* Deferred.succeed(entered, undefined).pipe(
               Effect.andThen(Deferred.await(release)),
               Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
             );
           }
-          return "Reply";
+          return member === request.lead.id ? "May [1]." : "Reply";
         }),
       review: (job) =>
         Effect.gen(function* () {
@@ -61,6 +62,9 @@ const setup = Effect.gen(function* () {
   );
   return {
     calls,
+    holdLead: () => {
+      blockedMember = request.lead.id;
+    },
     holdReview: () => {
       blockReview = true;
     },
@@ -151,5 +155,53 @@ it.effect("keeps a late reply out of the review after access changes", () =>
     assert.isNull(job.steps[0]!.result);
     assert.isNull(job.review);
     assert.notInclude(run.calls, "review");
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("a repeated research approval makes one call to the lead with no follow-up", () =>
+  Effect.gen(function* () {
+    const run = yield* setup;
+    const approval = { ...start, request: research };
+    yield* Effect.all([run.action(approval), run.action(approval)], { concurrency: 2 });
+    const result = yield* run.result;
+    assert.strictEqual(result.phase, "completed");
+    assert.strictEqual(result.steps[0]?.result, "May [1].");
+    assert.isNull(result.review);
+    yield* run.action(approval);
+    assert.deepEqual(run.calls, [request.lead.id]);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("stops the research call and leaves it stopped after a replay", () =>
+  Effect.gen(function* () {
+    const run = yield* setup;
+    run.holdLead();
+    const approval = { ...start, request: research };
+    yield* run.action(approval);
+    yield* run.entered;
+    yield* run.action({ action: "stop", id });
+    yield* run.stopped;
+    yield* run.action(approval);
+    const result = yield* run.result;
+    assert.strictEqual(result.phase, "stopped");
+    assert.isNull(result.steps[0]?.result);
+    assert.deepEqual(run.calls, [request.lead.id]);
+  }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("marks sources left uncited as partial without a second model request", () =>
+  Effect.gen(function* () {
+    const run = yield* setup;
+    yield* run.action({
+      ...start,
+      request: {
+        ...research,
+        research: [...research.research, { title: "Update", text: "Now June." }],
+      },
+    });
+    const result = yield* run.result;
+    assert.strictEqual(result.phase, "partial");
+    assert.strictEqual(result.steps[0]?.result, "May [1].");
+    assert.deepEqual(run.calls, [request.lead.id]);
   }).pipe(Effect.provide(Sqlite.layerMemory)),
 );

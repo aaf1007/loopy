@@ -7,6 +7,7 @@ import {
   BotAssignment,
   type TeamMemberRef,
   type TeamRequest,
+  isHomeResearch,
   isListedThreadLineage,
   isCodingAgent,
   MAX_BOT_RULES_PER_SCOPE,
@@ -457,7 +458,7 @@ const make = Effect.gen(function* () {
     return { ...input.selection, projectId: input.projectId, revision: profile.revision };
   });
   const teamRoster = Effect.fn("BotService.teamRoster")(function* (
-    request: Pick<TeamRequest, "lead" | "threadId" | "projectId" | "draft" | "briefs">,
+    request: Pick<TeamRequest, "lead" | "threadId" | "projectId" | "draft" | "briefs" | "research">,
     thread: BotThread | null,
   ) {
     const lead = yield* scopedProfile(request.lead.id);
@@ -489,6 +490,10 @@ const make = Effect.gen(function* () {
         return yield* denied();
     }
 
+    if (request.research) {
+      if (!isHomeResearch(request)) return yield* denied();
+      return { leadName: lead.name, members: [] };
+    }
     const members = yield* Effect.forEach(request.briefs, (brief) =>
       Effect.gen(function* () {
         const profile = yield* scopedProfile(brief.member.id, lead.id);

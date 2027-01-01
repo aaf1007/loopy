@@ -149,6 +149,7 @@ export function mailFor(
   return Effect.fn("TeamRequests.mail")(function* (input: TeamMailAction) {
     const job = yield* history.get(input.id);
     if (
+      job.request.research ||
       job.request.threadId !== null ||
       job.plan.fingerprint !== input.fingerprint ||
       job.replyDraft?.revision !== input.revision ||

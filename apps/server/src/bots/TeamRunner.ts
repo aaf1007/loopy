@@ -71,7 +71,14 @@ export const make = Effect.fn("TeamRunner.make")(function* ({
       { concurrency: 2, discard: true },
     );
     const current = yield* history.update(id, (row) => {
-      if (row.steps.some((step) => step.result)) return { ...row, phase: "reviewing" };
+      const answer = row.steps.find((step) => step.result)?.result;
+      if (answer && row.request.research) {
+        const allCited = row.request.research.every((_, index) =>
+          answer.includes(`[${index + 1}]`),
+        );
+        return { ...row, phase: allCited ? "completed" : "partial" };
+      }
+      if (answer) return { ...row, phase: "reviewing" };
       return finish(
         row,
         row.steps.every((step) => step.phase === "stopped") ? "stopped" : "failed",

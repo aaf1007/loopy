@@ -23,6 +23,7 @@ const same = Schema.toEquivalence(TeamRequest);
 const sameEnvelope = Schema.toEquivalence(GmailReview);
 const canReply = (job: TeamJob, fingerprint: string) =>
   job.plan.fingerprint === fingerprint &&
+  !job.request.research &&
   job.request.threadId === null &&
   (job.phase === "completed" || job.phase === "partial");
 const isBotError = Schema.is(BotError);

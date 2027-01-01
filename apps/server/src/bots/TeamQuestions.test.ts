@@ -7,7 +7,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Answers from "./TeamAnswers.ts";
 import * as History from "./TeamHistory.ts";
 import * as Questions from "./TeamQuestions.ts";
-import { teamJob, preview } from "./team.testkit.ts";
+import { research, teamJob, preview } from "./team.testkit.ts";
 
 const input: TeamQuestion = {
   id: teamJob.request.lead.id,
@@ -164,5 +164,35 @@ it.effect("shares only an approved answer once, after completion, without reopen
       },
     ]);
     assert.lengthOf(prompts, 1);
+  }).pipe(Effect.scoped, Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect("keeps a research result out of side chats and the mail draft flow", () =>
+  Effect.gen(function* () {
+    const { ask, history, prompts } = yield* setup;
+    const { id } = research;
+    const memberId = research.lead.id;
+    yield* history.update(id, (job) => ({
+      ...job,
+      request: research,
+      phase: "completed",
+      plan: { ...job.plan, members: [] },
+      steps: [{ memberId, phase: "completed", result: "May [1]." }],
+    }));
+    assert.isTrue(
+      yield* Effect.isFailure(ask({ ...input, target: { ...input.target, memberId } })),
+    );
+    assert.isEmpty(prompts);
+    assert.isTrue(
+      yield* Effect.isFailure(
+        history.reply({
+          action: "reply",
+          id,
+          revision: 0,
+          fingerprint: input.target.fingerprint,
+          change: { type: "save", text: "Unapproved follow-up" },
+        }),
+      ),
+    );
   }).pipe(Effect.scoped, Effect.provide(Sqlite.layerMemory)),
 );

@@ -25,6 +25,7 @@ export const make = Effect.fn("TeamQuestions.make")(function* ({
   const resolve = Effect.fn("TeamQuestions.resolve")(function* (target: TeamQuestionTarget) {
     const job = yield* history.get(target.jobId);
     if (
+      job.request.research ||
       job.plan.fingerprint !== target.fingerprint ||
       !job.steps.some((s) => s.memberId === target.memberId)
     )

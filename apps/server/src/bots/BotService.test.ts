@@ -964,6 +964,18 @@ it.live("binds mixed briefs to a single lead and checks the coding conversation"
       assert.isDefined(yield* bots.teamRoster({ ...request, draft: true }, null));
       const fails = (effect: ReturnType<typeof bots.teamRoster>) =>
         Effect.map(Effect.flip(effect), (error) => error.code);
+      const research = {
+        ...home,
+        projectId: null,
+        briefs: [brief(personal)],
+        research: [{ title: "A", text: "one" }],
+      };
+      assert.deepEqual(yield* bots.teamRoster(research, null), { leadName: "Loopy", members: [] });
+      assert.strictEqual(
+        yield* fails(bots.teamRoster({ ...research, briefs: [brief(personalWriter)] }, null)),
+        "denied",
+      );
+      assert.strictEqual(yield* fails(bots.teamRoster({ ...research, lead }, null)), "denied");
       for (const changed of [
         { ...request, projectId: otherId },
         { ...request, threadId: null },
