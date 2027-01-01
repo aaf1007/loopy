@@ -13,12 +13,12 @@ import * as Schema from "effect/Schema";
 import { msg, mFallback } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-export function assignmentTarget(
-  task: Pick<
-    OrchestrationV2Subagent,
-    "id" | "threadId" | "childThreadId" | "runId" | "botAssignment" | "origin" | "remoteChild"
-  >,
-): AssignmentChat | undefined {
+type AssignmentTask = Pick<
+  OrchestrationV2Subagent,
+  "id" | "threadId" | "childThreadId" | "runId" | "botAssignment" | "origin" | "remoteChild"
+>;
+
+export function assignmentTarget(task: AssignmentTask): AssignmentChat | undefined {
   const { threadId, childThreadId, runId, botAssignment: assignment } = task;
   if (!childThreadId || !runId || !assignment || task.origin !== "app_owned" || task.remoteChild)
     return;
@@ -127,4 +127,23 @@ export function sideExchangeStatus(
     case "answer":
       return null;
   }
+}
+
+export function assignmentFollowUp<A extends AssignmentTask>(
+  target: AssignmentChat,
+  message: SideExchange,
+  agents: readonly A[],
+) {
+  const taskId = message.reply?.type === "sent" && message.check && message.reply.taskId;
+  if (!taskId || taskId === target.taskId) return;
+  const task = agents.find((agent) => agent.id === taskId);
+  const next = task && assignmentTarget(task);
+  if (
+    next &&
+    next.threadId === target.threadId &&
+    next.assignment.lead.id === target.assignment.lead.id &&
+    next.assignment.member?.id === target.assignment.member?.id &&
+    next.assignment.projectId === target.assignment.projectId
+  )
+    return task;
 }

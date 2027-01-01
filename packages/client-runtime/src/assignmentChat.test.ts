@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import {
+  assignmentFollowUp,
   sideExchangeStatus,
   assignmentTarget,
   sideComposer,
@@ -115,4 +116,34 @@ it("distinguishes a recorded update from a reply and a separate checkout from li
   expect(sideExchangeStatus({ ...request, check, reply: { type: "sent" } })).toContain(
     "separate working copy",
   );
+});
+
+it("opens only the reported follow-up under the same chat, project and private membership", () => {
+  const child = { ...task, id: NodeId.make("next"), childThreadId: ThreadId.make("next-thread") };
+  const request: SideExchange = {
+    id: "ask",
+    action: "guide",
+    text: guide,
+    check,
+    sentAt: "2026-03-17T19:15:12Z",
+    reply: { type: "sent", taskId: child.id },
+  };
+  expect(assignmentFollowUp(target, request, [task, child])).toBe(child);
+  expect(
+    assignmentFollowUp(target, { ...request, reply: { type: "review" } }, [child]),
+  ).toBeUndefined();
+  for (const other of [
+    { ...child, origin: "provider_native" as const },
+    { ...child, threadId: ThreadId.make("other-chat") },
+    { ...child, botAssignment: { ...task.botAssignment, projectId: ProjectId.make("other") } },
+    { ...child, botAssignment: { ...task.botAssignment, lead: { id: "loopy", revision: 1 } } },
+    {
+      ...child,
+      botAssignment: {
+        ...task.botAssignment,
+        member: { ...task.botAssignment.member, id: "other" },
+      },
+    },
+  ])
+    expect(assignmentFollowUp(target, request, [other])).toBeUndefined();
 });

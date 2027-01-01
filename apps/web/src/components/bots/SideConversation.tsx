@@ -7,6 +7,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import {
+  assignmentFollowUp,
   sideExchangeStatus,
   sideComposer,
   sideRequest,
@@ -24,6 +25,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNoteDialog } from "./MemberNoteDialog";
 import { useSideDraft } from "./sideDraft";
+import { useAssignmentStatus } from "./SideDirectory";
 import { SideActions } from "./SideActions";
 import { SideLog, SideComposer, useSideScroll } from "./SideControls";
 import { SideReview, useSharedNotice } from "./SideReview";
@@ -75,6 +77,7 @@ export function SideConversation({
 }) {
   const gt = useGT();
   const { environmentId } = conversation.ref;
+  const status = useAssignmentStatus();
   const open = useOpenAssignment(conversation.ref);
   const restart = useResumeAssignment(environmentId);
   const canCheck = useAtomValue(serverEnvironment.botsSideCheck.permissionAtom(environmentId));
@@ -134,17 +137,7 @@ export function SideConversation({
         </div>
         {messages.map((message) => {
           const excerpt = sideExcerpt(message);
-          const followUpId =
-            message.reply?.type === "sent" && message.check && message.reply.taskId;
-          const followUp =
-            followUpId &&
-            conversation.agents.find(
-              (task) =>
-                task.id === followUpId &&
-                task.botAssignment?.lead.id === target.assignment.lead.id &&
-                task.botAssignment.member?.id === target.assignment.member?.id &&
-                task.botAssignment.projectId === target.assignment.projectId,
-            );
+          const followUp = assignmentFollowUp(target, message, conversation.agents);
           return (
             <Fragment key={message.id}>
               <Exchange message={message} />
@@ -152,7 +145,7 @@ export function SideConversation({
                 <div className="side-actions">
                   <button type="button" onClick={() => open(followUp)}>
                     <CornerUpRightIcon size={13} />
-                    {gt("Open follow-up")}
+                    {gt("Open follow-up")} · {status(followUp)}
                   </button>
                 </div>
               )}

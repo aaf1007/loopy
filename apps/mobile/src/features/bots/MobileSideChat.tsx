@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
+  assignmentFollowUp,
   assignmentTarget,
   assignmentText,
   sideExchangeStatus,
@@ -16,7 +17,7 @@ import {
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef } from "react";
-import { ScrollView, View, type ScrollViewInstance } from "react-native";
+import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { SideComposer } from "./SideComposer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,6 +36,15 @@ import { MobileAssignmentAvatar } from "../threads/MobileBots";
 import { resolveSubagentRowPresentation } from "../threads/threadAgentsPresentation";
 
 type SideRoute = ScopedThreadRef & Pick<AssignmentChat, "taskId"> & { assignmentKey: string };
+
+function sideRoute(environmentId: EnvironmentId, target: AssignmentChat): SideRoute {
+  return {
+    environmentId,
+    threadId: target.threadId,
+    taskId: target.taskId,
+    assignmentKey: assignmentChatKey(target),
+  };
+}
 
 function useSideAccess(environmentId: EnvironmentId) {
   const config = useEnvironmentServerConfig(environmentId);
@@ -62,14 +72,7 @@ export function SideChatButton({
       icon="text.bubble"
       accessibilityLabel={gt("Side chat with {name}", { name })}
       tintColorClassName="accent-adaptive-sky-600-400"
-      onPress={() =>
-        navigation.navigate("ThreadSideChat", {
-          environmentId,
-          threadId: target.threadId,
-          taskId: target.taskId,
-          assignmentKey: assignmentChatKey(target),
-        })
-      }
+      onPress={() => navigation.navigate("ThreadSideChat", sideRoute(environmentId, target))}
     />
   );
 }
@@ -148,6 +151,12 @@ function Conversation({
 }) {
   const gt = useGT();
   const resolve = useMessages();
+  const navigation = useNavigation();
+  const tasks = useAtomValue(
+    environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, target.threadId)),
+    (detail) => detail?.projection.subagents,
+  );
+
   const insets = useSafeAreaInsets();
   const header = useBarOverlap();
   const keyboard = useKeyboardState((state) => state.isVisible);
@@ -197,6 +206,8 @@ function Conversation({
         />
         {feed.messages.map((message) => {
           const status = sideExchangeStatus(message, resolve);
+          const next = tasks && assignmentFollowUp(target, message, tasks);
+          const link = next && assignmentTarget(next);
           return (
             <View key={message.id} className="gap-2">
               <Bubble
@@ -211,6 +222,22 @@ function Conversation({
               {message.reply && "text" in message.reply ? (
                 <Bubble text={message.reply.text} />
               ) : null}
+              {next && link && (
+                <Pressable
+                  accessibilityRole="button"
+                  className="min-h-[48px] justify-center self-start active:opacity-60"
+                  onPress={() =>
+                    navigation.dispatch(
+                      StackActions.push("ThreadSideChat", sideRoute(environmentId, link)),
+                    )
+                  }
+                >
+                  <Text className="font-t3-medium text-sm text-adaptive-sky-600-400">
+                    {gt("Open follow-up")} ·{" "}
+                    {resolveSubagentRowPresentation(next, false, resolve).statusLabel}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           );
         })}
