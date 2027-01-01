@@ -1,3 +1,4 @@
+import { assignmentTarget, assignmentText } from "@t3tools/client-runtime/assignment-chat";
 import { useAtomValue } from "@effect/atom-react";
 import {
   assignmentChatKey,
@@ -14,19 +15,9 @@ import { environmentThreadDetails } from "~/state/threads";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { BotAvatar } from "./BotAvatar";
 import { useAgentChats, useNavigateAgentChat } from "./AgentChats";
-import {
-  activeTeam,
-  assignmentTarget,
-  showChatPanel,
-  useChatPanel,
-  useOpenAssignment,
-} from "./chatDock";
+import { activeTeam, showChatPanel, useChatPanel, useOpenAssignment } from "./chatDock";
 import { useSideDraft } from "./sideDraft";
 import { useBots } from "./useBots";
-
-export function assignmentText(prompt: string) {
-  return prompt.replace(/^Act as the \w+ sub-agent for this task\.\n\n/, "");
-}
 
 export function useAssignmentStatus() {
   const gt = useGT();

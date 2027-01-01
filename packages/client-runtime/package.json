@@ -275,6 +275,10 @@
       "types": "./src/queuedRunEdit.ts",
       "default": "./src/queuedRunEdit.ts"
     },
+    "./assignment-chat": {
+      "types": "./src/assignmentChat.ts",
+      "default": "./src/assignmentChat.ts"
+    },
     "./bot-jobs": {
       "types": "./src/botJobs.ts",
       "default": "./src/botJobs.ts"

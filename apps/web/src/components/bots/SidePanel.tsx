@@ -1,19 +1,14 @@
+import { assignmentTarget, assignmentText } from "@t3tools/client-runtime/assignment-chat";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { assignmentChatKey, type AssignmentChat, type Teammate } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon, NotebookTextIcon, XIcon } from "lucide-react";
 import { useState, type Ref } from "react";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { SideDirectory, assignmentText, useAssignmentStatus } from "./SideDirectory";
+import { SideDirectory, useAssignmentStatus } from "./SideDirectory";
 import { SideConversation } from "./SideConversation";
 import { BotAvatar } from "./BotAvatar";
-import {
-  assignmentTarget,
-  closeChatPanel,
-  onPanelEscape,
-  showChatPanel,
-  type TeamChat,
-} from "./chatDock";
+import { closeChatPanel, onPanelEscape, showChatPanel, type TeamChat } from "./chatDock";
 
 export function SidePanel({
   target,

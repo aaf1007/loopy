@@ -1,0 +1,96 @@
+import {
+  CheckpointId,
+  NodeId,
+  ProjectId,
+  ProviderTurnId,
+  RunId,
+  ThreadId,
+  type SideExchange,
+} from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+import { assignmentTarget, sideComposer, sideRequest } from "./assignmentChat.ts";
+
+const turn = { runId: RunId.make("worker"), providerTurnId: ProviderTurnId.make("turn") };
+const check = {
+  runId: turn.runId,
+  checkpointId: CheckpointId.make("tested"),
+  revision: "b".repeat(40),
+};
+const task = {
+  threadId: ThreadId.make("parent"),
+  childThreadId: ThreadId.make("child"),
+  id: NodeId.make("test"),
+  origin: "app_owned",
+  runId: RunId.make("lead"),
+  botAssignment: {
+    lead: { id: "bolt", revision: 2 },
+    member: { id: "scout", revision: 1, name: "Scout", role: "Tester" },
+    projectId: ProjectId.make("cue"),
+    sourceRevision: "a".repeat(40),
+    automatic: true,
+  },
+} as const;
+const target = assignmentTarget(task)!;
+const guide = "Check the last frame";
+const active = { mode: "answer", turn } as const;
+const finished = { mode: "answer", turn: null, check } as const;
+
+it("only addresses a run with an assigned local child on its owning host", () => {
+  expect(target).toMatchObject({ taskId: task.id, assignment: task.botAssignment });
+  expect(assignmentTarget({ ...task, origin: "provider_native" })).toBeUndefined();
+  expect(assignmentTarget({ ...task, childThreadId: null })).toBeUndefined();
+  expect(assignmentTarget({ ...task, runId: null })).toBeUndefined();
+  const { botAssignment: _, ...unassigned } = task;
+  expect(assignmentTarget(unassigned)).toBeUndefined();
+});
+
+it("pins guidance on the first keystroke, even after the worker finishes", () => {
+  const initial = sideComposer({ access: active, draft: null, canCheck: true });
+  const draft = initial.edit("Check", "first");
+  const next = sideComposer({ access: finished, draft, canCheck: true });
+  expect(next.offerFollowUp).toBe(true);
+  const edited = next.edit(guide, "second")!;
+  expect(sideRequest(target, edited, true)).toEqual({
+    kind: "post",
+    input: { target, input: { text: guide, id: "second", action: "guide", turn } },
+  });
+  expect(next.edit("", "third")).toBeNull();
+});
+
+it("never turns a paused question or stale guidance into new work", () => {
+  const paused = sideComposer({ access: active, paused: true, draft: null, canCheck: true });
+  expect(paused.offerCheck).toBe(false);
+  const draft = paused.edit(" What have you found? ", "question")!;
+  expect(sideRequest(target, draft, true)).toMatchObject({
+    kind: "post",
+    input: { input: { text: "What have you found?", action: "ask" } },
+  });
+  expect(paused.edit(guide, "stopped")).toEqual({ id: "stopped", text: guide, turn: null });
+  const done = sideComposer({ access: finished, draft: null, canCheck: true });
+  const follow = done.edit(guide, "new")!;
+  expect(sideRequest(target, follow, true)).toEqual({
+    kind: "check",
+    input: { target, id: "new", check, text: guide },
+  });
+  expect(sideRequest(target, follow, false).kind).toBe("post");
+  expect(sideComposer({ access: finished, draft: null, canCheck: false }).offerFollowUp).toBe(
+    false,
+  );
+});
+
+it("does not repeat an uncertain check or keep using a draft that the host received", () => {
+  const draft = { id: "uncertain", text: guide, turn: null, check };
+  const message: SideExchange = {
+    id: draft.id,
+    text: guide,
+    action: "guide",
+    check,
+    sentAt: "2026-03-17T19:15:12Z",
+    reply: { type: "interrupted" },
+  };
+  const state = sideComposer({ access: finished, messages: [message], draft, canCheck: true });
+  expect(state.text).toBe("");
+  expect(state.offerFollowUp).toBe(false);
+  const resumed = sideComposer({ access: active, messages: [message], draft, canCheck: true });
+  expect(resumed.edit(guide, "next")).toEqual({ id: "next", text: guide, turn });
+});

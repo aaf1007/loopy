@@ -1,3 +1,4 @@
+import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
 import { chatIdentity } from "@t3tools/client-runtime/bot-jobs";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -8,13 +9,7 @@ import { RepairCard } from "./bots/RepairCard";
 import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
-import {
-  assignmentTarget,
-  closeChatPanel,
-  showChatPanel,
-  useChatPanel,
-  useInspectorOverlay,
-} from "./bots/chatDock";
+import { closeChatPanel, showChatPanel, useChatPanel, useInspectorOverlay } from "./bots/chatDock";
 import { briefTargetAtom } from "./bots/botPanel";
 import { PrivateFixPanel } from "./bots/PrivateFixPanel";
 import { FixRequest } from "./bots/FixRequest";

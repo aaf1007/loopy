@@ -4,10 +4,9 @@ import {
   type SideExchange,
   type Teammate,
   type AssignmentChat,
-  type SideInput,
   type RunId,
 } from "@t3tools/contracts";
-import { sideMessageIntent } from "@t3tools/shared/sideMessage";
+import { sideComposer, sideRequest, type SideDraft } from "@t3tools/client-runtime/assignment-chat";
 import { useGT } from "gt-react";
 import { CornerUpRightIcon, FlaskConicalIcon, LockKeyholeIcon, PlayIcon } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -19,7 +18,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 
 import { useOpenAssignment, type TeamChat } from "./chatDock";
 import { MemberNoteDialog } from "./MemberNoteDialog";
-import { useSideDraft, type Draft } from "./sideDraft";
+import { useSideDraft } from "./sideDraft";
 import { SideActions } from "./SideActions";
 import { SideLog, SideComposer, useSideScroll } from "./SideControls";
 import { SideReview, useSharedNotice } from "./SideReview";
@@ -116,57 +115,29 @@ export function SideConversation({
   const scroll = useSideScroll();
   const messages = feed.data?.messages ?? [];
   const access = feed.data?.access;
-  const sent = messages.some((message) => message.id === draft?.id);
-  const text = sent ? "" : (draft?.text ?? "");
+  const composer = sideComposer({ access, messages, draft, paused: !!pausedRunId, canCheck });
+  const { turn, check, text, offerCheck, offerFollowUp } = composer;
   const readOnly = blocked || !allowed || access?.mode === "archived";
   const ready = !!access && !readOnly && !feed.error && !posting;
-  const turn = pausedRunId ? null : (access?.turn ?? null);
-  const check = canCheck && !turn ? access?.check : undefined;
   function edit(value: string) {
     setFailed(false);
-    const pin = draft && !sent ? draft : { turn, ...(check && { check }) };
-    save(value ? { ...pin, id: randomUUID(), text: value } : null);
+    save(composer.edit(value, randomUUID()));
   }
-  async function send(value: Draft) {
+  async function send(value: SideDraft) {
     if (!ready || !value?.text.trim()) return;
-    const text = value.text.trim();
-    const action = sideMessageIntent(text, target.assignment.member?.name);
-    const input: SideInput = {
-      id: value.id,
-      text,
-      action,
-      ...(action === "guide" && value.turn ? { turn: value.turn } : {}),
-    };
+    const request = sideRequest(target, value, canCheck);
     setPosting(true);
     setFailed(false);
     scroll.resume();
     const result =
-      action === "guide" && value.check && canCheck
-        ? await startCheck({
-            environmentId,
-            input: { target, id: value.id, text, check: value.check },
-          })
-        : await post({ environmentId, input: { target, input } });
+      request.kind === "check"
+        ? await startCheck({ environmentId, input: request.input })
+        : await post({ environmentId, input: request.input });
     setPosting(false);
     if (result._tag === "Success") save((current) => (current?.id === value.id ? null : current));
     else setFailed(true);
   }
   const latest = messages.at(-1);
-  const offerCheck =
-    turn &&
-    !messages.some(
-      (message) =>
-        message.reply?.type === "sent" &&
-        message.turn?.runId === turn.runId &&
-        message.turn?.providerTurnId === turn.providerTurnId,
-    );
-  const offerFollowUp =
-    check &&
-    !messages.some(
-      (message) =>
-        message.check?.runId === check.runId &&
-        (!message.reply || message.reply.type === "sent" || message.reply.type === "interrupted"),
-    );
   const canResume = ready && pausedRunId && member && restart.allowed;
   const question = check ? gt("What did you leave untested?") : gt("What have you found?");
   return (

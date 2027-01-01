@@ -1,3 +1,4 @@
+import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   AuthOrchestrationOperateScope,
@@ -16,13 +17,7 @@ import {
 import { use, useState } from "react";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
 import { SideDirectory, useAssignmentStatus } from "./SideDirectory";
-import {
-  assignmentTarget,
-  useSideAccess,
-  useChatPanel,
-  useOpenAssignment,
-  closeChatPanel,
-} from "./chatDock";
+import { useSideAccess, useChatPanel, useOpenAssignment, closeChatPanel } from "./chatDock";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";

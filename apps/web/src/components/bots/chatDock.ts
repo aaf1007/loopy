@@ -1,3 +1,4 @@
+import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
@@ -53,13 +54,6 @@ export function memberWork(chat: TeamChat, member: Teammate) {
         (!chat.projectId || agent.botAssignment.projectId === chat.projectId),
     )
     .reverse();
-}
-
-export function assignmentTarget(task: OrchestrationV2Subagent): AssignmentChat | undefined {
-  const { threadId, childThreadId, runId, botAssignment: assignment } = task;
-  if (!childThreadId || !runId || !assignment || task.origin !== "app_owned" || task.remoteChild)
-    return;
-  return { threadId, taskId: task.id, childThreadId, runId, assignment };
 }
 
 export function useSideAccess(environmentId: EnvironmentId) {
