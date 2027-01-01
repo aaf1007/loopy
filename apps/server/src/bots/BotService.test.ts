@@ -1324,7 +1324,7 @@ it.live("keeps a content-free memory change beside the right chat turn after res
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.live("suggests a procedure only after edits and matching passes in three project chats", () =>
+it.live.each(["save", "dismiss"] as const)("learns per agent after three chats (%s)", (choice) =>
   Effect.gen(function* () {
     const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
     yield* Effect.gen(function* () {
@@ -1332,8 +1332,13 @@ it.live("suggests a procedure only after edits and matching passes in three proj
       const sql = yield* SqlClient.SqlClient;
       const bot = yield* bots.write({ type: "create", profile: { ...base, kind: "coding" } });
       let index = 0;
-      const run = Effect.fnUntraced(function* (id: string, project = projectId, mode = "success") {
-        const chat = thread({ ...bot, projectId: project, home: false }, id);
+      const run = Effect.fnUntraced(function* (
+        id: string,
+        project = projectId,
+        mode = "success",
+        owner: BotBinding = { ...bot, projectId: project, home: false },
+      ) {
+        const chat = thread(owner, id);
         const runId = RunId.make("run-" + ++index);
         const now = "2026-12-30T08:00:00.000Z";
         yield* bots.prepareTurn({ thread: chat, runId, query: "Adjust prices", driver: "codex" });
@@ -1379,6 +1384,65 @@ it.live("suggests a procedure only after edits and matching passes in three proj
       assert.equal(note.procedure?.runner, "pytest");
       const rows = yield* sql`SELECT info_json FROM bot_turns`;
       assert.notMatch(JSON.stringify([rows, notes]), /sensitive|private_path/);
+      if (choice === "save") {
+        const accepted = yield* bots.write({
+          id: bot.id,
+          revision,
+          type: "memory",
+          change: {
+            action: "remember",
+            version: note.version,
+            projectId,
+            sourceThreadId: null,
+            text: note.text,
+          },
+        });
+        const other = yield* bots.write({
+          type: "create",
+          profile: { ...base, kind: "bot", name: "Loopy" },
+        });
+        const recall = (binding: BotBinding, id: string) =>
+          bots.prepareTurn({
+            thread: thread(binding, id),
+            runId: RunId.make("again-" + id),
+            query: "Update the checkout page",
+            driver: "codex",
+          });
+        const lead = { ...accepted, projectId, home: false };
+        assert.include(yield* recall(lead, "authorized"), note.text);
+        assert.notInclude(yield* recall({ ...lead, projectId: otherId }, "elsewhere"), note.text);
+        for (const owner of [accepted, other]) {
+          const member = yield* bots.write({
+            type: "addTeammate",
+            lead: owner,
+            role: "Test",
+            profile: { ...base, kind: "coding", memoryMode: "manual", name: "Scout" },
+          });
+          const binding = yield* bots.bind({
+            selection: { id: member.id, leadId: owner.id, home: false },
+            projectId,
+            driver: "codex",
+          });
+          for (const n of [1, 2, 3]) yield* run(`${member.id}-${n}`, projectId, "success", binding);
+          assert.isEmpty((yield* bots.get(member.id, owner.id)).notes);
+          assert.notInclude(yield* recall(binding, member.id), note.text);
+          assert.equal(
+            (yield* Effect.flip(
+              bots.write({
+                ...member,
+                type: "memory",
+                leadId: owner.id,
+                change: { action: "forget", version: accepted.noteVersion! },
+              }),
+            )).code,
+            "conflict",
+          );
+        }
+        const saved = yield* bots.get(bot.id);
+        assert.deepEqual(saved.notes[0]?.procedure, note.procedure);
+        assert.include(yield* recall(lead, "still-authorized"), note.text);
+        return;
+      }
       yield* bots.write({
         id: bot.id,
         revision,
