@@ -65,6 +65,9 @@ export const AssignmentSnapshot = Schema.Struct({
   checkpointId: CheckpointId,
   sourceRevision: BotAssignment.fields.sourceRevision,
   revision: BotAssignment.fields.sourceRevision,
+  files: Schema.optionalKey(
+    Schema.Array(Schema.NonEmptyString.check(Schema.isMaxLength(160))).check(Schema.isMaxLength(8)),
+  ),
 });
 export type AssignmentSnapshot = typeof AssignmentSnapshot.Type;
 

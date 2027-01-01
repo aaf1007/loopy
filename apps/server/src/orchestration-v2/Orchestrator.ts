@@ -213,7 +213,7 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { codingLead, planCodingSession } from "./CodingSession.ts";
 import { completedAssignment, pausedAssignment } from "../bots/AssignmentCheck.ts";
-import { assignmentSnapshot } from "../bots/AssignmentSnapshot.ts";
+import { assignmentReview, assignmentSnapshot } from "../bots/AssignmentSnapshot.ts";
 import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { BotService } from "../bots/BotService.ts";
@@ -1031,8 +1031,13 @@ function delegatedCompletionWakeDetail(
   taskIds: ReadonlyArray<string>,
   tasks: ReadonlyArray<OrchestrationV2Subagent>,
 ): string {
-  let remainingBytes = DELEGATED_RESULT_INLINE_BYTES;
-  return taskIds
+  const review = assignmentReview(
+    tasks.flatMap((task) =>
+      task.botSnapshot && taskIds.includes(task.id) ? [task.botSnapshot] : [],
+    ),
+  );
+  let remainingBytes = DELEGATED_RESULT_INLINE_BYTES - Buffer.byteLength(review);
+  const detailText = taskIds
     .map((taskId) => {
       const task = tasks.find((candidate) => candidate.id === taskId);
       // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
@@ -1055,6 +1060,7 @@ function delegatedCompletionWakeDetail(
       return `${header}. Use task_status with taskId ${taskId} to read the result.`;
     })
     .join("\n\n");
+  return review ? review + "\n\n" + detailText : detailText;
 }
 
 // Startup recovery settles whatever is still missed after this window.
