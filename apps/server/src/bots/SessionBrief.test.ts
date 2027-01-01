@@ -159,3 +159,25 @@ it("bounds recurring guidance and keeps new requests ahead of stale file referen
   assert.notMatch(previous.request!, /[\uD800-\uDBFF]…/);
   assert.equal(sessionBrief({ ...base, previous, branch: "elsewhere", files: [] }).files.length, 0);
 });
+
+it("keeps the lead's prose and closing question without replaying image URLs or shell blocks", () => {
+  const question = "Should hidden captions be included in search?";
+  const result = [
+    "Fixed **captions** in [Cue](https://private.invalid).",
+    "![Before](before.png) ![After](after.png)",
+    "```shell\nprivate log output\n```",
+    question,
+  ].join("\n\n");
+  const ready = { ...base, tasks: [] };
+  assert.equal(sessionBrief({ ...ready, result }).result, "Fixed captions in Cue.\n" + question);
+  assert.isUndefined(
+    sessionBrief({ ...ready, result: "![Preview](file:///tmp/private.png)" }).result,
+  );
+  const long = sessionBrief({
+    ...ready,
+    result: "Updated the project. " + "Detail. ".repeat(80) + "\n\n" + question,
+  });
+  assert.isTrue(long.result?.startsWith("Updated the project."));
+  assert.isTrue(long.result?.endsWith(question));
+  assert.isAtMost(long.result!.length, 220);
+});

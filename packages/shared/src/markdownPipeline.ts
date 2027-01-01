@@ -717,6 +717,28 @@ export function chatMarkdownImageSources(markdown: string): Array<string> {
 
 const linkDestinationProcessor = unified().use(remarkParse).use(remarkKeepWindowsPaths);
 
+/** For compact text summaries. Keep visible labels and inline code, skip embeds and code blocks. */
+export function chatMarkdownProse(markdown: string) {
+  const prose = (node: Root | RootContent): string => {
+    if (node.type === "text" || node.type === "inlineCode") return node.value;
+    if (node.type === "break") return "\n";
+    if (!("children" in node)) return "";
+    const block =
+      node.type === "root" ||
+      node.type === "list" ||
+      node.type === "listItem" ||
+      node.type === "blockquote";
+    const parts = node.children.map(prose);
+    return block
+      ? parts
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .join("\n")
+      : parts.join("");
+  };
+  return prose(linkDestinationProcessor.parse(markdown));
+}
+
 // An angle destination cannot hold an unescaped `<` or `>`, or end on a lone backslash.
 const ANGLE_DESTINATION_CONTENT = /^(?:[^\\<>]|\\.)*$/;
 

@@ -1,3 +1,4 @@
+import { chatMarkdownProse } from "@t3tools/shared/markdownPipeline";
 import { TurnItemId, type RunId } from "@t3tools/contracts";
 import type {
   BotHandoff,
@@ -34,6 +35,16 @@ function concise(text: string | undefined, limit: number) {
       .replace(/[\uD800-\uDBFF]$/, "")
       .trimEnd() + "…"
   );
+}
+
+function resultSummary(text: string | undefined) {
+  if (!text || text.length > 32_768) return;
+  const prose = chatMarkdownProse(text);
+  if (prose.length <= 220) return prose;
+  const closing = prose.slice(prose.lastIndexOf("\n") + 1);
+  return closing.length <= 110
+    ? concise(prose, 219 - closing.length) + "\n" + closing
+    : concise(prose, 220);
 }
 
 export function userRequest(message: Message) {
@@ -118,7 +129,7 @@ export function sessionBrief(
   const files = [...new Set([...input.files, ...(previousFiles ?? [])])]
     .filter((path) => path.trim() === path && !!path && path.length <= 920)
     .slice(0, 8);
-  const result = concise(input.result, 220);
+  const result = !working && manual === undefined ? resultSummary(input.result) : undefined;
   const shared = concise(input.shared, 180);
   return {
     leadId,
@@ -130,7 +141,7 @@ export function sessionBrief(
       ...(request && { request }),
       ...(shared && { shared }),
       ...(input.testReport && { testReport: input.testReport }),
-      ...(!working && result && { result }),
+      ...(result && { result }),
     }),
     ...(input.branch && { branch: concise(input.branch, 240) }),
     ...(input.checkpoint && { checkpoint: concise(input.checkpoint, 240) }),
