@@ -81,14 +81,13 @@ export function ThreadStatusLine(props: {
     </>
   );
   return (
-    <View className="mb-3 flex-row items-center gap-1.5 px-1 py-1">
+    <View className="mb-1 flex-row items-center gap-1.5 px-1">
       {line.onOpen ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={line.accessibilityLabel ?? line.label}
           onPress={line.onOpen}
-          hitSlop={8}
-          className="shrink flex-row items-center gap-1.5 active:opacity-70"
+          className="min-h-[48px] shrink flex-row items-center gap-1.5 active:opacity-70"
         >
           {body}
         </Pressable>
@@ -108,8 +107,7 @@ export function ThreadStatusLine(props: {
         accessibilityState={{ disabled: action.disabled }}
         disabled={action.disabled}
         onPress={action.onPress}
-        hitSlop={8}
-        className={`active:opacity-70 ${action.disabled ? "opacity-50" : ""}`}
+        className={`min-h-[48px] min-w-[48px] items-center justify-center px-1 active:opacity-70 ${action.disabled ? "opacity-50" : ""}`}
       >
         <Text className="font-t3-medium text-xs text-foreground">{action.label}</Text>
       </Pressable>

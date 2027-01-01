@@ -50,6 +50,7 @@ export function SubagentStopButton(props: {
   return (
     <View className={props.className}>
       <IconButton
+        fullTouchTarget
         icon="stop.fill"
         variant="danger"
         accessibilityLabel={

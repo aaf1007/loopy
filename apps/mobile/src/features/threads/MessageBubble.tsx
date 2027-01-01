@@ -80,7 +80,11 @@ export function MessageBubble(props: MessageBubbleProps) {
   return (
     <View
       className="min-w-0 rounded-[20px]"
-      style={[{ backgroundColor: props.color }, props.style]}
+      style={[
+        { backgroundColor: props.color },
+        props.style,
+        props.press && { minWidth: 46, minHeight: 46, justifyContent: "center" },
+      ]}
     >
       {props.tail ? <BubbleTail side="end" color={props.color} /> : null}
       {props.press ? <BubblePressArea {...props.press} /> : null}
