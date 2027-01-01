@@ -1,18 +1,71 @@
-# Bots, memory and MCP connectors
+# Bots and coding agents
 
-A bot gives you a familiar assistant in different conversations. You can keep a stand-up
-bot’s job and preferences the same while giving it a fresh look at each project. Each bot
-belongs to one host. Choose the host that can reach the services you use.
+Choose a **Bot** for one ongoing conversation about your day, apps and routines.
+Choose a **Coding agent** to work on several tasks, each in its own project chat.
+Both can remember preferences and have a team. Each belongs to one host, so choose
+the computer that has the files and services you need.
+
+## Start a conversation
+
+On a new Mac, choose **Get started** and select a model provider for Loopy.
+You can change the model later in the profile. To add someone, choose **+** at
+the top of the sidebar. Pick a type, give the profile a name and optionally add
+instructions.
+
+- For a bot, choose **Create bot** to open its Home.
+- For a coding agent, click **Choose project**, select or add a project and
+  choose **Create agent**. Work starts when you send a message.
+
+The sidebar shows everyone together by default. In **Settings → Appearance**,
+turn on **Separate bots and coding agents** to group them. Use **Show in sidebar**
+to show just one group. You can still search all chats. Choose **Both groups**
+to see everyone again or turn off grouping to return to the combined list.
+
+## Work on two tasks with one agent
+
+Ask Bolt to fix a caption export in Cue. While it works, choose **New chat**
+under Bolt, pick Cue again and name the chat “Player shortcuts”. You can also
+pick a different project. Select either chat under Bolt to return to its
+messages, draft and changes. Choose **Projects** to work without a bot.
+
+New coding chats use separate working copies by default. To use existing edits,
+expand the working copy description before you create the chat and choose
+**Shared checkout**. [Chats sharing a checkout](./thread-sidebar.md#worktrees)
+see the same files and take turns editing them.
+
+In a coding chat, open **+ → Changes** to review the diff and **Tests** to see
+what ran. On Mac, **⌘J** opens the terminal below the conversation in that chat’s
+working copy. Press it again to hide the drawer. The shell keeps running while
+the drawer is hidden. If you changed the shortcut, use **+ → Terminal**.
+
+When the conversation gets long, Bolt can continue in a fresh session in the
+same chat. Expand **Fresh session · Automatic** to see what carried over.
+To choose the handoff yourself, open **+ → Continue fresh**, review or edit
+the summary and choose **Start fresh session**.
+
+## Give a bot or agent a team
+
+Open **+ → Create a team** in the lead’s chat, then **Add teammate**. Choose
+a bot or coding agent, name it and describe its job. If you add Scout to both
+Loopy and Bolt, each Scout has its own chats and memory. To talk to a teammate
+outside an assignment, open **Team** and choose the chat beside their name.
+
+With **Automatic delegation** on, a coding agent can split independent work
+between teammates or start a temporary subagent. Open **What’s shared?** on
+the assignment to see what went to each worker. Use **Stop** for one assignment
+or **Stop all** for the group. Open a stopped assignment to **Resume** it.
+You can turn off automatic delegation in the coding agent’s profile.
+
+Choose **Chat** beside a worker to ask about that assignment. “What have you
+found?” asks for progress. “Also test a frame with no captions” asks for a new
+check if the worker can accept instructions. The lead gets the work result.
+The rest of your conversation stays private. To pass along one answer, choose
+**Share with Bolt**, edit the message and choose **Share message**.
 
 ## Get a quick brief
 
-On desktop or web, choose **Set up Loopy** to start with a ready-made bot. If you
-already have bots, choose **New bot** and select Loopy, or open an existing bot’s
-Home. You can collapse **Bots** and work from Inbox or Projects at any time.
-
-Choose **Brief me** in Home or search for it in the command palette. In an ongoing chat,
-open **Chat tools** with the **+** beside your message to show **Brief me**, attachments
-and the model picker. Your draft stays put when you close the tools. Select projects
+Open Loopy or another bot on desktop or web. Choose **+ → Routine → Brief me**
+in Home or search for **Brief me** in the command palette. Select projects
 on this host and choose **Run once**. With nothing selected, **Show example** opens a
 sample. The brief reads status without starting a chat turn or a worker. Open a decision
 to answer it in the original thread. Choose **Refresh** for an updated snapshot, or
@@ -22,6 +75,21 @@ Where available, choose **Use selected text or drafts** to paste a message. Expa
 message to edit a reply. **Keep** saves it privately on this host. Leave the text box
 empty on your next visit to find saved replies. **Copy** puts a reply on your clipboard.
 **Discard** removes your saved copy. Pasted messages stay private.
+
+For a weekday update, open the bot’s **Details → Routines → Morning brief**.
+Choose sources and a time on the host computer. Check the time zone and next
+run before saving. Reopen the same panel to pause, change or remove the brief.
+
+### Ask about specific sources
+
+On desktop or web, choose **+ → Routine → Research** in Home. Enter a question
+and paste up to three named excerpts. Choose **Preview** to review the model
+and the exact text it will receive. **Share & start** makes one model request
+using those excerpts. It doesn’t search the web.
+
+Open **Sources** to compare the answer with the original text and see what the
+model left uncited. You can also review sources or stop the request on a paired
+phone.
 
 ### Add Gmail and Google Calendar
 
@@ -148,9 +216,9 @@ Existing work stays in its worktree.
 
 ## Create Jira Scout
 
-On desktop or web, choose **New bot** beside **Bots**. You can also search Settings for
-**Bots and connectors**. If you connect to more than one machine, check the host name
-before you start.
+For more control when creating a bot, open **All settings** from the **…** menu
+in Settings. Search for **Bots and connectors** and choose **New bot** beside
+the host you want.
 
 1. Name the bot **Jira Scout**. Choose a pixel mascot or upload an image.
 2. Choose the model for new chats. If the model offers effort levels, choose one beside it.
@@ -169,11 +237,10 @@ Never paste a password, token or private key into the Soul or a note.
 
 ## Talk to Scout at Home
 
-Select Scout in **Bots** to open **Home**, your one ongoing chat with Scout. Use it like a
-personal assistant: ask for today’s stand-up, plan the week or think something through
-without choosing a project. Home stays under Bots instead of in your thread lists, and its
-whole history is there each time you come back. A mark next to Scout shows when Home is
-working or needs you.
+Select Scout in the sidebar to open **Home**, your ongoing chat with Scout. Ask for
+today’s stand-up, plan the week or think something through without choosing a project.
+Your history is there each time you come back. A mark next to Scout shows when Home
+is working or needs you.
 
 An unsent message in Home waits there until you return, even after a reload. Deleting Home
 from the menu next to its name clears its history, so Loopy always asks first. Chats you
@@ -190,7 +257,7 @@ branch in the header, then ask “Which tickets could this diff address?” The 
 stays under that worktree. A second thread there sees the same files and starts with its
 own history. You can choose a different bot or **No bot** for the second thread.
 
-On mobile, tap Scout under **Bots** on the home screen to open its Home, or choose Scout in
+On mobile, tap Scout in **Chats** to open its Home, or choose Scout in
 a new thread. Use desktop or web to create bots, review memory and manage connectors.
 
 ### Ask a coding agent
@@ -238,7 +305,7 @@ Return to Bolt to pick up your draft. Reopening the result won’t run it again.
 
 ### Fix a project
 
-On desktop or web, open **Chat tools** with **+** in Home and choose **Fix a project**.
+On desktop or web, choose **+ → Routine → Fix a project** in Home.
 In a [Lead](./thread-sidebar.md#coordinate-related-threads), use **More Lead actions**.
 Choose a Git project, describe the problem and optionally attach a screenshot. Choose a
 coding bot or use **No bot** to pick a signed-in Codex or Claude model.
@@ -306,9 +373,11 @@ committing or publishing it.
 
 ## Decide what Scout remembers
 
-In Home, select Scout’s name and open **Memory**. In a project chat, find **Memory** under **Chat tools**.
-Choose **Add note**, write one fact and check its scope
-before choosing **Remember**.
+Select Scout’s name and open **Memory**, or choose **+ → Memory** in the chat.
+Choose **Add memory**, write one fact, check where it applies and choose **Save memory**.
+For more options, open **Edit profile → Memory** and choose **Add note**.
+On a team, a coding agent’s notes belong to one project. A bot’s notes stay with
+that teammate across its conversations.
 
 | Save this                                  | Choose this scope       | Where Scout can use it                                   |
 | ------------------------------------------ | ----------------------- | -------------------------------------------------------- |

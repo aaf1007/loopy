@@ -291,7 +291,9 @@ On web and desktop, select the layout name at the top of the sidebar to switch b
 **Projects** and **Inbox**. Projects groups threads by project. Inbox lists them by activity.
 You can also change this in **Settings → General → Sidebar layout**. Each device keeps its own choice. In the Projects layout, pinned threads stay on top, threads without a project are listed
 under **Threads** below the projects, Snoozed and Settled stay below that, and there is no Working
-section. A [bot's Home](./bots.md#talk-to-scout-at-home) opens from **Bots** instead. Unsent drafts sit in their project or under **Threads**, marked **Draft**, or at the top
+section. Select a bot in the chat list to open [its Home](./bots.md#talk-to-scout-at-home).
+Select a [coding agent](./bots.md#work-on-two-tasks-with-one-agent) to find its project chats.
+Unsent drafts sit in their project or under **Threads**, marked **Draft**, or at the top
 when their project isn't in the list.
 
 A thread that needs you, failed, has an unread reply or is still working shows as a card with its
