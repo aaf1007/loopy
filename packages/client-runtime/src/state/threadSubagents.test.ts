@@ -213,7 +213,21 @@ describe("deriveThreadTurnSubagents", () => {
       ],
     });
 
-    expect(resolveSubagentPillSegment(turn)?.label).toBe("2 done");
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1 done · 1 failed");
+  });
+
+  it("reports a failed worker and a stopped worker without claiming either finished", () => {
+    const turn = deriveThreadTurnSubagents({
+      runs: [finishedRun],
+      subagents: [
+        subagent({ id: "patch", origin: "app_owned", status: "failed" }),
+        subagent({ id: "scout", origin: "app_owned", status: "interrupted" }),
+      ],
+    });
+    expect(resolveSubagentPillSegment(turn)).toEqual({
+      label: "1 failed · 1 stopped",
+      accessibilityLabel: "1 failed · 1 stopped",
+    });
   });
 
   it("keeps interactive children accessible after a coordinator wake and a later delegation", () => {
@@ -299,6 +313,14 @@ describe("deriveThreadTurnSubagents", () => {
     expect(resolveSubagentPillSegment(turn)?.label).toBe("1 done");
   });
 
+  it("does not report zero completed agents for a held worker", () => {
+    const turn = deriveThreadTurnSubagents({
+      runs: [activeRun],
+      subagents: [subagent({ id: "held", status: "idle" })],
+    });
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1 idle");
+  });
+
   it("counts idle as neither working nor done", () => {
     const turn = deriveThreadTurnSubagents({
       runs: [activeRun],
@@ -312,7 +334,7 @@ describe("deriveThreadTurnSubagents", () => {
     expect(turn?.liveCount).toBe(0);
     expect(turn?.settledCount).toBe(2);
     expect(turn?.subagents).toHaveLength(3);
-    expect(resolveSubagentPillSegment(turn)?.label).toBe("2 done");
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("1 done · 1 failed");
   });
 
   it("keeps settled workflows reachable without counting idle agents as done", () => {

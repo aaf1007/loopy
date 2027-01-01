@@ -3,6 +3,7 @@ import type { OrchestrationV2Subagent, OrchestrationV2ThreadProjection } from "@
 import { copySorted } from "@t3tools/shared/Array";
 
 import { isActiveSubagentStatus, isTerminalSubagentStatus } from "./subagentRuntime.ts";
+import { summarizeSubagentStatuses } from "./subagentDisplay.ts";
 import { resolveActiveThreadRun } from "./threadWorkflows.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -120,6 +121,16 @@ export function resolveSubagentPillSegment(
         msg("{live} of {total} agents working", { live: turn.liveCount, total }),
       ),
     };
+  }
+  if (
+    turn.settledCount === 0 ||
+    turn.subagents.some(({ status }) => isTerminalSubagentStatus(status) && status !== "completed")
+  ) {
+    const statuses = turn.subagents
+      .map(({ status }) => status)
+      .filter((status) => turn.settledCount === 0 || isTerminalSubagentStatus(status));
+    const summary = summarizeSubagentStatuses(statuses, resolve);
+    return { label: summary, accessibilityLabel: summary };
   }
   return {
     label: resolve(msg("{count} done", { count: turn.settledCount })),

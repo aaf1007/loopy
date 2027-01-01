@@ -264,12 +264,13 @@ export function FloatingWorkingControl(props: {
           accessibilityLabel={gt("Open agents, {agents}", { agents: agents.accessibilityLabel })}
           accessibilityHint={gt("Opens this turn's subagents")}
           onPress={props.onOpenAgents}
+          style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.55 }}
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
           className="h-[48px] flex-row items-center gap-1.5 px-3 active:opacity-70"
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
-          <Text className="font-t3-medium text-xs tabular-nums" numberOfLines={1}>
+          <Text className="shrink font-t3-medium text-xs tabular-nums" numberOfLines={1}>
             {agents.label}
           </Text>
         </Pressable>
