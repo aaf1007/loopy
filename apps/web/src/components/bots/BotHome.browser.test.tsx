@@ -689,6 +689,7 @@ it("previews the same edited handoff from either menu without sending the draft"
     botSessions: true,
   });
   const requests: BotSessionRequest[] = [];
+  const longGoal = "a".repeat(919);
   using _fresh = answerRpc(WS_METHODS.botsSession, (input: BotSessionRequest) => {
     requests.push(input);
     if (input.text && requests.length === 3)
@@ -699,7 +700,7 @@ it("previews the same edited handoff from either menu without sending the draft"
         sourceRunId: input.sourceRunId,
         leadId: BOT_ID,
         projectId: PROJECT_ID,
-        goal: input.text ?? "Caption timing.",
+        goal: input.text ?? (requests.length === 1 ? longGoal : "Caption timing."),
         request: "Check both frames.",
         method: "manual",
         next: "wait",
@@ -717,7 +718,9 @@ it("previews the same edited handoff from either menu without sending the draft"
   await fresh.click();
   const dialog = page.getByRole("dialog", { name: "Continue fresh" });
   const field = dialog.getByRole("textbox", { name: "Handoff to Jira Scout" });
-  await expect.element(field).toHaveValue("Caption timing.\nCheck both frames.");
+  await expect.element(field).toHaveValue(`${longGoal}\nCheck both frames.`);
+  await expect.element(dialog.getByRole("alert")).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: "Start fresh session" })).toBeDisabled();
   await expect.element(field).toHaveFocus();
   await field.fill("Unsent");
   await dialog.getByRole("button", { name: "Cancel" }).click();

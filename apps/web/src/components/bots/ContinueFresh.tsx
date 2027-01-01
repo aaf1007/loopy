@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { BotSessionRequest, ScopedThreadRef } from "@t3tools/contracts";
+import { handoffDraft, handoffEdit } from "@t3tools/client-runtime/bot-jobs";
+import {
+  MAX_BOT_HANDOFF_LENGTH,
+  type BotSessionRequest,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { GitBranchIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -38,12 +43,7 @@ export function useContinueFresh(active: ScopedThreadRef) {
       });
       return;
     }
-    const { goal, request } = result.value.brief;
-    const initial = [goal, request]
-      .filter(Boolean)
-      .join("\n")
-      .slice(0, 920)
-      .replace(/[\uD800-\uDBFF]$/, "");
+    const initial = handoffDraft(result.value.brief);
     setDraft({ ...target, ...active, initial });
   }
 
@@ -68,8 +68,7 @@ function FreshEditor({ draft, close }: { draft: Draft; close: () => void }) {
   const [text, setText] = useState(draft.initial);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const approved = text.trim();
-  const valid = approved.length > 0 && approved.length <= 920;
+  const { text: approved, valid, tooLong } = handoffEdit(text);
 
   async function save() {
     if (!valid || pending) return;
@@ -114,12 +113,12 @@ function FreshEditor({ draft, close }: { draft: Draft; close: () => void }) {
                   setText(event.target.value);
                   setFailed(false);
                 }}
-                aria-invalid={approved.length > 920}
+                aria-invalid={tooLong}
               />
             </label>
-            {approved.length > 920 && (
+            {tooLong && (
               <p className="messenger-note" role="alert">
-                {approved.length} / 920
+                {approved.length} / {MAX_BOT_HANDOFF_LENGTH}
               </p>
             )}
             <div className="messenger-note flex items-center gap-2">

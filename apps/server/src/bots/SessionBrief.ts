@@ -1,5 +1,5 @@
 import { chatMarkdownProse } from "@t3tools/shared/markdownPipeline";
-import { TurnItemId, type RunId } from "@t3tools/contracts";
+import { MAX_BOT_HANDOFF_LENGTH, TurnItemId, type RunId } from "@t3tools/contracts";
 import type {
   BotHandoff,
   OrchestrationV2ConversationMessage,
@@ -82,7 +82,10 @@ export function sessionBrief(
     previous?.leadId === leadId && previous.projectId === projectId ? previous : undefined;
   const first = input.messages.find(userRequest);
   const goal =
-    concise(manual, 920) || earlier?.goal || concise(first?.text, 240) || concise(input.title, 240);
+    concise(manual, MAX_BOT_HANDOFF_LENGTH) ||
+    earlier?.goal ||
+    concise(first?.text, 240) ||
+    concise(input.title, 240);
   // Keep one line per user turn. Repeated rotations should not grow the brief
   // or drop a decision as soon as the user sends their next message.
   let recent = (earlier?.request?.split("\n") ?? [])
@@ -127,7 +130,7 @@ export function sessionBrief(
       ? earlier?.files
       : undefined;
   const files = [...new Set([...input.files, ...(previousFiles ?? [])])]
-    .filter((path) => path.trim() === path && !!path && path.length <= 920)
+    .filter((path) => path.trim() === path && !!path && path.length <= MAX_BOT_HANDOFF_LENGTH)
     .slice(0, 8);
   const result = !working && manual === undefined ? resultSummary(input.result) : undefined;
   const shared = concise(input.shared, 180);

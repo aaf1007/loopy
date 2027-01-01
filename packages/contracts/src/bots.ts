@@ -72,7 +72,8 @@ export const AssignmentSnapshot = Schema.Struct({
 export type AssignmentSnapshot = typeof AssignmentSnapshot.Type;
 
 const TestRunner = Schema.Literals(["Vitest", "Node.js", "pytest"]);
-const HandoffText = TrimmedNonEmptyString.check(Schema.isMaxLength(920));
+export const MAX_BOT_HANDOFF_LENGTH = 920;
+const HandoffText = TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_BOT_HANDOFF_LENGTH));
 export const BotHandoff = Schema.Struct({
   sourceRunId: RunId,
   leadId: Id,

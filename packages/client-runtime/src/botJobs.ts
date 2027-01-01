@@ -2,6 +2,8 @@ import {
   fixRunning,
   isCodingAgent,
   type ClientSettings,
+  MAX_BOT_HANDOFF_LENGTH,
+  type BotHandoff,
   type BotSummary,
   type BotDirectory,
   type BotMembership,
@@ -27,6 +29,16 @@ export function repairFeedLocation(location: FixLocation): RepairLocation {
 }
 
 export type BotIdentity = BotSummary & { membership?: BotMembership };
+
+export function handoffDraft({ goal, request }: Pick<BotHandoff, "goal" | "request">) {
+  return [goal, request].filter(Boolean).join("\n");
+}
+
+export function handoffEdit(value: string) {
+  const text = value.trim();
+  const tooLong = text.length > MAX_BOT_HANDOFF_LENGTH;
+  return { text, tooLong, valid: text.length > 0 && !tooLong };
+}
 
 export function homeTeamProgress(bot: BotSummary) {
   return bot.enabled ? bot.teamProgress?.find((entry) => entry.threadId === null) : undefined;
