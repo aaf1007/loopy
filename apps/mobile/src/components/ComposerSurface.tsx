@@ -41,8 +41,7 @@ function collapsedEditorInset(text: ScaledTextRole): number {
 }
 
 const EXPANDED_EDITOR_INSET = 14;
-// Room under the expanded editor for the toolbar row.
-const EXPANDED_EDITOR_BOTTOM = 52;
+const EDITOR_TOOLBAR_GAP = 8;
 
 export function useCompactComposerEditor(text: ScaledTextRole, value: string, animate: boolean) {
   const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
@@ -67,7 +66,7 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
   const compactRowHeight = Math.max(44, minimum);
   const compactBottom = (compactRowHeight - minimum) / 2;
   const isRTL = I18nManager.isRTL;
-  const expandedRowHeight = height + EXPANDED_EDITOR_BOTTOM;
+  const expandedRowHeight = height + compactRowHeight + EDITOR_TOOLBAR_GAP;
   const expansion = useDerivedValue(() => {
     const target = isExpanded ? 1 : 0;
     return animate
