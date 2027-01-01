@@ -6,6 +6,7 @@ import {
   assignmentTarget,
   assignmentText,
   sideExchangeStatus,
+  sideReplyText,
 } from "@t3tools/client-runtime/assignment-chat";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -247,6 +248,7 @@ function Conversation({
         )}
         {feed.messages.map((message) => {
           const status = sideExchangeStatus(message, resolve);
+          const text = sideReplyText(message.reply);
           const next = tasks && assignmentFollowUp(target, message, tasks);
           const link = next && assignmentTarget(next);
           return (
@@ -260,9 +262,7 @@ function Conversation({
                 }
               />
               {status && <Text className="text-xs text-foreground-muted">{status}</Text>}
-              {message.reply && "text" in message.reply ? (
-                <Bubble text={message.reply.text} />
-              ) : null}
+              {text && <Bubble text={text} />}
               {mayShare &&
                 sideExcerpt(message) &&
                 (message.shared ? (

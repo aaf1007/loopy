@@ -133,6 +133,13 @@ export function sideRequest(
   return { kind: "post", input: { target, input } };
 }
 
+export function sideReplyText(reply: SideExchange["reply"]) {
+  if (!reply || !("text" in reply)) return null;
+  return reply.type === "progress"
+    ? reply.text.replace(/\r?\n(?:[ \t]*\r?\n){2,}/gu, "\n\n")
+    : reply.text;
+}
+
 export function sideExchangeStatus(
   { reply, check, action }: SideExchange,
   resolve: MFunctionType = mFallback,

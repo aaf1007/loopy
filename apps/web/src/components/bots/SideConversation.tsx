@@ -10,6 +10,7 @@ import {
   assignmentFollowUp,
   assignmentResult,
   sideExchangeStatus,
+  sideReplyText,
   sideComposer,
   sideRequest,
   type SideDraft,
@@ -34,7 +35,7 @@ import { SideReview, useSharedNotice } from "./SideReview";
 const extraCheck = "Check another edge case";
 function Exchange({ message }: { message: SideExchange }) {
   const gt = useGT();
-  const { reply } = message;
+  const text = sideReplyText(message.reply);
   const status = sideExchangeStatus(message, useMessages());
   return (
     <>
@@ -44,9 +45,9 @@ function Exchange({ message }: { message: SideExchange }) {
           : message.text}
       </div>
       {status && <div className="side-receipt">{status}</div>}
-      {reply && "text" in reply && (
+      {text && (
         <div className="side-bubble" dir="auto">
-          {reply.text}
+          {text}
         </div>
       )}
     </>

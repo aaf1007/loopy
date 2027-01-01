@@ -12,6 +12,7 @@ import {
   assignmentFollowUp,
   assignmentResult,
   sideExchangeStatus,
+  sideReplyText,
   assignmentTarget,
   sideComposer,
   sideRequest,
@@ -136,6 +137,19 @@ it("does not repeat an uncertain check or keep using a draft that the host recei
   expect(state.offerFollowUp).toBe(false);
   const resumed = sideComposer({ access: active, messages: [message], draft, canCheck: true });
   expect(resumed.edit(guide, "next")).toEqual({ id: "next", text: guide, turn });
+});
+
+it("keeps stopped progress compact without changing quoted answers or code indentation", () => {
+  const text = "One subtitle is visible.\n\n\n\nStopped by user";
+  expect(sideReplyText({ type: "progress", text })).toBe(
+    "One subtitle is visible.\n\nStopped by user",
+  );
+  expect(sideReplyText({ type: "answer", text })).toBe(text);
+  expect(sideReplyText({ type: "progress", text: "Trace\r\n \r\n\t\r\n  at main()" })).toBe(
+    "Trace\n\n  at main()",
+  );
+  expect(sideReplyText({ type: "sent" })).toBeNull();
+  expect(sideReplyText(null)).toBeNull();
 });
 
 it("distinguishes a recorded update from a reply and a separate checkout from live guidance", () => {
