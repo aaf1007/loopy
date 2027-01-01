@@ -101,3 +101,25 @@ it("does not claim a success after an edit, a missing exit, an interruption or t
   });
   expect(summary(command(1, { input: "echo 8 tests passed" }))).toBeNull();
 });
+
+it("keeps nested runs and monitors out of project verification", () => {
+  for (const fields of [{ monitor: true }, { parentItemId: TurnItemId.make("worker") }]) {
+    const other = command(2, fields);
+    expect(summary(other)).toBeNull();
+    expect(summary(command(1, { exitCode: 1 }), other)).toEqual({ status: "failed", count: 1 });
+  }
+});
+
+it("requires a new check after any unreviewed command or unfinished edit", () => {
+  const edit = command(2);
+  for (const later of [
+    command(2, { input: "git apply patch.diff" }),
+    {
+      ...edit,
+      item: { ...edit.item, type: "file_change", fileName: "captions.ts", status: "running" },
+    },
+  ] satisfies Entry[]) {
+    expect(summary(command(1), later)?.status).toBe("unverified");
+    expect(summary(command(1), later, command(3))?.status).toBe("passed");
+  }
+});

@@ -165,14 +165,21 @@ export function projectTurnItemForWire(item: OrchestrationV2TurnItem): Orchestra
       return projected;
     }
     case "command_execution": {
-      const { output, ...projected } = item;
+      const { output, reportedPassingTests, ...projected } = item;
       // A successful search can print "ENOENT" or "exit code 2", so output text
       // decides only when the provider reported no exit code.
       const failed = commandIndicatesFailure(item);
-      const passed =
-        item.status === "completed" && item.exitCode === 0 && !item.outputIndicatesFailure && output
-          ? passingTestReport(output)?.tests
-          : undefined;
+      let passed;
+      if (
+        item.parentItemId === null &&
+        !item.monitor &&
+        item.status === "completed" &&
+        item.exitCode === 0 &&
+        !item.outputIndicatesFailure
+      ) {
+        if (output !== undefined) passed = passingTestReport(output)?.tests;
+        else if (item.outputOmitted) passed = reportedPassingTests;
+      }
       return {
         ...projected,
         ...(passed !== undefined && { reportedPassingTests: passed }),

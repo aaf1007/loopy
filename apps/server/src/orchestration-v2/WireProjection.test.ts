@@ -354,6 +354,9 @@ describe("orchestration V2 wire projection", () => {
     const projected = projectTurnItemForWire({ ...command, input, output });
     expect(projected).not.toHaveProperty("output");
     expect(projected).toMatchObject({ reportedPassingTests: 2, outputOmitted: true });
+    expect(
+      projectTurnItemForWire({ ...command, reportedPassingTests: 2, monitor: true }),
+    ).not.toHaveProperty("reportedPassingTests");
     expect(projectTurnItemForWire(projected)).toEqual(projected);
     expect(decodeTurnItemJson(encodeTurnItemJson(projected))).toMatchObject({
       reportedPassingTests: 2,
@@ -366,6 +369,8 @@ describe("orchestration V2 wire projection", () => {
       { exitCode: 1 },
       { exitCode: undefined },
       { outputIndicatesFailure: true },
+      { parentItemId: TurnItemId.make("worker") },
+      { monitor: true },
       { output: summary.replace("tests 2", "tests 3") },
       { output: summary.replace("fail 0", "fail 1") },
       { output: summary.replace("todo 0", "todo 1") },

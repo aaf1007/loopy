@@ -116,6 +116,13 @@ it("opens the final response’s own checkpoint with its full totals and verifie
   expect(
     chatResults({ ...context, summaries: [{ ...summary, status: "stale" }] })?.(message),
   ).toBeUndefined();
+  for (const fields of [{ monitor: true }, { parentItemId: passed.item.id }]) {
+    const nested = chatResults({
+      ...context,
+      items: [{ ...passed, item: { ...passed.item, ...fields, reportedPassingTests: 8 } }],
+    });
+    expect(nested?.(message)?.checks).toBeNull();
+  }
   const result = results?.(message);
   if (!result) throw new Error("Missing checkpoint");
   await using _screen = await render(<ChatResult result={result} />);

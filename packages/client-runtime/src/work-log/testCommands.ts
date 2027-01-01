@@ -33,7 +33,7 @@ export function isTestCommand(command: string) {
 type Command = Extract<Entry["item"], { type: "command_execution" }>;
 type Review = {
   commands: Array<{ row: Omit<Entry, "item"> & { item: Command }; test: boolean }>;
-  lastEdit: number;
+  lastChange: number;
   partial: boolean;
 };
 
@@ -53,13 +53,16 @@ export function commandsByRun(items: ReadonlyArray<Entry>, threadId: ThreadId, o
       continue;
     let review = reviews.get(item.runId);
     if (!review) {
-      review = { commands: [], lastEdit: -1, partial: false };
+      review = { commands: [], lastChange: -1, partial: false };
       reviews.set(item.runId, review);
     }
     if (item.deferredWork) review.partial = true;
-    if (item.type === "file_change" && item.status === "completed") review.lastEdit = row.position;
+    if (item.type === "file_change") review.lastChange = Math.max(review.lastChange, row.position);
     if (item.type !== "command_execution") continue;
-    review.commands.push({ row: { ...row, item }, test: isTestCommand(item.input) });
+    const test = item.parentItemId === null && !item.monitor && isTestCommand(item.input);
+    // A command can change the checkout without a separate file_change item.
+    if (!test) review.lastChange = Math.max(review.lastChange, row.position);
+    review.commands.push({ row: { ...row, item }, test });
   }
   return reviews;
 }
@@ -78,7 +81,7 @@ export function summarizeChecks(review: Review) {
       (item.exitCode !== undefined && item.exitCode !== 0)
     )
       failed++;
-    if (item.status !== "completed" || item.exitCode !== 0 || position < review.lastEdit)
+    if (item.status !== "completed" || item.exitCode !== 0 || position < review.lastChange)
       incomplete = true;
     if (latest.size === 1) cases = item.reportedPassingTests;
   }
