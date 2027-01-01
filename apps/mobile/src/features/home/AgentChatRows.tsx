@@ -55,7 +55,9 @@ export function AgentChatRows(props: {
               active && "bg-foreground/10",
             )}
           >
-            {state ? (
+            {chat.task?.kind === "draft" ? (
+              <SymbolView name="pencil" size={14} tintColorClassName="accent-icon-muted" />
+            ) : state ? (
               <View
                 className={cn(
                   "mx-1 size-1.5 rounded-full",
