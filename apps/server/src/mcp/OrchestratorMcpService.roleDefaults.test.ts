@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  type BotProfile,
   CommandId,
   type DelegatedTaskReserve,
   EnvironmentId,
@@ -18,6 +19,7 @@ import {
   type ServerSettings as ServerSettingsValue,
   ThreadId,
 } from "@t3tools/contracts";
+import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import type { DeepPartial } from "@t3tools/shared/Struct";
 import { SUBSCRIPTION_READING_MAX_AGE_MS } from "@t3tools/shared/subscriptionReserve";
 import * as DateTime from "effect/DateTime";
@@ -26,6 +28,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as Bots from "../bots/BotService.ts";
+import { testResolver } from "../bots/fixture.ts";
+import { ServerConfig } from "../config.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
@@ -125,7 +130,12 @@ const withParent = <A, E>(
     readonly providers?: ReadonlyArray<ServerProvider>;
     readonly registry?: Partial<ProviderRegistry.ProviderRegistry["Service"]>;
     readonly remoteDelegation?: Partial<RemoteDelegation.RemoteDelegation["Service"]>;
-    readonly parent?: Partial<Extract<OrchestrationV2Command, { type: "thread.create" }>>;
+    readonly parent?: Pick<
+      Extract<OrchestrationV2Command, { type: "thread.create" }>,
+      "linkOrigin"
+    > & {
+      readonly bot?: BotProfile;
+    };
   },
   use: Effect.Effect<
     A,
@@ -149,6 +159,12 @@ const withParent = <A, E>(
     })),
   );
   const layerDatabase = SqlitePersistence.layerMemory;
+  const layerBots = Bots.layer.pipe(
+    Layer.provide(layerDatabase),
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "role-defaults-" })),
+    Layer.provide(Layer.succeed(SecretResolver, testResolver(undefined))),
+    Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+  );
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name: "mcp-role-defaults" },
     layerRegistry,
@@ -196,6 +212,9 @@ const withParent = <A, E>(
   );
   return Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const bots = yield* Bots.BotService;
+    const { bot, ...parent } = options.parent ?? {};
+    const profile = bot ? yield* bots.write({ type: "create", profile: bot }) : null;
     yield* orchestrator.dispatch({
       type: "thread.create",
       createdBy: "user",
@@ -209,7 +228,8 @@ const withParent = <A, E>(
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      ...options.parent,
+      ...parent,
+      ...(profile && { bot: { ...profile, home: false, projectId } }),
     });
     yield* orchestrator.dispatch({
       type: "message.dispatch",
@@ -223,7 +243,7 @@ const withParent = <A, E>(
       dispatchMode: { type: "start_immediately" },
     });
     return yield* use;
-  }).pipe(Effect.provide(layerTest));
+  }).pipe(Effect.provide(layerTest.pipe(Layer.provideMerge(layerBots))));
 };
 
 const delegate = Effect.fn("test.delegate")(function* (
@@ -879,15 +899,18 @@ describe("automatic review approval", () => {
       parent: {},
     },
     {
-      name: "a bot asked",
+      name: "a legacy project bot asked",
       settings: approved,
       parent: {
         bot: {
-          id: "00000000-0000-4000-8000-000000000001",
-          home: false,
-          revision: 1,
-          projectId,
-        },
+          name: "Scout",
+          avatar: "Scout",
+          enabled: true,
+          soul: "Review tasks.",
+          grants: [],
+          memoryMode: "manual",
+          modelSelection: null,
+        } satisfies BotProfile,
       },
     },
     {
