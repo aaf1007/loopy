@@ -12,7 +12,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, Columns2Icon } from "lucide-react";
-import { use, useState, type ReactNode } from "react";
+import { use, useId, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -74,6 +74,7 @@ export function BotWorkerActions({
   onOpen,
   rememberOrigin = true,
   openVariant = "inverse",
+  summary,
   children,
 }: {
   home: ScopedThreadRef;
@@ -81,8 +82,11 @@ export function BotWorkerActions({
   onOpen: () => void;
   rememberOrigin?: boolean;
   openVariant?: "inverse" | "outline";
+  summary?: ReactNode;
   children?: ReactNode;
 }) {
+  const gt = useGT();
+  const summaryId = useId();
   const desktop = useMediaQuery("md");
   const eligible = useSplitViews((state) => canPair(state, home, worker));
   const tiled = use(TiledThreadContext);
@@ -122,6 +126,58 @@ export function BotWorkerActions({
     }
     onOpen();
   };
+  const canSplit = desktop && eligible && fits;
+  const openBeside = (trigger: HTMLElement) =>
+    open(trigger, trigger.closest("[data-thread-workspace]"));
+  if (summary) {
+    const label = beside ? gt("Focus thread") : gt("Open in Code");
+    return (
+      <div ref={measure} className="flex min-w-0 flex-1 items-center rounded-[inherit]">
+        <Tooltip>
+          <TooltipTrigger
+            aria-label={label}
+            aria-describedby={summaryId}
+            render={
+              <button
+                type="button"
+                className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[inherit] py-2.5 ps-3.5 pe-1 text-start hover:bg-(--chat-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              />
+            }
+            onClick={(event) => open(event.currentTarget)}
+          >
+            <span id={summaryId} className="flex min-w-0 flex-1 items-center gap-2">
+              {summary}
+            </span>
+            {beside ? (
+              <ArrowRightIcon aria-hidden className="size-4 shrink-0" />
+            ) : (
+              <ArrowUpRightIcon aria-hidden className="size-4 shrink-0 text-(--chat-sub)" />
+            )}
+          </TooltipTrigger>
+          <TooltipPopup>{label}</TooltipPopup>
+        </Tooltip>
+        {canSplit && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={gt("Open beside")}
+                  onClick={(event) => openBeside(event.currentTarget)}
+                />
+              }
+            >
+              <Columns2Icon aria-hidden />
+            </TooltipTrigger>
+            <TooltipPopup>
+              <T>Open beside</T>
+            </TooltipPopup>
+          </Tooltip>
+        )}
+      </div>
+    );
+  }
   return (
     <div ref={measure} className="flex min-w-0 flex-wrap items-center gap-1.5">
       <Button size="pill" variant={openVariant} onClick={(event) => open(event.currentTarget)}>
@@ -133,13 +189,11 @@ export function BotWorkerActions({
         )}
       </Button>
       {children}
-      {desktop && eligible && fits ? (
+      {canSplit ? (
         <Button
           size="xs"
           variant="ghost-muted"
-          onClick={(event) =>
-            open(event.currentTarget, event.currentTarget.closest("[data-thread-workspace]"))
-          }
+          onClick={(event) => openBeside(event.currentTarget)}
         >
           <Columns2Icon aria-hidden />
           <T>Open beside</T>

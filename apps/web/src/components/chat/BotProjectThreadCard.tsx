@@ -1,6 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { launchSourceBot } from "@t3tools/client-runtime/state/home-launch-approval";
+import {
+  activeLaunchBot,
+  launchSourceBot,
+} from "@t3tools/client-runtime/state/home-launch-approval";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
@@ -17,7 +20,8 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { T, msg, useGT, useMessages } from "gt-react";
-import { MessageSquareIcon } from "lucide-react";
+import { FolderIcon, MessageSquareIcon } from "lucide-react";
+import { BotAvatar } from "../bots/BotAvatar";
 
 import { cn } from "~/lib/utils";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
@@ -123,7 +127,9 @@ function PendingProjectRequest(props: {
     ),
   );
   const text = botProjectRequestPreview(requests, props.requestId);
-  return text ? <p className="line-clamp-2 pl-12 text-xs text-foreground/80">{text}</p> : null;
+  return text ? (
+    <p className="line-clamp-2 pb-2.5 ps-12 text-xs text-foreground/80">{text}</p>
+  ) : null;
 }
 
 /** A project thread a bot launched: where it runs, how it is doing, and its pull request. */
@@ -141,7 +147,7 @@ function BotProjectThreadCard(props: {
   const m = useMessages();
   const worker = scopeThreadRef(props.environmentId, props.threadId);
   const home = scopeThreadRef(props.environmentId, props.homeThreadId);
-  const { current, legacy, scratchWorkspaceRoot } = useLaunchAccess(
+  const { bot, directory, current, legacy, scratchWorkspaceRoot } = useLaunchAccess(
     props.environmentId,
     props.selection,
     props.homeThreadId,
@@ -170,31 +176,70 @@ function BotProjectThreadCard(props: {
   const visual = status === "unavailable" ? null : STATUS[status];
   const title = available?.title ?? gt("Project thread unavailable");
   const PullRequestIcon = pullRequest.status?.Icon;
+  const assignee = available?.bot ? activeLaunchBot(directory, available.bot, available.id) : null;
+  const actor = available?.bot ? assignee : bot;
+  const summary = (
+    <>
+      {available && actor ? (
+        <BotAvatar avatar={actor} size={27} />
+      ) : (
+        <FolderIcon aria-hidden className="mx-1 size-4.5 shrink-0 text-muted-foreground" />
+      )}
+      <span className="min-w-0 flex-1">
+        {project ? (
+          <span className="flex items-center gap-1 text-sm">
+            {actor && (
+              <>
+                <bdi className="max-w-[48%] truncate">{actor.name}</bdi>
+                {assignee ? (
+                  <span aria-hidden>·</span>
+                ) : (
+                  <>
+                    <span aria-hidden>→</span>
+                    <FolderIcon
+                      role="img"
+                      aria-label={gt("Project folder")}
+                      className="size-3.5 shrink-0 text-(--chat-sub)"
+                    />
+                  </>
+                )}
+              </>
+            )}
+            <bdi className="truncate">{project.title}</bdi>
+          </span>
+        ) : null}
+        <span className="mt-0.75 flex min-w-0 items-center gap-1 text-xs text-(--chat-faint)">
+          <bdi className="truncate">{title}</bdi>
+          {visual && (
+            <>
+              <span aria-hidden>·</span>
+              <span className={cn("size-1.5 shrink-0 rounded-full", visual.dotClass)} aria-hidden />
+              <span className="shrink-0">{m(visual.label)}</span>
+            </>
+          )}
+        </span>
+      </span>
+    </>
+  );
   return (
     <div
       data-v2-item-type="thread_created"
       data-project-thread-status={status}
-      className="flex w-full min-w-0 max-w-[24.375rem] flex-col gap-2 rounded-bubble bg-(--conversation-bubble) p-3 sm:px-4.25 sm:py-4"
+      className="flex w-[345px] max-w-full min-w-0 flex-col rounded-bubble rounded-bl-md bg-(--chat-tile) pe-2"
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
-          <MessageSquareIcon className="size-4 text-secondary-label" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{title}</div>
-          {visual !== null || project !== null ? (
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-foreground/80">
-              {visual === null ? null : (
-                <>
-                  <span className={cn("size-1.5 shrink-0 rounded-full", visual.dotClass)} />
-                  <span className="shrink-0">{m(visual.label)}</span>
-                </>
-              )}
-              {visual !== null && project !== null ? <span aria-hidden>·</span> : null}
-              {project === null ? null : <span className="truncate">{project.title}</span>}
-            </div>
-          ) : null}
-        </div>
+      <div className="flex min-w-0 items-center gap-1 rounded-[inherit]">
+        {available && !legacy ? (
+          <BotWorkerActions home={home} worker={worker} onOpen={props.onOpen} summary={summary} />
+        ) : (
+          <div className="flex min-h-16 min-w-0 flex-1 items-center gap-2 py-2.5 ps-3.5 pe-1">
+            {summary}
+            {available && (
+              <Button size="xs" variant="outline" onClick={props.onOpen}>
+                <T>Open chat</T>
+              </Button>
+            )}
+          </div>
+        )}
         {pullRequest.url === undefined ? null : (
           <a
             href={pullRequest.url}
@@ -215,15 +260,6 @@ function BotProjectThreadCard(props: {
           </a>
         )}
       </div>
-      {available ? (
-        legacy ? (
-          <Button size="xs" variant="outline" onClick={props.onOpen}>
-            <T>Open chat</T>
-          </Button>
-        ) : (
-          <BotWorkerActions home={home} worker={worker} onOpen={props.onOpen} />
-        )
-      ) : null}
       {requestId !== null ? (
         <PendingProjectRequest
           environmentId={props.environmentId}
@@ -231,7 +267,7 @@ function BotProjectThreadCard(props: {
           requestId={requestId}
         />
       ) : null}
-      {error ? <p className="line-clamp-2 pl-12 text-xs text-destructive">{error}</p> : null}
+      {error ? <p className="line-clamp-2 pb-2.5 ps-12 text-xs text-destructive">{error}</p> : null}
     </div>
   );
 }

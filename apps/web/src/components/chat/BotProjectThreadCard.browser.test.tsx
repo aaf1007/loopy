@@ -19,7 +19,16 @@ vi.mock("../bots/useBots", async (importOriginal) => ({
   useBots: () => ({
     data: state.authorized
       ? {
-          bots: [{ homeThreadId: ThreadId.make("home"), id: "bot", enabled: state.enabled }],
+          bots: [
+            {
+              homeThreadId: ThreadId.make("home"),
+              id: "bot",
+              name: "Scout",
+              avatar: "Scout",
+              enabled: state.enabled,
+            },
+            { homeThreadId: null, id: "bolt", name: "Bolt", avatar: "Bolt", enabled: true },
+          ],
         }
       : null,
   }),
@@ -62,7 +71,7 @@ const launchedThreads = [
   { id: "done", title: "Add retries", status: "completed", pullRequest: true },
 ] as const;
 
-function setupShells() {
+function setupShells(assignee?: string) {
   state.shells.clear();
   state.authorized = true;
   state.enabled = true;
@@ -75,6 +84,7 @@ function setupShells() {
       title: thread.title,
       source: { pendingRuntimeRequest: null },
       projectId: "project:loopy",
+      ...(assignee && { bot: { id: assignee, home: false, projectId: "project:loopy" } }),
       runtime: {
         status: thread.status,
         lastError: "lastError" in thread ? thread.lastError : null,
@@ -140,7 +150,10 @@ it("opens a launched thread and its pull request", async () => {
   await using screen = await render(createdThreadCards("home", opened));
   const links = screen.getByRole("button", { name: "Open in Code" });
   expect(links.elements()).toHaveLength(launchedThreads.length);
-  await links.nth(1).click();
+  const row = links.nth(1);
+  await expect.element(row).toHaveAccessibleDescription(/Scout.*loopy.*Fix login.*Working/s);
+  await expect.element(row.getByRole("img", { name: "Project folder" })).toBeVisible();
+  await row.click();
   expect(opened).toHaveBeenCalledExactlyOnceWith("working", environmentId);
   const link = screen.getByRole("link", { name: "#7" });
   await expect.element(link).toHaveAttribute("href", pullRequestUrl);
@@ -152,6 +165,15 @@ it("opens a launched thread and its pull request", async () => {
   await expect.element(screen.getByText("Fix login")).not.toBeInTheDocument();
   await expect.element(screen.getByText("Usage limit reached.")).not.toBeInTheDocument();
   expect(links.elements()).toHaveLength(0);
+});
+
+it("puts the assigned agent and result on the same accessible open control", async () => {
+  setupShells("bolt");
+  await using screen = await render(createdThreadCards("home", () => {}));
+  const open = screen.getByRole("button", { name: "Open in Code" }).nth(1);
+  await expect.element(open).toHaveAccessibleDescription(/Bolt.*loopy.*Fix login.*Working/s);
+  await expect.element(open.getByText("Fix login")).toBeVisible();
+  await expect.element(open.getByRole("img", { name: "Project folder" })).not.toBeInTheDocument();
 });
 
 it("hides another project's result when the coding agent is disabled", async () => {

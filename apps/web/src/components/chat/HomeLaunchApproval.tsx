@@ -1,3 +1,4 @@
+import { fileBasename } from "@t3tools/shared/path";
 import type { BotSelection } from "@t3tools/contracts";
 import { homeLaunchSections } from "@t3tools/client-runtime/state/home-launch-approval";
 import { T, useGT } from "gt-react";
@@ -25,13 +26,22 @@ export function HomeLaunchApproval({
     source,
     threadRef?.threadId ?? null,
   );
-  const sections = homeLaunchSections(prompt, useProjects(), activeThreadEnvironmentId);
+  const projects = useProjects();
+  const sections = homeLaunchSections(prompt, projects, activeThreadEnvironmentId);
+  const showPath =
+    sections &&
+    projects.some(
+      (project) =>
+        project.environmentId === activeThreadEnvironmentId &&
+        project.title === sections.project.title &&
+        project.workspaceRoot !== sections.project.workspaceRoot,
+    );
   return (
     <div
       role="group"
       aria-label={gt("Start project thread")}
       data-v2-item-type="approval_request"
-      className="mt-2 flex w-full min-w-0 max-w-[24.375rem] flex-col gap-3 rounded-bubble bg-(--conversation-bubble) p-3 text-sm text-foreground wrap-anywhere sm:px-4.25 sm:py-4"
+      className="mt-2 flex w-full min-w-0 max-w-[24.375rem] flex-col gap-3 rounded-bubble rounded-bl-md bg-(--chat-tile) p-3 text-sm text-foreground wrap-anywhere sm:px-4.25 sm:py-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-foreground/8 pb-2.5 text-muted-foreground">
         <span className="font-medium text-warning-foreground">
@@ -71,9 +81,19 @@ export function HomeLaunchApproval({
             <ShieldIcon aria-hidden className="mt-0.5 size-3.5" />
             <bdi>{sections.limits}</bdi>
             <FolderIcon aria-hidden className="mt-0.5 size-3.5 text-muted-foreground" />
-            <bdi dir="ltr" className="text-xs leading-4 text-muted-foreground">
-              {sections.project.workspaceRoot}
-            </bdi>
+            <details
+              key={sections.project.workspaceRoot}
+              open={!!showPath}
+              className="min-w-0 text-xs leading-4 text-muted-foreground"
+            >
+              <summary className="cursor-pointer rounded-sm select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                {gt("Project folder")} ·{" "}
+                <bdi dir="ltr">{fileBasename(sections.project.workspaceRoot)}</bdi>
+              </summary>
+              <bdi dir="ltr" className="mt-1 block select-text">
+                {sections.project.workspaceRoot}
+              </bdi>
+            </details>
           </div>
         ) : null}
       </div>

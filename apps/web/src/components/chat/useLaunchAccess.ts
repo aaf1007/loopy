@@ -19,6 +19,7 @@ export function useLaunchAccess(
     host.serverConfig.environment.capabilities.bots !== true;
   return {
     bot,
+    directory: data,
     legacy,
     current: legacy || !!bot,
     scratchWorkspaceRoot: host?.serverConfig?.scratchWorkspaceRoot,
