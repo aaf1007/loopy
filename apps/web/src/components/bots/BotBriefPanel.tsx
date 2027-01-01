@@ -1,5 +1,6 @@
 import {
   briefSourcesFor,
+  googleCheckFor,
   sameWeekdaySource,
   weekdayChoices,
 } from "@t3tools/client-runtime/bot-jobs";
@@ -530,6 +531,9 @@ function Brief({
                           {source.kind === "mail" ? gt("Mail") : gt("Calendar")} · {source.account}
                         </small>
                         {source.sample && <small>{gt("Test data")}</small>}
+                        {!source.sample && googleCheckFor(access, source.key)?.denied && (
+                          <small className="text-warning-foreground">{gt("Access denied")}</small>
+                        )}
                       </label>
                     ))}
                   </div>

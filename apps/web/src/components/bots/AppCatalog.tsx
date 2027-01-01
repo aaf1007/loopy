@@ -13,7 +13,7 @@ import { GoogleAccess } from "./GoogleAccess";
 import { connectorAppNames } from "./connectorApps";
 import { openBotPanel } from "./botPanel";
 import { useBots } from "./useBots";
-import { googleSourcesFor, hasMailPermission, useBriefAccess } from "./useBriefAccess";
+import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 
 export function AppCatalog({
   environmentId,
@@ -82,7 +82,7 @@ export function AppCatalog({
         </p>
       </DialogPopup>
     );
-  if (app && "kind" in app && !googleUnavailable) {
+  if (app && "kind" in app && googleReady) {
     return (
       <GoogleAccess
         key={bot.revision}
@@ -203,11 +203,14 @@ export function AppCatalog({
               ? gt("Unavailable")
               : loading
                 ? gt("Checking…")
-                : connected
-                  ? gt("Review access")
-                  : gt("Connect");
-            const access =
-              google && brief.canReviewMail && hasMailPermission(google, botId)
+                : google?.denied
+                  ? gt("Check access")
+                  : connected
+                    ? gt("Review access")
+                    : gt("Connect");
+            const access = google?.denied
+              ? gt("Access denied")
+              : brief.canReviewMail && google?.canWrite
                 ? gt("Read · Ask before writing")
                 : gt("Read only");
             return (
@@ -238,7 +241,7 @@ export function AppCatalog({
                     )}
                   </span>
                 </span>
-                {connected && !unavailable ? (
+                {connected && !unavailable && !google?.denied ? (
                   <CircleCheckIcon size={16} className="text-(--chat-green)" />
                 ) : (
                   <span className="rounded-full bg-(--chat-field) px-2.5 py-1.5 text-xs text-(--chat-sub)">

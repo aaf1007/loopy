@@ -44,9 +44,12 @@ To include projects or review saved replies, open **Brief me**.
    sources without disconnecting the accounts.
 
 A brief reads the selected sources without sending mail, changing events or
-sharing the results with a model. If Codex signs in to a different Google
-account, the brief shows **Access denied** and hides replies from
-the original mailbox. To recover them, restore access to that mailbox and refresh.
+sharing the results with a model. If Codex signs out or changes accounts, the next check
+shows **Access denied** on your connected devices. Loopy hides replies from the
+original mailbox and leaves other accounts alone. Open **Apps**, choose the
+affected account, then choose **Check Google access** after signing back in.
+You can also remove this bot’s access while signed out. On your phone, clear
+a stale selection before running a brief with the remaining accounts.
 
 Use **Change sources** to adjust the brief while keeping unsaved edits in the open
 panel. Select the original mailbox and run the brief again to continue editing.

@@ -2896,6 +2896,15 @@ it("previews only the granted starter, forgets it on revocation and preserves th
   await using app = await renderApp(`/draft/${id}`);
   const button = (name: string) => page.getByRole("button", { name: new RegExp(name) });
   await expect.element(button("Summarize my inbox")).toBeVisible();
+  await act(() =>
+    update({
+      ...grant("one", true),
+      google: { version: "one", unavailable: false, checks: [{ key: "mail", denied: true }] },
+    }),
+  );
+  await expect.element(button("Summarize my inbox")).not.toBeInTheDocument();
+  await expect.element(button("What’s on my calendar")).toBeVisible();
+  await act(() => update(grant("one", true)));
   await expect.element(button("Help me research something")).not.toBeInTheDocument();
   expect(reads).toEqual([]);
   await button("Summarize my inbox").click();
@@ -7002,23 +7011,30 @@ it("checks Gmail capabilities and changes only the selected bot’s draft and se
   });
   const account = { key: "mail-one", account: "me@example.invalid" };
   const writes: BriefGoogleInput[] = [];
+  const state: BriefAccess = {
+    version: "samples",
+    google: { version: "one", unavailable: false },
+    unavailable: false,
+    sources: [
+      {
+        ...account,
+        revision: 1,
+        kind: "mail" as const,
+        sample: false,
+        label: "Gmail",
+        botIds: [BOT_ID],
+        mail: [{ id: BOT_ID, saveDraft: true, send: false }],
+      },
+    ],
+  };
+  let checked = (_: BriefAccess) => {};
   using _read = answerRpc(WS_METHODS.botsBriefAccess, () =>
-    Stream.make({
-      version: "samples",
-      google: { version: "one", unavailable: false },
-      unavailable: false,
-      sources: [
-        {
-          ...account,
-          revision: 1,
-          kind: "mail" as const,
-          sample: false,
-          label: "Gmail",
-          botIds: [BOT_ID],
-          mail: [{ id: BOT_ID, saveDraft: true, send: false }],
-        },
-      ],
-    }),
+    Stream.callback<BriefAccess>((queue) =>
+      Effect.sync(() => {
+        checked = (value) => void Queue.offerUnsafe(queue, value);
+        checked(state);
+      }),
+    ),
   );
   using _google = answerRpc(WS_METHODS.botsBriefGoogle, (input: BriefGoogleInput) => {
     writes.push(input);
@@ -7038,6 +7054,24 @@ it("checks Gmail capabilities and changes only the selected bot’s draft and se
   await page.getByRole("button", { name: "Apps for Jira Scout" }).click();
   const catalog = page.getByRole("dialog", { name: "Connect apps" });
   const gmail = catalog.getByRole("button", { name: /Gmail/ });
+  await expect.element(gmail.getByText("Read · Ask before writing", { exact: true })).toBeVisible();
+  const limited = { key: account.key, denied: false, mail: { saveDraft: false, send: true } };
+  const status = (check: typeof limited | { key: string; denied: true }) =>
+    act(() => checked({ ...state, google: { ...state.google!, checks: [check] } }));
+  await status(limited);
+  await expect.element(gmail.getByText("Read only")).toBeVisible();
+  await status({ key: account.key, denied: true });
+  await expect.element(gmail.getByText("Access denied")).toBeVisible();
+  await gmail.click();
+  const blocked = page.getByRole("dialog", { name: "App access" });
+  await expect.element(blocked.getByText(account.account)).toBeVisible();
+  await expect.element(blocked.getByRole("switch")).not.toBeInTheDocument();
+  await expect
+    .element(blocked.getByRole("button", { name: "Remove access for Jira Scout" }))
+    .toBeEnabled();
+  await expect.element(blocked.getByRole("button", { name: "Check Google access" })).toBeEnabled();
+  await blocked.getByRole("button", { name: "Back" }).click();
+  await act(() => checked(state));
   await expect.element(gmail.getByText("Read · Ask before writing", { exact: true })).toBeVisible();
   await gmail.click();
   const access = page.getByRole("dialog", { name: "App access" });

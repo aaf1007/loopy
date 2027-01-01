@@ -1,5 +1,5 @@
-import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
-import type { BriefAccess, BriefSource, EnvironmentId } from "@t3tools/contracts";
+import { briefSourcesFor, gmailFor, googleCheckFor } from "@t3tools/client-runtime/bot-jobs";
+import type { BriefAccess, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironment } from "~/state/environments";
@@ -52,16 +52,15 @@ export function useBriefAccess(
   };
 }
 
-export function hasMailPermission(source: BriefSource, botId: string) {
-  return (
-    source.kind === "mail" &&
-    source.botIds?.includes(botId) &&
-    source.mail?.some((item) => item.id === botId && (item.saveDraft || item.send))
-  );
-}
-
 export function googleSourcesFor(access: BriefAccess | null, id: string) {
-  return briefSourcesFor(access, { botId: id, scoped: true }).filter((source) => !source.sample);
+  const mail = gmailFor(access, id);
+  return briefSourcesFor(access, { botId: id, scoped: true })
+    .filter((source) => !source.sample)
+    .map((source) => ({
+      ...source,
+      denied: googleCheckFor(access, source.key)?.denied === true,
+      canWrite: source.kind === "mail" && source.key === mail?.key,
+    }));
 }
 
 export function useBriefCoverageLabels() {

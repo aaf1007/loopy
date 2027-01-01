@@ -25,7 +25,9 @@ export function ChatWelcome(props: Props) {
   const { access } = useBriefAccess(thread.environmentId, "quick");
   const grant = access?.google;
   const version = grant && !grant.unavailable ? grant.version : undefined;
-  const sources = version ? googleSourcesFor(access, bot.id) : [];
+  const sources = version
+    ? googleSourcesFor(access, bot.id).filter((source) => !source.denied)
+    : [];
   const scope = sources.map(({ key, revision, account, mail }) => [
     key,
     revision,

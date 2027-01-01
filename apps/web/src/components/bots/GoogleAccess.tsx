@@ -1,3 +1,4 @@
+import { googleCheckFor } from "@t3tools/client-runtime/bot-jobs";
 import type {
   BotSummary,
   BriefAccess,
@@ -58,8 +59,13 @@ export function GoogleAccess({
   const reviewed = mail && environment?.serverConfig?.environment.capabilities.botReviewedMail;
   const replacing = saved && found && found.key !== saved.key;
   const existing = !!granted && !replacing;
+  const last = saved && !replacing ? googleCheckFor(access, saved.key) : undefined;
+  const issue = account?.issue ?? (last?.denied ? "denied" : null);
+  const checkAgain = !!issue || !!unavailable || error;
   const savedGrant = existing ? saved?.mail?.find((item) => item.id === bot.id) : undefined;
-  const available = account?.found?.mail;
+  const available = account?.found
+    ? (account.found.mail ?? { saveDraft: false, send: false })
+    : last?.mail;
   const [selection, setSelection] = useState<{
     version: string;
     key: string;
@@ -71,7 +77,8 @@ export function GoogleAccess({
       : { saveDraft: !!savedGrant?.saveDraft, send: !!savedGrant?.send };
   const changed =
     permissions.saveDraft !== !!savedGrant?.saveDraft || permissions.send !== !!savedGrant?.send;
-  const canEdit = !!reviewed && !!account?.found;
+  const canEdit = !!reviewed && !!account?.found && !checkAgain;
+  const shouldCheck = checkAgain || (existing ? reviewed && !canEdit : !found);
   const resume =
     canEdit &&
     existing &&
@@ -113,7 +120,7 @@ export function GoogleAccess({
     if (!version) return;
     const grant = { id: bot.id, revision: bot.revision, version };
     if (resume) return resume();
-    if (reviewed && existing && !canEdit) return send({ action: "check", kind });
+    if (shouldCheck) return send({ action: "check", kind });
     if (found)
       return send({
         action: "connect",
@@ -141,65 +148,78 @@ export function GoogleAccess({
                   ? "flex min-h-8.5 w-full cursor-pointer items-center gap-2.25 rounded-xl px-2.5 py-2 text-start hover:bg-(--chat-soft) disabled:cursor-default"
                   : "messenger-list-item mt-1.5 min-h-10 bg-(--chat-field) disabled:cursor-default"
               }
-              disabled={disabled || !found}
+              disabled={disabled || (!found && !existing)}
               onClick={() => void send({ action: "check", kind })}
             >
               {saved && <UserRoundIcon size={16} />}
               <span className="min-w-0 flex-1 wrap-anywhere">
-                {found?.account ?? (busy ? gt("Checking…") : gt("Not connected"))}
+                {found?.account ??
+                  (existing && saved
+                    ? saved.account
+                    : busy
+                      ? gt("Checking…")
+                      : gt("Not connected"))}
               </span>
               <span className="max-w-[40%] text-xs wrap-anywhere text-(--chat-sub)">
                 Codex · {host}
               </span>
-              {found && <RefreshCwIcon size={14} className="text-(--chat-sub)" />}
+              {(found || existing) && <RefreshCwIcon size={14} className="text-(--chat-sub)" />}
             </button>
           </div>
           <div>
             <p className="mt-0.75 mb-1.75 px-2.5 text-xs font-bold text-(--chat-faint)">
               {gt("Permissions for {name}", { name: bot.name })}
             </p>
-            <div className="profile-card">
-              <div className="flex items-center justify-between border-b border-(--chat-line) px-2.5 pt-2 pb-3.5">
-                {mail ? gt("Read messages") : gt("Read events")}
-                <CheckIcon size={17} />
+            {checkAgain ? (
+              <div className="profile-card messenger-note">
+                {issue === "denied" ? gt("Access denied") : gt("Unavailable")}
               </div>
-              <div className="pt-1.5">
-                {reviewed && (available || savedGrant) ? (
-                  (["saveDraft", "send"] as const).map((action) => (
+            ) : (
+              <div className="profile-card">
+                <div className="flex items-center justify-between border-b border-(--chat-line) px-2.5 pt-2 pb-3.5">
+                  {mail ? gt("Read messages") : gt("Read events")}
+                  {existing && <CheckIcon size={17} />}
+                </div>
+                <div className="pt-1.5">
+                  {reviewed && (available || savedGrant) ? (
+                    (["saveDraft", "send"] as const).map((action) => (
+                      <MessengerSwitch
+                        key={action}
+                        label={action === "send" ? gt("Send email") : gt("Save drafts in Gmail")}
+                        detail={
+                          available && !available[action]
+                            ? gt("Unavailable")
+                            : gt("Ask before every action")
+                        }
+                        checked={permissions[action]}
+                        disabled={
+                          disabled || !canEdit || (!available?.[action] && !permissions[action])
+                        }
+                        change={(on) => toggle(action, on)}
+                      />
+                    ))
+                  ) : (
                     <MessengerSwitch
-                      key={action}
-                      label={action === "send" ? gt("Send email") : gt("Save drafts in Gmail")}
+                      label={mail ? gt("Send email") : gt("Create events")}
                       detail={
-                        available && !available[action]
-                          ? gt("Unavailable")
-                          : gt("Ask before every action")
+                        reviewed && !account ? gt("Ask before every action") : gt("Read only")
                       }
-                      checked={permissions[action]}
-                      disabled={
-                        disabled || !canEdit || (!available?.[action] && !permissions[action])
-                      }
-                      change={(on) => toggle(action, on)}
+                      checked={false}
+                      disabled
+                      change={() => {}}
                     />
-                  ))
-                ) : (
-                  <MessengerSwitch
-                    label={mail ? gt("Send email") : gt("Create events")}
-                    detail={reviewed && !account ? gt("Ask before every action") : gt("Read only")}
-                    checked={false}
-                    disabled
-                    change={() => {}}
-                  />
-                )}
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
           <p className="messenger-note" role="status">
             {unavailable
               ? gt("Saved Google access could not be read. Check access and connect again.")
               : error
                 ? gt("Could not update Google access. Check it again.")
-                : account?.issue
-                  ? issues[account.issue]
+                : issue
+                  ? issues[issue]
                   : replacing
                     ? gt("Replacing {account} removes its access for every bot on this host.", {
                         account: saved.account,
@@ -233,19 +253,17 @@ export function GoogleAccess({
             </button>
             <button
               type="button"
-              disabled={disabled || (existing && (!reviewed || (canEdit && !changed && !resume)))}
+              disabled={disabled || (existing && !shouldCheck && !changed && !resume)}
               className="messenger-solid"
               onClick={() => void apply()}
             >
               {resume
                 ? gt("Review email")
-                : existing
-                  ? reviewed && !canEdit
-                    ? gt("Check Google access")
-                    : gt("Save access")
-                  : found
-                    ? gt("Allow for {name}", { name: bot.name })
-                    : gt("Check Google access")}
+                : shouldCheck
+                  ? gt("Check Google access")
+                  : existing
+                    ? gt("Save access")
+                    : gt("Allow for {name}", { name: bot.name })}
             </button>
           </div>
         </div>

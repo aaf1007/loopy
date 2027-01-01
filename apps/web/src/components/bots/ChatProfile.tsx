@@ -32,7 +32,7 @@ import { ProfileEmpty } from "./ProfileEmpty";
 import { MessengerSwitch } from "./MessengerSwitch";
 import { openBotPanel, openBrief, showAppCatalog } from "./botPanel";
 import { closeChatPanel, onPanelEscape, showChatPanel, type TeamChat } from "./chatDock";
-import { googleSourcesFor, hasMailPermission, useBriefAccess } from "./useBriefAccess";
+import { googleSourcesFor, useBriefAccess } from "./useBriefAccess";
 import { useBotWrite } from "./useBots";
 import { useCanWeekday, useWeekday } from "./useWeekday";
 import { useCanFix } from "./usePrivateFix";
@@ -155,7 +155,10 @@ export function ChatProfile({
     {
       icon: PlugIcon,
       label: gt("Connected apps"),
-      value: checking || unavailable ? undefined : grants.length + googleSources.length,
+      value:
+        checking || unavailable
+          ? undefined
+          : grants.length + googleSources.filter((item) => !item.denied).length,
       click: () => select("apps"),
     },
   ];
@@ -227,9 +230,11 @@ export function ChatProfile({
                     <strong>{source.label}</strong>
                     <span className="messenger-note block">
                       {source.account} ·{" "}
-                      {canReviewMail && hasMailPermission(source, lead.id)
-                        ? gt("Read · Ask before writing")
-                        : gt("Read only")}
+                      {source.denied
+                        ? gt("Access denied")
+                        : canReviewMail && source.canWrite
+                          ? gt("Read · Ask before writing")
+                          : gt("Read only")}
                     </span>
                   </span>
                   {google && <ChevronRightIcon size={15} />}
