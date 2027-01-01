@@ -1872,6 +1872,10 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
       color: var(--chat-focus);
       font-weight: 510;
       border-color: color-mix(in srgb, var(--chat-focus) 25%, transparent);
+      &:hover {
+        color: var(--chat-focus);
+        background: color-mix(in srgb, var(--chat-focus) 8%, transparent);
+      }
     }
     @media (height < 490px) {
       display: none;

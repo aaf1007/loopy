@@ -1939,6 +1939,9 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   const questionHint = side.getByRole("button", { name: "What have you found?" });
   await expect.element(hint).toBeVisible();
   await expect.element(questionHint).toBeVisible();
+  const accent = getComputedStyle(hint.element()).color;
+  await hint.hover();
+  expect(getComputedStyle(hint.element()).color).toBe(accent);
   await input.fill("Scout only");
   await expect.element(hint).not.toBeInTheDocument();
   await expect.element(questionHint).not.toBeInTheDocument();
