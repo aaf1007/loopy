@@ -1,0 +1,215 @@
+import { useAtomValue } from "@effect/atom-react";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import {
+  assignmentTarget,
+  assignmentText,
+  sideExchangeStatus,
+} from "@t3tools/client-runtime/assignment-chat";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  assignmentChatKey,
+  type AssignmentChat,
+  type EnvironmentId,
+  type OrchestrationV2Subagent,
+  type ScopedThreadRef,
+  type SideSnapshot,
+} from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
+import { useEffect } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppText as Text } from "../../components/ui/AppText";
+import { IconButton } from "../../components/ui/IconButton";
+import { ScreenContent } from "../../components/ui/ScreenContent";
+import { SheetHeader } from "../../components/ui/SheetHeader";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { environmentShell } from "../../state/shell";
+import { environmentThreadDetails, threadFamilies } from "../../state/threads";
+import { MobileAssignmentAvatar } from "../threads/MobileBots";
+import { resolveSubagentRowPresentation } from "../threads/threadAgentsPresentation";
+
+type SideRoute = ScopedThreadRef & Pick<AssignmentChat, "taskId"> & { assignmentKey: string };
+
+function useSideAccess(environmentId: EnvironmentId) {
+  const config = useEnvironmentServerConfig(environmentId);
+  const allowed = useAtomValue(serverEnvironment.botsSidePost.permissionAtom(environmentId));
+  const live = useAtomValue(environmentShell.statusAtom(environmentId)) === "live";
+  return { live, available: allowed && !!config?.environment.capabilities.botSideChats };
+}
+
+export function SideChatButton({
+  environmentId,
+  task,
+}: {
+  environmentId: EnvironmentId;
+  task: OrchestrationV2Subagent;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const { available } = useSideAccess(environmentId);
+  const target = assignmentTarget(task);
+  if (!available || !target) return null;
+  const name = target.assignment.member?.name ?? gt("Subagent");
+  return (
+    <IconButton
+      fullTouchTarget
+      icon="text.bubble"
+      accessibilityLabel={gt("Side chat with {name}", { name })}
+      tintColorClassName="accent-adaptive-sky-600-400"
+      onPress={() =>
+        navigation.navigate("ThreadSideChat", {
+          environmentId,
+          threadId: target.threadId,
+          taskId: target.taskId,
+          assignmentKey: assignmentChatKey(target),
+        })
+      }
+    />
+  );
+}
+
+export function MobileSideChatSheet({ route: { params } }: StaticScreenProps<SideRoute>) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const { environmentId, threadId, taskId, assignmentKey } = params;
+  const ref = scopeThreadRef(environmentId, threadId);
+  const parent = useQuietThreadShell(ref);
+  const { live, available } = useSideAccess(environmentId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the parent projection live while the sheet covers the chat
+  useEffect(
+    () => threadFamilies.mount(appAtomRegistry, environmentId, threadId),
+    [environmentId, threadId],
+  );
+  const task = useAtomValue(environmentThreadDetails.threadAtom(ref), (detail) =>
+    detail?.projection.subagents.find((agent) => agent.id === taskId),
+  );
+  const link = task && assignmentTarget(task);
+  const target =
+    available &&
+    live &&
+    link &&
+    link.threadId === threadId &&
+    parent?.projectId === link.assignment.projectId &&
+    parent.bot?.id === link.assignment.lead.id &&
+    assignmentChatKey(link) === assignmentKey
+      ? link
+      : null;
+  const feed = useEnvironmentQuery(
+    target ? serverEnvironment.botsSideFeed({ environmentId, input: target }) : null,
+  );
+  const name = target?.assignment.member?.name ?? gt("Subagent");
+  return (
+    <View collapsable={false} className="flex-1 bg-sheet">
+      <SheetHeader
+        title={target ? gt("Side chat with {name}", { name }) : gt("Side chat")}
+        onClose={() => navigation.goBack()}
+      />
+      <ScreenContent>
+        {target && task && feed.isSuccess && feed.data ? (
+          <Conversation
+            key={JSON.stringify([environmentId, assignmentKey])}
+            environmentId={environmentId}
+            task={task}
+            target={target}
+            feed={feed.data}
+          />
+        ) : (
+          <View className="flex-1 items-center justify-center px-6">
+            <Text className="text-center text-foreground-muted">
+              {!live
+                ? gt("Offline")
+                : target && feed.isPending
+                  ? gt("Loading…")
+                  : gt("Bot unavailable")}
+            </Text>
+          </View>
+        )}
+      </ScreenContent>
+    </View>
+  );
+}
+
+function Conversation({
+  environmentId,
+  task,
+  target,
+  feed,
+}: {
+  environmentId: EnvironmentId;
+  task: OrchestrationV2Subagent;
+  target: AssignmentChat;
+  feed: SideSnapshot;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const insets = useSafeAreaInsets();
+  const project = useProject(scopeProjectRef(environmentId, target.assignment.projectId));
+  const row = resolveSubagentRowPresentation(task, false, resolve);
+  const archived = !!task.botResultBlocked || feed.access.mode === "archived";
+  const opening = assignmentText(task.prompt) || task.title || row.title;
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      contentContainerClassName="gap-3 px-5 pt-3"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) }}
+    >
+      <View className="mb-1 flex-row items-center gap-3">
+        <MobileAssignmentAvatar environmentId={environmentId} assignment={target.assignment}>
+          <View className="h-2 w-2 rounded-full bg-subtle-strong" />
+        </MobileAssignmentAvatar>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="font-t3-medium text-foreground">
+            {[project?.title, row.assignmentTitle ?? row.title].filter(Boolean).join(" · ")}
+          </Text>
+          <Text className="text-xs text-foreground-muted">
+            {archived ? gt("Archived") : row.statusLabel}
+          </Text>
+        </View>
+      </View>
+      <Bubble
+        text={
+          task.botPause && !feed.messages.length
+            ? gt("I’m paused. My assignment was “{task}”", { task: opening })
+            : opening
+        }
+      />
+      {feed.messages.map((message) => {
+        const status = sideExchangeStatus(message, resolve);
+        return (
+          <View key={message.id} className="gap-2">
+            <Bubble
+              mine
+              text={
+                message.action === "guide" && message.text === "Check another edge case"
+                  ? gt("Check another edge case")
+                  : message.text
+              }
+            />
+            {status && <Text className="text-xs text-foreground-muted">{status}</Text>}
+            {message.reply && "text" in message.reply ? <Bubble text={message.reply.text} /> : null}
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function Bubble({ text, mine }: { text: string; mine?: boolean }) {
+  return (
+    <View
+      className={
+        mine
+          ? "max-w-[88%] self-end rounded-2xl rounded-br bg-subtle-strong px-4 py-3"
+          : "max-w-[88%] self-start rounded-2xl rounded-bl bg-subtle px-4 py-3"
+      }
+    >
+      <Text selectable className="text-base text-foreground">
+        {text}
+      </Text>
+    </View>
+  );
+}

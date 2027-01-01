@@ -6424,5 +6424,9 @@
   "15d860a2943a7824": "Aucune avancée à afficher pour le moment.",
   "f439badbd2539725": "Envoi non confirmé. Vérifiez la tâche avant de réessayer.",
   "9502908c4474d645": "Impossible d’envoyer le message.",
-  "ebbdc6d0832e42ca": "Avancement enregistré"
+  "ebbdc6d0832e42ca": "Avancement enregistré",
+  "66bd71ec80872b2b": "Discussion parallèle avec {name}",
+  "90585f4150afc7b3": "Archivés",
+  "77b4e6020957541d": "Je suis en pause. Ma tâche était « {task} »",
+  "8cc3a55d1f81c9a0": "Vérifier un autre cas limite"
 }

@@ -26,6 +26,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { subagentCardElapsed } from "./subagent-card-presentation";
 import { useServerConfigs } from "../../state/entities";
 import { MobileAssignmentAvatar } from "./MobileBots";
+import { SideChatButton } from "../bots/MobileSideChat";
 import { SubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { subagentThreadTarget } from "./threadAgentsPresentation";
@@ -128,6 +129,7 @@ export function ThreadSubagentGroup(props: {
     return {
       ...item,
       item,
+      live,
       status: live?.status ?? item.status,
       startedAt: live?.startedAt ?? item.startedAt,
       completedAt: live?.completedAt ?? item.completedAt,
@@ -227,9 +229,8 @@ export function ThreadSubagentGroup(props: {
               reach.ownConnection,
               reach.isLinked,
             );
-            return (
+            const row = (
               <Pressable
-                key={agent.item.id}
                 accessible
                 accessibilityRole={target === null ? undefined : "link"}
                 accessibilityHint={
@@ -271,7 +272,7 @@ export function ThreadSubagentGroup(props: {
                     }),
                   );
                 }}
-                className="rounded-lg px-3 py-3 active:bg-subtle"
+                className="min-w-0 flex-1 rounded-lg px-3 py-3 active:bg-subtle"
               >
                 <SubagentRow
                   inChat
@@ -281,6 +282,14 @@ export function ThreadSubagentGroup(props: {
                   elapsed={<SubagentElapsed agents={[agent]} />}
                 />
               </Pressable>
+            );
+            return (
+              <View key={agent.item.id} className="flex-row items-center">
+                {row}
+                {agent.live?.botAssignment && (
+                  <SideChatButton environmentId={props.environmentId} task={agent.live} />
+                )}
+              </View>
             );
           })}
         </View>

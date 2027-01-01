@@ -6432,5 +6432,9 @@
   "15d860a2943a7824": "No progress to show yet.",
   "f439badbd2539725": "Delivery unconfirmed. Check the assignment before trying again.",
   "9502908c4474d645": "Could not send message.",
-  "ebbdc6d0832e42ca": "Recorded progress"
+  "ebbdc6d0832e42ca": "Recorded progress",
+  "66bd71ec80872b2b": "Side chat with {name}",
+  "90585f4150afc7b3": "Archived",
+  "77b4e6020957541d": "I’m paused. My assignment was “{task}”",
+  "8cc3a55d1f81c9a0": "Check another edge case"
 }

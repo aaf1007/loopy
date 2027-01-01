@@ -6424,5 +6424,9 @@
   "15d860a2943a7824": "Aún no hay avances que mostrar.",
   "f439badbd2539725": "Entrega sin confirmar. Revisa la tarea antes de intentarlo de nuevo.",
   "9502908c4474d645": "No se pudo enviar el mensaje.",
-  "ebbdc6d0832e42ca": "Avance registrado"
+  "ebbdc6d0832e42ca": "Avance registrado",
+  "66bd71ec80872b2b": "Chat lateral con {name}",
+  "90585f4150afc7b3": "Archivados",
+  "77b4e6020957541d": "Estoy en pausa. Mi tarea era «{task}»",
+  "8cc3a55d1f81c9a0": "Comprobar otro caso límite"
 }

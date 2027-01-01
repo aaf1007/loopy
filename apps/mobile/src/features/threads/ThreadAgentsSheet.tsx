@@ -25,6 +25,7 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { AppText as Text } from "../../components/ui/AppText";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadFamilies, environmentThreadDetails } from "../../state/threads";
+import { SideChatButton } from "../bots/MobileSideChat";
 import { SubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { SubagentStopButton } from "./SubagentStopButton";
@@ -205,6 +206,9 @@ function AgentRow(props: {
   return (
     <View className="flex-row items-center">
       {content}
+      {subagent.botAssignment && (
+        <SideChatButton environmentId={props.environmentId} task={subagent} />
+      )}
       <SubagentStopButton environmentId={props.environmentId} subagent={subagent} />
     </View>
   );

@@ -6424,5 +6424,9 @@
   "15d860a2943a7824": "Ainda não há progresso para mostrar.",
   "f439badbd2539725": "Entrega não confirmada. Confira a tarefa antes de tentar novamente.",
   "9502908c4474d645": "Não foi possível enviar a mensagem.",
-  "ebbdc6d0832e42ca": "Progresso registrado"
+  "ebbdc6d0832e42ca": "Progresso registrado",
+  "66bd71ec80872b2b": "Conversa lateral com {name}",
+  "90585f4150afc7b3": "Arquivados",
+  "77b4e6020957541d": "Estou em pausa. Minha tarefa era “{task}”",
+  "8cc3a55d1f81c9a0": "Verificar outro caso limite"
 }

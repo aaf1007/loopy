@@ -6430,5 +6430,9 @@
   "15d860a2943a7824": "Noch kein Fortschritt zu sehen.",
   "f439badbd2539725": "Zustellung unbestätigt. Prüfe die Aufgabe vor dem nächsten Versuch.",
   "9502908c4474d645": "Nachricht konnte nicht gesendet werden.",
-  "ebbdc6d0832e42ca": "Erfasster Fortschritt"
+  "ebbdc6d0832e42ca": "Erfasster Fortschritt",
+  "66bd71ec80872b2b": "Seitenchat mit {name}",
+  "90585f4150afc7b3": "Archiviert",
+  "77b4e6020957541d": "Ich pausiere gerade. Meine Aufgabe war „{task}“",
+  "8cc3a55d1f81c9a0": "Einen weiteren Grenzfall prüfen"
 }

@@ -6430,5 +6430,9 @@
   "15d860a2943a7824": "Inget att visa än.",
   "f439badbd2539725": "Leveransen är obekräftad. Kontrollera uppdraget innan du försöker igen.",
   "9502908c4474d645": "Det gick inte att skicka meddelandet.",
-  "ebbdc6d0832e42ca": "Sparade framsteg"
+  "ebbdc6d0832e42ca": "Sparade framsteg",
+  "66bd71ec80872b2b": "Sidokonversation med {name}",
+  "90585f4150afc7b3": "Arkiverade",
+  "77b4e6020957541d": "Jag har pausat. Min uppgift var ”{task}”",
+  "8cc3a55d1f81c9a0": "Kontrollera ytterligare ett gränsfall"
 }
