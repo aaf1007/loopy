@@ -1,7 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { BotSummary } from "@t3tools/contracts";
-import { useState } from "react";
-import { MobileAgentChats } from "../home/MobileAgentChats";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -30,8 +28,7 @@ export function ThreadHeader(props: {
   readonly bot: BotSummary | null;
   readonly projectChat?: {
     title: string;
-    host: string | undefined;
-    scratchRoot: string | undefined;
+    open: () => void;
   } | null;
   readonly subtitle: string;
   /** What the thread is waiting on, such as a reconnect. */
@@ -76,9 +73,7 @@ export function ThreadHeader(props: {
       : props.title;
   const nameUnderBar = useConversationBarOverhang() > 0;
   const showName = nameUnderBar && !(props.draft && props.bot?.kind === "coding");
-  const [switching, setSwitching] = useState<string | null>(null);
   const context = props.projectChat;
-  const chatKey = JSON.stringify([props.thread.environmentId, props.thread.id, props.bot?.id]);
   const picker =
     context && props.bot
       ? {
@@ -89,7 +84,7 @@ export function ThreadHeader(props: {
             project: context.title,
             title: props.title,
           }),
-          open: () => setSwitching(chatKey),
+          open: context.open,
         }
       : null;
   const menu = threadMenu.menu;
@@ -138,16 +133,6 @@ export function ThreadHeader(props: {
         />
       ) : null}
       {threadMenu.sheet}
-      {context && picker && switching === chatKey && (
-        <MobileAgentChats
-          bot={picker.agent}
-          environmentId={props.thread.environmentId}
-          host={context.host}
-          scratchRoot={context.scratchRoot}
-          current={props.thread.id}
-          close={() => setSwitching(null)}
-        />
-      )}
     </>
   );
 }

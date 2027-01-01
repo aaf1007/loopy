@@ -310,6 +310,7 @@ export interface ThreadDetailScreenProps {
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
   readonly offersSideChat: boolean;
+  readonly onContinueFresh?: (() => void) | undefined;
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -2040,6 +2041,7 @@ function ThreadDetailBody(
                               onFreshSession: () => setFreshSessionPending(selectedThreadKey, true),
                             }
                           : {})}
+                        onContinueFresh={props.onContinueFresh}
                         offersSideChat={
                           props.offersSideChat &&
                           !props.draftMode &&

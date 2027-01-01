@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { LegendList } from "@legendapp/list/react-native";
 import type { BotSummary, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Modal, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -33,6 +33,8 @@ export function MobileAgentChats({
   scratchRoot,
   current,
   startNew = false,
+  onContinueFresh,
+  review,
   close,
 }: {
   environmentId: EnvironmentId;
@@ -41,6 +43,8 @@ export function MobileAgentChats({
   scratchRoot: string | undefined;
   current?: ThreadId;
   startNew?: boolean;
+  onContinueFresh?: (() => void) | undefined;
+  review?: ReactNode;
   close: () => void;
 }) {
   const gt = useGT();
@@ -131,84 +135,98 @@ export function MobileAgentChats({
           onAccessibilityEscape={close}
         >
           <SafeAreaView style={{ flex: 1 }}>
-            <View className="w-full max-w-2xl flex-1 self-center gap-3 px-4 py-4">
-              <View className="flex-row items-center gap-3">
-                {hasChats && choose && (
-                  <IconButton
-                    icon="chevron.left"
-                    accessibilityLabel={gt("Back")}
-                    fullTouchTarget
-                    onPress={() => setCreating(false)}
-                  />
-                )}
-                <MobileBotAvatar bot={bot} size={38} />
-                <View className="min-w-0 flex-1">
-                  <Text accessibilityRole="header" textRole="headline" numberOfLines={2}>
-                    {bot.name}
-                  </Text>
-                  <Text textRole="footnote" className="text-foreground-muted">
-                    {[choose ? gt("Choose project") : gt("Chats"), host]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-                <SheetCloseButton onClose={close} />
-              </View>
-              {bot.enabled && !choose && (
-                <Button
-                  label={gt("New chat")}
-                  icon="plus"
-                  fullWidth
-                  onPress={() => setCreating(true)}
-                />
-              )}
-              {rows.length ? (
-                // oxlint-disable-next-line t3code/require-registered-list-scroll -- The modal owns its inline header outside the navigation stack.
-                <LegendList
-                  key={choose ? "projects" : "chats"}
-                  data={rows}
-                  className="flex-1"
-                  keyExtractor={(item) => item.key}
-                  recycleItems
-                  estimatedItemSize={choose ? 64 : 78}
-                  renderItem={({ item }) => (
-                    <NavigationRow
-                      title={item.title}
-                      subtitle={item.subtitle}
-                      subtitleEllipsizeMode="middle"
-                      subtitleNumberOfLines={1}
-                      leading={
-                        item.workspaceRoot ? (
-                          <ProjectFavicon
-                            environmentId={environmentId}
-                            projectTitle={item.title}
-                            workspaceRoot={item.workspaceRoot}
-                            size={23}
-                          />
-                        ) : null
-                      }
-                      disabled={choose && !ready}
-                      accessibilityState={{ selected: !!item.selected, disabled: choose && !ready }}
-                      trailing={
-                        item.selected ? (
-                          <SymbolView
-                            name="checkmark"
-                            size={16}
-                            tintColorClassName="accent-foreground"
-                          />
-                        ) : undefined
-                      }
-                      className="mb-2 rounded-2xl"
-                      onPress={item.open}
+            {review ?? (
+              <View className="w-full max-w-2xl flex-1 self-center gap-3 px-4 py-4">
+                <View className="flex-row items-center gap-3">
+                  {hasChats && choose && (
+                    <IconButton
+                      icon="chevron.left"
+                      accessibilityLabel={gt("Back")}
+                      fullTouchTarget
+                      onPress={() => setCreating(false)}
                     />
                   )}
-                />
-              ) : (
-                <Text className="text-foreground-muted">
-                  {choose ? gt("No projects available") : gt("This bot is disabled.")}
-                </Text>
-              )}
-            </View>
+                  <MobileBotAvatar bot={bot} size={38} />
+                  <View className="min-w-0 flex-1">
+                    <Text accessibilityRole="header" textRole="headline" numberOfLines={2}>
+                      {bot.name}
+                    </Text>
+                    <Text textRole="footnote" className="text-foreground-muted">
+                      {[choose ? gt("Choose project") : gt("Chats"), host]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </View>
+                  <SheetCloseButton onClose={close} />
+                </View>
+                {bot.enabled && !choose && (
+                  <Button
+                    label={gt("New chat")}
+                    icon="plus"
+                    fullWidth
+                    onPress={() => setCreating(true)}
+                  />
+                )}
+                {!choose && onContinueFresh && (
+                  <Button
+                    label={gt("Continue fresh")}
+                    fullWidth
+                    icon="arrow.clockwise"
+                    tone="text"
+                    onPress={onContinueFresh}
+                  />
+                )}
+                {rows.length ? (
+                  // oxlint-disable-next-line t3code/require-registered-list-scroll -- The modal owns its inline header outside the navigation stack.
+                  <LegendList
+                    key={choose ? "projects" : "chats"}
+                    data={rows}
+                    className="flex-1"
+                    keyExtractor={(item) => item.key}
+                    recycleItems
+                    estimatedItemSize={choose ? 64 : 78}
+                    renderItem={({ item }) => (
+                      <NavigationRow
+                        title={item.title}
+                        subtitle={item.subtitle}
+                        subtitleEllipsizeMode="middle"
+                        subtitleNumberOfLines={1}
+                        leading={
+                          item.workspaceRoot ? (
+                            <ProjectFavicon
+                              environmentId={environmentId}
+                              projectTitle={item.title}
+                              workspaceRoot={item.workspaceRoot}
+                              size={23}
+                            />
+                          ) : null
+                        }
+                        disabled={choose && !ready}
+                        accessibilityState={{
+                          selected: !!item.selected,
+                          disabled: choose && !ready,
+                        }}
+                        trailing={
+                          item.selected ? (
+                            <SymbolView
+                              name="checkmark"
+                              size={16}
+                              tintColorClassName="accent-foreground"
+                            />
+                          ) : undefined
+                        }
+                        className="mb-2 rounded-2xl"
+                        onPress={item.open}
+                      />
+                    )}
+                  />
+                ) : (
+                  <Text className="text-foreground-muted">
+                    {choose ? gt("No projects available") : gt("This bot is disabled.")}
+                  </Text>
+                )}
+              </View>
+            )}
           </SafeAreaView>
         </View>
       </SafeAreaProvider>

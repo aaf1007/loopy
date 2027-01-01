@@ -3,7 +3,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import type { BotSelection, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { BotSessionRequest, BotSelection, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { PendingNewTask } from "../../state/pending-new-tasks-model";
 
 type Project = Pick<
@@ -21,6 +21,32 @@ export type AgentChat = { key: string; title: string; project: Project; at: stri
   | { thread: EnvironmentThreadShell; task?: never }
   | { task: PendingNewTask; thread?: never }
 );
+
+export function projectHandoff(thread: EnvironmentThreadShell): BotSessionRequest | undefined {
+  const { bot, latestRun } = thread;
+  if (
+    !bot ||
+    bot.home ||
+    bot.leadId ||
+    bot.projectId !== thread.projectId ||
+    thread.botAssignment ||
+    thread.lineage.sideChat ||
+    thread.delegatedFrom ||
+    thread.workflowRun ||
+    thread.archivedAt ||
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    latestRun?.status !== "completed"
+  )
+    return;
+  return {
+    threadId: thread.id,
+    projectId: thread.projectId,
+    leadId: bot.id,
+    sourceRunId: latestRun.runId,
+    branch: thread.branch,
+  };
+}
 
 export function agentProjectChats(
   history: AgentHistory,

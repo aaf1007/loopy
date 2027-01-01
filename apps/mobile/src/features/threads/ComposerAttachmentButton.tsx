@@ -24,12 +24,17 @@ export function ComposerAttachmentButton(props: {
   readonly children?: ReactNode;
   readonly onPickMedia: (source: ComposerMediaSource) => Promise<void>;
   readonly onPickFiles?: () => Promise<void>;
+  readonly onContinueFresh?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
   const { camera, takePhoto } = useComposerCamera(props.hidden);
-  const label = props.children ? gt("Add image") : gt("Add attachment");
+  const label = props.onContinueFresh
+    ? gt("Add to chat")
+    : props.children
+      ? gt("Add image")
+      : gt("Add attachment");
   const button = props.children ?? (
     <Pressable
       accessibilityLabel={label}
@@ -48,10 +53,14 @@ export function ComposerAttachmentButton(props: {
     </Pressable>
   );
 
-  const actions =
+  const attachments =
     props.supportsFiles && props.onPickFiles
       ? [...MEDIA_MENU_ACTIONS, FILES_MENU_ACTION]
       : MEDIA_MENU_ACTIONS;
+
+  const actions = props.onContinueFresh
+    ? [...attachments, { id: "fresh", title: msg("Continue fresh"), image: "arrow.clockwise" }]
+    : attachments;
 
   return (
     <>
@@ -71,6 +80,8 @@ export function ComposerAttachmentButton(props: {
               void props.onPickMedia("library");
             } else if (nativeEvent.event === "files") {
               void props.onPickFiles?.();
+            } else if (nativeEvent.event === "fresh") {
+              props.onContinueFresh?.();
             }
           }}
         >

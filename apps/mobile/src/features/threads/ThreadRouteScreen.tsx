@@ -1,6 +1,11 @@
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMobileChatBot } from "./MobileBots";
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../../state/server";
+import { MobileAgentChats } from "../home/MobileAgentChats";
+import { MobileHandoff } from "../home/MobileHandoff";
+import { projectHandoff } from "../home/agentProjectChats";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
@@ -426,6 +431,12 @@ function ThreadRouteContent(
   } = useThreadSelection();
   const chatBot = useMobileChatBot(selectedThread?.environmentId ?? null, selectedThread?.bot);
   const homeBot = selectedThread?.bot?.home ? chatBot : null;
+  const [chatSheet, setChatSheet] = useState<string | null>(null);
+  const canHandoff = useAtomValue(
+    serverEnvironment.botsSession.permissionAtom(
+      chatBot ? (selectedThread?.environmentId ?? null) : null,
+    ),
+  );
   useRememberThreadProject(selectedThreadProject);
   const canOperateThread = useEnvironmentScope(
     selectedThread?.environmentId ?? null,
@@ -1083,6 +1094,7 @@ function ThreadRouteContent(
   }
 
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const chatKey = JSON.stringify([selectedThread.environmentId, selectedThread.id, chatBot?.id]);
   const projectChat =
     chatBot &&
     isCodingAgent(chatBot) &&
@@ -1094,10 +1106,27 @@ function ThreadRouteContent(
     serverConfig?.environment.capabilities.botProjectChats
       ? {
           title: selectedThreadProject.title,
-          host: selectedEnvironmentConnection?.environmentLabel,
-          scratchRoot: serverConfig.scratchWorkspaceRoot,
+          open: () => setChatSheet(chatKey),
         }
       : null;
+  const handoff =
+    projectChat &&
+    chatBot?.enabled &&
+    canHandoff &&
+    serverConfig?.environment.capabilities.botSessions &&
+    selectedThreadCreation === null &&
+    !composer.freshSessionPending &&
+    !composer.pendingHandoff &&
+    !composer.activeThreadBusy &&
+    !composer.isCompacting &&
+    composer.queuedRunEdit === null &&
+    requests.activePendingApproval === null &&
+    requests.activePendingUserInput === null
+      ? projectHandoff(selectedThread)
+      : undefined;
+  const reviewKey = handoff && JSON.stringify([selectedThread.environmentId, handoff]);
+  const onContinueFresh = reviewKey ? () => setChatSheet(reviewKey) : undefined;
+  const closeSheet = () => setChatSheet(null);
   const renderThreadRouteBody = () => (
     <>
       <GitActionProgressOverlay
@@ -1108,7 +1137,31 @@ function ThreadRouteContent(
       />
 
       <>
+        {projectChat && chatBot && (chatSheet === chatKey || chatSheet === reviewKey) && (
+          <MobileAgentChats
+            bot={chatBot}
+            environmentId={selectedThread.environmentId}
+            host={selectedEnvironmentConnection?.environmentLabel}
+            scratchRoot={serverConfig?.scratchWorkspaceRoot}
+            current={selectedThread.id}
+            close={closeSheet}
+            onContinueFresh={onContinueFresh}
+            review={
+              chatSheet === reviewKey && handoff ? (
+                <MobileHandoff
+                  key={reviewKey}
+                  environmentId={selectedThread.environmentId}
+                  input={handoff}
+                  name={chatBot.name}
+                  project={projectChat.title}
+                  close={closeSheet}
+                />
+              ) : null
+            }
+          />
+        )}
         <ThreadScreenBinding
+          onContinueFresh={onContinueFresh}
           header={
             props.inspectorPresentation ? null : (
               <ThreadHeader

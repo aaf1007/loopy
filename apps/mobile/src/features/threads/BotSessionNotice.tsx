@@ -53,7 +53,7 @@ function Detail({ label, text }: { label: string; text: string | undefined }) {
   );
 }
 
-function SessionDetails({
+export function SessionDetails({
   environmentId,
   brief,
 }: {

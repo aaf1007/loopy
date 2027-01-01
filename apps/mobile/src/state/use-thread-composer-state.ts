@@ -1068,6 +1068,7 @@ export function useThreadComposerState(input: {
     onRemoveQueuedEditAttachment,
     modelSelection,
     pendingHandoff,
+    freshSessionPending: selectedDraft.freshContext === true,
     canSwitchThreadProvider,
     runtimeMode,
     interactionMode,

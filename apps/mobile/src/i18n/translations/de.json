@@ -6454,5 +6454,11 @@
   "43483a6275dc2a81": "Seitennachricht an {name}",
   "4032bf521f6ccae5": "Exitcode {code}",
   "5d79f99ae8b9c9a7": "Tests ungeprüft",
-  "c8c8424704e571eb": "Verbinde dich erneut, um dieses Bild zu sehen."
+  "c8c8424704e571eb": "Verbinde dich erneut, um dieses Bild zu sehen.",
+  "b04d9d446bf1a009": "In neuer Sitzung fortfahren",
+  "78e1ce5586d43fdc": "{name} hat bereits eine neue Sitzung.",
+  "eb047e93876e6b37": "Wenn der Kontext knapp wird, fährt {name} automatisch in einer neuen Sitzung fort. Mit der folgenden Übergabe kannst du jetzt neu starten. Dein Chat, deine Arbeitskopie und laufende Aufgaben bleiben erhalten.",
+  "edc4d73ff2ebb867": "Übergabe an {name}",
+  "187819c0f6ba1cde": "Neue Sitzung konnte nicht gestartet werden. Prüfe den Chat und versuche es erneut.",
+  "097cda0b4666ca41": "Neue Sitzung starten"
 }

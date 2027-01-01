@@ -1,8 +1,8 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { repeatedProjectTitles } from "../../lib/repeatedProjectTitles";
 import { makeThreadShellFixture } from "../../test-fixtures";
-import { agentProjectChats, type AgentHistory } from "./agentProjectChats";
+import { agentProjectChats, projectHandoff, type AgentHistory } from "./agentProjectChats";
 
 const environmentId = EnvironmentId.make("mac");
 const elsewhere = EnvironmentId.make("office");
@@ -111,4 +111,35 @@ it("collects distinct agents once and never counts a private Scout as a public S
   expect(history.forAgent("scout").map((chat) => chat.thread?.id)).toEqual(["review"]);
   expect(history.forAgent("bolt")).toHaveLength(2);
   expect(history.forAgent("other")).toEqual([]);
+});
+
+it("previews only the last completed reply of this project lead, without a draft", () => {
+  const runId = RunId.make("last");
+  const latestRun = {
+    runId,
+    status: "completed",
+    requestedAt: null,
+    startedAt: thread.createdAt,
+    completedAt: thread.updatedAt,
+    assistantMessageId: null,
+  } as const;
+  const chat = { ...thread, latestRun, branch: "fix/export" };
+  expect(projectHandoff(chat)).toEqual({
+    threadId: thread.id,
+    projectId,
+    leadId: bot.id,
+    sourceRunId: runId,
+    branch: "fix/export",
+  });
+  for (const other of [
+    { latestRun: null },
+    { latestRun: { ...latestRun, status: "running" as const } },
+    { bot: { ...bot, home: true } },
+    { bot: { ...bot, leadId: "someone-else" } },
+    { projectId: second.id },
+    { hasPendingApprovals: true },
+    { hasPendingUserInput: true },
+    { archivedAt: thread.updatedAt },
+  ])
+    expect(projectHandoff({ ...chat, ...other })).toBeUndefined();
 });
