@@ -63,11 +63,11 @@ const botId = "00000000-0000-4000-8000-000000000001";
 const projectId = ProjectId.make("project:app");
 
 /** A bot's Home mid-turn, a project thread it launched, and Home's card for that thread. */
-const setup = Effect.fn("test.setup")(function* (options: { readonly enabled?: boolean } = {}) {
+const setup = Effect.fn("test.setup")(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`INSERT INTO bot_profiles (id, revision, profile_json) VALUES (${botId}, 1, ${JSON.stringify({ enabled: options.enabled ?? true })})`;
+  yield* sql`INSERT INTO bot_profiles (id, revision, profile_json) VALUES (${botId}, 1, ${JSON.stringify({ enabled: true })})`;
   const start = Effect.fn("test.start")(function* (input: {
     readonly threadId: ThreadId;
     readonly projectId: ProjectId;
@@ -357,12 +357,13 @@ it.effect("reports a run that ended before Home recorded its card", () =>
 it.effect("stays quiet for runs Home did not start, stopped runs and a disabled bot", () =>
   Effect.gen(function* () {
     const reactor = yield* BotHomeReports.BotHomeReports;
-    const { targetRun } = yield* setup({ enabled: false });
+    const { targetRun } = yield* setup();
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE bot_profiles SET profile_json = ${JSON.stringify({ enabled: false })} WHERE id = ${botId}`;
     // Disabled: the bot cannot take the turn a report would queue.
     yield* reactor.handle(yield* ended(targetRun, "completed"));
     assert.lengthOf(yield* reports, 0);
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE bot_profiles SET profile_json = ${JSON.stringify({ enabled: true })}`;
+    yield* sql`UPDATE bot_profiles SET profile_json = ${JSON.stringify({ enabled: true })} WHERE id = ${botId}`;
     // A later turn in the project thread is the user's own.
     yield* reactor.handle(
       yield* ended({ ...targetRun, id: "run:later" as OrchestrationV2Run["id"] }, "completed"),

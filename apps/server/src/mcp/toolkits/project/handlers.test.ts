@@ -1,6 +1,8 @@
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import { expect, it } from "@effect/vitest";
 import {
+  BotError,
+  ChatAttachmentId,
   EnvironmentId,
   GitCommandError,
   ProjectId,
@@ -31,6 +33,9 @@ import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 import * as TestClock from "effect/testing/TestClock";
 
+import type * as Schema from "effect/Schema";
+import { BotService } from "../../../bots/BotService.ts";
+import { createPendingAttachmentId } from "../../../attachmentStore.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import {
   homeLaunchRequestId,
@@ -66,6 +71,7 @@ const clientLaunchHarness = (input: {
   readonly overrideScripts?: readonly ProjectScript[];
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
+  readonly projectState?: Partial<ProjectRecord>;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
   readonly hostedAppUrl?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
@@ -77,6 +83,8 @@ const clientLaunchHarness = (input: {
     readonly providerSessionId?: string;
     readonly activeRun?: false;
     readonly waiting?: Deferred.Deferred<void>;
+    readonly onApproval?: () => void;
+    readonly disabled?: boolean;
     readonly decision?: "accept" | "decline" | "cancel" | "acceptForSession" | "pending";
   };
 }) => {
@@ -108,6 +116,12 @@ const clientLaunchHarness = (input: {
     model: input.overrideModel === undefined ? modelSelection : null,
   };
   const layerDependencies = Layer.mergeAll(
+    Layer.mock(BotService)({
+      requireRevision: () =>
+        bot?.disabled
+          ? Effect.fail(new BotError({ code: "disabled", message: "Disabled" }))
+          : Effect.undefined,
+    }),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
       getProviders: Effect.succeed(input.providers ?? []),
       refreshWorkspaceSnapshot: () => Effect.succeed(input.providers ?? []),
@@ -178,6 +192,7 @@ const clientLaunchHarness = (input: {
       dispatch: (command) => {
         if (command.type === "bot.home-launch.request") {
           approvals.push(command.prompt);
+          bot?.onApproval?.();
           requestId = homeLaunchRequestId(command.commandId);
         } else bot?.dispatched.push(command);
         return Effect.succeed({ sequence: 1, storedEvents: [], replayed: false } as never);
@@ -264,6 +279,7 @@ const clientLaunchHarness = (input: {
                 title: "App",
                 workspaceRoot: input.workspaceRoot ?? "/projects/client-target",
                 defaultModelSelection: projectDefaults.model,
+                ...input.projectState,
               } as unknown as ProjectRecord)
             : Option.none(),
         ),
@@ -610,6 +626,7 @@ const launchFromBot = Effect.fn("test.launchFromBot")(function* (
     readonly projectId?: ProjectId;
     readonly scratch?: boolean;
     readonly clientRequestId?: string;
+    readonly attachments?: ReadonlyArray<Schema.Json>;
   },
 ) {
   const toolkit = yield* ProjectToolkit.pipe(
@@ -697,6 +714,72 @@ it.effect("a bot's Home starts work as a new thread in the project, with its car
         targetRunId: `run:${thread?.threadId}`,
       },
     ]);
+  }),
+);
+
+it.effect.each(["moved", "disabled", "archived", "folders", "mode"] as const)(
+  "does not launch if the project or bot changed while approval was open (%s)",
+  (scenario) =>
+    Effect.gen(function* () {
+      const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+      const dispatched: unknown[] = [];
+      let reviewed = false;
+      const harness = clientLaunchHarness({
+        runtimeModeCeiling: "auto",
+        launched,
+        get projectState() {
+          if (!reviewed) return {};
+          switch (scenario) {
+            case "moved":
+              return { workspaceRoot: "/changed" };
+            case "archived":
+              return { archivedAt: "2026-12-31T17:00:00.000Z" };
+            case "folders":
+              return { trackedFolders: [{ name: "Other app", path: "/other" }] };
+            case "mode":
+              return { defaultThreadEnvMode: "worktree" as const };
+            case "disabled":
+              return {};
+          }
+        },
+        bot: {
+          home: true,
+          dispatched,
+          onApproval: () => {
+            reviewed = true;
+          },
+          get disabled() {
+            return reviewed && scenario === "disabled";
+          },
+        },
+      });
+      const result = yield* launchFromBot(harness, { projectId: harness.projectId });
+      expect(harness.approvals).toHaveLength(1);
+      expect(result).toMatchObject({ code: "invalid_request" });
+      expect(launched).toEqual([]);
+      expect(dispatched).toEqual([]);
+    }),
+);
+
+it.effect("shows which pending files would go to the project before consent", () =>
+  Effect.gen(function* () {
+    const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home: true, dispatched: [], decision: "decline" },
+    });
+    const id = ChatAttachmentId.make(createPendingAttachmentId());
+    yield* launchFromBot(harness, {
+      projectId: harness.projectId,
+      attachments: [
+        { type: "image", id, name: "draft caption.png", mimeType: "image/png", sizeBytes: 246 },
+      ],
+    });
+    expect(harness.approvals[0]).toContain("draft caption.png");
+    expect(harness.approvals[0]).toContain("246");
+    expect(harness.approvals[0]).not.toContain(id);
+    expect(launched).toEqual([]);
   }),
 );
 

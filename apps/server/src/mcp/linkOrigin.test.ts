@@ -1,3 +1,4 @@
+import { BotService } from "../bots/BotService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -75,7 +76,9 @@ const layerOrchestrator = Layer.mergeAll(
 );
 const layerOrchestration = ThreadManagement.layer.pipe(
   Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
-  Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
+  Layer.provideMerge(
+    Layer.merge(layerOrchestrator, ServerSettings.layerTest({ defaultThreadEnvMode: "local" })),
+  ),
 );
 
 /** Launches dispatch the real thread.create, and nothing more: no workspace, no run. */
@@ -120,7 +123,10 @@ const layerTools = Layer.mergeAll(
   McpHttpServer.layerThreadToolkit,
   McpHttpServer.layerProjectRegistration,
 ).pipe(
-  Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+  Layer.provide([
+    Layer.mock(BotService)({}),
+    DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+  ]),
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(layerLaunches),
   Layer.provide(NodeCrypto.layer),

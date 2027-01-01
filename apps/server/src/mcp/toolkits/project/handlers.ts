@@ -26,6 +26,8 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import { homeCardCommandId, homeWorkerId } from "../../../bots/HomeHandoff.ts";
+import { BotService } from "../../../bots/BotService.ts";
+import { sameProjectFolders } from "../../../workspace/WorkspaceFolders.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
@@ -224,6 +226,32 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
   Effect.orElseSucceed(() => (project: ProjectRecord) => project),
 );
 
+const launchProject = Effect.fn("mcp.launchProject")(function* (id: ProjectId) {
+  const project = yield* (yield* Project.ProjectService)
+    .getById(id)
+    .pipe(Effect.mapError(unavailable));
+  if (Option.isNone(project)) {
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "The project was not found.",
+    });
+  }
+  return project.value;
+});
+
+const launchSettings = Effect.fn("mcp.launchSettings")(function* (project: ProjectRecord) {
+  const settings = yield* (yield* ServerSettings.ServerSettingsService).getSettings.pipe(
+    Effect.mapError(unavailable),
+  );
+  return resolveProjectSettings(settings, project.id, project).settings;
+});
+
+const launchChanged = () =>
+  new OrchestratorMcpFailure({
+    code: "invalid_request",
+    message: "The project or its access changed during review. No thread was created.",
+  });
+
 /** Home's run that a launch's card belongs to, found before anything is created. */
 const homeRun = Effect.fn("mcp.homeRun")(function* (
   threads: ThreadManagement.ThreadManagementService["Service"],
@@ -412,22 +440,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const project =
           replaying && input.workspaceStrategy?.type !== "existing_worktree"
             ? undefined
-            : yield* Project.ProjectService.pipe(
-                Effect.flatMap((projects) => projects.getById(projectId)),
-                Effect.mapError(unavailable),
-                Effect.flatMap(
-                  Option.match({
-                    onNone: () =>
-                      Effect.fail(
-                        new OrchestratorMcpFailure({
-                          code: "invalid_request",
-                          message: "The project was not found.",
-                        }),
-                      ),
-                    onSome: Effect.succeed,
-                  }),
-                ),
-              );
+            : yield* launchProject(projectId);
         if (project !== undefined && input.workspaceStrategy?.type === "existing_worktree")
           yield* assertProjectWorktree(project.workspaceRoot, input.workspaceStrategy.worktreePath);
         if (!replaying && input.modelSelection !== undefined) {
@@ -465,16 +478,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 ),
               );
         }
-        const projectSettings =
-          replaying || project === undefined
-            ? undefined
-            : yield* ServerSettings.ServerSettingsService.pipe(
-                Effect.flatMap((settings) => settings.getSettings),
-                Effect.mapError(unavailable),
-                Effect.map(
-                  (settings) => resolveProjectSettings(settings, projectId, project).settings,
-                ),
-              );
+        const projectSettings = replaying || !project ? undefined : yield* launchSettings(project);
         // An outside caller or Home that names no workspace follows the new-threads-in-a-worktree
         // default, as the composer does.
         const requestedStrategy =
@@ -558,7 +562,15 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           });
         }
         if (home && card && !replaying) {
-          if (!project) return yield* unavailable();
+          if (!project || !projectSettings || !home.bot) return yield* unavailable();
+          if (
+            project.archivedAt != null ||
+            project.deletedAt != null ||
+            (yield* (yield* ManagedProjectFolders.ManagedProjectFolders).isScratchProject(
+              projectId,
+            ))
+          )
+            return yield* launchChanged();
           const { instanceId, model } = modelSelection;
           const modelName = provider?.models.find((item) => item.slug === model)?.name;
           const label = (id: string, name?: string) =>
@@ -578,11 +590,42 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               strategy?.branch,
               input.title,
               input.message,
-              attachments.length ? `Attachments: ${attachments.length}` : undefined,
+              ...attachments.map(
+                (file) =>
+                  `${JSON.stringify(file.name)} · ${file.mimeType} · ${file.sizeBytes} bytes`,
+              ),
             ]
               .filter(Boolean)
               .join("\n\n"),
           );
+          const current = yield* launchProject(projectId);
+          const currentSettings = yield* launchSettings(current);
+          const sender = yield* shell(home.id);
+          if (
+            current.title !== project.title ||
+            current.workspaceRoot !== project.workspaceRoot ||
+            current.archivedAt != null ||
+            current.deletedAt != null ||
+            !sameProjectFolders(current.trackedFolders ?? [], project.trackedFolders ?? []) ||
+            currentSettings.defaultRuntimeMode !== projectSettings.defaultRuntimeMode ||
+            currentSettings.defaultThreadEnvMode !== projectSettings.defaultThreadEnvMode ||
+            currentSettings.newWorktreesStartFromOrigin !==
+              projectSettings.newWorktreesStartFromOrigin ||
+            !sender ||
+            sender.archivedAt != null ||
+            sender.deletedAt != null ||
+            sender.projectId !== home.projectId ||
+            sender.bot?.id !== home.bot.id ||
+            sender.bot.home !== home.bot.home ||
+            sender.runtimeMode !== home.runtimeMode ||
+            sender.interactionMode !== home.interactionMode
+          )
+            return yield* launchChanged();
+          if (strategy?.type === "existing_worktree")
+            yield* assertProjectWorktree(current.workspaceRoot, strategy.worktreePath);
+          yield* (yield* BotService)
+            .requireRevision(home.bot, "work")
+            .pipe(Effect.mapError(launchChanged));
         }
         const result = yield* ThreadMessageIntake.launchThread({
           commandId,
