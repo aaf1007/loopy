@@ -2121,6 +2121,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       OrchestrationV2ConversationMessage,
       "scheduledTaskId" | "idleCompaction" | "workflowScript" | "text" | "attachments"
     >,
+    modelSelection: ModelSelection,
     clear: boolean,
   ) {
     const leadId = codingLead(projection.thread);
@@ -2129,7 +2130,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const planned =
       clear || projection.runs.some(isActiveRun)
         ? undefined
-        : yield* recordSession(projection, { kind: "next", message });
+        : yield* recordSession(projection, { kind: "next", message, modelSelection });
     return { leadId, ...(planned && { handoffId: planned.notice.id }) };
   });
 
@@ -2878,6 +2879,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const botSession = yield* sessionForStart(
         projection,
         queuedMessage,
+        queuedRun.modelSelection,
         queuedRun.freshContext === true,
       );
       const freshContext = queuedRun.freshContext === true || !!botSession?.handoffId;
@@ -8296,9 +8298,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return;
     }
 
-    const botSession = yield* sessionForStart(projection, command, requestedFresh).pipe(
-      mapDispatchError(command),
-    );
+    const botSession = yield* sessionForStart(
+      projection,
+      command,
+      modelSelection,
+      requestedFresh,
+    ).pipe(mapDispatchError(command));
     const freshContext = requestedFresh || !!botSession?.handoffId;
     const activeProviderThread = dispatchProviderThread(
       projection,

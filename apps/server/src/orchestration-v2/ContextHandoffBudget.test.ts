@@ -95,7 +95,15 @@ const handoff: OrchestrationV2ContextHandoff = {
 };
 
 describe("coding agent session boundary", () => {
+  const standard = { instanceId: providerThread.providerInstanceId, model: "standard" };
+  const windowFor = (tokens?: number) => ({
+    previous: standard,
+    target: standard,
+    cwd: null,
+    session: { getModelContextWindow: () => tokens },
+  });
   const input = {
+    model: windowFor(),
     provider: providerThread,
     startedAt: now,
     footprint: { bytes: 1_400, attachments: 0, compactedAt: null },
@@ -109,13 +117,74 @@ describe("coding agent session boundary", () => {
     assert.isTrue(
       needsFreshSession({ ...input, upcoming: { text: "字".repeat(1_000), attachments: [] } }),
     );
-    assert.isTrue(needsFreshSession({ ...input, modelWindow: 24_000 }));
+    assert.isTrue(needsFreshSession({ ...input, model: windowFor(24_000) }));
     assert.isTrue(
       needsFreshSession({
         ...input,
         provider: {
           ...providerThread,
           contextUsage: { usedTokens: 0, autoCompactThreshold: 20_000 },
+        },
+      }),
+    );
+  });
+  it.each([
+    { next: "compact", window: 24_000, fresh: true },
+    { next: "standard", window: 32_000, fresh: false },
+    { next: "expanded", window: 128_000, fresh: false },
+  ])("plans against the incoming $next model with $window tokens", ({ next, window, fresh }) => {
+    const previous = { instanceId: providerThread.providerInstanceId, model: "standard" };
+    const target = { ...previous, model: next };
+    const actual = needsFreshSession({
+      ...input,
+      model: {
+        previous,
+        target,
+        session: {
+          getModelContextWindow: (selection) => (selection.model === next ? window : 32_000),
+        },
+        cwd: "/repo",
+      },
+    });
+    assert.equal(actual, fresh);
+  });
+
+  it("keeps the native occupancy but drops a previous model’s low compaction threshold", () => {
+    const previous = { instanceId: providerThread.providerInstanceId, model: "compact" };
+    const target = { ...previous, model: "expanded" };
+    const provider = {
+      ...providerThread,
+      contextUsage: { usedTokens: 13_000, autoCompactThreshold: 20_000 },
+    };
+    const model = {
+      previous,
+      target,
+      session: { getModelContextWindow: () => 128_000 },
+      cwd: null,
+    };
+    assert.isFalse(needsFreshSession({ ...input, provider, model }));
+    assert.isTrue(needsFreshSession({ ...input, provider, model: { ...model, target: previous } }));
+    assert.isTrue(
+      needsFreshSession({
+        ...input,
+        provider,
+        model,
+        measured: { ...input.measured, usage: { usedTokens: 110_000, maxTokens: 32_000 } },
+      }),
+    );
+  });
+
+  it("never asks the previous provider to size an unrelated model", () => {
+    const previous = { instanceId: providerThread.providerInstanceId, model: "standard" };
+    const target = { ...previous, instanceId: ProviderInstanceId.make("other") };
+    assert.isFalse(
+      needsFreshSession({
+        ...input,
+        model: {
+          previous,
+          target,
+          session: { getModelContextWindow: () => assert.fail("foreign provider") },
+          cwd: null,
         },
       }),
     );
@@ -145,11 +214,11 @@ describe("coding agent session boundary", () => {
     const heavy = {
       ...input,
       footprint: { ...input.footprint, bytes: 30_000, attachments: 1 },
-      modelWindow: 32_000,
+      model: windowFor(32_000),
     };
     assert.isFalse(needsFreshSession(heavy));
     assert.isTrue(needsFreshSession({ ...heavy, measured: undefined }));
-    assert.isFalse(needsFreshSession({ ...heavy, measured: undefined, modelWindow: 128_000 }));
+    assert.isFalse(needsFreshSession({ ...heavy, measured: undefined, model: windowFor(128_000) }));
     assert.isTrue(
       needsFreshSession({
         ...heavy,

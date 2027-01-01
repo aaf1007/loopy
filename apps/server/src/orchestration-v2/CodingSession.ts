@@ -1,4 +1,5 @@
 import type {
+  ModelSelection,
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
   OrchestrationV2ThreadProjection,
@@ -36,7 +37,11 @@ type Notice = Extract<OrchestrationV2TurnItem, { type: "system_notice" }>;
 type Trigger =
   | { kind: "manual"; sourceRunId: RunId; text?: string }
   | { kind: "completed"; sourceRunId: RunId }
-  | { kind: "next"; message: Pick<OrchestrationV2ConversationMessage, "text" | "attachments"> };
+  | {
+      kind: "next";
+      modelSelection: ModelSelection;
+      message: Pick<OrchestrationV2ConversationMessage, "text" | "attachments">;
+    };
 
 export const planCodingSession = Effect.fn("Orchestrator.planCodingSession")(function* (
   store: ProjectionStoreV2Shape,
@@ -96,14 +101,18 @@ export const planCodingSession = Effect.fn("Orchestrator.planCodingSession")(fun
           .get(provider.providerSessionId)
           .pipe(Effect.orElseSucceed(() => Option.none()))
       : Option.none();
+    const measured = latestNativeContextUsage(projection, provider);
     if (
       !needsFreshSession({
         provider,
         startedAt: source.startedAt,
-        measured: latestNativeContextUsage(projection, provider),
-        modelWindow: Option.isSome(live)
-          ? live.value.getModelContextWindow?.(source.modelSelection, thread.worktreePath)
-          : undefined,
+        measured,
+        model: {
+          previous: measured?.modelSelection ?? source.modelSelection,
+          target: trigger.kind === "next" ? trigger.modelSelection : source.modelSelection,
+          session: Option.getOrUndefined(live),
+          cwd: thread.worktreePath,
+        },
         footprint: yield* store.getSessionFootprint({
           threadId,
           providerThreadId: provider.id,
