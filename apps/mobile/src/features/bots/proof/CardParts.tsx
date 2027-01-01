@@ -159,6 +159,7 @@ export function Disclosure(props: {
     <View className="min-w-0">
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={props.label}
         accessibilityState={{ expanded }}
         className="min-h-[44px] flex-row items-center gap-1.5 self-start active:opacity-70 android:min-h-[48px]"
         onPress={props.onClose ?? (() => setOpen(!open))}

@@ -4165,6 +4165,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }));
   }
   const jobPosts = placeJobPosts(presentedFeed, props.jobPosts);
+  // LegendList inserts end-alignment space after its header. Keep early replies with the first row.
+  const openingJobs = jobPosts?.get(null);
   const setupAnchorIndex = presentedFeed.findIndex(
     (entry) => entry.type === "message" && entry.message.role === "user",
   );
@@ -4458,6 +4460,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // estimatedItemSize tall, and scrolling up through unmeasured content
   // corrects each row's height as it mounts — the feed visibly jumps.
   const getFixedItemSize = (entry: ThreadFeedRow) => {
+    if (openingJobs && entry.id === groupedFeed[0]?.id) return undefined;
     if (entry.type === "guest-pending") return undefined;
     if (entry.type === "pending-fold") {
       return workRowSizing.fixedRowHeight === undefined
@@ -4533,6 +4536,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         workspaceRoot={props.workspaceRoot}
       >
         <ThreadMediaVisibility rowId={info.item.id} setRetainedRowId={setRetainedMediaRowId}>
+          {info.index === 0 ? openingJobs : null}
           {props.findEntryId && threadFindEntryId(info.item) === props.findEntryId ? (
             <View
               pointerEvents="none"
@@ -4755,7 +4759,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 {props.historyControls ? (
                   <ThreadFeedLoadEarlierControl {...props.historyControls} />
                 ) : null}
-                {jobPosts?.get(null)}
+                {groupedFeed.length === 0 ? openingJobs : null}
               </>
             }
             ListFooterComponent={
