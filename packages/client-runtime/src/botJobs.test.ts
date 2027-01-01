@@ -264,6 +264,17 @@ it("never rebinds a Gmail review to another account, grant or bot", () => {
     gmailFor({ ...access, google: { version: "one", unavailable: true } }, "loopy"),
   ).toBeNull();
   expect(gmailFor(access, "scout")).toBeNull();
+  const checks = [{ key: "one", denied: false, mail: { saveDraft: true, send: false } }];
+  const limited = { ...access, google: { ...access.google, checks } };
+  expect(gmailFor(limited, "loopy")).toBeNull();
+  expect(gmailFor(limited, "bolt")).toMatchObject({ send: false, saveDraft: true });
+  const denied = {
+    ...access,
+    google: { ...access.google, checks: [{ key: "one", denied: true }] },
+  };
+  expect(gmailFor(denied, "loopy")).toBeNull();
+  expect(gmailFor(denied, "bolt")).toBeNull();
+  expect(briefSourcesFor(denied, { botId: "loopy", scoped: true })).toEqual([source]);
   for (const change of [
     { sample: true },
     { botIds: [] },
@@ -336,6 +347,11 @@ it("binds a weekday selection to a single continuous bot grant without copying s
   expect(
     weekdayChoices({ ...access, google: { ...access.google, unavailable: true } }, "loopy"),
   ).toEqual([]);
+  const denied = {
+    ...access,
+    google: { ...access.google, checks: [{ key: "mail", denied: true }] },
+  };
+  expect(weekdayChoices(denied, "loopy")).toEqual([choices[1]]);
   const mail = choices[0]!.ref;
   expect(defaultWeekdaySources(choices)).toEqual(choices.map((o) => o.ref));
   const other = { account: "other@example.test", ref: { ...mail, key: "mail-2" } };

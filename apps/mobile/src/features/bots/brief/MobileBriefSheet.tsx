@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { briefSourcesFor } from "@t3tools/client-runtime/bot-jobs";
+import { briefSourcesFor, googleCheckFor } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import {
   acceptsWorkRevision,
@@ -282,7 +282,14 @@ function Panel(
                       role="checkbox"
                       title={source.label}
                       wrapSubtitle
-                      subtitle={[kind, source.account, source.sample && gt("Test data")]
+                      subtitle={[
+                        kind,
+                        source.account,
+                        source.sample && gt("Test data"),
+                        !source.sample &&
+                          googleCheckFor(access, source.key)?.denied &&
+                          gt("Access denied"),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                       disabled={busy || !currentSources(access, [source])}

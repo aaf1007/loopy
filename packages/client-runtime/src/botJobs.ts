@@ -221,6 +221,10 @@ export function replyTimeContext(
   return JSON.stringify([fallback, ...context, offsets]);
 }
 
+export function googleCheckFor(access: BriefAccess | null, key: string) {
+  return access?.google?.checks?.find((check) => check.key === key);
+}
+
 export function briefSourcesFor(
   access: BriefAccess | null,
   { botId, scoped }: { botId: string; scoped: boolean },
@@ -239,7 +243,7 @@ type WeekdaySource = WeekdayPlan["sources"][number];
 export function weekdayChoices(access: BriefAccess | null, botId: string) {
   if (!access?.google || access.google.unavailable) return [];
   return briefSourcesFor(access, { botId, scoped: true })
-    .filter((item) => !item.sample)
+    .filter((item) => !item.sample && !googleCheckFor(access, item.key)?.denied)
     .map(({ key, kind, account, revision, readGrants }) => {
       const grant = readGrants?.find((g) => g.id === botId)?.version;
       const ref: WeekdaySource = { key, kind, revision, ...(grant && { grant }) };
@@ -302,13 +306,18 @@ export function gmailFor(access: BriefAccess | null, botId: string): GmailAccoun
     (item) => item.kind === "mail" && !item.sample && item.botIds?.includes(botId),
   );
   const grant = source?.mail?.find((item) => item.id === botId);
-  if (!source || !grant || (!grant.send && !grant.saveDraft)) return null;
+  if (!source || !grant) return null;
+  const check = googleCheckFor(access, source.key);
+  if (check?.denied) return null;
+  const send = grant.send && check?.mail?.send !== false;
+  const saveDraft = grant.saveDraft && check?.mail?.saveDraft !== false;
+  if (!send && !saveDraft) return null;
   return {
     key: source.key,
     from: source.account,
     version: access.google.version,
-    send: grant.send,
-    saveDraft: grant.saveDraft,
+    send,
+    saveDraft,
   };
 }
 
