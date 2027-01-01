@@ -2118,16 +2118,17 @@ const make = Effect.gen(function* () {
           : delegatedTaskAwaitsWork(followupRuns, childControls)
             ? "waiting_for_children"
             : "result_available";
-    const heldForRestart =
+    const pendingResult =
       task.result === null &&
       taskWorkState === "result_available" &&
-      (yield* threadManagement
-        .delegatedTaskResultPending(task.childThreadId, childRun?.delegatedTaskId)
-        .pipe(Effect.mapError(threadManagementFailure)));
+      (task.botAssignment !== undefined ||
+        (yield* threadManagement
+          .delegatedTaskResultPending(task.childThreadId, childRun?.delegatedTaskId)
+          .pipe(Effect.mapError(threadManagementFailure))));
     const terminalRun = latestTerminalResultRun(
       childControls,
       childRun,
-      heldForRestart ? taskResultRun : undefined,
+      pendingResult ? taskResultRun : undefined,
     );
     // Only the task's own result looks back for its report, and only among its own runs.
     const reportRuns =
@@ -2160,7 +2161,7 @@ const make = Effect.gen(function* () {
         run,
       ).text;
     const workState =
-      task.result !== null ? "result_available" : heldForRestart ? "working" : taskWorkState;
+      task.result !== null ? "result_available" : pendingResult ? "working" : taskWorkState;
     const runStatus = taskStatusForRun(taskResultRun ?? childRun);
     const status =
       task.result !== null
@@ -2238,6 +2239,7 @@ const make = Effect.gen(function* () {
       ...(task.modelSource === undefined ? {} : { modelSource: task.modelSource }),
       ...(task.reserveCheck === undefined ? {} : { reserveCheck: task.reserveCheck }),
       summary: derivedResult,
+      ...(task.botSnapshot && { workSnapshot: task.botSnapshot }),
       resultContextTransferId,
       latestTerminalRunId: terminalRun?.id ?? null,
       latestTerminalStatus:

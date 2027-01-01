@@ -60,6 +60,14 @@ export const BotAssignment = Schema.Struct({
 });
 export type BotAssignment = typeof BotAssignment.Type;
 
+export const AssignmentSnapshot = Schema.Struct({
+  runId: RunId,
+  checkpointId: CheckpointId,
+  sourceRevision: BotAssignment.fields.sourceRevision,
+  revision: BotAssignment.fields.sourceRevision,
+});
+export type AssignmentSnapshot = typeof AssignmentSnapshot.Type;
+
 const TestRunner = Schema.Literals(["Vitest", "Node.js", "pytest"]);
 const HandoffText = TrimmedNonEmptyString.check(Schema.isMaxLength(920));
 export const BotHandoff = Schema.Struct({

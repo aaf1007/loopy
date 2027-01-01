@@ -213,6 +213,8 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { codingLead, planCodingSession } from "./CodingSession.ts";
 import { completedAssignment, pausedAssignment } from "../bots/AssignmentCheck.ts";
+import { assignmentSnapshot } from "../bots/AssignmentSnapshot.ts";
+import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { BotService } from "../bots/BotService.ts";
 import { userRequest } from "../bots/SessionBrief.ts";
@@ -1036,15 +1038,17 @@ function delegatedCompletionWakeDetail(
       // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
       const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
       const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
+      const snapshot = task?.botSnapshot;
+      const header = snapshot ? `${label}\nWork snapshot ${JSON.stringify(snapshot)}` : label;
       if (task?.result != null) {
-        const detail = `${label}:\n${task.result}`;
+        const detail = `${header}:\n${task.result}`;
         const bytes = Buffer.byteLength(detail);
         if (bytes <= remainingBytes) {
           remainingBytes -= bytes;
           return detail;
         }
       }
-      return `${label}. Use task_status with taskId ${taskId} to read the result.`;
+      return `${header}. Use task_status with taskId ${taskId} to read the result.`;
     })
     .join("\n\n");
 }
@@ -1742,6 +1746,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const bots = yield* Effect.serviceOption(BotService);
+  const git = yield* Effect.serviceOption(GitVcsDriver);
   const providerSessions = yield* ProviderSessionManagerV2;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -10897,6 +10902,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       progress: undefined,
       cancelledRunId: undefined,
       botPause: undefined,
+      botSnapshot: undefined,
       // The person rated the work before this request.
       feedback: undefined,
       result: null,
@@ -16014,6 +16020,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (childRun === undefined) return;
       let outcome = runOutcome(childRun);
       let terminalStatus = delegatedTaskTerminalStatus(outcome);
+      // The first completion precedes the worker's checkpoint. Capture emits
+      // another run update with its revision, including for an empty diff.
+      if (options.task.botAssignment && (yield* awaitsCheckpointCapture(childRun))) return;
       if (terminalStatus === null) {
         if (childRun.delegatedTaskId === undefined || childRun.id !== options.syncRunId) return;
         const task = options.task;
@@ -16201,9 +16210,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (task.completionDelivery === undefined || task.completionDelivery.state === "pending") &&
         parentRun &&
         (parentRun.delegatedCompletion?.disposition ?? "open") === "open";
+      const snapshot =
+        task.botAssignment && terminalStatus === "completed" && Option.isSome(git)
+          ? yield* assignmentSnapshot(
+              projectionStore,
+              git.value,
+              task,
+              childControls.thread,
+              childRun,
+            )
+          : undefined;
       const updatedTask: OrchestrationV2Subagent = {
         ...task,
         providerThreadId: childRun.providerThreadId,
+        ...(snapshot && { botSnapshot: snapshot }),
         ...(pause && {
           botPause: {
             runId: childRun.id,
@@ -17152,6 +17172,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             completedAt: null,
             updatedAt: now,
             botPause: undefined,
+            botSnapshot: undefined,
             progress: undefined,
             completionDelivery: { state: "pending", observedByRunId: null },
           },

@@ -2,6 +2,8 @@ import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
+import { ChildProcessSpawner } from "effect/process";
+import { assignmentSnapshot } from "../bots/AssignmentSnapshot.ts";
 import * as AssignmentCheck from "../bots/AssignmentCheck.ts";
 import { ProjectionStoreV2, layer as projectionLayer } from "./ProjectionStore.ts";
 import * as AssignmentChats from "../bots/AssignmentChats.ts";
@@ -1051,6 +1053,71 @@ const finishAssignment = Effect.fnUntraced(function* () {
   });
   return { ...side, check: { runId: run.id, checkpointId, revision: "d".repeat(40) } };
 });
+
+it.effect("pins the worker checkpoint to its assignment, checkout and source revision", () =>
+  Effect.gen(function* () {
+    const { snapshot, target } = yield* finishAssignment();
+    const [parent, worker] = yield* snapshot();
+    const task = parent!.subagents[0]!;
+    const child = { ...worker!.thread, worktreePath: "/test/scout" };
+    const point = {
+      ...parent!.checkpoints[0]!,
+      threadId: child.id,
+      runId: worker!.runs[0]!.id,
+    };
+    const scope = {
+      ...parent!.checkpointScopes.find((s) => s.id === point.scopeId)!,
+      threadId: child.id,
+      cwd: child.worktreePath,
+    };
+    const run = { ...worker!.runs[0]!, checkpointId: point.id };
+    const revision = "e".repeat(40);
+    const sourceRevision = target.assignment.sourceRevision;
+    const store = {
+      getThreadRecords: () =>
+        Effect.succeed({ ...worker!, checkpoints: [point], checkpointScopes: [scope] }),
+    };
+    let related = true;
+    const git = {
+      resolveCommit: ({ cwd, revision: ref }: { cwd: string; revision: string }) => {
+        assert.equal(cwd, child.worktreePath);
+        assert.equal(ref, point.ref);
+        return Effect.succeed({ commitSha: revision });
+      },
+      execute: ({ args }: { args: readonly string[] }) => {
+        assert.deepEqual(args, ["merge-base", "--is-ancestor", sourceRevision, revision]);
+        return Effect.succeed({
+          exitCode: ChildProcessSpawner.ExitCode(related ? 0 : 1),
+          stdout: "",
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+        });
+      },
+    };
+    const read = assignmentSnapshot(store, git, task, child, run);
+    assert.deepEqual(yield* read, {
+      runId: run.id,
+      checkpointId: point.id,
+      sourceRevision,
+      revision,
+    });
+    assert.isUndefined(
+      yield* assignmentSnapshot(store, git, task, { ...child, worktreePath: "/elsewhere" }, run),
+    );
+    assert.isUndefined(
+      yield* assignmentSnapshot(store, git, task, child, { ...run, id: target.runId }),
+    );
+    assert.isUndefined(
+      yield* assignmentSnapshot(store, git, task, child, { ...run, checkpointId: null }),
+    );
+    assert.isUndefined(
+      yield* assignmentSnapshot(store, git, task, child, { ...run, status: "failed" }),
+    );
+    related = false;
+    assert.isUndefined(yield* read);
+  }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
 
 it.effect("pins the finished lead checkout until either chat moves on", () =>
   Effect.gen(function* () {

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Struct from "effect/Struct";
 
-import { TeamMemberRef } from "./bots.ts";
+import { AssignmentSnapshot, TeamMemberRef } from "./bots.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
   DelegatedTaskModelSource,
@@ -258,6 +258,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   /** Present only when the user's reserve moved the task or could not be checked. */
   reserveCheck: Schema.optional(DelegatedTaskReserveCheck),
   summary: Schema.NullOr(Schema.String),
+  workSnapshot: Schema.optionalKey(AssignmentSnapshot),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
     description:

@@ -64,6 +64,7 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import {
+  AssignmentSnapshot,
   BotAssignment,
   BotBinding,
   BotHandoff,
@@ -1070,6 +1071,7 @@ export const OrchestrationV2RemoteTaskChild = Schema.Struct({
 export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChild.Type;
 
 export const OrchestrationV2Subagent = Schema.Struct({
+  botSnapshot: Schema.optional(AssignmentSnapshot),
   botAssignment: Schema.optionalKey(BotAssignment),
   id: NodeId,
   threadId: ThreadId,
