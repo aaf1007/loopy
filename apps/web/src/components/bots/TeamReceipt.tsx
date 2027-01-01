@@ -3,6 +3,7 @@ import { useGT, useLocale } from "gt-react";
 import { ChevronDownIcon, GitBranchIcon, LockKeyholeIcon, MessagesSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { BotAvatar } from "./BotAvatar";
+import { ResearchReceipt } from "./ResearchReceipt";
 import { TeamWorkPerson } from "./TeamWorkPerson";
 
 export function TeamReceipt({
@@ -26,6 +27,8 @@ export function TeamReceipt({
   const { plan, request, phase } = job;
   const [expanded, setExpanded] = useState<boolean>();
   const [scope, setScope] = useState(false);
+  const locale = useLocale();
+  if (request.research) return <ResearchReceipt job={job} stop={stop} pending={pending} />;
   const roster = plan.members.map((member) => ({
     member,
     avatar:
@@ -34,7 +37,7 @@ export function TeamReceipt({
     brief: request.briefs.find((b) => b.member.id === member.id)?.text ?? "",
     step: job.steps.find((s) => s.memberId === member.id),
   }));
-  const names = new Intl.ListFormat(useLocale(), { type: "conjunction" }).format(
+  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(
     roster.map((r) => r.member.name),
   );
   const count = roster.length;

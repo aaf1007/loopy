@@ -100,6 +100,7 @@ export function TeamRow({
       })}
       {lead &&
         data &&
+        !item.request.research &&
         item.request.threadId === null &&
         (latest || item.replyDraft) &&
         (item.phase === "completed" || item.phase === "partial") && (

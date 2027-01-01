@@ -1,6 +1,8 @@
 import {
   fixRunning,
   isCodingAgent,
+  isHomeResearch,
+  type TeamJob,
   type ClientSettings,
   MAX_BOT_HANDOFF_LENGTH,
   type BotHandoff,
@@ -39,6 +41,27 @@ export function handoffEdit(value: string) {
   const text = value.trim();
   const tooLong = text.length > MAX_BOT_HANDOFF_LENGTH;
   return { text, tooLong, valid: text.length > 0 && !tooLong };
+}
+
+export function researchResult(job: TeamJob) {
+  const { request, steps, phase } = job;
+  if (!request.research || !isHomeResearch(request)) return null;
+  const step = steps.find(({ memberId }) => memberId === request.lead.id);
+  const answer =
+    (phase === "completed" || phase === "partial") && step?.phase === "completed"
+      ? step.result
+      : null;
+  const sources = request.research.map((source, i) => {
+    const label = `[${i + 1}]`;
+    return { ...source, label, cited: answer?.includes(label) ?? false };
+  });
+  return {
+    question: request.briefs[0]!.text,
+    answer,
+    sources,
+    cited: sources.filter((source) => source.cited).length,
+    queued: phase === "running" && step?.phase === "queued",
+  };
 }
 
 export function homeTeamProgress(bot: BotSummary) {

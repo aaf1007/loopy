@@ -670,15 +670,17 @@ function HomeTeamStatus({ progress }: { progress: HomeTeam }) {
   const gt = useGT();
   const { count, phase } = progress;
   const text = {
-    running: gt(
-      "{count, plural, one {{count} teammate working} other {{count} teammates working}}",
-      { count },
-    ),
+    running: progress.research
+      ? gt("Working")
+      : gt("{count, plural, one {{count} teammate working} other {{count} teammates working}}", {
+          count,
+        }),
     reviewing: gt("Checking results"),
-    completed: gt(
-      "{count, plural, one {{count} teammate finished} other {{count} teammates finished}}",
-      { count },
-    ),
+    completed: progress.research
+      ? gt("Finished")
+      : gt("{count, plural, one {{count} teammate finished} other {{count} teammates finished}}", {
+          count,
+        }),
     partial: gt("Partial results"),
     interrupted: gt("Interrupted"),
     failed: gt("Failed"),
@@ -686,6 +688,7 @@ function HomeTeamStatus({ progress }: { progress: HomeTeam }) {
   }[phase];
   return (
     <span className="truncate text-xs text-sidebar-muted-foreground">
+      {progress.research && <>{gt("Research")} · </>}
       {progress.reviewDraft ? gt("Review email") : text}
     </span>
   );

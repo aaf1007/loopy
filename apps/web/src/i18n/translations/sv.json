@@ -14620,5 +14620,8 @@
   "ed4362c817789ea9": "Fråga om resultatet…",
   "3d6e5397a412e405": "Fråga om uppgiften…",
   "5da06c2727061762": "Fokusera tråd",
-  "2b490fda060ac56a": "Öppna bredvid"
+  "2b490fda060ac56a": "Öppna bredvid",
+  "04beabd3358255c7": "Inget svar med giltiga källhänvisningar. Kontrollera modellen och källorna innan du försöker igen.",
+  "5f5ce4a2bfc174e2": "{used} av {total} källor citerade",
+  "8e0fd554d23e05c3": "Inte citerad"
 }

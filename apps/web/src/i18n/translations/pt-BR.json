@@ -14613,5 +14613,8 @@
   "ed4362c817789ea9": "Perguntar sobre o resultado…",
   "3d6e5397a412e405": "Perguntar sobre esta tarefa…",
   "5da06c2727061762": "Focar conversa",
-  "2b490fda060ac56a": "Abrir ao lado"
+  "2b490fda060ac56a": "Abrir ao lado",
+  "04beabd3358255c7": "Nenhuma resposta com citações válidas. Confira o modelo e as fontes antes de tentar de novo.",
+  "5f5ce4a2bfc174e2": "Fontes citadas: {used} de {total}",
+  "8e0fd554d23e05c3": "Não citada"
 }

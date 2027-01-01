@@ -66,7 +66,14 @@ export function useTeamConversation({
     host.serverConfig?.environment.capabilities.botTeamRequests;
   const input =
     enabled && lead && (home || projectId)
-      ? { leadId: lead.id, threadId: home ? null : threadId }
+      ? {
+          leadId: lead.id,
+          threadId: home ? null : threadId,
+          ...(home &&
+            host?.serverConfig?.environment.capabilities.botResearch && {
+              includeResearch: true as const,
+            }),
+        }
       : null;
   const feed = useEnvironmentQuery(
     input ? serverEnvironment.botsTeamFeed({ environmentId, input }) : null,
