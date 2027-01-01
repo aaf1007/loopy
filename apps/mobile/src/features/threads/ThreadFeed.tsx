@@ -286,6 +286,7 @@ import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { type ThreadWorkGroupScrollPosition } from "./thread-feed-scroll-position";
 import {
   collapsedWorkLogHeight,
+  EdgeFade,
   ThreadDisclosureChevron,
   THREAD_DISCLOSURE_TRANSITION_MS,
   ThreadWorkGroupToggle,
@@ -3471,13 +3472,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const userBubbleMaxWidth = contentWidth * 0.85;
   const markdownContentWidth = Math.max(0, contentWidth - ASSISTANT_ROW_HORIZONTAL_PADDING * 2);
   const reviewCommentBubbleWidth = Math.min(Math.max(280, contentWidth * 0.85), contentWidth);
-  const barInset = useBarInset() + useConversationBarOverhang(props.botChat === "project");
+  const overhang = useConversationBarOverhang(props.botChat === "project");
+  const headerHeight = useBarInset() + overhang;
+  // The project switcher is opaque. Unlike native glass it must stay outside the scroll viewport.
+  const projectHeader = props.botChat === "project" && overhang > 0 ? headerHeight : 0;
+  const barInset = headerHeight - projectHeader;
   const columnTopInset = useContentTopInset();
   const bottomContentInset = props.contentBottomInset ?? 18;
   const usesNativeAutomaticInsets =
     props.usesAutomaticContentInsets === true && Platform.OS === "ios";
   // Without the native contentInset, a list-header spacer clears the bar the column lays content under.
-  const topContentInset = usesNativeAutomaticInsets ? 0 : columnTopInset;
+  const topContentInset = usesNativeAutomaticInsets || projectHeader > 0 ? 0 : columnTopInset;
   const anchorTopInset = usesNativeAutomaticInsets ? barInset : topContentInset;
 
   const theme = useUniwindTheme();
@@ -4610,7 +4615,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
 
   if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
     return (
-      <View style={{ flex: 1, marginLeft: contentLeftInset, marginRight: contentRightInset }}>
+      <View
+        style={{
+          flex: 1,
+          marginLeft: contentLeftInset,
+          marginRight: contentRightInset,
+          marginTop: projectHeader,
+        }}
+      >
         <ThreadFeedPlaceholder
           title={props.contentPresentation.title}
           detail={props.contentPresentation.detail}
@@ -4624,7 +4636,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
 
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
-      <View className="flex-1" onLayout={handleViewportLayout}>
+      <View
+        className="flex-1"
+        style={projectHeader > 0 ? { marginTop: projectHeader, overflow: "hidden" } : undefined}
+        onLayout={handleViewportLayout}
+      >
         {/* In a split, rows only re-wrap in the render that hands the list its new width. A native
             column resize would re-wrap them first, and the list would place the taller or shorter
             rows at their old offsets until their measurements came back. */}
@@ -4744,6 +4760,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             }}
           />
         </View>
+        {projectHeader > 0 && (
+          <View
+            pointerEvents="none"
+            className="absolute inset-x-0 top-0"
+            style={{ height: FEED_PADDING_TOP }}
+          >
+            <EdgeFade color={screenColor} direction="down" />
+          </View>
+        )}
         {presentedFeed.length === 0 &&
         !props.worktreeSetup &&
         props.activeWorkStartedAt === null &&

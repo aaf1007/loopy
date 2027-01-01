@@ -782,7 +782,7 @@ function ThreadWorkGroupList(props: {
 }
 
 /** A screen-colored gradient painted over the list edge that still has content past it. */
-function EdgeFade(props: { readonly color: string; readonly direction: "up" | "down" }) {
+export function EdgeFade(props: { readonly color: string; readonly direction: "up" | "down" }) {
   const gradientId = `work-group-fade-${useId().replaceAll(":", "")}`;
   return (
     <Svg width="100%" height="100%">
