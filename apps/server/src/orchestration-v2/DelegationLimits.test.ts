@@ -1010,6 +1010,40 @@ it.effect("pins the finished lead checkout until either chat moves on", () =>
     assert.isNull(
       yield* AssignmentCheck.current(store, git, { ...target, runId: RunId.make("wrong-run") }),
     );
+    const sink = yield* EventSink.EventSinkV2;
+    const { thread } = yield* store.getThreadRecords(target.childThreadId, []);
+    const now = yield* DateTime.now;
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("worker-model-changed"),
+          threadId: thread.id,
+          type: "thread.model-selection-updated",
+          occurredAt: now,
+          payload: {
+            ...thread,
+            modelSelection: {
+              ...thread.modelSelection,
+              options: [{ id: "reasoning", value: "high" }],
+            },
+            updatedAt: now,
+          },
+        },
+      ],
+    });
+    assert.isNull(yield* AssignmentCheck.current(store, git, target));
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("worker-model-restored"),
+          threadId: thread.id,
+          type: "thread.model-selection-updated",
+          occurredAt: now,
+          payload: thread,
+        },
+      ],
+    });
+    assert.deepEqual(yield* AssignmentCheck.current(store, git, target), check);
     yield* send(threadId, "another task");
     assert.isNull(yield* AssignmentCheck.current(store, git, target));
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),

@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { matchesAssignedRun } from "./AssignmentCheck.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { ProviderSessionManagerV2 } from "../orchestration-v2/ProviderSessionManager.ts";
 
@@ -20,6 +21,7 @@ type Task = Pick<
   | "result"
   | "cancelledRunId"
   | "model"
+  | "modelSelection"
   | "botAssignment"
 >;
 
@@ -53,7 +55,7 @@ export const make = Effect.gen(function* () {
       if (
         !run ||
         run.status !== "running" ||
-        run.threadId !== threadId ||
+        !matchesAssignedRun(task, thread, run) ||
         runs.length !== 1 ||
         runtimeRequests.length ||
         assigned !== task.id ||
@@ -61,13 +63,9 @@ export const make = Effect.gen(function* () {
         !run.activeAttemptId ||
         !run.providerThreadId ||
         thread.activeProviderThreadId !== run.providerThreadId ||
-        run.providerInstanceId !== task.providerInstanceId ||
-        run.modelSelection.model !== task.model ||
         !thread.worktreePath ||
         thread.archivedAt ||
-        thread.deletedAt ||
-        thread.botAssignment?.sourceRevision !== task.botAssignment.sourceRevision ||
-        thread.projectId !== task.botAssignment.projectId
+        thread.deletedAt
       )
         return null;
       const { providerThreads, providerTurns } = yield* projections.getThreadRecords(

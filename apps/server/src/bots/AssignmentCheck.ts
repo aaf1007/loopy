@@ -4,6 +4,8 @@ import {
   CommandId,
   type FollowUpCheck,
   type ResumeAssignment,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Run,
   type OrchestrationV2Subagent,
   type ModelSelection,
   type SideReply,
@@ -30,9 +32,33 @@ const latest = {
 
 type Records = Pick<ProjectionStoreV2Shape, "getThreadRecords">;
 
+export function matchesAssignedRun(
+  task: Pick<
+    OrchestrationV2Subagent,
+    "childThreadId" | "providerInstanceId" | "model" | "modelSelection" | "botAssignment"
+  >,
+  thread: OrchestrationV2AppThread,
+  run: OrchestrationV2Run,
+) {
+  return (
+    run.threadId === thread.id &&
+    thread.id === task.childThreadId &&
+    !!thread.botAssignment &&
+    !!task.botAssignment &&
+    same(thread.botAssignment, task.botAssignment) &&
+    thread.projectId === task.botAssignment.projectId &&
+    thread.providerInstanceId === task.providerInstanceId &&
+    run.providerInstanceId === task.providerInstanceId &&
+    run.modelSelection.instanceId === task.providerInstanceId &&
+    run.modelSelection.model === task.model &&
+    Equal.equals(run.modelSelection, task.modelSelection) &&
+    Equal.equals(run.modelSelection, thread.modelSelection)
+  );
+}
+
 const assignedChild = Effect.fnUntraced(function* (
   store: Records,
-  { threadId, childThreadId, assignment, taskId }: AssignmentChat,
+  { threadId, childThreadId, taskId }: AssignmentChat,
   task: OrchestrationV2Subagent,
 ) {
   const { thread, runs, runtimeRequests } = yield* store.getThreadRecords(
@@ -49,16 +75,12 @@ const assignedChild = Effect.fnUntraced(function* (
     runs.length !== 1 ||
     runtimeRequests.length ||
     assigned !== taskId ||
-    childRun.providerInstanceId !== task.providerInstanceId ||
-    childRun.modelSelection.model !== task.model ||
+    !matchesAssignedRun(task, thread, childRun) ||
     thread.deletedAt ||
     thread.archivedAt ||
     thread.lineage.parentThreadId !== threadId ||
     thread.lineage.relationshipToParent !== "subagent" ||
-    thread.creationSource === "provider" ||
-    thread.projectId !== assignment.projectId ||
-    !thread.botAssignment ||
-    !same(thread.botAssignment, assignment)
+    thread.creationSource === "provider"
   )
     return null;
 
@@ -116,9 +138,6 @@ export const pausedAssignment = Effect.fn("AssignmentCheck.pausedAssignment")(fu
   if (
     childRun.id !== pausedRunId ||
     childRun.status !== task.status ||
-    !Equal.equals(childRun.modelSelection, task.modelSelection) ||
-    !Equal.equals(childRun.modelSelection, child.modelSelection) ||
-    child.providerInstanceId !== childRun.providerInstanceId ||
     child.runtimeMode !== pause.runtimeMode ||
     child.interactionMode !== pause.interactionMode ||
     child.worktreePath !== pause.worktreePath ||

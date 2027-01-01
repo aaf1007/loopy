@@ -520,6 +520,7 @@ it.effect(
         status: "running" as const,
         result: null,
         model: modelSelection.model,
+        modelSelection,
         botAssignment: assignment,
       };
       const input = {
@@ -626,6 +627,24 @@ it.effect(
       assert.isNull(yield* live.current(task));
       turns.activeSteeringInterruptsTools = false;
       const activeProjection = projection;
+      const otherModel = { ...modelSelection, options: [{ id: "reasoning", value: "high" }] };
+      for (const changed of [
+        { modelSelection: otherModel },
+        { providerInstanceId: ProviderInstanceId.make("another") },
+        { botAssignment: { ...assignment, lead: { ...assignment.lead, revision: 2 } } },
+        {
+          botAssignment: {
+            ...assignment,
+            member: { id: "replacement", name: "Scout", role: "Reviewer", revision: 1 },
+          },
+        },
+      ]) {
+        projection = { ...activeProjection, thread: { ...activeProjection.thread, ...changed } };
+        assert.deepEqual(yield* live.send(task, input), { type: "unavailable" });
+        assert.isNull(yield* live.progress(task));
+      }
+      projection = { ...activeProjection, runs: [{ ...run, modelSelection: otherModel }] };
+      assert.isNull(yield* live.current(task));
       projection = {
         ...projection,
         thread: { ...projection.thread, worktreePath: "/wrong-project" },
