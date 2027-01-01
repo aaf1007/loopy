@@ -61,11 +61,11 @@ export function SideChatButton({
   task,
 }: {
   environmentId: EnvironmentId;
-  task: OrchestrationV2Subagent;
+  task: Parameters<typeof assignmentTarget>[0] & Pick<OrchestrationV2Subagent, "title">;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const { available } = useSideAccess(environmentId);
+  const { available, live } = useSideAccess(environmentId);
   const target = assignmentTarget(task);
   if (!available || !target) return null;
   const name = target.assignment.member?.name ?? gt("Subagent");
@@ -73,7 +73,14 @@ export function SideChatButton({
     <IconButton
       fullTouchTarget
       icon="text.bubble"
-      accessibilityLabel={gt("Side chat with {name}", { name })}
+      disabled={!live}
+      accessibilityLabel={[
+        gt("Side chat with {name}", { name }),
+        task.title?.trim(),
+        !live && gt("Offline"),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       tintColorClassName="accent-adaptive-sky-600-400"
       onPress={() => navigation.navigate("ThreadSideChat", sideRoute(environmentId, target))}
     />

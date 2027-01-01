@@ -10,7 +10,7 @@ import { assignmentTarget } from "@t3tools/client-runtime/assignment-chat";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { MobileSideChatSheet } from "./MobileSideChat";
+import { MobileSideChatSheet, SideChatButton } from "./MobileSideChat";
 
 const state = vi.hoisted(() => ({ feed: vi.fn(), live: true, allowed: true, supported: true }));
 vi.mock("react-native", () => ({
@@ -29,7 +29,19 @@ vi.mock("../../components/ui/ScreenContent", () => ({
 }));
 vi.mock("../../components/ui/useBarInset", () => ({}));
 vi.mock("../../components/ui/SheetHeader", () => ({ SheetHeader: () => null }));
-vi.mock("../../components/ui/IconButton", () => ({}));
+vi.mock("../../components/ui/IconButton", () => ({
+  IconButton: ({
+    accessibilityLabel,
+    disabled,
+  }: {
+    accessibilityLabel: string;
+    disabled: boolean;
+  }) => (
+    <button type="button" disabled={disabled}>
+      {accessibilityLabel}
+    </button>
+  ),
+}));
 vi.mock("../threads/MobileBots", () => ({}));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: {} }));
 vi.mock("../../state/entities", () => ({
@@ -111,5 +123,22 @@ it("opens only the same assignment on an online host with side chat access", () 
   state.allowed = true;
   state.supported = false;
   render();
+  state.supported = true;
   expect(state.feed).not.toHaveBeenCalled();
+});
+
+it("distinguishes the same worker’s assignments and disables offline chat entry", () => {
+  const entry = (title: string) =>
+    renderToStaticMarkup(
+      <SideChatButton environmentId={environmentId} task={{ ...task, title }} />,
+    );
+  expect(entry("First check")).toContain("Side chat with Scout · First check");
+  expect(entry("Follow-up")).toContain("Side chat with Scout · Follow-up");
+  state.live = false;
+  expect(entry("First check")).toContain("disabled");
+  expect(entry("First check")).toContain("Offline");
+  state.live = true;
+  state.supported = false;
+  expect(entry("First check")).toBe("");
+  state.supported = true;
 });
