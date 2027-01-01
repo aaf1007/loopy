@@ -3,6 +3,7 @@ import {
   nextReportTime,
   formatWatchTime,
   matchesMorningItem,
+  ownsHomeWork,
 } from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type {
@@ -457,7 +458,10 @@ export function MorningPlan({
     (unavailable && (plan?.state === "active" || plan?.state === "paused") ? plan : null);
   const current = restricted ?? plan;
   const next = !restricted && nextReportTime(plan);
-  const matches = !!owner && (!current || sameMorningOwner(current.owner, owner));
+  const matches =
+    !!owner &&
+    (!current ||
+      (home ? ownsHomeWork(home, current.owner) : sameMorningOwner(current.owner, owner)));
   const report = data.data?.report;
   const access = sources.data;
   const status = () => {

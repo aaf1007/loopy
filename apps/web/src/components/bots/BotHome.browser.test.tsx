@@ -4897,8 +4897,14 @@ it("sends only the selected morning setup and blocks activation without a live f
     state: "review",
     expiresAt: fix.job.expiresAt,
   } as const;
+  const before = bots("approval");
   using _environment = installFakeEnvironment([origin, projectWork], {
-    bots: bots("approval"),
+    bots: {
+      ...before,
+      bots: before.bots.map((bot) =>
+        bot.id === BOT_ID ? { ...bot, revision: 2, workRevision: 1 } : bot,
+      ),
+    },
     botBrief: true,
     briefApps: true,
     privateFixes: true,

@@ -1,4 +1,4 @@
-import { repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
+import { ownsHomeWork, repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type {
@@ -71,9 +71,7 @@ export function useProjectRepairs({
     home &&
     job &&
     job.phase !== "restricted" &&
-    job.origin.kind === "home" &&
-    job.origin.id === home.id &&
-    job.origin.revision === home.revision &&
+    ownsHomeWork(home, job.origin) &&
     (!review.id || review.id === job.id)
   );
   if (review && (review.key !== key || !ready || (items.length > 0 && !inInbox))) setReview(null);

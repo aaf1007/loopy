@@ -1,4 +1,8 @@
-import { currentTeamItems, repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
+import {
+  currentTeamItems,
+  ownsHomeWork,
+  repairFeedLocation,
+} from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import {
   acceptsWorkRevision,
@@ -160,13 +164,7 @@ export function useMobileJobFeed({
       : null,
   );
   function matches(job: { origin: FixOrigin; threadId: ThreadId | null }) {
-    if (location?.kind === "home")
-      return (
-        owner?.enabled &&
-        job.origin.kind === "home" &&
-        job.origin.id === owner.id &&
-        acceptsWorkRevision(owner, job.origin.revision)
-      );
+    if (location?.kind === "home") return owner && ownsHomeWork(owner, job.origin);
     return (
       !!threadId &&
       (job.threadId === threadId ||

@@ -24,6 +24,7 @@ import {
   type GmailPermissions,
   type FixJob,
   type FixLocation,
+  type FixOrigin,
   type RepairLocation,
   type MorningItem,
   type MorningReview,
@@ -32,6 +33,18 @@ import {
   type WeekdayPlan,
   type RepairItem,
 } from "@t3tools/contracts";
+
+export function ownsHomeWork(
+  home: Pick<BotSummary, "id" | "enabled" | "revision" | "workRevision">,
+  origin: FixOrigin,
+) {
+  return (
+    home.enabled &&
+    origin.kind === "home" &&
+    origin.id === home.id &&
+    acceptsWorkRevision(home, origin.revision)
+  );
+}
 
 export function repairFeedLocation(location: FixLocation): RepairLocation {
   return location.kind === "home" ? { ...location, restrictedHistory: true } : location;

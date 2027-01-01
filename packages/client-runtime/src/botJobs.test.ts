@@ -19,8 +19,23 @@ import {
   formatHostTime,
   formatWatchTime,
   homeJob,
+  ownsHomeWork,
   replyTimeContext,
 } from "./botJobs.ts";
+
+it("keeps Home work through memory edits and rejects stale, unrelated and future grants", () => {
+  const home = { id: "dawn", revision: 4, workRevision: 2, enabled: true };
+  const origin = { kind: "home", id: home.id, revision: 2 } as const;
+  expect(ownsHomeWork(home, origin)).toBe(true);
+  expect(ownsHomeWork({ ...home, enabled: false }, origin)).toBe(false);
+  expect(ownsHomeWork({ ...home, workRevision: 3 }, origin)).toBe(false);
+  expect(ownsHomeWork(home, { ...origin, revision: 5 })).toBe(false);
+  expect(ownsHomeWork(home, { ...origin, id: "scout" })).toBe(false);
+  expect(
+    ownsHomeWork(home, { kind: "thread", threadId: ThreadId.make("dawn"), leadRevision: 2 }),
+  ).toBe(false);
+  expect(ownsHomeWork({ id: home.id, enabled: true, revision: 4 }, origin)).toBe(false);
+});
 
 it("keeps role-free profiles compatible and requires a real project for coding agents", () => {
   const legacy = { enabled: true };

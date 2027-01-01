@@ -100,10 +100,10 @@ test(
     const task = await t3.thread({ project: shop, title: "Release", messages: ["First"] });
     const info = await runPromise(sources(shop, task.threadId, app.baseUrl ?? ""));
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
-    const reopenPlan = async () => {
+    const openPlan = async () => {
       await button("Chat tools").click();
-      await button("Brief me").click();
-      await button("Chat tools").click();
+      await screen.getByRole("menuitem", "Routine", { exact: true }).click();
+      await screen.getByRole("menuitem", "Brief me", { exact: true }).click();
       await button("Morning plan").click();
     };
     const select = async (name: string, option: RegExp) => {
@@ -122,8 +122,7 @@ test(
       await browser.setViewport({ width: 1380, height: 946 });
       await t3.open(task);
       await t3.createBotHome("Dawn");
-      await button("Brief me").click();
-      await button("Morning plan").click();
+      await openPlan();
       await reviewPlan();
       await app.screenshot("plan");
       const preparation = screen.getByRole("checkbox", "Prepare one private fix each morning");
@@ -161,7 +160,7 @@ test(
         .getByRole("article", "Guest checkout result")
         .getByText("3 checks passed")
         .waitFor({ timeout: 40000 });
-      await reopenPlan();
+      await openPlan();
       await button("Show checkout result").click();
       await expect(screen.getByRole("article", "Guest checkout result")).toHaveCount(1);
       await screen.getByText("Guest order charged shipping", { exact: true }).first().click();
@@ -203,7 +202,7 @@ test(
       await expect(button("Read morning brief")).toHaveCount(0);
       await expect(button("Review plan")).toHaveCount(0);
       await button("Close plan").click();
-      await reopenPlan();
+      await openPlan();
       await button("Pause plan").waitFor();
       await app.screenshot("hidden-sources");
       await button("Pause plan").click();
@@ -258,13 +257,13 @@ test(
         .waitFor();
       await expect(screen.getByText(followup)).toHaveCount(0);
       await app.screenshot("original-run");
-      await reopenPlan();
+      await openPlan();
       await button("Review plan").waitFor();
       await expect(screen.getByText("Guest order charged shipping")).toHaveCount(0);
       await reviewPlan();
       await button("Save read-only plan").click();
       await button("Read morning brief").waitFor();
-      await runPromise(
+      const ownerId = await runPromise(
         Effect.gen(function* () {
           const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
           const directory = yield* client[WS_METHODS.botsSubscribe]({}).pipe(
@@ -283,9 +282,27 @@ test(
               projectId: null,
             },
           });
+          return id;
+        }).pipe(Effect.scoped),
+      );
+      await button("Close plan").click();
+      await openPlan();
+      await button("Read morning brief").click();
+      await screen.getByText("Guest order charged shipping", { exact: true }).first().waitFor();
+      await runPromise(
+        Effect.gen(function* () {
+          const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+          const current = yield* client[WS_METHODS.botsGet]({ id: ownerId });
+          yield* client[WS_METHODS.botsWrite]({
+            type: "update",
+            id: ownerId,
+            revision: current.revision,
+            profile: { ...current, soul: "Only review issues I name explicitly." },
+          });
         }).pipe(Effect.scoped),
       );
       await screen.getByText(/Plan details are hidden/).waitFor();
+      await expect(screen.getByText("Guest order charged shipping")).toHaveCount(0);
       await expect(button("Read morning brief")).toHaveCount(0);
       await expect(button("Review plan")).toHaveCount(0);
       await button("Pause plan").click();
