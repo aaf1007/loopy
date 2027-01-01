@@ -2021,6 +2021,19 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     sentAt: "2026-03-17T19:15:12Z",
     reply: { type: "answer" as const, text: "I tried a hidden caption." },
   };
+  transcript([
+    {
+      ...posts[1]!.input,
+      sentAt: reply.sentAt,
+      reply: { type: "unavailable", reason: "checkout" },
+    },
+  ]);
+  await expect
+    .element(
+      side.getByText("I couldn’t verify this working copy. Check the branch before trying again."),
+    )
+    .toBeVisible();
+  await expect.element(side.getByRole("button", { name: "Check another edge case" })).toBeVisible();
   transcript([{ ...reply, reply: { type: "progress", text: "Checking the renderer." } }]);
   await expect.element(side.getByText("Recorded progress")).toBeVisible();
   expect(side.getByRole("log").element().textContent).toMatch(

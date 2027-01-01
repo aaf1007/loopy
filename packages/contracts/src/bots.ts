@@ -165,6 +165,7 @@ export const SideReply = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literals(["sent", "review", "unavailable", "interrupted", "failed"]),
+    reason: Schema.optionalKey(Schema.Literal("checkout")),
     taskId: Schema.optionalKey(NodeId),
   }),
 ]);

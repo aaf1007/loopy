@@ -121,9 +121,9 @@ export function make({
       return { type: "review" };
     if (
       input.action === "guide" &&
-      (!live ||
-        !input.turn ||
-        !checkoutMatches ||
+      input.turn &&
+      live &&
+      (!checkoutMatches ||
         !checkout.worktreePath ||
         !checkout.branch ||
         !(yield* checkoutMatches(
@@ -132,14 +132,15 @@ export function make({
           target.assignment.sourceRevision,
         )))
     )
-      return { type: "unavailable" };
+      return { type: "unavailable", reason: "checkout" };
     const config = yield* settings.getSettings.pipe(Effect.mapError(denied));
     const { task, child } = yield* verify(target);
     if (input.action === "guide") {
+      if (child.worktreePath !== checkout.worktreePath || child.branch !== checkout.branch)
+        return { type: "unavailable", reason: "checkout" };
       if (
         !live ||
-        child.worktreePath !== checkout.worktreePath ||
-        child.branch !== checkout.branch ||
+        !input.turn ||
         !resolveProjectProviderInstanceEnabled(
           config,
           target.assignment.projectId,

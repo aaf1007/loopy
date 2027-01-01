@@ -1201,7 +1201,7 @@ it.effect(
       });
       const message = { ...input, action: "guide" as const, text: "Check another edge case", turn };
       const rejected = yield* chats.post(target, message);
-      assert.deepEqual(rejected.reply, { type: "unavailable" });
+      assert.deepEqual(rejected.reply, { type: "unavailable", reason: "checkout" });
       matching = true;
       assert.deepEqual(yield* chats.post(target, message), rejected);
       assert.equal(delivered, 0);
