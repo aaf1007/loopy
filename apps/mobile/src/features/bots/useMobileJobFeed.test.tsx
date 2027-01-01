@@ -430,3 +430,44 @@ it.each([null, saved])(
     expect(view.text()).toBe("hidden");
   },
 );
+
+it.each(["feed", "directory"])("hides stale content when the %s changes first", (first) => {
+  using view = mount();
+  view.clearJobs();
+  const { registry } = view;
+  const publish = (revision: number) => {
+    const lead = { id: home.id, revision };
+    registry.set(
+      team,
+      AsyncResult.success([
+        {
+          phase: "completed",
+          request: {
+            id: "private-" + revision,
+            lead,
+            threadId: null,
+            projectId: null,
+            research: [{ title: "Source", text: "Note" }],
+            briefs: [{ member: lead, text: "When?" }],
+          },
+        },
+      ]),
+    );
+  };
+  const update = () => registry.set(bot, { ...registry.get(bot), revision: 3 });
+  publish(2);
+  view.render(null, home);
+  expect(view.text()).toBe("private-2");
+  act(() => {
+    if (first === "feed") publish(3);
+    else update();
+  });
+  expect(view.text()).toBe("Hidden");
+  act(() => {
+    if (first === "feed") update();
+    else publish(3);
+  });
+  expect(view.text()).toBe("private-3");
+  act(() => publish(2));
+  expect(view.text()).toBe("Hidden");
+});
