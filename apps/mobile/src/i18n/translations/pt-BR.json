@@ -6428,5 +6428,8 @@
   "66bd71ec80872b2b": "Conversa lateral com {name}",
   "90585f4150afc7b3": "Arquivados",
   "77b4e6020957541d": "Estou em pausa. Minha tarefa era “{task}”",
-  "8cc3a55d1f81c9a0": "Verificar outro caso limite"
+  "8cc3a55d1f81c9a0": "Verificar outro caso limite",
+  "23978c79a2500f02": "O que faltou testar?",
+  "b51fe924b26156c3": "O que você descobriu?",
+  "fcb763c6993d21f0": "{name} recebe o resultado. Esta conversa fica aqui."
 }

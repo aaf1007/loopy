@@ -17,6 +17,8 @@ vi.mock("react-native", () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
+vi.mock("./SideComposer", () => ({}));
+vi.mock("react-native-keyboard-controller", () => ({}));
 vi.mock("react-native-safe-area-context", () => ({}));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -24,6 +26,7 @@ vi.mock("../../components/ui/AppText", () => ({
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
+vi.mock("../../components/ui/useBarInset", () => ({}));
 vi.mock("../../components/ui/SheetHeader", () => ({ SheetHeader: () => null }));
 vi.mock("../../components/ui/IconButton", () => ({}));
 vi.mock("../threads/MobileBots", () => ({}));

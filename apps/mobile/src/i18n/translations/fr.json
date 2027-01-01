@@ -6428,5 +6428,8 @@
   "66bd71ec80872b2b": "Discussion parallèle avec {name}",
   "90585f4150afc7b3": "Archivés",
   "77b4e6020957541d": "Je suis en pause. Ma tâche était « {task} »",
-  "8cc3a55d1f81c9a0": "Vérifier un autre cas limite"
+  "8cc3a55d1f81c9a0": "Vérifier un autre cas limite",
+  "23978c79a2500f02": "Que reste-t-il à tester ?",
+  "b51fe924b26156c3": "Qu’as-tu trouvé ?",
+  "fcb763c6993d21f0": "{name} reçoit le résultat. Cette discussion reste ici."
 }

@@ -15,12 +15,15 @@ import {
   type SideSnapshot,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect } from "react";
-import { ScrollView, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { ScrollView, View, type ScrollViewInstance } from "react-native";
+import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
+import { SideComposer } from "./SideComposer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { IconButton } from "../../components/ui/IconButton";
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { useBarOverlap } from "../../components/ui/useBarInset";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentServerConfig, useProject, useQuietThreadShell } from "../../state/entities";
@@ -146,23 +149,25 @@ function Conversation({
   const gt = useGT();
   const resolve = useMessages();
   const insets = useSafeAreaInsets();
+  const header = useBarOverlap();
+  const keyboard = useKeyboardState((state) => state.isVisible);
+  const log = useRef<ScrollViewInstance>(null);
+  const following = useRef(true);
+  const scrollToLatest = () => {
+    if (following.current && feed.messages.length) log.current?.scrollToEnd({ animated: false });
+  };
   const project = useProject(scopeProjectRef(environmentId, target.assignment.projectId));
   const row = resolveSubagentRowPresentation(task, false, resolve);
   const archived = !!task.botResultBlocked || feed.access.mode === "archived";
   const opening = assignmentText(task.prompt) || task.title || row.title;
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-3 px-5 pt-3"
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) }}
-    >
-      <View className="mb-1 flex-row items-center gap-3">
+    <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1">
+      <View style={{ marginTop: header }} className="flex-row items-center gap-3 px-5 pb-1 pt-3">
         <MobileAssignmentAvatar environmentId={environmentId} assignment={target.assignment}>
           <View className="h-2 w-2 rounded-full bg-subtle-strong" />
         </MobileAssignmentAvatar>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="font-t3-medium text-foreground">
+          <Text numberOfLines={2} className="font-t3-medium text-foreground">
             {[project?.title, row.assignmentTitle ?? row.title].filter(Boolean).join(" · ")}
           </Text>
           <Text className="text-xs text-foreground-muted">
@@ -170,31 +175,61 @@ function Conversation({
           </Text>
         </View>
       </View>
-      <Bubble
-        text={
-          task.botPause && !feed.messages.length
-            ? gt("I’m paused. My assignment was “{task}”", { task: opening })
-            : opening
-        }
-      />
-      {feed.messages.map((message) => {
-        const status = sideExchangeStatus(message, resolve);
-        return (
-          <View key={message.id} className="gap-2">
-            <Bubble
-              mine
-              text={
-                message.action === "guide" && message.text === "Check another edge case"
-                  ? gt("Check another edge case")
-                  : message.text
-              }
-            />
-            {status && <Text className="text-xs text-foreground-muted">{status}</Text>}
-            {message.reply && "text" in message.reply ? <Bubble text={message.reply.text} /> : null}
-          </View>
-        );
-      })}
-    </ScrollView>
+      <ScrollView
+        className="flex-1"
+        ref={log}
+        onScroll={({ nativeEvent: e }) => {
+          following.current =
+            e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 48;
+        }}
+        onContentSizeChange={scrollToLatest}
+        onLayout={scrollToLatest}
+        contentInsetAdjustmentBehavior="never"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-3 px-5 py-3"
+      >
+        <Bubble
+          text={
+            task.botPause && !feed.messages.length
+              ? gt("I’m paused. My assignment was “{task}”", { task: opening })
+              : opening
+          }
+        />
+        {feed.messages.map((message) => {
+          const status = sideExchangeStatus(message, resolve);
+          return (
+            <View key={message.id} className="gap-2">
+              <Bubble
+                mine
+                text={
+                  message.action === "guide" && message.text === "Check another edge case"
+                    ? gt("Check another edge case")
+                    : message.text
+                }
+              />
+              {status && <Text className="text-xs text-foreground-muted">{status}</Text>}
+              {message.reply && "text" in message.reply ? (
+                <Bubble text={message.reply.text} />
+              ) : null}
+            </View>
+          );
+        })}
+      </ScrollView>
+      <View style={{ paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 12) }}>
+        {!archived && (
+          <SideComposer
+            environmentId={environmentId}
+            target={target}
+            feed={feed}
+            paused={!!task.botPause}
+            onSend={() => {
+              following.current = true;
+              scrollToLatest();
+            }}
+          />
+        )}
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 

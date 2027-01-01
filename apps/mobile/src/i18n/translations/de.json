@@ -6434,5 +6434,8 @@
   "66bd71ec80872b2b": "Seitenchat mit {name}",
   "90585f4150afc7b3": "Archiviert",
   "77b4e6020957541d": "Ich pausiere gerade. Meine Aufgabe war „{task}“",
-  "8cc3a55d1f81c9a0": "Einen weiteren Grenzfall prüfen"
+  "8cc3a55d1f81c9a0": "Einen weiteren Grenzfall prüfen",
+  "23978c79a2500f02": "Was hast du noch nicht getestet?",
+  "b51fe924b26156c3": "Was hast du herausgefunden?",
+  "fcb763c6993d21f0": "{name} erhält das Ergebnis. Dieser Chat bleibt hier."
 }

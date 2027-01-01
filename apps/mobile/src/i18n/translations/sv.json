@@ -6434,5 +6434,8 @@
   "66bd71ec80872b2b": "Sidokonversation med {name}",
   "90585f4150afc7b3": "Arkiverade",
   "77b4e6020957541d": "Jag har pausat. Min uppgift var ”{task}”",
-  "8cc3a55d1f81c9a0": "Kontrollera ytterligare ett gränsfall"
+  "8cc3a55d1f81c9a0": "Kontrollera ytterligare ett gränsfall",
+  "23978c79a2500f02": "Vad återstår att testa?",
+  "b51fe924b26156c3": "Vad har du hittat?",
+  "fcb763c6993d21f0": "{name} får resultatet. Chatten stannar här."
 }

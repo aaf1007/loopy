@@ -6428,5 +6428,8 @@
   "66bd71ec80872b2b": "Chat lateral con {name}",
   "90585f4150afc7b3": "Archivados",
   "77b4e6020957541d": "Estoy en pausa. Mi tarea era «{task}»",
-  "8cc3a55d1f81c9a0": "Comprobar otro caso límite"
+  "8cc3a55d1f81c9a0": "Comprobar otro caso límite",
+  "23978c79a2500f02": "¿Qué te faltó probar?",
+  "b51fe924b26156c3": "¿Qué has encontrado?",
+  "fcb763c6993d21f0": "{name} recibe el resultado. Este chat se queda aquí."
 }

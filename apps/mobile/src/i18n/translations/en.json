@@ -6436,5 +6436,8 @@
   "66bd71ec80872b2b": "Side chat with {name}",
   "90585f4150afc7b3": "Archived",
   "77b4e6020957541d": "I’m paused. My assignment was “{task}”",
-  "8cc3a55d1f81c9a0": "Check another edge case"
+  "8cc3a55d1f81c9a0": "Check another edge case",
+  "23978c79a2500f02": "What did you leave untested?",
+  "b51fe924b26156c3": "What have you found?",
+  "fcb763c6993d21f0": "{name} gets the result. This chat stays here."
 }
