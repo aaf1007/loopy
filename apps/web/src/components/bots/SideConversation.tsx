@@ -4,10 +4,11 @@ import {
   type SideExchange,
   type Teammate,
   type AssignmentChat,
-  type RunId,
+  type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
 import {
   assignmentFollowUp,
+  assignmentResult,
   sideExchangeStatus,
   sideComposer,
   sideRequest,
@@ -61,13 +62,9 @@ export function SideConversation({
   label,
   destination,
   opening,
-  pausedRunId,
-  blocked,
-  completed,
+  task,
 }: {
-  blocked: boolean;
-  completed: boolean;
-  pausedRunId: RunId | undefined;
+  task: OrchestrationV2Subagent;
   target: AssignmentChat;
   member: Teammate | undefined;
   conversation: TeamChat;
@@ -101,9 +98,12 @@ export function SideConversation({
   const scroll = useSideScroll();
   const messages = feed.data?.messages ?? [];
   const access = feed.data?.access;
+  const pausedRunId = task.botPause?.runId;
+  const resultText = assignmentResult(task, !feed.error && allowed ? feed.data : undefined);
+  const offerQuestion = !messages.length && (!resultText || access?.mode === "answer");
   const composer = sideComposer({ access, messages, draft, paused: !!pausedRunId, canCheck });
   const { turn, check, text, offerCheck, offerFollowUp } = composer;
-  const readOnly = blocked || !allowed || access?.mode === "archived";
+  const readOnly = !!task.botResultBlocked || !allowed || access?.mode === "archived";
   const ready = !!access && !readOnly && !feed.error && !posting;
   function edit(value: string) {
     setFailed(false);
@@ -138,6 +138,14 @@ export function SideConversation({
             ? gt("I’m paused. My assignment was “{task}”", { task: opening })
             : opening}
         </div>
+        {resultText && (
+          <>
+            <div className="side-receipt">{gt("Result")}</div>
+            <div className="side-bubble" dir="auto">
+              {resultText}
+            </div>
+          </>
+        )}
         {messages.map((message) => {
           const excerpt = sideExcerpt(message);
           const followUp = assignmentFollowUp(target, message, conversation.agents);
@@ -193,7 +201,7 @@ export function SideConversation({
         <p className="messenger-note p-4">{gt("Archived")}</p>
       ) : (
         <div className="side-footer">
-          {ready && (canResume || !messages.length || offerCheck || offerFollowUp) && !text && (
+          {ready && (canResume || offerQuestion || offerCheck || offerFollowUp) && !text && (
             <div className="side-hints">
               {canResume && (
                 <button
@@ -218,7 +226,7 @@ export function SideConversation({
                   {offerFollowUp ? gt("Follow-up · Test edge case") : gt("Check another edge case")}
                 </button>
               )}
-              {!messages.length && (
+              {offerQuestion && (
                 <button
                   type="button"
                   onClick={() => void send({ id: randomUUID(), text: question, turn })}
@@ -239,7 +247,7 @@ export function SideConversation({
           )}
           <SideComposer
             name={name}
-            placeholder={composer.placeholder(name, completed, resolve)}
+            placeholder={composer.placeholder(name, task.status === "completed", resolve)}
             text={text}
             maxLength={1600}
             edit={edit}

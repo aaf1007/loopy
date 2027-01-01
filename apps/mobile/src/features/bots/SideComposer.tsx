@@ -30,6 +30,7 @@ export function SideComposer({
   feed,
   pausedRunId,
   completed,
+  hasResult,
   onSend,
 }: {
   environmentId: EnvironmentId;
@@ -37,6 +38,7 @@ export function SideComposer({
   feed: SideSnapshot;
   pausedRunId: RunId | undefined;
   completed: boolean;
+  hasResult: boolean;
   onSend: () => void;
 }) {
   const gt = useGT();
@@ -71,6 +73,7 @@ export function SideComposer({
     canCheck,
     paused: !!pausedRunId,
   });
+  const offerQuestion = !feed.messages.length && (!hasResult || feed.access.mode === "answer");
   const question = check ? gt("What did you leave untested?") : gt("What have you found?");
   async function send(value: SideDraft) {
     if (pending.current || !value?.text.trim()) return;
@@ -107,7 +110,7 @@ export function SideComposer({
   const resolve = useMessages();
   return (
     <View className="gap-1 px-4">
-      {!text && !posting && (
+      {!text && !posting && (resumable || offerCheck || offerFollowUp || offerQuestion) && (
         <View className="flex-row flex-wrap gap-x-2">
           {resumable && <Hint icon="play" label={gt("Resume")} press={() => void restart()} />}
           {(offerCheck || offerFollowUp) && (
@@ -119,7 +122,7 @@ export function SideComposer({
               press={() => suggest("Check another edge case")}
             />
           )}
-          {!feed.messages.length && <Hint label={question} press={() => suggest(question)} />}
+          {offerQuestion && <Hint label={question} press={() => suggest(question)} />}
         </View>
       )}
       {lead && (

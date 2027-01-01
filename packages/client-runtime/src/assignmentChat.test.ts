@@ -10,6 +10,7 @@ import {
 import { expect, it } from "vite-plus/test";
 import {
   assignmentFollowUp,
+  assignmentResult,
   sideExchangeStatus,
   assignmentTarget,
   sideComposer,
@@ -48,6 +49,28 @@ it("only addresses a run with an assigned local child on its owning host", () =>
   expect(assignmentTarget({ ...task, runId: null })).toBeUndefined();
   const { botAssignment: _, ...unassigned } = task;
   expect(assignmentTarget(unassigned)).toBeUndefined();
+});
+
+it("previews one accessible result without substituting stale progress or echoing a reply", () => {
+  const completed = { status: "completed", result: "Both hidden.  No captions." } as const;
+  const feed = { access: finished, messages: [] };
+  expect(assignmentResult(completed, feed)).toBe("Both hidden. No captions.");
+  expect(assignmentResult({ ...completed, status: "running" }, feed)).toBeNull();
+  expect(assignmentResult({ ...completed, result: null }, feed)).toBeNull();
+  expect(assignmentResult({ ...completed, botResultBlocked: "access" }, feed)).toBeNull();
+  expect(assignmentResult(completed, undefined)).toBeNull();
+  expect(
+    assignmentResult(completed, { access: { mode: "archived", turn: null }, messages: [] }),
+  ).toBeNull();
+  const receipt: SideExchange = {
+    id: "one",
+    text: "What did you find?",
+    action: "ask",
+    sentAt: "2026-03-17T19:15:12Z",
+    reply: { type: "progress", text: completed.result },
+  };
+  expect(assignmentResult(completed, { ...feed, messages: [receipt] })).toBeNull();
+  expect(assignmentResult({ ...completed, result: "a".repeat(400) }, feed)).toHaveLength(281);
 });
 
 it("describes only the actions available for this worker", () => {

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
   assignmentFollowUp,
+  assignmentResult,
   assignmentTarget,
   assignmentText,
   sideExchangeStatus,
@@ -195,6 +196,7 @@ function Conversation({
     );
   }
   const opening = assignmentText(task.prompt) || task.title || row.title;
+  const result = assignmentResult(task, feed);
   return (
     <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1">
       <View style={{ marginTop: header }} className="flex-row items-center gap-3 px-5 pb-1 pt-3">
@@ -230,6 +232,12 @@ function Conversation({
               : opening
           }
         />
+        {result && (
+          <View className="gap-2">
+            <Text className="text-xs text-foreground-muted">{gt("Result")}</Text>
+            <Bubble text={result} />
+          </View>
+        )}
         {feed.messages.map((message) => {
           const status = sideExchangeStatus(message, resolve);
           const next = tasks && assignmentFollowUp(target, message, tasks);
@@ -293,6 +301,7 @@ function Conversation({
             feed={feed}
             pausedRunId={task.botPause?.runId}
             completed={task.status === "completed"}
+            hasResult={!!result}
             onSend={() => {
               following.current = true;
               scrollToLatest();

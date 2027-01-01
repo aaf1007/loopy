@@ -7,11 +7,13 @@ import {
   type SideAccess,
   type SideExchange,
   type SideInput,
+  type SideSnapshot,
 } from "@t3tools/contracts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import * as Schema from "effect/Schema";
 import { msg, mFallback } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
+import { subagentCardDetail, subagentDetailPreview } from "./state/subagentDisplay.ts";
 
 type AssignmentTask = Pick<
   OrchestrationV2Subagent,
@@ -27,6 +29,31 @@ export function assignmentTarget(task: AssignmentTask): AssignmentChat | undefin
 
 export function assignmentText(prompt: string) {
   return prompt.replace(/^Act as the \w+ sub-agent for this task\.\n\n/, "");
+}
+
+export function assignmentResult(
+  {
+    status,
+    result,
+    botResultBlocked,
+  }: Pick<OrchestrationV2Subagent, "status" | "result" | "botResultBlocked">,
+  feed: SideSnapshot | null | undefined,
+) {
+  if (
+    !feed ||
+    feed.access.mode === "archived" ||
+    botResultBlocked ||
+    status !== "completed" ||
+    !result
+  )
+    return null;
+  if (
+    feed.messages.some(
+      ({ reply }) => reply && "text" in reply && reply.text.trim() === result.trim(),
+    )
+  )
+    return null;
+  return subagentCardDetail(subagentDetailPreview({ status, result }));
 }
 
 export const SideDraft = Schema.NullOr(

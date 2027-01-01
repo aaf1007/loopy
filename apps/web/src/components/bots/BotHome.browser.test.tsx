@@ -2176,6 +2176,18 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
     .element(side.getByText("Follow-up started in a separate working copy."))
     .toBeVisible();
   await expect.element(follow).not.toBeInTheDocument();
+  const completed = { ...subagents[0]!, status: "completed" as const, result: "Frame 14 passed." };
+  await act(() =>
+    emitThreadEvent(projectWork.id, { type: "subagent.updated", payload: completed }),
+  );
+  await expect.element(side.getByText("Frame 14 passed.")).toBeVisible();
+  transcript([sent], { mode: "archived", turn: null });
+  await expect.element(side.getByText("Frame 14 passed.")).not.toBeInTheDocument();
+  expect(followUps).toHaveLength(1);
+  await act(() =>
+    emitThreadEvent(projectWork.id, { type: "subagent.updated", payload: subagents[0]! }),
+  );
+  transcript([sent], done);
   await page.getByRole("button", { name: "Close side chat" }).click();
   await expect.element(page.getByText("Only the chosen answer")).toBeVisible();
   await page.getByRole("button", { name: /Shared from Scout · edited by you/ }).click();

@@ -126,9 +126,7 @@ export function SidePanel({
             key={JSON.stringify([ref.environmentId, assignmentChatKey(target)])}
             conversation={conversation}
             target={target}
-            completed={current.status === "completed"}
-            blocked={!!current.botResultBlocked}
-            pausedRunId={current.botPause?.runId}
+            task={current}
             member={member?.enabled ? member : undefined}
             lead={lead}
             name={name}

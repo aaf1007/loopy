@@ -108,6 +108,7 @@ it("keeps a stopped agent's draft local and retries one private question with th
             target={target}
             pausedRunId={RunId.make("paused")}
             completed={false}
+            hasResult={false}
             feed={{ access: { mode: "progress", turn: null }, messages: [] }}
             onSend={() => {}}
           />
