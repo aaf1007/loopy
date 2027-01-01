@@ -227,8 +227,7 @@ the host you want.
    Try this for a daily update.
 
    > Prepare up to three stand-up bullets. Link Jira tickets and flag blockers first.
-   > When I ask about code, compare the current diff to the tickets. Label uncertain
-   > matches. Ask before making any changes.
+   > When a ticket needs a code change, draft a short task I can send to Bolt.
 
 4. Choose **Create bot**. You can add a connector now or come back later.
 
@@ -246,19 +245,22 @@ An unsent message in Home waits there until you return, even after a reload. Del
 from the menu next to its name clears its history, so Loopy always asks first. Chats you
 started with Scout outside Home stay in your thread lists.
 
-If the host has no [projectless chats](./thread-sidebar.md#start-without-a-project), start
-Scout in a project instead.
+Home requires a host that supports [chats without a project](./thread-sidebar.md#start-without-a-project).
+On a host without Home, start a project chat with a coding agent.
 
-## Work with Scout in a project
+## Take a task from Home to a project
 
-Threads for project work belong to their project, not to Home. To review code, use **+** on the [worktree](./thread-sidebar.md#worktrees)
-you want. Choose Scout in the composer before sending your first message. Check the
-branch in the header, then ask “Which tickets could this diff address?” The conversation
-stays under that worktree. A second thread there sees the same files and starts with its
-own history. You can choose a different bot or **No bot** for the second thread.
+Jira Scout can look up a ticket in Home. For code changes, ask a coding agent
+such as Bolt to work on that ticket. To review an existing diff, open the
+[worktree](./thread-sidebar.md#worktrees) with the changes and start a chat
+there. Check the branch and include the ticket details you want Bolt to see.
 
-On mobile, tap Scout in **Chats** to open its Home, or choose Scout in
-a new thread. Use desktop or web to create bots, review memory and manage connectors.
+Some older profiles already support both Home and project chats. You can
+keep using those chats and choose that profile in a new project thread.
+For new profiles, the type you choose at creation stays fixed.
+
+On mobile, tap Scout in **Chats** to open Home, or tap Bolt to see its project
+chats. Use desktop or web to create profiles and manage connectors.
 
 ### Ask a coding agent
 
@@ -288,7 +290,7 @@ to respond. Requests for secrets stay in the project thread. When the run finish
 Scout uses another turn to send a short result with links to the thread and any pull request.
 
 If you don’t name a project, or the request could fit more than one, Scout asks which
-project to use. To work with Scout inside a project instead, start it there as above.
+project to use.
 
 ### Send work to another project
 
@@ -308,7 +310,7 @@ Return to Bolt to pick up your draft. Reopening the result won’t run it again.
 On desktop or web, choose **+ → Routine → Fix a project** in Home.
 In a [Lead](./thread-sidebar.md#coordinate-related-threads), use **More Lead actions**.
 Choose a Git project, describe the problem and optionally attach a screenshot. Choose a
-coding bot or use **No bot** to pick a signed-in Codex or Claude model.
+coding agent or use **No bot** to pick a signed-in Codex or Claude model.
 
 For a result you can check independently, select **Check a file**. For example, if the
 receipt shows the wrong heading, ask that `src/receipt.ts` contain `Order total`.
@@ -355,7 +357,7 @@ On a test host with the guest checkout sample, choose **Checkout demo** in a new
 In an ongoing chat or a project draft, open **Chat tools** with **+** to find it.
 In a Lead, open **More Lead actions**. Describe the problem or attach a screenshot, then confirm
 whether a guest saw a $55 total on a $50 order. Only the confirmed test steps go to
-the worker. You can select an eligible coding bot or leave **No bot** selected.
+the worker. You can select an eligible coding agent or leave **No bot** selected.
 
 Choose **Review request** to check the host, project, starting commit and limits.
 **Approve once** starts a separate worktree and keeps you in the chat. **Check only**
@@ -379,10 +381,10 @@ For more options, open **Edit profile → Memory** and choose **Add note**.
 On a team, a coding agent’s notes belong to one project. A bot’s notes stay with
 that teammate across its conversations.
 
-| Save this                                  | Choose this scope       | Where Scout can use it                                   |
-| ------------------------------------------ | ----------------------- | -------------------------------------------------------- |
-| “Use three bullets for stand-up.”          | All chats with this bot | Home and every Scout chat on this host                   |
-| “This project uses the APP ticket prefix.” | The project name        | Scout chats in this project, including all its worktrees |
+| Save this                                  | Choose this scope       | Where the note applies                                |
+| ------------------------------------------ | ----------------------- | ----------------------------------------------------- |
+| “Use three bullets for stand-up.”          | All chats with this bot | Scout’s conversations on this host                    |
+| “This project uses the APP ticket prefix.” | The project name        | Bolt’s chats in this project, including its worktrees |
 
 A different bot has its own notes. Loopy keeps each conversation’s history in its thread. Ask for the current ticket status again instead of saving it as a fact.
 
@@ -445,15 +447,15 @@ until you bring the fix across. A text match alone can’t tell you whether the 
 
 A saved check applies to one bot in one project. In **Fix a project**, choose
 **Use a saved check** to fill in the file condition. You still review and approve each
-request. If the folder, project scripts or bot tools change, Scout stops using the
+request. If the folder, project scripts or bot tools change, Loopy stops using the
 check. Choose **Review setup** and then **Check and use again**. It returns to use
 only after a new pass.
 For a checkout demo, keep a new passing result instead.
 
-To stop Scout using all saved notes and checks for one project, choose **Forget project**,
+To stop using all saved notes and checks for one project, choose **Forget project**,
 check the folder, then **Review items** and **Forget saved items**. Restore individual items
-from history. Other projects and bot-wide notes stay as they are. If you forget notes, you
-may have to review pending approvals for this bot again, even in other projects.
+from history. Other projects and bot-wide notes stay as they are. Forgetting a note
+leaves existing daily checks and morning plans in place.
 
 ## Connect a custom Jira MCP server
 
