@@ -221,6 +221,12 @@ import { assignmentReview, assignmentSnapshot } from "../bots/AssignmentSnapshot
 import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import { BotService } from "../bots/BotService.ts";
+import {
+  homeCardCommandId,
+  homeWorkerId,
+  isHomeWorker,
+  projectReviewKey,
+} from "../bots/HomeHandoff.ts";
 import { userRequest } from "../bots/SessionBrief.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
@@ -11551,7 +11557,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const parentProjection = yield* projectionStore
         .getThreadRecords(
           command.parentThreadId,
-          ["runs", "nodes", "turnItems", "attempts", "providerTurns"],
+          ["runs", "nodes", "turnItems", "attempts", "providerTurns", "runtimeRequests"],
           { turnItemTypes: [], messageRoles: ["user"] },
         )
         .pipe(
@@ -11596,16 +11602,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Parent node ${command.parentNodeId} is not the root of run ${command.parentRunId}.`,
         });
       }
-      // A bot's Home chat has no project of its own; the work it starts lives in the user's projects.
       if (
         parentProjection.thread.projectId !== targetProjection.thread.projectId &&
         parentProjection.thread.bot?.home !== true
       ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Target thread ${command.targetThreadId} belongs to another project.`,
-        });
+        const target = targetProjection.thread;
+        const key = homeLaunchRequestId(
+          CommandId.make(projectReviewKey(target.projectId, target.id)),
+        );
+        const launch = targetProjection.runs.find(
+          (run) =>
+            run.userMessageId != null &&
+            homeWorkerId(CommandId.make(run.userMessageId)) === target.id,
+        );
+        const approved =
+          parentProjection.thread.bot &&
+          isHomeWorker(target.id) &&
+          command.commandId === homeCardCommandId(target.id) &&
+          command.targetRunId === (launch?.id ?? null) &&
+          parentProjection.runtimeRequests.some(
+            (request) =>
+              request.id.startsWith(key) &&
+              request.kind === "permission" &&
+              request.nativeRequestRef === null &&
+              request.status === "resolved" &&
+              request.decision === "accept" &&
+              parentProjection.nodes.some(
+                (node) => node.id === request.nodeId && node.runId === parentRun.id,
+              ),
+          );
+        if (!approved)
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: `Target thread ${command.targetThreadId} belongs to another project.`,
+          });
       }
       if (
         command.targetRunId !== null &&
@@ -11860,7 +11891,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const run = projection.runs.find((candidate) => candidate.id === runId);
       const providerSessionId = run && providerThreadForRun(projection, run)?.providerSessionId;
       if (
-        !projection.thread.bot?.home ||
+        !projection.thread.bot ||
         !run ||
         !isActiveRun(run) ||
         run.rootNodeId !== command.nodeId ||
@@ -11869,7 +11900,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "Home no longer has an active session.",
+          cause: "The requesting bot no longer has an active session.",
         });
       }
       const requestId = homeLaunchRequestId(command.commandId);

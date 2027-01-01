@@ -28,7 +28,7 @@ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterReg
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as BotHomeReports from "./BotHomeReports.ts";
-import { homeCardCommandId } from "./HomeHandoff.ts";
+import { homeCardCommandId, homeWorkerId, projectReviewKey } from "./HomeHandoff.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
@@ -63,7 +63,8 @@ const botId = "00000000-0000-4000-8000-000000000001";
 const projectId = ProjectId.make("project:app");
 
 /** A bot's Home mid-turn, a project thread it launched, and Home's card for that thread. */
-const setup = Effect.fn("test.setup")(function* () {
+const launchId = CommandId.make("launch:test");
+const setup = Effect.fn("test.setup")(function* (origin: "home" | "project" = "home") {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const sql = yield* SqlClient.SqlClient;
@@ -87,13 +88,24 @@ const setup = Effect.fn("test.setup")(function* () {
       worktreePath: null,
       createdBy: "user",
       creationSource: "web",
-      ...(input.bot ? { bot: { id: botId, home: true, revision: 1, projectId: null } } : {}),
+      ...(input.bot
+        ? {
+            bot: {
+              id: botId,
+              home: origin === "home",
+              revision: 1,
+              projectId: origin === "home" ? null : input.projectId,
+            },
+          }
+        : {}),
     });
     yield* orchestrator.dispatch({
       type: "message.dispatch",
       commandId: CommandId.make(`start:${input.threadId}`),
       threadId: input.threadId,
-      messageId: MessageId.make(`message:${input.threadId}`),
+      messageId: MessageId.make(
+        input.threadId === homeWorkerId(launchId) ? launchId : `message:${input.threadId}`,
+      ),
       text: input.text,
       attachments: [],
       dispatchMode: { type: "start_immediately" },
@@ -104,21 +116,23 @@ const setup = Effect.fn("test.setup")(function* () {
   });
   const homeRun = yield* start({
     threadId: homeThreadId,
-    projectId: ProjectId.make("project:scratch"),
+    projectId: ProjectId.make(origin === "home" ? "project:scratch" : "project:source"),
     text: "Fix the login bug in app",
     bot: true,
   });
-  const targetThreadId = ThreadId.make("thread:launched");
+  const targetThreadId =
+    origin === "home" ? ThreadId.make("thread:launched") : homeWorkerId(launchId);
   const targetRun = yield* start({ threadId: targetThreadId, projectId, text: "Fix login" });
-  yield* orchestrator.dispatch({
-    type: "thread.created.record",
-    commandId: homeCardCommandId(targetThreadId),
-    parentThreadId: homeThreadId,
-    parentRunId: homeRun.id,
-    parentNodeId: homeRun.rootNodeId!,
-    targetThreadId,
-    targetRunId: targetRun.id,
-  });
+  if (origin === "home")
+    yield* orchestrator.dispatch({
+      type: "thread.created.record",
+      commandId: homeCardCommandId(targetThreadId),
+      parentThreadId: homeThreadId,
+      parentRunId: homeRun.id,
+      parentNodeId: homeRun.rootNodeId!,
+      targetThreadId,
+      targetRunId: targetRun.id,
+    });
   return { targetThreadId, targetRun, homeRun };
 });
 
@@ -141,11 +155,14 @@ const reports = Effect.gen(function* () {
   return home.messages.filter((message) => message.id.startsWith("message:bot-home-report:"));
 });
 
-it.effect("Home launch approval resolves in Loopy without a provider response", () =>
+const reviewCases = ["home", "project", "other project", "other worker", "other run"] as const;
+it.effect.each(reviewCases)("binds a local approval to the reviewed job (%s)", (scenario) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const { homeRun } = yield* setup();
+    const { homeRun, targetThreadId, targetRun } = yield* setup(
+      scenario === "home" ? "home" : "project",
+    );
     const now = yield* DateTime.now;
     const sessionId = ProviderSessionId.make("session:home");
     const threadId = homeThreadId;
@@ -181,7 +198,12 @@ it.effect("Home launch approval resolves in Loopy without a provider response", 
     const prompt = "Start a thread in app? Fix login";
     const result = yield* orchestrator.dispatch({
       type: "bot.home-launch.request",
-      commandId: CommandId.make("request:home"),
+      commandId: CommandId.make(
+        projectReviewKey(
+          scenario === "other project" ? ProjectId.make("elsewhere") : projectId,
+          scenario === "other worker" ? ThreadId.make("different") : targetThreadId,
+        ) + "nonce",
+      ),
       threadId,
       runId: homeRun.id,
       nodeId: homeRun.rootNodeId!,
@@ -217,6 +239,31 @@ it.effect("Home launch approval resolves in Loopy without a provider response", 
     const deliveries =
       yield* sql`SELECT * FROM orchestration_v2_effect_outbox WHERE effect_id LIKE '%approve:home%'`;
     assert.isEmpty(deliveries);
+    if (scenario === "home") return;
+    const record = orchestrator.dispatch({
+      type: "thread.created.record",
+      commandId: homeCardCommandId(targetThreadId),
+      parentThreadId: threadId,
+      parentRunId: homeRun.id,
+      parentNodeId: homeRun.rootNodeId!,
+      targetThreadId,
+      targetRunId: scenario === "other run" ? null : targetRun.id,
+    });
+    if (scenario === "project") {
+      yield* record;
+      yield* record;
+      const { turnItems } = yield* projections.getThreadRecords(threadId, ["turnItems"]);
+      assert.lengthOf(
+        turnItems.filter(
+          (item) => item.type === "thread_created" && item.targetRunId === targetRun.id,
+        ),
+        1,
+      );
+      yield* (yield* BotHomeReports.BotHomeReports).handle(yield* ended(targetRun, "completed"));
+      assert.lengthOf(yield* reports, 0);
+    } else {
+      assert.equal((yield* Effect.flip(record))._tag, "OrchestratorDispatchError");
+    }
   }).pipe(Effect.provide(layerTest)),
 );
 
@@ -378,7 +425,7 @@ it.effect("stays quiet for runs Home did not start, stopped runs and a disabled 
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("only a bot's Home records a card for another project's thread", () =>
+it.effect("a plain thread cannot attach another project's result", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;

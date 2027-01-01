@@ -303,11 +303,11 @@ export const startsThreads = <P, A, E, R>(
       }),
     (params: P) =>
       Effect.flatMap(writingCaller, (caller) =>
-        linked === "stamped" && caller.caller?.bot?.home
+        linked === "stamped" && caller.caller?.bot
           ? Effect.fail(
               new OrchestratorMcpFailure({
                 code: "invalid_request",
-                message: "Home cannot request launch approval in a linked environment.",
+                message: "Bots can request launch approval only on this host.",
               }),
             )
           : started(caller, params),

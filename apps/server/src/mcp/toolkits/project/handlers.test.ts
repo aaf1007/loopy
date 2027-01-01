@@ -76,9 +76,10 @@ const clientLaunchHarness = (input: {
   readonly hostedAppUrl?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
   readonly refusedByCeiling?: true;
-  /** The caller is a bot's thread: its Home chat, or a chat in the target project. */
+  /** A bot calling from Home, this project or a different project. */
   readonly bot?: {
     readonly home: boolean;
+    readonly sourceProjectId?: ProjectId;
     readonly dispatched: Array<unknown>;
     readonly providerSessionId?: string;
     readonly activeRun?: false;
@@ -98,13 +99,14 @@ const clientLaunchHarness = (input: {
   let requestId = "";
   const botThreadId = ThreadId.make("thread:bot");
   const botRunId = RunId.make("run:bot");
+  const sourceProject = bot?.sourceProjectId ?? projectId;
   const botShell = bot && {
     id: botThreadId,
-    projectId: bot.home ? ProjectId.make("project:scratch") : projectId,
+    projectId: bot.home ? ProjectId.make("project:scratch") : sourceProject,
     modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-bot" },
     runtimeMode: input.runtimeModeCeiling,
     interactionMode: "default",
-    bot: { id: "bot-1", home: bot.home, revision: 1, projectId: bot.home ? null : projectId },
+    bot: { id: "bot-1", home: bot.home, revision: 1, projectId: bot.home ? null : sourceProject },
     providerInstanceId: ProviderInstanceId.make("codex"),
     activeRunId: bot.activeRun === false ? null : botRunId,
     pendingBackgroundTasks: [],
@@ -626,6 +628,7 @@ const launchFromBot = Effect.fn("test.launchFromBot")(function* (
     readonly projectId?: ProjectId;
     readonly scratch?: boolean;
     readonly clientRequestId?: string;
+    readonly message?: string;
     readonly attachments?: ReadonlyArray<Schema.Json>;
   },
 ) {
@@ -891,6 +894,69 @@ it.effect("a bot's Home asks which project rather than guessing", () =>
     });
     expect(launched).toHaveLength(0);
     expect(dispatched).toHaveLength(0);
+  }),
+);
+
+it.effect.each(["accept", "decline"] as const)(
+  "reviews a coding lead's launch into a different project (%s)",
+  (decision) =>
+    Effect.gen(function* () {
+      const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+      const dispatched: unknown[] = [];
+      const harness = clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        defaultRuntimeMode: "approval-required",
+        launched,
+        bot: {
+          home: false,
+          sourceProjectId: ProjectId.make("project:private"),
+          dispatched,
+          decision,
+        },
+      });
+      const request = { projectId: harness.projectId };
+      yield* launchFromBot(harness, request);
+      expect(harness.approvals).toEqual([expect.stringMatching(/App .*Fix the login bug/s)]);
+      if (decision === "decline") {
+        expect(launched).toHaveLength(0);
+        expect(dispatched).toHaveLength(0);
+        return;
+      }
+      expect(launched[0]).toMatchObject({
+        projectId: harness.projectId,
+        runtimeMode: "approval-required",
+        modelSelection: harness.modelSelection,
+        initialMessage: { text: "Fix the login bug", attachments: [] },
+      });
+      expect(launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
+      expect(dispatched[0]).toMatchObject({
+        parentThreadId: harness.botThreadId,
+        parentRunId: harness.botRunId,
+        targetThreadId: launched[0]?.threadId,
+        targetRunId: `run:${launched[0]?.threadId}`,
+      });
+      yield* launchFromBot(harness, request);
+      expect(harness.approvals).toHaveLength(1);
+      expect(launched[1]?.threadId).toBe(launched[0]?.threadId);
+      expect(dispatched[1]).toEqual(dispatched[0]);
+    }),
+);
+
+it.effect.each([true, false])("separates different tasks with the same title (Home %s)", (home) =>
+  Effect.gen(function* () {
+    const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+    const harness = clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched,
+      bot: { home, dispatched: [], sourceProjectId: ProjectId.make("source") },
+    });
+    const request = { projectId: harness.projectId, message: "Test both tracks" };
+    yield* launchFromBot(harness, request);
+    yield* launchFromBot(harness, { ...request, message: "Review the export path" });
+    yield* launchFromBot(harness, request);
+    expect(harness.approvals).toHaveLength(2);
+    expect(launched[1]?.threadId).not.toBe(launched[0]?.threadId);
+    expect(launched[2]?.threadId).toBe(launched[0]?.threadId);
   }),
 );
 

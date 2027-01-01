@@ -8,6 +8,7 @@ import {
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
+  type RunId,
 } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -25,7 +26,7 @@ import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
-import { homeCardCommandId, homeWorkerId } from "../../../bots/HomeHandoff.ts";
+import { homeCardCommandId, homeWorkerId, projectReviewKey } from "../../../bots/HomeHandoff.ts";
 import { BotService } from "../../../bots/BotService.ts";
 import { sameProjectFolders } from "../../../workspace/WorkspaceFolders.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
@@ -188,7 +189,7 @@ const defaultWorktreeStrategy = Effect.fn("mcp.defaultWorktreeStrategy")(functio
 /** A fixed-length id, so a long key fits in the scratch folder name derived from it. */
 const launchCommandId = Effect.fn("mcp.launchCommandId")(function* (
   namespace: string,
-  key: string,
+  key: string | readonly [RunId, object],
 ) {
   const crypto = yield* Digest.Digest;
   // @effect-diagnostics-next-line globalJsonInEffect:off - a JSON pair keeps the caller apart from the key.
@@ -252,15 +253,15 @@ const launchChanged = () =>
     message: "The project or its access changed during review. No thread was created.",
   });
 
-/** Home's run that a launch's card belongs to, found before anything is created. */
-const homeRun = Effect.fn("mcp.homeRun")(function* (
+/** Find the requesting run before creating anything. */
+const launchParentRun = Effect.fn("mcp.launchParentRun")(function* (
   threads: ThreadManagement.ThreadManagementService["Service"],
-  homeThreadId: ThreadId,
+  threadId: ThreadId,
 ) {
-  const home = yield* threads
-    .getThreadRecords(homeThreadId, ["runs"])
+  const source = yield* threads
+    .getThreadRecords(threadId, ["runs"])
     .pipe(Effect.mapError(unavailable));
-  const run = ThreadManagement.latestActiveRun(home);
+  const run = ThreadManagement.latestActiveRun(source);
   if (run?.rootNodeId == null)
     return yield* new OrchestratorMcpFailure({
       code: "parent_not_active",
@@ -269,13 +270,16 @@ const homeRun = Effect.fn("mcp.homeRun")(function* (
   return { id: run.id, rootNodeId: run.rootNodeId };
 });
 
-const approveHomeLaunch = Effect.fn("mcp.approveHomeLaunch")(function* (
+const approveProjectLaunch = Effect.fn("mcp.approveProjectLaunch")(function* (
   threads: ThreadManagement.ThreadManagementService["Service"],
   threadId: ThreadId,
-  card: Effect.Success<ReturnType<typeof homeRun>>,
+  card: Effect.Success<ReturnType<typeof launchParentRun>>,
+  destination: { projectId: ProjectId; threadId: ThreadId },
   prompt: string,
 ) {
-  const commandId = yield* newCommandId();
+  const commandId = CommandId.make(
+    projectReviewKey(destination.projectId, destination.threadId) + (yield* newCommandId()),
+  );
   const requestId = homeLaunchRequestId(commandId);
   const decision = yield* Effect.acquireUseRelease(
     threads
@@ -326,13 +330,13 @@ const approveHomeLaunch = Effect.fn("mcp.approveHomeLaunch")(function* (
     return yield* new OrchestratorMcpFailure({
       code: "invalid_request",
       message:
-        "The user did not approve this launch. No thread was created. Stay in Home and do not retry.",
+        "The user did not approve this launch. No thread was created. Stay in the current chat and do not retry.",
     });
-  const current = yield* homeRun(threads, threadId);
+  const current = yield* launchParentRun(threads, threadId);
   if (current.id !== card.id || current.rootNodeId !== card.rootNodeId)
     return yield* new OrchestratorMcpFailure({
       code: "parent_not_active",
-      message: "The Home run changed. No thread was created.",
+      message: "The requesting run changed. No thread was created.",
     });
 });
 
@@ -344,35 +348,45 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const context = yield* readCaller();
         const { caller } = context;
-        // A bot's Home chat starts work in one project it names, as if the user opened a new
-        // thread there: that project's defaults apply, and nothing from Home goes along.
-        const home = caller?.bot?.home === true ? caller : undefined;
+        // A bot can keep working inside its project. Leaving that scope requires one reviewed launch.
+        const source =
+          caller?.bot &&
+          (caller.bot.home ||
+            input.scratch ||
+            (input.projectId !== undefined && input.projectId !== caller.projectId))
+            ? caller
+            : undefined;
         if (
-          home !== undefined &&
+          source !== undefined &&
           (input.scratch === true ||
             input.projectId === undefined ||
-            input.projectId === home.projectId)
+            input.projectId === source.projectId)
         )
           return yield* new OrchestratorMcpFailure({
             code: "target_required",
             message:
-              "From a bot's Home chat, start work only in a project the user named: pass its projectId from t3_project_list. If the request fits no project or more than one, ask the user which project. No thread was created.",
+              "When asking another project to start work, use only a project the user named: pass its projectId from t3_project_list. If the request fits no project or more than one, ask the user which project. No thread was created.",
           });
-        const card = home === undefined ? undefined : yield* homeRun(context.threads, home.id);
-        // A retry with the same key replays the first launch: the ids derive
-        // from the caller and the key, and the launch service replays a
-        // command it already accepted. Home keys on its thread, which outlives
-        // a provider session, and on its run when the agent passed no key.
-        const requestKey =
-          input.clientRequestId ??
-          (home === undefined ? undefined : `run:${card?.id}:${input.projectId}:${input.title}`);
-        const commandId =
+        const card =
+          source === undefined ? undefined : yield* launchParentRun(context.threads, source.id);
+        const shell = (id: ThreadId) =>
+          context.threads.getThreadShell(id).pipe(Effect.mapError(unavailable));
+        const namespace = source === undefined ? scope.requestNamespace : `bot-home:${source.id}`;
+        // Without a caller key, only the same proposal in the same run is a retry.
+        const requestKey = input.clientRequestId ?? (card && ([card.id, input] as const));
+        let commandId =
           requestKey === undefined
             ? yield* newCommandId()
-            : yield* launchCommandId(
-                home === undefined ? scope.requestNamespace : `bot-home:${home.id}`,
-                requestKey,
-              );
+            : yield* launchCommandId(namespace, requestKey);
+        if (source?.bot?.home && card && input.clientRequestId === undefined) {
+          // Honor an accepted launch from a host that keyed only on the task title.
+          const previous = yield* launchCommandId(
+            namespace,
+            `run:${card.id}:${input.projectId}:${input.title}`,
+          );
+          if ((yield* shell(homeWorkerId(previous))) || (yield* shell(ThreadId.make(previous))))
+            commandId = previous;
+        }
         const messageId = MessageId.make(commandId);
         const attachments = input.attachments ?? [];
         if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
@@ -422,12 +436,10 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         // A retry of an accepted launch replays it: it keeps the model it started
         // with and skips the checks only a new launch needs, which the project
         // may no longer pass, such as a base branch deleted since.
-        const shell = (id: ThreadId) =>
-          context.threads.getThreadShell(id).pipe(Effect.mapError(unavailable));
         // Older Home launches used the command id as the thread id. Keep both ids on retry.
         const originalId = ThreadId.make(commandId);
-        const legacy = home ? yield* shell(originalId) : null;
-        const threadId = home && !legacy ? homeWorkerId(commandId) : originalId;
+        const legacy = source?.bot?.home ? yield* shell(originalId) : null;
+        const threadId = source && !legacy ? homeWorkerId(commandId) : originalId;
         const launched = requestKey === undefined ? null : (legacy ?? (yield* shell(threadId)));
         const launchedModel =
           launched === null || launched.deletedAt !== null ? undefined : launched.modelSelection;
@@ -479,11 +491,11 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               );
         }
         const projectSettings = replaying || !project ? undefined : yield* launchSettings(project);
-        // An outside caller or Home that names no workspace follows the new-threads-in-a-worktree
+        // An outside caller or bot handing off work that names no workspace follows the new-threads-in-a-worktree
         // default, as the composer does.
         const requestedStrategy =
           input.workspaceStrategy === undefined &&
-          (caller === undefined || home !== undefined) &&
+          (caller === undefined || source !== undefined) &&
           project !== undefined &&
           projectSettings !== undefined &&
           (projectSettings.defaultThreadEnvMode ??
@@ -517,14 +529,14 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           );
         // A caller outside a thread has nothing to inherit, so it starts with the
         // project's effective defaults, as the composer does. Its mode stays
-        // within the ceiling it was approved with. Home's model and modes belong
-        // to the bot, so its launches start the same way, capped at Home's mode.
+        // within the ceiling it was approved with. The source chat's model and modes belong
+        // to the bot, so its launches start the same way, capped at the caller's mode.
         const projectDefaults =
-          caller === undefined || home !== undefined ? projectSettings : undefined;
+          caller === undefined || source !== undefined ? projectSettings : undefined;
         const modelSelection =
           input.modelSelection ??
           launchedModel ??
-          (home === undefined ? caller?.modelSelection : undefined) ??
+          (source === undefined ? caller?.modelSelection : undefined) ??
           (projectDefaults
             ? resolveNewThreadModelSelection({
                 defaultSelection: projectDefaults.defaultModelSelection,
@@ -537,7 +549,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 now: DateTime.toEpochMillis(yield* DateTime.now),
               }).selection
             : null) ??
-          home?.modelSelection ??
+          source?.modelSelection ??
           undefined;
         if (modelSelection === undefined)
           return yield* new OrchestratorMcpFailure({
@@ -545,9 +557,9 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             message:
               "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
           });
-        // A project can require approval even when Home has full access.
+        // A project can require approval even when the source has full access.
         let startedRuntimeMode =
-          projectDefaults !== undefined && (home !== undefined || input.runtimeMode === undefined)
+          projectDefaults !== undefined && (source !== undefined || input.runtimeMode === undefined)
             ? yield* resolveRuntimeMode(runtimeMode, projectDefaults.defaultRuntimeMode).pipe(
                 Effect.orElseSucceed(() => runtimeMode),
               )
@@ -561,8 +573,8 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             supportedRuntimeModes: provider?.supportedRuntimeModes,
           });
         }
-        if (home && card && !replaying) {
-          if (!project || !projectSettings || !home.bot) return yield* unavailable();
+        if (source && card && !replaying) {
+          if (!project || !projectSettings || !source.bot) return yield* unavailable();
           if (
             project.archivedAt != null ||
             project.deletedAt != null ||
@@ -575,10 +587,11 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           const modelName = provider?.models.find((item) => item.slug === model)?.name;
           const label = (id: string, name?: string) =>
             name && name !== id ? `${name} (${id})` : id;
-          yield* approveHomeLaunch(
+          yield* approveProjectLaunch(
             context.threads,
-            home.id,
+            source.id,
             card,
+            { projectId, threadId },
             [
               `Start a thread in ${project.title} (${project.workspaceRoot})?`,
               `Access: ${startedRuntimeMode.replaceAll("-", " ")}. Provider: ${label(instanceId, provider?.displayName)}. Model: ${label(model, modelName)}.`,
@@ -600,7 +613,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           );
           const current = yield* launchProject(projectId);
           const currentSettings = yield* launchSettings(current);
-          const sender = yield* shell(home.id);
+          const sender = yield* shell(source.id);
           if (
             current.title !== project.title ||
             current.workspaceRoot !== project.workspaceRoot ||
@@ -614,17 +627,17 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             !sender ||
             sender.archivedAt != null ||
             sender.deletedAt != null ||
-            sender.projectId !== home.projectId ||
-            sender.bot?.id !== home.bot.id ||
-            sender.bot.home !== home.bot.home ||
-            sender.runtimeMode !== home.runtimeMode ||
-            sender.interactionMode !== home.interactionMode
+            sender.projectId !== source.projectId ||
+            sender.bot?.id !== source.bot.id ||
+            sender.bot.home !== source.bot.home ||
+            sender.runtimeMode !== source.runtimeMode ||
+            sender.interactionMode !== source.interactionMode
           )
             return yield* launchChanged();
           if (strategy?.type === "existing_worktree")
             yield* assertProjectWorktree(current.workspaceRoot, strategy.worktreePath);
           yield* (yield* BotService)
-            .requireRevision(home.bot, "work")
+            .requireRevision(source.bot, "work")
             .pipe(Effect.mapError(launchChanged));
         }
         const result = yield* ThreadMessageIntake.launchThread({
@@ -643,8 +656,8 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             : {
                 initialMessage: {
                   messageId,
-                  // The project agent never learns Home's id, so it cannot read that private chat.
-                  ...(caller === undefined || home !== undefined
+                  // A handoff never names the private source chat to the destination.
+                  ...(caller === undefined || source !== undefined
                     ? {}
                     : { senderThreadId: caller.id }),
                   text: input.message ?? "",
@@ -687,13 +700,13 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         );
         const thread = result.projection.thread;
         const run = result.projection.runs.find((run) => run.userMessageId === messageId);
-        // Home's card follows the thread. A retried launch records the same card again, a no-op.
-        if (home !== undefined && card !== undefined)
+        // The card follows the thread. A retried launch records the same card again, a no-op.
+        if (source !== undefined && card !== undefined)
           yield* context.threads
             .dispatch({
               type: "thread.created.record",
               commandId: homeCardCommandId(thread.id),
-              parentThreadId: home.id,
+              parentThreadId: source.id,
               parentRunId: card.id,
               parentNodeId: card.rootNodeId,
               targetThreadId: thread.id,
