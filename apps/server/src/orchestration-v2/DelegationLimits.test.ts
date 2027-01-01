@@ -1209,8 +1209,14 @@ it.effect(
       const sent = yield* chats.post(target, approved);
       assert.deepEqual(sent.reply, { type: "sent" });
       assert.deepEqual(yield* chats.post(target, approved), sent);
+      const otherDevice = { ...approved, id: "c2390b70-45af-41e8-9dfb-0d662e8ee841" };
+      assert.deepEqual(yield* chats.post(target, otherDevice), sent);
       retire = true;
-      const stale = chats.post(target, { ...message, id: "23f80d7c-8150-453f-b2f3-af1117d1a472" });
+      const stale = chats.post(target, {
+        ...message,
+        id: "23f80d7c-8150-453f-b2f3-af1117d1a472",
+        text: "Verify the subtitle boundary.",
+      });
       assert.equal((yield* Effect.flip(stale)).code, "disabled");
       assert.equal(delivered, 1);
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),

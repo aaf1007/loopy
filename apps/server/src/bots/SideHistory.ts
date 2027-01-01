@@ -47,6 +47,18 @@ export const make = Effect.gen(function* () {
   ) {
     const scope = assignmentChatKey(target);
     const exchange = { ...input, sentAt: DateTime.formatIso(yield* DateTime.now), reply: null };
+    // Devices mint different message IDs for the same live check. Claim the
+    // check and write its receipt atomically, scoped to this provider turn.
+    const guide =
+      !input.check && input.action === "guide" && input.turn
+        ? sql`json_extract(input_json, '$.action')='guide'
+            AND json_extract(input_json, '$.turn.runId')=${input.turn.runId}
+            AND json_extract(input_json, '$.turn.providerTurnId')=${input.turn.providerTurnId}
+            AND json_extract(input_json, '$.text')=${input.text}`
+        : undefined;
+    const claim = input.check
+      ? sql`json_extract(input_json, '$.check.runId')=${input.check.runId}`
+      : guide;
     const inserted =
       yield* sql`INSERT INTO assignment_chats (scope,parent_id,child_id,request_id,input_json)
       SELECT ${scope},${target.threadId},${target.childThreadId},${input.id},${yield* encode(exchange)}
@@ -55,10 +67,10 @@ export const make = Effect.gen(function* () {
         WHERE thread_id IN (${target.threadId},${target.childThreadId}) AND deleted_at IS NOT NULL
       )
       ${
-        input.check
+        claim
           ? sql`AND NOT EXISTS (
         SELECT 1 FROM assignment_chats WHERE scope=${scope}
-        AND json_extract(input_json, '$.check.runId')=${input.check.runId}
+        AND ${claim}
         AND (reply_json IS NULL OR json_extract(reply_json, '$.type') IN ('sent','interrupted'))
       )`
           : sql``
@@ -66,7 +78,8 @@ export const make = Effect.gen(function* () {
       ON CONFLICT(scope,request_id) DO NOTHING RETURNING sequence`;
     if (!inserted.length) {
       const [row] = yield* sql<Row>`SELECT input_json,reply_json FROM assignment_chats
-        WHERE scope=${scope} AND request_id=${input.id}`;
+        WHERE scope=${scope} AND (request_id=${input.id} ${guide ? sql`OR (${guide})` : sql``})
+        ORDER BY (request_id=${input.id}) DESC, sequence DESC LIMIT 1`;
       if (!row) return yield* conflict();
       const prior = yield* read(row);
       if (

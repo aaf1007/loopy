@@ -1,5 +1,12 @@
 import { assert, it } from "@effect/vitest";
-import { NodeId, ProjectId, RunId, ThreadId, type AssignmentChat } from "@t3tools/contracts";
+import {
+  NodeId,
+  ProjectId,
+  ProviderTurnId,
+  RunId,
+  ThreadId,
+  type AssignmentChat,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -61,6 +68,55 @@ it.effect(
       assert.strictEqual(
         (yield* b.finish(target, next.id, { type: "sent" }).pipe(Effect.flip)).code,
         "conflict",
+      );
+    }).pipe(Effect.provide(Sqlite.layerMemory)),
+);
+
+it.effect(
+  "takes the same live check once across devices but allows a different check or later turn",
+  () =>
+    Effect.gen(function* () {
+      const a = yield* History.make;
+      const b = yield* History.make;
+      const turn = { runId: RunId.make("worker"), providerTurnId: ProviderTurnId.make("first") };
+      const guide = { ...input, text: "Check another edge case", action: "guide" as const, turn };
+      const mobile = { ...guide, id: "41c3298e-618a-43d7-9f73-4d51fa7cfceb" };
+      const claims = yield* Effect.all([a.reserve(target, guide), b.reserve(target, mobile)], {
+        concurrency: 2,
+      });
+      assert.lengthOf(
+        claims.filter((c) => c.created),
+        1,
+      );
+      assert.deepEqual(claims[0].exchange, claims[1].exchange);
+      const received = claims[0].exchange;
+      const duplicate = received.id === guide.id ? mobile : guide;
+      const sent = yield* a.finish(target, received.id, { type: "sent" });
+      assert.deepEqual((yield* b.reserve(target, duplicate)).exchange, sent);
+      assert.lengthOf(yield* a.recent(target), 1);
+      assert.isTrue(
+        (yield* b.reserve(target, {
+          ...guide,
+          id: "5d8b75d3-1f1d-4736-83d7-61f504c25628",
+          text: "Verify hidden captions.",
+        })).created,
+      );
+      const later = {
+        ...guide,
+        id: "71224f03-0458-48cc-93d7-1a61fb5783be",
+        turn: { ...turn, providerTurnId: ProviderTurnId.make("second") },
+      };
+      assert.isTrue((yield* b.reserve(target, later)).created);
+      const restart = yield* History.make;
+      yield* restart.recover;
+      const uncertain = yield* restart.reserve(target, {
+        ...later,
+        id: "cbfe30c0-20d1-46fe-b3c6-9b25661552e3",
+      });
+      assert.isFalse(uncertain.created);
+      assert.deepEqual(uncertain.exchange.reply, { type: "interrupted" });
+      assert.isTrue(
+        (yield* b.reserve({ ...target, taskId: NodeId.make("sibling") }, guide)).created,
       );
     }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
