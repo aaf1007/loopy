@@ -88,14 +88,17 @@ export const openCodexGoogleApps = Effect.fn("openCodexGoogleApps")(function* (
       serverName: SERVER,
       detail: "toolsAndAuthOnly",
     });
-    const server = status.data.find((entry) => entry.name === SERVER);
+    const server = status.data.find(
+      (entry) => entry.name === SERVER && entry.authStatus !== "notLoggedIn",
+    );
     return { threadId: thread.id, available: server?.tools ?? {} };
   }).pipe(
     Effect.timeout(OPEN_TIMEOUT),
     Effect.mapError(() => "offline" as const),
   );
   const read: GoogleAppReader = Effect.fn("CodexGoogleApps.read")(function* (tool, input) {
-    if (!READS.has(tool) || !isReadOnly(tools.available[tool]?.annotations))
+    const listed = tools.available[tool];
+    if (!READS.has(tool) || listed?.name !== tool || !isReadOnly(listed.annotations))
       return yield* Effect.fail("denied" as const);
     const reply = yield* client
       .request("mcpServer/tool/call", {

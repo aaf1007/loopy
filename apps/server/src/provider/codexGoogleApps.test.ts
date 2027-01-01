@@ -41,7 +41,11 @@ const thread = {
     turns: [],
   },
 };
-const opening = (tools: Record<string, unknown>, servers: Record<string, unknown> = {}) => [
+const opening = (
+  tools: Record<string, unknown>,
+  servers: Record<string, unknown> = {},
+  authStatus: "oAuth" | "notLoggedIn" | null = "oAuth",
+) => [
   sent(1, "config/read", { includeLayers: false }),
   received({ id: 1, result: { config: { mcp_servers: servers }, origins: {} } }),
   sent(2, "thread/start", {
@@ -68,9 +72,9 @@ const opening = (tools: Record<string, unknown>, servers: Record<string, unknown
   received({
     id: 3,
     result: {
-      data: [
-        { name: "codex_apps", authStatus: "oAuth", tools, resources: [], resourceTemplates: [] },
-      ],
+      data: !authStatus
+        ? []
+        : [{ name: "codex_apps", authStatus, tools, resources: [], resourceTemplates: [] }],
     },
   }),
 ];
@@ -125,7 +129,12 @@ it.effect("reads on a throwaway thread with other MCP servers off and refuses ap
 it.effect("never sends a call the host did not list as a read", () =>
   Effect.gen(function* () {
     const read = yield* open;
-    for (const name of ["gmail.search_emails", "gmail.get_profile", "gmail.send_email"] as const)
+    for (const name of [
+      "gmail.search_emails",
+      "gmail.get_profile",
+      "google_calendar.get_profile",
+      "gmail.send_email",
+    ] as const)
       // @ts-expect-error A caller outside the types must be refused too.
       assert.strictEqual(yield* read(name, {}).pipe(Effect.asVoid, Effect.flip), "denied");
   }).pipe(
@@ -133,6 +142,7 @@ it.effect("never sends a call the host did not list as a read", () =>
       opening({
         "gmail.search_emails": tool("gmail.search_emails", { ...readOnly, destructiveHint: true }),
         "gmail.get_profile": tool("gmail.get_profile", undefined),
+        "google_calendar.get_profile": tool("gmail.get_profile", readOnly),
         "gmail.send_email": tool("gmail.send_email", readOnly),
       }),
     ),
@@ -142,6 +152,7 @@ it.effect("never sends a call the host did not list as a read", () =>
 it.effect.each([
   ["HTTP 429 for maya@example.invalid", "limited"],
   ["Gmail returned 401 for maya@example.invalid", "denied"],
+  ["The account token expired for maya@example.invalid", "denied"],
   ["Something broke reading maya@example.invalid", "offline"],
 ] as const)("reduces the failure %s to a category", ([text, issue]) =>
   Effect.gen(function* () {
@@ -164,6 +175,30 @@ const writer = (name: string) => ({
     properties: { from_address: {}, to: {}, subject: {}, payload: {} },
   },
 });
+it.effect.each(["notLoggedIn", null] as const)(
+  "does not offer reads or writes when the app status is %s",
+  (authStatus) =>
+    Effect.gen(function* () {
+      const read = yield* open;
+      assert.isUndefined(read.mail);
+      for (const name of ["gmail.get_profile", "google_calendar.search_events"] as const)
+        assert.strictEqual(yield* read(name, {}).pipe(Effect.asVoid, Effect.flip), "denied");
+    }).pipe(
+      replay(
+        opening(
+          {
+            "gmail.get_profile": tool("gmail.get_profile", readOnly),
+            "google_calendar.search_events": tool("google_calendar.search_events", readOnly),
+            "gmail.send_email": writer("gmail.send_email"),
+            "gmail.create_draft": writer("gmail.create_draft"),
+          },
+          {},
+          authStatus,
+        ),
+      ),
+    ),
+);
+
 const message = {
   from: "maya@example.invalid",
   to: "tom+review@example.invalid",
