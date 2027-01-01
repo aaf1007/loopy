@@ -6,6 +6,7 @@ import {
 import {
   NodeId,
   ProviderDriverKind,
+  ProjectId,
   RunId,
   ThreadId,
   type OrchestrationV2SubagentWorkflow,
@@ -30,6 +31,52 @@ const base = {
 };
 
 describe("resolveSubagentRowPresentation", () => {
+  const stopped = {
+    ...base,
+    title: "Write a regression test",
+    status: "interrupted" as const,
+    botAssignment: {
+      lead: { id: "bolt", revision: 3 },
+      member: { id: "bolt-scout", revision: 1, name: "Scout", role: "Tester" },
+      projectId: ProjectId.make("cue"),
+      sourceRevision: "a".repeat(40),
+      automatic: true,
+    },
+    botPause: {
+      runId: RunId.make("paused"),
+      worktreePath: "/work/Cue",
+      branch: "captions",
+      runtimeMode: "approval-required" as const,
+      interactionMode: "default" as const,
+    },
+  };
+
+  it("names the assigned teammate and distinguishes a stopped worker from a lost run", () => {
+    expect(resolveSubagentRowPresentation(stopped)).toMatchObject({
+      title: "Scout · Write a regression test",
+      assignmentTitle: "Write a regression test",
+      statusLabel: "Stopped",
+      tone: "stopped",
+      live: false,
+    });
+    expect(resolveSubagentRowPresentation({ ...base, status: "interrupted" }).statusLabel).toBe(
+      "Interrupted",
+    );
+  });
+
+  it("never substitutes an old result or progress after assignment access changes", () => {
+    const row = resolveSubagentRowPresentation({
+      ...stopped,
+      result: "Private report",
+      progress: "Private progress",
+      botResultBlocked: "access",
+    });
+    expect(row.statusLabel).toBe("Unavailable");
+    expect(row.detail).toContain("Result hidden");
+    expect(row.detail).not.toContain("Private");
+    expect(row.live).toBe(false);
+  });
+
   it("leads with progress while the agent is working", () => {
     const row = resolveSubagentRowPresentation({
       ...base,

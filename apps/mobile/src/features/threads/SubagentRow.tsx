@@ -26,6 +26,7 @@ import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIco
 import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig, useProject, useThreadShell } from "../../state/entities";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
+import { MobileAssignmentAvatar } from "./MobileBots";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 
 type SubagentRowSubagent = Pick<
@@ -46,6 +47,9 @@ type SubagentRowSubagent = Pick<
   | "progress"
   | "result"
   | "remoteChild"
+  | "botAssignment"
+  | "botPause"
+  | "botResultBlocked"
 >;
 
 const REVIEW_TONE_CLASS: Record<ImplementationReviewTone, string> = {
@@ -60,6 +64,7 @@ export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: SubagentRowSubagent;
   readonly elapsed: ReactNode;
+  readonly inChat?: boolean;
   /** The task runs in a linked environment this app is connected to. */
   readonly canOpenRemote?: boolean;
 }) {
@@ -69,12 +74,22 @@ export function SubagentRow(props: {
     props.canOpenRemote,
     messages,
   );
-  const detail = subagentCardDetail(presentation.detail);
+  const compact = props.inChat && !!props.subagent.botAssignment?.member;
+  const detail =
+    !compact || props.subagent.botResultBlocked ? subagentCardDetail(presentation.detail) : null;
   const modelNote = delegatedTaskModelNote(props.subagent, messages);
+  const dot = <SubagentStatusDot tone={presentation.tone} placement="sheet" />;
+  const assignment = props.subagent.botAssignment;
   return (
     <View className="flex-row gap-3">
       <View className="h-5 justify-center">
-        <SubagentStatusDot tone={presentation.tone} placement="sheet" />
+        {assignment?.member ? (
+          <MobileAssignmentAvatar environmentId={props.environmentId} assignment={assignment}>
+            {dot}
+          </MobileAssignmentAvatar>
+        ) : (
+          dot
+        )}
       </View>
       <View className="min-w-0 flex-1 gap-1">
         <View className="min-h-5 flex-row items-center gap-2">
@@ -83,7 +98,7 @@ export function SubagentRow(props: {
               numberOfLines={1}
               className="min-w-0 shrink font-t3-medium text-sm text-foreground"
             >
-              {presentation.title}
+              {assignment?.member?.name ?? presentation.title}
             </Text>
             <Text
               accessibilityElementsHidden
@@ -110,16 +125,25 @@ export function SubagentRow(props: {
           </View>
           {props.elapsed}
           {presentation.canOpenThread ? (
-            <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-subtle" />
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-subtle" />
+            </View>
           ) : null}
         </View>
-        <SubagentMetadata environmentId={props.environmentId} subagent={props.subagent} />
-        {modelNote ? (
+        {presentation.assignmentTitle ? (
+          <Text numberOfLines={2} className="text-xs text-foreground-muted">
+            {presentation.assignmentTitle}
+          </Text>
+        ) : null}
+        {!compact && (
+          <SubagentMetadata environmentId={props.environmentId} subagent={props.subagent} />
+        )}
+        {modelNote && !compact ? (
           <Text numberOfLines={3} className="text-xs text-foreground-muted">
             {modelNote}
           </Text>
         ) : null}
-        {props.subagent.review ? (
+        {props.subagent.review && !props.subagent.botResultBlocked ? (
           <Text
             numberOfLines={1}
             className={cn(

@@ -3,11 +3,13 @@ import { botCharacter, mascotLayers } from "@t3tools/client-runtime/bot-mascots"
 import {
   AuthOrchestrationOperateScope,
   supportsBotConnectors,
+  type BotAssignment,
   type BotSelection,
   type BotSummary,
   type EnvironmentId,
   type ProjectId,
 } from "@t3tools/contracts";
+import type { ReactNode } from "react";
 import { useGT } from "gt-react-native";
 import { Image, Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -87,6 +89,25 @@ export function MobileBotAvatar({ bot, size }: { bot: BotSummary; size: number }
         />
       )}
     </View>
+  );
+}
+
+export function MobileAssignmentAvatar(props: {
+  environmentId: EnvironmentId;
+  assignment: BotAssignment;
+  children: ReactNode;
+}) {
+  const { member, lead } = props.assignment;
+  const bot = useMobileChatBot(
+    props.environmentId,
+    member && { id: member.id, leadId: lead.id, home: false },
+  );
+  return bot?.enabled && bot.revision === member?.revision ? (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <MobileBotAvatar bot={bot} size={22} />
+    </View>
+  ) : (
+    props.children
   );
 }
 

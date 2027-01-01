@@ -28,6 +28,7 @@ export type SubagentRowTone = "working" | "completed" | "failed" | "stopped";
 export interface SubagentRowPresentation {
   readonly title: string;
   readonly detail: string | null;
+  readonly assignmentTitle: string | null;
   readonly statusLabel: string;
   readonly tone: SubagentRowTone;
   readonly live: boolean;
@@ -117,18 +118,37 @@ function rowStatusLabel(
 export function resolveSubagentRowPresentation(
   subagent: Pick<
     OrchestrationV2Subagent,
-    "title" | "prompt" | "status" | "progress" | "result" | "childThreadId" | "remoteChild"
+    | "title"
+    | "prompt"
+    | "status"
+    | "progress"
+    | "result"
+    | "childThreadId"
+    | "remoteChild"
+    | "botPause"
+    | "botResultBlocked"
+    | "botAssignment"
   >,
   canOpenRemote = false,
   resolve: MessageResolver = m,
 ): SubagentRowPresentation {
-  const live = isActiveSubagentStatus(subagent.status);
+  const member = subagent.botAssignment?.member?.name;
+  const blocked = subagent.botResultBlocked === "access";
+  const title = rowTitle(subagent, resolve);
+  const stopped = !!subagent.botPause;
   return {
-    title: rowTitle(subagent, resolve),
-    detail: subagentDetailPreview(subagent),
-    statusLabel: rowStatusLabel(subagent.status, resolve),
-    tone: rowTone(subagent.status),
-    live,
+    title: member && title !== member ? `${member} · ${title}` : title,
+    assignmentTitle: member && title !== member ? title : null,
+    detail: blocked
+      ? resolve(msg("Result hidden. Bot or project access changed. Start a new request if needed."))
+      : subagentDetailPreview(subagent),
+    statusLabel: blocked
+      ? resolve(msg("Unavailable"))
+      : stopped
+        ? resolve(msg("Stopped"))
+        : rowStatusLabel(subagent.status, resolve),
+    tone: blocked ? "failed" : stopped ? "stopped" : rowTone(subagent.status),
+    live: !blocked && !stopped && isActiveSubagentStatus(subagent.status),
     canOpenThread:
       subagent.childThreadId !== null || (subagent.remoteChild !== undefined && canOpenRemote),
     runsOn: subagent.remoteChild?.label ?? null,

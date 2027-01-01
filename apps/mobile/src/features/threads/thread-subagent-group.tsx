@@ -25,6 +25,7 @@ import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails } from "../../state/threads";
 import { subagentCardElapsed } from "./subagent-card-presentation";
 import { useServerConfigs } from "../../state/entities";
+import { MobileAssignmentAvatar } from "./MobileBots";
 import { SubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { subagentThreadTarget } from "./threadAgentsPresentation";
@@ -130,8 +131,11 @@ export function ThreadSubagentGroup(props: {
       status: live?.status ?? item.status,
       startedAt: live?.startedAt ?? item.startedAt,
       completedAt: live?.completedAt ?? item.completedAt,
-      result: live?.result ?? item.result,
-      progress: live?.progress ?? item.progress,
+      ...(live?.botAssignment && { botAssignment: live.botAssignment }),
+      botResultBlocked: live?.botResultBlocked,
+      botPause: live?.botPause,
+      result: live ? live.result : item.result,
+      progress: live ? live.progress : item.progress,
       model: live?.model ?? null,
       modelSelection: live?.modelSelection,
     };
@@ -161,11 +165,27 @@ export function ThreadSubagentGroup(props: {
           className="min-h-14 flex-row items-center gap-3 rounded-lg py-2 active:bg-subtle"
         >
           <View className="flex-row items-center">
-            {agents.slice(0, 3).map((agent, index) => (
-              <View key={agent.item.id} style={{ marginLeft: index === 0 ? 0 : -7 }}>
-                <SubagentAvatar item={agent.item} config={configOf(agent.item)} />
-              </View>
-            ))}
+            {agents.slice(0, 3).map((agent, index) => {
+              const provider = <SubagentAvatar item={agent.item} config={configOf(agent.item)} />;
+              const assignment = agent.botAssignment;
+              return (
+                <View
+                  key={agent.item.id}
+                  style={{ marginLeft: index === 0 ? 0 : assignment ? -3 : -7 }}
+                >
+                  {assignment?.member ? (
+                    <MobileAssignmentAvatar
+                      environmentId={props.environmentId}
+                      assignment={assignment}
+                    >
+                      {provider}
+                    </MobileAssignmentAvatar>
+                  ) : (
+                    provider
+                  )}
+                </View>
+              );
+            })}
             {agents.length > 3 ? (
               <View className="-ml-2 h-7 w-7 items-center justify-center rounded-full border border-border bg-card">
                 <Text className="text-2xs text-foreground-muted">+{agents.length - 3}</Text>
@@ -254,6 +274,7 @@ export function ThreadSubagentGroup(props: {
                 className="rounded-lg px-3 py-3 active:bg-subtle"
               >
                 <SubagentRow
+                  inChat
                   environmentId={props.environmentId}
                   subagent={agent}
                   canOpenRemote={target !== null}
