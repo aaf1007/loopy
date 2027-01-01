@@ -244,6 +244,7 @@ export function RepairCard({
   return (
     <section
       aria-label={gt("Project repair")}
+      data-repair-approval={(proposed && !expired) || undefined}
       className={cn(
         "grid min-w-0 gap-2 text-sm wrap-anywhere",
         !here &&
@@ -388,10 +389,7 @@ export function RepairCard({
           )}
         </div>
       </details>
-      <div
-        className="flex flex-wrap items-center gap-1.5"
-        data-repair-approval={(proposed && !expired) || undefined}
-      >
+      <div className="flex flex-wrap items-center gap-1.5">
         {proposed && !expired && (
           <Button
             size="pill"

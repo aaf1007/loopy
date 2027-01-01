@@ -624,8 +624,15 @@ html:root [data-messenger="shell"] [data-app-sidebar] > [data-slot="sidebar-inne
   [data-timeline-end-gap] {
     height: 5px;
   }
+  [data-brief-preview] > :has(> [data-repair-approval]) + .team-calls {
+    margin-block-start: 16px;
+  }
   @media (height <= 560px) {
     [data-brief-preview="mail"] {
+      [data-repair-approval] {
+        row-gap: 4px;
+        padding-block: 12px;
+      }
       [data-chat-stamp] {
         padding-block: 8px 12px;
       }

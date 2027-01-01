@@ -2817,6 +2817,10 @@ it("previews only the granted starter, forgets it on revocation and preserves th
   await vi.waitFor(() => {
     const gap = shell.getBoundingClientRect().top - card.element().getBoundingClientRect().bottom;
     expect(gap).toBeGreaterThanOrEqual(12);
+    const actions = exact("Draft a reply").element().getBoundingClientRect();
+    expect(actions.top).toBeGreaterThanOrEqual(shell.getBoundingClientRect().top);
+    const header = inbox.element().querySelector("[data-chat-stamp]")!.getBoundingClientRect();
+    expect(card.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(header.bottom);
   });
   await page.viewport(1160, 790);
   await exact("Approve once").click();
