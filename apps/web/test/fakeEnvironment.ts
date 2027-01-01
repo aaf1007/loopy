@@ -129,6 +129,7 @@ const makeServerConfig = (
     botDelegationPolicy?: boolean;
     botSideChats?: boolean;
     botTeamRequests?: boolean;
+    botResearch?: boolean;
     botTeamQuestions?: boolean;
     botTeamReplies?: boolean;
     botReviewedMail?: boolean;
@@ -164,6 +165,7 @@ const makeServerConfig = (
         botDelegationPolicy: capabilities.botDelegationPolicy ?? false,
         botSideChats: capabilities.botSideChats ?? false,
         botTeamRequests: capabilities.botTeamRequests ?? false,
+        botResearch: capabilities.botResearch ?? false,
         botTeamQuestions: capabilities.botTeamQuestions ?? false,
         botTeamReplies: capabilities.botTeamReplies ?? false,
         botReviewedMail: capabilities.botReviewedMail ?? false,
@@ -720,6 +722,7 @@ export function installFakeEnvironment(
     readonly botDelegationPolicy?: boolean;
     readonly botSideChats?: boolean;
     readonly botTeamRequests?: boolean;
+    readonly botResearch?: boolean;
     readonly botTeamQuestions?: boolean;
     readonly botTeamReplies?: boolean;
     readonly botReviewedMail?: boolean;
@@ -770,6 +773,7 @@ export function installFakeEnvironment(
       botDelegationPolicy: options?.botDelegationPolicy === true,
       botSideChats: options?.botSideChats === true,
       botTeamRequests: options?.botTeamRequests === true,
+      botResearch: options?.botResearch === true,
       botTeamQuestions: options?.botTeamQuestions === true,
       botTeamReplies: options?.botTeamReplies === true,
       botReviewedMail: options?.botReviewedMail === true,

@@ -16,7 +16,11 @@ function revisit(job: TeamJob, memberId?: string) {
       const file = job.plan.members.find((m) => m.id === brief.member.id)?.file;
       return file ? { ...brief, file } : brief;
     });
-  return { projectId: job.request.projectId, briefs };
+  return {
+    projectId: job.request.projectId,
+    briefs,
+    ...(job.request.research && { research: job.request.research }),
+  };
 }
 
 export function TeamRow({
@@ -120,6 +124,7 @@ export function TeamRow({
           home={item.request.threadId === null}
           draft={item.request.draft}
           members={activeTeam(data?.teammates, lead.id)}
+          research={!!item.request.research}
           revisit={revisit(item, again.memberId)}
           projectId={item.request.projectId}
           projectName={item.plan.projectTitle ?? undefined}

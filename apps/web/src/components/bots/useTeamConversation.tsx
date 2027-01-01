@@ -85,27 +85,30 @@ export function useTeamConversation({
   );
   const { stop } = useStopTeam(environmentId, working);
   const members = lead?.enabled && ready ? activeTeam(teammates, lead.id) : [];
-  const [open, setOpen] = useState<string | null>(null);
-  const key =
-    members.length && lead && !busy && !working
-      ? JSON.stringify([
-          environmentId,
-          input,
-          projectId,
-          lead.workRevision ?? lead.revision,
-          members.map((m) => [m.id, m.workRevision ?? m.revision]),
-        ])
+  const [open, setOpen] = useState<{ key: string; research: boolean } | null>(null);
+  const canStart = lead?.enabled && ready && !busy && !working;
+  const scope = canStart
+    ? [environmentId, input, projectId, lead.workRevision ?? lead.revision]
+    : null;
+  const teamKey =
+    scope && members.length
+      ? JSON.stringify([scope, members.map((m) => [m.id, m.workRevision ?? m.revision])])
       : null;
-  if (open && key !== open) setOpen(null);
-  const ask = key ? () => setOpen(key) : undefined;
+  const researchKey = scope && input?.includeResearch ? JSON.stringify(scope) : null;
+  const key = open?.research ? researchKey : teamKey;
+  if (open && open.key !== key) setOpen(null);
+  const ask = teamKey ? () => setOpen({ key: teamKey, research: false }) : undefined;
+  const research = researchKey ? () => setOpen({ key: researchKey, research: true }) : undefined;
   return {
     items,
     stop: working && !busy ? stop : undefined,
     ask,
+    research,
     button: members.length ? { ask } : undefined,
     dialog:
-      open && key === open && lead ? (
+      open && key === open.key && lead ? (
         <TeamRequestDialog
+          research={open.research}
           parent={parent}
           lead={lead}
           home={home}

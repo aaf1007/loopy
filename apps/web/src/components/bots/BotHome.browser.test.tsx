@@ -7836,3 +7836,49 @@ it.each([true, false])(
     expect(isThreadSubscribed(home.id)).toBe(false);
   },
 );
+
+it("opens private research from an empty Home without a team or a turn and keeps the chat draft", async () => {
+  const lead = { ...scout(null), kind: "bot" as const };
+  using _environment = installFakeEnvironment([], {
+    bots: { bots: [lead], connectors: [] },
+    botProjectChats: true,
+    botResearch: true,
+    botTeamRequests: true,
+  });
+  const reads: unknown[] = [];
+  using _feed = answerRpc(WS_METHODS.botsTeamFeed, (input) => {
+    reads.push(input);
+    return Stream.make([]);
+  });
+  const store = useComposerDraftStore.getState();
+  using _restore = { [Symbol.dispose]: () => useComposerDraftStore.setState(store, true) };
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  const id = DraftId.make("private-research");
+  store.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, SCRATCH_PROJECT_ID), id, {
+    threadId: ThreadId.make("private-research-draft"),
+    bot: { id: BOT_ID, home: true },
+  });
+  const path = `/draft/${id}`;
+  await using app = await renderApp(path);
+  const prompt = page.getByTestId("composer-editor");
+  const starter = page.getByRole("button", { name: "Help me research something" });
+  const form = page.getByRole("dialog", { name: "Research" });
+  await starter.click();
+  await expect.element(form.getByRole("textbox", { name: "Question" })).toBeVisible();
+  await expect.element(form.getByRole("button", { name: "Preview" })).toBeDisabled();
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(form).not.toBeInTheDocument();
+  expect(dispatchedCommands()).toHaveLength(0);
+  await prompt.click();
+  await userEvent.keyboard("Only for the main chat");
+  await revealHomeTools();
+  await page.getByRole("menuitem", { name: "Routine" }).click();
+  await page.getByRole("menuitem", { name: "Research" }).click();
+  await expect.element(form.getByRole("textbox", { name: "Question" })).toHaveValue("");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(form).not.toBeInTheDocument();
+  await expect.element(prompt).toHaveTextContent("Only for the main chat");
+  expect(reads).toContainEqual({ leadId: lead.id, threadId: null, includeResearch: true });
+  expect(app.router.state.location.pathname).toBe(path);
+  expect(dispatchedCommands()).toHaveLength(0);
+});

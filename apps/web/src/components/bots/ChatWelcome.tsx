@@ -15,6 +15,7 @@ type Props = {
   bot: BotSummary;
   directory: BotDirectory;
   ask: (() => void) | undefined;
+  onResearch: (() => void) | null | undefined;
   reviewInInbox: ComponentProps<typeof LeadActions>["reviewInInbox"];
   receipt: ReactNode;
   start: (text: string) => void;
@@ -56,6 +57,7 @@ function Welcome({
   bot,
   directory,
   ask,
+  onResearch,
   start,
   reviewInInbox,
   receipt,
@@ -134,7 +136,9 @@ function Welcome({
       ? [{ label: gt("What’s on my calendar?"), choose: () => void check(calendar) }]
       : []),
     { label: plan, choose: () => start(plan) },
-    ...(!inbox ? [{ label: research, choose: () => start(research) }] : []),
+    ...(!inbox
+      ? [{ label: research, choose: onResearch === undefined ? () => start(research) : onResearch }]
+      : []),
     {
       label: gt("Start a coding project"),
       choose: () => startCodingProject(environmentId, directory),
@@ -158,7 +162,8 @@ function Welcome({
             type="button"
             className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 px-1.25 py-1.5 text-start hover:bg-(--chat-hover)"
             key={label}
-            onClick={choose}
+            disabled={!choose}
+            onClick={choose ?? undefined}
           >
             <span
               className="grid size-5.5 shrink-0 place-items-center bg-(--chat-hover) text-xs text-(--chat-sub)"

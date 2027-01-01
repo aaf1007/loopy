@@ -7,10 +7,12 @@ export function ResearchReceipt({
   job,
   stop,
   pending,
+  retry,
 }: {
   job: TeamJob;
   stop: () => void;
   pending: boolean;
+  retry: () => void;
 }) {
   const gt = useGT();
   const study = researchResult(job);
@@ -74,6 +76,11 @@ export function ResearchReceipt({
             ))}
           </div>
         </details>
+        {!active && phase !== "completed" && (
+          <button type="button" className="team-work-fold" onClick={() => retry()}>
+            {gt("Review request")}
+          </button>
+        )}
         {active && (
           <button
             type="button"

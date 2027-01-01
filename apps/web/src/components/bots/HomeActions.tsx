@@ -1,6 +1,12 @@
 import { AuthOrchestrationReadScope, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { AlarmClockIcon, ListChecksIcon, WrenchIcon, type LucideIcon } from "lucide-react";
+import {
+  BookOpenIcon,
+  AlarmClockIcon,
+  ListChecksIcon,
+  WrenchIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useRef } from "react";
 import { useEnvironment } from "~/state/environments";
 import { useEnvironmentScope } from "~/state/session";
@@ -17,11 +23,13 @@ export function HomeActions({
   botId,
   threadId,
   menu,
+  research,
 }: {
   environmentId: EnvironmentId;
   botId: string;
   threadId: ThreadId;
   menu: boolean;
+  research?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const popup = useRef<HTMLDivElement>(null);
@@ -30,7 +38,7 @@ export function HomeActions({
   const canRepair = useCanRepair(environmentId);
   const brief = useEnvironment(environmentId)?.serverConfig?.environment.capabilities.botBrief;
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
-  if (!canRead || (!canWatch && !canRepair && !brief)) return null;
+  if (!canRead || (!canWatch && !canRepair && !brief && !research)) return null;
 
   function action(label: string, Icon: LucideIcon, run: () => void) {
     return menu ? (
@@ -51,6 +59,7 @@ export function HomeActions({
           requestFix(null);
           openBrief({ environmentId, botId });
         })}
+      {research && action(gt("Research"), BookOpenIcon, research)}
       {weekday &&
         action(gt("Morning brief"), AlarmClockIcon, () =>
           openBotPanel({ environmentId, botId, weekday: true }),

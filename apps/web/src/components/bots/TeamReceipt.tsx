@@ -28,7 +28,8 @@ export function TeamReceipt({
   const [expanded, setExpanded] = useState<boolean>();
   const [scope, setScope] = useState(false);
   const locale = useLocale();
-  if (request.research) return <ResearchReceipt job={job} stop={stop} pending={pending} />;
+  if (request.research)
+    return <ResearchReceipt job={job} stop={stop} pending={pending} retry={retry} />;
   const roster = plan.members.map((member) => ({
     member,
     avatar:

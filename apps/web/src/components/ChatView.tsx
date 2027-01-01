@@ -4494,6 +4494,11 @@ export default function ChatView(props: ChatViewProps) {
                               )
                             }
                             ask={team.ask}
+                            onResearch={
+                              serverConfig?.environment.capabilities.botResearch
+                                ? (team.research ?? null)
+                                : undefined
+                            }
                           />
                         ) : messengerAgent && activeProject ? (
                           <BotHomeHeading
@@ -4599,6 +4604,7 @@ export default function ChatView(props: ChatViewProps) {
                                             : checkoutBranch,
                                         personal: personalChat,
                                         ...(team.ask && { askTeam: team.ask }),
+                                        ...(team.research && { research: team.research }),
                                         botId: botSelection?.id,
                                         ...(messengerAgent &&
                                           offerReview && { review: openLatestReview }),

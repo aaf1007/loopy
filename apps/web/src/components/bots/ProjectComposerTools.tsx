@@ -47,6 +47,7 @@ export interface ProjectComposerContext {
   botId: string | undefined;
   offerFix: boolean;
   askTeam?: () => void;
+  research?: () => void;
   continueFresh?: () => void;
   review?: () => void;
   hasAssignments?: boolean;
@@ -208,7 +209,13 @@ export function ProjectComposerTools({
                 <PlugIcon />
                 {gt("Connect apps")}
               </MenuItem>
-              <HomeActions environmentId={environmentId} threadId={threadId} botId={lead.id} menu />
+              <HomeActions
+                environmentId={environmentId}
+                threadId={threadId}
+                botId={lead.id}
+                research={project.research}
+                menu
+              />
             </>
           )}
           {bot && project.continueFresh && (
