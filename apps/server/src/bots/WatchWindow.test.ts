@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Store from "./ProjectWatchStore.ts";
+import { nextReportAt } from "./MorningWindows.ts";
 import { record } from "./watch.testkit.ts";
 import { endsAt, makeWindow, nextStep } from "./WatchWindow.ts";
 
@@ -128,4 +129,27 @@ it("an unconfirmed preview expires before an activated assignment", () => {
   assert.strictEqual(endsAt(pending), DateTime.toEpochMillis(atDeadline));
   assert.deepEqual(nextStep({ ...record, plan: pending }, atDeadline), { type: "expire" });
   assert.strictEqual(endsAt(plan), Date.parse(plan.expiresAt));
+});
+
+it("keeps the 8 AM report on host time across both clock changes and long sleeps", () => {
+  const active = {
+    ...plan,
+    state: "active" as const,
+    activeSince: "2026-03-01T00:00:00Z",
+    expiresAt: "2026-12-31T00:00:00Z",
+  };
+  for (const [instant, expected] of [
+    ["2026-03-07T17:00:00Z", "2026-03-08T15:00:00.000Z"],
+    ["2026-10-31T17:00:00Z", "2026-11-01T16:00:00.000Z"],
+  ] as const) {
+    const at = DateTime.makeUnsafe(instant);
+    const day = instant.slice(0, 10);
+    assert.strictEqual(nextReportAt(active, at, day), expected);
+    assert.strictEqual(nextReportAt({ ...active, activeSince: instant }, at), expected);
+    assert.isUndefined(nextReportAt({ ...active, expiresAt: expected }, at, day));
+    assert.isUndefined(nextReportAt(active, at, "2026-12-28"));
+  }
+  const woke = DateTime.makeUnsafe("2026-03-09T23:45:00Z");
+  assert.strictEqual(nextReportAt(active, woke, "2026-03-05"), "2026-03-09T15:00:00.000Z");
+  assert.isUndefined(nextReportAt({ ...active, state: "paused" }, woke));
 });

@@ -27,6 +27,7 @@ import type * as Checks from "./ProjectChecks.ts";
 import { denied } from "./checkout/FixAuthority.ts";
 import { conflict } from "./checkout/FixStore.ts";
 import * as Store from "./ProjectWatchStore.ts";
+import { nextReportAt as scheduledReport } from "./MorningWindows.ts";
 import { hostOffsets } from "./HostTimes.ts";
 import { endsAt, makeWindow, nextStep } from "./WatchWindow.ts";
 
@@ -172,13 +173,23 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
     const { plan, report } = record;
     const reason = yield* ended(plan);
     if (reason) return { kind: "ended", id: plan.id, revision: plan.revision, reason };
+    const nextReportAt = scheduledReport(
+      plan,
+      yield* DateTime.now,
+      record.slot?.phase === "delivered" ? record.slot.day : undefined,
+    );
     const offsets = hostOffsets(plan.timeZone, [
+      nextReportAt,
       plan.reviewUntil,
       plan.expiresAt,
       report?.deliveredAt,
       typeof report?.file === "object" ? report.file.checkedAt : null,
     ]);
-    return { kind: "watch", plan: { ...plan, hostOffsetsMs: offsets }, report };
+    return {
+      kind: "watch",
+      plan: { ...plan, ...(nextReportAt && { nextReportAt }), hostOffsetsMs: offsets },
+      report,
+    };
   });
   const feed = (owner: FixLocation) => store.observe(owner).pipe(Stream.mapEffect(snapshot));
   const reconcile = Effect.fn("ProjectWatches.reconcile")(function* (record: Store.WatchRecord) {

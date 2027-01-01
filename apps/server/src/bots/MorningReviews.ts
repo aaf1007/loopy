@@ -345,9 +345,11 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
     updates.stream(key(owner), get(owner)).pipe(
       Stream.switchMap((row) => {
         if (!row) return Stream.make(empty);
-        const { plan, observedAt } = row;
+        const { plan: saved, observedAt } = row;
         const refresh = Effect.gen(function* (): Effect.fn.Return<MorningSnapshot, BotError> {
-          yield* check(plan);
+          yield* check(saved);
+          const nextReportAt = yield* windows.nextReport(saved);
+          const plan = nextReportAt ? { ...saved, nextReportAt } : saved;
           if (!observedAt || plan.state !== "active") {
             yield* current(plan);
             return { plan, report: null };
@@ -375,8 +377,8 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
           }
           yield* current(plan);
           return { plan, report };
-        }).pipe(Effect.catch(() => controlsOnly(plan)));
-        return Stream.merge(Stream.merge(authority.changes, reader.changes), expire(plan)).pipe(
+        }).pipe(Effect.catch(() => controlsOnly(saved)));
+        return Stream.merge(Stream.merge(authority.changes, reader.changes), expire(saved)).pipe(
           Stream.mapEffect(() => refresh),
         );
       }),
@@ -391,7 +393,14 @@ export const make = Effect.fn("MorningReviews.make")(function* ({
             ]
           : [];
         return {
-          plan: { ...plan, hostOffsetsMs: hostOffsets(plan.timeZone, [plan.expiresAt, ...times]) },
+          plan: {
+            ...plan,
+            hostOffsetsMs: hostOffsets(plan.timeZone, [
+              plan.expiresAt,
+              plan.nextReportAt,
+              ...times,
+            ]),
+          },
           report,
         };
       }),

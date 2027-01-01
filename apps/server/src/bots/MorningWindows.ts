@@ -36,6 +36,29 @@ export function windowFor(instant: DateTime.Utc, timeZone: string) {
     now: DateTime.toEpochMillis(instant),
   };
 }
+
+// A late host can still deliver today's report. A manual refresh doesn't consume tomorrow.
+export function nextReportAt(
+  plan: { state: string; timeZone: string; activeSince?: string; expiresAt: string },
+  at: DateTime.Utc,
+  lastDay?: string,
+) {
+  if (plan.state !== "active" || !plan.activeSince) return;
+  const { day, delivery, now } = windowFor(at, plan.timeZone);
+  const since = Date.parse(plan.activeSince);
+  if (since > now || (lastDay && lastDay > day)) return;
+  const next =
+    since >= delivery || lastDay === day
+      ? windowFor(
+          DateTime.toUtc(DateTime.add(DateTime.setZoneNamedUnsafe(at, plan.timeZone), { days: 1 })),
+          plan.timeZone,
+        ).delivery
+      : delivery;
+  return next < Date.parse(plan.expiresAt)
+    ? DateTime.formatIso(DateTime.makeUnsafe(next))
+    : undefined;
+}
+
 // Overdue requests stay in the brief for a person to review.
 function nextIncident(report: MorningReport, now: number) {
   return report.items.find(
@@ -84,6 +107,15 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
     >`SELECT day,status,job_id,delivered_at FROM morning_windows WHERE agreement_id=${id} ORDER BY day DESC LIMIT 1`;
     return row;
   }, Effect.mapError(failure));
+  const nextReport = Effect.fn("MorningWindows.nextReport")(function* (plan: MorningReview) {
+    if (plan.state !== "active" || !plan.checkoutSetup || !plan.activeSince) return;
+    const last = yield* latestWindow(plan.id);
+    return nextReportAt(
+      plan,
+      yield* DateTime.now,
+      last?.delivered_at == null ? undefined : last.day,
+    );
+  });
   const interrupt = Effect.fn("MorningWindows.interrupt")(function* (id: string) {
     yield* sql`UPDATE morning_windows SET status='interrupted' WHERE agreement_id=${id} AND status='reserved'`;
   }, Effect.mapError(failure));
@@ -244,5 +276,5 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
     Effect.forever,
   );
   const changed = Queue.offer(wake, undefined).pipe(Effect.asVoid);
-  return { advance, read, interrupt, recover, clock, changed };
+  return { advance, read, nextReport, interrupt, recover, clock, changed };
 });

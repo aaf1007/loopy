@@ -167,10 +167,12 @@ it.effect("does no work on review, confirms once and delivers without a connecte
     yield* s.action(review);
     const created = yield* s.plan;
     assert.strictEqual(created.state, "review");
+    assert.isUndefined(created.nextReportAt);
     assert.isEmpty(s.calls);
     assert.isTrue(yield* Effect.isFailure(s.action(review)));
     yield* s.run("confirm");
     assert.isTrue(yield* Effect.isFailure(s.action({ ...ref(created), action: "confirm" })));
+    assert.strictEqual((yield* s.plan).nextReportAt, "2026-12-28T08:00:00.000Z");
     yield* hour("07:30");
     yield* Deferred.await(s.entered);
     yield* hour("08:00");
@@ -178,6 +180,8 @@ it.effect("does no work on review, confirms once and delivers without a connecte
     assert.ok(result.kind === "watch");
     assert.deepEqual(s.calls, [workspaceRoot, projectId]);
     assert.strictEqual(result.report?.activity?.working, 2);
+    assert.strictEqual(result.plan.nextReportAt, "2026-12-29T08:00:00.000Z");
+    assert.strictEqual(result.plan.hostOffsetsMs?.[result.plan.nextReportAt!], 0);
     assert.ok(result.report && typeof result.report.file === "object");
     assert.strictEqual(result.plan.hostOffsetsMs?.[result.report.deliveredAt], 0);
     assert.strictEqual(result.plan.hostOffsetsMs?.[result.report.file.checkedAt], 0);
@@ -204,11 +208,13 @@ it.effect.each(["pause", "revoke", "lose access"] as const)(
       yield* hour("08:00");
       if (decision === "pause") {
         assert.strictEqual((yield* s.plan).state, "paused");
+        assert.isUndefined((yield* s.plan).nextReportAt);
         yield* s.run("resume");
         assert.strictEqual((yield* s.plan).state, "active");
         yield* hour("08:01");
         const current = yield* s.snapshot();
         assert.ok(current.kind === "watch" && current.report === null);
+        assert.strictEqual(current.plan.nextReportAt, "2026-12-29T08:00:00.000Z");
       } else {
         const result = yield* s.snapshot();
         assert.strictEqual(result.kind, decision === "revoke" ? "empty" : "ended");

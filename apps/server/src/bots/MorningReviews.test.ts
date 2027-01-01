@@ -553,6 +553,7 @@ it.effect("keeps confirmations from earlier clients read-only even with a runner
     yield* service.decide({ action: "confirm", id: review.id, revision: review.revision });
     const plan = (yield* read(service)).plan!;
     assert.isUndefined(plan.checkoutSetup);
+    assert.isUndefined(plan.nextReportAt);
     yield* at("14:30");
     assert.strictEqual((yield* service.windows.advance(plan))?.status, "review");
     assert.strictEqual(starts, 0);
@@ -659,6 +660,8 @@ it.effect("the host wakes with no client, then delivers once after a restart", (
       });
     yield* at("14:29");
     const { service, plan } = yield* approve(prepare);
+    assert.strictEqual(plan.nextReportAt, day("15:00"));
+    assert.strictEqual(plan.hostOffsetsMs?.[day("15:00")], -7 * 3_600_000);
     const completed = yield* service.planChanges(home).pipe(Stream.runHead, Effect.forkChild);
     const clock = yield* service.clock.pipe(Effect.forkChild);
     yield* TestClock.adjust("1 minute");
@@ -672,7 +675,9 @@ it.effect("the host wakes with no client, then delivers once after a restart", (
     yield* TestClock.adjust("1 minute");
     const delivery = yield* restarted.windows.read(plan.id, "2026-03-08");
     assert.strictEqual(delivery?.delivered_at, Date.parse(day("15:00")));
-    assert.strictEqual((yield* read(restarted)).report?.items.length, 3);
+    const delivered = yield* read(restarted);
+    assert.strictEqual(delivered.report?.items.length, 3);
+    assert.strictEqual(delivered.plan?.nextReportAt, "2026-03-09T15:00:00.000Z");
     yield* TestClock.adjust("2 minutes");
     assert.deepEqual(yield* restarted.windows.read(plan.id, "2026-03-08"), delivery);
     assert.strictEqual(attempts, 1);
@@ -691,6 +696,7 @@ it.effect("the idle host wakes for an opt-in and skips paused and late mornings"
     const agreement = { id, checkoutSetup: checkoutSetup! };
     yield* service.decide({ action: "confirm", revision: 1, ...agreement });
     yield* service.decide({ action: "pause", revision: 2, id });
+    assert.isUndefined((yield* read(service)).plan?.nextReportAt);
     yield* TestClock.adjust("2 minutes");
     assert.isUndefined(yield* service.windows.read(id, "2026-03-08"));
     yield* service.decide({ action: "resume", revision: 3, ...agreement });
