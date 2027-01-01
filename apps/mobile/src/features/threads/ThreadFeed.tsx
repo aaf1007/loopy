@@ -4458,7 +4458,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       case "thinking":
         return TYPING_ROW_HEIGHT;
       case "activity-group":
-        if (entry.activities[0]?.projectedItem.item.type === "subagent") {
+        if (
+          entry.activities[0]?.projectedItem.item.type === "subagent" ||
+          entry.activities[0]?.projectedItem.item.type === "notification"
+        ) {
           return undefined;
         }
         if (isContextCompactionActivityGroup(entry) || isContextHandoffActivityGroup(entry)) {

@@ -40,7 +40,12 @@ export function WorkLogPressable({
     <Pressable {...props} hitSlop={4} className="rounded-md px-0.5 py-0 active:bg-subtle">
       <View
         className="flex-row items-center gap-1.5"
-        style={{ minHeight: rowSizing?.estimatedRowHeight ?? THREAD_WORK_ROW_MIN_HEIGHT }}
+        style={{
+          minHeight: Math.max(
+            rowSizing?.estimatedRowHeight ?? THREAD_WORK_ROW_MIN_HEIGHT,
+            props.accessibilityRole === "link" ? 48 : 0,
+          ),
+        }}
       >
         {children}
       </View>

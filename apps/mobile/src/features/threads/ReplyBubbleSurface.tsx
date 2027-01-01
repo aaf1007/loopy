@@ -23,6 +23,7 @@ export function ReplyBubbleSurface(props: ReplyBubbleProps & { readonly overlay?
       className="min-w-0 self-start rounded-[20px]"
       style={{
         ...(props.botChat && { borderRadius: 18, borderBottomLeftRadius: 6 }),
+        ...(props.press && { minWidth: 46, minHeight: 46, justifyContent: "center" }),
         backgroundColor: color,
         maxWidth,
         ...(props.wide ? { width: maxWidth } : null),
