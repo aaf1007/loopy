@@ -60,6 +60,7 @@ export const BotAssignment = Schema.Struct({
 });
 export type BotAssignment = typeof BotAssignment.Type;
 
+const TestRunner = Schema.Literals(["Vitest", "Node.js", "pytest"]);
 const HandoffText = TrimmedNonEmptyString.check(Schema.isMaxLength(920));
 export const BotHandoff = Schema.Struct({
   sourceRunId: RunId,
@@ -71,6 +72,7 @@ export const BotHandoff = Schema.Struct({
   request: Schema.optionalKey(HandoffText),
   shared: Schema.optionalKey(HandoffText),
   result: Schema.optionalKey(HandoffText),
+  testReport: Schema.optionalKey(Schema.Struct({ runner: TestRunner, tests: PositiveInt })),
   next: Schema.Literals(["check", "review", "wait", "paused"]),
   files: Schema.Array(HandoffText).check(Schema.isMaxLength(8)),
   checkpoint: Schema.optionalKey(HandoffText),
@@ -348,7 +350,7 @@ const PassingRun = Schema.Struct({
   tests: PositiveInt,
 });
 export const BotProcedure = Schema.Struct({
-  runner: Schema.Literals(["Vitest", "Node.js", "pytest"]),
+  runner: TestRunner,
   evidence: Schema.Tuple([PassingRun, PassingRun, PassingRun]),
 });
 export type BotProcedure = typeof BotProcedure.Type;

@@ -59,6 +59,7 @@ export function sessionBrief(
     previous?: BotHandoff | undefined;
     shared?: string | undefined;
     result?: string | undefined;
+    testReport?: BotHandoff["testReport"];
     files: readonly string[];
     checkpoint?: string | undefined;
     tasks: readonly Assignment[];
@@ -128,6 +129,7 @@ export function sessionBrief(
     ...(manual === undefined && {
       ...(request && { request }),
       ...(shared && { shared }),
+      ...(input.testReport && { testReport: input.testReport }),
       ...(!working && result && { result }),
     }),
     ...(input.branch && { branch: concise(input.branch, 240) }),

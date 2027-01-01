@@ -2,7 +2,7 @@ import { BotProcedure, type ProjectId, type RunId, type ThreadId } from "@t3tool
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { practiceReport } from "../orchestration-v2/TestReport.ts";
+import { runTestReport } from "../orchestration-v2/RunTestReport.ts";
 import type { StoredProfile } from "./BotStore.ts";
 
 const decode = Schema.decodeUnknownEffect(BotProcedure);
@@ -18,25 +18,7 @@ export const observePractice = Effect.fn("BotStore.observePractice")(function* (
   sql: SqlClient.SqlClient,
   { profile, projectId, threadId, runId }: Scope,
 ) {
-  // Read the final command only if it followed an edit. Never copy a
-  // transcript, paths or tool output into the bot's memory.
-  const [last] = yield* sql<{ command: string | null; tail: string | null }>`SELECT
-    substr(json_extract(c.payload_json,'$.input'),1,1025) AS command,
-    substr(json_extract(c.payload_json,'$.output'),-2048) AS tail
-    FROM orchestration_v2_projection_turn_items c
-    WHERE c.thread_id=${threadId} AND c.run_id=${runId} AND c.parent_item_id IS NULL
-      AND c.type='command_execution' AND c.status='completed'
-      AND json_extract(c.payload_json,'$.exitCode')=0
-      AND NOT coalesce(json_extract(c.payload_json,'$.outputIndicatesFailure'),0)
-      AND NOT coalesce(json_extract(c.payload_json,'$.monitor'),0)
-      AND c.ordinal=(SELECT max(ordinal) FROM orchestration_v2_projection_turn_items
-        WHERE thread_id=${threadId} AND run_id=${runId}
-          AND type IN ('command_execution','file_change'))
-      AND EXISTS (SELECT 1 FROM orchestration_v2_projection_turn_items
-        WHERE thread_id=${threadId} AND run_id=${runId} AND parent_item_id IS NULL
-          AND type='file_change' AND status='completed' AND ordinal<c.ordinal)`;
-  if (!last?.command || !last.tail || last.command.length > 1024) return;
-  const report = practiceReport(last.command, last.tail);
+  const report = yield* runTestReport(sql, { threadId, runId, afterEdit: true });
   if (
     !report ||
     profile.notes.some((n) => n.projectId === projectId && n.procedure?.runner === report.runner)

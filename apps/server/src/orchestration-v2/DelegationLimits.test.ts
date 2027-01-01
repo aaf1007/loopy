@@ -1275,6 +1275,39 @@ it.effect.each(["direct", "queued"] as const)(
           creationSource: "web",
           dispatchMode: { type: "queue_after_active" },
         });
+      const testTime = yield* DateTime.now;
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("test-on-lead"),
+            type: "turn-item.updated",
+            threadId,
+            runId: run.id,
+            occurredAt: testTime,
+            providerInstanceId: instanceId,
+            payload: {
+              type: "command_execution",
+              id: TurnItemId.make("test-on-lead"),
+              threadId,
+              runId: run.id,
+              providerThreadId: run.providerThreadId,
+              providerTurnId: null,
+              parentItemId: null,
+              nodeId: null,
+              nativeItemRef: null,
+              title: null,
+              ordinal: yield* (yield* ProjectionStoreV2).getNextTurnItemOrdinal(threadId),
+              status: "completed",
+              startedAt: testTime,
+              completedAt: testTime,
+              updatedAt: testTime,
+              input: "pytest private_path",
+              output: "private stdout\n9 passed in 0.1s",
+              exitCode: 0,
+            },
+          },
+        ],
+      });
       const stream = engine.streamStoredEventsFrom({ threadId, afterSequence: 0 });
       const fillSession = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
         const lead = (yield* snapshot())[0]!;
@@ -1336,6 +1369,9 @@ it.effect.each(["direct", "queued"] as const)(
       const notice = notices[0]!;
       const handoff = notice.type === "system_notice" ? notice.botHandoff : undefined;
       assert.equal(handoff?.goal, "start");
+      assert.deepEqual(handoff?.testReport, { runner: "pytest", tests: 9 });
+      assert.notInclude(JSON.stringify(handoff), "private stdout");
+      assert.notInclude(JSON.stringify(handoff), "private_path");
       assert.equal(handoff?.jobs[0]?.id, target.taskId);
       assert.equal(handoff?.jobs[0]?.state, "working");
       assert.notInclude(JSON.stringify(handoff), input.text);
@@ -1355,6 +1391,8 @@ it.effect.each(["direct", "queued"] as const)(
         item.type === "system_notice" && item.botHandoff ? [item.botHandoff] : [],
       );
       assert.lengthOf(switches, 3);
+      assert.isUndefined(switches[1]?.testReport);
+      assert.isUndefined(switches[2]?.testReport);
       assert.equal(switches[2]?.goal, "start");
       assert.equal(
         switches[2]?.request,

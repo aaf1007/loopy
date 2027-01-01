@@ -7,6 +7,7 @@ import {
   withRecordedSubagentFeedback,
 } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
+import { runTestReport } from "./RunTestReport.ts";
 import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -32,6 +33,7 @@ import {
   isShownUserMessageItem,
 } from "./modelSwitch.ts";
 import type {
+  BotHandoff,
   OrchestrationV2AppThread,
   OrchestrationV2Checkpoint,
   OrchestrationV2CheckpointScope,
@@ -579,6 +581,11 @@ export interface ProjectionStoreV2Shape {
     options: ProjectionTimelinePageOptions,
   ) => Effect.Effect<ProjectionTimelinePage, ProjectionStoreV2Error>;
   readonly getMessageCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
+  readonly getRunTestReport: (input: {
+    threadId: ThreadId;
+    runId: RunId;
+    providerThreadId: ProviderThreadId;
+  }) => Effect.Effect<BotHandoff["testReport"], ProjectionStoreV2Error>;
   readonly getSessionFootprint: (input: {
     threadId: ThreadId;
     providerThreadId: ProviderThreadId;
@@ -6817,6 +6824,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         Effect.map((rows) => rows[0]?.count ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
+    const getRunTestReport: ProjectionStoreV2Shape["getRunTestReport"] = (input) =>
+      runTestReport(sql, input).pipe(Effect.mapError(controlReadError(input.threadId)));
+
     // Keep long tool results in SQLite. Their encoded size includes framing overhead, which
     // gives a conservative estimate for providers that do not report context usage.
     const getSessionFootprint: ProjectionStoreV2Shape["getSessionFootprint"] = ({
@@ -10083,6 +10093,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       getRunCardRecords: readOnReader(getRunCardRecords),
       isNodeStored: readOnReader(isNodeStored),
       getMessageCount: readOnReader(getMessageCount),
+      getRunTestReport: readOnReader(getRunTestReport),
       getSessionFootprint: readOnReader(getSessionFootprint),
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),

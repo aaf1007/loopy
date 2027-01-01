@@ -4098,6 +4098,51 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
+  it.effect("only reports the last completed direct test on the handoff run and provider", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const threadId = ThreadId.make("report-lead");
+      const providerThreadId = ProviderThreadId.make("lead-provider");
+      const runId = RunId.make("handoff");
+      const input = { threadId, runId, providerThreadId };
+      const command = { input: "pytest", output: "secret\n7 passed in 0.1s", exitCode: 0 };
+      let ordinal = 0;
+      const add = (
+        overrides: Partial<typeof command & { monitor: boolean; outputIndicatesFailure: boolean }>,
+        type = "command_execution",
+      ) => {
+        const body = encodeUnknownJsonString({ ...command, ...overrides });
+        ordinal++;
+        return sql`INSERT INTO orchestration_v2_projection_turn_items
+          (turn_item_id,thread_id,run_id,provider_thread_id,ordinal,type,status,updated_at,payload_json)
+          VALUES (${"report-" + ordinal},${threadId},${runId},${providerThreadId},${ordinal},${type},'completed','2026-07-16T00:00:00Z',${body})`;
+      };
+      yield* add({});
+      assert.deepEqual(yield* store.getRunTestReport(input), { runner: "pytest", tests: 7 });
+      for (const mismatch of [
+        { threadId: ThreadId.make("other") },
+        { runId: RunId.make("other") },
+        { providerThreadId: ProviderThreadId.make("other") },
+      ]) {
+        assert.isUndefined(yield* store.getRunTestReport({ ...input, ...mismatch }));
+      }
+      for (const stale of [
+        { exitCode: 1 },
+        { monitor: true },
+        { outputIndicatesFailure: true },
+        { input: "echo pytest" },
+        { output: "7 passed, 1 failed" },
+      ]) {
+        yield* add(stale);
+        assert.isUndefined(yield* store.getRunTestReport(input));
+      }
+      yield* add({});
+      yield* add({}, "file_change");
+      assert.isUndefined(yield* store.getRunTestReport(input));
+    }),
+  );
+
   it.effect(
     "counts session occupancy after compaction without returning private or sibling events",
     () =>

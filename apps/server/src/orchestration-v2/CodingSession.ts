@@ -159,6 +159,14 @@ export const planCodingSession = Effect.fn("Orchestrator.planCodingSession")(fun
     previous: prior?.type === "system_notice" ? prior.botHandoff : undefined,
     shared: shared?.type === "system_notice" ? shared.message : undefined,
     result: latest?.text,
+    testReport:
+      trigger.kind === "manual"
+        ? undefined
+        : yield* store.getRunTestReport({
+            threadId,
+            runId: source.id,
+            providerThreadId: provider.id,
+          }),
     files: checkpoints
       .filter((entry) => entry.status === "ready")
       .reverse()
