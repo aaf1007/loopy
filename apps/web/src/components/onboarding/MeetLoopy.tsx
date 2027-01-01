@@ -72,15 +72,6 @@ export function MeetLoopy({
       );
   const selected = picked ? ready.find((entry) => entry.instanceId === picked) : ready[0];
   const candidate = picked ? choices.find((entry) => entry.instanceId === picked) : choices[0];
-  function proceed() {
-    if (existing || selected) return void start("ready");
-    if (!choosing && choices.length) return setChoosing(true);
-    if (!candidate) return setup();
-    void navigate({
-      to: "/settings/providers",
-      search: { environmentId, instanceId: candidate.instanceId },
-    });
-  }
   async function start(mode: "ready" | "later") {
     if (opening) return;
     setOpening(true);
@@ -99,16 +90,25 @@ export function MeetLoopy({
           starter: "loopy",
           profile: { ...starters.loopy, kind: "bot", modelSelection },
         }));
-      if (!bot) return;
-      if (firstRun) await completeOnboarding();
-      await open(existing ?? { id: bot.id, homeThreadId: null, modelSelection }, {
-        showProfile: !existing && window.matchMedia("(min-width: 930px)").matches,
-      });
+      if (bot) {
+        if (firstRun) await completeOnboarding();
+        await open(existing ?? { id: bot.id, homeThreadId: null, modelSelection }, {
+          showProfile: !existing && window.matchMedia("(min-width: 930px)").matches,
+        });
+      }
     } catch {
       setError(gt("Couldn’t open the chat. Try again."));
-    } finally {
-      setOpening(false);
     }
+    setOpening(false);
+  }
+  function proceed() {
+    if (existing || selected) return void start("ready");
+    if (!choosing && choices.length) return setChoosing(true);
+    if (!candidate) return setup();
+    void navigate({
+      to: "/settings/providers",
+      search: { environmentId, instanceId: candidate.instanceId },
+    });
   }
   const title = choosing
     ? gt("Choose a model provider")
