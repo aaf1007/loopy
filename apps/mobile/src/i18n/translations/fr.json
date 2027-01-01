@@ -6398,5 +6398,6 @@
   "0ccf1eea943a6d1b": "{count, plural, one {{count} discussion} other {{count} discussions}}",
   "3e37bf59864846ca": "Poursuivre la discussion",
   "cb9e98870179d6e0": "Agent de programmation",
-  "8a7432faf27d731e": "Démarrer une conversation"
+  "8a7432faf27d731e": "Démarrer une conversation",
+  "3e26c34aad969b6a": "Nouvelle discussion avec {name}"
 }

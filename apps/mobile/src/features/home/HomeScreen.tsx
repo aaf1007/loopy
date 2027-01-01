@@ -565,9 +565,11 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedEnvironmentId,
     props.visible && !hasSearchQuery && !v2ScopedProjectGroup,
   );
-  const [expandedProjects, setExpandedProjects] = useState(false);
+  const [expanded, setExpanded] = useState<
+    "projects" | { environmentId: EnvironmentId; id: string } | null
+  >(null);
   const hasProfiles = profiles.length > 0;
-  const hideProjects = hasProfiles && !expandedProjects && !selectingThreads;
+  const hideProjects = hasProfiles && expanded !== "projects" && !selectingThreads;
   const threadListV2Items = hideProjects ? [] : projectItems;
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -799,17 +801,14 @@ export function HomeScreen(props: HomeScreenProps) {
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
-  const [expandedAgent, setExpandedAgent] = useState<{
-    environmentId: EnvironmentId;
-    id: string;
-  } | null>(null);
+  const expandedAgent = expanded === "projects" ? null : expanded;
   const bots = profiles.map((profile) => (
     <BotHomes
       key={profile.environmentId}
       {...profile}
       expanded={expandedAgent?.environmentId === profile.environmentId ? expandedAgent.id : null}
       current={selectedThreadKey}
-      expand={(id) => setExpandedAgent(id ? { id, environmentId: profile.environmentId } : null)}
+      expand={(id) => setExpanded(id ? { id, environmentId: profile.environmentId } : null)}
       open={(chat) =>
         chat.task ? props.onSelectPendingTask(chat.task) : selectThread(chat.thread)
       }
@@ -897,7 +896,7 @@ export function HomeScreen(props: HomeScreenProps) {
           accessibilityRole="button"
           accessibilityLabel={gt("Projects")}
           accessibilityState={{ expanded: !hideProjects }}
-          onPress={() => setExpandedProjects(!expandedProjects)}
+          onPress={() => setExpanded(hideProjects ? "projects" : null)}
         >
           <SymbolView name="folder" size={18} tintColorClassName="accent-icon-muted" />
           <Text textRole="body" className="flex-1 text-foreground-muted">

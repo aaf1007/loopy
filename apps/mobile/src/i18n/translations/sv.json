@@ -6404,5 +6404,6 @@
   "0ccf1eea943a6d1b": "{count, plural, one {{count} chatt} other {{count} chattar}}",
   "3e37bf59864846ca": "Fortsätt chatta",
   "cb9e98870179d6e0": "Kodagent",
-  "8a7432faf27d731e": "Starta en konversation"
+  "8a7432faf27d731e": "Starta en konversation",
+  "3e26c34aad969b6a": "Ny chatt med {name}"
 }

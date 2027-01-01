@@ -9,6 +9,7 @@ import { resolveThreadListV2Status } from "../threads/threadListV2";
 import type { AgentChat } from "./agentProjectChats";
 
 export function AgentChatRows(props: {
+  agentName: string;
   chats: readonly AgentChat[];
   repeated: ReadonlySet<string>;
   current: string | null;
@@ -92,7 +93,7 @@ export function AgentChatRows(props: {
       {props.start && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("New chat")}
+          accessibilityLabel={gt("New chat with {name}", { name: props.agentName })}
           className="min-h-[44px] android:min-h-[48px] flex-row items-center gap-2.5 rounded-xl px-2.5 active:bg-foreground/5"
           onPress={props.start}
         >

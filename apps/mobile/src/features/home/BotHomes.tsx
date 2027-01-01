@@ -119,6 +119,7 @@ export function BotHomes({
                   />
                   {showing && chats && (
                     <AgentChatRows
+                      agentName={bot.name}
                       chats={chats}
                       repeated={repeatedProjectTitles(index?.projects ?? [])}
                       current={current}

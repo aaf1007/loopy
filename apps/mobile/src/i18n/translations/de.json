@@ -6404,5 +6404,6 @@
   "0ccf1eea943a6d1b": "{count, plural, one {{count} Chat} other {{count} Chats}}",
   "3e37bf59864846ca": "Weiterchatten",
   "cb9e98870179d6e0": "Programmieragent",
-  "8a7432faf27d731e": "Unterhaltung beginnen"
+  "8a7432faf27d731e": "Unterhaltung beginnen",
+  "3e26c34aad969b6a": "Neuer Chat mit {name}"
 }

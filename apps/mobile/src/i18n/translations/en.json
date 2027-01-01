@@ -6406,5 +6406,6 @@
   "0ccf1eea943a6d1b": "{count, plural, one {{count} chat} other {{count} chats}}",
   "3e37bf59864846ca": "Continue chatting",
   "cb9e98870179d6e0": "Coding agent",
-  "8a7432faf27d731e": "Start a conversation"
+  "8a7432faf27d731e": "Start a conversation",
+  "3e26c34aad969b6a": "New chat with {name}"
 }

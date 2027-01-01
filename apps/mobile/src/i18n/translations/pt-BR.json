@@ -6398,5 +6398,6 @@
   "0ccf1eea943a6d1b": "{count, plural, one {{count} conversa} other {{count} conversas}}",
   "3e37bf59864846ca": "Continuar conversa",
   "cb9e98870179d6e0": "Agente de programação",
-  "8a7432faf27d731e": "Iniciar uma conversa"
+  "8a7432faf27d731e": "Iniciar uma conversa",
+  "3e26c34aad969b6a": "Nova conversa com {name}"
 }
