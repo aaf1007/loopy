@@ -5,6 +5,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  ProjectId,
   ThreadId,
   MessageId,
   RunId,
@@ -1824,7 +1825,15 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
       ...member,
       soul: "Check the edges.",
       memoryMode: "manual",
-      notes: [],
+      notes: [PROJECT_ID, ProjectId.make("elsewhere")].map((projectId, index) => ({
+        id: index ? member.id : lead.id,
+        version: index ? lead.id : member.id,
+        sourceThreadId: projectWork.id,
+        status: "active",
+        text: index ? "A different project" : "Keep the subtitles in sync.",
+        updatedAt: "2026-12-30T11:00:00Z",
+        projectId,
+      })),
       grants: [],
     };
     return Effect.succeed(document);
@@ -1856,6 +1865,21 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await panel.getByRole("button", { name: "Manage Scout" }).click();
   await expect.element(panel.getByText("Check the edges.")).toBeVisible();
   expect(reads).toEqual([{ id: member.id, leadId: lead.id }]);
+  await expect.element(panel.getByText("Keep the subtitles in sync.")).toBeVisible();
+  await expect.element(panel.getByText("A different project")).not.toBeInTheDocument();
+  {
+    const downloads: string[] = [];
+    using _download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      expect(this.download).toBe("loopy-notes.txt");
+      downloads.push(this.href);
+    });
+    await panel.getByRole("button", { name: "Download saved notes" }).click();
+    expect(downloads).toHaveLength(1);
+    const file = await fetch(downloads[0]!);
+    expect(await file.text()).toBe("Bolt’s Scout · render\n\nKeep the subtitles in sync.\n");
+  }
   const turn = {
     runId: RunId.make("child-run"),
     providerTurnId: ProviderTurnId.make("child-turn"),

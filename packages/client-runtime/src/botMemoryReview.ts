@@ -1,4 +1,4 @@
-import type { BotNote } from "@t3tools/contracts";
+import type { BotDocument, BotNote, ProjectId, Teammate } from "@t3tools/contracts";
 
 function comparison(text: string) {
   const value = text
@@ -38,4 +38,30 @@ export function possibleConflict(proposal: BotNote, notes: readonly BotNote[], n
         next.value.replace(/\d+/gu, "#") === previous.value.replace(/\d+/gu, "#")),
     );
   });
+}
+
+type MemberIdentity = "id" | "kind" | "membership" | "revision" | "enabled";
+
+export function memberMemory(
+  profile: Pick<BotDocument, MemberIdentity | "notes">,
+  member: Pick<Teammate, MemberIdentity>,
+  projectId: ProjectId | null | undefined,
+  now: number,
+) {
+  if (
+    !member.enabled ||
+    !profile.enabled ||
+    member.id !== profile.id ||
+    member.revision !== profile.revision ||
+    member.membership.leadId !== profile.membership?.leadId ||
+    member.kind !== profile.kind ||
+    (member.kind === "coding" ? !projectId : member.kind !== "bot" || projectId !== null)
+  )
+    return [];
+  return profile.notes.filter(
+    (note) =>
+      note.projectId === projectId &&
+      note.status === "active" &&
+      (!note.expiresAt || Date.parse(note.expiresAt) > now),
+  );
 }
