@@ -152,6 +152,49 @@ it("keeps the tapped workspace image fragment on its gallery page", async () => 
   }
 });
 
+it("explains an offline comparison and restores the picture on reconnect", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const render = () =>
+    act(async () =>
+      root.render(
+        <ThreadMarkdownImage
+          environmentId={EnvironmentId.make("mac")}
+          resource={{
+            _tag: "media-file",
+            threadId: ThreadId.make("chat"),
+            path: "/repo/after.png",
+          }}
+          alt="After"
+          onPressPreview={vi.fn()}
+        />,
+      ),
+    );
+  const asset = vi.mocked(useAssetUrlState);
+  try {
+    asset.mockReturnValueOnce({ _tag: "Failure", reason: "disconnected" });
+    await render();
+    expect(container.textContent).toContain("Reconnect to view this image.");
+    expect(harness.pressable.accessibilityLabel).toContain("After");
+    expect(harness.pressable.accessibilityLabel).toContain("Reconnect");
+    asset.mockReturnValueOnce({ _tag: "Failure", reason: "missing-file-access" });
+    await render();
+    expect(container.textContent).toContain("Pair again");
+    expect(container.textContent).not.toContain("Reconnect");
+    asset.mockReturnValueOnce({
+      _tag: "Success",
+      url: "https://example.test/after.png",
+      expiresAt: 0,
+    });
+    await render();
+    expect(container.textContent).not.toContain("Pair again");
+    expect(harness.pressable.accessibilityLabel).toBe("After");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("keeps the frame size when the same image reports a different decoded width", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement("div");

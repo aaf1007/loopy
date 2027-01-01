@@ -95,7 +95,7 @@ export function ThreadMarkdownImageView(props: {
   readonly sourceIdentifier?: string;
   readonly cacheKey?: string | undefined;
   readonly unavailable: boolean;
-  readonly unavailableDetail?: string | undefined;
+  readonly unavailableMessage?: string | undefined;
   readonly alt: string | null;
   readonly knownSize?: { readonly width: number; readonly height: number } | undefined;
   readonly format?: "svg";
@@ -138,6 +138,7 @@ export function ThreadMarkdownImageView(props: {
     props.unavailable ||
     (props.uri !== null && failure.uri === props.uri && failure.failed) ||
     AsyncResult.isFailure(svg);
+  const message = failed ? (props.unavailableMessage ?? gt("Image unavailable")) : null;
   const placeholderWidth: ViewStyle["width"] =
     availableWidth > 0 ? Math.min(availableWidth, MARKDOWN_IMAGE_MAX_WIDTH) : "100%";
   const frameStyle: ViewStyle = displaySize ?? { width: placeholderWidth, aspectRatio: 16 / 9 };
@@ -151,19 +152,27 @@ export function ThreadMarkdownImageView(props: {
         <MediaActionsMenu media={mediaActions}>
           <Pressable
             accessibilityRole="imagebutton"
-            accessibilityLabel={props.alt ?? gt("Markdown image")}
+            accessibilityLabel={[props.alt ?? gt("Markdown image"), message]
+              .filter(Boolean)
+              .join(" · ")}
             accessibilityHint={
               mediaActions.actions.length > 0 ? gt("Touch and hold for media actions") : undefined
             }
             className="items-center justify-center rounded-[10px] bg-md-code-bg"
-            style={frameStyle}
+            style={
+              message
+                ? {
+                    width: placeholderWidth,
+                    minHeight:
+                      typeof placeholderWidth === "number"
+                        ? (placeholderWidth * 9) / 16
+                        : undefined,
+                  }
+                : frameStyle
+            }
           >
-            {failed ? (
-              <Text className="px-3 text-center text-xs text-foreground-muted">
-                {props.unavailableDetail
-                  ? gt("Image unavailable. {detail}", { detail: props.unavailableDetail })
-                  : gt("Image unavailable")}
-              </Text>
+            {message ? (
+              <Text className="p-3 text-center text-xs text-foreground-muted">{message}</Text>
             ) : (
               <AppActivityIndicator />
             )}
@@ -292,6 +301,18 @@ export function ThreadMarkdownImage(props: {
     props.resource,
     props.resource._tag === "media-file" ? workspaceMutationId : undefined,
   );
+  let unavailableMessage;
+  if (assetUrl._tag === "Failure") {
+    if (assetUrl.reason === "disconnected") {
+      unavailableMessage = gt("Reconnect to view this image.");
+    } else if (assetUrl.reason === "missing-file-access") {
+      unavailableMessage = gt("Image unavailable. {detail}", {
+        detail: gt(
+          "This connection cannot read host files. Pair again with a new link to view it.",
+        ),
+      });
+    }
+  }
   const resourceKey =
     props.resource._tag === "attachment"
       ? `attachment:${props.resource.attachmentId}`
@@ -320,11 +341,7 @@ export function ThreadMarkdownImage(props: {
         resource: props.resource,
       })}
       unavailable={assetUrl._tag === "Failure"}
-      unavailableDetail={
-        assetUrl._tag === "Failure" && assetUrl.reason === "missing-file-access"
-          ? gt("This connection cannot read host files. Pair again with a new link to view it.")
-          : undefined
-      }
+      unavailableMessage={unavailableMessage}
       knownSize={assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined}
       format={
         (props.resource._tag === "media-file" || props.resource._tag === "draft-workspace-file") &&
