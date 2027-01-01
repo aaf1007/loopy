@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -5,8 +6,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { currentGroup, focusedPane, useSplitViews } from "../components/chat/splitViews";
-import { threadPanes } from "../components/chat/threadLayout";
+import { startupChats, useSplitViews } from "../components/chat/splitViews";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { isElectron } from "../env";
@@ -24,6 +24,7 @@ import {
   useProjects,
   useVisibleThreadShells,
 } from "../state/entities";
+import { allReachableShellsLiveAtom } from "../state/shell";
 import { useEnvironments } from "../state/environments";
 
 function ChatIndexRouteView() {
@@ -42,10 +43,12 @@ function IndexDraftLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const ready = useAtomValue(allReachableShellsLiveAtom);
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
   // Read at effect time; this page can stay mounted while the router is already navigating away.
   const isStillOnIndex = useEffectEvent(() => router.state.location.pathname === "/");
+  const [savedChats] = useState(() => startupChats(useSplitViews.getState()));
   const startedAttemptRef = useRef<number | null>(null);
   const [startState, setStartState] = useState({ failed: false, retryRequest: 0 });
 
@@ -57,27 +60,38 @@ function IndexDraftLanding() {
     )[0] ?? null;
   const attempt = startState.retryRequest;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restore the last available chat or start a draft while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
     if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
       return;
     }
-    const saved = useSplitViews.getState();
-    const group = saved.routeKey === null ? currentGroup(saved) : undefined;
-    if (group) {
-      const pane = [focusedPane(group), ...threadPanes(group.layout)].find(({ target }) =>
-        target.kind === "draft"
-          ? useComposerDraftStore.getState().getDraftSession(target.draftId)
-          : threads.some(
-              (thread) =>
-                thread.environmentId === target.threadRef.environmentId &&
-                thread.id === target.threadRef.threadId,
-            ),
-      );
-      if (pane) {
+    if (savedChats.length) {
+      const target = savedChats.find((chat) => {
+        if (chat.kind === "draft") {
+          const draft = useComposerDraftStore.getState().getDraftSession(chat.draftId);
+          return (
+            draft &&
+            projects.some(
+              (project) =>
+                project.environmentId === draft.environmentId &&
+                project.id === draft.projectId &&
+                project.archivedAt == null,
+            )
+          );
+        }
+        return threads.some(
+          (thread) =>
+            thread.environmentId === chat.threadRef.environmentId &&
+            thread.id === chat.threadRef.threadId &&
+            thread.archivedAt == null &&
+            thread.deletedAt == null,
+        );
+      });
+      // A cached project list can arrive before its chats, including the focused split pane.
+      if (!ready && target !== savedChats[0]) return;
+      if (target) {
         startedAttemptRef.current = attempt;
-        const { target } = pane;
         if (target.kind === "server")
           void router.navigate({
             to: "/$environmentId/$threadId",
@@ -92,7 +106,6 @@ function IndexDraftLanding() {
           });
         return;
       }
-      if (!bootstrapped) return;
     }
     const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
     if (readProject(projectRef) === null) {
@@ -108,7 +121,7 @@ function IndexDraftLanding() {
       .catch(() => {
         setStartState((state) => ({ ...state, failed: true }));
       });
-  }, [attempt, handleNewThread, mostRecentProject, router, threads, bootstrapped]);
+  }, [attempt, handleNewThread, mostRecentProject, router, threads, ready, savedChats, projects]);
 
   if (mostRecentProject !== null) {
     return startState.failed ? (

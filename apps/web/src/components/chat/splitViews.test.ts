@@ -20,6 +20,7 @@ import {
   removePane,
   restoreSplitViews,
   routeSplitViews,
+  startupChats,
 } from "./splitViews";
 
 const size = { width: 1240, height: 800 };
@@ -53,6 +54,16 @@ describe("split views", () => {
     expect(currentGroup(back)?.layout).toEqual(resized);
     expect(back.groups[1]).toEqual(saved.groups[1]);
     expect(back.groups[2]).toEqual(currentGroup(next));
+  });
+  it("prefers the focused split, keeps its neighbors as fallbacks and does not undo a close", () => {
+    const active = routeSplitViews(both, thread("2"));
+    expect(startupChats(restoreSplitViews(active))).toEqual([
+      thread("2"),
+      thread("1"),
+      thread("3"),
+    ]);
+    expect(startupChats(active)).toEqual([]);
+    expect(startupChats(routeSplitViews(active, thread("outside")))).toEqual([]);
   });
   it("opens an unrelated startup URL without editing any saved group", () => {
     const state = routeSplitViews(restoreSplitViews(both), thread("external"));

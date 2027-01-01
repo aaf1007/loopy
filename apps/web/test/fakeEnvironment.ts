@@ -517,6 +517,7 @@ let shellSubscriber: Queue.Queue<OrchestrationV2ShellStreamItem> | null = null;
 let threads: ReadonlyArray<FakeThread> = [];
 let dispatched: OrchestrationV2Command[] = [];
 let acceptCommands = false;
+let holdShellSync = false;
 let projects: ReadonlyArray<OrchestrationProjectShell> = [project];
 let holdCommand: (command: OrchestrationV2Command) => boolean = () => false;
 let pendingDispatches: Array<{
@@ -598,7 +599,7 @@ const handlers: Record<string, (input: never) => unknown> = {
             archivedThreads: [],
           },
         },
-        { kind: "synchronized" },
+        ...(holdShellSync ? [] : [{ kind: "synchronized" as const }]),
       ],
       (queue) => {
         shellSubscriber = queue;
@@ -699,6 +700,7 @@ export function installFakeEnvironment(
   fixtures: ReadonlyArray<FakeThread>,
   options?: {
     readonly acceptCommands?: boolean;
+    readonly holdShellSync?: boolean;
     readonly keybindings?: ResolvedKeybindingsConfig;
     readonly extraProjects?: ReadonlyArray<Pick<OrchestrationProjectShell, "id" | "title">>;
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
@@ -740,6 +742,7 @@ export function installFakeEnvironment(
   },
 ): Disposable {
   threads = fixtures;
+  holdShellSync = options?.holdShellSync === true;
   if (options?.leads) {
     handlers[WS_METHODS.threadLeadsSubscribe] = options.leads.subscribe;
     handlers[WS_METHODS.threadLeadsWrite] = options.leads.write;
@@ -823,6 +826,7 @@ export function installFakeEnvironment(
       baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
       dispatched = [];
       acceptCommands = false;
+      holdShellSync = false;
       projects = [project];
       holdCommand = () => false;
       pendingDispatches = [];
@@ -888,6 +892,12 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
 export async function emitTerminalMetadata(event: TerminalMetadataStreamEvent): Promise<void> {
   if (terminalMetadataSubscriber === null) throw new Error("No terminal metadata subscription");
   await Effect.runPromise(Queue.offer(terminalMetadataSubscriber, event));
+}
+
+export async function finishShellSync(): Promise<void> {
+  if (!shellSubscriber) throw new Error("No shell subscription");
+  holdShellSync = false;
+  await Effect.runPromise(Queue.offer(shellSubscriber, { kind: "synchronized" }));
 }
 
 export async function emitThreadShell(thread: FakeThread): Promise<void> {

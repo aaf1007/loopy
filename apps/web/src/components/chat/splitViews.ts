@@ -33,15 +33,16 @@ export interface SplitViews {
   readonly maximized: boolean;
 }
 
+const targetSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("draft"), draftId: DraftId }),
+  Schema.Struct({ kind: Schema.Literal("server"), threadRef: ScopedThreadRef }),
+]);
 const layoutSchema = Schema.suspend((): Schema.Schema<ThreadLayout> =>
   Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("pane"),
       id: Schema.Int,
-      target: Schema.Union([
-        Schema.Struct({ kind: Schema.Literal("draft"), draftId: DraftId }),
-        Schema.Struct({ kind: Schema.Literal("server"), threadRef: ScopedThreadRef }),
-      ]),
+      target: targetSchema,
     }),
     Schema.Struct({
       kind: Schema.Literal("split"),
@@ -66,6 +67,27 @@ const isSaved = Schema.is(
     current: Schema.NullOr(Schema.Int),
   }),
 );
+
+const lastChatKey = "loopy:last-chat:v1";
+const lastChat = Schema.NullOr(targetSchema);
+
+export function rememberChat(target: ThreadRouteTarget) {
+  writeLocalStorageValue(lastChatKey, target, null, lastChat);
+}
+
+export function startupChats(state: SplitViews) {
+  // Returning to / in this tab after closing a chat must not reopen it.
+  if (state.routeKey !== null) return [];
+  const group = currentGroup(state);
+  if (group) {
+    const active = focusedPane(group);
+    return [active, ...threadPanes(group.layout).filter((pane) => pane.id !== active.id)].map(
+      (pane) => pane.target,
+    );
+  }
+  const target = readLocalStorageValue(lastChatKey, null, lastChat);
+  return target ? [target] : [];
+}
 
 const storageKey = "loopy:split-views:v1";
 export const emptyViews: SplitViews = {

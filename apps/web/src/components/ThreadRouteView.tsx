@@ -9,6 +9,7 @@ import { T } from "gt-react";
 import { memo, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
+import { rememberChat } from "./chat/splitViews";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import {
@@ -234,6 +235,12 @@ export const ThreadRouteView = memo(function ThreadRouteView({
       />
     );
   }
+
+  const shown = !background && !navigating && view && !redirect ? target : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- save only the visible chat for a later launch
+  useEffect(() => {
+    if (shown) rememberChat(shown);
+  }, [shown]);
 
   if (background && !view && (redirect || renderState === "missing")) {
     return (

@@ -5,6 +5,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  EnvironmentId,
   ProjectId,
   ThreadId,
   MessageId,
@@ -67,7 +68,7 @@ import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { addGroup, emptyViews, useSplitViews } from "../chat/splitViews";
+import { addGroup, emptyViews, rememberChat, useSplitViews } from "../chat/splitViews";
 import { openBotPanel, openBrief } from "./botPanel";
 import { layoutThreadSelection } from "../chat/threadLayout";
 import { AppRoot } from "~/AppRoot";
@@ -76,6 +77,7 @@ import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests, persistClientSettingsPatch } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
+import { environmentShell } from "~/state/shell";
 import { getRouter } from "~/router";
 import { useUiStateStore } from "~/uiStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -87,6 +89,7 @@ import {
   answerRpc,
   isThreadSubscribed,
   emitThreadShell,
+  finishShellSync,
   assistantItem,
   dispatchedCommands,
   emitThreadEvent,
@@ -260,6 +263,112 @@ it("keeps an unconfigured provider in Loopy’s chooser and opens its settings o
     environmentId: ENVIRONMENT_ID,
     instanceId: "codex",
   });
+  expect(dispatchedCommands()).toHaveLength(0);
+});
+
+function freshLaunch() {
+  const last = localStorage.getItem("loopy:last-chat:v1");
+  const views = useSplitViews.getState();
+  const drafts = useComposerDraftStore.getState();
+  useSplitViews.setState(emptyViews, true);
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  return {
+    [Symbol.dispose]() {
+      useSplitViews.setState(views, true);
+      useComposerDraftStore.setState(drafts, true);
+      if (last === null) localStorage.removeItem("loopy:last-chat:v1");
+      else localStorage.setItem("loopy:last-chat:v1", last);
+    },
+  };
+}
+
+it.each([home, projectWork])(
+  "returns to the last standalone chat $title on launch without sending",
+  async (thread) => {
+    using _restore = freshLaunch();
+    using _environment = installFakeEnvironment([home, projectWork], {
+      bots: { bots: [{ ...scout(home.id), kind: "coding" }], connectors: [] },
+      botProjectChats: true,
+    });
+    const path = `/${ENVIRONMENT_ID}/${thread.id}`;
+    {
+      await using _app = await renderApp(path);
+      const editor = page.getByTestId("composer-editor");
+      await editor.click();
+      await userEvent.keyboard("Unsent caption changes");
+    }
+    useSplitViews.setState(emptyViews, true);
+    await using app = await renderApp("/");
+    await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(path));
+    await expect
+      .element(page.getByTestId("composer-editor"))
+      .toHaveTextContent("Unsent caption changes");
+    expect(dispatchedCommands().filter((command) => command.type !== "thread.visit")).toEqual([]);
+  },
+);
+
+it("reopens the chosen unsent chat on launch even with another draft in the project", async () => {
+  using _restore = freshLaunch();
+  using _environment = installFakeEnvironment([projectWork], {
+    bots: { bots: [{ ...scout(null), kind: "coding" }], connectors: [] },
+    botProjectChats: true,
+  });
+  const drafts = useComposerDraftStore.getState();
+  const draftId = DraftId.make("caption-export");
+  const project = scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID);
+  drafts.setProjectDraftThreadId(project, draftId, {
+    threadId: ThreadId.make("first"),
+    bot: { id: BOT_ID, home: false },
+  });
+  drafts.setPrompt(draftId, "Unsent note on the first chat");
+  drafts.setProjectDraftThreadId(project, DraftId.make("other"), {
+    threadId: ThreadId.make("second"),
+  });
+  rememberChat({ kind: "draft", draftId });
+  await using app = await renderApp("/");
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/draft/${draftId}`));
+  await expect
+    .element(page.getByTestId("composer-editor"))
+    .toHaveTextContent("Unsent note on the first chat");
+  expect(dispatchedCommands()).toHaveLength(0);
+});
+
+it("waits for chats to catch up when projects appear first on launch", async () => {
+  using _restore = freshLaunch();
+  const delayed = { ...projectWork, id: ThreadId.make("late-project-task") };
+  using _environment = installFakeEnvironment([{ ...delayed, olderSettled: true }], {
+    holdShellSync: true,
+    bots: directory(null),
+  });
+  rememberChat({ kind: "server", threadRef: scopeThreadRef(ENVIRONMENT_ID, delayed.id) });
+  await using app = await renderApp("/");
+  await vi.waitFor(
+    () =>
+      expect(appAtomRegistry.get(environmentShell.statusAtom(ENVIRONMENT_ID))).toBe(
+        "synchronizing",
+      ),
+    { timeout: 5_000 },
+  );
+  expect(app.router.state.location.pathname).toBe("/");
+  await act(async () => {
+    await emitThreadShell(delayed);
+    await finishShellSync();
+  });
+  await vi.waitFor(() =>
+    expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${delayed.id}`),
+  );
+  expect(dispatchedCommands().filter((command) => command.type !== "thread.visit")).toEqual([]);
+});
+
+it("does not resume the same thread id on another host", async () => {
+  using _restore = freshLaunch();
+  using _environment = installFakeEnvironment([projectWork], { bots: directory(null) });
+  rememberChat({
+    kind: "server",
+    threadRef: scopeThreadRef(EnvironmentId.make("other-host"), projectWork.id),
+  });
+  await using app = await renderApp("/");
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toMatch(/^\/draft\//));
   expect(dispatchedCommands()).toHaveLength(0);
 });
 
