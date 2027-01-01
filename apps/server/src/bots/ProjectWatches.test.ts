@@ -20,6 +20,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { denied } from "./checkout/FixAuthority.ts";
 import { record } from "./watch.testkit.ts";
+import * as Store from "./ProjectWatchStore.ts";
 import * as Watches from "./ProjectWatches.ts";
 
 const layer = Layer.mergeAll(Sqlite.layerMemory, NodeCrypto.layer);
@@ -127,6 +128,21 @@ const setup = Effect.gen(function* () {
     stopped,
   };
 });
+
+it.effect("does not promise an older report after the host prepared a later day", () =>
+  Effect.gen(function* () {
+    const s = yield* setup;
+    yield* s.activate;
+    const { id } = yield* s.plan;
+    const store = yield* Store.make;
+    yield* store.save({
+      ...(yield* store.read(id)),
+      slot: { day: "2026-12-29", phase: "prepared", file: "interrupted" },
+    });
+    assert.isUndefined((yield* s.plan).nextReportAt);
+    assert.isEmpty(s.calls);
+  }).pipe(Effect.provide(layer)),
+);
 
 it.effect("uses the host's offset at each deadline, including across a clock change", () =>
   Effect.gen(function* () {

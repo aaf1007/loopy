@@ -637,6 +637,17 @@ it.effect("stops before a later step if the selected deadline has elapsed", () =
   }).pipe(Effect.provide(checkoutLayer)),
 );
 
+it.effect("does not promise an older report when the clock rewinds before delivery", () =>
+  Effect.gen(function* () {
+    const { approve, read } = yield* setup;
+    const { service, ref } = yield* approve(() => Effect.succeed({ jobId: "sample" }));
+    yield* TestClock.setTime(Date.parse("2026-03-09T14:32:00Z"));
+    assert.ok(yield* service.windows.advance(ref));
+    yield* at("14:30");
+    assert.isUndefined((yield* read(service)).plan?.nextReportAt);
+  }).pipe(Effect.provide(checkoutLayer)),
+);
+
 it.effect("never reopens an older day after a later morning was recorded", () =>
   Effect.gen(function* () {
     const { approve } = yield* setup;

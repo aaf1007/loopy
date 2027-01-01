@@ -1,6 +1,7 @@
 import {
   BotError,
   type MorningReview,
+  type ProjectWatch,
   type MorningReport,
   type MorningItem,
 } from "@t3tools/contracts";
@@ -39,16 +40,16 @@ export function windowFor(instant: DateTime.Utc, timeZone: string) {
 
 // A late host can still deliver today's report. A manual refresh doesn't consume tomorrow.
 export function nextReportAt(
-  plan: { state: string; timeZone: string; activeSince?: string; expiresAt: string },
+  plan: Pick<MorningReview | ProjectWatch, "state" | "timeZone" | "activeSince" | "expiresAt">,
   at: DateTime.Utc,
-  lastDay?: string,
+  last?: { day: string; delivered: boolean },
 ) {
   if (plan.state !== "active" || !plan.activeSince) return;
   const { day, delivery, now } = windowFor(at, plan.timeZone);
   const since = Date.parse(plan.activeSince);
-  if (since > now || (lastDay && lastDay > day)) return;
+  if (since > now || (last && last.day > day)) return;
   const next =
-    since >= delivery || lastDay === day
+    since >= delivery || (last?.day === day && last.delivered)
       ? windowFor(
           DateTime.toUtc(DateTime.add(DateTime.setZoneNamedUnsafe(at, plan.timeZone), { days: 1 })),
           plan.timeZone,
@@ -113,7 +114,7 @@ export const make = Effect.fn("MorningWindows.make")(function* ({
     return nextReportAt(
       plan,
       yield* DateTime.now,
-      last?.delivered_at == null ? undefined : last.day,
+      last && { day: last.day, delivered: last.delivered_at != null },
     );
   });
   const interrupt = Effect.fn("MorningWindows.interrupt")(function* (id: string) {

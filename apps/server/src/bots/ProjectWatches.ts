@@ -176,7 +176,9 @@ export const make = Effect.fn("ProjectWatches.make")(function* ({
     const nextReportAt = scheduledReport(
       plan,
       yield* DateTime.now,
-      record.slot?.phase === "delivered" ? record.slot.day : undefined,
+      record.slot
+        ? { day: record.slot.day, delivered: record.slot.phase === "delivered" }
+        : undefined,
     );
     const offsets = hostOffsets(plan.timeZone, [
       nextReportAt,

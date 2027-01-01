@@ -143,13 +143,16 @@ it("keeps the 8 AM report on host time across both clock changes and long sleeps
     ["2026-10-31T17:00:00Z", "2026-11-01T16:00:00.000Z"],
   ] as const) {
     const at = DateTime.makeUnsafe(instant);
-    const day = instant.slice(0, 10);
+    const day = { day: instant.slice(0, 10), delivered: true };
     assert.strictEqual(nextReportAt(active, at, day), expected);
     assert.strictEqual(nextReportAt({ ...active, activeSince: instant }, at), expected);
     assert.isUndefined(nextReportAt({ ...active, expiresAt: expected }, at, day));
-    assert.isUndefined(nextReportAt(active, at, "2026-12-28"));
+    assert.isUndefined(nextReportAt(active, at, { day: "2026-12-28", delivered: false }));
   }
   const woke = DateTime.makeUnsafe("2026-03-09T23:45:00Z");
-  assert.strictEqual(nextReportAt(active, woke, "2026-03-05"), "2026-03-09T15:00:00.000Z");
+  assert.strictEqual(
+    nextReportAt(active, woke, { day: "2026-03-05", delivered: true }),
+    "2026-03-09T15:00:00.000Z",
+  );
   assert.isUndefined(nextReportAt({ ...active, state: "paused" }, woke));
 });
