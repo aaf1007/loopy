@@ -97,7 +97,7 @@ export const pausedAssignment = Effect.fn("AssignmentCheck.pausedAssignment")(fu
     threadId,
     ["subagents", "runs", "nodes", "turnItems"],
     {
-      ...latest,
+      runIds: [runId],
       subagentIds: [taskId],
       nodeIds: [taskId],
       turnItemNodeIds: [taskId],

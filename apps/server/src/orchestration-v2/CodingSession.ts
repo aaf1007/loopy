@@ -125,13 +125,19 @@ export const planCodingSession = Effect.fn("Orchestrator.planCodingSession")(fun
   }
   const carried = current.find((run) => run.ordinal === boundary)?.botSession?.handoffId;
   const prior = carried ? yield* store.getTurnItem({ threadId, itemId: carried }) : null;
-  const { messages, checkpoints, turnItems } = yield* store.getThreadRecords(
+  const {
+    messages,
+    checkpoints,
+    turnItems,
+    subagents: paused,
+  } = yield* store.getThreadRecords(
     threadId,
-    ["messages", "checkpoints", "turnItems"],
+    ["messages", "checkpoints", "turnItems", "subagents"],
     {
       messageRunIds: [source.id],
       messageRoles: ["assistant"],
       checkpointRunIds: runIds,
+      pausedAssignmentLimit: 8,
       turnItemRunIds: runIds,
       turnItemTypes: ["system_notice"],
     },
@@ -172,13 +178,16 @@ export const planCodingSession = Effect.fn("Orchestrator.planCodingSession")(fun
       .reverse()
       .flatMap((entry) => entry.files.map((file) => file.path)),
     checkpoint: checkpoint?.ref,
-    tasks: projection.subagents.filter(
-      (task) =>
-        task.runId === source.id ||
-        task.status === "running" ||
-        task.status === "waiting" ||
-        task.status === "pending",
-    ),
+    tasks: [
+      ...projection.subagents.filter(
+        (task) =>
+          (!task.botPause && task.runId === source.id) ||
+          task.status === "running" ||
+          task.status === "waiting" ||
+          task.status === "pending",
+      ),
+      ...paused,
+    ],
     manual: trigger.kind === "manual" ? trigger.text : undefined,
   });
   const now = yield* DateTime.now;

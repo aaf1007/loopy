@@ -421,6 +421,7 @@ export interface ProjectionRecordFilter {
   readonly subagentIds?: ReadonlyArray<NodeId>;
   readonly subagentRunIds?: ReadonlyArray<RunId>;
   readonly subagentChildThreadIds?: ReadonlyArray<ThreadId>;
+  readonly pausedAssignmentLimit?: number;
   readonly nodeIds?: ReadonlyArray<NodeId>;
   readonly turnItemRequestIds?: ReadonlyArray<RuntimeRequestId>;
   readonly turnItemTypes?: ReadonlyArray<OrchestrationV2TurnItem["type"]>;
@@ -4436,6 +4437,26 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               ${filter?.subagentIds === undefined ? sql`` : sql`AND subagent_id IN (SELECT value FROM json_each(${encodeIdList(filter.subagentIds)}))`}
               ${filter?.subagentChildThreadIds === undefined ? sql`` : sql`AND child_thread_id IN (SELECT value FROM json_each(${encodeIdList(filter.subagentChildThreadIds)}))`}
               ${filter?.subagentRunIds === undefined ? sql`` : sql`AND run_id IN (SELECT value FROM json_each(${encodeIdList(filter.subagentRunIds)}))`}
+              ${
+                filter?.pausedAssignmentLimit !== undefined
+                  ? sql`AND subagent.rowid IN (
+                    SELECT paused.rowid FROM orchestration_v2_projection_subagents AS paused
+                      INDEXED BY orchestration_v2_projection_subagents_settled_idx
+                    WHERE paused.thread_id = ${threadId}
+                      AND paused.status IN ('interrupted', 'cancelled')
+                      AND paused.completion_delivery_state = 'disposed'
+                      AND json_type(paused.payload_json, '$.botPause') = 'object'
+                      AND EXISTS (
+                        SELECT 1 FROM orchestration_v2_projection_runs AS owner
+                        WHERE owner.run_id = paused.run_id AND owner.thread_id = paused.thread_id
+                          AND owner.status = 'completed'
+                          AND COALESCE(json_extract(owner.payload_json, '$.delegatedCompletion.disposition'), 'open') = 'open'
+                      )
+                    ORDER BY paused.started_at DESC, paused.subagent_id DESC
+                    LIMIT ${filter.pausedAssignmentLimit}
+                  )`
+                  : sql``
+              }
               ${
                 filter?.omitSettledSubagents === true
                   ? sql`AND subagent.rowid IN (${unsettledSubagentRowids(threadId)})`

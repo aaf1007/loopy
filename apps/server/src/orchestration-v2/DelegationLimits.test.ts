@@ -770,6 +770,62 @@ it.effect("keeps interrupted private work paused until the user resumes that run
   }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
+it.effect(
+  "keeps paused work through a handoff until the user resumes the original assignment",
+  () =>
+    Effect.gen(function* () {
+      const { target, before, threadId, childThreadId, snapshot, lead, chats, input } =
+        yield* sideFixture();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      yield* endRun(threadId, "completed");
+      yield* endRun(childThreadId, "interrupted");
+      yield* awaitEnded(threadId, childThreadId);
+      const request = {
+        threadId,
+        leadId: lead.id,
+        sourceRunId: target.runId,
+        projectId: target.assignment.projectId,
+        branch: before[0]!.thread.branch,
+      };
+      const first = yield* engine.botSession({ ...request, text: "Keep the original goal." });
+      assert.equal(first.brief.jobs[0]?.id, target.taskId);
+      assert.equal(first.brief.next, "paused");
+      yield* send(threadId, "What is left?");
+      yield* endRun(threadId, "completed");
+      yield* chats.post(target, input);
+      const [parent, child] = yield* snapshot();
+      assert.deepEqual(
+        child!.runs.map((run) => run.status),
+        ["interrupted"],
+      );
+      const next = parent!.runs.at(-1)!;
+      assert.notEqual(next.id, target.runId);
+      const review = engine.botSession({ ...request, sourceRunId: next.id });
+      const second = yield* review;
+      assert.deepEqual(second.brief.jobs, first.brief.jobs);
+      assert.equal(second.brief.jobs[0]?.state, "stopped");
+      assert.equal(second.brief.next, "paused");
+      const result = yield* engine.dispatch({
+        type: "bot.assignment.resume",
+        commandId: CommandId.make("resume-after-handoff"),
+        threadId,
+        modelSelection,
+        request: { target, pausedRunId: child!.runs[0]!.id },
+      });
+      const active = yield* review;
+      assert.deepEqual(
+        active.brief.jobs.map((job) => [job.id, job.state]),
+        [[target.taskId, "working"]],
+      );
+      yield* endRun(childThreadId, "completed");
+      yield* awaitEnded(threadId, childThreadId, result.sequence);
+      const [finished, worker] = yield* snapshot();
+      assert.equal(worker!.runs.length, 2);
+      assert.deepEqual(finished!.runs[0]!.delegatedCompletion?.delivery?.taskIds, [target.taskId]);
+      assert.isUndefined(finished!.runs[1]!.delegatedCompletion);
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
 it.effect("only resumes the matching assignment in the original project and checkout", () =>
   Effect.gen(function* () {
     const { target, before, threadId, childThreadId } = yield* sideFixture();
