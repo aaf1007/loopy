@@ -6433,5 +6433,11 @@
   "b51fe924b26156c3": "O que você descobriu?",
   "fcb763c6993d21f0": "{name} recebe o resultado. Esta conversa fica aqui.",
   "d182e4a5d900b825": "Continuar · Testar caso limite",
-  "00257c1773f10aa9": "Abrir verificação adicional"
+  "00257c1773f10aa9": "Abrir verificação adicional",
+  "4bab0b65fb678f6a": "Compartilhada com {name}",
+  "00b2dc793b0fa247": "Compartilhar com {name}",
+  "ee25ee2babbb31dd": "Só esta mensagem vai para {chat}. O compartilhamento não reinicia o trabalho nem altera a tarefa.",
+  "6b26e0d70f47917c": "Mensagem",
+  "65a896b402c595aa": "Não foi possível compartilhar a mensagem.",
+  "0d2ba311874f9150": "Compartilhar mensagem"
 }

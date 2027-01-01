@@ -17,6 +17,7 @@ vi.mock("react-native", () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
+vi.mock("./SideReview", () => ({}));
 vi.mock("./SideComposer", () => ({}));
 vi.mock("react-native-keyboard-controller", () => ({}));
 vi.mock("react-native-safe-area-context", () => ({}));

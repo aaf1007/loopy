@@ -6441,5 +6441,11 @@
   "b51fe924b26156c3": "What have you found?",
   "fcb763c6993d21f0": "{name} gets the result. This chat stays here.",
   "d182e4a5d900b825": "Follow-up · Test edge case",
-  "00257c1773f10aa9": "Open follow-up"
+  "00257c1773f10aa9": "Open follow-up",
+  "4bab0b65fb678f6a": "Shared with {name}",
+  "00b2dc793b0fa247": "Share with {name}",
+  "ee25ee2babbb31dd": "Only this message goes to {chat}. Sharing it won’t restart work or change the assignment.",
+  "6b26e0d70f47917c": "Message",
+  "65a896b402c595aa": "Could not share message.",
+  "0d2ba311874f9150": "Share message"
 }

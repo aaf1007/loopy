@@ -9,6 +9,7 @@ import {
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   assignmentChatKey,
+  sideExcerpt,
   type AssignmentChat,
   type EnvironmentId,
   type OrchestrationV2Subagent,
@@ -16,9 +17,10 @@ import {
   type SideSnapshot,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
+import { SideReview } from "./SideReview";
 import { SideComposer } from "./SideComposer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -32,7 +34,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { environmentThreadDetails, threadFamilies } from "../../state/threads";
-import { MobileAssignmentAvatar } from "../threads/MobileBots";
+import { MobileAssignmentAvatar, useMobileBots } from "../threads/MobileBots";
 import { resolveSubagentRowPresentation } from "../threads/threadAgentsPresentation";
 
 type SideRoute = ScopedThreadRef & Pick<AssignmentChat, "taskId"> & { assignmentKey: string };
@@ -168,6 +170,30 @@ function Conversation({
   const project = useProject(scopeProjectRef(environmentId, target.assignment.projectId));
   const row = resolveSubagentRowPresentation(task, false, resolve);
   const archived = !!task.botResultBlocked || feed.access.mode === "archived";
+  const canShare = useAtomValue(serverEnvironment.botsSideShare.permissionAtom(environmentId));
+  const { data, isSuccess } = useMobileBots(environmentId);
+  const lead =
+    isSuccess && data?.bots.find((bot) => bot.id === target.assignment.lead.id && bot.enabled);
+  const parent = useQuietThreadShell(scopeThreadRef(environmentId, target.threadId));
+  const [review, setReview] = useState<string | null>(null);
+  const mayShare = !!lead && canShare && !archived && !!parent?.title && !!project?.title;
+  const selection =
+    review && feed.messages.find((message) => message.id === review && !message.shared);
+  const excerpt = selection && sideExcerpt(selection);
+  if (mayShare && selection && excerpt) {
+    return (
+      <SideReview
+        key={selection.id}
+        environmentId={environmentId}
+        target={target}
+        id={selection.id}
+        initial={excerpt}
+        lead={lead.name}
+        destination={`${project.title} · ${parent.title}`}
+        close={() => setReview(null)}
+      />
+    );
+  }
   const opening = assignmentText(task.prompt) || task.title || row.title;
   return (
     <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1">
@@ -222,6 +248,23 @@ function Conversation({
               {message.reply && "text" in message.reply ? (
                 <Bubble text={message.reply.text} />
               ) : null}
+              {mayShare &&
+                sideExcerpt(message) &&
+                (message.shared ? (
+                  <Text className="text-xs text-foreground-muted">
+                    {gt("Shared with {name}", { name: lead.name })}
+                  </Text>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    className="min-h-[48px] justify-center self-start active:opacity-60"
+                    onPress={() => setReview(message.id)}
+                  >
+                    <Text className="font-t3-medium text-sm text-adaptive-sky-600-400">
+                      {gt("Share with {name}", { name: lead.name })}
+                    </Text>
+                  </Pressable>
+                ))}
               {next && link && (
                 <Pressable
                   accessibilityRole="button"

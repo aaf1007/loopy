@@ -11,9 +11,16 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
+import { SideReview } from "./SideReview";
 import { SideComposer } from "./SideComposer";
 
-const rpc = vi.hoisted(() => ({ post: vi.fn(), check: vi.fn(), resume: vi.fn(), sequence: 0 }));
+const rpc = vi.hoisted(() => ({
+  post: vi.fn(),
+  check: vi.fn(),
+  resume: vi.fn(),
+  share: vi.fn(),
+  sequence: 0,
+}));
 type ButtonProps = { children?: ReactNode; disabled?: boolean; onPress: () => void };
 function Button({ children, disabled, onPress }: ButtonProps) {
   return (
@@ -24,8 +31,15 @@ function Button({ children, disabled, onPress }: ButtonProps) {
 }
 vi.mock("react-native", () => ({
   Pressable: Button,
+  ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("react-native-keyboard-controller", () => ({
+  KeyboardAvoidingView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  useKeyboardState: () => false,
+}));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock("../../components/ui/useBarInset", () => ({ useBarOverlap: () => 0 }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/IconButton", () => ({ IconButton: Button }));
 vi.mock("../../components/ui/AppText", () => ({
@@ -42,6 +56,7 @@ vi.mock("../../state/server", () => ({
   serverEnvironment: {
     botsResumeAssignment: { permissionAtom: () => Atom.make(true), call: rpc.resume },
     botsSideCheck: { permissionAtom: () => Atom.make(true), call: rpc.check },
+    botsSideShare: { call: rpc.share },
     botsSidePost: { call: rpc.post },
   },
 }));
@@ -142,5 +157,60 @@ it("keeps a stopped agent's draft local and retries one private question with th
   } finally {
     act(() => root.unmount());
     registry.dispose();
+  }
+});
+
+it("requires an explicit, bounded edit and sends only that selection to its lead once", async () => {
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  const close = vi.fn();
+  const element = (
+    <SideReview
+      environmentId={EnvironmentId.make("first")}
+      target={scout}
+      id="chosen"
+      initial="Private note"
+      lead="Bolt"
+      destination="Cue · Export"
+      close={close}
+    />
+  );
+  const edit = (text: string) =>
+    act(() => {
+      const field = node.querySelector("input")!;
+      field.value = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  try {
+    act(() => root.render(element));
+    expect(node.textContent).toContain("Only this message goes to Cue · Export");
+    const [cancel, share] = Array.from(node.querySelectorAll("button"));
+    act(() => cancel!.click());
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(rpc.share).not.toHaveBeenCalled();
+    for (const invalid of ["  ", "x".repeat(2201)]) {
+      edit(invalid);
+      expect(share!.disabled).toBe(true);
+    }
+    edit("  Only this sentence. ");
+    rpc.share.mockResolvedValueOnce({ _tag: "Failure" }).mockResolvedValueOnce({ _tag: "Success" });
+    await act(async () => {
+      share!.click();
+      share!.click();
+    });
+    expect(rpc.share).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "first",
+      input: {
+        target: scout,
+        id: "chosen",
+        text: "Only this sentence.",
+      },
+    });
+    expect(node.textContent).toContain("Could not share message.");
+    expect(close).toHaveBeenCalledTimes(1);
+    await act(async () => share!.click());
+    expect(close).toHaveBeenCalledTimes(2);
+  } finally {
+    act(() => root.unmount());
   }
 });

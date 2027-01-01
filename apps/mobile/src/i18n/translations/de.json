@@ -6439,5 +6439,11 @@
   "b51fe924b26156c3": "Was hast du herausgefunden?",
   "fcb763c6993d21f0": "{name} erhält das Ergebnis. Dieser Chat bleibt hier.",
   "d182e4a5d900b825": "Folgeprüfung · Grenzfall testen",
-  "00257c1773f10aa9": "Folgeprüfung öffnen"
+  "00257c1773f10aa9": "Folgeprüfung öffnen",
+  "4bab0b65fb678f6a": "Mit {name} geteilt",
+  "00b2dc793b0fa247": "Mit {name} teilen",
+  "ee25ee2babbb31dd": "Nur diese Nachricht geht an {chat}. Die Arbeit wird dadurch weder neu gestartet noch geändert.",
+  "6b26e0d70f47917c": "Nachricht",
+  "65a896b402c595aa": "Nachricht konnte nicht geteilt werden.",
+  "0d2ba311874f9150": "Nachricht teilen"
 }

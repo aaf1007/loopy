@@ -6433,5 +6433,11 @@
   "b51fe924b26156c3": "¿Qué has encontrado?",
   "fcb763c6993d21f0": "{name} recibe el resultado. Este chat se queda aquí.",
   "d182e4a5d900b825": "Seguimiento · Probar caso límite",
-  "00257c1773f10aa9": "Abrir comprobación adicional"
+  "00257c1773f10aa9": "Abrir comprobación adicional",
+  "4bab0b65fb678f6a": "Compartido con {name}",
+  "00b2dc793b0fa247": "Compartir con {name}",
+  "ee25ee2babbb31dd": "Solo se enviará este mensaje a {chat}. Compartirlo no reiniciará el trabajo ni cambiará la tarea.",
+  "6b26e0d70f47917c": "Mensaje",
+  "65a896b402c595aa": "No se pudo compartir el mensaje.",
+  "0d2ba311874f9150": "Compartir mensaje"
 }

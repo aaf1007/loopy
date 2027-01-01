@@ -6439,5 +6439,11 @@
   "b51fe924b26156c3": "Vad har du hittat?",
   "fcb763c6993d21f0": "{name} får resultatet. Chatten stannar här.",
   "d182e4a5d900b825": "Följ upp · Testa gränsfall",
-  "00257c1773f10aa9": "Öppna uppföljningen"
+  "00257c1773f10aa9": "Öppna uppföljningen",
+  "4bab0b65fb678f6a": "Delat med {name}",
+  "00b2dc793b0fa247": "Dela med {name}",
+  "ee25ee2babbb31dd": "Bara det här meddelandet går till {chat}. Att dela det startar inte om arbetet eller ändrar uppdraget.",
+  "6b26e0d70f47917c": "Meddelande",
+  "65a896b402c595aa": "Det gick inte att dela meddelandet.",
+  "0d2ba311874f9150": "Dela meddelande"
 }
