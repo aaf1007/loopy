@@ -261,6 +261,12 @@ export function formatBriefEnd(times: HostTimes, { start, end }: { start: string
   );
 }
 
+export function nextReportTime(plan: ProjectWatch | MorningReview | null | undefined) {
+  if (plan?.state !== "active" || !plan.nextReportAt || ("source" in plan && !plan.checkoutSetup))
+    return null;
+  return formatHostTime(plan, plan.nextReportAt, { dateStyle: "medium", timeStyle: "short" });
+}
+
 export function formatWatchTime(
   plan: Pick<ProjectWatch, "timeZone" | "hostOffsetsMs">,
   at: string,

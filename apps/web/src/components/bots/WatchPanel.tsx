@@ -1,4 +1,4 @@
-import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
+import { nextReportTime, formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
 import type {
   EnvironmentId,
   FixOrigin,
@@ -40,6 +40,7 @@ export function WatchPanel({
   const [error, setError] = useState(false);
   const { data } = watch;
   const plan = data?.kind === "watch" ? data.plan : null;
+  const next = nextReportTime(plan);
   const review = plan?.state === "review";
   const paused = plan?.state === "paused";
   const timeZone = plan?.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -145,6 +146,11 @@ export function WatchPanel({
                 {plan.projectTitle} ·{" "}
                 {review ? gt("Needs approval") : paused ? gt("Paused") : gt("Active")}
               </strong>
+              {next && (
+                <span className="text-xs">
+                  {gt("Next report")} · {next} · {plan.timeZone}
+                </span>
+              )}
               <span className="text-xs">{host?.label ?? environmentId}</span>
               <code className="wrap-anywhere text-xs text-muted-foreground">
                 {plan.workspaceRoot}

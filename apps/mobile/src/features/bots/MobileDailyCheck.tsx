@@ -1,4 +1,4 @@
-import { formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
+import { nextReportTime, formatWatchTime } from "@t3tools/client-runtime/bot-jobs";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
@@ -103,6 +103,7 @@ function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
   const ref = snapshot.kind === "watch" ? snapshot.plan : snapshot;
   const review = plan?.state === "review";
   const paused = plan?.state === "paused";
+  const next = nextReportTime(plan);
   const expired = useDeadlinePassed(
     plan ? Date.parse(review ? plan.reviewUntil : plan.expiresAt) : null,
   );
@@ -122,6 +123,11 @@ function DailyTerms({ environmentId, host, snapshot, onRefresh }: Props) {
             {plan.projectTitle} ·{" "}
             {review ? gt("Needs approval") : paused ? gt("Paused") : gt("Active")}
           </Text>
+          {next && (
+            <Text>
+              {gt("Next report")} · {next} · {plan.timeZone}
+            </Text>
+          )}
           <Code>{plan.workspaceRoot}</Code>
           <Text>
             {gt(

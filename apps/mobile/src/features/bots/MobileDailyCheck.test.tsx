@@ -42,6 +42,7 @@ const plan: ProjectWatch = {
   workspaceRoot: "/projects/store",
   timeZone: "UTC",
   state: "review",
+  nextReportAt: "2099-01-02T08:00:00.000Z",
   check: { path: "shipping.ts", text: "shipping = 0", expectation: "contains" },
   activeSince: "2026-12-28T12:00:00.000Z",
   reviewUntil: "2099-01-01T01:00:00.000Z",
@@ -93,12 +94,15 @@ it("opens the full agreement and acts only on the displayed revision", async () 
   await card.tap("Start daily check", 2);
   expect(calls.map((c) => c.input)).toEqual([{ id, revision: 3, action: "confirm" }]);
   await calls[0]!.succeed({});
+  expect(card.text()).not.toContain("Next report");
   card.rerender(display("active", 4));
+  expect(card.text()).toContain("Next report");
   await card.tap("Pause");
   expect(calls[1]!.input).toEqual({ id, revision: 4, action: "pause" });
   await calls[1]!.refuse();
   expect(onRefresh).toHaveBeenCalledOnce();
   card.rerender(display("paused", 5));
+  expect(card.text()).not.toContain("Next report");
   await card.tap("Resume");
   expect(calls[2]!.input).toEqual({ id, revision: 5, action: "resume" });
   await calls[2]!.succeed({});

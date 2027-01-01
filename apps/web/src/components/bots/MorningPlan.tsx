@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { formatWatchTime, matchesMorningItem } from "@t3tools/client-runtime/bot-jobs";
+import {
+  nextReportTime,
+  formatWatchTime,
+  matchesMorningItem,
+} from "@t3tools/client-runtime/bot-jobs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type {
   BotSummary,
@@ -452,6 +456,7 @@ export function MorningPlan({
     data.data?.restricted ??
     (unavailable && (plan?.state === "active" || plan?.state === "paused") ? plan : null);
   const current = restricted ?? plan;
+  const next = !restricted && nextReportTime(plan);
   const matches = !!owner && (!current || sameMorningOwner(current.owner, owner));
   const report = data.data?.report;
   const access = sources.data;
@@ -575,6 +580,11 @@ export function MorningPlan({
               )}
             </div>
           </details>
+          {next && (
+            <p className="text-xs text-foreground/80">
+              {gt("Next report")} · {next}
+            </p>
+          )}
           <PlanActions
             key={plan.id + ":" + plan.revision}
             canPropose={canPropose}

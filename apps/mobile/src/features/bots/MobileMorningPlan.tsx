@@ -1,4 +1,8 @@
-import { formatWatchTime, matchesMorningItem } from "@t3tools/client-runtime/bot-jobs";
+import {
+  nextReportTime,
+  formatWatchTime,
+  matchesMorningItem,
+} from "@t3tools/client-runtime/bot-jobs";
 import type {
   EnvironmentId,
   FixResult,
@@ -140,6 +144,7 @@ function Scope(props: Omit<Props, "plan"> & { plan: MorningReview }) {
   const gt = useGT();
   const { plan, report } = props;
   const automatic = plan.checkoutSetup !== undefined;
+  const next = nextReportTime(plan);
   const paused = plan.state === "paused";
   return (
     <>
@@ -147,6 +152,11 @@ function Scope(props: Omit<Props, "plan"> & { plan: MorningReview }) {
         {plan.projectTitle} ·{" "}
         {paused ? gt("Paused") : automatic ? gt("Active") : gt("Only when you ask")}
       </Text>
+      {next && (
+        <Text>
+          {gt("Next report")} · {next} · {plan.timeZone}
+        </Text>
+      )}
       {!paused &&
         (report ? <LatestBrief {...props} report={report} /> : <Text>{gt("No brief yet.")}</Text>)}
       {automatic ? (

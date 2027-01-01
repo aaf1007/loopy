@@ -4917,7 +4917,15 @@ it("sends only the selected morning setup and blocks activation without a live f
         Stream.fromEffect(
           Effect.as(
             Effect.promise(() => confirmed.promise),
-            { plan: { ...plan, state: "active" as const, revision: 2 }, report: null },
+            {
+              plan: {
+                ...plan,
+                state: "active" as const,
+                revision: 2,
+                nextReportAt: "2099-01-02T08:00:00.000Z",
+              },
+              report: null,
+            },
           ),
         ),
       ),
@@ -4949,6 +4957,7 @@ it("sends only the selected morning setup and blocks activation without a live f
   await enable.click();
   const pause = page.getByRole("button", { name: "Pause plan" });
   await expect.element(pause).toBeEnabled();
+  await expect.element(page.getByText(/Next report/)).toBeVisible();
   expect(sent).toEqual([{ id, revision: 1, action: "confirm", checkoutSetup }]);
   await page.getByRole("button", { name: "Revoke", exact: true }).click();
   const revoke = page.getByRole("alertdialog");
@@ -6364,7 +6373,11 @@ it("reviews one project in Home and acts only on the displayed daily check revis
   ]);
   const state = (revision: number, state: ProjectWatch["state"]) =>
     act(async () =>
-      show({ kind: "watch", plan: { ...dailyCheck, state, revision }, report: null }),
+      show({
+        kind: "watch",
+        plan: { ...dailyCheck, state, revision, nextReportAt: "2099-01-02T08:00:00.000Z" },
+        report: null,
+      }),
     );
   await state(1, "review");
   await expect.element(button("Start daily check")).toBeEnabled();
@@ -6374,9 +6387,12 @@ it("reviews one project in Home and acts only on the displayed daily check revis
   expect(el.textContent).toContain("20 seconds");
   expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth + 1);
   await button("Start daily check").click();
+  expect(el.textContent).not.toContain("Next report");
   await state(2, "active");
+  expect(el.textContent).toContain("Next report");
   await button("Pause").click();
   await state(3, "paused");
+  expect(el.textContent).not.toContain("Next report");
   await button("Resume").click();
   await state(4, "active");
   await act(async () =>

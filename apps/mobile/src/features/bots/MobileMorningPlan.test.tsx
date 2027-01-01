@@ -38,6 +38,7 @@ const plan: MorningReview = {
   source: { key: "support", revision: 1, kind: "mail", account: "a", label: "Desk", sample: true },
   calendar: null,
   timeZone: "UTC",
+  nextReportAt: "2099-01-02T08:00:00.000Z",
   expiresAt: "2099-01-07T01:00:00.000Z",
   checkoutSetup: "b".repeat(64),
   state: "active",
@@ -124,7 +125,16 @@ it("pauses and revokes only the displayed revision and leaves resuming to the co
   using card = mount(display());
   expect(card.buttons()).toEqual(["Morning plan"]);
   await card.tap("Morning plan");
-  for (const term of ["Host", "Store", "/projects/store", "7:30", "checkout.html", "8 AM", "awake"])
+  for (const term of [
+    "Next report",
+    "Host",
+    "Store",
+    "/projects/store",
+    "7:30",
+    "checkout.html",
+    "8 AM",
+    "awake",
+  ])
     expect(card.text()).toContain(term);
   await card.tap("Pause", 2);
   expect(calls.map((call) => call.input)).toEqual([{ id, revision: 3, action: "pause" }]);
@@ -139,6 +149,7 @@ it("pauses and revokes only the displayed revision and leaves resuming to the co
   expect(calls).toHaveLength(2);
   card.rerender(display({ state: "paused", revision: 4 }));
   expect(card.text()).toContain("Resume this plan on your computer.");
+  expect(card.text()).not.toContain("Next report");
   expect(card.button("Pause")).toBeUndefined();
   expect(card.button("Resume")).toBeUndefined();
   await card.tap("Revoke");
