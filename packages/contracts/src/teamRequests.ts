@@ -25,7 +25,11 @@ const Id = TeamMemberRef.fields.id;
 const Digest = CheckoutRun.fields.revision;
 const File = ProjectCheck.fields.path;
 const conversation = { threadId: Schema.NullOr(ThreadId) };
-export const TeamLocation = Schema.Struct({ leadId: Id, ...conversation });
+export const TeamLocation = Schema.Struct({
+  leadId: Id,
+  ...conversation,
+  includeResearch: Schema.optionalKey(Schema.Literal(true)),
+});
 export type TeamLocation = typeof TeamLocation.Type;
 
 export function teamLocationKey({ leadId, threadId }: TeamLocation) {

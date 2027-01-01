@@ -87,6 +87,19 @@ it.effect("pins the source, each recipient, the exact briefs and the account bef
     const sealFor = (value: TeamRequest) =>
       auth.prepare(value).pipe(Effect.map(({ preview }) => preview.plan.fingerprint));
     assert.strictEqual(yield* sealFor(request), seal);
+    const research = {
+      ...request,
+      threadId: null,
+      projectId: null,
+      briefs: [{ member: request.lead, text: "When?" }],
+      research: [{ title: "Notes", text: "May" }],
+    };
+    const approved = yield* sealFor(research);
+    for (const source of [
+      { title: "New", text: "May" },
+      { title: "Notes", text: "June" },
+    ])
+      assert.notEqual(yield* sealFor({ ...research, research: [source] }), approved);
     assert.notEqual(
       yield* sealFor({
         ...request,

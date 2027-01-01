@@ -120,6 +120,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
         expect(descriptor.capabilities).toMatchObject({
           botProjectChats: true,
           botTeams: true,
+          botResearch: true,
           botDelegationPolicy: true,
           botSideChats: true,
           botSessions: true,

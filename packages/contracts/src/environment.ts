@@ -107,6 +107,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   botTeams: Schema.optionalKey(Schema.Boolean),
   botDelegationPolicy: Schema.optionalKey(Schema.Boolean),
   botTeamRequests: Schema.optionalKey(Schema.Boolean),
+  botResearch: Schema.optionalKey(Schema.Boolean),
   botTeamQuestions: Schema.optionalKey(Schema.Boolean),
   botTeamReplies: Schema.optionalKey(Schema.Boolean),
   botReviewedMail: Schema.optionalKey(Schema.Boolean),

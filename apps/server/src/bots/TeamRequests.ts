@@ -43,18 +43,22 @@ export function feedFor(
               Stream.mapEffect(() =>
                 Effect.forEach(
                   rows,
-                  (job) =>
-                    access.visible(job).pipe(
+                  (job) => {
+                    const restricted: TeamItem = {
+                      phase: "restricted",
+                      createdAt: job.createdAt,
+                      id: job.request.id,
+                      active: teamJobActive(job),
+                    };
+                    if (job.request.research && !location.includeResearch)
+                      return Effect.succeed<TeamItem>(restricted);
+                    return access.visible(job).pipe(
                       Effect.match({
                         onSuccess: (): TeamItem => job,
-                        onFailure: (): TeamItem => ({
-                          phase: "restricted",
-                          createdAt: job.createdAt,
-                          id: job.request.id,
-                          active: teamJobActive(job),
-                        }),
+                        onFailure: () => restricted,
                       }),
-                    ),
+                    );
+                  },
                   { concurrency: 2 },
                 ),
               ),
@@ -92,6 +96,7 @@ export function directoryFor(
                           row: {
                             threadId: job.request.threadId,
                             count: job.steps.length,
+                            ...(job.request.research && { research: true as const }),
                             phase: job.phase,
                             ...(job.replyDraft &&
                               !job.replyDraft.discarded &&

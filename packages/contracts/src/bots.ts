@@ -438,6 +438,7 @@ export const BotSummary = Schema.Struct({
         threadId: Schema.NullOr(ThreadId),
         phase: TeamWorkPhase,
         reviewDraft: Schema.optionalKey(Schema.Literal(true)),
+        research: Schema.optionalKey(Schema.Literal(true)),
         count: PositiveInt,
         createdAt: IsoDateTime,
       }),

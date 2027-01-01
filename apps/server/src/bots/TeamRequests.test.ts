@@ -11,7 +11,7 @@ import * as Stream from "effect/Stream";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as History from "./TeamHistory.ts";
 import { directoryFor, feedFor, replyTo, mailFor } from "./TeamRequests.ts";
-import { teamJob } from "./team.testkit.ts";
+import { research, teamJob } from "./team.testkit.ts";
 
 it.effect("hides restricted results immediately while preserving the live group Stop target", () =>
   Effect.gen(function* () {
@@ -42,6 +42,36 @@ it.effect("hides restricted results immediately while preserving the live group 
       [{ id: teamJob.request.id, createdAt: teamJob.createdAt, phase: "restricted", active: true }],
       [teamJob],
     ]);
+  }),
+);
+
+it.effect("sends excerpts only to a research-aware client with current Home access", () =>
+  Effect.gen(function* () {
+    const job = { ...teamJob, request: research };
+    let allowed = true;
+    const feed = feedFor(
+      { observe: () => Stream.succeed([job]) },
+      {
+        visible: () =>
+          allowed
+            ? Effect.undefined
+            : Effect.fail(new BotError({ code: "denied", message: "hidden" })),
+      },
+      Stream.never,
+    );
+    const read = (includeResearch?: true) =>
+      feed({
+        leadId: research.lead.id,
+        threadId: null,
+        ...(includeResearch && { includeResearch }),
+      }).pipe(Stream.take(1), Stream.runCollect);
+    const hidden = [
+      [{ id: research.id, phase: "restricted" as const, createdAt: job.createdAt, active: true }],
+    ];
+    assert.deepEqual(yield* read(), hidden);
+    assert.deepEqual(yield* read(true), [[job]]);
+    allowed = false;
+    assert.deepEqual(yield* read(true), hidden);
   }),
 );
 
