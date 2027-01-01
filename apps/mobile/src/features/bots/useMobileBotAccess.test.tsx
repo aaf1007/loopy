@@ -21,7 +21,10 @@ const home = ThreadId.make("home");
 const directory = Atom.make(
   Stream.concat(
     Stream.make({
-      bots: [{ id: "bot", enabled: true, homeThreadId: home }],
+      bots: [
+        { id: "bot", enabled: true, homeThreadId: home },
+        { id: "bolt", enabled: true, homeThreadId: null },
+      ],
       teammates: [{ id: "scout", enabled: true, membership: { leadId: "bolt" } }],
     }),
     Stream.never,

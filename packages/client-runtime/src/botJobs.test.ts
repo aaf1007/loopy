@@ -1,5 +1,6 @@
-import { ProjectId, type WeekdayPlan } from "@t3tools/contracts";
+import { ProjectId, ThreadId, type WeekdayPlan } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
+import { activeLaunchBot } from "./state/homeLaunchApproval.ts";
 import {
   attentionFor,
   botGroups,
@@ -57,11 +58,17 @@ it("looks up a teammate by identity and disables it until its own lead is availa
   } as const;
   const member = { ...lead, id: "reviewer", membership: { leadId: lead.id, role: "Test" } };
   const directory = { bots: [lead], teammates: [member], connectors: [] };
+  const chat = ThreadId.make("export");
+  const assignment = { id: member.id, home: false, leadId: lead.id };
+  expect(activeLaunchBot(directory, assignment, chat)).toBe(member);
+  expect(activeLaunchBot(directory, { ...assignment, leadId: "different" }, chat)).toBeNull();
+  expect(activeLaunchBot(directory, { id: member.id, home: false }, chat)).toBeNull();
   expect(chatIdentity(directory, lead.id)).toBe(lead);
   expect(chatIdentity(directory, member.id)).toBe(member);
   expect(chatIdentity(directory, "Scout")).toBeUndefined();
   for (const bots of [[], [{ ...lead, id: "other" }], [{ ...lead, enabled: false }]]) {
     expect(chatIdentity({ ...directory, bots }, member.id)?.enabled).toBe(false);
+    expect(activeLaunchBot({ ...directory, bots }, assignment, chat)).toBeNull();
   }
 });
 

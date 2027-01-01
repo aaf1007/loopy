@@ -6,6 +6,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { isExplicitRelativePath, isHostPath } from "@t3tools/shared/path";
+import { chatIdentity } from "../botJobs.ts";
 import type { EnvironmentProject } from "./models.ts";
 import type { ThreadPendingApproval } from "./threadRequests.ts";
 
@@ -29,13 +30,10 @@ export function activeLaunchBot(
   source: BotSelection | undefined,
   threadId: ThreadId | null,
 ) {
-  if (!source || !directory) return null;
-  const bot = source.leadId
-    ? directory.teammates?.find(
-        (member) => member.id === source.id && member.membership.leadId === source.leadId,
-      )
-    : directory.bots.find((row) => row.id === source.id);
-  return bot?.enabled && (!source.home || bot.homeThreadId === threadId) ? bot : null;
+  if (!source) return null;
+  const bot = chatIdentity(directory, source.id);
+  if (!bot?.enabled || bot.membership?.leadId !== source.leadId) return null;
+  return !source.home || bot.homeThreadId === threadId ? bot : null;
 }
 
 export function homeLaunchPrompt(approval: ThreadPendingApproval, botChat: boolean) {
