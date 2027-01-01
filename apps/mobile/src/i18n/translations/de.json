@@ -6451,5 +6451,7 @@
   "0d3ea84f2ca937e3": "Erfassten Fortschritt abrufen…",
   "ed4362c817789ea9": "Nach dem Ergebnis fragen…",
   "3d6e5397a412e405": "Zu dieser Aufgabe fragen…",
-  "43483a6275dc2a81": "Seitennachricht an {name}"
+  "43483a6275dc2a81": "Seitennachricht an {name}",
+  "4032bf521f6ccae5": "Exitcode {code}",
+  "5d79f99ae8b9c9a7": "Tests ungeprüft"
 }

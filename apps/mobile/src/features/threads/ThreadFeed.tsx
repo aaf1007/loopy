@@ -178,6 +178,7 @@ import {
 } from "../../lib/sentImageHandoff";
 import { messageImageGallery } from "./messageImageGallery";
 import { ReplyComparison, replyComparison } from "./ReplyComparison";
+import { ReplyResult } from "./ReplyResult";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
@@ -2117,6 +2118,7 @@ function renderFeedEntry(
     | "onEditPendingMessage"
     | "rewind"
     | "threadId"
+    | "botChat"
     | "workspaceRoot"
     | "worktreeSetup"
   > & {
@@ -2886,10 +2888,9 @@ function renderFeedEntry(
       return null;
     }
 
-    const comparison =
-      markdownStyles.botChat && showAssistantMeta && !message.streaming
-        ? replyComparison(renderedText, props.workspaceRoot)
-        : undefined;
+    const showResult =
+      props.botChat === "project" && showAssistantMeta && !!message.runId && !message.streaming;
+    const comparison = showResult ? replyComparison(renderedText, props.workspaceRoot) : undefined;
     const enterAnimated = isFreshTimestamp(message.createdAt);
     const timeRevealed = props.openActionsMessageId === entry.id;
     const press: BubblePress | undefined =
@@ -2934,9 +2935,18 @@ function renderFeedEntry(
               renderImage={props.renderMarkdownImage}
               skills={props.skills}
             />
-            {comparison && (
+            {showResult && (
               <ReplyCard key={message.id} percentWidth={props.duoColumns}>
-                <ReplyComparison comparison={comparison} renderImage={props.renderMarkdownImage} />
+                {comparison && (
+                  <ReplyComparison
+                    comparison={comparison}
+                    renderImage={props.renderMarkdownImage}
+                  />
+                )}
+                <ReplyResult
+                  thread={scopeThreadRef(props.environmentId, props.threadId)}
+                  message={message}
+                />
               </ReplyCard>
             )}
           </MarkdownImageAvailableWidthContext>
@@ -4573,6 +4583,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,
+            botChat: props.botChat,
             copiedRowId,
             expandedWorkRows,
             workRowSizing,
