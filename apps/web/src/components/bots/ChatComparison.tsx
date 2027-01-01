@@ -1,6 +1,5 @@
-import { classifyMarkdownImageSource } from "@t3tools/shared/markdownLinks";
-import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
-import { fileDisplayName, workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { workspaceComparison } from "@t3tools/client-runtime/markdown-images";
+import { fileDisplayName } from "@t3tools/shared/path";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ExpandIcon, ImageIcon } from "lucide-react";
@@ -11,50 +10,24 @@ import { ChatResultButton, type ChatResultInfo } from "./ChatResult";
 import { ChatMarkdownAssetImage } from "../chat/ChatMarkdownMedia";
 import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
 
-function frame(value: string, cwd: string) {
-  const source = classifyMarkdownImageSource(value, cwd);
-  if (
-    source._tag !== "WorkspaceFile" ||
-    workspaceRelativeFilePath(source.path, cwd) === null ||
-    mediaKindFromPath(source.path) !== "image"
-  )
-    return;
-  return { path: source.path, ...(source.relative && { hostOnly: true as const }) };
-}
-
 export function comparisonFrames(text: string, cwd: string | undefined) {
-  if (!cwd || text.length > 100_000) return;
-  const pair =
-    /\n!\[before\]\(([^()\s]+)(?: "[^"\r\n]+")?\)\s+!\[after\]\(([^()\s]+)(?: "[^"\r\n]+")?\)\s*$/i.exec(
-      text,
-    );
-  if (!pair || !text.slice(0, pair.index).trim()) return;
-  const before = frame(pair[1]!, cwd);
-  const after = frame(pair[2]!, cwd);
-  if (!before || !after || before.path === after.path) return;
-
-  // A fenced example or an escaped image can end with the same two lines.
-  const images = markdownTree(text).children.flatMap((block) =>
-    block.type === "element" && block.tagName === "p"
-      ? block.children.filter((node) => node.type === "element" && node.tagName === "img")
-      : [],
+  return workspaceComparison(text, cwd, (markdown) =>
+    markdownTree(markdown).children.flatMap((block) =>
+      block.type === "element" && block.tagName === "p"
+        ? block.children.flatMap((node) =>
+            node.type === "element" && node.tagName === "img"
+              ? [
+                  {
+                    href: String(node.properties.src),
+                    alt: String(node.properties.alt),
+                    title: typeof node.properties.title === "string" ? node.properties.title : null,
+                  },
+                ]
+              : [],
+          )
+        : [],
+    ),
   );
-  if (
-    images.length !== 2 ||
-    images.some(
-      (node, index) =>
-        node.type !== "element" ||
-        node.properties.src !== pair[index + 1] ||
-        String(node.properties.alt).toLowerCase() !== (index === 0 ? "before" : "after"),
-    )
-  )
-    return;
-  const captions = images.map((node) =>
-    node.type === "element" && typeof node.properties.title === "string"
-      ? node.properties.title
-      : null,
-  );
-  return { text: text.slice(0, pair.index).trimEnd(), cwd, frames: [before, after], captions };
 }
 
 export function ChatComparison({
@@ -137,7 +110,8 @@ export function ChatComparison({
             {scene(true)}
             <p aria-live="polite" className="my-3 break-words text-(--chat-sub)">
               {labels[selected]} ·{" "}
-              {comparison.captions[selected] ?? fileDisplayName(comparison.frames[selected]!.path)}
+              {comparison.images[selected]?.title ??
+                fileDisplayName(comparison.frames[selected]!.path)}
             </p>
             <ChatResultButton
               result={{
