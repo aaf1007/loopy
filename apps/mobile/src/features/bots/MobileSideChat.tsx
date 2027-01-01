@@ -221,7 +221,7 @@ function Conversation({
             environmentId={environmentId}
             target={target}
             feed={feed}
-            paused={!!task.botPause}
+            pausedRunId={task.botPause?.runId}
             onSend={() => {
               following.current = true;
               scrollToLatest();

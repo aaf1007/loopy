@@ -5,6 +5,7 @@ import {
   type EnvironmentId,
   type AssignmentChat,
   type SideSnapshot,
+  type RunId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
@@ -12,6 +13,7 @@ import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { IconButton } from "../../components/ui/IconButton";
 import { uuidv4 } from "../../lib/uuid";
 import { serverEnvironment } from "../../state/server";
@@ -26,33 +28,53 @@ export function SideComposer({
   environmentId,
   target,
   feed,
-  paused,
+  pausedRunId,
   onSend,
 }: {
   environmentId: EnvironmentId;
   target: AssignmentChat;
   feed: SideSnapshot;
-  paused: boolean;
+  pausedRunId: RunId | undefined;
   onSend: () => void;
 }) {
   const gt = useGT();
-  const { data } = useMobileBots(environmentId);
+  const { data, isSuccess } = useMobileBots(environmentId);
   const name = target.assignment.member?.name ?? gt("Subagent");
   const lead = data?.bots.find((bot) => bot.id === target.assignment.lead.id);
   const [draft, save] = useAtom(drafts(JSON.stringify([environmentId, assignmentChatKey(target)])));
   const canCheck = useAtomValue(serverEnvironment.botsSideCheck.permissionAtom(environmentId));
   const startCheck = useAtomCommand(serverEnvironment.botsSideCheck, { reportFailure: false });
   const post = useAtomCommand(serverEnvironment.botsSidePost, { reportFailure: false });
+  const canResume = useAtomValue(
+    serverEnvironment.botsResumeAssignment.permissionAtom(environmentId),
+  );
+  const resume = useAtomCommand(serverEnvironment.botsResumeAssignment, { reportFailure: false });
+  const resumable =
+    pausedRunId &&
+    canResume &&
+    isSuccess &&
+    lead?.enabled &&
+    data?.teammates?.some(
+      (member) =>
+        member.enabled &&
+        member.id === target.assignment.member?.id &&
+        member.membership.leadId === lead.id,
+    );
   const pending = useRef(false);
   const [posting, setPosting] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const { text, edit, check } = sideComposer({ ...feed, draft, canCheck, paused });
+  const [error, setError] = useState<string | null>(null);
+  const { text, edit, check, offerCheck, offerFollowUp } = sideComposer({
+    ...feed,
+    draft,
+    canCheck,
+    paused: !!pausedRunId,
+  });
   const question = check ? gt("What did you leave untested?") : gt("What have you found?");
   async function send(value: SideDraft) {
     if (pending.current || !value?.text.trim()) return;
     pending.current = true;
     setPosting(true);
-    setFailed(false);
+    setError(null);
     onSend();
     const request = sideRequest(target, value, canCheck);
     const result =
@@ -62,26 +84,40 @@ export function SideComposer({
     pending.current = false;
     setPosting(false);
     if (result._tag === "Success") save((current) => (current?.id === value.id ? null : current));
-    else setFailed(true);
+    else setError(gt("Could not send message."));
+  }
+  async function restart() {
+    if (!resumable || !pausedRunId || pending.current) return;
+    pending.current = true;
+    setPosting(true);
+    setError(null);
+    const result = await resume({ environmentId, input: { target, pausedRunId } });
+    pending.current = false;
+    setPosting(false);
+    if (result._tag === "Failure") setError(gt("Could not resume the run"));
+  }
+  function suggest(value: string) {
+    if (pending.current) return;
+    const next = edit(value, uuidv4());
+    save(next);
+    void send(next);
   }
   const placeholder = gt("Message {name}…", { name });
   return (
     <View className="gap-1 px-4">
-      {!text && !feed.messages.length && !posting && (
-        <View className="flex-row flex-wrap">
-          <Pressable
-            accessibilityRole="button"
-            className="min-h-[48px] justify-center active:opacity-60"
-            onPress={() => {
-              const value = edit(question, uuidv4());
-              save(value);
-              void send(value);
-            }}
-          >
-            <Text className="rounded-full bg-subtle px-4 py-2 text-sm text-foreground">
-              {question}
-            </Text>
-          </Pressable>
+      {!text && !posting && (
+        <View className="flex-row flex-wrap gap-x-2">
+          {resumable && <Hint icon="play" label={gt("Resume")} press={() => void restart()} />}
+          {(offerCheck || offerFollowUp) && (
+            <Hint
+              icon="flask"
+              label={
+                offerFollowUp ? gt("Follow-up · Test edge case") : gt("Check another edge case")
+              }
+              press={() => suggest("Check another edge case")}
+            />
+          )}
+          {!feed.messages.length && <Hint label={question} press={() => suggest(question)} />}
         </View>
       )}
       {lead && (
@@ -89,9 +125,9 @@ export function SideComposer({
           {gt("{name} gets the result. This chat stays here.", { name: lead.name })}
         </Text>
       )}
-      {failed && (
+      {error && (
         <Text accessibilityRole="alert" className="px-2 pb-1 text-sm text-danger-foreground">
-          {gt("Could not send message.")}
+          {error}
         </Text>
       )}
       <View className="flex-row items-end gap-1 rounded-[26px] bg-subtle p-1">
@@ -104,7 +140,7 @@ export function SideComposer({
           placeholderTextColorClassName="accent-foreground-muted"
           value={text}
           onChangeText={(value) => {
-            setFailed(false);
+            setError(null);
             save(edit(value, uuidv4()));
           }}
           className="max-h-36 min-h-[48px] min-w-0 flex-1 rounded-3xl border-0 bg-transparent px-4 py-3 text-base text-foreground"
@@ -119,5 +155,37 @@ export function SideComposer({
         />
       </View>
     </View>
+  );
+}
+
+function Hint({
+  icon,
+  label,
+  press,
+}: {
+  icon?: "play" | "flask";
+  label: string;
+  press: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="min-h-[48px] max-w-full justify-center active:opacity-60"
+      onPress={press}
+    >
+      <View className="flex-row items-center gap-1.5 rounded-full bg-subtle px-4 py-2">
+        {icon && (
+          <SymbolView name={icon} size={14} tintColorClassName="accent-adaptive-sky-600-400" />
+        )}
+        <Text
+          className={
+            icon ? "shrink text-sm text-adaptive-sky-600-400" : "shrink text-sm text-foreground"
+          }
+        >
+          {label}
+        </Text>
+      </View>
+    </Pressable>
   );
 }

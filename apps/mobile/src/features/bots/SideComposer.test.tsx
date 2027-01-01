@@ -13,7 +13,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import { SideComposer } from "./SideComposer";
 
-const rpc = vi.hoisted(() => ({ post: vi.fn(), check: vi.fn(), sequence: 0 }));
+const rpc = vi.hoisted(() => ({ post: vi.fn(), check: vi.fn(), resume: vi.fn(), sequence: 0 }));
 type ButtonProps = { children?: ReactNode; disabled?: boolean; onPress: () => void };
 function Button({ children, disabled, onPress }: ButtonProps) {
   return (
@@ -26,6 +26,7 @@ vi.mock("react-native", () => ({
   Pressable: Button,
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/IconButton", () => ({ IconButton: Button }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -39,6 +40,7 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
+    botsResumeAssignment: { permissionAtom: () => Atom.make(true), call: rpc.resume },
     botsSideCheck: { permissionAtom: () => Atom.make(true), call: rpc.check },
     botsSidePost: { call: rpc.post },
   },
@@ -47,7 +49,15 @@ vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: ({ call }: { call: unknown }) => call,
 }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => String(++rpc.sequence) }));
-vi.mock("../threads/MobileBots", () => ({ useMobileBots: () => ({}) }));
+vi.mock("../threads/MobileBots", () => ({
+  useMobileBots: () => ({
+    isSuccess: true,
+    data: {
+      bots: [{ id: "bolt", name: "Bolt", enabled: true }],
+      teammates: [{ id: "private", enabled: true, membership: { leadId: "bolt" } }],
+    },
+  }),
+}));
 
 const scout: AssignmentChat = {
   threadId: ThreadId.make("parent"),
@@ -73,7 +83,7 @@ it("keeps a stopped agent's draft local and retries one private question with th
           <SideComposer
             environmentId={EnvironmentId.make(host)}
             target={target}
-            paused
+            pausedRunId={RunId.make("paused")}
             feed={{ access: { mode: "progress", turn: null }, messages: [] }}
             onSend={() => {}}
           />
@@ -115,6 +125,20 @@ it("keeps a stopped agent's draft local and retries one private question with th
     });
     expect(input().value).toBe("");
     expect(rpc.check).not.toHaveBeenCalled();
+    expect(rpc.resume).not.toHaveBeenCalled();
+    rpc.resume.mockResolvedValueOnce({ _tag: "Success" });
+    const restart = Array.from(node.querySelectorAll("button")).find(
+      (btn) => btn.textContent === "Resume",
+    )!;
+    await act(async () => {
+      restart.click();
+      restart.click();
+    });
+    expect(rpc.resume).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "first",
+      input: { target: scout, pausedRunId: "paused" },
+    });
+    expect(rpc.post).toHaveBeenCalledTimes(2);
   } finally {
     act(() => root.unmount());
     registry.dispose();
