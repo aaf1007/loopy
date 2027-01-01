@@ -1,4 +1,10 @@
-import type { BotSummary, EnvironmentId, ModelSelection, ProjectId } from "@t3tools/contracts";
+import type {
+  BotSummary,
+  EnvironmentId,
+  ModelSelection,
+  ProjectId,
+  RepairReceipt,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -17,12 +23,14 @@ export function CodingRequest({
   lead,
   agents,
   initial,
+  reviewInInbox,
   close,
 }: {
   environmentId: EnvironmentId;
   lead: BotSummary;
   agents: readonly BotSummary[];
   initial?: { projectId: ProjectId | null; task: string };
+  reviewInInbox?: ((proposal: Promise<RepairReceipt | false>) => void) | undefined;
   close: () => void;
 }) {
   const gt = useGT();
@@ -46,7 +54,7 @@ export function CodingRequest({
   const ready = available(model);
   async function propose() {
     if (!worker || !model || !projectId || !ready || pending || !task.trim()) return;
-    const saved = await submit({
+    const proposal = submit({
       action: "propose",
       request: {
         origin: { kind: "home", id: lead.id, revision: lead.revision },
@@ -58,7 +66,8 @@ export function CodingRequest({
         check: null,
       },
     });
-    if (saved) close();
+    reviewInInbox?.(proposal);
+    if (await proposal) close();
   }
   return (
     <Dialog

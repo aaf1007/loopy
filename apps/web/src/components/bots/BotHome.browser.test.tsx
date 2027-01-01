@@ -2554,9 +2554,63 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     id: "7f61d9ae-f81d-4d76-989a-3446c8e44e9d",
     name: "Bolt",
     kind: "coding" as const,
+    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
   };
   using _feed = answerRpc(WS_METHODS.botsTeamFeed, () => Stream.make([]));
-  using _repairs = answerRpc(WS_METHODS.repairFeed, () => Stream.make([]));
+  let feed = (_items: readonly RepairItem[]) => {};
+  using _repairs = answerRpc(WS_METHODS.repairFeed, () =>
+    Stream.callback<readonly RepairItem[]>((queue) =>
+      Effect.sync(() => {
+        feed = (items) => void Queue.offerUnsafe(queue, items);
+        feed([]);
+      }),
+    ),
+  );
+  const { fix, worker } = checkoutConversation();
+  const repairId = fix.job.jobId;
+  let request: RepairItem | undefined;
+  using _submit = answerRpc(WS_METHODS.repairAction, (input: RepairAction) => {
+    if (input.action === "propose") {
+      expect(input.request.task).toBe("Fix expired invites");
+      expect(JSON.stringify(input)).not.toMatch(
+        /Inbox only|Do not send|My own message|sam@example/,
+      );
+      request = {
+        job: {
+          ...input.request,
+          id: repairId,
+          createdAt: fix.job.updatedAt,
+          expiresAt: "2099-01-01T00:00:00.000Z",
+          workerName: "Bolt",
+          projectTitle: "Storefront",
+          baseSha: fix.job.baseSha,
+          workspaceRoot: fix.job.workspaceRoot,
+          worktreePath: null,
+          threadId: null,
+          runId: null,
+          phase: "pending",
+          before: null,
+        },
+        status: null,
+      };
+      feed([request]);
+    } else {
+      expect(input).toEqual({ action: "approve", id: repairId });
+      if (!request || request.job.phase !== "pending") throw new Error("No proposal");
+      feed([
+        {
+          job: {
+            ...request.job,
+            phase: "launched",
+            threadId: worker.id,
+            runId: worker.runs[0]!.id,
+          },
+          status: "completed",
+        },
+      ]);
+    }
+    return Effect.succeed({ id: repairId });
+  });
   using _env = installFakeEnvironment([projectWork], {
     bots: { bots: [lead, coder], teammates: [member], connectors: [] },
     botTeams: true,
@@ -2747,8 +2801,26 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     ...writes[5],
     change: { type: "dismissMail", state: "confirmed" },
   });
+  await exact("Ask a coding agent").click();
+  await page.getByRole("textbox", { name: "Task", exact: true }).fill("Fix expired invites");
+  await exact("Review request").click();
+  const inbox = page.getByRole("region", { name: "maya@example.invalid" });
+  await expect.element(exact("Approve once")).toBeVisible();
+  await expect.element(inbox.getByText("Inbox only", { exact: true })).toBeVisible();
+  await exact("Approve once").click();
+  await expect.element(inbox.getByText("Run complete")).toBeVisible();
+  await expect.element(inbox.getByRole("button", { name: "Open in Code" })).toBeVisible();
+  await expect
+    .element(inbox.getByRole("button", { name: "Ask a coding agent" }))
+    .not.toBeInTheDocument();
+  await expect.element(inbox.getByRole("button", { name: "Draft a reply" })).toBeVisible();
+  expect(reads).toHaveLength(1);
+  expect(writes).toHaveLength(7);
   await expect.element(reviewFlag).not.toBeInTheDocument();
-  await expect.element(sidebar.getByText(/I can help with a reply/)).toBeVisible();
+  await act(() => update(grant("one", false)));
+  await expect.element(inbox).not.toBeInTheDocument();
+  await expect.element(exact("Open in Code")).toBeVisible();
+  await act(() => feed([]));
   await act(() => update(grant("two", false)));
   await expect.element(sidebar.getByText(/I can help with a reply/)).not.toBeInTheDocument();
   await act(() => store.setPrompt(id, "My own message"));

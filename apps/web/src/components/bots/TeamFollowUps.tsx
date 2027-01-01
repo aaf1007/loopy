@@ -59,7 +59,11 @@ export function LeadActions({
   directory,
   ask,
   initial,
+  reviewInInbox,
+  hasReceipt,
 }: Lead & {
+  hasReceipt?: boolean;
+  reviewInInbox?: ComponentProps<typeof CodingRequest>["reviewInInbox"];
   initial?: ComponentProps<typeof CodingRequest>["initial"];
 }) {
   const gt = useGT();
@@ -97,13 +101,14 @@ export function LeadActions({
           {gt("Ask the team")}
         </button>
       )}
-      {handoff}
+      {!hasReceipt && handoff}
       {request && showHandoff && agents.length > 0 && (
         <CodingRequest
           environmentId={environmentId}
           lead={lead}
           agents={agents}
           close={() => open(false)}
+          reviewInInbox={reviewInInbox}
           {...(initial && { initial })}
         />
       )}

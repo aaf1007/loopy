@@ -32,6 +32,7 @@ function revealReply(node: HTMLDivElement | null) {
 
 export function ChatBrief({
   actions,
+  receipt,
   environmentId,
   lead,
   onDraft,
@@ -40,6 +41,7 @@ export function ChatBrief({
   refresh,
 }: {
   actions: ReactNode;
+  receipt: ReactNode;
   environmentId: EnvironmentId;
   lead: BotSummary;
   onDraft: (entry: BriefEntry, draft: BriefDraft | null) => void;
@@ -223,13 +225,18 @@ export function ChatBrief({
           )}
         </article>
       )}
+      {mail && entry && offer && (
+        <div data-chat-reply="" data-brief-offer="" className="mt-1.25">
+          <span className="chat-markdown">{offer}</span>
+        </div>
+      )}
+      {receipt && (
+        <div ref={revealReply} data-messenger="work" className="mt-1.25 w-full scroll-mb-3.5">
+          {receipt}
+        </div>
+      )}
       {mail && entry && (
         <>
-          {offer && (
-            <div data-chat-reply="" data-brief-offer="" className="mt-1.25">
-              <span className="chat-markdown">{offer}</span>
-            </div>
-          )}
           <div data-messenger="work" className="team-calls w-full">
             {reply ? (
               <InboxReply

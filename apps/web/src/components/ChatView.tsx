@@ -4,6 +4,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { useMemoryReceipt } from "./bots/MemoryReceipt";
 import { ChatWelcome } from "./bots/ChatWelcome";
+import { RepairCard } from "./bots/RepairCard";
+import { jobActionKey } from "@t3tools/client-runtime/bot-jobs";
 import { BotChoice, BotHomeHeading } from "./bots/BotChoice";
 import { ChatPanel } from "./bots/ChatPanel";
 import {
@@ -1859,6 +1861,12 @@ export default function ChatView(props: ChatViewProps) {
     privateFix.repairRequested &&
     !briefOpen &&
     (!!homeBot || (isLead && !!fixProjectId));
+  const personalChat = messengerShell && !embedded && manageBots && !!homeBot?.enabled;
+  const showWelcome =
+    personalChat &&
+    homeBot &&
+    botDirectory &&
+    !!serverConfig?.environment.capabilities.botProjectChats;
   const hasRepairs = repairOpen || repairs.items.length > 0 || repairs.unavailable;
   const fixOrigin =
     repairs.origin ??
@@ -1885,9 +1893,20 @@ export default function ChatView(props: ChatViewProps) {
   const conversationLayout =
     detailsInPopover ||
     (!embedded && !activeProjectIsScratch && !!serverConfig?.environment.capabilities.bots);
+  const memory = useMemoryReceipt({
+    thread: routeThreadRef,
+    botId:
+      messengerShell && !embedded && manageBots && !botSelection?.leadId
+        ? botSelection?.id
+        : undefined,
+    project: messengerAgent ? activeProject : null,
+    runId: activeLatestRun?.runId ?? null,
+    withHistory:
+      isServerThread && serverConfig?.environment.capabilities.botMemoryActivity === true,
+  });
   const isDraftHeroState =
     !privateFix.visible &&
-    !hasRepairs &&
+    (!hasRepairs || (!!showWelcome && !memory.receipt && !repairOpen && repairs.inInbox)) &&
     !team.items.length &&
     !watchOpen &&
     !bulletin &&
@@ -2078,7 +2097,6 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  const personalChat = messengerShell && !embedded && manageBots && !!homeBot?.enabled;
   const showComposerContextStrip =
     !personalChat &&
     !embedded &&
@@ -3700,17 +3718,6 @@ export default function ChatView(props: ChatViewProps) {
   const hasBotPanel =
     !!activeThread &&
     (showCheckoutPanel || watchOpen || repairOpen || repairs.unavailable || !!briefOpen);
-  const memory = useMemoryReceipt({
-    thread: routeThreadRef,
-    botId:
-      messengerShell && !embedded && manageBots && !botSelection?.leadId
-        ? botSelection?.id
-        : undefined,
-    project: messengerAgent ? activeProject : null,
-    runId: activeLatestRun?.runId ?? null,
-    withHistory:
-      isServerThread && serverConfig?.environment.capabilities.botMemoryActivity === true,
-  });
   const timelineFooter =
     !memory.receipt &&
     !hasBotPanel &&
@@ -3885,11 +3892,6 @@ export default function ChatView(props: ChatViewProps) {
   const offerFix =
     !botSelection?.leadId && privateFix.available && !privateFix.requested && !briefOpen;
   const botDraft = isLocalDraftThread && serverConfig?.environment.capabilities.bots;
-  const showWelcome =
-    personalChat &&
-    homeBot &&
-    botDirectory &&
-    !!serverConfig?.environment.capabilities.botProjectChats;
   const projectComposer =
     conversationLayout &&
     (personalChat || (!botSelection?.home && !activeProjectIsScratch)) &&
@@ -4313,7 +4315,7 @@ export default function ChatView(props: ChatViewProps) {
                   isPreparingWorktree={isPreparingWorktree}
                   checkouts={
                     privateFix.results.length > 0 ||
-                    repairs.items.length > 0 ||
+                    (!isDraftHeroState && repairs.items.length > 0) ||
                     team.items.length > 0 ||
                     memory.changes?.length ||
                     bulletin ||
@@ -4321,7 +4323,7 @@ export default function ChatView(props: ChatViewProps) {
                       ? {
                           thread: scopeThreadRef(environmentId, activeThread.id),
                           results: privateFix.results,
-                          repairs: repairs.items,
+                          repairs: isDraftHeroState ? [] : repairs.items,
                           team: team.items,
                           ...(memory.changes && { memoryChanges: memory.changes }),
                           refreshRepairs: repairs.retry,
@@ -4484,6 +4486,18 @@ export default function ChatView(props: ChatViewProps) {
                             bot={homeBot}
                             directory={botDirectory}
                             start={startConversation}
+                            reviewInInbox={repairs.reviewInInbox}
+                            receipt={
+                              repairs.inboxItem && (
+                                <RepairCard
+                                  key={jobActionKey(repairs.inboxItem.job)}
+                                  item={repairs.inboxItem}
+                                  thread={routeThreadRef}
+                                  onRefresh={repairs.retry}
+                                  onOpenThread={onOpenRelatedThreadStable}
+                                />
+                              )
+                            }
                             ask={team.ask}
                           />
                         ) : messengerAgent && activeProject ? (

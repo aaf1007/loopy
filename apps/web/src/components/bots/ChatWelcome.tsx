@@ -1,7 +1,7 @@
 import type { BotDirectory, BotSummary, BriefSource, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { PlugIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ChatBrief, type Preview } from "./ChatBrief";
@@ -15,6 +15,8 @@ type Props = {
   bot: BotSummary;
   directory: BotDirectory;
   ask: (() => void) | undefined;
+  reviewInInbox: ComponentProps<typeof LeadActions>["reviewInInbox"];
+  receipt: ReactNode;
   start: (text: string) => void;
 };
 
@@ -23,12 +25,26 @@ export function ChatWelcome(props: Props) {
   const { access } = useBriefAccess(thread.environmentId, "quick");
   const grant = access?.google;
   const version = grant && !grant.unavailable ? grant.version : undefined;
+  const sources = version ? googleSourcesFor(access, bot.id) : [];
+  const scope = sources.map(({ key, revision, account, mail }) => [
+    key,
+    revision,
+    account,
+    mail?.find((item) => item.id === bot.id),
+  ]);
   return (
     <Welcome
       {...props}
-      key={JSON.stringify([thread.environmentId, thread.threadId, bot.id, bot.revision, version])}
+      key={JSON.stringify([
+        thread.environmentId,
+        thread.threadId,
+        bot.id,
+        bot.revision,
+        version,
+        scope,
+      ])}
       version={version}
-      sources={version ? googleSourcesFor(access, bot.id) : []}
+      sources={sources}
     />
   );
 }
@@ -39,6 +55,8 @@ function Welcome({
   directory,
   ask,
   start,
+  reviewInInbox,
+  receipt,
   version,
   sources,
 }: Props & {
@@ -71,10 +89,12 @@ function Welcome({
       reply._tag === "Success" && reply.value.googleVersion === version ? reply.value : null;
     show((current) => (current === request ? { ...request, pending: false, result } : current));
   }
+  if (receipt && !preview) return <div className="mt-3.5">{receipt}</div>;
   if (preview)
     return (
       <ChatBrief
         preview={preview}
+        receipt={receipt}
         lead={bot}
         environmentId={environmentId}
         onDraft={(entry, draft) =>
@@ -91,7 +111,14 @@ function Welcome({
           })
         }
         actions={
-          <LeadActions environmentId={environmentId} lead={bot} directory={directory} ask={ask} />
+          <LeadActions
+            environmentId={environmentId}
+            lead={bot}
+            directory={directory}
+            ask={ask}
+            reviewInInbox={reviewInInbox}
+            hasReceipt={!!receipt}
+          />
         }
         back={() => show(null)}
         refresh={() => void check(preview.source)}

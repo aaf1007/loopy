@@ -6,6 +6,7 @@ import type {
   BotSummary,
   FixLocation,
   RepairAction,
+  RepairReceipt,
   ThreadId,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -61,8 +62,36 @@ export function useProjectRepairs({
   const worker = items.find(
     ({ job }) => job.phase !== "restricted" && job.threadId === threadId,
   )?.job;
+  const [review, setReview] = useState<{ key: string; id?: string } | null>(null);
+  const job = items.length === 1 ? items[0]?.job : undefined;
+  const inInbox = !!(
+    review &&
+    review.key === key &&
+    ready &&
+    home &&
+    job &&
+    job.phase !== "restricted" &&
+    job.origin.kind === "home" &&
+    job.origin.id === home.id &&
+    job.origin.revision === home.revision &&
+    (!review.id || review.id === job.id)
+  );
+  if (review && (review.key !== key || !ready || (items.length > 0 && !inInbox))) setReview(null);
+  // The feed can arrive before the proposal reply. Attach only the receipt the host confirms.
+  async function reviewInInbox(result: Promise<RepairReceipt | false>) {
+    if (!key) return;
+    const request = { key };
+    setReview(request);
+    const receipt = await result;
+    setReview((current) =>
+      current !== request ? current : receipt ? { key, id: receipt.id } : null,
+    );
+  }
   return {
     items,
+    inInbox,
+    inboxItem: inInbox && review?.id ? items[0] : undefined,
+    reviewInInbox,
     ready,
     unavailable,
     retry: query.refresh,
@@ -75,13 +104,13 @@ export function useRepairAction(environmentId: EnvironmentId) {
   const action = useAtomCommand(serverEnvironment.repairAction, { reportFailure: false });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const submit = async (input: RepairAction) => {
+  const submit = async (input: RepairAction): Promise<RepairReceipt | false> => {
     if (pending) return false;
     setPending(true);
     setError(null);
     const result = await action({ environmentId, input });
     setPending(false);
-    if (result._tag === "Success") return true;
+    if (result._tag === "Success") return result.value;
     const cause = squashAtomCommandFailure(result);
     const code = typeof cause === "object" && cause && "code" in cause ? cause.code : null;
     setError(
