@@ -44,6 +44,8 @@ const weekdayResult = (id: string | null) =>
     },
     { waiting: true },
   );
+const team = Atom.make(AsyncResult.success<readonly object[]>([]));
+const feedRequests = vi.fn((_params: unknown) => team);
 const weekday = Atom.make(weekdayResult(null));
 const schedule = vi.fn((_params: unknown) => weekday);
 const morning = Atom.make<AsyncResult.AsyncResult<unknown, Error>>(morningResult(null));
@@ -64,6 +66,8 @@ vi.mock("../../state/presentation", () => ({
       serverConfig: {
         environment: {
           capabilities: {
+            botTeamRequests: true,
+            botResearch: useAtomValue(supported),
             projectWatches: true,
             botWeekdayBrief: useAtomValue(supported),
             projectRepairs: true,
@@ -79,6 +83,8 @@ vi.mock("../threads/MobileBots", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
+    botsTeamFeed: (params: unknown) => feedRequests(params),
+    botsTeamAction: { permissionAtom: () => allowed },
     botsWeekday: (params: unknown) => schedule(params),
     botsWeekdayChange: { permissionAtom: () => allowed },
     watchProject: () => daily,
@@ -94,6 +100,7 @@ vi.mock("../../state/server", () => ({
 
 function mount() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  feedRequests.mockClear();
   schedule.mockClear();
   subscribe.mockClear();
   preview.mockClear();
@@ -117,6 +124,9 @@ function mount() {
     return [
       feed.weekday?.brief?.receipt &&
         [feed.weekday.timeZone, feed.weekday.brief.receipt.state].join(" "),
+      ...feed.team.map((job) =>
+        job.phase === "restricted" ? (job.active ? "Stop" : "Hidden") : job.request.id,
+      ),
       feed.daily?.kind,
       feed.morning?.plan.state,
       feed.items[0]?.job.phase,
@@ -346,3 +356,77 @@ it("ends a Morning plan with its Lead and never reads one from an ordinary chat"
   view.render(ThreadId.make("other"), undefined, true);
   expect(view.text()).toBe("");
 });
+
+it.each([null, saved])(
+  "checks Home access again before showing research or a team reply (%s)",
+  (threadId) => {
+    using view = mount();
+    view.clearJobs();
+    const { registry } = view;
+    const owner = { ...registry.get(bot), homeThreadId: threadId };
+    registry.set(bot, owner);
+    const lead = { id: owner.id, revision: 2 };
+    const brief = { member: lead, text: "When?" };
+    const request = {
+      id: "research",
+      lead,
+      threadId: null,
+      projectId: null,
+      research: [{ title: "Update", text: "July 2" }],
+      briefs: [brief],
+    };
+    const running = { phase: "running", request };
+    const finished = { phase: "completed", request: { ...request, id: "answer" } };
+    const teamReply = {
+      phase: "completed",
+      request: {
+        ...request,
+        research: undefined,
+        briefs: [{ ...brief, member: { id: "former-member", revision: 1 } }],
+      },
+    };
+    registry.set(
+      team,
+      AsyncResult.success([
+        running,
+        finished,
+        teamReply,
+        { ...running, request: { ...request, threadId: "other" } },
+        { ...running, request: { ...request, lead: { ...lead, id: "other" } } },
+      ]),
+    );
+    view.render(threadId);
+    view.render(threadId, { ...home, leadId: "another-bot" });
+    expect(feedRequests).not.toHaveBeenCalled();
+    view.render(threadId, home);
+    expect(feedRequests).toHaveBeenCalledWith({
+      environmentId: "mac",
+      input: { leadId: owner.id, threadId: null, includeResearch: true },
+    });
+    expect(view.text()).toBe("research answer Hidden");
+    for (const change of [{ revision: 3 }, { enabled: false }]) {
+      act(() => registry.set(bot, { ...owner, ...change }));
+      expect(view.text()).toBe("Stop Hidden Hidden");
+    }
+    act(() => registry.set(bot, owner));
+    act(() => registry.set(supported, false));
+    expect(feedRequests).toHaveBeenLastCalledWith({
+      environmentId: "mac",
+      input: { leadId: owner.id, threadId: null },
+    });
+    expect(view.text()).toBe("Stop Hidden Hidden");
+    act(() => registry.set(supported, true));
+    for (const gate of [allowed, active]) {
+      act(() => registry.set(gate, false));
+      expect(view.text()).toBe(gate === active ? "" : "hidden");
+      act(() => registry.set(gate, true));
+      expect(view.text()).toBe("research answer Hidden");
+    }
+    act(() => registry.set(live, "connecting"));
+    expect(view.text()).toBe("hidden");
+    act(() => registry.set(live, "live"));
+    expect(view.text()).toBe("research answer Hidden");
+    act(() => registry.set(bot, { ...owner, homeThreadId: ThreadId.make("other") }));
+    expect(view.text()).toBe("hidden");
+  },
+);

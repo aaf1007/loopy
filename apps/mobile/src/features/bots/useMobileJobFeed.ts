@@ -1,4 +1,4 @@
-import { repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
+import { currentTeamItems, repairFeedLocation } from "@t3tools/client-runtime/bot-jobs";
 import { useAtomValue } from "@effect/atom-react";
 import {
   acceptsWorkRevision,
@@ -44,13 +44,14 @@ export function useMobileJobFeed({
   const canRepair = useAtomValue(serverEnvironment.repairAction.permissionAtom(environmentId));
   const canWatch = useAtomValue(serverEnvironment.watchProjectAction.permissionAtom(environmentId));
   const canTry = useAtomValue(serverEnvironment.privateFixAction.permissionAtom(environmentId));
+  const canAsk = useAtomValue(serverEnvironment.botsTeamAction.permissionAtom(environmentId));
   const canPlan = useAtomValue(serverEnvironment.morningDecision.permissionAtom(environmentId));
   const canSchedule = useAtomValue(
     serverEnvironment.botsWeekdayChange.permissionAtom(environmentId),
   );
   const directory = useMobileBots(environmentId, !!(ready && home?.home));
   const owner =
-    home?.home && directory.isSuccess
+    home?.home && !home.leadId && directory.isSuccess
       ? directory.data?.bots.find((bot) => bot.id === home.id && bot.homeThreadId === threadId)
       : null;
   const location: FixLocation | null = home?.home
@@ -62,11 +63,13 @@ export function useMobileJobFeed({
   // An outgoing Lead can still own a running repair. Keep Stop reachable until the host settles it.
   const [previous, setPrevious] = useState<{
     key: string | null;
+    team: boolean;
     daily: boolean;
     morning: boolean;
     repair: boolean;
     checkout: boolean;
-  }>({ key: null, daily: false, morning: false, repair: false, checkout: false });
+  }>({ key: null, team: false, daily: false, morning: false, repair: false, checkout: false });
+  const hadTeam = previous.key === key && previous.team;
   const hadDaily = previous.key === key && previous.daily;
   const hadMorning = previous.key === key && previous.morning;
   const hadRepair = previous.key === key && previous.repair;
@@ -97,6 +100,27 @@ export function useMobileJobFeed({
     (owner?.enabled || activeLeadRevision !== null || hadMorning)
       ? location
       : null;
+  const teamInput =
+    visible &&
+    canAsk &&
+    capabilities?.botTeamRequests &&
+    !directory.error &&
+    owner &&
+    !isCodingAgent(owner)
+      ? {
+          leadId: owner.id,
+          threadId: null,
+          ...(capabilities.botResearch && { includeResearch: true as const }),
+        }
+      : null;
+  const requests = useEnvironmentQuery(
+    teamInput ? serverEnvironment.botsTeamFeed({ environmentId, input: teamInput }) : null,
+  );
+  const teamReady = !!(teamInput && requests.isSuccess && !requests.error);
+  const team =
+    teamReady && teamInput && owner
+      ? currentTeamItems(requests.data ?? [], teamInput, owner, directory.data?.teammates)
+      : [];
   const weekdayInput =
     visible &&
     canSchedule &&
@@ -158,6 +182,7 @@ export function useMobileJobFeed({
     snapshot?.kind === "ended" || (snapshot?.kind === "watch" && owns(snapshot.plan, leadRevision))
       ? snapshot
       : null;
+  const hasTeam = teamReady ? team.length > 0 : hadTeam;
   const hasDaily = dailyReady ? !!daily : hadDaily;
   const morningReady = morningInput && mornings.isSuccess;
   const saved = morningReady ? mornings.data : null;
@@ -187,11 +212,13 @@ export function useMobileJobFeed({
     previous.key !== key ||
     repair !== previous.repair ||
     checkout !== previous.checkout ||
+    hasTeam !== previous.team ||
     hasDaily !== previous.daily ||
     hasMorning !== previous.morning
   )
-    setPrevious({ key, repair, checkout, daily: hasDaily, morning: hasMorning });
+    setPrevious({ key, team: hasTeam, repair, checkout, daily: hasDaily, morning: hasMorning });
   const failed = !!(
+    (teamInput && requests.error) ||
     (weekdayInput && weekdays.error) ||
     (dailyInput && watch.error) ||
     (hadMorning && morningInput && mornings.error) ||
@@ -202,12 +229,15 @@ export function useMobileJobFeed({
     enabled &&
     active &&
     (failed ||
+      (hadTeam && !teamReady) ||
       (hadDaily && !dailyReady) ||
       (hadMorning && !morningReady) ||
       (hadRepair && !repairReady) ||
       (hadCheckout && !checkoutReady))
   );
   return {
+    team,
+    refreshTeam: requests.refresh,
     weekday,
     refreshWeekday: weekdays.refresh,
     daily,
@@ -219,6 +249,7 @@ export function useMobileJobFeed({
     unavailable,
     retry: failed
       ? () => {
+          if (requests.error) requests.refresh();
           if (weekdays.error) weekdays.refresh();
           if (watch.error) watch.refresh();
           if (mornings.error) mornings.refresh();

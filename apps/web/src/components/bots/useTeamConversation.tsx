@@ -8,6 +8,7 @@ import {
   type ScopedThreadRef,
   type Teammate,
 } from "@t3tools/contracts";
+import { currentTeamItems } from "@t3tools/client-runtime/bot-jobs";
 import { useGT } from "gt-react";
 import { toastManager } from "../ui/toast";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -79,7 +80,8 @@ export function useTeamConversation({
     input ? serverEnvironment.botsTeamFeed({ environmentId, input }) : null,
   );
   const ready = !!(input && feed.isSuccess && !feed.error);
-  const items = ready ? (feed.data ?? []) : [];
+  const items =
+    ready && lead && input ? currentTeamItems(feed.data ?? [], input, lead, teammates) : [];
   const working = items.find((item) =>
     item.phase === "restricted" ? item.active : teamJobActive(item),
   );

@@ -1,4 +1,9 @@
 import {
+  acceptsWorkRevision,
+  teamJobActive,
+  type TeamItem,
+  type TeamLocation,
+  type Teammate,
   fixRunning,
   isCodingAgent,
   isHomeResearch,
@@ -42,6 +47,45 @@ export function handoffEdit(value: string) {
   const text = value.trim();
   const tooLong = text.length > MAX_BOT_HANDOFF_LENGTH;
   return { text, tooLong, valid: text.length > 0 && !tooLong };
+}
+
+// The directory and work streams can arrive in either order. Hide stale replies immediately.
+export function currentTeamItems(
+  items: readonly TeamItem[],
+  location: TeamLocation,
+  lead: BotSummary,
+  members: readonly Teammate[] | undefined,
+) {
+  const result: TeamItem[] = [];
+  for (const item of items) {
+    if (item.phase === "restricted") {
+      result.push(item);
+      continue;
+    }
+    const { request, createdAt } = item;
+    if (request.threadId !== location.threadId || request.lead.id !== location.leadId) continue;
+    const current =
+      lead.enabled &&
+      lead.id === location.leadId &&
+      acceptsWorkRevision(lead, request.lead.revision) &&
+      (request.research
+        ? location.includeResearch && isHomeResearch(request)
+        : request.briefs.every(({ member }) =>
+            members?.some(
+              (m) =>
+                m.id === member.id &&
+                m.enabled &&
+                m.membership.leadId === lead.id &&
+                acceptsWorkRevision(m, member.revision),
+            ),
+          ));
+    result.push(
+      current
+        ? item
+        : { phase: "restricted", id: request.id, createdAt, active: teamJobActive(item) },
+    );
+  }
+  return result;
 }
 
 export function researchResult(job: TeamJob) {
