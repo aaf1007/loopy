@@ -4,12 +4,20 @@ import type {
   CheckpointScopeId,
   MessageId,
   OrchestrationV2CheckpointFileTotals,
+  OrchestrationV2ConversationMessage,
   OrchestrationV2ThreadProjection,
+  ThreadId,
   RunId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { deriveTurnRepositoryChanges, type TurnRepositoryChanges } from "./threadRepositories.ts";
+import type { ThreadStructure } from "./models.ts";
+import { commandsByRun, summarizeChecks } from "../work-log/testCommands.ts";
+import {
+  deriveTurnRepositoryChanges,
+  turnChanges,
+  type TurnRepositoryChanges,
+} from "./threadRepositories.ts";
 
 export interface ThreadCheckpointSummary {
   readonly checkpointId?: CheckpointId;
@@ -92,4 +100,49 @@ export function deriveThreadCheckpointSummaries(
       },
     ];
   });
+}
+
+export function checkpointResults({
+  threadId,
+  runs,
+  items,
+  summaries,
+}: {
+  threadId: ThreadId;
+  runs: ReadonlyArray<Pick<ThreadStructure["runs"][number], "status" | "id" | "threadId">>;
+  items: ThreadStructure["visibleTurnItems"];
+  summaries: ReadonlyArray<ThreadCheckpointSummary>;
+}) {
+  if (!summaries.length) return;
+  const completed = new Set(
+    runs
+      .filter((run) => run.threadId === threadId && run.status === "completed")
+      .map((run) => run.id),
+  );
+  const byRun = new Map<RunId, ThreadCheckpointSummary>();
+  for (const summary of summaries) {
+    if (!summary.assistantMessageId || !completed.has(summary.runId)) continue;
+    if (
+      summary.status !== "ready" &&
+      !(summary.status === "missing" && summary.repositories?.length && !summary.files.length)
+    )
+      continue;
+    byRun.set(summary.runId, summary);
+  }
+  if (!byRun.size) return;
+  const commands = commandsByRun(items, threadId);
+  return (message: Pick<OrchestrationV2ConversationMessage, "id" | "runId" | "streaming">) => {
+    if (!message.runId || message.streaming) return;
+    const summary = byRun.get(message.runId);
+    if (!summary || summary.assistantMessageId !== message.id) return;
+    const { totals } = turnChanges(summary);
+    if (!totals.count) return;
+    const review = commands.get(summary.runId);
+    return {
+      totals,
+      checks: review ? summarizeChecks(review) : null,
+      runId: summary.runId,
+      checkpointTurnCount: summary.checkpointTurnCount,
+    };
+  };
 }

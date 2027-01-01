@@ -1,11 +1,11 @@
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import { type TurnChanges, turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
-import { commandsByRun, summarizeChecks } from "@t3tools/client-runtime/work-log/test-commands";
-import type { RunId, ThreadId } from "@t3tools/contracts";
+import { checkpointResults } from "@t3tools/client-runtime/state/thread-checkpoints";
+import type { TurnChanges } from "@t3tools/client-runtime/state/thread-repositories";
+import type { summarizeChecks } from "@t3tools/client-runtime/work-log/test-commands";
+import type { RunId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, CircleCheckIcon, CircleXIcon, FileDiffIcon } from "lucide-react";
-import type { ChatMessage, TurnDiffSummary } from "../../types";
+import type { ChatMessage } from "../../types";
 
 export type ChatResultInfo = {
   title: string;
@@ -15,51 +15,20 @@ export type ChatResultInfo = {
 };
 
 export function chatResults({
-  threadId,
   title,
-  runs,
-  items,
-  summaries,
   open,
-}: {
-  threadId: ThreadId;
+  ...source
+}: Parameters<typeof checkpointResults>[0] & {
   title: string;
-  runs: ReadonlyArray<Pick<ThreadStructure["runs"][number], "status" | "id" | "threadId">>;
-  items: ThreadStructure["visibleTurnItems"];
-  summaries: ReadonlyArray<TurnDiffSummary>;
   open: (id: RunId) => void;
 }) {
-  if (!summaries.length) return;
-  const completed = new Set(
-    runs
-      .filter((run) => run.threadId === threadId && run.status === "completed")
-      .map((run) => run.id),
-  );
-  const byRun = new Map<RunId, TurnDiffSummary>();
-  for (const summary of summaries) {
-    if (!summary.assistantMessageId || !completed.has(summary.runId)) continue;
-    if (
-      summary.status !== "ready" &&
-      !(summary.status === "missing" && summary.repositories?.length && !summary.files.length)
-    )
-      continue;
-    byRun.set(summary.runId, summary);
-  }
-  if (!byRun.size) return;
-  const commands = commandsByRun(items, threadId);
+  const lookup = checkpointResults(source);
+  if (!lookup) return;
   return (message: Pick<ChatMessage, "id" | "runId" | "streaming">) => {
-    if (!message.runId || message.streaming) return;
-    const summary = byRun.get(message.runId);
-    if (!summary || summary.assistantMessageId !== message.id) return;
-    const { totals } = turnChanges(summary);
-    if (!totals.count) return;
-    const review = commands.get(summary.runId);
-    return {
-      title,
-      totals,
-      checks: review ? summarizeChecks(review) : null,
-      open: () => open(summary.runId),
-    };
+    const result = lookup(message);
+    if (!result) return;
+    const { totals, checks, runId } = result;
+    return { title, totals, checks, open: () => open(runId) };
   };
 }
 

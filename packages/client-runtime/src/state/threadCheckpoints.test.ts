@@ -12,7 +12,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveThreadCheckpointSummaries } from "./threadCheckpoints.ts";
+import { checkpointResults, deriveThreadCheckpointSummaries } from "./threadCheckpoints.ts";
 
 function checkpoint(
   run: string,
@@ -254,4 +254,33 @@ describe("deriveThreadCheckpointSummaries", () => {
       expect(metadataVisits).toBeLessThanOrEqual(messages.length);
     },
   );
+});
+
+it("opens the turn that produced a completed assistant reply even after a second change", () => {
+  const threadId = ThreadId.make("thread");
+  const first = message("first", "fixed");
+  const second = message("second", "revised");
+  const files = [{ path: "captions.ts", kind: "modified", additions: 5, deletions: 1 }] as const;
+  const summaries = deriveThreadCheckpointSummaries({
+    messages: [first, second],
+    checkpoints: [
+      checkpoint("first", { files, appRunOrdinal: 3 }),
+      checkpoint("second", { files, appRunOrdinal: 6 }),
+    ],
+  });
+  const find = checkpointResults({
+    threadId,
+    items: [],
+    runs: summaries.map(({ runId }) => ({ threadId, id: runId, status: "completed" })),
+    summaries,
+  });
+  expect(find?.(first)).toMatchObject({
+    runId: first.runId,
+    checkpointTurnCount: 3,
+    totals: { count: 1, additions: 5, deletions: 1 },
+    checks: null,
+  });
+  expect(find?.(second)?.checkpointTurnCount).toBe(6);
+  expect(find?.({ ...first, runId: second.runId })).toBeUndefined();
+  expect(find?.({ ...first, streaming: true })).toBeUndefined();
 });
