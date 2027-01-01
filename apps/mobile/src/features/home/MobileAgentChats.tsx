@@ -49,16 +49,16 @@ export function MobileAgentChats({
   const { openPendingTask } = usePendingTaskListActions((params) =>
     selectDetail({ name: "Thread", params }),
   );
-  const { chats, projects } = agentProjectChats(
+  const { forAgent, projects } = agentProjectChats(
     {
       projects: useProjects(),
       threads: useLaunchingThreads(useAtomValue(steadyNavigationThreadShellsAtom)),
       pendingTasks: usePendingNewTasks(),
     },
     environmentId,
-    bot.id,
     scratchRoot,
   );
+  const chats = forAgent(bot.id);
   const hasChats = chats.length > 0 || !!bot.homeThreadId;
   const choose = bot.enabled && (creating || !hasChats);
   function start(projectId: ProjectId) {

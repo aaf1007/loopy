@@ -55,11 +55,11 @@ it("keeps distinct projects with the same name and orders chats and drafts toget
       { ...draft, draft: { ...draft.draft, bot: { ...bot, leadId: "other" } } },
     ],
   };
-  const result = agentProjectChats(history, environmentId, bot.id, "/home");
+  const result = agentProjectChats(history, environmentId, "/home");
   expect(result.projects).toEqual([project, second]);
   expect(repeatedProjectTitles(result.projects)).toEqual(new Set(["Cue"]));
   expect(repeatedProjectTitles([project, { title: "Snoodle" }])).toEqual(new Set());
-  expect(result.chats.map((c) => [c.title, c.project.id])).toEqual([
+  expect(result.forAgent(bot.id).map((c) => [c.title, c.project.id])).toEqual([
     ["Undo", second.id],
     ["Filters", second.id],
     ["Export", project.id],
@@ -82,5 +82,33 @@ it.each([
   },
 ])("keeps private and unrelated conversations out of the list %j", (override) => {
   const history = { projects: [project], threads: [{ ...thread, ...override }], pendingTasks: [] };
-  expect(agentProjectChats(history, environmentId, bot.id, null).chats).toEqual([]);
+  expect(agentProjectChats(history, environmentId, null).forAgent(bot.id)).toEqual([]);
+});
+
+it("collects distinct agents once and never counts a private Scout as a public Scout", () => {
+  const scout = { ...bot, id: "scout" };
+  const history = agentProjectChats(
+    {
+      projects: [project, second],
+      threads: [
+        thread,
+        { ...thread, id: ThreadId.make("review"), bot: scout },
+        { ...thread, id: ThreadId.make("private"), bot: { ...scout, leadId: "loopy" } },
+        { ...thread, id: ThreadId.make("other"), bot: scout, environmentId: elsewhere },
+      ],
+      pendingTasks: [
+        draft,
+        {
+          ...draft,
+          key: "draft:private",
+          draft: { ...draft.draft, bot: { ...scout, leadId: "bolt" } },
+        },
+      ],
+    },
+    environmentId,
+    null,
+  );
+  expect(history.forAgent("scout").map((chat) => chat.thread?.id)).toEqual(["review"]);
+  expect(history.forAgent("bolt")).toHaveLength(2);
+  expect(history.forAgent("other")).toEqual([]);
 });

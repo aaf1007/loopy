@@ -17,7 +17,7 @@ export type AgentHistory = {
   readonly pendingTasks: readonly PendingNewTask[];
 };
 
-type Chat = { key: string; title: string; project: Project; at: string } & (
+export type AgentChat = { key: string; title: string; project: Project; at: string } & (
   | { thread: EnvironmentThreadShell; task?: never }
   | { task: PendingNewTask; thread?: never }
 );
@@ -25,7 +25,6 @@ type Chat = { key: string; title: string; project: Project; at: string } & (
 export function agentProjectChats(
   history: AgentHistory,
   environmentId: EnvironmentId,
-  agentId: string,
   scratchRoot: string | null | undefined,
 ) {
   const projects = new Map<ProjectId, Project>();
@@ -37,12 +36,18 @@ export function agentProjectChats(
     )
       projects.set(project.id, project);
   }
-  const owns = (bot: BotSelection | undefined) => bot?.id === agentId && !bot.home && !bot.leadId;
-  const chats: Chat[] = [];
+  const byAgent = new Map<string, AgentChat[]>();
+  const visible = (bot: BotSelection | undefined): bot is BotSelection =>
+    !!bot && !bot.home && !bot.leadId;
+  function add(id: string, chat: AgentChat) {
+    const chats = byAgent.get(id);
+    if (chats) chats.push(chat);
+    else byAgent.set(id, [chat]);
+  }
   for (const thread of history.threads) {
     if (
       thread.environmentId !== environmentId ||
-      !owns(thread.bot) ||
+      !visible(thread.bot) ||
       thread.archivedAt ||
       thread.lineage.sideChat ||
       thread.lineage.relationshipToParent === "subagent" ||
@@ -51,7 +56,7 @@ export function agentProjectChats(
       continue;
     const project = projects.get(thread.projectId);
     if (project)
-      chats.push({
+      add(thread.bot.id, {
         key: `thread:${thread.id}`,
         title: thread.title,
         project,
@@ -60,15 +65,15 @@ export function agentProjectChats(
       });
   }
   for (const task of history.pendingTasks) {
-    if (
-      task.environmentId !== environmentId ||
-      !owns(task.kind === "draft" ? task.draft.bot : task.creation.bot)
-    )
-      continue;
+    const bot = task.kind === "draft" ? task.draft.bot : task.creation.bot;
+    if (task.environmentId !== environmentId || !visible(bot)) continue;
     const project = projects.get(task.projectId);
     if (project)
-      chats.push({ key: task.key, title: task.title, project, at: task.createdAt, task });
+      add(bot.id, { key: task.key, title: task.title, project, at: task.createdAt, task });
   }
-  chats.sort((a, b) => b.at.localeCompare(a.at));
-  return { chats, projects: Array.from(projects.values()) };
+  for (const chats of byAgent.values()) chats.sort((a, b) => b.at.localeCompare(a.at));
+  return {
+    forAgent: (id: string): readonly AgentChat[] => byAgent.get(id) ?? [],
+    projects: Array.from(projects.values()),
+  };
 }
