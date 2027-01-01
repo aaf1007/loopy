@@ -951,9 +951,9 @@ function ThreadDetailBody(
     return null;
   })();
   const showWorkingControl = floatingStatus !== null;
-  // Keep the end inset stable when the completed summary gives way to scroll-to-end.
+  // Keep the end inset stable while the completed summary gives way to typing or scrolling.
   const hideCompletedAgents =
-    !isAtEnd &&
+    (!isAtEnd || isKeyboardVisible) &&
     turnSubagents &&
     !turnSubagents.turnActive &&
     turnSubagents.subagents.every((agent) => agent.status === "completed");
