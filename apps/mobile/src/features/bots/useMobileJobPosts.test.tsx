@@ -41,6 +41,7 @@ vi.mock("./brief/MobileWeekdayPost", () => ({
 vi.mock("./brief/MobileBriefSheet", () => ({
   MobileBriefSheet: ({ weekday }: { weekday: { version: string } }) => weekday.version,
 }));
+vi.mock("./MobileTeamPost", () => ({ MobileTeamPost: () => "Team result" }));
 vi.mock("./MobileDailyCheck", () => ({ DailyControl: () => null, DailyReport: () => null }));
 vi.mock("./MobileMorningPlan", () => ({ MorningControl: () => "Morning plan" }));
 vi.mock("./MobileLead", () => ({ useMobileLead: test.lead }));
@@ -78,6 +79,7 @@ it("returns to the exact previous draft or saved Home without opening a similarl
     current: Omit<typeof bot, "homeThreadId"> & { homeThreadId: string | null },
   ) => {
     test.feed.mockReturnValue({
+      team: [],
       items: [{ job: { id: "one", threadId, origin: owner, phase: "launched" } }],
       results: [],
     });
@@ -119,7 +121,12 @@ it("returns to the exact previous draft or saved Home without opening a similarl
     pick({ kind: "thread", threadId: ThreadId.make("lead"), leadRevision: 1 }, bot);
     expect(test.open).toHaveBeenLastCalledWith({ environmentId, threadId: "lead" });
     // A plan needs no daily check beside it, and its brief never becomes a chat post.
-    test.feed.mockReturnValue({ items: [], results: [], morning: { plan: { id: "plan" } } });
+    test.feed.mockReturnValue({
+      team: [],
+      items: [],
+      results: [],
+      morning: { plan: { id: "plan" } },
+    });
     test.lead.mockReturnValue({ threadId, revision: 2, completed: true });
     act(() => root.render(<Worker />));
     expect(node.textContent).toBe("Morning plan");
@@ -143,7 +150,7 @@ it("anchors a running brief by its due time and keeps review open when the resul
     const brief = state
       ? { plan, receipt: { state, dueAt, updatedAt: "2026-12-30T16:01:00Z" } }
       : null;
-    test.feed.mockReturnValue({ items: [], results: [], weekday: { bot, brief } });
+    test.feed.mockReturnValue({ team: [], items: [], results: [], weekday: { bot, brief } });
     act(() => root.render(<Home />));
   };
   function Home() {

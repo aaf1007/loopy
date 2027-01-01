@@ -6455,5 +6455,16 @@
   "edc4d73ff2ebb867": "Resumo para {name}",
   "187819c0f6ba1cde": "Não foi possível iniciar uma nova sessão. Confira a conversa e tente de novo.",
   "097cda0b4666ca41": "Iniciar nova sessão",
-  "605eca74c2ded999": "Pasta do projeto"
+  "605eca74c2ded999": "Pasta do projeto",
+  "e75b75e17ca1e0e7": "Parar todos",
+  "ba2cf3dd6de0d1a6": "Não foi possível parar o subagente",
+  "a300eb2ca565bde6": "Verificando resultados",
+  "4364e40e7a3081eb": "Concluído",
+  "57736167481c09ac": "Resultados parciais",
+  "04beabd3358255c7": "Nenhuma resposta com citações válidas. Confira o modelo e as fontes antes de tentar de novo.",
+  "5f5ce4a2bfc174e2": "Fontes citadas: {used} de {total}",
+  "9b716cd83af188fb": "Fontes",
+  "8e0fd554d23e05c3": "Não citada",
+  "3b08c94d42839d05": "Peça a {names} para cuidar disso.",
+  "261ef4dd4b4d0788": "Equipe"
 }

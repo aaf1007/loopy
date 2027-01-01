@@ -6461,5 +6461,16 @@
   "edc4d73ff2ebb867": "Übergabe an {name}",
   "187819c0f6ba1cde": "Neue Sitzung konnte nicht gestartet werden. Prüfe den Chat und versuche es erneut.",
   "097cda0b4666ca41": "Neue Sitzung starten",
-  "605eca74c2ded999": "Projektordner"
+  "605eca74c2ded999": "Projektordner",
+  "e75b75e17ca1e0e7": "Alle stoppen",
+  "ba2cf3dd6de0d1a6": "Subagent konnte nicht gestoppt werden",
+  "a300eb2ca565bde6": "Ergebnisse werden geprüft",
+  "4364e40e7a3081eb": "Abgeschlossen",
+  "57736167481c09ac": "Teilergebnisse",
+  "04beabd3358255c7": "Keine Antwort mit gültigen Quellenangaben. Prüfe vor einem neuen Versuch das Modell und die Quellen.",
+  "5f5ce4a2bfc174e2": "{used} von {total} Quellen zitiert",
+  "9b716cd83af188fb": "Quellen",
+  "8e0fd554d23e05c3": "Nicht zitiert",
+  "3b08c94d42839d05": "Bitte {names}, sich darum zu kümmern.",
+  "261ef4dd4b4d0788": "Team"
 }

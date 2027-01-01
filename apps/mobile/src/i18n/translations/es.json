@@ -6455,5 +6455,16 @@
   "edc4d73ff2ebb867": "Resumen para {name}",
   "187819c0f6ba1cde": "No se pudo iniciar una sesión nueva. Revisa el chat e inténtalo de nuevo.",
   "097cda0b4666ca41": "Iniciar sesión nueva",
-  "605eca74c2ded999": "Carpeta del proyecto"
+  "605eca74c2ded999": "Carpeta del proyecto",
+  "e75b75e17ca1e0e7": "Detener todos",
+  "ba2cf3dd6de0d1a6": "No se pudo detener el subagente",
+  "a300eb2ca565bde6": "Revisando resultados",
+  "4364e40e7a3081eb": "Finalizado",
+  "57736167481c09ac": "Resultados parciales",
+  "04beabd3358255c7": "No se obtuvo una respuesta con citas válidas. Revisa el modelo y las fuentes antes de volver a intentarlo.",
+  "5f5ce4a2bfc174e2": "Fuentes citadas: {used} de {total}",
+  "9b716cd83af188fb": "Orígenes",
+  "8e0fd554d23e05c3": "Sin citar",
+  "3b08c94d42839d05": "Pide a {names} que se ocupen de esto.",
+  "261ef4dd4b4d0788": "Equipo"
 }

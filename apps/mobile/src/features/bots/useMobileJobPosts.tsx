@@ -27,6 +27,7 @@ import { useOpenMobileHome } from "../home/BotHomes";
 import { useMobileBots } from "../threads/MobileBots";
 import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
 import { isDraftThreadRoute, type NewTaskDraftRouteParams } from "../threads/thread-route-state";
+import { MobileTeamPost } from "./MobileTeamPost";
 import { useMobileLead } from "./MobileLead";
 import { orderJobPosts, type MobileJobPost } from "./mobileJobTimeline";
 import { MobileProofCard } from "./proof/MobileProofCard";
@@ -136,6 +137,22 @@ export function useMobileJobPosts({
     bot: BotSummary;
     plan: WeekdayPlan;
   } | null>(null);
+  for (const item of feed.team) {
+    const id = "team:" + (item.phase === "restricted" ? item.id : item.request.id);
+    posts.push({
+      id,
+      createdAt: item.createdAt,
+      workerRun: null,
+      content: (
+        <MobileTeamPost
+          key={id}
+          environmentId={environmentId}
+          item={item}
+          onRefresh={feed.refreshTeam}
+        />
+      ),
+    });
+  }
   const weekday = feed.weekday;
   if (weekday?.brief?.plan.state === "active" && weekday.brief.receipt) {
     const { plan, receipt } = weekday.brief;

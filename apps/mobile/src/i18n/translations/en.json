@@ -6463,5 +6463,16 @@
   "edc4d73ff2ebb867": "Handoff to {name}",
   "187819c0f6ba1cde": "Couldn’t start a fresh session. Check the chat and try again.",
   "097cda0b4666ca41": "Start fresh session",
-  "605eca74c2ded999": "Project folder"
+  "605eca74c2ded999": "Project folder",
+  "e75b75e17ca1e0e7": "Stop all",
+  "ba2cf3dd6de0d1a6": "Could not stop subagent",
+  "a300eb2ca565bde6": "Checking results",
+  "4364e40e7a3081eb": "Finished",
+  "57736167481c09ac": "Partial results",
+  "04beabd3358255c7": "No answer with valid citations. Check the model and sources before trying again.",
+  "5f5ce4a2bfc174e2": "{used} of {total} sources cited",
+  "9b716cd83af188fb": "Sources",
+  "8e0fd554d23e05c3": "Not cited",
+  "3b08c94d42839d05": "Ask {names} to work on this.",
+  "261ef4dd4b4d0788": "Team"
 }

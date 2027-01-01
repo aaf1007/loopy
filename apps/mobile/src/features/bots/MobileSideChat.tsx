@@ -23,6 +23,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
+import { ChatBubble } from "./ChatBubble";
 import { SideReview } from "./SideReview";
 import { SideComposer } from "./SideComposer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -228,7 +229,7 @@ function Conversation({
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-3 px-5 py-3"
       >
-        <Bubble
+        <ChatBubble
           text={
             task.botPause && !feed.messages.length
               ? gt("I’m paused. My assignment was “{task}”", { task: opening })
@@ -238,7 +239,7 @@ function Conversation({
         {result && (
           <View className="gap-2">
             <Text className="text-xs text-foreground-muted">{gt("Result")}</Text>
-            <Bubble text={result} />
+            <ChatBubble text={result} />
           </View>
         )}
         {feed.messages.map((message) => {
@@ -248,7 +249,7 @@ function Conversation({
           const link = next && assignmentTarget(next);
           return (
             <View key={message.id} className="gap-2">
-              <Bubble
+              <ChatBubble
                 mine
                 text={
                   message.action === "guide" && message.text === "Check another edge case"
@@ -257,7 +258,7 @@ function Conversation({
                 }
               />
               {status && <Text className="text-xs text-foreground-muted">{status}</Text>}
-              {text && <Bubble text={text} />}
+              {text && <ChatBubble text={text} />}
               {mayShare &&
                 sideExcerpt(message) &&
                 (message.shared ? (
@@ -312,21 +313,5 @@ function Conversation({
         )}
       </View>
     </KeyboardAvoidingView>
-  );
-}
-
-function Bubble({ text, mine }: { text: string; mine?: boolean }) {
-  return (
-    <View
-      className={
-        mine
-          ? "max-w-[88%] self-end rounded-2xl rounded-br bg-subtle-strong px-4 py-3"
-          : "max-w-[88%] self-start rounded-2xl rounded-bl bg-subtle px-4 py-3"
-      }
-    >
-      <Text selectable className="text-base text-foreground">
-        {text}
-      </Text>
-    </View>
   );
 }

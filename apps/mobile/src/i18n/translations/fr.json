@@ -6455,5 +6455,16 @@
   "edc4d73ff2ebb867": "Résumé pour {name}",
   "187819c0f6ba1cde": "Impossible de démarrer une nouvelle session. Vérifiez la discussion et réessayez.",
   "097cda0b4666ca41": "Démarrer une nouvelle session",
-  "605eca74c2ded999": "Dossier du projet"
+  "605eca74c2ded999": "Dossier du projet",
+  "e75b75e17ca1e0e7": "Tout arrêter",
+  "ba2cf3dd6de0d1a6": "Impossible d’arrêter le sous-agent",
+  "a300eb2ca565bde6": "Vérification des résultats",
+  "4364e40e7a3081eb": "Terminé",
+  "57736167481c09ac": "Résultats partiels",
+  "04beabd3358255c7": "Aucune réponse avec des références valides. Vérifiez le modèle et les sources avant de réessayer.",
+  "5f5ce4a2bfc174e2": "Sources citées : {used} sur {total}",
+  "9b716cd83af188fb": "Sources",
+  "8e0fd554d23e05c3": "Non citée",
+  "3b08c94d42839d05": "Demande à {names} de s’en charger.",
+  "261ef4dd4b4d0788": "Équipe"
 }
