@@ -102,7 +102,7 @@ export function make({
 
   const verify = Effect.fn("AssignmentChats.verify")(function* (target: AssignmentChat) {
     const current = yield* lookup(target);
-    if (current.parent.archivedAt) return yield* denied();
+    if (current.parent.archivedAt || current.task.botResultBlocked) return yield* denied();
     yield* bots.requireAssignment(current.child);
     return current;
   });
@@ -308,7 +308,11 @@ export function make({
     target: AssignmentChat,
   ): Effect.fn.Return<SideAccess, BotError> {
     const { task, child, parent } = yield* lookup(target);
-    if (parent.archivedAt || !(yield* Effect.isSuccess(bots.requireAssignment(child))))
+    if (
+      parent.archivedAt ||
+      task.botResultBlocked ||
+      !(yield* Effect.isSuccess(bots.requireAssignment(child)))
+    )
       return { mode: "archived", turn: null };
     const config = yield* settings.getSettings.pipe(Effect.mapError(denied));
     const enabled = resolveProjectProviderInstanceEnabled(

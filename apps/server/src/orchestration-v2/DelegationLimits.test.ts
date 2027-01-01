@@ -1098,11 +1098,11 @@ it.effect(
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
-it.effect.each(["disabled", "model", "unchanged"])(
+it.effect.each(["disabled", "model", "stopped", "unchanged"])(
   "only returns a still-authorized worker report after a %s change",
   (change) =>
     Effect.gen(function* () {
-      const { before, bots, scout, lead, target, threadId, childThreadId, snapshot } =
+      const { before, bots, scout, lead, target, threadId, childThreadId, snapshot, chats, input } =
         yield* sideFixture();
       const sink = yield* EventSink.EventSinkV2;
       const run = before[1]!.runs[0]!;
@@ -1141,7 +1141,7 @@ it.effect.each(["disabled", "model", "unchanged"])(
           },
         ],
       });
-      if (change === "disabled")
+      if (change === "disabled" || change === "stopped")
         yield* bots.write({ ...scout, leadId: lead.id, type: "enable", enabled: false });
       if (change === "model")
         yield* sink.write({
@@ -1163,7 +1163,7 @@ it.effect.each(["disabled", "model", "unchanged"])(
           ],
         });
       yield* endRun(threadId, "completed");
-      yield* endRun(childThreadId, "completed");
+      yield* endRun(childThreadId, change === "stopped" ? "interrupted" : "completed");
       yield* awaitEnded(threadId, childThreadId);
       const [parent, child] = yield* snapshot();
       const job = parent!.subagents[0]!;
@@ -1174,8 +1174,27 @@ it.effect.each(["disabled", "model", "unchanged"])(
         assert.equal(job.status, "completed");
       } else {
         assert.notInclude(JSON.stringify(parent), text);
+        assert.isUndefined(job.botPause);
+        assert.equal(
+          (yield* Effect.flip(chats.resume({ target, pausedRunId: run.id }))).code,
+          "denied",
+        );
         assert.equal(job.status, "failed");
         assert.isUndefined(job.botSnapshot);
+        assert.equal(job.botResultBlocked, "access");
+        if (change === "disabled" || change === "stopped") {
+          const { revision } = yield* bots.get(scout.id, lead.id);
+          yield* bots.write({
+            id: scout.id,
+            revision,
+            leadId: lead.id,
+            type: "enable",
+            enabled: true,
+          });
+        }
+        const [thread] = yield* chats.observe(target).pipe(Stream.take(1), Stream.runCollect);
+        assert.deepEqual(thread?.access, { mode: "archived", turn: null });
+        assert.equal((yield* Effect.flip(chats.post(target, input))).code, "denied");
         assert.isUndefined(
           child!.contextTransfers.find((item) => item.type === "subagent_result")?.sourcePoint
             .turnItemId,

@@ -3,7 +3,6 @@ import {
   assignmentChatKey,
   type AssignmentChat,
   type NodeId,
-  type OrchestrationV2TurnItemStatus,
   type OrchestrationV2Subagent,
   type ScopedThreadRef,
   type Teammate,
@@ -31,8 +30,9 @@ export function assignmentText(prompt: string) {
 
 export function useAssignmentStatus() {
   const gt = useGT();
-  return (value: OrchestrationV2TurnItemStatus) => {
-    switch (value) {
+  return (task: OrchestrationV2Subagent) => {
+    if (task.botResultBlocked) return gt("Access changed");
+    switch (task.status) {
       case "pending":
         return gt("Pending");
       case "running":
@@ -81,7 +81,8 @@ function AssignmentOption({
     update && update !== task.title && update !== assignmentText(task.prompt)
       ? update.slice(0, 160)
       : null;
-  const detail = draft?.text.trim() ? gt("Draft") : progress || status(task.status);
+  const detail =
+    !task.botResultBlocked && draft?.text.trim() ? gt("Draft") : progress || status(task);
   return (
     <button
       type="button"

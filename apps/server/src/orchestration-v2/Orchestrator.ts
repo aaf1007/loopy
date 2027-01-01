@@ -10917,6 +10917,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       cancelledRunId: undefined,
       botPause: undefined,
       botSnapshot: undefined,
+      botResultBlocked: undefined,
       // The person rated the work before this request.
       feedback: undefined,
       result: null,
@@ -16259,6 +16260,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...task,
         providerThreadId: childRun.providerThreadId,
         ...(authorized && snapshot && { botSnapshot: snapshot }),
+        ...(!authorized && { botResultBlocked: "access" as const }),
         ...(pause && {
           botPause: {
             runId: childRun.id,
@@ -17210,6 +17212,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
             botPause: undefined,
             botSnapshot: undefined,
+            botResultBlocked: undefined,
             progress: undefined,
             completionDelivery: { state: "pending", observedByRunId: null },
           },

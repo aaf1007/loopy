@@ -1072,6 +1072,7 @@ export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChi
 
 export const OrchestrationV2Subagent = Schema.Struct({
   botSnapshot: Schema.optional(AssignmentSnapshot),
+  botResultBlocked: Schema.optional(Schema.Literal("access")),
   botAssignment: Schema.optionalKey(BotAssignment),
   id: NodeId,
   threadId: ThreadId,

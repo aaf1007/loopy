@@ -81,7 +81,9 @@ export function SideConversation({
   destination,
   opening,
   pausedRunId,
+  blocked,
 }: {
+  blocked: boolean;
   pausedRunId: RunId | undefined;
   target: AssignmentChat;
   member: Teammate | undefined;
@@ -116,7 +118,7 @@ export function SideConversation({
   const access = feed.data?.access;
   const sent = messages.some((message) => message.id === draft?.id);
   const text = sent ? "" : (draft?.text ?? "");
-  const readOnly = !allowed || access?.mode === "archived";
+  const readOnly = blocked || !allowed || access?.mode === "archived";
   const ready = !!access && !readOnly && !feed.error && !posting;
   const turn = pausedRunId ? null : (access?.turn ?? null);
   const check = canCheck && !turn ? access?.check : undefined;

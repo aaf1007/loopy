@@ -1929,6 +1929,24 @@ it("keeps a private team beside its chat and covers only the narrow layout", asy
   await act(() =>
     emitThreadEvent(projectWork.id, {
       type: "subagent.updated",
+      payload: { ...subagents[0]!, status: "failed", botResultBlocked: "access" },
+    }),
+  );
+  await expect.element(side.getByText(/Access changed/)).toBeVisible();
+  await expect.element(side.getByText("Archived")).toBeVisible();
+  await side.getByRole("button", { name: "Side chats", exact: true }).click();
+  const blockedList = page.getByRole("dialog", { name: "Side chats" });
+  await expect
+    .element(blockedList.getByRole("button", { name: /Write a regression test.*Access changed/ }))
+    .toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(blockedList).not.toBeInTheDocument();
+  await expect.element(input).not.toBeInTheDocument();
+  await expect.element(resume).not.toBeInTheDocument();
+  expect(posts).toEqual([]);
+  await act(() =>
+    emitThreadEvent(projectWork.id, {
+      type: "subagent.updated",
       payload: {
         ...subagents[0]!,
         status: "interrupted",

@@ -120,7 +120,7 @@ export function SidePanel({
               </span>
               <span className="side-state">
                 <span data-working={active || current.status === "completed" || undefined} />
-                {status(current.status)} · {gt("Separate working copy")}
+                {status(current)} · {gt("Separate working copy")}
               </span>
             </span>
             <ChevronRightIcon size={15} />
@@ -129,6 +129,7 @@ export function SidePanel({
             key={JSON.stringify([ref.environmentId, assignmentChatKey(target)])}
             conversation={conversation}
             target={target}
+            blocked={!!current.botResultBlocked}
             pausedRunId={current.botPause?.runId}
             member={member?.enabled ? member : undefined}
             lead={lead}

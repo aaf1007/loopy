@@ -1,4 +1,3 @@
-import { summarizeSubagentStatuses } from "@t3tools/client-runtime/state/subagent-display";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   AuthOrchestrationOperateScope,
@@ -6,7 +5,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import {
   ChevronDownIcon,
   GitBranchIcon,
@@ -16,7 +15,7 @@ import {
 } from "lucide-react";
 import { use, useState } from "react";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
-import { SideDirectory } from "./SideDirectory";
+import { SideDirectory, useAssignmentStatus } from "./SideDirectory";
 import {
   assignmentTarget,
   useSideAccess,
@@ -43,7 +42,7 @@ export function TeamWork({
   open: (threadId: ThreadId) => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
+  const status = useAssignmentStatus();
   const { environmentId } = parentRef;
   const { data, manage } = useBots(environmentId, true);
   const sideAccess = useSideAccess(environmentId);
@@ -184,16 +183,13 @@ export function TeamWork({
       {participants.map(({ agent, name, avatar, child, task, restart }) => {
         const running = isActiveSubagentStatus(agent.status);
         const finished = agent.status === "completed";
-        const status = agent.botPause
-          ? gt("Stopped")
-          : summarizeSubagentStatuses([agent.status], m);
         return (
           <TeamWorkPerson
             key={agent.id}
             avatar={avatar}
             name={name}
             task={task}
-            status={status}
+            status={status(agent)}
             state={
               agent.botPause
                 ? "stopped"
