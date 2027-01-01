@@ -108,6 +108,13 @@ function SessionDetails({ parent, brief, time }: Props) {
         })}
         {detail(gt("Files"), brief.files.join(" · "))}
         {detail(gt("Result"), brief.result)}
+        {brief.testReport &&
+          detail(
+            gt("Tests"),
+            [brief.testReport.runner, gt("{count} passed", { count: brief.testReport.tests })].join(
+              " · ",
+            ),
+          )}
         {detail(
           <>
             <ArrowRightIcon size={15} />

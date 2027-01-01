@@ -800,7 +800,8 @@ it.each(["automatic", "manual"] as const)(
         projectId: PROJECT_ID,
         branch: "fix/hidden",
         goal: "Keep caption timing.",
-        request: "Show the same frame.",
+        request: "Preserve audio.\nShow the same frame.",
+        ...(method === "automatic" && { testReport: { runner: "pytest" as const, tests: 9 } }),
         next: "check" as const,
         files: ["src/frames.ts"],
         jobs: [
@@ -841,6 +842,10 @@ it.each(["automatic", "manual"] as const)(
     await expect.element(goal).toBeVisible();
     await expect.element(page.getByText("render · fix/hidden")).toBeVisible();
     await expect.element(page.getByText("Was working on “Fix export”")).toBeVisible();
+    await expect.element(page.getByText("Preserve audio. Show the same frame.")).toBeVisible();
+    const evidence = page.getByText("pytest · 9 passed");
+    if (method === "automatic") await expect.element(evidence).toBeVisible();
+    else await expect.element(evidence).not.toBeInTheDocument();
     await expect.element(page.getByText("src/frames.ts")).toBeVisible();
     const card = goal.element().closest(".session-brief")!;
     const row = card.closest("[data-chat-session]")!;
@@ -849,6 +854,7 @@ it.each(["automatic", "manual"] as const)(
     );
     await divider.click();
     await expect.element(goal).not.toBeInTheDocument();
+    await expect.element(evidence).not.toBeInTheDocument();
   },
 );
 
