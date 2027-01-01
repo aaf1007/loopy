@@ -5,6 +5,8 @@ import { useState } from "react";
 import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { useEnvironmentServerConfig } from "../../state/entities";
+import { MobileTeamDraft } from "./MobileTeamDraft";
 import { serverEnvironment } from "../../state/server";
 import { ChatBubble } from "./ChatBubble";
 import { Disclosure } from "./proof/CardParts";
@@ -25,6 +27,8 @@ export function MobileTeamPost({
     serverEnvironment.botsTeamAction,
     onRefresh,
   );
+  const canReply =
+    useEnvironmentServerConfig(environmentId)?.environment.capabilities.botTeamReplies;
   const [failed, setFailed] = useState(false);
   const active = item.phase === "restricted" ? item.active : teamJobActive(item);
   const stop = async () => {
@@ -43,6 +47,20 @@ export function MobileTeamPost({
       ) : (
         <Exchange job={item} />
       )}
+      {canReply &&
+        (item.phase === "completed" || item.phase === "partial") &&
+        !item.request.research &&
+        item.request.threadId === null &&
+        item.replyDraft && (
+          <MobileTeamDraft
+            key={item.replyDraft.revision}
+            environmentId={environmentId}
+            id={item.request.id}
+            fingerprint={item.plan.fingerprint}
+            draft={item.replyDraft}
+            onRefresh={onRefresh}
+          />
+        )}
       {active ? (
         <View className="self-start">
           <Button

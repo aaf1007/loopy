@@ -69,6 +69,7 @@ const reactTests = [
   "src/features/bots/MobileLead.test.tsx",
   "src/features/bots/SideComposer.test.tsx",
   "src/features/bots/MobileDailyCheck.test.tsx",
+  "src/features/bots/MobileTeamPost.test.tsx",
   "src/features/bots/MobileMorningPlan.test.tsx",
   "src/features/bots/useMobileJobFeed.test.tsx",
   "src/features/bots/useMobileJobPosts.test.tsx",
