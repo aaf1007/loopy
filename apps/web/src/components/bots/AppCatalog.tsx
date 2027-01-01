@@ -35,6 +35,11 @@ export function AppCatalog({
   const bot = data?.bots.find((bot) => bot.id === botId && bot.enabled);
   const brief = useBriefAccess(environmentId, "profile");
   const grants = googleSourcesFor(brief.access, botId);
+  const googleReady = brief.scoped && brief.google && brief.canUseApps;
+  const googleUnavailable =
+    !googleReady ||
+    brief.sourceError ||
+    (brief.access !== null && (!brief.access.google || brief.access.google.unavailable));
   const supportsApps = brief.host?.serverConfig?.environment.capabilities.botConnectorApps;
   const servers = supportsApps && data ? data.connectors.filter((server) => server.app) : [];
   const details = useEnvironmentQuery(
@@ -77,7 +82,7 @@ export function AppCatalog({
         </p>
       </DialogPopup>
     );
-  if (app && "kind" in app && brief.scoped && brief.google && brief.canUseApps) {
+  if (app && "kind" in app && !googleUnavailable) {
     return (
       <GoogleAccess
         key={bot.revision}
@@ -91,8 +96,8 @@ export function AppCatalog({
       />
     );
   }
-  if (app) {
-    const canAdd = !("kind" in app) && supportsApps;
+  if (app && !("kind" in app)) {
+    const canAdd = supportsApps;
     const matching = servers.filter((server) => server.app === app.id);
     if (canAdd && matching.length)
       return (
@@ -182,6 +187,8 @@ export function AppCatalog({
           {results.map((item) => {
             const { id, name, tip } = item;
             const google = "kind" in item ? grants.find((grant) => grant.kind === item.kind) : null;
+            const unavailable = "kind" in item && googleUnavailable;
+            const loading = "kind" in item && !unavailable && !brief.access;
             const connected =
               !!google ||
               (!("kind" in item) &&
@@ -192,32 +199,50 @@ export function AppCatalog({
                       (grant) => grant.id === server.id && grant.revision === server.revision,
                     ),
                 ));
+            const action = unavailable
+              ? gt("Unavailable")
+              : loading
+                ? gt("Checking…")
+                : connected
+                  ? gt("Review access")
+                  : gt("Connect");
+            const access =
+              google && brief.canReviewMail && hasMailPermission(google, botId)
+                ? gt("Read · Ask before writing")
+                : gt("Read only");
             return (
               <button
                 type="button"
                 className="messenger-list-item"
                 key={id}
                 onClick={() => select(id)}
-                aria-label={name + " · " + (connected ? gt("Review access") : gt("Connect"))}
+                disabled={unavailable || loading}
+                aria-label={name + " · " + action}
+                aria-description={
+                  google && !unavailable ? google.account + " · " + access : undefined
+                }
               >
                 <AppMark app={id} size={22} />
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <strong>{name}</strong>
                   <span className="mt-0.5 block text-xs text-(--chat-faint)">
-                    {!connected
-                      ? tip
-                      : !google
-                        ? gt("Review access")
-                        : hasMailPermission(google, botId)
-                          ? gt("Read · Ask before writing")
-                          : gt("Read only")}
+                    {google && !unavailable ? (
+                      <>
+                        <bdi className="block truncate">{google.account}</bdi>
+                        <span>{access}</span>
+                      </>
+                    ) : connected && !unavailable ? (
+                      gt("Review access")
+                    ) : (
+                      tip
+                    )}
                   </span>
                 </span>
-                {connected ? (
+                {connected && !unavailable ? (
                   <CircleCheckIcon size={16} className="text-(--chat-green)" />
                 ) : (
                   <span className="rounded-full bg-(--chat-field) px-2.5 py-1.5 text-xs text-(--chat-sub)">
-                    {gt("Connect")}
+                    {action}
                   </span>
                 )}
               </button>

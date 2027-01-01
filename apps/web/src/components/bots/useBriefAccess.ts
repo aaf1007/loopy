@@ -47,6 +47,7 @@ export function useBriefAccess(
     access,
     scoped,
     google,
+    canReviewMail: google && scoped && caps?.botReviewedMail === true,
     sourceError: subscribe && !!sourceState.error,
   };
 }

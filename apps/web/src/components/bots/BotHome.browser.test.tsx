@@ -6934,6 +6934,62 @@ it("links each project procedure to the three source chats and locks scope while
   await act(() => openBotPanel(null));
 });
 
+it("names the granted accounts and limits Gmail to what this host supports", async () => {
+  using _environment = installFakeEnvironment([home], {
+    bots: directory(home.id),
+    botProjectChats: true,
+    botBrief: true,
+    briefApps: true,
+    briefGoogle: true,
+    botAppAccess: true,
+    botReviewedMail: false,
+  });
+  const mail = {
+    key: "mail-one",
+    account: "maya@example.invalid",
+    label: "Gmail",
+    kind: "mail" as const,
+    sample: false,
+    revision: 1,
+    botIds: [BOT_ID],
+  };
+  using _read = answerRpc(WS_METHODS.botsBriefAccess, () =>
+    Stream.make({
+      version: "samples",
+      unavailable: false,
+      google: { version: "one", unavailable: false },
+      sources: [
+        { ...mail, mail: [{ id: BOT_ID, saveDraft: true, send: true }] },
+        {
+          ...mail,
+          key: "cal",
+          kind: "calendar" as const,
+          account: "work@example.invalid",
+          label: "Google Calendar",
+        },
+        { ...mail, key: "private", account: "other@example.invalid", botIds: ["someone-else"] },
+      ],
+    }),
+  );
+  await using app = await renderApp(homePath);
+  await page.getByRole("button", { name: "Manage apps" }).click();
+  const catalog = page.getByRole("dialog", { name: "Connect apps" });
+  const gmail = catalog.getByRole("button", { name: /Gmail/ });
+  await expect.element(gmail.getByText("Read only")).toBeVisible();
+  await expect.element(gmail.getByText("maya@example.invalid")).toBeVisible();
+  await expect
+    .element(gmail)
+    .toHaveAttribute("aria-description", "maya@example.invalid · Read only");
+  await expect
+    .element(
+      catalog.getByRole("button", { name: /Google Calendar/ }).getByText("work@example.invalid"),
+    )
+    .toBeVisible();
+  await expect.element(catalog.getByText("other@example.invalid")).not.toBeInTheDocument();
+  await expect.element(catalog.getByText(/Ask before writing/)).not.toBeInTheDocument();
+  expect(app.router.state.location.pathname).toBe(homePath);
+});
+
 it("checks Gmail capabilities and changes only the selected bot’s draft and send access", async () => {
   using _environment = installFakeEnvironment([home], {
     bots: directory(home.id),

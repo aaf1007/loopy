@@ -300,6 +300,8 @@ it.each([
       version: "one",
     };
     expect(briefSourcesFor(access, { botId, scoped }).map((item) => item.key)).toEqual(expected);
+    const offline = { ...access, google: { version: "none", unavailable: true } };
+    expect(briefSourcesFor(offline, { botId, scoped }).map((item) => item.key)).toEqual(["sample"]);
   },
 );
 

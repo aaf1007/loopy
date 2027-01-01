@@ -125,7 +125,7 @@ export function ChatProfile({
       return item ? [{ name: item.name, ...grant }] : [];
     }) ?? [];
   const [reviewKey, review] = useState<string | null>(null);
-  const { access, sourceError, scoped, canUseApps, host, google } = useBriefAccess(
+  const { access, sourceError, scoped, canUseApps, host, google, canReviewMail } = useBriefAccess(
     environmentId,
     "profile",
   );
@@ -227,7 +227,7 @@ export function ChatProfile({
                     <strong>{source.label}</strong>
                     <span className="messenger-note block">
                       {source.account} ·{" "}
-                      {hasMailPermission(source, lead.id)
+                      {canReviewMail && hasMailPermission(source, lead.id)
                         ? gt("Read · Ask before writing")
                         : gt("Read only")}
                     </span>

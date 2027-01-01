@@ -227,7 +227,9 @@ export function briefSourcesFor(
 ) {
   return (
     access?.sources.filter(
-      (source) => source.sample || (source.botIds ? source.botIds.includes(botId) : !scoped),
+      (source) =>
+        source.sample ||
+        (!access.google?.unavailable && (source.botIds ? source.botIds.includes(botId) : !scoped)),
     ) ?? []
   );
 }
