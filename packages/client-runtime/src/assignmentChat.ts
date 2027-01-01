@@ -10,6 +10,8 @@ import {
 } from "@t3tools/contracts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
 import * as Schema from "effect/Schema";
+import { msg, mFallback } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 export function assignmentTarget(
   task: Pick<
@@ -94,4 +96,35 @@ export function sideRequest(
     return { kind: "check", input: { target, id, text, check } };
   const input: SideInput = { id, text, action, ...(action === "guide" && turn ? { turn } : {}) };
   return { kind: "post", input: { target, input } };
+}
+
+export function sideExchangeStatus(
+  { reply, check, action }: SideExchange,
+  resolve: MFunctionType = mFallback,
+) {
+  if (!reply) return resolve(msg("Pending"));
+  switch (reply.type) {
+    case "sent":
+      return check
+        ? resolve(msg("Follow-up started in a separate working copy."))
+        : resolve(msg("Check sent to this assignment."));
+    case "unavailable":
+      if (reply.reason === "checkout")
+        return resolve(
+          msg("I couldn’t verify this working copy. Check the branch before trying again."),
+        );
+      return action === "guide"
+        ? resolve(msg("No work changed. Share this request with the lead to review it."))
+        : resolve(msg("No progress to show yet."));
+    case "review":
+      return resolve(msg("No work changed. Share this request with the lead to review it."));
+    case "interrupted":
+      return resolve(msg("Delivery unconfirmed. Check the assignment before trying again."));
+    case "failed":
+      return resolve(msg("Could not send message."));
+    case "progress":
+      return resolve(msg("Recorded progress"));
+    case "answer":
+      return null;
+  }
 }

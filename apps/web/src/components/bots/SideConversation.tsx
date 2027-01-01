@@ -6,8 +6,13 @@ import {
   type AssignmentChat,
   type RunId,
 } from "@t3tools/contracts";
-import { sideComposer, sideRequest, type SideDraft } from "@t3tools/client-runtime/assignment-chat";
-import { useGT } from "gt-react";
+import {
+  sideExchangeStatus,
+  sideComposer,
+  sideRequest,
+  type SideDraft,
+} from "@t3tools/client-runtime/assignment-chat";
+import { useGT, useMessages } from "gt-react";
 import { CornerUpRightIcon, FlaskConicalIcon, LockKeyholeIcon, PlayIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { useResumeAssignment } from "./useResumeAssignment";
@@ -24,35 +29,10 @@ import { SideLog, SideComposer, useSideScroll } from "./SideControls";
 import { SideReview, useSharedNotice } from "./SideReview";
 
 const extraCheck = "Check another edge case";
-function exchangeStatus({ reply, check, action }: SideExchange, gt: ReturnType<typeof useGT>) {
-  if (!reply) return gt("Pending");
-  switch (reply.type) {
-    case "sent":
-      return check
-        ? gt("Follow-up started in a separate working copy.")
-        : gt("Check sent to this assignment.");
-    case "unavailable":
-      if (reply.reason === "checkout")
-        return gt("I couldn’t verify this working copy. Check the branch before trying again.");
-      return action === "guide"
-        ? gt("No work changed. Share this request with the lead to review it.")
-        : gt("No progress to show yet.");
-    case "review":
-      return gt("No work changed. Share this request with the lead to review it.");
-    case "interrupted":
-      return gt("Delivery unconfirmed. Check the assignment before trying again.");
-    case "failed":
-      return gt("Could not send message.");
-    case "progress":
-      return gt("Recorded progress");
-    case "answer":
-      return null;
-  }
-}
 function Exchange({ message }: { message: SideExchange }) {
   const gt = useGT();
   const { reply } = message;
-  const status = exchangeStatus(message, gt);
+  const status = sideExchangeStatus(message, useMessages());
   return (
     <>
       <div className="side-bubble side-mine" dir="auto">

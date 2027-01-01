@@ -6421,5 +6421,14 @@
   "42cce71308122e86": "Tester",
   "621e91705ae1e354": "{count} godkända",
   "7f8cb8174c6d288f": "Nästa",
-  "145ac96c90bd04d3": "Utkast och meddelanden i sidotrådar som inte delades förblev privata."
+  "145ac96c90bd04d3": "Utkast och meddelanden i sidotrådar som inte delades förblev privata.",
+  "353b08f4363dbb2c": "Väntar",
+  "ac0f2c6106edc44d": "Uppföljningen startade i en separat arbetskopia.",
+  "4f6347d540107f91": "Kontrollen skickades till det här uppdraget.",
+  "075239cfaa4bca14": "Jag kunde inte verifiera arbetskopian. Kontrollera grenen och försök igen.",
+  "3eb5de477dfce4ff": "Arbetet är oförändrat. Dela förfrågan med teamledaren för granskning.",
+  "15d860a2943a7824": "Inget att visa än.",
+  "f439badbd2539725": "Leveransen är obekräftad. Kontrollera uppdraget innan du försöker igen.",
+  "9502908c4474d645": "Det gick inte att skicka meddelandet.",
+  "ebbdc6d0832e42ca": "Sparade framsteg"
 }

@@ -6415,5 +6415,14 @@
   "42cce71308122e86": "Pruebas",
   "621e91705ae1e354": "{count} superadas",
   "7f8cb8174c6d288f": "Siguiente",
-  "145ac96c90bd04d3": "Los borradores y los mensajes secundarios sin compartir se mantuvieron privados."
+  "145ac96c90bd04d3": "Los borradores y los mensajes secundarios sin compartir se mantuvieron privados.",
+  "353b08f4363dbb2c": "Pendiente",
+  "ac0f2c6106edc44d": "La comprobación adicional se inició en una copia de trabajo independiente.",
+  "4f6347d540107f91": "Comprobación enviada para esta tarea.",
+  "075239cfaa4bca14": "No pude verificar esta copia de trabajo. Revisa la rama antes de volver a intentarlo.",
+  "3eb5de477dfce4ff": "La tarea sigue igual. Comparte esta solicitud con quien dirige el equipo para que la revise.",
+  "15d860a2943a7824": "Aún no hay avances que mostrar.",
+  "f439badbd2539725": "Entrega sin confirmar. Revisa la tarea antes de intentarlo de nuevo.",
+  "9502908c4474d645": "No se pudo enviar el mensaje.",
+  "ebbdc6d0832e42ca": "Avance registrado"
 }

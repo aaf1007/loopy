@@ -6421,5 +6421,14 @@
   "42cce71308122e86": "Tests",
   "621e91705ae1e354": "{count} bestanden",
   "7f8cb8174c6d288f": "Weiter",
-  "145ac96c90bd04d3": "Entwürfe und nicht geteilte Nebennachrichten blieben privat."
+  "145ac96c90bd04d3": "Entwürfe und nicht geteilte Nebennachrichten blieben privat.",
+  "353b08f4363dbb2c": "Ausstehend",
+  "ac0f2c6106edc44d": "Die Folgeprüfung läuft in einer separaten Arbeitskopie.",
+  "4f6347d540107f91": "Prüfung für diese Aufgabe gesendet.",
+  "075239cfaa4bca14": "Ich konnte diese Arbeitskopie nicht prüfen. Überprüfe den Branch und versuche es erneut.",
+  "3eb5de477dfce4ff": "Die Aufgabe bleibt unverändert. Teile die Anfrage zur Prüfung mit der Teamleitung.",
+  "15d860a2943a7824": "Noch kein Fortschritt zu sehen.",
+  "f439badbd2539725": "Zustellung unbestätigt. Prüfe die Aufgabe vor dem nächsten Versuch.",
+  "9502908c4474d645": "Nachricht konnte nicht gesendet werden.",
+  "ebbdc6d0832e42ca": "Erfasster Fortschritt"
 }

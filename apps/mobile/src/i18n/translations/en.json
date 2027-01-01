@@ -6423,5 +6423,14 @@
   "42cce71308122e86": "Tests",
   "621e91705ae1e354": "{count} passed",
   "7f8cb8174c6d288f": "Next",
-  "145ac96c90bd04d3": "Drafts and unshared side messages stayed private."
+  "145ac96c90bd04d3": "Drafts and unshared side messages stayed private.",
+  "353b08f4363dbb2c": "Pending",
+  "ac0f2c6106edc44d": "Follow-up started in a separate working copy.",
+  "4f6347d540107f91": "Check sent to this assignment.",
+  "075239cfaa4bca14": "I couldn’t verify this working copy. Check the branch before trying again.",
+  "3eb5de477dfce4ff": "No work changed. Share this request with the lead to review it.",
+  "15d860a2943a7824": "No progress to show yet.",
+  "f439badbd2539725": "Delivery unconfirmed. Check the assignment before trying again.",
+  "9502908c4474d645": "Could not send message.",
+  "ebbdc6d0832e42ca": "Recorded progress"
 }

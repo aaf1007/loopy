@@ -8,7 +8,12 @@ import {
   type SideExchange,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { assignmentTarget, sideComposer, sideRequest } from "./assignmentChat.ts";
+import {
+  sideExchangeStatus,
+  assignmentTarget,
+  sideComposer,
+  sideRequest,
+} from "./assignmentChat.ts";
 
 const turn = { runId: RunId.make("worker"), providerTurnId: ProviderTurnId.make("turn") };
 const check = {
@@ -93,4 +98,21 @@ it("does not repeat an uncertain check or keep using a draft that the host recei
   expect(state.offerFollowUp).toBe(false);
   const resumed = sideComposer({ access: active, messages: [message], draft, canCheck: true });
   expect(resumed.edit(guide, "next")).toEqual({ id: "next", text: guide, turn });
+});
+
+it("distinguishes a recorded update from a reply and a separate checkout from live guidance", () => {
+  const request = {
+    id: "one",
+    text: guide,
+    action: "guide",
+    sentAt: "2026-03-17T19:15:12Z",
+  } as const;
+  const status = (reply: SideExchange["reply"]) => sideExchangeStatus({ ...request, reply });
+  expect(status({ type: "progress", text: "Working" })).toBe("Recorded progress");
+  expect(status({ type: "answer", text: "Working" })).toBeNull();
+  expect(status({ type: "interrupted" })).toContain("unconfirmed");
+  expect(status({ type: "sent" })).toBe("Check sent to this assignment.");
+  expect(sideExchangeStatus({ ...request, check, reply: { type: "sent" } })).toContain(
+    "separate working copy",
+  );
 });

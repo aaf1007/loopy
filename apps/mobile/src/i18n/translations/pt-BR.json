@@ -6415,5 +6415,14 @@
   "42cce71308122e86": "Testes",
   "621e91705ae1e354": "{count} passaram",
   "7f8cb8174c6d288f": "Avançar",
-  "145ac96c90bd04d3": "Rascunhos e mensagens paralelas não compartilhadas permaneceram privados."
+  "145ac96c90bd04d3": "Rascunhos e mensagens paralelas não compartilhadas permaneceram privados.",
+  "353b08f4363dbb2c": "Pendente",
+  "ac0f2c6106edc44d": "Verificação adicional iniciada em uma cópia de trabalho separada.",
+  "4f6347d540107f91": "Verificação enviada para esta tarefa.",
+  "075239cfaa4bca14": "Não consegui verificar esta cópia de trabalho. Confira a branch antes de tentar novamente.",
+  "3eb5de477dfce4ff": "A tarefa continua igual. Compartilhe a solicitação com o líder para revisão.",
+  "15d860a2943a7824": "Ainda não há progresso para mostrar.",
+  "f439badbd2539725": "Entrega não confirmada. Confira a tarefa antes de tentar novamente.",
+  "9502908c4474d645": "Não foi possível enviar a mensagem.",
+  "ebbdc6d0832e42ca": "Progresso registrado"
 }

@@ -6415,5 +6415,14 @@
   "42cce71308122e86": "Tests",
   "621e91705ae1e354": "{count} réussis",
   "7f8cb8174c6d288f": "Suivant",
-  "145ac96c90bd04d3": "Les brouillons et les messages annexes non partagés sont restés privés."
+  "145ac96c90bd04d3": "Les brouillons et les messages annexes non partagés sont restés privés.",
+  "353b08f4363dbb2c": "En attente",
+  "ac0f2c6106edc44d": "La vérification a démarré dans une copie de travail distincte.",
+  "4f6347d540107f91": "Vérification demandée pour cette tâche.",
+  "075239cfaa4bca14": "Je n’ai pas pu vérifier cette copie de travail. Vérifiez la branche avant de réessayer.",
+  "3eb5de477dfce4ff": "La tâche reste inchangée. Transmettez cette demande au responsable pour examen.",
+  "15d860a2943a7824": "Aucune avancée à afficher pour le moment.",
+  "f439badbd2539725": "Envoi non confirmé. Vérifiez la tâche avant de réessayer.",
+  "9502908c4474d645": "Impossible d’envoyer le message.",
+  "ebbdc6d0832e42ca": "Avancement enregistré"
 }
