@@ -2801,12 +2801,24 @@ it("previews only the granted starter, forgets it on revocation and preserves th
     ...writes[5],
     change: { type: "dismissMail", state: "confirmed" },
   });
+  await expect.element(sidebar.getByText(/I can help with a reply/)).toBeVisible();
   await exact("Ask a coding agent").click();
   await page.getByRole("textbox", { name: "Task", exact: true }).fill("Fix expired invites");
   await exact("Review request").click();
   const inbox = page.getByRole("region", { name: "maya@example.invalid" });
   await expect.element(exact("Approve once")).toBeVisible();
   await expect.element(inbox.getByText("Inbox only", { exact: true })).toBeVisible();
+  await page.viewport(790, 520);
+  const card = inbox.getByRole("region", { name: "Project repair" });
+  const shell = page
+    .getByTestId("composer-editor")
+    .element()
+    .closest("[data-slot=composer-shell]")!;
+  await vi.waitFor(() => {
+    const gap = shell.getBoundingClientRect().top - card.element().getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThanOrEqual(12);
+  });
+  await page.viewport(1160, 790);
   await exact("Approve once").click();
   await expect.element(inbox.getByText("Run complete")).toBeVisible();
   await expect.element(inbox.getByRole("button", { name: "Open in Code" })).toBeVisible();

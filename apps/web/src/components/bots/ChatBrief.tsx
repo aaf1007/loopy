@@ -30,6 +30,18 @@ function revealReply(node: HTMLDivElement | null) {
   node?.scrollIntoView({ block: "nearest" });
 }
 
+function revealReceipt(node: HTMLDivElement | null) {
+  if (!node) return;
+  revealReply(node);
+  const view = node.ownerDocument.defaultView;
+  if (!view || !node.querySelector("[data-repair-approval]")) return;
+  const fit = () => {
+    if (node.querySelector("[data-repair-approval]")) node.scrollIntoView({ block: "end" });
+  };
+  view.addEventListener("resize", fit);
+  return () => view.removeEventListener("resize", fit);
+}
+
 export function ChatBrief({
   actions,
   receipt,
@@ -231,7 +243,7 @@ export function ChatBrief({
         </div>
       )}
       {receipt && (
-        <div ref={revealReply} data-messenger="work" className="mt-1.25 w-full scroll-mb-3.5">
+        <div ref={revealReceipt} data-messenger="work" className="mt-1.25 w-full scroll-mb-3.5">
           {receipt}
         </div>
       )}
