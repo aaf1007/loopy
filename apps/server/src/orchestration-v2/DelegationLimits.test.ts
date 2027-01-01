@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { SecretResolver } from "@t3tools/secret-provider-core/server/SecretResolver";
 import { ChildProcessSpawner } from "effect/process";
 import { assignmentSnapshot } from "../bots/AssignmentSnapshot.ts";
+import { EffectOutboxV2 } from "./EffectOutbox.ts";
 import * as AssignmentCheck from "../bots/AssignmentCheck.ts";
 import { ProjectionStoreV2, layer as projectionLayer } from "./ProjectionStore.ts";
 import * as AssignmentChats from "../bots/AssignmentChats.ts";
@@ -1053,6 +1054,49 @@ const finishAssignment = Effect.fnUntraced(function* () {
   });
   return { ...side, check: { runId: run.id, checkpointId, revision: "d".repeat(40) } };
 });
+
+it.effect(
+  "holds a bot result until capture settles and releases it once if capture is abandoned",
+  () =>
+    Effect.gen(function* () {
+      const { target, before, threadId, childThreadId, snapshot } = yield* sideFixture();
+      const engine = yield* Orchestrator.OrchestratorV2;
+      const outbox = yield* EffectOutboxV2;
+      const runId = before[1]!.runs[0]!.id;
+      const effectId = `effect:checkpoint.capture:${runId}`;
+      yield* outbox.enqueue([
+        {
+          id: effectId,
+          commandId: CommandId.make("capture-worker"),
+          threadId: childThreadId,
+          request: { type: "checkpoint.capture", runId, scopeId: CheckpointScopeId.make("check") },
+        },
+      ]);
+      yield* endRun(threadId, "completed");
+      yield* endRun(childThreadId, "completed");
+      yield* engine.recoverDelegatedTask(childThreadId, { sourceRunId: runId });
+      const [first] = yield* snapshot();
+      assert.isNull(first!.subagents[0]!.result);
+      assert.isTrue(yield* engine.delegatedTaskResultPending(childThreadId));
+      const ids = yield* outbox.cancelUnsettled({
+        threadId: childThreadId,
+        effectTypes: ["checkpoint.capture"],
+        reason: "Capture was cancelled",
+      });
+      assert.deepEqual(ids, [effectId]);
+      yield* outbox.signalCancellations(ids);
+      yield* awaitEnded(threadId, childThreadId);
+      yield* engine.recoverDelegatedTask(childThreadId, { sourceRunId: runId });
+      const [last, child] = yield* snapshot();
+      assert.deepEqual(last!.runs[0]!.delegatedCompletion?.delivery?.taskIds, [target.taskId]);
+      assert.isUndefined(last!.subagents[0]!.botSnapshot);
+      assert.isFalse(yield* engine.delegatedTaskResultPending(childThreadId));
+      assert.lengthOf(
+        child!.contextTransfers.filter((t) => t.type === "subagent_result"),
+        1,
+      );
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
 
 it.effect("pins the worker checkpoint to its assignment, checkout and source revision", () =>
   Effect.gen(function* () {

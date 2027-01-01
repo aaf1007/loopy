@@ -1039,7 +1039,11 @@ function delegatedCompletionWakeDetail(
       const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
       const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
       const snapshot = task?.botSnapshot;
-      const header = snapshot ? `${label}\nWork snapshot ${JSON.stringify(snapshot)}` : label;
+      const header = snapshot
+        ? `${label}\nWork snapshot ${JSON.stringify(snapshot)}`
+        : task?.botAssignment && task.status === "completed"
+          ? `${label}\nNo verified snapshot. Check any reported edits independently before using them.`
+          : label;
       if (task?.result != null) {
         const detail = `${header}:\n${task.result}`;
         const bytes = Buffer.byteLength(detail);
@@ -17775,7 +17779,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (stored.event.type !== "run.updated") return;
       const threadId = stored.event.threadId;
       const run = stored.event.payload;
-      if (run.botSession && run.status === "completed" && !(yield* awaitsCheckpointCapture(run))) {
+      const capturing = yield* awaitsCheckpointCapture(run);
+      if (run.botSession && run.status === "completed" && !capturing) {
         const projection = yield* threadDispatch
           .withLock(
             threadId,
@@ -17830,10 +17835,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Take parent and child locks sequentially, never nested: delegation holds the parent
       // while writing child events, so nesting parent inside child would invert the order.
       // The keyed semaphores are neither reentrant nor deadlock-aware.
-      if (
-        delegatedTaskTerminalStatus(run.status) !== null &&
-        !(yield* awaitsCheckpointCapture(run))
-      ) {
+      if (delegatedTaskTerminalStatus(run.status) !== null && !capturing) {
         // Before the parent hears of the failure: a pending continuation keeps the task open.
         if (run.status === "failed" && run.restartContinuationOfRunId !== undefined) {
           yield* threadDispatch.withLock(threadId, retryContinuationStart(threadId, run.id)).pipe(
@@ -17885,6 +17887,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
           );
       }
+      // A cancelled or exhausted capture produces no second run update. Wait
+      // outside both thread locks so a worker can still deliver its report.
+      if (capturing && (yield* projectionStore.getThread(threadId)).botAssignment)
+        yield* effectOutbox.awaitSettled(`effect:checkpoint.capture:${run.id}`);
       yield* updateDelegatedParentTask(threadId, run.id);
     },
     (effect, stored) =>
@@ -18159,11 +18165,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           delegatedTaskAwaitsWork(runs, child)
         )
           return true;
+        if (child.thread.botAssignment && (yield* awaitsCheckpointCapture(run))) return true;
         return yield* childAwaitsRestartContinuation(runs, run);
       }
       const progress = delegatedTaskProgress(child);
       if (progress.state !== "result_available") return true;
       if (progress.resultRun === undefined) return false;
+      if (child.thread.botAssignment && (yield* awaitsCheckpointCapture(progress.resultRun)))
+        return true;
       return yield* childAwaitsRestartContinuation(child.runs, progress.resultRun);
     },
     (effect, childThreadId, _taskId?) =>
