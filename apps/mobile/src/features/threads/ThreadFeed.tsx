@@ -304,7 +304,7 @@ import {
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { THREAD_FIND_BAR_HEIGHT } from "./threadFind";
-import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
+import { TURN_FOLD_CONTROL_HEIGHT, resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
@@ -382,7 +382,6 @@ const WIDE_MARKDOWN_BLOCK_OPTIONS = {
   includeOrderedLists: Platform.OS === "android",
 } as const;
 
-const TURN_FOLD_HEIGHT = 42;
 const FEED_PADDING_TOP = 12;
 const VIEWED_IMAGE_GAP = 8;
 const USER_BUBBLE_HORIZONTAL_PADDING = 3.5 * 3.5;
@@ -1988,8 +1987,8 @@ function RunFoldWorking(props: {
   const messages = useMessages();
   return (
     <View
-      className={cn("min-h-11 min-w-0 flex-1 flex-row items-center", FOLD_ROW_LOOK.content)}
-      style={{ minHeight: Math.max(TURN_FOLD_HEIGHT - 3.5, props.rowSizing.estimatedRowHeight) }}
+      className={cn("min-w-0 flex-1 flex-row items-center", FOLD_ROW_LOOK.content)}
+      style={{ minHeight: Math.max(TURN_FOLD_CONTROL_HEIGHT, props.rowSizing.estimatedRowHeight) }}
     >
       <Text
         key={props.rowSizing.textSizeKey}
@@ -2062,11 +2061,11 @@ function RunFoldButton({
         onPress={toggle}
         hitSlop={4}
         className={cn(
-          "min-h-11 min-w-0 flex-1 flex-row items-center",
+          "min-w-0 flex-1 flex-row items-center",
           FOLD_ROW_LOOK.content,
           FOLD_ROW_LOOK.gap,
         )}
-        style={{ minHeight: Math.max(TURN_FOLD_HEIGHT - 3.5, rowSizing.estimatedRowHeight) }}
+        style={{ minHeight: Math.max(TURN_FOLD_CONTROL_HEIGHT, rowSizing.estimatedRowHeight) }}
       >
         <Text
           key={rowSizing.textSizeKey}
@@ -2192,9 +2191,9 @@ function renderFeedEntry(
     return (
       <View className={FOLD_ROW_LOOK.row}>
         <View
-          className={cn("min-h-11 min-w-0 flex-1 flex-row items-center", FOLD_ROW_LOOK.content)}
+          className={cn("min-w-0 flex-1 flex-row items-center", FOLD_ROW_LOOK.content)}
           style={{
-            minHeight: Math.max(TURN_FOLD_HEIGHT - 3.5, props.workRowSizing.estimatedRowHeight),
+            minHeight: Math.max(TURN_FOLD_CONTROL_HEIGHT, props.workRowSizing.estimatedRowHeight),
           }}
         >
           <Text
