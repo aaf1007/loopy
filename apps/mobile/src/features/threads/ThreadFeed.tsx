@@ -177,6 +177,7 @@ import {
   type SentImageHandoff,
 } from "../../lib/sentImageHandoff";
 import { messageImageGallery } from "./messageImageGallery";
+import { ReplyComparison, replyComparison } from "./ReplyComparison";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
@@ -2885,6 +2886,10 @@ function renderFeedEntry(
       return null;
     }
 
+    const comparison =
+      markdownStyles.botChat && showAssistantMeta && !message.streaming
+        ? replyComparison(renderedText, props.workspaceRoot)
+        : undefined;
     const enterAnimated = isFreshTimestamp(message.createdAt);
     const timeRevealed = props.openActionsMessageId === entry.id;
     const press: BubblePress | undefined =
@@ -2911,7 +2916,7 @@ function renderFeedEntry(
         {renderedText.trim().length > 0 ? (
           <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
             <AssistantMarkdownContent
-              markdown={renderedText}
+              markdown={comparison?.text ?? renderedText}
               environmentId={props.environmentId}
               citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}
@@ -2929,6 +2934,11 @@ function renderFeedEntry(
               renderImage={props.renderMarkdownImage}
               skills={props.skills}
             />
+            {comparison && (
+              <ReplyCard key={message.id} percentWidth={props.duoColumns}>
+                <ReplyComparison comparison={comparison} renderImage={props.renderMarkdownImage} />
+              </ReplyCard>
+            )}
           </MarkdownImageAvailableWidthContext>
         ) : null}
         <MessageAttachmentList

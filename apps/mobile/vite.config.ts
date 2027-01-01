@@ -60,6 +60,7 @@ const reactTests = [
   "src/features/settings/SettingsProviderModelsRouteScreen.test.tsx",
   "src/features/settings/components/StorageCleanup.test.tsx",
   "src/features/threads/ThreadMarkdownImage.test.tsx",
+  "src/features/threads/ReplyComparison.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",
   "src/features/bots/proof/CardParts.test.tsx",
   "src/features/bots/proof/MobileRepairCard.test.tsx",
