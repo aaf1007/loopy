@@ -581,6 +581,7 @@ function ThreadDetailBody(
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
+  const [controlCoverage, setControlCoverage] = useState(FLOATING_WORKING_CONTROL_COVERAGE);
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
@@ -950,6 +951,12 @@ function ThreadDetailBody(
     return null;
   })();
   const showWorkingControl = floatingStatus !== null;
+  // Keep the end inset stable when the completed summary gives way to scroll-to-end.
+  const hideCompletedAgents =
+    !isAtEnd &&
+    turnSubagents &&
+    !turnSubagents.turnActive &&
+    turnSubagents.subagents.every((agent) => agent.status === "completed");
   const showFloatingStatus =
     showWorkingControl ||
     queuedCount > 0 ||
@@ -1096,8 +1103,7 @@ function ThreadDetailBody(
       navigationHeaderHeight,
       // An in-flow question shares the room above it with the floating control.
       composerOverlapHeight:
-        composerBottomInset +
-        (questionInFlow && showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0),
+        composerBottomInset + (questionInFlow && showFloatingStatus ? controlCoverage : 0),
     }),
   );
   // A question pads itself clear of the bottom inset, below the card's own height limit.
@@ -1179,7 +1185,7 @@ function ThreadDetailBody(
   const composerPopoverHeight = useSharedValue(0);
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef });
   const reduceMotion = useReducedMotion();
-  const floatingCoverageTarget = showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : 0;
+  const floatingCoverageTarget = showFloatingStatus ? controlCoverage : 0;
   const floatingControlCoverage = useDerivedValue(
     () => withTiming(floatingCoverageTarget, { duration: 180, reduceMotion: ReduceMotion.System }),
     [floatingCoverageTarget],
@@ -1609,7 +1615,7 @@ function ThreadDetailBody(
                     questionInFlow
                       ? 0
                       : estimatedOverlayHeight +
-                        (showFloatingStatus ? FLOATING_WORKING_CONTROL_COVERAGE : FEED_END_GAP)
+                        (showFloatingStatus ? controlCoverage : FEED_END_GAP)
                   }
                   contentMaxWidth={contentMaxWidth}
                   historyControls={props.historyControls}
@@ -1692,7 +1698,7 @@ function ThreadDetailBody(
                           position: "absolute",
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: controlCoverage,
                         },
                         columnComposerWidthStyle,
                       ]
@@ -1702,7 +1708,7 @@ function ThreadDetailBody(
                           bottom: controlInsets.bottom,
                           left: controlInsets.left,
                           right: controlInsets.right,
-                          paddingTop: FLOATING_WORKING_CONTROL_COVERAGE,
+                          paddingTop: controlCoverage,
                         },
                         composerWidthStyle,
                       ]
@@ -1746,7 +1752,9 @@ function ThreadDetailBody(
                     }
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
-                    agents={agentsSegment}
+                    agents={hideCompletedAgents ? null : agentsSegment}
+                    coverage={controlCoverage}
+                    onCoverageChange={setControlCoverage}
                     onOpenAgents={() => {
                       Keyboard.dismiss();
                       navigation.navigate("ThreadAgents", {

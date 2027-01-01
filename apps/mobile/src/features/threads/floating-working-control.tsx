@@ -68,13 +68,15 @@ export function FloatingWorkingControl(props: {
   readonly showScrollToEnd: boolean;
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
+  readonly coverage: number;
+  readonly onCoverageChange: (coverage: number) => void;
   readonly onOpenAgents: () => void;
   readonly queuedCount: number;
   readonly onOpenQueue: () => void;
   readonly lift?: SharedValue<number>;
 }) {
   const gt = useGT();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [overlayWidth, setOverlayWidth] = useState(windowWidth);
   const [queueWidth, setQueueWidth] = useState(0);
@@ -266,7 +268,7 @@ export function FloatingWorkingControl(props: {
           onPress={props.onOpenAgents}
           style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.55 }}
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
-          className="h-[48px] flex-row items-center gap-1.5 px-3 active:opacity-70"
+          className="min-h-[48px] flex-row items-center gap-1.5 px-3 py-2 active:opacity-70"
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
@@ -302,9 +304,20 @@ export function FloatingWorkingControl(props: {
   return (
     <Animated.View
       pointerEvents="box-none"
-      className="absolute left-0 right-0 z-20 items-center"
-      style={[{ top: -CONTROL_OVERLAY_OFFSET }, liftStyle]}
-      onLayout={(event) => setOverlayWidth(event.nativeEvent.layout.width)}
+      className={`absolute left-0 right-0 z-20 ${
+        !hasCapsule && fontScale > 1.25 ? "items-end pe-3" : "items-center"
+      }`}
+      style={[
+        { top: hasCapsule ? CONTROL_GAP - props.coverage : -CONTROL_OVERLAY_OFFSET },
+        liftStyle,
+      ]}
+      onLayout={({ nativeEvent: { layout } }) => {
+        setOverlayWidth(layout.width);
+        if (hasCapsule) {
+          const extra = Math.max(0, Math.ceil(layout.height) - CONTROL_HEIGHT);
+          props.onCoverageChange(FLOATING_WORKING_CONTROL_COVERAGE + extra);
+        }
+      }}
       entering={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_ENTERING}
       exiting={useGlass || extensionOnly || reducedMotion ? undefined : CONTROL_EXITING}
     >
@@ -319,7 +332,7 @@ export function FloatingWorkingControl(props: {
             glassEffectStyle="regular"
             isInteractive={capsuleInteractive}
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-[48px] items-center justify-center overflow-hidden rounded-full"
+            className="min-h-[48px] items-center justify-center overflow-hidden rounded-full"
             style={capsuleStyle}
           >
             {capsuleContent}
@@ -344,7 +357,7 @@ export function FloatingWorkingControl(props: {
         <View pointerEvents="box-none" className="flex-row items-center gap-4">
           <Animated.View
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-[48px] items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
+            className="min-h-[48px] items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
             style={capsuleStyle}
           >
             {capsuleContent}
