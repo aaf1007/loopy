@@ -64,9 +64,6 @@ export const assignmentSnapshot = Effect.fn("AssignmentSnapshot.read")(
     run: OrchestrationV2Run,
   ) {
     const cwd = child.worktreePath;
-    const assigned =
-      run.delegatedTaskId ??
-      (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined);
     if (
       !cwd ||
       child.deletedAt ||
@@ -74,7 +71,6 @@ export const assignmentSnapshot = Effect.fn("AssignmentSnapshot.read")(
       child.lineage.parentThreadId !== task.threadId ||
       child.lineage.relationshipToParent !== "subagent" ||
       !task.botAssignment ||
-      assigned !== task.id ||
       task.origin !== "app_owned" ||
       task.remoteChild ||
       run.status !== "completed" ||

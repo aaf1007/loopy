@@ -1098,6 +1098,92 @@ it.effect(
     }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
 );
 
+it.effect.each(["disabled", "model", "unchanged"])(
+  "only returns a still-authorized worker report after a %s change",
+  (change) =>
+    Effect.gen(function* () {
+      const { before, bots, scout, lead, target, threadId, childThreadId, snapshot } =
+        yield* sideFixture();
+      const sink = yield* EventSink.EventSinkV2;
+      const run = before[1]!.runs[0]!;
+      const worker = before[1]!.thread;
+      const now = yield* DateTime.now;
+      const text = "Only the original assignment may see this report.";
+      yield* sink.write({
+        events: [
+          {
+            type: "turn-item.updated",
+            id: EventId.make("worker-report"),
+            threadId: childThreadId,
+            runId: run.id,
+            occurredAt: now,
+            providerInstanceId: instanceId,
+            payload: {
+              type: "assistant_message",
+              id: TurnItemId.make("worker-report"),
+              threadId: childThreadId,
+              runId: run.id,
+              messageId: MessageId.make("report"),
+              text,
+              streaming: false,
+              providerThreadId: run.providerThreadId,
+              providerTurnId: null,
+              parentItemId: null,
+              nodeId: null,
+              nativeItemRef: null,
+              title: null,
+              status: "completed",
+              ordinal: yield* (yield* ProjectionStoreV2).getNextTurnItemOrdinal(childThreadId),
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+            },
+          },
+        ],
+      });
+      if (change === "disabled")
+        yield* bots.write({ ...scout, leadId: lead.id, type: "enable", enabled: false });
+      if (change === "model")
+        yield* sink.write({
+          events: [
+            {
+              type: "thread.model-selection-updated",
+              id: EventId.make("changed-worker"),
+              threadId: childThreadId,
+              occurredAt: now,
+              payload: {
+                ...worker,
+                modelSelection: {
+                  ...worker.modelSelection,
+                  options: [{ id: "reasoning", value: "high" }],
+                },
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+      yield* endRun(threadId, "completed");
+      yield* endRun(childThreadId, "completed");
+      yield* awaitEnded(threadId, childThreadId);
+      const [parent, child] = yield* snapshot();
+      const job = parent!.subagents[0]!;
+      assert.equal(job.id, target.taskId);
+      assert.include(JSON.stringify(child!.turnItems), text);
+      if (change === "unchanged") {
+        assert.equal(job.result, text);
+        assert.equal(job.status, "completed");
+      } else {
+        assert.notInclude(JSON.stringify(parent), text);
+        assert.equal(job.status, "failed");
+        assert.isUndefined(job.botSnapshot);
+        assert.isUndefined(
+          child!.contextTransfers.find((item) => item.type === "subagent_result")?.sourcePoint
+            .turnItemId,
+        );
+      }
+    }).pipe(Effect.provide(layerDefaults.pipe(Layer.provideMerge(assignmentBots)))),
+);
+
 it.effect("pins the worker checkpoint to its assignment, checkout and source revision", () =>
   Effect.gen(function* () {
     const { snapshot, target } = yield* finishAssignment();

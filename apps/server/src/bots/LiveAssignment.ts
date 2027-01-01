@@ -49,16 +49,12 @@ export const make = Effect.gen(function* () {
         },
       );
       const [run] = runs;
-      const assigned =
-        run?.delegatedTaskId ??
-        (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : null);
       if (
         !run ||
         run.status !== "running" ||
         !matchesAssignedRun(task, thread, run) ||
         runs.length !== 1 ||
         runtimeRequests.length ||
-        assigned !== task.id ||
         !run.rootNodeId ||
         !run.activeAttemptId ||
         !run.providerThreadId ||

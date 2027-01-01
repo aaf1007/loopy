@@ -35,12 +35,16 @@ type Records = Pick<ProjectionStoreV2Shape, "getThreadRecords">;
 export function matchesAssignedRun(
   task: Pick<
     OrchestrationV2Subagent,
-    "childThreadId" | "providerInstanceId" | "model" | "modelSelection" | "botAssignment"
+    "id" | "childThreadId" | "providerInstanceId" | "model" | "modelSelection" | "botAssignment"
   >,
   thread: OrchestrationV2AppThread,
   run: OrchestrationV2Run,
 ) {
+  const assigned =
+    run.delegatedTaskId ??
+    (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined);
   return (
+    assigned === task.id &&
     run.threadId === thread.id &&
     thread.id === task.childThreadId &&
     !!thread.botAssignment &&
@@ -67,14 +71,11 @@ const assignedChild = Effect.fnUntraced(function* (
     latest,
   );
   const [childRun] = runs;
-  const assigned =
-    childRun?.delegatedTaskId ??
-    (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined);
   if (
     !childRun ||
     runs.length !== 1 ||
     runtimeRequests.length ||
-    assigned !== taskId ||
+    task.id !== taskId ||
     !matchesAssignedRun(task, thread, childRun) ||
     thread.deletedAt ||
     thread.archivedAt ||

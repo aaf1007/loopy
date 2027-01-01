@@ -212,7 +212,11 @@ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { codingLead, planCodingSession } from "./CodingSession.ts";
-import { completedAssignment, pausedAssignment } from "../bots/AssignmentCheck.ts";
+import {
+  completedAssignment,
+  matchesAssignedRun,
+  pausedAssignment,
+} from "../bots/AssignmentCheck.ts";
 import { assignmentReview, assignmentSnapshot } from "../bots/AssignmentSnapshot.ts";
 import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
 import { sideMessageIntent } from "@t3tools/shared/sideMessage";
@@ -16202,8 +16206,39 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return;
       }
 
+      const snapshot =
+        task.botAssignment && terminalStatus === "completed" && Option.isSome(git)
+          ? yield* assignmentSnapshot(
+              projectionStore,
+              git.value,
+              task,
+              childControls.thread,
+              childRun,
+            )
+          : undefined;
+      const current = task.botAssignment
+        ? yield* projectionStore.getThread(childThreadId)
+        : undefined;
+      const authorized =
+        !task.botAssignment ||
+        (Option.isSome(bots) &&
+          current &&
+          parentTask.thread.bot?.id === task.botAssignment.lead.id &&
+          parentTask.thread.projectId === task.botAssignment.projectId &&
+          !parentTask.thread.deletedAt &&
+          !parentTask.thread.archivedAt &&
+          current.worktreePath === childControls.thread.worktreePath &&
+          current.branch === childControls.thread.branch &&
+          matchesAssignedRun(task, current, childRun) &&
+          (yield* Effect.isSuccess(bots.value.requireAssignment(current))));
+      if (!authorized && !cancelled && !stopped) terminalStatus = "failed";
       const now = yield* DateTime.now;
-      const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const result = authorized
+        ? subagentResultForRun(childProjection, { ...childRun, status: outcome })
+        : {
+            text: "The assignment or its permissions changed. Review this worker before retrying.",
+            turnItemId: null,
+          };
       const { parentRun, ...parentProjection } = yield* readDelegatedCompletionPlanRecords(
         parentThreadId,
         task,
@@ -16220,20 +16255,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (task.completionDelivery === undefined || task.completionDelivery.state === "pending") &&
         parentRun &&
         (parentRun.delegatedCompletion?.disposition ?? "open") === "open";
-      const snapshot =
-        task.botAssignment && terminalStatus === "completed" && Option.isSome(git)
-          ? yield* assignmentSnapshot(
-              projectionStore,
-              git.value,
-              task,
-              childControls.thread,
-              childRun,
-            )
-          : undefined;
       const updatedTask: OrchestrationV2Subagent = {
         ...task,
         providerThreadId: childRun.providerThreadId,
-        ...(snapshot && { botSnapshot: snapshot }),
+        ...(authorized && snapshot && { botSnapshot: snapshot }),
         ...(pause && {
           botPause: {
             runId: childRun.id,
@@ -16273,10 +16298,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "subagent_result",
         sourceThreadId: childThreadId,
         targetThreadId: parentThreadId,
-        sourcePoint: {
-          ...contextSourcePointForRun(childProjection, childRun),
-          ...(result.turnItemId === null ? {} : { turnItemId: result.turnItemId }),
-        },
+        sourcePoint: authorized
+          ? {
+              ...contextSourcePointForRun(childProjection, childRun),
+              ...(result.turnItemId === null ? {} : { turnItemId: result.turnItemId }),
+            }
+          : { threadId: childThreadId, runId: childRun.id },
         basePoint: null,
         sourceProviderInstanceId: childRun.providerInstanceId,
         targetProviderInstanceId:
