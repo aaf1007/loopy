@@ -521,7 +521,7 @@ describe("OrchestratorMcpService", () => {
       const taskA = NodeId.make("node:mcp-report-task-a");
       const taskB = NodeId.make("node:mcp-report-task-b");
       const silent = "Child task completed without an assistant result.";
-      const parentProjection = {
+      let parentProjection = {
         thread: { id: parentThreadId },
         runs: [],
         contextTransfers: [],
@@ -548,10 +548,13 @@ describe("OrchestratorMcpService", () => {
       const runs = [run(1, taskA), run(2, taskA), run(3, taskB)];
       let reports: ReadonlyArray<readonly [number, string]> = [];
       // The mock ignores run filters, so every report is loaded whichever runs are asked for.
+      let reads = 0;
+      let waiting = false;
       const childProjection = () =>
         ({
           thread: { id: childThreadId, title: "Child task" },
-          runs,
+          runs: waiting ? [...runs.slice(0, 2), { ...runs[2], status: "waiting" }] : runs,
+          nodes: [{ id: "question", runId: runs[2]!.id }],
           contextTransfers: [],
           messages: reports.map(([ordinal, text]) => ({
             id: MessageId.make(`message:mcp-report-${ordinal}`),
@@ -564,15 +567,29 @@ describe("OrchestratorMcpService", () => {
           subagents: [],
           providerThreads: [],
           providerTurns: [],
-          runtimeRequests: [],
+          runtimeRequests: waiting
+            ? [
+                {
+                  nodeId: "question",
+                  kind: "user_input",
+                  status: "pending",
+                  responseCapability: { type: "live" },
+                },
+              ]
+            : [],
           turnItems: [],
         }) as unknown as OrchestrationV2ThreadProjection;
       const layerDependencies = Layer.mergeAll(
         NodeServices.layer,
         NodeCrypto.layer,
         Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadRecords: (threadId) =>
-            Effect.succeed(threadId === parentThreadId ? parentProjection : childProjection()),
+          getThreadRecords: (threadId, records) => {
+            if (threadId === childThreadId && records.some((record) => record === "turnItems"))
+              reads++;
+            return Effect.succeed(
+              threadId === parentThreadId ? parentProjection : childProjection(),
+            );
+          },
           delegatedTaskResultPending: () => Effect.succeed(false),
           dispatch: () => Effect.succeed({} as never),
         }),
@@ -616,6 +633,56 @@ describe("OrchestratorMcpService", () => {
         assert.equal(quiet.summary, silent);
         assert.equal(quiet.latestTerminalSummary, "REPORT-B");
         assert.equal((yield* service.taskStatus(scope, taskB)).summary, "REPORT-B");
+
+        const worker = {
+          ...parentProjection.subagents[0]!,
+          botAssignment: {
+            lead: { id: "lead", revision: 1 },
+            projectId: ProjectId.make("cue"),
+            sourceRevision: "2".repeat(40),
+            automatic: true,
+          },
+        };
+        reports = [
+          [1, "EARLIER-A"],
+          [2, "UNVERIFIED-A"],
+          [3, "REPORT-B"],
+        ];
+        parentProjection = { ...parentProjection, subagents: [worker] };
+        reads = 0;
+        const pending = yield* service.taskStatus(scope, taskA);
+        assert.equal(pending.workState, "working");
+        assert.isNull(pending.summary);
+        assert.isNull(pending.latestTerminalSummary);
+        assert.isNull(pending.latestTerminalRunId);
+        for (const status of ["completed", "failed"] as const) {
+          const result = status === "completed" ? "Approved report" : "Access changed";
+          parentProjection = {
+            ...parentProjection,
+            subagents: [
+              {
+                ...worker,
+                status,
+                result,
+                ...(status === "failed" && { botResultBlocked: "access" as const }),
+              },
+            ],
+          };
+          const settled = yield* service.taskStatus(scope, taskA);
+          assert.equal(settled.status, status);
+          assert.equal(settled.summary, result);
+          assert.isNull(settled.latestTerminalSummary);
+          assert.isNull(settled.latestTerminalRunId);
+          assert.isNull(settled.latestTerminalResultContextTransferId);
+        }
+        assert.equal(reads, 0);
+        waiting = true;
+        parentProjection = { ...parentProjection, subagents: [worker, { ...worker, id: taskB }] };
+        const first = yield* service.taskStatus(scope, taskA);
+        assert.isFalse(first.hasPendingQuestion);
+        assert.isFalse(first.hasPendingChildRuns);
+        const second = yield* service.taskStatus(scope, taskB);
+        assert.isTrue(second.hasPendingQuestion);
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
   );

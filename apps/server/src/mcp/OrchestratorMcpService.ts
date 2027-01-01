@@ -100,6 +100,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { assignedTaskId } from "../bots/AssignmentCheck.ts";
 import { BotService } from "../bots/BotService.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
@@ -2087,7 +2088,7 @@ const make = Effect.gen(function* () {
     if (task.childThreadId === null) {
       return yield* readRemoteTask(scope, task, waitTimedOut, acknowledgeTerminal);
     }
-    const childControls = yield* threadManagement
+    const records = yield* threadManagement
       .getThreadRecords(
         task.childThreadId,
         [
@@ -2104,6 +2105,12 @@ const make = Effect.gen(function* () {
         { messageRoles: ["user"], omitSettledLeafNodes: true, omitSettledSubagents: true },
       )
       .pipe(Effect.mapError(threadManagementFailure));
+    const childControls = task.botAssignment
+      ? {
+          ...records,
+          runs: records.runs.filter((run) => assignedTaskId(records.thread, run) === task.id),
+        }
+      : records;
     const childRun = delegatedTaskRun(childControls, task);
     const progress = delegatedTaskProgress(childControls);
     const followupRuns =
@@ -2125,14 +2132,14 @@ const make = Effect.gen(function* () {
         (yield* threadManagement
           .delegatedTaskResultPending(task.childThreadId, childRun?.delegatedTaskId)
           .pipe(Effect.mapError(threadManagementFailure))));
-    const terminalRun = latestTerminalResultRun(
-      childControls,
-      childRun,
-      pendingResult ? taskResultRun : undefined,
-    );
+    // Private assignments have exactly one release point. The orchestrator checks access
+    // and the checkout before writing task.result. A later turn can belong to another task.
+    const terminalRun = task.botAssignment
+      ? undefined
+      : latestTerminalResultRun(childControls, childRun, pendingResult ? taskResultRun : undefined);
     // Only the task's own result looks back for its report, and only among its own runs.
     const reportRuns =
-      task.result === null && taskResultRun !== undefined
+      !task.botAssignment && task.result === null && taskResultRun !== undefined
         ? delegatedTaskReportRuns(childControls, taskResultRun)
         : [];
     const resultRunIds = [
@@ -2142,14 +2149,16 @@ const make = Effect.gen(function* () {
         ),
       ),
     ];
-    const resultRecords = yield* threadManagement
-      .getThreadRecords(task.childThreadId, ["messages", "turnItems"], {
-        messageRoles: ["assistant"],
-        messageRunIds: resultRunIds,
-        turnItemRunIds: resultRunIds,
-        turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
-      })
-      .pipe(Effect.mapError(threadManagementFailure));
+    const resultRecords = task.botAssignment
+      ? { messages: [], turnItems: [] }
+      : yield* threadManagement
+          .getThreadRecords(task.childThreadId, ["messages", "turnItems"], {
+            messageRoles: ["assistant"],
+            messageRunIds: resultRunIds,
+            turnItemRunIds: resultRunIds,
+            turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
+          })
+          .pipe(Effect.mapError(threadManagementFailure));
     const childProjection = {
       ...childControls,
       messages: [...childControls.messages, ...resultRecords.messages],
@@ -2184,7 +2193,7 @@ const make = Effect.gen(function* () {
     const derivedResult =
       task.result !== null
         ? task.result
-        : taskResultRun !== undefined && isTerminalTaskStatus(status)
+        : !task.botAssignment && taskResultRun !== undefined && isTerminalTaskStatus(status)
           ? resultText(taskResultRun)
           : null;
     const resultTransfers = childControls.contextTransfers.filter(
@@ -2251,12 +2260,17 @@ const make = Effect.gen(function* () {
           : latestTerminalResultContextTransferId,
       hasPendingQuestion:
         !isTerminalTaskStatus(status) &&
-        childControls.runtimeRequests.some(
-          (request) =>
-            request.kind === "user_input" &&
-            request.status === "pending" &&
-            request.responseCapability.type === "live",
-        ),
+        childControls.runtimeRequests.some((request) => {
+          if (
+            request.kind !== "user_input" ||
+            request.status !== "pending" ||
+            request.responseCapability.type !== "live"
+          )
+            return false;
+          if (!task.botAssignment) return true;
+          const runId = childControls.nodes.find((node) => node.id === request.nodeId)?.runId;
+          return childControls.runs.some((run) => run.id === runId);
+        }),
       pendingApproval:
         isTerminalTaskStatus(status) || task.completionDelivery?.state === "disposed"
           ? null

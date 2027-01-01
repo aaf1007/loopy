@@ -32,6 +32,13 @@ const latest = {
 
 type Records = Pick<ProjectionStoreV2Shape, "getThreadRecords">;
 
+export function assignedTaskId(thread: OrchestrationV2AppThread, run: OrchestrationV2Run) {
+  return (
+    run.delegatedTaskId ??
+    (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined)
+  );
+}
+
 export function matchesAssignedRun(
   task: Pick<
     OrchestrationV2Subagent,
@@ -40,11 +47,8 @@ export function matchesAssignedRun(
   thread: OrchestrationV2AppThread,
   run: OrchestrationV2Run,
 ) {
-  const assigned =
-    run.delegatedTaskId ??
-    (thread.forkedFrom?.type === "node" ? thread.forkedFrom.nodeId : undefined);
   return (
-    assigned === task.id &&
+    assignedTaskId(thread, run) === task.id &&
     run.threadId === thread.id &&
     thread.id === task.childThreadId &&
     !!thread.botAssignment &&
