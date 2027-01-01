@@ -17,7 +17,7 @@ import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -26,7 +26,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadFamilies, environmentThreadDetails } from "../../state/threads";
 import { SideChatButton } from "../bots/MobileSideChat";
-import { SubagentRow } from "./SubagentRow";
+import { SubagentMetadata, SubagentRow, useStackedSubagentRow } from "./SubagentRow";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import { SubagentStopButton } from "./SubagentStopButton";
 import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
@@ -157,6 +157,8 @@ function AgentRow(props: {
   readonly onOpen: (child: SubagentThreadTarget, title: string | null) => void;
 }) {
   const { subagent } = props;
+  const stacked = useStackedSubagentRow();
+  const [expanded, setExpanded] = useState(false);
   const gt = useGT();
   const reach = useLinkedThreadReach(props.environmentId, [subagent]);
   const target = subagentThreadTarget(
@@ -172,6 +174,7 @@ function AgentRow(props: {
         environmentId={props.environmentId}
         subagent={subagent}
         canOpenRemote={target !== null}
+        details={stacked ? (expanded ? "expanded" : "collapsed") : undefined}
         elapsed={<AgentElapsed subagent={subagent} tickSeconds={props.tickSeconds} />}
       />
     </View>
@@ -203,13 +206,38 @@ function AgentRow(props: {
       </Pressable>
     );
 
-  return (
-    <View className="flex-row items-center">
+  const item = (
+    <View className={stacked ? "flex-row items-start" : "flex-row items-center"}>
       {content}
-      {subagent.botAssignment && (
-        <SideChatButton environmentId={props.environmentId} task={subagent} />
+      <View className={stacked ? "flex-row pt-3.5" : "flex-row items-center"}>
+        {subagent.botAssignment && (
+          <SideChatButton environmentId={props.environmentId} task={subagent} />
+        )}
+        <SubagentStopButton environmentId={props.environmentId} subagent={subagent} />
+      </View>
+    </View>
+  );
+  if (!stacked) return item;
+  const label = expanded ? gt("Show less") : gt("Show more");
+  return (
+    <View>
+      {item}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[label, subagent.botAssignment?.member?.name, subagent.title]
+          .filter(Boolean)
+          .join(" · ")}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+        className="ms-8 min-h-[48px] self-start justify-center pb-2 active:opacity-70"
+      >
+        <Text className="text-xs font-t3-medium text-adaptive-sky-600-400">{label}</Text>
+      </Pressable>
+      {expanded && (
+        <View className="ms-8 gap-1 pb-3">
+          <SubagentMetadata environmentId={props.environmentId} subagent={subagent} />
+        </View>
       )}
-      <SubagentStopButton environmentId={props.environmentId} subagent={subagent} />
     </View>
   );
 }
