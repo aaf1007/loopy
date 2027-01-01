@@ -29,14 +29,17 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
-  it.effect("keeps old private replies unaddressed when adding Gmail review", () =>
+  it.effect("keeps old replies unaddressed and weekday briefs off for existing bots", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: 134 });
+      yield* sql`INSERT INTO bot_profiles(id, revision, profile_json) VALUES ('bot', 1, '{"enabled":true}')`;
       yield* sql`INSERT INTO bot_private_drafts
         (bot_id,source,source_revision,entry,entry_revision,title,body,updated_at)
         VALUES ('bot','mail-1',1,'entry-1',7,'Rehearsal','Sounds good','2026-03-08T15:00:00.000Z')`;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* sql`SELECT id FROM bot_profiles`, [{ id: "bot" }]);
+      assert.deepStrictEqual(yield* sql`SELECT bot_id, payload FROM bot_weekday_briefs`, []);
       assert.deepEqual(
         yield* sql`SELECT version,entry_revision,body,mail_review FROM bot_private_drafts`,
         [{ version: 1, entry_revision: 7, body: "Sounds good", mail_review: null }],
