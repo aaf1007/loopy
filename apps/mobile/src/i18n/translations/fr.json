@@ -6454,5 +6454,6 @@
   "eb047e93876e6b37": "Quand le contexte manque, {name} continue automatiquement dans une nouvelle session. Vous pouvez la démarrer dès maintenant avec le résumé ci-dessous. La discussion, la copie de travail et les tâches en cours sont conservées.",
   "edc4d73ff2ebb867": "Résumé pour {name}",
   "187819c0f6ba1cde": "Impossible de démarrer une nouvelle session. Vérifiez la discussion et réessayez.",
-  "097cda0b4666ca41": "Démarrer une nouvelle session"
+  "097cda0b4666ca41": "Démarrer une nouvelle session",
+  "605eca74c2ded999": "Dossier du projet"
 }

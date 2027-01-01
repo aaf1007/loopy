@@ -26,16 +26,7 @@ export function HomeLaunchApproval({
     source,
     threadRef?.threadId ?? null,
   );
-  const projects = useProjects();
-  const sections = homeLaunchSections(prompt, projects, activeThreadEnvironmentId);
-  const showPath =
-    sections &&
-    projects.some(
-      (project) =>
-        project.environmentId === activeThreadEnvironmentId &&
-        project.title === sections.project.title &&
-        project.workspaceRoot !== sections.project.workspaceRoot,
-    );
+  const sections = homeLaunchSections(prompt, useProjects(), activeThreadEnvironmentId);
   return (
     <div
       role="group"
@@ -83,7 +74,7 @@ export function HomeLaunchApproval({
             <FolderIcon aria-hidden className="mt-0.5 size-3.5 text-muted-foreground" />
             <details
               key={sections.project.workspaceRoot}
-              open={!!showPath}
+              open={sections.requiresFullPath}
               className="min-w-0 text-xs leading-4 text-muted-foreground"
             >
               <summary className="cursor-pointer rounded-sm select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">

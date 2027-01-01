@@ -84,5 +84,12 @@ export function homeLaunchSections(
   )
     return null;
   const proposal = rest.join("\n\n");
-  return proposal.trim() ? { project, limits, workspace, proposal } : null;
+  if (!proposal.trim()) return null;
+  const requiresFullPath = projects.some(
+    (other) =>
+      other.environmentId === environmentId &&
+      other.title === project.title &&
+      other.workspaceRoot !== project.workspaceRoot,
+  );
+  return { project, limits, workspace, proposal, requiresFullPath };
 }

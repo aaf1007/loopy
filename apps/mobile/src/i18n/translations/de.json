@@ -6460,5 +6460,6 @@
   "eb047e93876e6b37": "Wenn der Kontext knapp wird, fährt {name} automatisch in einer neuen Sitzung fort. Mit der folgenden Übergabe kannst du jetzt neu starten. Dein Chat, deine Arbeitskopie und laufende Aufgaben bleiben erhalten.",
   "edc4d73ff2ebb867": "Übergabe an {name}",
   "187819c0f6ba1cde": "Neue Sitzung konnte nicht gestartet werden. Prüfe den Chat und versuche es erneut.",
-  "097cda0b4666ca41": "Neue Sitzung starten"
+  "097cda0b4666ca41": "Neue Sitzung starten",
+  "605eca74c2ded999": "Projektordner"
 }

@@ -220,6 +220,19 @@ Scout uses another turn to send a short result with links to the thread and any 
 If you don’t name a project, or the request could fit more than one, Scout asks which
 project to use. To work with Scout inside a project instead, start it there as above.
 
+### Send work to another project
+
+From a coding chat, ask Bolt to start a thread in another project on the same host.
+Before choosing **Start thread**, check the destination, task, attached files, model,
+access level and working copy. Expand **Project folder** to check a long path.
+If two projects have the same name, Loopy shows the full path automatically.
+**Decline** leaves the destination alone.
+
+Only the reviewed task and its listed files go to the other project. Your chat,
+draft and bot connections stay with Bolt. Open the result to see the work.
+On desktop, **Open beside** keeps both chats in view when there’s room.
+Return to Bolt to pick up your draft. Reopening the result won’t run it again.
+
 ### Fix a project
 
 On desktop or web, open **Chat tools** with **+** in Home and choose **Fix a project**.

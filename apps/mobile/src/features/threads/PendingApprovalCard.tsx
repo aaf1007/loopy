@@ -11,6 +11,7 @@ import {
   launchSourceBot,
   homeLaunchSections,
 } from "@t3tools/client-runtime/state/home-launch-approval";
+import { fileBasename } from "@t3tools/shared/path";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   isAtomCommandInterrupted,
@@ -65,6 +66,39 @@ function ScopeRow({ icon, text }: { icon: AppSymbolName; text: string }) {
       <Text selectable textRole="label" className="min-w-0 flex-1 text-foreground-secondary">
         {text}
       </Text>
+    </View>
+  );
+}
+
+function ProjectFolder({ path }: { path: string }) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState(false);
+  const label = gt("Project folder");
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+        className="flex-row items-center gap-2 rounded-lg active:bg-subtle"
+        style={{ minHeight: 46 }}
+      >
+        <SymbolView name="folder" size={16} tintColorClassName="accent-icon-muted" />
+        <Text textRole="label" className="min-w-0 flex-1 text-foreground-secondary">
+          {label} · {fileBasename(path)}
+        </Text>
+        <SymbolView
+          name={expanded ? "chevron.up" : "chevron.down"}
+          size={13}
+          tintColorClassName="accent-icon-muted"
+        />
+      </Pressable>
+      {expanded && (
+        <Text selectable textRole="label" className="text-foreground-secondary">
+          {path}
+        </Text>
+      )}
     </View>
   );
 }
@@ -147,7 +181,14 @@ function HomeLaunchApproval(
       <View className="gap-1.5">
         <ScopeRow icon="arrow.branch" text={sections.workspace} />
         <ScopeRow icon="exclamationmark.shield" text={sections.limits} />
-        <ScopeRow icon="folder" text={sections.project.workspaceRoot} />
+        {sections.requiresFullPath || sections.project.workspaceRoot.length <= 36 ? (
+          <ScopeRow icon="folder" text={sections.project.workspaceRoot} />
+        ) : (
+          <ProjectFolder
+            key={sections.project.workspaceRoot}
+            path={sections.project.workspaceRoot}
+          />
+        )}
       </View>
       {error ? (
         <Text

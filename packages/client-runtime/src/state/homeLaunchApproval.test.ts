@@ -66,9 +66,19 @@ it.each(["Project root", "New worktree from main", "/work/other checkout", "C:\\
       limits,
       workspace,
       proposal,
+      requiresFullPath: false,
     });
   },
 );
+
+it("shows the full folder immediately for same-name projects on the same host", () => {
+  const other = { ...project, workspaceRoot: "/another/Shop (US)" };
+  expect(homeLaunchSections(detail, [project, other], environmentId)?.requiresFullPath).toBe(true);
+  const remote = { ...other, environmentId: EnvironmentId.make("elsewhere") };
+  expect(homeLaunchSections(detail, [project, remote], environmentId)?.requiresFullPath).toBe(
+    false,
+  );
+});
 
 it("keeps the original prompt intact when the destination or format cannot be verified", () => {
   const other = { ...project, environmentId: EnvironmentId.make("other") };

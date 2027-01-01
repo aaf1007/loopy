@@ -14,9 +14,11 @@ vi.mock(
 );
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("./MobileBots", () => ({ MobileBotAvatar: () => null }));
+const folder = "/Users/example/Documents/Work/Projects/Repositories/Cue";
 vi.mock("../../state/entities", () => ({
   useProjects: vi.fn(() => [
     { environmentId, title: "Shop (US)", workspaceRoot: "/work/Shop (US)" },
+    { environmentId, title: "Cue", workspaceRoot: folder },
   ]),
 }));
 vi.mock("../bots/useMobileBotAccess", () => ({
@@ -105,6 +107,21 @@ it.each([
     expect(respond).toHaveBeenLastCalledWith(requestId, "decline");
   },
 );
+
+it("shows the complete folder on demand without approving the request", async () => {
+  const respond = vi.fn(async () => AsyncResult.success(undefined));
+  const prompt = detail.replace("Shop (US) (/work/Shop (US))", `Cue (${folder})`);
+  using card = mount(render(respond, { approval: { ...approval, detail: prompt } }));
+  expect(card.text()).toContain(limits);
+  expect(card.text()).toContain(task);
+  expect(card.text()).not.toContain(folder);
+  await card.tap("Project folder");
+  expect(card.text()).toContain(folder);
+  expect(card.button("Project folder")?.getAttribute("aria-expanded")).toBe("true");
+  await card.tap("Project folder");
+  expect(card.text()).not.toContain(folder);
+  expect(respond).not.toHaveBeenCalled();
+});
 
 it("reviews an outgoing task from a coding chat bound to its current project", async () => {
   const projectId = ProjectId.make("cue");
